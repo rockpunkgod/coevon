@@ -24,6 +24,7 @@ pub mod redact;
 pub mod repo_group;
 pub mod tree_watch;
 pub mod worktree;
+use crate::i18n::say;
 use archmap_core::MapDocument;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -34,7 +35,7 @@ pub struct Workspace {
 impl Workspace {
     pub fn bind(path: &Path, doc: &MapDocument, requested: Option<&Path>) -> Result<Self, String> {
         let p = dunce::canonicalize(path).map_err(|e| e.to_string())?;
-        let dir = p.parent().ok_or("地图路径无父目录")?;
+        let dir = p.parent().ok_or(say("map-edit-map-path-has-no", &[]))?;
         let default = if dir.ends_with("docs") {
             dir.parent().unwrap_or(dir)
         } else {
@@ -46,7 +47,7 @@ impl Workspace {
             if dunce::canonicalize(t).map_err(|e| e.to_string())?
                 != dunce::canonicalize(r).map_err(|e| e.to_string())?
             {
-                return Err("WORKSPACE_MISMATCH: 任务只绑定本工作树".into());
+                return Err(say("map-edit-workspace-mismatch-task-bound", &[]));
             }
         }
         let binding = task.as_deref().or(requested);
@@ -63,7 +64,7 @@ impl Workspace {
         };
         let source = dunce::canonicalize(repo.join(rel)).map_err(|e| e.to_string())?;
         if binding.is_some() && !source.starts_with(&repo) {
-            return Err("WORKSPACE_MISMATCH: 源码目录越出绑定的工作树".into());
+            return Err(say("lib-workspace-mismatch-source-folder", &[]));
         }
         Ok(Self { repo, source })
     }

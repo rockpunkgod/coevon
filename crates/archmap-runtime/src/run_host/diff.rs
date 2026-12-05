@@ -1,4 +1,5 @@
 use super::*;
+use archmap_infra::i18n::say;
 use std::io::Write;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -15,7 +16,10 @@ impl StageDiff {
         before: &str,
         map_before: Option<&Path>,
     ) -> Result<Self, String> {
-        let folder = work.repo.parent().ok_or("缺少任务目录")?;
+        let folder = work
+            .repo
+            .parent()
+            .ok_or(say("integration-task-folder-missing", &[]))?;
         let after = work.tree_object()?;
         const LIMIT: usize = 48 * 1024;
         let (mut bytes, mut truncated) = work.diff_trees(before, &after, LIMIT)?;
@@ -42,7 +46,7 @@ impl StageDiff {
         let file = path
             .file_name()
             .and_then(|n| n.to_str())
-            .ok_or("无效阶段文件")?
+            .ok_or(say("diff-not-valid-phase-file", &[]))?
             .to_owned();
         Ok(Self {
             before: before.into(),
@@ -60,7 +64,7 @@ impl StageDiff {
             || path.parent() != Some(root.as_path())
             || path.file_name().and_then(|v| v.to_str()) != Some(&self.file)
         {
-            return Err("无效阶段差异文件".into());
+            return Err(say("diff-not-valid-phase-changes", &[]));
         }
         use sha2::{Digest, Sha256};
         use std::io::Read;
@@ -69,7 +73,7 @@ impl StageDiff {
             .and_then(|f| f.take(48 * 1024 + 1).read_to_end(&mut bytes))
             .map_err(|e| e.to_string())?;
         if bytes.len() > 48 * 1024 || format!("sha256:{:x}", Sha256::digest(&bytes)) != self.hash {
-            return Err("阶段差异与宿主回执不符".into());
+            return Err(say("diff-phase-s-changes-don", &[]));
         }
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }

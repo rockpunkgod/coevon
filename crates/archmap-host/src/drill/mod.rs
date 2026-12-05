@@ -36,7 +36,7 @@ pub fn view(s: &Session) -> Value {
         .map(|t| json!({"kind": t["kind"], "label": label(&map, t)}))
         .collect();
     if s.repos.map_only(&p.repo) {
-        return json!({"path": path, "state": "failed", "problem": crate::repo_group::MAP_ONLY});
+        return json!({"path": path, "state": "failed", "problem": crate::repo_group::map_only()});
     }
     let mut out = json!({"path": path, "state": state});
     if let Some(problem) = problem {

@@ -1,3 +1,4 @@
+using ArchMap.Ui;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ArchMap.Model;
@@ -59,7 +60,7 @@ public sealed partial class MainWindow
     }
 
     static string Lines(JsonElement f) =>
-        Int(f, "endLine") > Int(f, "line") ? $"第 {Int(f, "line")}–{Int(f, "endLine")} 行" : $"第 {Int(f, "line")} 行";
+        Int(f, "endLine") > Int(f, "line") ? Tr.T("drillin-lines", ("int", Int(f, "line")), ("int2", Int(f, "endLine"))) : Tr.T("drillin-line", ("int", Int(f, "line")));
 
     public async Task AskAboutFunction(JsonElement f)
     {
@@ -67,7 +68,7 @@ public sealed partial class MainWindow
         // A reply being written keeps its conversation as it is.
         if (Host.Get<ChatState>("chat") is { Live: not null })
         {
-            ShowMessage("正在生成回复。等它结束或停止后，再就这个函数提问。");
+            ShowMessage(Tr.T("drillin-reply-being-written-ask"));
             OpenChat();
             return;
         }
@@ -79,7 +80,7 @@ public sealed partial class MainWindow
         }
         else OpenChat("Ask");
         await Ask("chatContext", new { addFile = Str(f, "file") });
-        await Ask("chatDraft", new { text = $"关于函数 {Str(f, "short")}（{Str(f, "file")} {Lines(f)}）：" });
+        await Ask("chatDraft", new { text = Tr.T("drillin-about-function", ("str", Str(f, "short")), ("str2", Str(f, "file")), ("lines", Lines(f))) });
         chat.FocusInput();
     }
 
@@ -134,7 +135,8 @@ public sealed partial class MainWindow
             text = string.Join("\n", new[] { $"【改动位置】函数 {Str(f, "short")}（{d.Project} 架构地图，不在地图的任何一步里）", $"【动作】{action}",
                 $"【要改的】{(string.IsNullOrWhiteSpace(State.Note) ? "（见下面我的说明）" : State.Note.Trim())}" }.Concat(fn));
         }
-        CopyOrder(text, steps, Str(f, "short"), $"已复制 {Str(f, "short")} 的改动单，粘贴给你的 Agent 即可。", new[] { Str(f, "file") });
+        text += Tr.ReplyLine();
+        CopyOrder(text, steps, Str(f, "short"), Tr.T("drillin-copied-change-order-for", ("str", Str(f, "short"))), new[] { Str(f, "file") });
     }
 
     /// <summary>Into a function inside a step, as from the changes page: the step, then the function.</summary>
@@ -150,12 +152,12 @@ public sealed partial class MainWindow
         var steps = FunctionSteps(f);
         if (steps.Count == 0)
         {
-            ShowMessage("这个函数不在地图的任何一步里，加不进待办；可以复制改动单直接交给 Agent。");
+            ShowMessage(Tr.T("drillin-function-isn-t-in"));
             return;
         }
-        var note = $"函数 {Str(f, "short")}（{Str(f, "file")} {Lines(f)}）：{State.Note}".Trim();
+        var note = Tr.T("drillin-function", ("str", Str(f, "short")), ("str2", Str(f, "file")), ("lines", Lines(f)), ("note", State.Note)).Trim();
         if (await AddBaskets([new Basket { Ids = steps, Action = State.Action, Goals = State.Goals.ToList(), Note = note }]))
-            ShowMessage("已加入待办。");
+            ShowMessage(Tr.T("drillin-added-do-list"));
     }
 
     /// <summary>An interface goes with the places the map knows it is used, so the host can find the functions there.</summary>
@@ -173,7 +175,7 @@ public sealed partial class MainWindow
         // The host keeps at most 64 places; a longer path would no longer match what it shows.
         if (drillPath.Count >= 64)
         {
-            ShowMessage("这条路径太长了。点路径条回到前面的某一层，再往下走。");
+            ShowMessage(Tr.T("drillin-path-too-long-click"));
             return;
         }
         drillPath.Add(target);
@@ -258,7 +260,7 @@ public sealed partial class MainWindow
         if (d == null) return;
         var repo = d.Doc.Repo ?? Path.GetDirectoryName(Path.GetDirectoryName(d.MapPath)) ?? "";
         var path = Path.GetFullPath(Path.Combine(repo, repoFile.Replace('/', Path.DirectorySeparatorChar)));
-        if (!File.Exists(path)) { ShowMessage("找不到这个文件了，可能挪了位置。", error: true); return; }
+        if (!File.Exists(path)) { ShowMessage(Tr.T("drillin-file-can-t-be"), error: true); return; }
         Launch(path, line);
     }
 }

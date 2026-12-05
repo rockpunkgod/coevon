@@ -99,6 +99,8 @@ impl Project {
             .into_iter()
             .flatten()
             .filter_map(|role| {
+                let mut role = role.clone();
+                archmap_infra::i18n::role_shown(&mut role);
                 Some((
                     role["id"].as_str()?.to_owned(),
                     role["label"].as_str()?.to_owned(),

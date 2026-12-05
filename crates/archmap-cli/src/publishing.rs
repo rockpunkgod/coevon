@@ -180,6 +180,11 @@ fn with_project<T>(
             raw["revision"] = Value::Null;
             raw["activity"] = Value::Null;
         }
+        if format != Format::Markdown {
+            for role in team["roles"].as_array_mut().into_iter().flatten() {
+                archmap_infra::i18n::role_shown(role);
+            }
+        }
         resolved.insert("team".into(), team);
         if raw["project"].as_str().unwrap_or_default().is_empty() {
             raw["project"] = ws

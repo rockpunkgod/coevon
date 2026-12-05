@@ -14,7 +14,9 @@ pub enum Tone {
 
 /// Task phases come from `task_view::Detail`. Attention beats progress.
 pub fn phase_tone(phase: &str) -> Tone {
-    let has = |words: &[&str]| words.iter().any(|word| phase.contains(word));
+    // Phases are sorted by their original words, whatever language they were said in.
+    let original = archmap_infra::i18n::original(phase);
+    let has = |words: &[&str]| words.iter().any(|word| original.contains(word));
     if has(&["复核异常"]) {
         Tone::Warn
     } else if has(&["失败", "退回", "拒绝", "越界", "受阻"]) {

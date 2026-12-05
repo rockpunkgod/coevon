@@ -1,6 +1,7 @@
 //! Lift per-project settings into the Rust workspace on first open. Legacy files remain read-only.
 use super::{Prefs, Project, Todo};
 use crate::dispatch::default_model;
+use archmap_infra::i18n::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{io, path::Path};
@@ -73,12 +74,12 @@ fn apply(prefs: &mut Prefs, p: &Project, v: &Value) -> io::Result<()> {
             detail.push(b.note.clone());
         }
         if let Some(d) = &b.difference {
-            detail.push(format!("旧版地图差异 {}", d));
+            detail.push(say("project-legacy-older-map-difference", &[("d", &d)]));
         }
         let title = if b.ids.is_empty() {
-            "旧版待办".to_owned()
+            say("project-legacy-older-do-item", &[]).to_owned()
         } else {
-            b.ids.join("、")
+            b.ids.join(&say("list-sep", &[]))
         };
         prefs.todos.push(Todo {
             step: title,

@@ -1,3 +1,4 @@
+using ArchMap.Ui;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -229,22 +230,22 @@ public static class AgentKinds
 
     public static string ServiceNotice(string? agent, string? modelText = null)
     {
-        var suffix = string.IsNullOrWhiteSpace(modelText) ? "。" : $"，模型 {modelText}。";
+        var suffix = string.IsNullOrWhiteSpace(modelText) ? Tr.T("group-drawn-end") : Tr.T("mapdata-model", ("modelText", modelText));
         return Normalize(agent) switch
         {
-            Claude => "Claude Code 经 Proxy Guard 把清单和执行所需的项目内容发给 Anthropic" + suffix,
-            Gemini => "Gemini（agy）把清单和执行所需的项目内容发给 Google（不经过 Claude Proxy Guard）" + suffix,
-            Codex => "Codex 把清单和执行所需的项目内容发给 OpenAI" + suffix,
-            _ => $"{DisplayName(agent)} 执行清单" + suffix,
+            Claude => Tr.T("mapdata-claude-code-sends-list") + suffix,
+            Gemini => Tr.T("mapdata-gemini-agy-sends-list") + suffix,
+            Codex => Tr.T("mapdata-codex-sends-list-project") + suffix,
+            _ => Tr.T("mapdata-runs-list", ("displayName", DisplayName(agent))) + suffix,
         };
     }
 
     public static string ProposalServiceNotice(string? agent) => Normalize(agent) switch
     {
-        Claude => "Claude Code 经 Proxy Guard 把方案和执行所需的项目内容发给 Anthropic",
-        Gemini => "Gemini（agy）把方案和执行所需的项目内容发给 Google（不经过 Claude Proxy Guard）",
-        Codex => "Codex 把方案和执行所需的项目内容发给 OpenAI",
-        _ => $"{DisplayName(agent)} 执行方案",
+        Claude => Tr.T("mapdata-claude-code-sends-plan"),
+        Gemini => Tr.T("mapdata-gemini-agy-sends-plan"),
+        Codex => Tr.T("mapdata-codex-sends-plan-project"),
+        _ => Tr.T("mapdata-carries-out-plan", ("displayName", DisplayName(agent))),
     };
 }
 
@@ -269,7 +270,7 @@ public sealed class Role
     public string? Accepts { get; set; }
     public List<string> Owns { get; set; } = new();
     public List<string> Except { get; set; } = new();
-    public string Title => $"{Label}（{(string.IsNullOrWhiteSpace(AgentName) ? AgentKinds.DisplayName(Agent) : AgentName)}）";
+    public string Title => Tr.T("mapdata-text", ("label", Label), ("agentName", (string.IsNullOrWhiteSpace(AgentName) ? AgentKinds.DisplayName(Agent) : AgentName)));
 
     public Role CloneWithAgent(string? agent = null)
     {
@@ -320,7 +321,12 @@ public sealed class TracePair
 
 // ------------------------------------------------------------------ what the views use
 
-public sealed record ActionKind(string Key, string Label, string Line);
+/// <summary>A way to change the selection. <see cref="Label"/> and <see cref="Line"/> are the change order's own words (an
+/// order is written for an agent and stays in Chinese); <see cref="Shown"/> is what the person sees.</summary>
+public sealed record ActionKind(string Key, string Label, string Line)
+{
+    public string Shown => Tr.T("action-" + Key);
+}
 
 public sealed class Basket
 {
@@ -347,10 +353,19 @@ public sealed class MapData
         new("ask", "先问清楚", "先解释选中部分现在怎么做、为什么这样做，不改代码"),
     };
     public static readonly string[] Goals = { "更准", "更快", "更省钱", "更稳", "更省资源", "更好维护" };
+    static readonly string[] GoalKeys = { "accurate", "faster", "cheaper", "steadier", "lighter", "maintainable" };
+
+    /// <summary>A goal as the person sees it; it is kept, and written into the change order, as the Chinese word.</summary>
+    public static string GoalShown(string goal) => Array.IndexOf(Goals, goal) is var i and >= 0 ? Tr.T("goal-" + GoalKeys[i]) : goal;
 
     /// <summary>How a step relates to a module, strongest first.</summary>
     public static readonly string[] HowOrder = { "收", "读", "写", "配置", "用", "中断" };
     public static readonly HashSet<string> Inbound = new() { "收", "读", "中断" };
+    static readonly string[] HowKeys = { "receive", "read", "write", "configure", "use", "interrupt" };
+
+    /// <summary>A step's relation to a module as the person reads it. The map writes it in its own words (收, 读, 写, 配置,
+    /// 用, 中断); anything else is shown as written.</summary>
+    public static string HowShown(string? how) => Array.IndexOf(HowOrder, how) is var i and >= 0 ? Tr.T("how-" + HowKeys[i]) : how ?? "";
 
     public MapDoc Doc { get; }
     public string MapPath { get; }
@@ -382,7 +397,7 @@ public sealed class MapData
         MapPath = mapPath;
         Project = string.IsNullOrWhiteSpace(doc.Project) ? (Directory.GetParent(Path.GetDirectoryName(mapPath) ?? "")?.Name ?? "") : doc.Project!;
         Root = (doc.Root ?? ".").Replace('\\', '/').TrimEnd('/');
-        Lanes = doc.Lanes.Count > 0 ? doc.Lanes : new List<Lane> { new() { Id = "", Label = "流程" } };
+        Lanes = doc.Lanes.Count > 0 ? doc.Lanes : new List<Lane> { new() { Id = "", Label = Tr.T("nav-flow") } };
         for (int i = 0; i < Lanes.Count; i++) LaneSlot[Lanes[i].Id] = i;
         foreach (var s in doc.Stages)
         {
@@ -412,7 +427,7 @@ public sealed class MapData
 
     public static MapData Parse(string json, string mapPath)
     {
-        var doc = JsonSerializer.Deserialize<MapDoc>(json, JsonOptions) ?? throw new InvalidDataException("地图是空的");
+        var doc = JsonSerializer.Deserialize<MapDoc>(json, JsonOptions) ?? throw new InvalidDataException(Tr.T("mapdata-map-empty"));
         return new MapData(doc, mapPath);
     }
 
@@ -494,7 +509,7 @@ public sealed class MapData
     }
 
     public string Label(IReadOnlyList<string> ids) =>
-        ids.Count == 0 ? "" : ids.Count == 1 ? ids[0] : Contiguous(ids) ? $"{ids[0]}–{ids[^1]}" : string.Join("、", ids);
+        ids.Count == 0 ? "" : ids.Count == 1 ? ids[0] : Contiguous(ids) ? $"{ids[0]}–{ids[^1]}" : string.Join(Tr.T("list-sep"), ids);
 
     public (Step? Prev, Step? Next) Around(IReadOnlyList<string> ids)
     {
@@ -729,7 +744,7 @@ public sealed class MapData
         var down = Reach(ids, "down").Keys.OrderBy(i => Rank.GetValueOrDefault(i, int.MaxValue)).ToList();
         if (down.Count > 0)
             o.Add("【会波及】" + string.Join("、", down.Take(24)) + (down.Count > 24 ? $" 等 {down.Count} 处" : ""));
-        if (withHowto) o.Add(Howto(ids));
+        if (withHowto) o.Add(Howto(ids) + Tr.ReplyLine());
         return string.Join("\n", o);
     }
 
@@ -745,7 +760,7 @@ public sealed class MapData
         // a map kept outside the code's repository has to be named, or the tool would look for docs/arch-map.json in the repo
         var inRepo = string.Equals(Path.GetFullPath(Path.Combine(Repo, "docs", "arch-map.json")), Path.GetFullPath(MapPath), StringComparison.OrdinalIgnoreCase);
         if (!inRepo) tool += $" --map \"{MapPath}\"";
-        var label = ids.Count > 0 ? Label(ids).Replace("、", " ") : "<编号>";
+        var label = ids.Count > 0 ? Label(ids).Replace(Tr.T("list-sep"), " ") : "<编号>";
         var rules = string.IsNullOrEmpty(Doc.Rules) ? "" : $"{Doc.Rules}。";
         var shellNote = exe ? "（在 PowerShell 里，命令前面加 & ）" : "";
         return "【范围】只读、只改上面【代码】里列出的文件；要动别的文件，先说明为什么。\n" +
@@ -781,7 +796,7 @@ public sealed class MapData
                 Brief(ids, b.Action, b.Goals, b.Note, withHowto: false));
         }
         parts.Add("");
-        parts.Add(Howto(SortIds(all)));
+        parts.Add(Howto(SortIds(all)) + Tr.ReplyLine());
         return string.Join("\n", parts);
     }
 }

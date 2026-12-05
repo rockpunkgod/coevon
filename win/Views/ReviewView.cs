@@ -26,8 +26,8 @@ public sealed partial class ReviewView : UserControl
     public ReviewView(IShell shell)
     {
         this.shell = shell;
-        var back = Kit.IconButton("\uE72B", "返回待办", () => _ = shell.Ask("closeReview"));
-        var title = Kit.Column(0, Res.Text("派工终审单", "AppSubtitleTextBlockStyle"), sub);
+        var back = Kit.IconButton("\uE72B", Tr.T("review-back-do"), () => _ = shell.Ask("closeReview"));
+        var title = Kit.Column(0, Res.Text(Tr.T("review-dispatch-review-sheet"), "AppSubtitleTextBlockStyle"), sub);
         var left = new Grid { ColumnSpacing = 8 };
         left.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         left.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -81,7 +81,7 @@ public sealed partial class ReviewView : UserControl
             actionKey = "";
             return false;
         }
-        sub.Text = $"{r.Entries.Count} 条待办 · {r.Roles.Count} 个角色 · 分支 {r.Branch}";
+        sub.Text = Tr.T("review-branch", ("count", r.Entries.Count), ("count2", r.Roles.Count), ("branch", r.Branch));
         ShowAction(r);
         AutoCheck(r);
         foreach (var gone in strips.Keys.Where(id => r.Roles.All(role => role.Id != id)).ToList()) strips.Remove(gone);
@@ -113,7 +113,7 @@ public sealed partial class ReviewView : UserControl
         if (spinning)
         {
             // The ring and its words sit on one line, centred on the title beside them.
-            var said = Kit.Hint("正在本机核验权限…");
+            var said = Kit.Hint(Tr.T("review-checking-permissions-on-computer"));
             said.VerticalAlignment = VerticalAlignment.Center;
             action.Child = Kit.Row(8, new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center }, said);
             return;
@@ -121,16 +121,16 @@ public sealed partial class ReviewView : UserControl
         Button button;
         if (!r.Passed && r.Ready)
             // A check that failed, or a request that did not get through, can be run again by hand.
-            button = Kit.Secondary("\uE72C", "重新检查", () => RunCheck(++checkSeq, null));
+            button = Kit.Secondary("\uE72C", Tr.T("review-check-again"), () => RunCheck(++checkSeq, null));
         else if (failed)
         {
             // Settings that cannot pass keep it off until they change.
-            button = Kit.Secondary("\uE72C", "重新检查", () => RunCheck(++checkSeq, null));
+            button = Kit.Secondary("\uE72C", Tr.T("review-check-again"), () => RunCheck(++checkSeq, null));
             button.IsEnabled = false;
         }
         else
         {
-            button = Kit.Primary("\uE72E", "确认并创建任务", () =>
+            button = Kit.Primary("\uE72E", Tr.T("review-confirm-create-tasks"), () =>
                 // The revision the user is looking at now. The host refuses if it has moved on.
                 Freeze());
             button.IsEnabled = r.Passed;
@@ -233,8 +233,8 @@ public sealed partial class ReviewView : UserControl
         limitsEpoch++;
         actions.ValueChanged += (_, _) => SaveLimits();
         minutes.ValueChanged += (_, _) => SaveLimits();
-        return Kit.Card(Kit.Column(8, Kit.Strong("每一轮的上限"),
-            Kit.Explain("到了上限会怎样？", "用到其中一个，这一轮就停下来交给你：再给一轮、按现在的样子验收，或者停止。不填就不限。每个 Agent 都按动作数和分钟数算。"),
+        return Kit.Card(Kit.Column(8, Kit.Strong(Tr.T("review-limits-for-each-round")),
+            Kit.Explain(Tr.T("review-what-happens-at-limit"), Tr.T("review-when-one-reached-round")),
             Kit.Wrap(actions, minutes)));
     }
 
@@ -302,16 +302,16 @@ public sealed partial class ReviewView : UserControl
     {
         if (r.Problems.Count > 0)
         {
-            var bar = Bar(InfoBarSeverity.Error, $"有 {r.Problems.Count} 个问题要先处理", "");
+            var bar = Bar(InfoBarSeverity.Error, Tr.T("review-deal-with-first", ("count", r.Problems.Count)), "");
             var lines = Kit.Fill(new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 16) }, r.Problems.Select(p => Kit.Selectable(Res.Text("• " + p))).ToArray());
             bar.Content = lines;
             return bar;
         }
-        if (r.Busy) return Bar(InfoBarSeverity.Informational, "正在本机核验权限", "这一步不会发送模型请求。");
+        if (r.Busy) return Bar(InfoBarSeverity.Informational, Tr.T("review-checking-permissions-on-computer-2"), Tr.T("review-step-sends-no-model"));
         if (r.Passed)
         {
-            var bar = Bar(InfoBarSeverity.Success, "本机权限检查通过",
-                "冻结只会创建独立工作树，不会启动模型。实施和验收都由你在任务中心启动。");
+            var bar = Bar(InfoBarSeverity.Success, Tr.T("review-permission-check-passed-on"),
+                Tr.T("review-freezing-only-creates-separate"));
             if (r.Results is { Count: > 0 } results)
                 bar.Content = Kit.Fill(new StackPanel { Spacing = 4, Margin = new Thickness(0, 0, 0, 16) }, results.Select(x =>
                 {
@@ -322,13 +322,13 @@ public sealed partial class ReviewView : UserControl
                 }).ToArray());
             return bar;
         }
-        return Bar(InfoBarSeverity.Informational, "范围已经齐全", "马上检查本机权限，这一步不会发送模型请求。");
+        return Bar(InfoBarSeverity.Informational, Tr.T("review-scope-complete"), Tr.T("review-checking-permissions-on-computer-3"));
     }
 
     /// <summary>Each entry by its step, as the map names it, with what was written for it.</summary>
     UIElement Entries(ReviewState r)
     {
-        var panel = Kit.Column(8, Kit.Strong("所选条目"));
+        var panel = Kit.Column(8, Kit.Strong(Tr.T("review-items-picked")));
         foreach (var entry in r.Entries)
         {
             var title = shell.Data?.ById.TryGetValue(entry.Step, out var step) == true ? $"{entry.Step} {step!.Title}" : entry.Step;
@@ -340,23 +340,23 @@ public sealed partial class ReviewView : UserControl
 
     UIElement Role(ReviewRole role)
     {
-        var head = Kit.Wrap(Kit.Strong(role.Name), Kit.Hint(string.Join("、", role.Steps)));
+        var head = Kit.Wrap(Kit.Strong(role.Name), Kit.Hint(string.Join(Tr.T("list-sep"), role.Steps)));
         // The division in words, by job and model, following the choices below as they change.
         var setting = role.Setting;
-        var reviewerJob = setting.Reviewer is "human" or "manual" or "user" or "" ? "你"
+        var reviewerJob = setting.Reviewer is "human" or "manual" or "user" or "" ? Tr.T("tasks-you")
             : shell.Host.Get<ProjectState>("project")?.RoleName(setting.Reviewer) ?? setting.Reviewer;
         var duty = Kit.Duty(Kit.AgentModel(setting.Provider, setting.Model), reviewerJob, Kit.AgentModel(setting.ReviewAgent, setting.ReviewModel));
         var panel = Kit.Column(12, head, Kit.Hint(duty));
         foreach (var limit in role.Limits ?? [])
             panel.Children.Add(Bar(limit.Tone switch { "danger" => InfoBarSeverity.Error, "warn" => InfoBarSeverity.Warning, _ => InfoBarSeverity.Informational },
-                limit.Tone == "danger" ? "这个 Agent 不能实施" : "验收方式说明", limit.Text));
+                limit.Tone == "danger" ? Tr.T("review-agent-can-t-implement") : Tr.T("review-how-review-works"), limit.Text));
         var s = role.Setting;
         panel.Children.Add(Kit.Fill(new WrapPanel { HorizontalSpacing = 12, VerticalSpacing = 8 },
-            Choice(role, "实施 Agent", "provider", s.Provider, Agents), Model(role, "模型", "model", s.Model, s.Provider), Choice(role, "推理强度", "effort", s.Effort, Efforts)));
+            Choice(role, Tr.T("review-implementing-agent"), "provider", s.Provider, Agents), Model(role, Tr.T("chat-model"), "model", s.Model, s.Provider), Choice(role, Tr.T("tasks-reasoning-effort"), "effort", s.Effort, Efforts)));
         panel.Children.Add(Kit.Fill(new WrapPanel { HorizontalSpacing = 12, VerticalSpacing = 8 },
-            Choice(role, "验收方式", "reviewAgent", s.ReviewAgent, Reviewers), Reviewer(role, s.Reviewer),
-            s.ReviewAgent == "manual" ? null : Model(role, "验收模型", "reviewModel", s.ReviewModel, s.ReviewAgent),
-            s.ReviewAgent == "manual" ? null : Choice(role, "验收强度", "reviewEffort", s.ReviewEffort, Efforts)));
+            Choice(role, Tr.T("review-how-s-reviewed"), "reviewAgent", s.ReviewAgent, Reviewers), Reviewer(role, s.Reviewer),
+            s.ReviewAgent == "manual" ? null : Model(role, Tr.T("review-review-model"), "reviewModel", s.ReviewModel, s.ReviewAgent),
+            s.ReviewAgent == "manual" ? null : Choice(role, Tr.T("review-review-effort"), "reviewEffort", s.ReviewEffort, Efforts)));
         var strip = strips[role.Id] = new TagStrip();
         panel.Children.Add(strip);
         return Kit.Card(panel);
@@ -365,7 +365,7 @@ public sealed partial class ReviewView : UserControl
     // An effort is said the way the chat says it (低、中、高、极高); an agent by its name.
     static string Word(string value) => value switch
     {
-        "" => "模型默认", "manual" => "人工验收", _ when Efforts.Contains(value) => Kit.EffortName(value), _ => Kit.Provider(value),
+        "" => Tr.T("tasks-model-default"), "manual" => Tr.T("tasks-review-by-hand"), _ when Efforts.Contains(value) => Kit.EffortName(value), _ => Kit.Provider(value),
     };
 
     /// <summary>Who accepts the work: one of the project's roles by its name, or the user.</summary>
@@ -377,10 +377,10 @@ public sealed partial class ReviewView : UserControl
         var known = ids.Contains(value) ? ids : [.. ids, value];
         var box = new ComboBox
         {
-            Header = "由谁验收", Width = 220, SelectedIndex = Array.IndexOf(known, value),
-            ItemsSource = known.Select(id => id == "human" ? "你自己" : project?.RoleName(id) ?? id).ToList(),
+            Header = Tr.T("review-who-reviews"), Width = 220, SelectedIndex = Array.IndexOf(known, value),
+            ItemsSource = known.Select(id => id == "human" ? Tr.T("review-you") : project?.RoleName(id) ?? id).ToList(),
         };
-        AutomationProperties.SetName(box, $"{role.Name} 验收角色");
+        AutomationProperties.SetName(box, Tr.T("review-reviewing-role", ("name", role.Name)));
         box.SelectionChanged += (_, _) =>
         {
             if (box.SelectedIndex >= 0 && known[box.SelectedIndex] != value)
@@ -415,7 +415,7 @@ public sealed partial class ReviewView : UserControl
         List<string> items = known.Contains(value) || value.Length == 0 ? known : [.. known, value];
         var box = new ComboBox
         {
-            Header = label, Width = 220, IsEditable = true, ItemsSource = items, PlaceholderText = "选择或输入型号",
+            Header = label, Width = 220, IsEditable = true, ItemsSource = items, PlaceholderText = Tr.T("review-choose-or-type-model"),
             SelectedIndex = items.IndexOf(value), Text = value,
         };
         AutomationProperties.SetName(box, $"{role.Name} {label}");
@@ -482,18 +482,18 @@ public sealed partial class ReviewView : UserControl
         var others = r.Roles.Where(x => x.Id != role.Id).ToList();
         return
         [
-            new("files", "\uE8B7", "允许文件", $"{role.Files.Count}/{candidates.Count}", role.Files.Count == 0 ? "danger" : "neutral",
+            new("files", "\uE8B7", Tr.T("tasks-allowed-files"), $"{role.Files.Count}/{candidates.Count}", role.Files.Count == 0 ? "danger" : "neutral",
                 role.Files.Count == 0, KeyedStack.Version(role.Files, candidates), () => Files(role, candidates)),
-            new("tests", "\uE9F9", "必需测试", role.Tests.Count.ToString(), "neutral", false, KeyedStack.Version(role.Tests), () => Tests(role)),
-            new("depends", "\uE8AB", "先后顺序", role.DependsOn.Count.ToString(), "neutral", false,
+            new("tests", "\uE9F9", Tr.T("tasks-required-tests"), role.Tests.Count.ToString(), "neutral", false, KeyedStack.Version(role.Tests), () => Tests(role)),
+            new("depends", "\uE8AB", Tr.T("review-order"), role.DependsOn.Count.ToString(), "neutral", false,
                 KeyedStack.Version(role.DependsOn, others.Select(x => x.Id)), () => Depends(role, others)),
-            new("sent", "\uE724", "发送内容", "", "neutral", false, KeyedStack.Version(role.Setting, role.Prompt, role.Reviewer), () => Sent(role)),
+            new("sent", "\uE724", Tr.T("review-what-s-sent"), "", "neutral", false, KeyedStack.Version(role.Setting, role.Prompt, role.Reviewer), () => Sent(role)),
         ];
     }
 
     UIElement Files(ReviewRole role, List<string> candidates)
     {
-        var panel = Kit.Column(4, Kit.Hint("这个角色只能修改勾选的文件，越界会被红线拦下。"));
+        var panel = Kit.Column(4, Kit.Hint(Tr.T("review-role-may-change-only")));
         foreach (var file in candidates)
         {
             var check = new CheckBox { Content = Kit.Mono(file), IsChecked = role.Files.Contains(file), MinHeight = 28 };
@@ -505,7 +505,7 @@ public sealed partial class ReviewView : UserControl
             };
             panel.Children.Add(check);
         }
-        if (candidates.Count == 0) panel.Children.Add(Kit.Hint("没有可选文件。请回到待办，给这条内容补充允许修改的文件。"));
+        if (candidates.Count == 0) panel.Children.Add(Kit.Hint(Tr.T("review-no-files-pick-go")));
         return panel;
     }
 
@@ -513,18 +513,18 @@ public sealed partial class ReviewView : UserControl
     {
         var panel = Kit.Column(8);
         foreach (var test in role.Tests) panel.Children.Add(Kit.Mono(test));
-        if (role.Tests.Count == 0) panel.Children.Add(Kit.Hint("没有必需测试。需要时在这里补充，执行命令在任务中心设置。"));
-        var name = new TextBox { PlaceholderText = "测试名称，例如 billing-check" };
-        AutomationProperties.SetName(name, $"{role.Name} 补充必需测试");
-        var add = Kit.Secondary("\uE710", "添加", () => { if (name.Text.Trim().Length > 0) _ = shell.Ask("requireTest", new { role = role.Id, name = name.Text.Trim() }); });
+        if (role.Tests.Count == 0) panel.Children.Add(Kit.Hint(Tr.T("review-no-required-tests-add")));
+        var name = new TextBox { PlaceholderText = Tr.T("review-test-name-for-example") };
+        AutomationProperties.SetName(name, Tr.T("review-add-required-test", ("name", role.Name)));
+        var add = Kit.Secondary("\uE710", Tr.T("modules-add"), () => { if (name.Text.Trim().Length > 0) _ = shell.Ask("requireTest", new { role = role.Id, name = name.Text.Trim() }); });
         panel.Children.Add(Kit.Split(name, add, 8));
         return panel;
     }
 
     UIElement Depends(ReviewRole role, List<ReviewRole> others)
     {
-        if (others.Count == 0) return Kit.Hint("只有一个角色，不用安排先后。");
-        var panel = Kit.Column(4, Kit.Hint("勾选后，要等那个角色交付，这个角色才能启动。"));
+        if (others.Count == 0) return Kit.Hint(Tr.T("review-only-one-role-so"));
+        var panel = Kit.Column(4, Kit.Hint(Tr.T("review-once-ticked-role-starts")));
         foreach (var other in others)
         {
             var check = new CheckBox { Content = other.Name, IsChecked = role.DependsOn.Contains(other.Id), MinHeight = 28 };
@@ -542,21 +542,21 @@ public sealed partial class ReviewView : UserControl
     {
         var s = role.Setting;
         var panel = Kit.Column(8,
-            Kit.Strong($"实施 · {Kit.Provider(s.Provider)} · {s.Model}"),
-            Kit.Hint("开始时发给它：要做的事、允许改的文件、角色、步骤和上一阶段的交付单。它只在这个任务自己的工作树里改。"),
-            Kit.Disclosure("查看将冻结的实施提示词", () => Kit.Column(8,
-                Kit.Ghost("\uE8C8", "复制提示词", () => shell.CopyText(role.Prompt, "已复制提示词")), Kit.Mono(role.Prompt))));
+            Kit.Strong(Tr.T("review-implementation", ("provider", Kit.Provider(s.Provider)), ("model", s.Model))),
+            Kit.Hint(Tr.T("review-at-start-gets-work")),
+            Kit.Disclosure(Tr.T("review-see-implementation-prompt-will"), () => Kit.Column(8,
+                Kit.Ghost("\uE8C8", Tr.T("review-copy-prompt"), () => shell.CopyText(role.Prompt, Tr.T("review-prompt-copied"))), Kit.Mono(role.Prompt))));
         if (s.ReviewAgent == "manual")
         {
-            panel.Children.Add(Kit.Strong("验收 · 人工"));
-            panel.Children.Add(Kit.Hint("由你在这台电脑上看交付单、改动和必需测试的结果。不会发给模型。"));
+            panel.Children.Add(Kit.Strong(Tr.T("review-review-by-hand")));
+            panel.Children.Add(Kit.Hint(Tr.T("review-you-look-at-delivery")));
             return panel;
         }
-        panel.Children.Add(Kit.Strong($"验收 · {Kit.Provider(s.ReviewAgent)} · {s.ReviewModel}"));
-        panel.Children.Add(Kit.Hint("验收时发给它：阶段目标、步骤、代码、交付单和必需测试的结果。"));
+        panel.Children.Add(Kit.Strong(Tr.T("review-review", ("provider", Kit.Provider(s.ReviewAgent)), ("reviewModel", s.ReviewModel))));
+        panel.Children.Add(Kit.Hint(Tr.T("review-at-review-gets-phase")));
         panel.Children.Add(Kit.Hint(s.ReviewAgent == "codex"
-            ? "直接看代码：Codex 读当前的代码；开始前，后台服务已经确认它改不了。"
-            : "只看发去的内容：另外附上业务目标、允许改的文件和实际改动（包括选中的地图改动），它打不开代码目录。"));
+            ? Tr.T("review-looks-at-code-directly")
+            : Tr.T("review-sees-only-what-s")));
         return panel;
     }
 }

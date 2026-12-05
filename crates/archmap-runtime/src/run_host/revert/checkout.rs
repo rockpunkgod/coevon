@@ -1,5 +1,6 @@
 use super::{Conflict, Context, LaterCommit, RevertPreparation};
 use crate::integration::dirty_paths;
+use archmap_infra::i18n::say;
 use archmap_infra::{git, worktree::Worktree};
 use std::{
     collections::BTreeSet,
@@ -16,34 +17,41 @@ pub(super) fn ancestor(repo: &Path, earlier: &str, later: &str) -> Result<bool, 
         .arg(repo)
         .args(["merge-base", "--is-ancestor", earlier, later])
         .output()
-        .map_err(|_| "无法核对提交历史")?;
+        .map_err(|_| say("revert-checkout-commit-history-can-t", &[]))?;
     match output.status.code() {
         Some(0) => Ok(true),
         Some(1) => Ok(false),
-        _ => Err("无法在仓库中核对提交历史".into()),
+        _ => Err(say("revert-checkout-commit-history-in-repository", &[])),
     }
 }
 
 pub(super) fn target_head(w: &Worktree, files: &mut BTreeSet<String>) -> Result<String, String> {
     if git::text(&w.main, &["symbolic-ref", "--short", "HEAD"]).as_deref() != Ok(w.target.as_str())
     {
-        return Err("当前签出不在这次合入的目标分支上".into());
+        return Err(say("revert-checkout-current-checkout-isn-t", &[]));
     }
-    let dirty = dirty_paths(&w.main).map_err(|_| "无法核对目标工作区")?;
+    let dirty =
+        dirty_paths(&w.main).map_err(|_| say("revert-checkout-target-workspace-can-t", &[]))?;
     if !dirty.is_empty() {
-        let reason = format!("目标工作区有 {} 个未提交的文件", dirty.len());
+        let reason = say(
+            "revert-checkout-target-workspace-has",
+            &[("dirty_count", &dirty.len())],
+        );
         files.extend(dirty);
         return Err(reason);
     }
-    git::text(&w.main, &["rev-parse", "HEAD"]).map_err(|_| "无法核对目标分支的当前提交".into())
+    git::text(&w.main, &["rev-parse", "HEAD"])
+        .map_err(|_| say("revert-checkout-target-branch-s-current", &[]))
 }
 
 pub(super) fn paths(repo: &Path, args: &[&str]) -> Result<BTreeSet<String>, String> {
     git::run(repo, args)
-        .map_err(|_| "无法读取还原涉及的文件")?
+        .map_err(|_| say("revert-checkout-files-revert-touches-can", &[]))?
         .split(|b| *b == 0)
         .filter(|b| !b.is_empty())
-        .map(|b| String::from_utf8(b.to_vec()).map_err(|_| "文件名无法显示，无法确认撤回".into()))
+        .map(|b| {
+            String::from_utf8(b.to_vec()).map_err(|_| say("revert-checkout-file-name-can-t", &[]))
+        })
         .collect()
 }
 
@@ -60,7 +68,7 @@ impl PreviewTree {
         let dir = tempfile::Builder::new()
             .prefix("revert-")
             .tempdir_in(folder)
-            .map_err(|_| "无法创建撤回临时目录")?;
+            .map_err(|_| say("revert-checkout-revert-s-temporary-folder", &[]))?;
         let tree = Self {
             main: main.into(),
             dir,
@@ -74,11 +82,13 @@ impl PreviewTree {
                 "add",
                 "--detach",
                 "--",
-                tree.path().to_str().ok_or("无法读取临时工作树路径")?,
+                tree.path()
+                    .to_str()
+                    .ok_or(say("revert-checkout-temporary-worktree-s-path", &[]))?,
                 start,
             ],
         )
-        .map_err(|_| "无法创建撤回临时工作树")?;
+        .map_err(|_| say("revert-checkout-revert-s-temporary-worktree", &[]))?;
         Ok(tree)
     }
 
@@ -103,7 +113,7 @@ impl PreviewTree {
         preview: &mut RevertPreparation,
     ) -> Result<String, String> {
         if !object_id(&ctx.base) || !ancestor(self.path(), &ctx.base, &ctx.commit)? {
-            return Err("合入提交与派工基线不符".into());
+            return Err(say("revert-checkout-merge-commit-doesn-t", &[]));
         }
         let range = format!("{}..{}", ctx.base, ctx.commit);
         let message = preview.message.as_str();
@@ -111,7 +121,7 @@ impl PreviewTree {
             // An external-only merge recorded the old target HEAD as its commit.
             // Its tree must survive; the new empty commit receipts the map restore.
             if ctx.commit != ctx.base {
-                return Err("外置地图的合入基线无法核对".into());
+                return Err(say("revert-checkout-external-map-s-merge", &[]));
             }
             self.run(&[
                 "commit",
@@ -125,7 +135,7 @@ impl PreviewTree {
                 self.path(),
                 &["rev-list", "--parents", "-n", "1", &ctx.commit],
             )
-            .map_err(|_| "无法核对合入提交")?;
+            .map_err(|_| say("revert-checkout-merge-commit-can-t", &[]))?;
             let revisions = if parents.split_whitespace().skip(1).eq([ctx.base.as_str()]) {
                 &ctx.commit
             } else {
@@ -133,10 +143,10 @@ impl PreviewTree {
                 // Undo that whole approved range in one new commit on the target.
                 if ctx.commit == ctx.base
                     || !git::text(self.path(), &["rev-list", "--merges", &range])
-                        .map_err(|_| "无法核对合入范围")?
+                        .map_err(|_| say("revert-checkout-merge-s-range-can", &[]))?
                         .is_empty()
                 {
-                    return Err("无法核对这次合入的线性提交范围".into());
+                    return Err(say("revert-checkout-merge-s-linear-commit", &[]));
                 }
                 &range
             };
@@ -156,7 +166,7 @@ impl PreviewTree {
                 ],
             )?;
             if files.is_empty() {
-                return Err("未能生成还原提交，请核对还原内容和本机提交设置".into());
+                return Err(say("revert-checkout-revert-commit-couldn-t", &[]));
             }
             let later = format!("{}..{}", ctx.commit, ctx.head);
             for file in &files {
@@ -166,12 +176,13 @@ impl PreviewTree {
                 });
             }
             preview.files = dirty_paths(self.path())
-                .map_err(|_| "无法核对还原涉及的文件")?
+                .map_err(|_| say("revert-checkout-files-revert-touches-can-2", &[]))?
                 .into_iter()
                 .collect();
-            return Err("还原与后来的改动有冲突，请核对冲突文件".into());
+            return Err(say("revert-checkout-revert-conflicts-with-later", &[]));
         }
-        git::text(self.path(), &["rev-parse", "HEAD"]).map_err(|_| "无法核对还原提交".into())
+        git::text(self.path(), &["rev-parse", "HEAD"])
+            .map_err(|_| say("revert-checkout-revert-commit-can-t", &[]))
     }
 }
 
@@ -198,11 +209,13 @@ fn later_commits(repo: &Path, range: &str, file: &str) -> Result<Vec<LaterCommit
             file,
         ],
     )
-    .map_err(|_| "无法核对冲突文件的后续提交")?;
+    .map_err(|_| say("revert-checkout-later-commits-conflicting-files", &[]))?;
     let mut fields = log.split_terminator('\0');
     let mut commits = Vec::new();
     while let Some(when) = fields.next() {
-        let body = fields.next().ok_or("冲突文件的提交记录不完整")?;
+        let body = fields
+            .next()
+            .ok_or(say("revert-checkout-conflicting-files-commit-record", &[]))?;
         commits.push(LaterCommit {
             subject: archmap_infra::redact::display(body.lines().next().unwrap_or_default())
                 .into_owned(),

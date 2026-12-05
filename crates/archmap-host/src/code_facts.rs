@@ -2,6 +2,7 @@
 //! first time someone goes below the map, reused while the code stays the same, and rebuilt when it changes. Nothing here
 //! calls a model or the network: the index is the pinned engine that ships with the program.
 use crate::wake::Wake;
+use archmap_infra::i18n::say;
 use archmap_infra::{Workspace, facts::Index};
 use std::{
     path::PathBuf,
@@ -54,22 +55,22 @@ pub struct CodeFacts {
 /// What failed, said so that the person knows what to do.
 pub(crate) fn plain(e: &str) -> String {
     if e.starts_with("ENGINE_UNAVAILABLE") {
-        "找不到随程序安装的读代码组件。重新安装后再试。".into()
+        say("code-facts-code-reading-component-installed", &[])
     } else if e.starts_with("WORKSPACE_MISMATCH") {
-        "这个项目的代码目录读不了：它要是一个 Git 仓库的根目录，或者不在任何 Git 仓库里。".into()
+        say("code-facts-project-s-code-folder", &[])
     } else if e.starts_with("INDEX_STALE") {
-        "代码目录里有别的工具留下的索引，先删掉它再试。".into()
+        say("code-facts-code-folder-has-index", &[])
     } else if e == "CANCELLED" {
-        "读代码被取消了。".into()
+        say("code-facts-reading-code-was-cancelled", &[])
     } else if e.starts_with("TIMEOUT") || e.contains("TIMEOUT") {
-        "读代码超时了。项目很大时会这样，稍后再试。".into()
+        say("code-facts-reading-code-timed-out", &[])
     } else if !e.starts_with(|c: char| c.is_ascii()) {
         // Already said for a person (the first map's own reasons).
         e.to_owned()
     } else {
         // The engine's own words stay in the log; the page says what to do.
         eprintln!("code index: {e}");
-        "没能读完代码，稍后再试。".into()
+        say("code-facts-code-couldn-t-be", &[])
     }
 }
 
@@ -190,7 +191,7 @@ impl CodeFacts {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.building = None;
-                    self.state = State::Failed(plain("读代码的线程意外结束"));
+                    self.state = State::Failed(plain(&say("asm-code-reading-thread-ended", &[])));
                 }
             }
         }

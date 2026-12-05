@@ -1,5 +1,6 @@
 use super::*;
 use archmap_infra::agents::RunMeter;
+use archmap_infra::i18n::say;
 use std::sync::atomic::Ordering;
 
 pub(super) fn invoke(
@@ -65,7 +66,7 @@ pub(super) fn invoke(
     };
     observe(AgentEvent::Elapsed(Duration::ZERO));
     let result = if cancel.load(Ordering::Acquire) {
-        Err("任务已停止，保留当前工作树".into())
+        Err(say("mod-task-has-stopped-current", &[]))
     } else {
         exec(call, cancel, &mut observe)
     };
@@ -92,7 +93,7 @@ pub(super) fn invoke(
         return Err(hit.reason());
     }
     if result.is_ok() && cancel.load(Ordering::Acquire) {
-        return Err("任务已停止，保留当前工作树".into());
+        return Err(say("mod-task-has-stopped-current", &[]));
     }
     result
 }

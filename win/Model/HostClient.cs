@@ -1,3 +1,4 @@
+using ArchMap.Ui;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -49,7 +50,7 @@ public sealed class HostClient : IDisposable
         var chosen = Environment.GetEnvironmentVariable("ARCHMAP_HOST");
         if (!string.IsNullOrWhiteSpace(chosen) && Path.IsPathFullyQualified(chosen) && File.Exists(chosen)) return chosen;
         var bundled = Path.Combine(AppContext.BaseDirectory, "archmap-host.exe");
-        return File.Exists(bundled) ? bundled : throw new HostError("安装不完整，缺少 archmap-host.exe。请重新安装。");
+        return File.Exists(bundled) ? bundled : throw new HostError(Tr.T("host-installation-incomplete-archmap-host"));
     }
 
     /// <summary>Starts the process and waits until it speaks the expected protocol.</summary>
@@ -63,7 +64,7 @@ public sealed class HostClient : IDisposable
             StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        var started = Process.Start(info) ?? throw new HostError("后台服务启动不了。关掉窗口重新打开；还不行就重新安装。");
+        var started = Process.Start(info) ?? throw new HostError(Tr.T("host-background-service-can-t"));
         process = started;
         state.Clear();
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -72,7 +73,7 @@ public sealed class HostClient : IDisposable
         catch (Exception e) when (e is TimeoutException or HostError)
         {
             Kill(started);
-            throw e is HostError ? e : new HostError("后台服务没有响应。关掉窗口重新打开。");
+            throw e is HostError ? e : new HostError(Tr.T("host-background-service-isn-t"));
         }
         Connected = true;
     }
@@ -91,7 +92,7 @@ public sealed class HostClient : IDisposable
                 if (message.TryGetProperty("event", out var kind) && kind.GetString() == "ready")
                 {
                     if (message.GetProperty("protocol").GetInt32() == Protocol) ready.TrySetResult();
-                    else ready.TrySetException(new HostError("窗口和后台服务的版本不一致，请重新安装。"));
+                    else ready.TrySetException(new HostError(Tr.T("host-window-background-service-are")));
                 }
                 else queue.TryEnqueue(() => App.Guard(() => { if (ReferenceEquals(process, source)) Receive(message); }));
             }
@@ -99,7 +100,7 @@ public sealed class HostClient : IDisposable
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
         var detail = "";
         try { detail = (await errors).Trim(); } catch (Exception e) when (e is IOException or ObjectDisposedException) { }
-        ready.TrySetException(new HostError(detail.Length > 0 ? detail : "后台服务一启动就退出了。关掉窗口重新打开；还不行就重新安装。"));
+        ready.TrySetException(new HostError(detail.Length > 0 ? detail : Tr.T("host-background-service-quit-as")));
         queue.TryEnqueue(() => App.Guard(() => Ended(source, detail)));
     }
 
@@ -112,9 +113,9 @@ public sealed class HostClient : IDisposable
         List<TaskCompletionSource<JsonElement>> pending;
         lock (gate) { pending = [.. waiting.Values]; waiting.Clear(); }
         // Nobody should wait for an answer that can no longer come.
-        foreach (var call in pending) call.TrySetException(new HostError("后台服务断开了，不知道这一步做没做成。重新连接后看一下任务的状态。"));
+        foreach (var call in pending) call.TrySetException(new HostError(Tr.T("host-background-service-disconnected-s")));
         if (wasConnected && !closing)
-            Lost?.Invoke(detail.Length > 0 ? $"后台服务退出了：{detail}" : "后台服务退出了。");
+            Lost?.Invoke(detail.Length > 0 ? Tr.T("host-background-service-quit", ("detail", detail)) : Tr.T("host-background-service-quit-2"));
     }
 
     void Receive(JsonElement message)
@@ -159,7 +160,7 @@ public sealed class HostClient : IDisposable
     public async Task<JsonElement> CallAsync(string method, object? parameters = null)
     {
         var target = process;
-        if (!Connected || target == null) throw new HostError("后台服务没有连上，请重新连接。");
+        if (!Connected || target == null) throw new HostError(Tr.T("host-background-service-isn-t-2"));
         var answer = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
         string line;
         lock (gate)
@@ -176,7 +177,7 @@ public sealed class HostClient : IDisposable
             catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
             {
                 waiting.Remove(id);
-                throw new HostError("后台服务断开了，这一步没有发出去。重新连接后再试。");
+                throw new HostError(Tr.T("host-background-service-disconnected-so"));
             }
         }
         return await answer.Task;

@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         {
             var reply = await Host.CallAsync("improveOrder");
             if (reply.ValueKind != System.Text.Json.JsonValueKind.String) return false;
-            CopyText(reply.GetString() ?? "", "已复制给 Agent 的单子。Agent 改好交来以后，改动会一条条列在地图上方，由你决定要哪些。");
+            CopyText(reply.GetString() ?? "", Tr.T("mapupdate-copied-order-for-agent"));
             return true;
         }
         catch (HostClient.HostError e)
@@ -71,23 +71,23 @@ public sealed partial class MainWindow
         FrameworkElement words, actions;
         if (update.Problem is { Length: > 0 } problem)
         {
-            words = Kit.Column(2, Kit.Strong("Agent 交来的地图更新没有通过核对"), Kit.Hint(problem));
-            var drop = Kit.Ghost("\uE711", "不要它", () => Ask("leaveUpdate", new { keys = Array.Empty<string>() }), "删掉这份地图更新，地图不变");
+            words = Kit.Column(2, Kit.Strong(Tr.T("mapupdate-map-update-agent-handed")), Kit.Hint(problem));
+            var drop = Kit.Ghost("\uE711", Tr.T("mapupdate-drop"), () => Ask("leaveUpdate", new { keys = Array.Empty<string>() }), Tr.T("mapupdate-delete-map-update-map"));
             drop.IsEnabled = Host.Connected;
             actions = drop;
         }
         else
         {
-            var column = Kit.Column(2, Kit.Strong($"Agent 交来了地图更新：{items.Count} 处改动"),
-                Kit.Hint("看过再决定要哪些；不接受的不会改到地图上。接受以后地图仍要能通过核对。"));
+            var column = Kit.Column(2, Kit.Strong(Tr.T("mapupdate-agent-handed-in-map", ("count", items.Count))),
+                Kit.Hint(Tr.T("mapupdate-look-before-deciding-which")));
             // What could not be taken says so here, not only in the list.
-            if (refused.Count > 0) column.Children.Add(Kit.Tone("warn", $"有 {refused.Count} 处接受不了：{refused[0].Refused}"));
+            if (refused.Count > 0) column.Children.Add(Kit.Tone("warn", Tr.T("mapupdate-be-accepted", ("count", refused.Count), ("refused", refused[0].Refused))));
             words = column;
             var buttons = new[]
             {
-                Kit.Primary("\uE8FD", "逐条看", OpenUpdateList),
-                Kit.Secondary("\uE73E", "全部接受", () => Decide("takeUpdate", []), "接受全部改动"),
-                Kit.Ghost("\uE711", "全部不要", () => Decide("leaveUpdate", []), "一处都不要，地图不变"),
+                Kit.Primary("\uE8FD", Tr.T("mapupdate-go-through-them"), OpenUpdateList),
+                Kit.Secondary("\uE73E", Tr.T("mapupdate-accept-all"), () => Decide("takeUpdate", []), Tr.T("mapupdate-accept-every-change")),
+                Kit.Ghost("\uE711", Tr.T("mapupdate-drop-all"), () => Decide("leaveUpdate", []), Tr.T("mapupdate-keep-none-them-map")),
             };
             foreach (var b in buttons.Skip(1)) b.IsEnabled = Host.Connected;
             actions = Kit.Row(8, buttons);
@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         grid.Children.Add(icon);
         grid.Children.Add(words);
         updateBar.Child = Kit.Card(Kit.Split(grid, actions));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(updateBar, "地图更新");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(updateBar, Tr.T("mapupdate-map-update"));
     }
 
     /// <summary>Every item with what was there and what it would become; the person takes or leaves each one.</summary>
@@ -115,7 +115,7 @@ public sealed partial class MainWindow
         updateList = new StackPanel { Spacing = 12 };
         var dialog = new ContentDialog
         {
-            Title = "地图更新", PrimaryButtonText = "全部接受", CloseButtonText = "关闭", DefaultButton = ContentDialogButton.Close,
+            Title = Tr.T("mapupdate-map-update"), PrimaryButtonText = Tr.T("mapupdate-accept-all"), CloseButtonText = Tr.T("library-close"), DefaultButton = ContentDialogButton.Close,
             Content = Kit.Column(8, updateError, new ScrollViewer { Content = updateList, MaxHeight = 560, Padding = new Thickness(0, 0, 16, 0) }),
         };
         dialog.PrimaryButtonClick += (sender, args) =>
@@ -171,8 +171,8 @@ public sealed partial class MainWindow
             // Said as it happened: all decided, the agent handed in one that does not pass, or the agent took it back.
             updateDialog.Hide();
             if (update?.Problem is { Length: > 0 } problem) ShowMessage(problem, error: true);
-            else if (updateActed) ShowMessage("地图更新都处理完了。");
-            else ShowMessage("Agent 收回了这份地图更新。");
+            else if (updateActed) ShowMessage(Tr.T("mapupdate-all-map-updates-are"));
+            else ShowMessage(Tr.T("mapupdate-agent-withdrew-map-update"));
             return;
         }
         updateDialog.IsPrimaryButtonEnabled = Host.Connected && !updateTaking;
@@ -186,20 +186,20 @@ public sealed partial class MainWindow
         {
             var col = new StackPanel { Spacing = 2 };
             col.Children.Add(Kit.Hint(label));
-            if (lines.Count == 0) col.Children.Add(Kit.Hint("（没有）"));
+            if (lines.Count == 0) col.Children.Add(Kit.Hint(Tr.T("mapupdate-none")));
             foreach (var line in lines) col.Children.Add(Kit.Selectable(Res.Text(line)));
             return col;
         }
         var sides = new Grid { ColumnSpacing = 16 };
         sides.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         sides.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var before = Side("原来", item.Before ?? []);
-        var after = Side("改成", item.After ?? []);
+        var before = Side(Tr.T("mapupdate-before"), item.Before ?? []);
+        var after = Side(Tr.T("mapupdate-after"), item.After ?? []);
         Grid.SetColumn(after, 1);
         sides.Children.Add(before);
         sides.Children.Add(after);
-        var take = Kit.Secondary("\uE73E", "接受", () => Decide("takeUpdate", [item.Key]), $"接受：{item.Title}");
-        var leave = Kit.Ghost("\uE711", "不要", () => Decide("leaveUpdate", [item.Key]), $"不要：{item.Title}");
+        var take = Kit.Secondary("\uE73E", Tr.T("mapupdate-accept"), () => Decide("takeUpdate", [item.Key]), Tr.T("mapupdate-accept-2", ("title", item.Title)));
+        var leave = Kit.Ghost("\uE711", Tr.T("mapupdate-drop-2"), () => Decide("leaveUpdate", [item.Key]), Tr.T("mapupdate-drop-3", ("title", item.Title)));
         take.IsEnabled = leave.IsEnabled = Host.Connected;
         var column = Kit.Column(8, Kit.Strong(item.Title), sides);
         if (item.Refused is { Length: > 0 } why) column.Children.Add(Kit.Tone("warn", why));

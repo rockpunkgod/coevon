@@ -1,3 +1,4 @@
+use archmap_infra::i18n::say;
 use serde::{de::Error, Deserialize, Deserializer, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,7 +19,7 @@ pub struct RunLimits {
 
 fn optional_limit<'de, D: Deserializer<'de>>(reader: D) -> Result<Option<u32>, D::Error> {
     Option::<u32>::deserialize(reader)
-        .map_err(|_| D::Error::custom("上限请填写 1 至 4294967295 的整数，留空表示不限。"))
+        .map_err(|_| D::Error::custom(say("limits-enter-whole-number-from", &[])))
 }
 
 impl RunLimits {
@@ -28,7 +29,7 @@ impl RunLimits {
 
     pub fn validate(&self) -> Result<(), String> {
         if self.actions == Some(0) || self.minutes == Some(0) {
-            return Err("上限请填写大于零的整数，留空表示不限。".into());
+            return Err(say("limits-enter-whole-number-above", &[]));
         }
         Ok(())
     }
@@ -64,10 +65,10 @@ pub struct LimitReached {
 
 impl LimitReached {
     pub fn reason(&self) -> String {
-        let unit = match self.kind {
-            LimitKind::Actions => "个动作",
-            LimitKind::Minutes => "分钟",
-        };
-        format!("用到了你设的上限：{} {unit}", self.limit)
+        let limit = &self.limit;
+        match self.kind {
+            LimitKind::Actions => say("limits-reached-actions", &[("limit", limit)]),
+            LimitKind::Minutes => say("limits-reached-minutes", &[("limit", limit)]),
+        }
     }
 }

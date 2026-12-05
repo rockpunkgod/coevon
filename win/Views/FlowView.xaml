@@ -3,6 +3,7 @@
     x:Class="ArchMap.Views.FlowView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:ArchMap.Ui"
     xmlns:local="using:ArchMap.Views">
     <UserControl.Resources>
         <CollectionViewSource x:Name="Source" IsSourceGrouped="True" />
@@ -91,7 +92,7 @@
                             </StackPanel>
                         </Border>
                         <Border Tag="question" Visibility="{x:Bind QuestionsVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2"
-                                Background="{x:Bind QuestionBrush, Mode=OneWay}" ToolTipService.ToolTip="点开回答">
+                                Background="{x:Bind QuestionBrush, Mode=OneWay}" ui:Words.Tip="flow-answer-tip">
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <FontIcon Glyph="&#xE9CE;" FontSize="12" Foreground="{x:Bind OnRunBrush, Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind Questions, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{x:Bind OnRunBrush, Mode=OneWay}" />
@@ -105,14 +106,14 @@
                             </StackPanel>
                         </Border>
                         <Border Visibility="{x:Bind ChangedVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
-                                AutomationProperties.Name="有改动" ToolTipService.ToolTip="工作区里这一步有还没提交的改动">
+                                ui:Words.Name="graph-changed" ui:Words.Tip="flow-changed-tip">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{ThemeResource SystemFillColorSuccessBrush}" />
-                                <TextBlock Text="有改动" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                <TextBlock ui:Words.Text="graph-changed" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                             </StackPanel>
                         </Border>
                         <Border Visibility="{x:Bind RecentVisibility}" CornerRadius="12" Padding="8,1,8,2" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
-                            <TextBlock Text="改过" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                            <TextBlock ui:Words.Text="graph-changed-2" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
                         </Border>
                         <Border Visibility="{x:Bind HopsVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2" Background="{ThemeResource AccentFillColorDefaultBrush}">
                             <TextBlock Text="{x:Bind Hops, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />

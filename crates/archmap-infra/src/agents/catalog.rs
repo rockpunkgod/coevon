@@ -1,5 +1,6 @@
 //! Inventory queries use the provider control channel and never submit a user prompt.
 use super::{guarded_command, process, Provider};
+use crate::i18n::say;
 use serde::Serialize;
 use serde_json::Value;
 use std::{sync::atomic::AtomicBool, time::Duration};
@@ -52,14 +53,17 @@ pub fn models(provider: Provider, cancel: &AtomicBool) -> Result<Vec<ModelInfo>,
     let mut out = String::new();
     let status = process::query(cmd, input, cancel, Duration::from_secs(40), |line| {
         if out.len() + line.len() > 4 * 1024 * 1024 {
-            return Err("模型列表过大".into());
+            return Err(say("agents-catalog-model-list-too-large", &[]));
         }
         out.push_str(line);
         out.push('\n');
         Ok(())
     })?;
     if !status.success() {
-        return Err(format!("模型目录查询失败 {status}"));
+        return Err(say(
+            "agents-catalog-looking-up-model-list",
+            &[("status", &status)],
+        ));
     }
     parse(provider, &out)
 }
@@ -100,10 +104,14 @@ fn parse(provider: Provider, text: &str) -> Result<Vec<ModelInfo>, String> {
                     (p["type"] == "control_response" && p["response"]["request_id"] == "models")
                         .then(|| p["response"]["response"]["models"].take())
                 })
-                .ok_or("Claude 未返回模型控制响应")?
+                .ok_or(say("agents-catalog-claude-didn-t-answer", &[]))?
         };
         let codex = provider == Provider::Codex;
-        let mut entries: Vec<_> = json.as_array().ok_or("模型列表格式错误")?.iter().collect();
+        let mut entries: Vec<_> = json
+            .as_array()
+            .ok_or(say("agents-catalog-model-list-isn-t", &[]))?
+            .iter()
+            .collect();
         if !codex {
             // `default` repeats a model that another entry also names. That entry has the model's own label.
             entries.sort_by_key(|m| m["value"] == "default");
@@ -154,7 +162,7 @@ fn parse(provider: Provider, text: &str) -> Result<Vec<ModelInfo>, String> {
         }
     }
     if models.is_empty() {
-        Err("客户端没有返回可选模型".into())
+        Err(say("agents-catalog-client-returned-no-models", &[]))
     } else {
         Ok(models)
     }

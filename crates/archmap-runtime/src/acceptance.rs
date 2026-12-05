@@ -1,5 +1,6 @@
 //! Frozen business criteria and their conclusions across the stages that own them.
 use crate::{run_host::StageInput, StageReview};
+use archmap_infra::i18n::say;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,17 +37,26 @@ pub(crate) fn check_items(frozen: &[AcceptanceItem], items: &[ItemVerdict]) -> R
     let mut seen = BTreeSet::new();
     for item in items {
         if !expected.contains(item.key.as_str()) {
-            return Err("验收结论包含本阶段范围以外的条目。".into());
+            return Err(say("acceptance-review-verdict-includes-items", &[]));
         }
         if !seen.insert(item.key.as_str()) {
-            return Err(format!("第 {} 条：结论重复。", item.key));
+            return Err(say(
+                "acceptance-item-verdict-given-twice",
+                &[("key", &item.key)],
+            ));
         }
         if item.reason.trim().is_empty() {
-            return Err(format!("第 {} 条：请填写验收理由。", item.key));
+            return Err(say(
+                "acceptance-item-enter-review-reason",
+                &[("key", &item.key)],
+            ));
         }
     }
     if let Some(key) = expected.difference(&seen).next() {
-        return Err(format!("第 {key} 条：缺少验收结论。"));
+        return Err(say(
+            "acceptance-item-review-verdict-missing",
+            &[("key", &key)],
+        ));
     }
     Ok(())
 }
@@ -125,7 +135,7 @@ pub(crate) fn check_waivers(
     let mut reasons = BTreeMap::new();
     for waiver in waivers {
         if reasons.insert(&waiver.key, waiver.reason.trim()).is_some() {
-            return Err("每条验收条件只能填写一次签收理由。".into());
+            return Err(say("acceptance-each-acceptance-condition-can", &[]));
         }
     }
     let mut problems = Vec::new();
@@ -133,19 +143,24 @@ pub(crate) fn check_waivers(
         let key = &row.item.key;
         let reason = reasons.remove(key);
         let problem = match row.status(signed) {
-            ItemStatus::Failed => "已有阶段判为未通过。",
-            ItemStatus::Open => "还有阶段缺少验收结论。",
+            ItemStatus::Failed => say("acceptance-phase-judged-not-passed", &[]),
+            ItemStatus::Open => say("acceptance-phase-still-has-no", &[]),
             ItemStatus::NeedsReason if reason.is_none_or(str::is_empty) => {
-                "各阶段均判为无关或无法核验，请填写签收理由。"
+                say("acceptance-every-phase-judged-not", &[])
             }
-            ItemStatus::Passed if reason.is_some() => "已通过，无需另填签收理由。",
-            ItemStatus::Waived if reason.is_some() => "已签收，理由已记录。",
+            ItemStatus::Passed if reason.is_some() => say("acceptance-passed-no-sign-off", &[]),
+            ItemStatus::Waived if reason.is_some() => {
+                say("acceptance-signed-off-reason-recorded", &[])
+            }
             _ => continue,
         };
-        problems.push(format!("第 {key} 条：{problem}"));
+        problems.push(say(
+            "acceptance-item",
+            &[("key", &key), ("problem", &problem)],
+        ));
     }
     if !reasons.is_empty() {
-        problems.push("签收理由中含有本任务以外的条目。".into());
+        problems.push(say("acceptance-sign-off-reasons-include", &[]));
     }
     if problems.is_empty() {
         Ok(())

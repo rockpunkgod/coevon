@@ -1,6 +1,7 @@
 //! What a task can do now, by the same rules the coordinator enforces.
 //!
 //! The page offers only actions the host will accept, and says why the others must wait.
+use archmap_infra::i18n::say;
 use archmap_runtime::{Delivery, Plan, StageReview};
 use std::collections::BTreeMap;
 
@@ -53,35 +54,35 @@ impl Next {
 }
 
 impl Facts<'_> {
-    pub fn can_start(&self, stage: &str) -> Result<(), &'static str> {
+    pub fn can_start(&self, stage: &str) -> Result<(), String> {
         if self.receipt {
-            Err("这一轮已经通过验收")
+            Err(say("next-round-has-already-passed", &[]))
         } else if self.deliveries.contains_key(stage) {
-            Err("这个阶段已经交付")
+            Err(say("next-phase-has-already-delivered", &[]))
         } else if self.active {
-            Err("还有一次执行没有正常结束，请先点“核对未结束的执行”")
+            Err(say("next-run-didn-t-end", &[]))
         } else if self.stopped {
-            Err("任务已停止，需要新开一轮才能继续")
+            Err(say("next-task-has-stopped-start", &[]))
         } else if self.plan.assignments.get(stage).is_none_or(|a| {
             a.depends_on
                 .iter()
                 .any(|id| !self.deliveries.contains_key(id))
         }) {
-            Err("先完成它依赖的阶段")
+            Err(say("next-finish-phase-depends-on", &[]))
         } else {
             Ok(())
         }
     }
 
-    pub fn can_review(&self) -> Result<(), &'static str> {
+    pub fn can_review(&self) -> Result<(), String> {
         if self.receipt {
-            Err("这一轮已经通过验收")
+            Err(say("next-round-has-already-passed", &[]))
         } else if self.active {
-            Err("还有一次执行没有正常结束，请先点“核对未结束的执行”")
+            Err(say("next-run-didn-t-end", &[]))
         } else if self.stopped {
-            Err("任务已停止，需要新开一轮才能继续")
+            Err(say("next-task-has-stopped-start", &[]))
         } else if self.deliveries.len() != self.plan.assignments.len() {
-            Err("所有阶段都交付后才能验收")
+            Err(say("next-can-be-reviewed-once", &[]))
         } else {
             Ok(())
         }

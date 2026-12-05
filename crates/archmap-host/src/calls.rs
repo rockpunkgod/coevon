@@ -9,6 +9,7 @@ use crate::{
     task_view::LogPage,
     view,
 };
+use archmap_infra::i18n::say;
 use archmap_runtime::{
     acceptance::{ItemVerdict, Waiver},
     limits::RunLimits,
@@ -463,7 +464,7 @@ fn todo<'a>(todos: &'a mut [Todo], key: &str) -> Result<(usize, &'a mut Todo), S
     let index = view::todo_keys(todos)
         .iter()
         .position(|known| known == key)
-        .ok_or("这条待办已经变化，请核对后再操作。")?;
+        .ok_or(say("calls-do-item-has-changed", &[]))?;
     Ok((index, &mut todos[index]))
 }
 
@@ -478,22 +479,25 @@ impl crate::Session {
                 repo,
                 overlay,
             } => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 if p.revision != revision || p.repo != repo {
-                    return Err("地图已切换，请刷新活动。".into());
+                    return Err(say("calls-map-was-switched-refresh", &[]));
                 }
                 if ["questions", "proposals", "tasks"]
                     .iter()
                     .any(|key| !overlay[key].is_array())
                 {
-                    return Err("地图活动清单不完整，请重新读取。".into());
+                    return Err(say("calls-map-s-activity-list", &[]));
                 }
                 self.decision_evidence.replace_overlay(&overlay);
             }
             Call::OpenProject { map, repo } => self.open_project(&map, repo.as_deref())?,
             Call::CreateMap { repo, map } => {
                 if self.creating.busy() {
-                    return Err("正在给一个仓库建地图，等它建好再建下一个。".into());
+                    return Err(say("calls-map-being-made-for", &[]));
                 }
                 let (repo, name, target) =
                     project::maps::place(&repo, map.as_deref(), &project::settings_path())?;
@@ -545,9 +549,11 @@ impl crate::Session {
                 let (dir, url) = self
                     .repos
                     .place_of(&repo)
-                    .ok_or("仓库组里没有这个仓库，或者这台电脑上没有它")?;
-                self.assembly_history
-                    .before(std::path::Path::new(&map), format!("加了 {repo} 的 {step}"));
+                    .ok_or(say("calls-repository-isn-t-in", &[]))?;
+                self.assembly_history.before(
+                    std::path::Path::new(&map),
+                    say("calls-added-from", &[("repo", &repo), ("step", &step)]),
+                );
                 let id = crate::assembly::add_step(
                     std::path::Path::new(&map),
                     &repo,
@@ -569,8 +575,10 @@ impl crate::Session {
                 remove,
                 drop,
             } => {
-                self.assembly_history
-                    .before(std::path::Path::new(&map), format!("改了 {step} 怎么用"));
+                self.assembly_history.before(
+                    std::path::Path::new(&map),
+                    say("calls-changed-how-used", &[("step", &step)]),
+                );
                 crate::assembly::set_plan(
                     std::path::Path::new(&map),
                     &step,
@@ -603,7 +611,7 @@ impl crate::Session {
                         let (dir, _) = self
                             .repos
                             .place_of(&name)
-                            .ok_or("仓库组里没有这个仓库，或者它不在这台电脑上。")?;
+                            .ok_or(say("calls-repository-isn-t-in-2", &[]))?;
                         Ok(self.previews.start(
                             key,
                             dir,
@@ -613,7 +621,10 @@ impl crate::Session {
                         ))
                     }
                     None => {
-                        let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                        let p = self
+                            .project
+                            .as_ref()
+                            .ok_or(say("panels-open-map-first", &[]))?;
                         let Some(index) = self.facts.index.clone() else {
                             return Ok(json!({"key": key, "state": "reading"}));
                         };
@@ -642,11 +653,18 @@ impl crate::Session {
             }
             Call::PullRepos { names } => self.repos.pull(&names, &self.wake),
             Call::SeenPulled {} => {
-                let repo = self.project.as_ref().ok_or("请先打开地图。")?.repo.clone();
+                let repo = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?
+                    .repo
+                    .clone();
                 self.repos.seen_pulled(&repo);
             }
             Call::OrderScope { files, label } => {
-                self.project.as_ref().ok_or("请先打开地图。")?;
+                self.project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 let at = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs());
@@ -662,20 +680,32 @@ impl crate::Session {
                 self.creating.cancel();
             }
             Call::TakeUpdate { keys } => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 self.updates.take(p, &keys)?;
                 crate::map_watch::reload(self)?;
             }
             Call::LeaveUpdate { keys } => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 self.updates.leave(p, &keys);
             }
             Call::ImproveOrder {} => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 return Ok(Value::String(crate::map_updates::order(p)?));
             }
             Call::ReviewDraft { stages } => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 let (path, repo) = (p.path.clone(), p.repo.clone());
                 archmap_infra::map_edit::mutate(
                     &path,
@@ -733,7 +763,7 @@ impl crate::Session {
             }
             Call::Drill { path } => {
                 if path.len() > 64 {
-                    return Err("这条路径太长了，回到全图重新进入。".into());
+                    return Err(say("calls-path-too-long-go", &[]));
                 }
                 if path != self.drill {
                     self.facts.recheck();
@@ -758,7 +788,7 @@ impl crate::Session {
                 copy,
             } => {
                 let link = source_links::Link::parse(&reference, in_repo)
-                    .ok_or("这条记录没有可以打开的源码位置。")?;
+                    .ok_or(say("calls-record-has-no-source", &[]))?;
                 source_links::start(self, link, copy);
             }
 
@@ -776,7 +806,7 @@ impl crate::Session {
                 let (_, item) = todo(&mut self.prefs.todos, &key)?;
                 item.work
                     .as_mut()
-                    .ok_or("只有业务方案的条目可以补充文件。")?
+                    .ok_or(say("calls-only-items-business-plan", &[]))?
                     .allowed_files = files;
                 self.persist();
             }
@@ -809,7 +839,10 @@ impl crate::Session {
             }
 
             Call::PrepareReview { proposal } => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 self.review = None;
                 self.checks
                     .prepare_source(p, &self.prefs, proposal, self.wake.clone());
@@ -819,19 +852,29 @@ impl crate::Session {
                 self.checks = Default::default();
             }
             Call::SetLimits(limits) => {
-                let review = self.review.as_mut().ok_or("派工终审单已关闭。")?;
+                let review = self
+                    .review
+                    .as_mut()
+                    .ok_or(say("calls-dispatch-review-sheet-has", &[]))?;
                 limits.validate()?;
                 review.limits = limits;
             }
             Call::SetRole { role, field, value } => {
-                let review = self.review.as_mut().ok_or("派工终审单已关闭。")?;
+                let review = self
+                    .review
+                    .as_mut()
+                    .ok_or(say("calls-dispatch-review-sheet-has", &[]))?;
                 let owner = review
                     .assignments
                     .get(&role)
-                    .ok_or("找不到这个角色。")?
+                    .ok_or(say("calls-role-can-t-be", &[]))?
                     .role
                     .clone();
-                let mut choice = review.choices.get(&role).ok_or("找不到角色配置。")?.clone();
+                let mut choice = review
+                    .choices
+                    .get(&role)
+                    .ok_or(say("calls-role-s-settings-can", &[]))?
+                    .clone();
                 choice.set(field, value);
                 for (stage, a) in review
                     .assignments
@@ -848,18 +891,24 @@ impl crate::Session {
                 self.persist();
             }
             Call::SetScope { role, file, on } => {
-                let review = self.review.as_mut().ok_or("派工终审单已关闭。")?;
+                let review = self
+                    .review
+                    .as_mut()
+                    .ok_or(say("calls-dispatch-review-sheet-has", &[]))?;
                 review.set_scope(&role, file, on)?;
             }
             Call::SetDependency { role, stage, on } => {
-                let review = self.review.as_mut().ok_or("派工终审单已关闭。")?;
+                let review = self
+                    .review
+                    .as_mut()
+                    .ok_or(say("calls-dispatch-review-sheet-has", &[]))?;
                 if role == stage || !review.assignments.contains_key(&stage) {
-                    return Err("依赖的阶段无效。".into());
+                    return Err(say("calls-phase-depends-on-isn", &[]));
                 }
                 let assignment = review
                     .assignments
                     .get_mut(&role)
-                    .ok_or("找不到这个角色。")?;
+                    .ok_or(say("calls-role-can-t-be", &[]))?;
                 if on {
                     assignment.depends_on.insert(stage);
                 } else {
@@ -869,33 +918,48 @@ impl crate::Session {
             Call::RequireTest { role, name } => {
                 let name = name.trim();
                 if name.is_empty() {
-                    return Err("请填写测试名称。".into());
+                    return Err(say("calls-enter-test-name", &[]));
                 }
-                let review = self.review.as_mut().ok_or("派工终审单已关闭。")?;
+                let review = self
+                    .review
+                    .as_mut()
+                    .ok_or(say("calls-dispatch-review-sheet-has", &[]))?;
                 review.require_test(&role, name)?;
             }
             Call::CheckReview {} => {
-                let review = self.review.as_ref().ok_or("派工终审单已关闭。")?;
+                let review = self
+                    .review
+                    .as_ref()
+                    .ok_or(say("calls-dispatch-review-sheet-has", &[]))?;
                 self.checks.start(review, false, self.wake.clone())?;
             }
             Call::FreezeReview { revision } => {
-                let review = self.review.as_ref().ok_or("派工终审单已关闭。")?;
+                let review = self
+                    .review
+                    .as_ref()
+                    .ok_or(say("calls-dispatch-review-sheet-has", &[]))?;
                 if view::review_revision(review) != revision {
-                    return Err("终审单在你确认前有变化，请重新核对。".into());
+                    return Err(say("calls-review-sheet-changed-before", &[]));
                 }
                 self.checks.start(review, true, self.wake.clone())?;
             }
 
             Call::Roles {} => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 return roles::view(p, &self.prefs);
             }
             Call::SaveRoles { values, saved } => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 self.prefs.roles = roles::save(p, &self.prefs, values, saved)?;
                 // A prepared review still holds the old choices.
                 self.review = None;
-                self.notice = "项目角色分工已保存。".into();
+                self.notice = say("calls-project-s-roles-are", &[]);
             }
 
             Call::RefreshTasks {} => self.refresh_tasks(),
@@ -927,7 +991,7 @@ impl crate::Session {
                 }
                 if let Some(provider) = provider {
                     if !matches!(provider.as_str(), "codex" | "claude" | "gemini") {
-                        return Err("请选择 Codex、Claude 或 Gemini。".into());
+                        return Err(say("calls-choose-codex-claude-or", &[]));
                     }
                     self.prefs.chat.select_provider(&provider);
                     chat::refresh_context(self);
@@ -955,11 +1019,14 @@ impl crate::Session {
                 add_file,
                 remove_file,
             } => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 let context = &mut self.prefs.chat;
                 if let Some(id) = add_step {
                     if !p.details.contains_key(&id) {
-                        return Err("这个步骤已不在地图里。".into());
+                        return Err(say("calls-step-no-longer-on", &[]));
                     }
                     if !context.steps.contains(&id) {
                         context.steps.push(id);
@@ -1002,7 +1069,10 @@ impl crate::Session {
             Call::RecoverApproval { event } => activity_work::recover(self, &event)?,
             Call::CloseActivity {} => activity_work::close(self),
             Call::Agents {} => {
-                let p = self.project.as_ref().ok_or("请先打开地图。")?;
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
                 return agents::snapshot(p);
             }
         }
@@ -1010,7 +1080,9 @@ impl crate::Session {
     }
 
     fn detail(&mut self) -> Result<&mut crate::task_view::Detail, String> {
-        self.opened.as_mut().ok_or_else(|| "请先选择任务。".into())
+        self.opened
+            .as_mut()
+            .ok_or_else(|| say("calls-choose-task-first", &[]))
     }
 
     fn run_task(&mut self, seen: &Seen, run: TaskAction) -> Result<(), String> {
@@ -1018,7 +1090,7 @@ impl crate::Session {
             .opened
             .as_ref()
             .filter(|d| d.card.id == seen.task && d.attempt == seen.attempt)
-            .ok_or("任务或轮次已经变化，请核对后再操作。")?;
+            .ok_or(say("calls-task-or-round-has", &[]))?;
         let operation = match run {
             TaskAction::Implement { stage } => Operation::Implement(stage),
             TaskAction::Review { stage } => Operation::Review(stage),
@@ -1030,7 +1102,7 @@ impl crate::Session {
                 items,
             } => {
                 if reason.trim().is_empty() {
-                    return Err("请填写验收理由。".into());
+                    return Err(say("calls-enter-review-reason", &[]));
                 }
                 Operation::Manual(stage, reason, passed, stamp, items)
             }
@@ -1068,12 +1140,12 @@ impl crate::Session {
                     .merge
                     .as_ref()
                     .filter(|(task, form)| *task == seen.task && form.snapshot == snapshot)
-                    .ok_or("合入内容已经变化，请重新审阅。")?;
+                    .ok_or(say("calls-what-will-be-merged", &[]))?;
                 if message.trim().is_empty() {
-                    return Err("请填写说明。".into());
+                    return Err(say("calls-enter-message", &[]));
                 }
                 if form.external_map.is_some() && !external {
-                    return Err("请先确认外置地图的更新。".into());
+                    return Err(say("calls-confirm-external-map-s", &[]));
                 }
                 let mut confirmed = form.clone();
                 confirmed.message = message;

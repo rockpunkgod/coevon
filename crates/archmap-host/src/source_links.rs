@@ -1,5 +1,6 @@
 use crate::Session;
 use archmap_core::facts::{FactProvider, SymbolQuery};
+use archmap_infra::i18n::say;
 use archmap_infra::{
     Workspace,
     facts::{Index, safe_file},
@@ -114,16 +115,21 @@ impl Link {
         let relative = crate::dispatch::scope_file(root, &ws.repo, &self.file)?;
         let path = safe_file(&ws.repo, &relative)?;
         if !path.is_file() {
-            return Err(format!("找不到源码文件 {}", self.file));
+            return Err(say("srcl-source-file-can-t", &[("file", &self.file)]));
         }
         if self.symbol.is_empty() || self.symbol.bytes().all(|b| b.is_ascii_digit()) {
             let line = if self.symbol.is_empty() {
                 self.line
             } else {
-                Some(self.symbol.parse().map_err(|_| "行号太大")?)
+                Some(
+                    self.symbol
+                        .parse()
+                        .map_err(|_| say("srcl-line-number-too-large", &[]))?,
+                )
             };
             if let Some(line) = line {
-                let wanted = usize::try_from(line).map_err(|_| "行号太大")?;
+                let wanted =
+                    usize::try_from(line).map_err(|_| say("srcl-line-number-too-large", &[]))?;
                 let mut lines =
                     BufReader::new(std::fs::File::open(&path).map_err(|e| e.to_string())?).lines();
                 if wanted == 0
@@ -133,7 +139,7 @@ impl Link {
                         .map_err(|e| e.to_string())?
                         .is_none()
                 {
-                    return Err("行号不在当前文件范围内。".into());
+                    return Err(say("srcl-line-number-outside-current", &[]));
                 }
             }
             return Ok((path, line));
@@ -157,18 +163,18 @@ impl Link {
                     .is_some_and(|rest| rest.trim_start().starts_with([':', '=']))
                 {
                     if found.is_some() {
-                        return Err("配置项有多处定义，无法确定源行。".into());
+                        return Err(say("srcl-setting-defined-in-several", &[]));
                     }
                     found = Some(i as u64 + 1);
                 }
             }
             return found
                 .map(|n| (path, Some(n)))
-                .ok_or_else(|| "当前文件中找不到该配置项。".into());
+                .ok_or_else(|| say("srcl-setting-can-t-be", &[]));
         }
         let relative = path
             .strip_prefix(&ws.repo)
-            .map_err(|_| "文件已越出工作树")?
+            .map_err(|_| say("srcl-file-outside-worktree", &[]))?
             .to_string_lossy()
             .replace('\\', "/");
         let engine = Index::installed();
@@ -186,19 +192,18 @@ impl Link {
             },
         )?;
         let [item] = rows.as_slice() else {
-            return Err(format!(
-                "符号 {} 在当前文件匹配 {} 处。",
-                self.symbol,
-                rows.len()
+            return Err(say(
+                "srcl-symbol-matches-in-current",
+                &[("symbol", &self.symbol), ("rows_count", &rows.len())],
             ));
         };
         let line = item["range"]["start_line"]
             .as_u64()
             .filter(|n| *n > 0)
-            .ok_or("找不到这个函数在代码里的位置。")?;
+            .ok_or(say("srcl-function-s-place-in", &[]))?;
         index.ensure_fresh()?;
         if key != SymbolKey::read(project, ws, &path, &engine, &self.symbol)? {
-            return Err("定位的时候代码变了，请再试一次。".into());
+            return Err(say("srcl-code-changed-while-finding", &[]));
         }
         cache.remember(key, line);
         Ok((path, Some(line)))
@@ -213,7 +218,7 @@ pub fn editor(repo: &Path) -> Result<PathBuf, String> {
         .filter_map(|d| d.parent().map(|p| p.join("Code.exe")))
         .filter_map(|p| p.canonicalize().ok())
         .find(|p| p.is_file() && !p.starts_with(&root))
-        .ok_or_else(|| "找不到 VS Code。装好 VS Code 后再试。".into())
+        .ok_or_else(|| say("srcl-vs-code-can-t", &[]))
 }
 struct Location {
     file: PathBuf,
@@ -245,7 +250,7 @@ pub fn start(s: &mut Session, link: Link, copy: bool) {
         copy,
         cancel: cancel.clone(),
     });
-    s.notice = "正在定位当前源码…".into();
+    s.notice = say("srcl-finding-current-source", &[]);
     std::thread::spawn(move || {
         let result = link
             .resolve(&ws, &project, &cache, cancel)
@@ -270,7 +275,7 @@ pub fn poll(s: &mut Session) {
     let result = match job.rx.try_recv() {
         Ok(r) => r,
         Err(mpsc::TryRecvError::Empty) => return,
-        Err(_) => Err("源码定位线程已关闭".into()),
+        Err(_) => Err(say("srcl-source-finding-thread-has", &[])),
     };
     let task = s.source_pending.take().unwrap();
     let Some(p) = s.project.as_ref().filter(|p| p.key == task.key) else {
@@ -279,12 +284,12 @@ pub fn poll(s: &mut Session) {
     let result = result.and_then(|Location { file, line, symbol }| {
         let rel = file
             .strip_prefix(&p.repo)
-            .map_err(|_| "文件已越出工作树")?
+            .map_err(|_| say("srcl-file-outside-worktree", &[]))?
             .to_string_lossy()
             .replace('\\', "/");
         let safe = safe_file(&p.repo, &rel)?;
         if !safe.is_file() {
-            return Err("源码文件已移除".into());
+            return Err(say("srcl-source-file-has-been", &[]));
         }
         let location = if let Some(n) = line {
             format!("{}:{n}", safe.display())
@@ -299,7 +304,7 @@ pub fn poll(s: &mut Session) {
             };
             s.events
                 .push(serde_json::json!({"event": "copy", "text": text}));
-            Ok(format!("已复制 {location}"))
+            Ok(say("srcl-copied", &[("location", &location)]))
         } else {
             let editor = editor(&p.repo)?;
             let mut cmd = std::process::Command::new(editor);
@@ -308,7 +313,7 @@ pub fn poll(s: &mut Session) {
                 cmd.arg("--goto");
             }
             cmd.arg(&location).spawn().map_err(|e| e.to_string())?;
-            Ok(format!("已打开 {location}"))
+            Ok(say("srcl-opened", &[("location", &location)]))
         }
     });
     match result {

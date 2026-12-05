@@ -79,6 +79,8 @@ public sealed class GraphView : UserControl
         RunOverlay.Changed += OnOverlay;
         halo = new Halo();
         Content = new Grid { Children = { canvas, halo } };
+        // The map reads left to right in every language, Arabic too: what runs first is on the left.
+        FlowDirection = FlowDirection.LeftToRight;
         IsTabStop = true;
         UseSystemFocusVisuals = false;
         TabFocusNavigation = KeyboardNavigationMode.Once;
@@ -401,19 +403,19 @@ public sealed class GraphView : UserControl
             text = hoverMarkTip;
         else if (hoverRoute != null)
         {
-            var kind = hoverRoute.Kind switch { "loop" => "回环", "link" => "跳转", "exit" => "出口", _ => "" };
-            text = $"{kind}：{hoverRoute.Label}" + (string.IsNullOrEmpty(hoverRoute.How) ? "" : $"\n{hoverRoute.How}");
+            var kind = hoverRoute.Kind switch { "loop" => Tr.T("run-loop"), "link" => Tr.T("run-jump"), "exit" => Tr.T("graph-exit"), _ => "" };
+            text = Tr.T("graph-text", ("kind", kind), ("label", hoverRoute.Label)) + (string.IsNullOrEmpty(hoverRoute.How) ? "" : $"\n{MapData.HowShown(hoverRoute.How)}");
         }
         else if (hoverId != null && data.ById.TryGetValue(hoverId, out var n))
             text = $"{n.Id} {n.Title}\n{n.What}" + RunTip(n.Id);
         else if (hoverId != null && data.ModById.TryGetValue(hoverId, out var m))
         {
             var evidenceCount = RunOverlay.Evidence(data, m.Id).Count;
-            text = $"{m.Name}（{m.Kind}）\n{m.What}\n{data.Users[m.Id].Count} 个步骤用到" +
-                (evidenceCount > 0 ? $"\n挂着 {evidenceCount} 份运行证据，在属性窗格或接口页查看" : "");
+            text = Tr.T("graph-used-by", ("name", m.Name), ("kind", m.Kind), ("what", m.What), ("count", data.Users[m.Id].Count)) +
+                (evidenceCount > 0 ? Tr.T("graph-run-evidence-attached-see", ("evidenceCount", evidenceCount)) : "");
         }
         else if (hoverId != null && hoverId.StartsWith("stage:") && data.StageById.TryGetValue(hoverId[6..], out var s))
-            text = $"{s.Id} {s.Name}\n{s.Where}\n{s.States}" + (host.Unreviewed.Contains(s.Id) ? "\n草图：由代码推出，还没有人审过" : "") + "\n点击选中整段";
+            text = $"{s.Id} {s.Name}\n{s.Where}\n{s.States}" + (host.Unreviewed.Contains(s.Id) ? Tr.T("graph-draft-worked-out-from") : "") + Tr.T("graph-click-select-whole-stage");
         if (string.IsNullOrWhiteSpace(text)) return;
         tip.Content = new TextBlock { Text = text.Trim(), TextWrapping = TextWrapping.Wrap, MaxWidth = 380 };
         tip.IsOpen = true;
@@ -423,17 +425,17 @@ public sealed class GraphView : UserControl
     {
         if (!runs.TryGetValue(id, out var run)) return "";
         var lines = new List<string>();
-        if (run.Status is { } status && RunOverlay.Label(status).Length > 0) lines.Add("状态：" + RunOverlay.Label(status));
+        if (run.Status is { } status && RunOverlay.Label(status).Length > 0) lines.Add(Tr.T("graph-state") + RunOverlay.Label(status));
         if (run.Failed is { } failed)
         {
             var failedCount = run.Checks.GroupBy(c => c.Key).Select(g => g.Last()).Count(c => c.Result != "通过");
-            lines.Add($"验收{failed.Result}：{RunOverlay.CheckLabel(failed.Key)} · {failed.Reason}" +
-                (failedCount > 1 ? $"（共 {failedCount} 项未通过）" : ""));
+            lines.Add(Tr.T("graph-review", ("resultLabel", RunOverlay.ResultLabel(failed.Result)), ("checkLabel", RunOverlay.CheckLabel(failed.Key)), ("reason", failed.Reason)) +
+                (failedCount > 1 ? Tr.T("graph-not-passed-in-all", ("failedCount", failedCount)) : ""));
         }
-        if (run.Claims.Count > 0) lines.Add("认领（Agent 说）：" + string.Join("、", run.Claims.Distinct()));
-        if (!string.IsNullOrEmpty(run.Progress)) lines.Add("最新进度（Agent 说）：" + run.Progress);
-        if (run.Test is { } test) lines.Add(RunOverlay.TestLabel(test) + (test == "stale" ? "：代码改过，旧结果不算通过" : ""));
-        if (run.Questions.Count > 0) lines.Add($"{run.Questions.Count} 个待答问题，点问号回答");
+        if (run.Claims.Count > 0) lines.Add(Tr.T("details-claimed-agent-says") + string.Join(Tr.T("list-sep"), run.Claims.Distinct()));
+        if (!string.IsNullOrEmpty(run.Progress)) lines.Add(Tr.T("details-latest-progress-agent-says") + run.Progress);
+        if (run.Test is { } test) lines.Add(RunOverlay.TestLabel(test) + (test == "stale" ? Tr.T("graph-code-changed-so-old") : ""));
+        if (run.Questions.Count > 0) lines.Add(Tr.T("graph-click-question-mark-answer", ("count", run.Questions.Count)));
         return lines.Count == 0 ? "" : "\n\n" + string.Join("\n", lines);
     }
 
@@ -960,7 +962,7 @@ public sealed class GraphView : UserControl
             else if ((r.Kind is "loop" or "link") && (lit || z > 0.6))
             {
                 // say what the relation is; only a loop gets the ↺ that marks going back
-                var name = string.IsNullOrEmpty(r.Label) ? (r.Kind == "loop" ? "回环" : "连接") : r.Label!;
+                var name = string.IsNullOrEmpty(r.Label) ? (r.Kind == "loop" ? Tr.T("run-loop") : Tr.T("graph-link")) : r.Label!;
                 var text = r.Kind == "loop" ? "↺ " + name : name;
                 var fg = r.Kind == "loop" ? pal.Loop : pal.Link;
                 var stroke = Palette.Fade(fg, 0.5f);
@@ -993,7 +995,7 @@ public sealed class GraphView : UserControl
             // A label on a line into the docks stays under the interface band's title and above the module it reaches.
             var usesSize = Math.Clamp(10.5f * z, MinIdText, 11.5f);
             var half = (usesSize * 1.45f + 6) / 2;
-            var band = L.Bands.FirstOrDefault(b => b.Title == "接口模块");
+            var band = L.Bands.FirstOrDefault(b => b.Title == Tr.T("layout-interface-modules"));
             var floor = band == null ? float.MinValue : SY(band.At.Y) + BandTitleSize * 1.6f + half + 2;
             foreach (var ((step, mid), r) in L.Uses)
             {
@@ -1007,7 +1009,7 @@ public sealed class GraphView : UserControl
                 }
                 else continue;
                 var c = pal.HowColor(r.How ?? "用");
-                Pill(ds, r.How ?? "用", at, c, pal.CardRaised, Palette.Fade(c, 0.5f), usesSize);
+                Pill(ds, MapData.HowShown(r.How ?? "用"), at, c, pal.CardRaised, Palette.Fade(c, 0.5f), usesSize);
             }
         }
 
@@ -1091,8 +1093,8 @@ public sealed class GraphView : UserControl
             if (twoLines)
             {
                 var laneLabel = data!.LaneOf(s.S.Lane).Label;
-                var sub = $"{laneLabel} · {s.S.Nodes.Count} 步" + (s.S.Parallel ? " · 并行" : "") + (string.IsNullOrEmpty(s.S.Tag) ? "" : $" · {s.S.Tag}") +
-                    (host.Unreviewed.Contains(s.S.Id) ? " · 草图，还没人审" : "");
+                var sub = Tr.T("graph-text-2", ("laneLabel", laneLabel), ("count", s.S.Nodes.Count)) + (s.S.Parallel ? Tr.T("graph-parallel") : "") + (string.IsNullOrEmpty(s.S.Tag) ? "" : $" · {s.S.Tag}") +
+                    (host.Unreviewed.Contains(s.S.Id) ? Tr.T("graph-draft-not-reviewed-yet") : "");
                 ds.DrawText(sub, Area(head.X + 18 * z, top + lineH, head.Width - 26 * z, subSize * 1.4), Palette.Fade(pal.Text3, stageDim), Fmt(subSize));
             }
         }
@@ -1152,8 +1154,8 @@ public sealed class GraphView : UserControl
         if (run != null && (run.Claims.Count > 0 || !string.IsNullOrEmpty(run.Progress)) && (selected || hoverId == row.Id))
             callouts.Add((r, string.Join("\n", new[]
             {
-                run.Claims.Count > 0 ? "认领（Agent 说）：" + string.Join("、", run.Claims.Distinct()) : "",
-                string.IsNullOrEmpty(run.Progress) ? "" : (run.Claims.Count > 0 ? "进度：" : "进度（Agent 说）：") + run.Progress,
+                run.Claims.Count > 0 ? Tr.T("details-claimed-agent-says") + string.Join(Tr.T("list-sep"), run.Claims.Distinct()) : "",
+                string.IsNullOrEmpty(run.Progress) ? "" : (run.Claims.Count > 0 ? Tr.T("graph-progress") : Tr.T("graph-progress-agent-says")) + run.Progress,
             }.Where(s => s.Length > 0))));
 
         var data = this.data!;
@@ -1223,8 +1225,8 @@ public sealed class GraphView : UserControl
         }
         var live = run == null ? "" : string.Join(" · ", new[]
         {
-            run.Claims.Count > 0 ? "认领（Agent 说）：" + string.Join("、", run.Claims.Distinct()) : "",
-            string.IsNullOrEmpty(run.Progress) ? "" : (run.Claims.Count > 0 ? "进度：" : "进度（Agent 说）：") + run.Progress,
+            run.Claims.Count > 0 ? Tr.T("details-claimed-agent-says") + string.Join(Tr.T("list-sep"), run.Claims.Distinct()) : "",
+            string.IsNullOrEmpty(run.Progress) ? "" : (run.Claims.Count > 0 ? Tr.T("graph-progress") : Tr.T("graph-progress-agent-says")) + run.Progress,
         }.Where(s => s.Length > 0));
         // The progress line has its own row only when both lines fit at their floor sizes.
         if (live.Length > 0 && r.Height >= textPx * 1.3f + MinIdText * 1.45f)
@@ -1244,7 +1246,7 @@ public sealed class GraphView : UserControl
         if (!changed.Contains(id)) return right;
         var z = (float)zoom;
         var green = Palette.Fade(pal.Ok, dim);
-        const string tip = "工作区里这一步有还没提交的改动，点一下看改了哪些函数";
+        var tip = Tr.T("graph-step-has-uncommitted-changes");
         if (overview || z < 0.55)
         {
             var r = Math.Clamp(3.4f * z, 2.4f, 3.6f);
@@ -1254,12 +1256,12 @@ public sealed class GraphView : UserControl
             return right - 2 * r - 4;
         }
         var size = Math.Clamp(10.5f * z, MinIdText, 11.5f);
-        var w = TextWidth(ds, "有改动", size) + 20;
+        var w = TextWidth(ds, Tr.T("graph-changed"), size) + 20;
         if (right - w < tx + 40) return right;
         var br = Area(right - w, cy - 9, w, 18);
         ds.FillRoundedRectangle(br, 9, 9, Palette.Fade(Palette.A(pal.Ok, (byte)(pal.Dark ? 0x33 : 0x1F)), dim));
         ds.FillCircle((float)br.X + 8, cy, 3f, green);
-        ds.DrawText("有改动", Area(br.X + 14, br.Y, w - 15, br.Height), Palette.Fade(pal.Text1, dim), Fmt(size));
+        ds.DrawText(Tr.T("graph-changed"), Area(br.X + 14, br.Y, w - 15, br.Height), Palette.Fade(pal.Text1, dim), Fmt(size));
         marks.Add((br, _ => host.ShowChanges(id), $"{id} · {tip}", 2));
         return right - (float)w - 4;
     }
@@ -1294,14 +1296,14 @@ public sealed class GraphView : UserControl
             ds.FillRoundedRectangle(br, h / 2, h / 2, Palette.Fade(RunOverlay.Tone("question", pal.Dark), dim));
             ds.DrawText("\uE9CE", Area(br.X, br.Y, h, h), on, IconFmt(h * 0.6f));
             if (count.Length > 0) ds.DrawText(count, Area(br.X + h - 3, br.Y, w - h + 2, h), on, Fmt(size, 600));
-            marks.Add((br, at => OpenQuestions(id, at), $"{id} · {run.Questions.Count} 个待答问题，点击回答", 3));
+            marks.Add((br, at => OpenQuestions(id, at), Tr.T("graph-click-answer", ("id", id), ("count", run.Questions.Count)), 3));
             right -= w + 4;
         }
         if (overview) return right;
         if (run.Test is { } test)
         {
             var c = RunOverlay.Tone(test, pal.Dark);
-            var staleLabel = test == "stale" && z >= 0.6 ? "过期" : "";
+            var staleLabel = test == "stale" && z >= 0.6 ? Tr.T("graph-expired") : "";
             var w = h + (staleLabel.Length > 0 ? TextWidth(ds, staleLabel, size, 600) + 5 : 0);
             var br = Area(right - w, cy - h / 2, w, h);
             ds.FillRoundedRectangle(br, h / 2, h / 2, Palette.Fade(Palette.A(c, 0x30), dim));
@@ -1323,7 +1325,7 @@ public sealed class GraphView : UserControl
     {
         if (data == null || !runs.TryGetValue(id, out var run) || run.Questions.Count == 0) return;
         var panel = new StackPanel { Spacing = 24 };
-        panel.Children.Add(Res.Text($"{id} {data.Title(id)} · 待答问题", "AppBodyStrongTextBlockStyle"));
+        panel.Children.Add(Res.Text(Tr.T("graph-open-questions", ("id", id), ("title", data.Title(id))), "AppBodyStrongTextBlockStyle"));
         foreach (var (q, task) in run.Questions) panel.Children.Add(RunPanels.Question(() => host.Data, q, task, ActualTheme));
         Pop(panel, at);
     }
@@ -1348,18 +1350,18 @@ public sealed class GraphView : UserControl
     {
         var name = RunOverlay.Text(p.Data, "proposal");
         var ver = RunOverlay.ProposalVersion(p);
-        var who = p.SelfReport ? $"{p.Agent}（Agent 说）" : p.Agent;
+        var who = p.SelfReport ? Tr.T("panels-agent-says", ("agent", p.Agent)) : p.Agent;
         var lines = new List<string>
         {
-            $"待批地图差异提案 {name}" + (ver > 0 ? $" · 第 {ver} 版" : "") +
-                (task != null ? $" · 任务「{TaskNames.Of(task.Id)}」" : "") + (RunOverlay.HasProposalDraft(p.Id) ? "（含未批准修改）" : ""),
-            $"{i.Key}　{RunOverlay.Describe(i)}",
+            Tr.T("graph-map-difference-proposal-waiting", ("name", name)) + (ver > 0 ? Tr.T("graph-version", ("ver", ver)) : "") +
+                (task != null ? Tr.T("panels-task", ("of", TaskNames.Of(task.Id))) : "") + (RunOverlay.HasProposalDraft(p.Id) ? Tr.T("graph-with-unapproved-edits") : ""),
+            Tr.T("panels-text-2", ("key", i.Key), ("describe", RunOverlay.Describe(i))),
         };
         var detail = RunOverlay.ProposalDetail(i);
         if (detail.Length > 0) lines.Add(detail);
-        lines.Add($"提交：{who}");
-        if (issues > 0) lines.Add($"有 {issues} 处问题，改好才能批准；点开看原因");
-        else lines.Add("点击删改、批准或驳回");
+        lines.Add(Tr.T("graph-submitted-by", ("who", who)));
+        if (issues > 0) lines.Add(Tr.T("graph-fix-before-can-be", ("issues", issues)));
+        else lines.Add(Tr.T("graph-click-edit-approve-or"));
         return string.Join("\n", lines);
     }
 
@@ -1410,7 +1412,7 @@ public sealed class GraphView : UserControl
                         ds.FillRoundedRectangle(sr, 8, 8, Palette.Fade(pal.CardRaised, 0.95f));
                         ds.DrawRoundedRectangle(sr, 8, 8, warn, 1.6f, Dash);
                         ds.DrawText($"+ {i.Id}  {RunOverlay.Field(i, "title")}", Area(sr.X + 8, sr.Y + 2, Math.Max(10, sr.Width - 14), sr.Height / 2), warn, Fmt(size, 600));
-                        ds.DrawText("新步骤（段无效）", Area(sr.X + 8, sr.Y + sr.Height / 2, Math.Max(10, sr.Width - 14), sr.Height / 2 - 2), Palette.Fade(warn, 0.85f), Fmt(size * 0.9f));
+                        ds.DrawText(Tr.T("graph-new-step-invalid-stage"), Area(sr.X + 8, sr.Y + sr.Height / 2, Math.Max(10, sr.Width - 14), sr.Height / 2 - 2), Palette.Fade(warn, 0.85f), Fmt(size * 0.9f));
                         Mark(sr, p, task, tip, priority: 2);
                     }
                 }
@@ -1424,7 +1426,7 @@ public sealed class GraphView : UserControl
                     ds.FillRoundedRectangle(sr, 8, 8, Palette.Fade(pal.CardRaised, 0.95f));
                     ds.DrawRoundedRectangle(sr, 8, 8, stroke, 1.6f, Dash);
                     ds.DrawText($"+ {RunOverlay.Field(i, "name") ?? i.Id}", Area(sr.X + 8, sr.Y + 2, Math.Max(10, sr.Width - 14), sr.Height / 2), stroke, Fmt(size, 600));
-                    ds.DrawText($"新接口 {i.Id}", Area(sr.X + 8, sr.Y + sr.Height / 2, Math.Max(10, sr.Width - 14), sr.Height / 2 - 2), Palette.Fade(stroke, 0.8f), Fmt(size * 0.9f));
+                    ds.DrawText(Tr.T("graph-new-interface", ("id", i.Id)), Area(sr.X + 8, sr.Y + sr.Height / 2, Math.Max(10, sr.Width - 14), sr.Height / 2 - 2), Palette.Fade(stroke, 0.8f), Fmt(size * 0.9f));
                     Mark(sr, p, task, tip, priority: 2);
                 }
             }
@@ -1441,7 +1443,7 @@ public sealed class GraphView : UserControl
                     var stroke = issues > 0 ? warn : c;
                     ds.DrawRoundedRectangle(box, 4, 4, stroke, 1.6f, Dash);
                     ds.DrawLine((float)box.X + 6, mid, (float)box.Right - 6, mid, stroke, 1.6f);
-                    var pr = Pill(ds, $"退役，去向 {RunOverlay.Field(i, "destination")}", new Vector2((float)box.Right - 70, (float)box.Bottom + 2), stroke, pal.CardRaised, stroke, size * 0.9f, hang: true);
+                    var pr = Pill(ds, Tr.T("graph-retired-moved", ("field", RunOverlay.Field(i, "destination"))), new Vector2((float)box.Right - 70, (float)box.Bottom + 2), stroke, pal.CardRaised, stroke, size * 0.9f, hang: true);
                     Mark(box, p, task, tip, priority: 1);
                     if (pr.Width > 0) Mark(pr, p, task, tip, priority: 2);
                 }
@@ -1464,7 +1466,7 @@ public sealed class GraphView : UserControl
                         var at = nextMain != null
                             ? new Vector2((SX(sb.R.Right) + SX(nextMain.R.Left)) / 2, SY(sb.Header.Y + 24) + 14)
                             : new Vector2((float)head.Right + 12, (float)(head.Y + head.Height / 2));
-                        var pr = Pill(ds, $"交接改为：{RunOverlay.Field(i, "label")}", at, stroke, pal.CardRaised, stroke, size * 0.9f, wrap: true, maxW: 150, hang: nextMain != null);
+                        var pr = Pill(ds, Tr.T("graph-handoff-becomes", ("field", RunOverlay.Field(i, "label"))), at, stroke, pal.CardRaised, stroke, size * 0.9f, wrap: true, maxW: 150, hang: nextMain != null);
                         if (pr.Width > 0) Mark(pr, p, task, tip, priority: 2);
                         continue;
                     }
@@ -1485,8 +1487,8 @@ public sealed class GraphView : UserControl
                     var route = new Route { Kind = "proposal", Source = source, Target = target };
                     route.Pts.AddRange(new[] { new Point(x1, y1), new Point(mx, y1), new Point(mx, y2), new Point(x2, y2) });
                     DrawRoute(ds, route, color, 1.8f, true);
-                    var label = (removing ? "删除" : group == "loops" ? "新回环" : "新跳转") +
-                        (RunOverlay.Field(i, "label") is { Length: > 0 } text ? "：" + text : "");
+                    var label = (removing ? Tr.T("run-remove") : group == "loops" ? Tr.T("graph-new-loop") : Tr.T("graph-new-jump")) +
+                        (RunOverlay.Field(i, "label") is { Length: > 0 } text ? Tr.T("graph-text-3") + text : "");
                     var where = new Vector2(SX(mx), SY((y1 + y2) / 2));
                     var pill = Pill(ds, label, where, color, pal.CardRaised, color, size * 0.9f, wrap: true, maxW: 150);
                     if (pill.Width > 0) Mark(pill, p, task, tip, priority: 2);
@@ -1532,7 +1534,7 @@ public sealed class GraphView : UserControl
         {
             ds.DrawText(m.M.Name, Area(x, r.Y + 4 * z, w, r.Height / 2 - 4 * z), Palette.Fade(pal.Text1, dim), Fmt(nsize, 600));
             var farBus = m.M.Via.FirstOrDefault(v => L!.Mods.TryGetValue(v, out var b) && b.Dock != m.Dock);
-            var kind = (m.M.Kind ?? "") + (farBus != null ? $" · 经由 {L!.Mods[farBus].Short}" : used == 0 ? "" : m.Hub ? $" · 公共 {used} 步" : $" · {used} 步");
+            var kind = (m.M.Kind ?? "") + (farBus != null ? Tr.T("graph-via", ("short", L!.Mods[farBus].Short)) : used == 0 ? "" : m.Hub ? Tr.T("graph-shared", ("used", used)) : Tr.T("graph-text-4", ("used", used)));
             ds.DrawText(kind, Area(x, r.Y + r.Height / 2, w, r.Height / 2 - 4 * z), Palette.Fade(m.Hub ? pal.AccentText : pal.Text3, dim), Fmt(ksize));
         }
         else ds.DrawText(m.Short, Area(x, r.Y, w, r.Height), Palette.Fade(pal.Text1, dim), Fmt(ksize, 600));
@@ -1564,15 +1566,15 @@ public sealed class GraphView : UserControl
     {
         var items = new (string Text, Color C, bool Dashed)[]
         {
-            ("收 / 读", pal.HowColor("收"), false), ("写", pal.HowColor("写"), false), ("调用", pal.HowColor("用"), false), ("配置", pal.HowColor("配置"), true),
-            ("回环", pal.Loop, true),
+            (Tr.T("graph-receive-read"), pal.HowColor("收"), false), (Tr.T("graph-write"), pal.HowColor("写"), false), (Tr.T("graph-call"), pal.HowColor("用"), false), (Tr.T("graph-configure"), pal.HowColor("配置"), true),
+            (Tr.T("run-loop"), pal.Loop, true),
         };
         float size = 11.5f, x = 16, y = (float)ActualHeight - 30;
         float total = items.Sum(i => TextWidth(ds, i.Text, size) + 34) + 12;
         var box = Area(x - 8, y - 6, total, 26);
         ds.FillRoundedRectangle(box, 8, 8, Palette.Fade(pal.CardRaised, 0.92f));
         ds.DrawRoundedRectangle(box, 8, 8, pal.CardStroke, 1);
-        total += TextWidth(ds, "改过", size) + 30;
+        total += TextWidth(ds, Tr.T("graph-changed-2"), size) + 30;
         box = Area(x - 8, y - 6, total, 26);
         ds.FillRoundedRectangle(box, 8, 8, Palette.Fade(pal.CardRaised, 0.92f));
         ds.DrawRoundedRectangle(box, 8, 8, pal.CardStroke, 1);
@@ -1585,7 +1587,7 @@ public sealed class GraphView : UserControl
         }
         ds.FillCircle(x + 8, y + 7, 3.5f, pal.Text3);
         ds.DrawCircle(x + 8, y + 7, 6.5f, pal.Ok, 1.3f);
-        ds.DrawText("改过", Area(x + 20, y - 3, 60, 20), pal.Text2, Fmt(size));
+        ds.DrawText(Tr.T("graph-changed-2"), Area(x + 20, y - 3, 60, 20), pal.Text2, Fmt(size));
         DrawRunLegend(ds, size, y - 32);
     }
 
@@ -1681,29 +1683,29 @@ public sealed class GraphView : UserControl
     /// window does not know is shown as unknown, never as done.</summary>
     internal static (string Label, string Glyph, string? Tone) RequirementLook(string state) => state switch
     {
-        "failed" => ("没通过", "\uE711", "failed"),
-        "waiting" => ("等你决定", "\uE77B", "stale"),
-        "working" => ("进行中", "\uE768", "reading"),
-        "open" => ("还没派工", "\uE8A5", null),
-        "stopped" => ("没做完", "\uE71A", null),
-        "reverted" => ("已撤回", "\uE7A7", null),
-        "done" => ("已完成", "\uE73E", "green"),
-        _ => ("状态未知", "\uE897", null),
+        "failed" => (Tr.T("graph-not-passed"), "\uE711", "failed"),
+        "waiting" => (Tr.T("graph-waiting-for-you"), "\uE77B", "stale"),
+        "working" => (Tr.T("tasks-in-progress"), "\uE768", "reading"),
+        "open" => (Tr.T("graph-not-dispatched-yet"), "\uE8A5", null),
+        "stopped" => (Tr.T("graph-not-finished"), "\uE71A", null),
+        "reverted" => (Tr.T("graph-reverted"), "\uE7A7", null),
+        "done" => (Tr.T("run-done"), "\uE73E", "green"),
+        _ => (Tr.T("graph-state-unknown"), "\uE897", null),
     };
 
     /// <summary>The requirement's state in full for a tooltip: goal, the host's sentence, version and acceptance count.</summary>
     internal static string RequirementTip(RequirementStep mark, RequirementsState? all)
     {
         var status = all?.Items.FirstOrDefault(r => r.Id == mark.Requirement)?.Status;
-        var lines = new List<string> { $"需求：{mark.Goal}", mark.Text };
+        var lines = new List<string> { Tr.T("graph-requirement", ("goal", mark.Goal)), mark.Text };
         if (status != null)
         {
             var detail = new List<string>();
-            if (!mark.Text.Contains($"第 {status.Version} 版")) detail.Add($"第 {status.Version} 版");
-            if (status.Passed is { } passed && status.Total > 0) detail.Add($"逐条验收 {passed}/{status.Total}");
+            if (!mark.Text.Contains(Tr.T("graph-version-2", ("version", status.Version)))) detail.Add(Tr.T("graph-version-2", ("version", status.Version)));
+            if (status.Passed is { } passed && status.Total > 0) detail.Add(Tr.T("details-item-by-item-review", ("passed", passed), ("total", status.Total)));
             if (detail.Count > 0) lines.Add(string.Join(" · ", detail));
         }
-        if (mark.More is > 0) lines.Add($"这一步还涉及另外 {mark.More} 条需求");
+        if (mark.More is > 0) lines.Add(Tr.T("graph-step-also-part", ("more", mark.More)));
         return string.Join("\n", lines);
     }
 
@@ -1732,7 +1734,7 @@ public sealed class GraphView : UserControl
         if (words) ds.DrawText(label, Area(br.X + h - 3, br.Y, w - h + 2, h), Palette.Fade(c, a), Fmt(size, 600));
         // A badge on its way out can no longer be clicked.
         if (ShowRequirements && f.Target > 0 && Requirements() is { } all && all.Steps?.GetValueOrDefault(id) is { } mark)
-            marks.Add((br, _ => { host.Select([id]); host.ShowDetails(); }, RequirementTip(mark, all) + "\n点一下看这一步的历史", 2));
+            marks.Add((br, _ => { host.Select([id]); host.ShowDetails(); }, RequirementTip(mark, all) + Tr.T("graph-click-see-step-s"), 2));
         return right - w - 4;
     }
     /// <summary>How a marked step is outlined, the same on the map and in its legend: a preview, or one of a task's three marks.</summary>
@@ -1749,35 +1751,35 @@ public sealed class GraphView : UserControl
         var states = runs.Values.Select(r => r.Kind).OfType<string>().ToHashSet();
         var items = new[] { "reading", "modified", "pending", "returned", "failed", "undetermined" }.Where(states.Contains)
             .Select(s => (Text: RunOverlay.Label(s), Glyph: RunOverlay.Glyph(s), C: RunOverlay.Tone(s, pal.Dark))).ToList();
-        if (runs.Values.Any(r => r.Questions.Count > 0)) items.Add(("待答问题", "\uE9CE", RunOverlay.Tone("question", pal.Dark)));
-        if (runs.Values.Any(r => r.Claims.Count > 0)) items.Add(("认领（Agent 说）", "\uE77B", pal.AccentText));
+        if (runs.Values.Any(r => r.Questions.Count > 0)) items.Add((Tr.T("graph-open-questions-2"), "\uE9CE", RunOverlay.Tone("question", pal.Dark)));
+        if (runs.Values.Any(r => r.Claims.Count > 0)) items.Add((Tr.T("graph-claimed-agent-says"), "\uE77B", pal.AccentText));
         var tests = runs.Values.Select(r => r.Test).OfType<string>().ToHashSet();
         var testItems = new[] { "green", "red", "stale" }.Where(tests.Contains)
             .Select(t => (Text: RunOverlay.TestLabel(t), Glyph: RunOverlay.TestGlyph(t), C: RunOverlay.Tone(t, pal.Dark), Stale: t == "stale")).ToList();
         // Outlined items: each drawn with the same line as on the map, so the legend tells them apart by line as well as colour.
         var dashed = new List<(string Text, Color C, float W, CanvasStrokeStyle? S)>();
-        if (proposals.Count > 0) dashed.Add(("待批提案", RunOverlay.Tone("proposal", pal.Dark), 1.5f, Dash));
+        if (proposals.Count > 0) dashed.Add((Tr.T("graph-proposals-waiting-for-approval"), RunOverlay.Tone("proposal", pal.Dark), 1.5f, Dash));
         if (RunOverlay.Marks is { } marks)
             foreach (var label in new[] { RunOverlay.MarkExtra, RunOverlay.MarkDone, RunOverlay.MarkPlanned }.Where(marks.Values.Contains))
             {
                 var (c, w, s) = MarkStroke(label);
-                dashed.Add((label, c, w, s));
+                dashed.Add((RunOverlay.MarkLabel(label), c, w, s));
             }
         else if (RunOverlay.Preview != null)
         {
             var (c, w, s) = MarkStroke(null);
-            dashed.Add(("预演波及", c, w, s));
+            dashed.Add((Tr.T("graph-preview-reach"), c, w, s));
         }
         // A task is named by what it is about; one without a title is just "一个任务", never its id.
-        var filter = RunOverlay.Filter == null ? "" : RunOverlay.Filter == RunOverlay.Main ? "只看本工作区的外部 Agent"
-            : TaskNames.Of(RunOverlay.Filter) is var named && named != RunOverlay.Filter ? $"只看任务「{named}」" : "只看一个任务";
+        var filter = RunOverlay.Filter == null ? "" : RunOverlay.Filter == RunOverlay.Main ? Tr.T("graph-only-outside-agents-in")
+            : TaskNames.Of(RunOverlay.Filter) is var named && named != RunOverlay.Filter ? Tr.T("graph-only-task", ("named", named)) : Tr.T("graph-only-one-task");
         // Requirement states on the steps, by icon, colour and word.
         var reqKinds = new HashSet<string>();
         foreach (var f in requirementFades.Values) if (f.Target > 0 && f.Kind != null) reqKinds.Add(f.Kind);
         foreach (var kind in RequirementOrder.Where(reqKinds.Contains))
         {
             var (label, glyph, tone) = RequirementLook(kind);
-            testItems.Add(("需求：" + label, glyph, tone == null ? pal.Text3 : RunOverlay.Tone(tone, pal.Dark), false));
+            testItems.Add((Tr.T("graph-requirement-2") + label, glyph, tone == null ? pal.Text3 : RunOverlay.Tone(tone, pal.Dark), false));
         }
         if (items.Count == 0 && testItems.Count == 0 && dashed.Count == 0 && filter.Length == 0) return;
         float x = 16;

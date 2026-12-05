@@ -50,17 +50,15 @@ public sealed partial class ChatPane : UserControl
         this.shell = shell;
         IsTabStop = true;
         UseSystemFocusVisuals = false;
-        foreach (var name in new[] { "问答", "技术计划", "业务需求" }) modeBar.Items.Add(new SelectorBarItem { Text = name });
+        for (var i = 0; i < Modes.Length; i++) modeBar.Items.Add(new SelectorBarItem());
         modeBar.SelectionChanged += (_, _) =>
         {
             var index = modeBar.SelectedItem == null ? -1 : modeBar.Items.IndexOf(modeBar.SelectedItem);
             if (!syncing && index >= 0 && state?.Mode != Modes[index]) _ = shell.Ask("setChat", new { mode = Modes[index] });
         };
         historyButton = new ToggleButton { Content = Kit.Icon("\uE81C"), Padding = new Thickness(8), BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(historyButton, "显示这个项目的全部对话");
-        ToolTipService.SetToolTip(historyButton, "显示这个项目的全部对话");
         historyButton.Click += (_, _) => _ = shell.Ask("setChat", new { history = historyButton.IsChecked == true });
-        var fresh = Kit.IconButton("\uE70F", "新对话", () => _ = NewAsync());
+        fresh = Kit.IconButton("\uE70F", "", () => _ = NewAsync());
         fresh.VerticalAlignment = VerticalAlignment.Center;
         var head = Kit.Split(modeBar, Kit.Row(0, historyButton, fresh), 4);
         head.Padding = new Thickness(4, 0, 4, 0);
@@ -85,20 +83,19 @@ public sealed partial class ChatPane : UserControl
         foreach (var key in new[] { "TextControlBackgroundFocused", "TextControlBackgroundPointerOver", "TextControlBorderBrushFocused" })
             input.Resources[key] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         input.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
-        AutomationProperties.SetName(input, "对话草稿");
         ScrollViewer.SetVerticalScrollBarVisibility(input, ScrollBarVisibility.Auto);
         draftTimer = new(DispatcherQueue, TimeSpan.FromMilliseconds(500), SaveDraft);
         input.TextChanged += (_, _) => { if (!syncing) draftTimer.Restart(); ShowSend(); };
         input.LostFocus += (_, _) => SaveDraft();
         input.PreviewKeyDown += OnInputKey;
 
-        var file = Kit.IconButton("\uE723", "添加项目文件，也可以直接输入 @路径", () => { });
+        var file = fileButton = Kit.IconButton("\uE723", "", () => { });
         file.Click += (_, _) => ShowFiles(file);
-        var commands = Kit.IconButton("\uE756", "打开命令，也可以在空白草稿里输入 /", () => { });
+        var commands = commandsButton = Kit.IconButton("\uE756", "", () => { });
         commands.Click += (_, _) => ShowCommands(commands);
         modelButton = new Button { Content = modelText, Style = Res.Style("GhostButtonStyle"), MinHeight = 28, Padding = new Thickness(8, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Left };
         modelButton.Click += (_, _) => ShowModel();
-        var scope = Kit.IconButton("\uE946", "查看会发送哪些内容", () => { });
+        var scope = Kit.IconButton("\uE946", "", () => { });
         // What goes to the Agent is listed before sending, item by item with its size, and says whether the Agent can read more.
         // Opened in code, not through Button.Flyout, so a screen reader's or a keyboard's press opens it too. A second press closes it.
         scope.Click += (_, _) =>
@@ -107,10 +104,8 @@ public sealed partial class ChatPane : UserControl
             else scopeFlyout.ShowAt(scope);
         };
         scopeButton = scope;
-        AutomationProperties.SetName(scope, "这次提供给 Agent 的内容");
-        ToolTipService.SetToolTip(scope, "这次提供给 Agent 的内容");
-        sendButton = Kit.Secondary("\uE724", "发送", () => _ = SendAsync(), "只读发送（Ctrl+Enter）");
-        stopButton = Kit.Secondary("\uE71A", "停止", () => shell.Ask("stopChat"));
+        sendButton = Kit.Secondary("\uE724", "", () => _ = SendAsync());
+        stopButton = Kit.Secondary("\uE71A", "", () => shell.Ask("stopChat"));
         var tools = new Grid { ColumnSpacing = 4 };
         for (var i = 0; i < 3; i++)
             tools.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -130,10 +125,29 @@ public sealed partial class ChatPane : UserControl
             Grid.SetRow(element, row);
             grid.Children.Add(element);
         }
-        AutomationProperties.SetName(scroll, "对话内容");
         Content = grid;
         tick.Tick += (_, _) => { if (liveClock != null) liveClock.Text = Kit.Since(startedAt); };
+        SayFrame();
+        Tr.Changed += () => { SayFrame(); Refresh(); };
         ShowSend();
+    }
+
+    readonly Button fresh, fileButton, commandsButton;
+
+    /// <summary>The pane's own words, in the interface language; said again when it changes.</summary>
+    void SayFrame()
+    {
+        string[] modes = [Tr.T("chat-ask"), Tr.T("chat-technical-plan"), Tr.T("chat-requirement")];
+        for (var i = 0; i < modes.Length && i < modeBar.Items.Count; i++) modeBar.Items[i].Text = modes[i];
+        Kit.Name(historyButton, Tr.T("chat-show-every-conversation-in"));
+        Kit.Name(fresh, Tr.T("chat-new-conversation"));
+        AutomationProperties.SetName(input, Tr.T("chat-message-draft"));
+        Kit.Name(fileButton, Tr.T("chat-add-project-file-or"));
+        Kit.Name(commandsButton, Tr.T("chat-open-commands-or-type"));
+        if (scopeButton != null) Kit.Name(scopeButton, Tr.T("chat-what-agent-gets-time"));
+        Kit.Say(sendButton, "\uE724", Tr.T("chat-send"), Tr.T("chat-send-read-only-ctrl"));
+        Kit.Say(stopButton, "\uE71A", Tr.T("chat-stop"));
+        AutomationProperties.SetName(scroll, Tr.T("chat-conversation"));
     }
 
     public void FocusInput() => DispatcherQueue.TryEnqueue(() => App.Guard(() => input.Focus(FocusState.Programmatic)));
@@ -161,22 +175,22 @@ public sealed partial class ChatPane : UserControl
             // The host's draft replaces the box only when the box holds nothing newer than what was saved.
             if (otherProject || (c.Draft != saved && Lines(input.Text) == saved)) input.Text = c.Draft;
             if (otherProject || Lines(input.Text) == c.Draft) saved = c.Draft;
-            input.PlaceholderText = c.FeedbackTo != null ? "写清方案要怎么改" : c.Mode switch
+            input.PlaceholderText = c.FeedbackTo != null ? Tr.T("chat-say-how-plan-should") : c.Mode switch
             {
-                "Ask" => "问这个项目的问题，回答只读，不会改动文件",
-                "Plan" => "说明想怎么改，会生成一份技术计划",
-                _ => "用自己的话写：谁要完成什么事",
+                "Ask" => Tr.T("chat-ask-about-project-answers"),
+                "Plan" => Tr.T("chat-say-how-you-d"),
+                _ => Tr.T("chat-in-your-own-words"),
             };
         }
         finally { syncing = false; }
         // Short enough to fit beside the other controls; the full setting stays in the accessible name.
-        var full = $"{c.ProviderName} · {(c.Model.Length > 0 ? c.Model : "选择模型")} · {(c.Effort.Length > 0 ? "推理强度" + Kit.EffortName(c.Effort) : "默认推理强度")}";
+        var full = Tr.T("chat-text", ("providerName", c.ProviderName), ("c", (c.Model.Length > 0 ? c.Model : Tr.T("chat-choose-model-2"))), ("effortName", (c.Effort.Length > 0 ? Tr.T("chat-effort", ("name", Kit.EffortName(c.Effort))) : Tr.T("chat-default-reasoning-effort"))));
         // A model whose name already says whose it is (claude-…, gemini-…) does not repeat the provider in front of it.
         var named = c.Model.Length > 0 && c.Model.StartsWith(c.ProviderName + "-", StringComparison.OrdinalIgnoreCase);
-        modelText.Text = c.Model.Length == 0 ? $"{c.ProviderName} 选择模型 · {Kit.EffortName(c.Effort)}"
+        modelText.Text = c.Model.Length == 0 ? Tr.T("chat-choose-model", ("providerName", c.ProviderName), ("effortName", Kit.EffortName(c.Effort)))
             : named ? $"{c.Model} · {Kit.EffortName(c.Effort)}" : $"{c.ProviderName} {c.Model} · {Kit.EffortName(c.Effort)}";
-        AutomationProperties.SetName(modelButton, $"模型设置：{full}");
-        ToolTipService.SetToolTip(modelButton, "选择只读 Agent、模型和推理强度");
+        AutomationProperties.SetName(modelButton, Tr.T("chat-model-settings", ("full", full)));
+        ToolTipService.SetToolTip(modelButton, Tr.T("chat-choose-read-only-agent"));
         refreshModel?.Invoke();
         ShowScope(c);
         ShowContext(c);
@@ -190,12 +204,12 @@ public sealed partial class ChatPane : UserControl
 
     static string KindLabel(string kind) => kind switch
     {
-        "step" => "步骤",
-        "neighbor" => "上下游",
-        "criteria" => "验收标准",
-        "decision" => "历史决策",
-        "file" => "文件",
-        _ => "其他",
+        "step" => Tr.T("library-kind-step"),
+        "neighbor" => Tr.T("chat-neighbors"),
+        "criteria" => Tr.T("details-acceptance-criteria"),
+        "decision" => Tr.T("chat-past-decisions"),
+        "file" => Tr.T("chat-file"),
+        _ => Tr.T("chat-other"),
     };
 
     /// <summary>
@@ -209,7 +223,7 @@ public sealed partial class ChatPane : UserControl
         var access = preview?.Access ?? (provider == "codex" ? "repo" : "material");
         if (scopeButton != null)
         {
-            var summary = preview == null ? "这次提供给 Agent 的内容" : $"这次提供给 Agent 的内容：{preview.Items.Count} 项，{Size(preview.Total)}";
+            var summary = preview == null ? Tr.T("chat-what-agent-gets-time") : Tr.T("chat-what-agent-gets-time-2", ("count", preview.Items.Count), ("size", Size(preview.Total)));
             AutomationProperties.SetName(scopeButton, summary);
             ToolTipService.SetToolTip(scopeButton, summary);
         }
@@ -218,22 +232,22 @@ public sealed partial class ChatPane : UserControl
         if (key == scopeKey) return;
         scopeKey = key;
         var who = Kit.Provider(provider);
-        var lines = Kit.Column(8, Kit.Strong("这次提供给 Agent 的内容"), Kit.Tone(access == "repo" ? "warn" : "neutral", access == "repo"
-            ? $"{who} 会收到下面列出的内容和这次对话。它还能读这个仓库里的文件，但改不了。"
-            : $"{who} 只收到下面列出的内容和这次对话，读不了文件，也不能运行命令。"));
-        if (preview == null) lines.Children.Add(Kit.Hint("选好步骤或文件后，这里会列出每一项和它的大小。"));
+        var lines = Kit.Column(8, Kit.Strong(Tr.T("chat-what-agent-gets-time")), Kit.Tone(access == "repo" ? "warn" : "neutral", access == "repo"
+            ? Tr.T("chat-gets-what-s-listed", ("who", who))
+            : Tr.T("chat-gets-only-what-s", ("who", who))));
+        if (preview == null) lines.Children.Add(Kit.Hint(Tr.T("chat-once-you-pick-steps")));
         else
         {
             foreach (var item in preview.Items)
             {
-                var name = Kit.Wrap(item.Secret ? Kit.Pill("danger", "疑似密钥") : null, Kit.Hint(KindLabel(item.Kind), wrap: false), Res.Text(item.Label));
+                var name = Kit.Wrap(item.Secret ? Kit.Pill("danger", Tr.T("chat-looks-like-secret")) : null, Kit.Hint(KindLabel(item.Kind), wrap: false), Res.Text(item.Label));
                 lines.Children.Add(Kit.Split(name, Kit.Hint(Size(item.Bytes), wrap: false)));
             }
-            if (preview.Items.Count == 0) lines.Children.Add(Kit.Hint("没有选中的步骤或文件。"));
-            lines.Children.Add(Kit.Hint($"合计 {Size(preview.Total)}，上限 {Size(preview.Limit)}。超过上限不会截断，而是不发送。"));
+            if (preview.Items.Count == 0) lines.Children.Add(Kit.Hint(Tr.T("chat-no-steps-or-files")));
+            lines.Children.Add(Kit.Hint(Tr.T("chat-in-all-limit-over", ("size", Size(preview.Total)), ("size2", Size(preview.Limit)))));
             if (preview.Problem is { Length: > 0 } problem) lines.Children.Add(Kit.Selectable(Kit.Tone("danger", problem)));
         }
-        lines.Children.Add(Kit.Hint("对话的正文是：草稿和同一对话最近四轮的问答；修改方案时附上一版；业务需求还附可用角色和地图的编号、名称。"));
+        lines.Children.Add(Kit.Hint(Tr.T("chat-message-body-draft-last")));
         scopeFlyout.Content = new Border { MaxWidth = 380, MaxHeight = 480, Child = Kit.Scroll(lines, new Thickness(0, 0, 12, 0)) };
     }
 
@@ -256,7 +270,7 @@ public sealed partial class ChatPane : UserControl
         sendButton.Style = Res.Style(ready ? "AccentButtonStyle" : "DefaultButtonStyle");
         stopButton.Visibility = live != null ? Visibility.Visible : Visibility.Collapsed;
         stopButton.IsEnabled = live?.Stopping != true;
-        stopButton.Content = Kit.Label("\uE71A", live?.Stopping == true ? "正在停止…" : "停止");
+        stopButton.Content = Kit.Label("\uE71A", live?.Stopping == true ? Tr.T("tasks-stopping") : Tr.T("chat-stop"));
     }
 
     async Task SendAsync()
@@ -281,8 +295,8 @@ public sealed partial class ChatPane : UserControl
             if (context?.Problem is { Length: > 0 }) return;
             // Something that looks like a key or password goes out only after the person says so. Nothing is rewritten silently.
             var secrets = context?.Items.Where(i => i.Secret).Select(i => i.Label).Distinct().ToList() ?? [];
-            if (secrets.Count > 0 && !await shell.Confirm("附件里有疑似密钥",
-                    $"{string.Join("、", secrets)} 里有看起来像密钥或密码的内容。发给 Agent 以后收不回来。确定要发送吗？", "仍要发送"))
+            if (secrets.Count > 0 && !await shell.Confirm(Tr.T("chat-attachment-looks-like-holds"),
+                    Tr.T("chat-has-what-looks-like", ("join", string.Join(Tr.T("list-sep"), secrets))), Tr.T("chat-send-anyway")))
                 return;
             var request = secrets.Count > 0 ? (object)new { mode, text, allowSecrets = true } : new { mode, text };
             if (await shell.Ask("sendChat", request) && Lines(input.Text) == text)
@@ -300,7 +314,7 @@ public sealed partial class ChatPane : UserControl
 
     async Task NewAsync()
     {
-        if (state?.Live != null && !await shell.Confirm("开始新对话？", "正在生成的回复会停止。旧对话和没有发送的草稿都会保留。", "停止并开始")) return;
+        if (state?.Live != null && !await shell.Confirm(Tr.T("chat-start-new-conversation"), Tr.T("chat-reply-being-written-will"), Tr.T("chat-stop-start"))) return;
         await shell.Ask("newChat");
         FocusInput();
     }
@@ -340,18 +354,18 @@ public sealed partial class ChatPane : UserControl
             AutomationProperties.SetName(b, name);
             return b;
         }
-        foreach (var step in c.Steps) chips.Children.Add(Chip("\uE711", step, $"从上下文中移除 {step}", () => _ = shell.Ask("chatContext", new { removeStep = step })));
-        foreach (var file in c.Files) chips.Children.Add(Chip("\uE711", file, $"移除文件 {file}", () => _ = shell.Ask("chatContext", new { removeFile = file })));
+        foreach (var step in c.Steps) chips.Children.Add(Chip("\uE711", step, Tr.T("chat-remove-from-context", ("step", step)), () => _ = shell.Ask("chatContext", new { removeStep = step })));
+        foreach (var file in c.Files) chips.Children.Add(Chip("\uE711", file, Tr.T("chat-remove-file", ("file", file)), () => _ = shell.Ask("chatContext", new { removeFile = file })));
         if (selected.Count > 0)
-            chips.Children.Add(Chip("\uE710", shell.Data?.Label(selected) ?? "", "把当前选中的步骤加入上下文", async () =>
+            chips.Children.Add(Chip("\uE710", shell.Data?.Label(selected) ?? "", Tr.T("chat-add-selected-steps-context"), async () =>
             {
                 foreach (var id in selected) if (!await shell.Ask("chatContext", new { addStep = id })) return;
             }));
         // A problem with what would be sent (too large, a file that cannot be read) is said where the person types.
         var problem = c.Context?.Problem is { Length: > 0 } p ? Kit.Selectable(Kit.Tone("danger", p)) : null;
         context.Child = chips.Children.Count > 0 || problem != null ? Kit.Column(4, chips.Children.Count > 0 ? chips : null, problem) : null;
-        feedback.Child = c.FeedbackTo == null ? null : Kit.Split(Kit.Tone("accent", "正在修改当前方案，请填写反馈。"),
-            Kit.Ghost(null, "取消反馈", () => shell.Ask("chatFeedback", new { index = (int?)null })));
+        feedback.Child = c.FeedbackTo == null ? null : Kit.Split(Kit.Tone("accent", Tr.T("chat-revising-current-plan-write")),
+            Kit.Ghost(null, Tr.T("chat-cancel-feedback"), () => shell.Ask("chatFeedback", new { index = (int?)null })));
     }
 
     /// <summary>The map selection changed, so the "add selected" chip may too.</summary>
@@ -362,9 +376,9 @@ public sealed partial class ChatPane : UserControl
         var known = shell.Data is { } d
             ? d.Nodes.Select(n => n.Id).Concat(d.Modules.Select(m => m.Id)).SelectMany(d.CodeOf).Select(a => MapData.SplitAnchor(a).File).Distinct().Order().ToList()
             : [];
-        var box = new AutoSuggestBox { PlaceholderText = "项目相对路径", Width = 300, QueryIcon = new SymbolIcon(Symbol.Add), ItemsSource = known.Take(12).ToList() };
-        AutomationProperties.SetName(box, "项目文件");
-        var flyout = new Flyout { Content = Kit.Column(8, Kit.Hint("选择地图登记过的文件，或者输入项目里的其他路径。"), box), Placement = FlyoutPlacementMode.Top };
+        var box = new AutoSuggestBox { PlaceholderText = Tr.T("chat-path-within-project"), Width = 300, QueryIcon = new SymbolIcon(Symbol.Add), ItemsSource = known.Take(12).ToList() };
+        AutomationProperties.SetName(box, Tr.T("chat-project-file"));
+        var flyout = new Flyout { Content = Kit.Column(8, Kit.Hint(Tr.T("chat-pick-file-map-knows")), box), Placement = FlyoutPlacementMode.Top };
         box.TextChanged += (_, e) =>
         {
             if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
@@ -390,13 +404,13 @@ public sealed partial class ChatPane : UserControl
             item.Click += (_, _) => act();
             menu.Items.Add(item);
         }
-        Add("\uE8BD", "问答", () => _ = shell.Ask("setChat", new { mode = "Ask" }));
-        Add("\uE9D5", "技术计划", () => _ = shell.Ask("setChat", new { mode = "Plan" }));
+        Add("\uE8BD", Tr.T("chat-ask"), () => _ = shell.Ask("setChat", new { mode = "Ask" }));
+        Add("\uE9D5", Tr.T("chat-technical-plan"), () => _ = shell.Ask("setChat", new { mode = "Plan" }));
         // Business requirements lead to dispatch: they belong to the strict workflow, an extension.
-        if (shell.Strict) Add("\uE82D", "业务需求", () => _ = shell.Ask("setChat", new { mode = "Business" }));
+        if (shell.Strict) Add("\uE82D", Tr.T("chat-requirement"), () => _ = shell.Ask("setChat", new { mode = "Business" }));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("\uE70F", "新对话", () => _ = NewAsync());
-        Add("\uE716", "角色与模型", () => _ = RolesDialog.ShowAsync(shell));
+        Add("\uE70F", Tr.T("chat-new-conversation"), () => _ = NewAsync());
+        Add("\uE716", Tr.T("menu-roles"), () => _ = RolesDialog.ShowAsync(shell));
         menu.Closed += (_, _) => FocusInput();
         menu.ShowAt(at);
     }
@@ -404,11 +418,11 @@ public sealed partial class ChatPane : UserControl
     void ShowModel()
     {
         var busy = false;
-        var provider = new ComboBox { Header = "只读 Agent", ItemsSource = Providers.Select(Kit.Provider).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var model = new ComboBox { Header = "模型", IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var effort = new ComboBox { Header = "推理强度", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var provider = new ComboBox { Header = Tr.T("chat-read-only-agent"), ItemsSource = Providers.Select(Kit.Provider).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var model = new ComboBox { Header = Tr.T("chat-model"), IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var effort = new ComboBox { Header = Tr.T("tasks-reasoning-effort"), HorizontalAlignment = HorizontalAlignment.Stretch };
         var catalog = Kit.Hint("");
-        var reload = Kit.Ghost("\uE72C", "刷新模型", () => shell.Ask("refreshModels"));
+        var reload = Kit.Ghost("\uE72C", Tr.T("chat-refresh-models"), () => shell.Ask("refreshModels"));
         var panel = Kit.Column(12, provider, model, effort, Kit.Split(catalog, reload));
         panel.Width = 300;
         string modelsKey = "", effortsKey = "";
@@ -422,7 +436,7 @@ public sealed partial class ChatPane : UserControl
             if (model.SelectedItem as string != c.Model) model.SelectedItem = c.Model;
             if (model.FocusState == FocusState.Unfocused) model.Text = c.Model;
             var efforts = c.Efforts.Contains(c.Effort) ? c.Efforts : [c.Effort, .. c.Efforts];
-            if (KeyedStack.Version(efforts) is var ek && ek != effortsKey) { effortsKey = ek; effort.ItemsSource = efforts.Select(x => x.Length > 0 ? x : "模型默认").ToList(); }
+            if (KeyedStack.Version(efforts) is var ek && ek != effortsKey) { effortsKey = ek; effort.ItemsSource = efforts.Select(x => x.Length > 0 ? x : Tr.T("tasks-model-default")).ToList(); }
             effort.SelectedIndex = efforts.IndexOf(c.Effort);
             catalog.Text = c.Catalog;
             reload.IsEnabled = !c.CatalogBusy;
@@ -467,24 +481,24 @@ public sealed partial class ChatPane : UserControl
         {
             // Streaming changes the text in place. It becomes formatted once, when the reply is complete.
             if (liveText.Text != reply.Response) liveText.Text = reply.Response;
-            liveNow.Text = reply.Stopping ? "正在停止…" : reply.Now.Length > 0 ? reply.Now : "正在等待回复";
+            liveNow.Text = reply.Stopping ? Tr.T("tasks-stopping") : reply.Now.Length > 0 ? reply.Now : Tr.T("chat-waiting-for-reply");
             liveClock.Text = Kit.Since(startedAt);
             tick.Start();
         }
         else tick.Stop();
         empty.Child = rows.Count > 0 ? null : c.Mode switch
         {
-            "Ask" => Kit.Empty("\uE8BD", "问问这个项目", "回答时只看你给它的内容，不会改动任何文件。"),
-            "Plan" => Kit.Empty("\uE9D5", "先看计划，再决定要不要改", "选中步骤并加入上下文，计划可以直接转入待办。"),
-            _ => Kit.Empty("\uE82D", "从业务目标开始", "你会先看到目标、流程和验收条件。确认之后才会派工。"),
+            "Ask" => Kit.Empty("\uE8BD", Tr.T("chat-ask-about-project"), Tr.T("chat-answers-look-only-at")),
+            "Plan" => Kit.Empty("\uE9D5", Tr.T("chat-see-plan-first-then"), Tr.T("chat-pick-steps-add-them")),
+            _ => Kit.Empty("\uE82D", Tr.T("chat-start-from-business-goal"), Tr.T("chat-you-ll-see-goal")),
         };
         pager.Child = c.Pages <= 1 ? null : Pager(c);
     }
 
     StackPanel Pager(ChatState c)
     {
-        var older = Kit.Ghost("\uE76B", "较早", () => shell.Ask("chatPage", new { page = c.Page + 1 }));
-        var newer = Kit.Ghost("\uE76C", "较新", () => shell.Ask("chatPage", new { page = c.Page - 1 }));
+        var older = Kit.Ghost("\uE76B", Tr.T("chat-earlier"), () => shell.Ask("chatPage", new { page = c.Page + 1 }));
+        var newer = Kit.Ghost("\uE76C", Tr.T("chat-later"), () => shell.Ask("chatPage", new { page = c.Page - 1 }));
         older.IsEnabled = c.Page < c.Pages - 1;
         newer.IsEnabled = c.Page > 0;
         var where = Kit.Hint($"{c.Pages - c.Page} / {c.Pages}", wrap: false);
@@ -501,7 +515,7 @@ public sealed partial class ChatPane : UserControl
             Style = Res.Style("UserBubbleStyle"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(40, 0, 0, 0),
             Child = Kit.Selectable(Res.Text(text)),
         };
-        AutomationProperties.SetName(bubble, "你");
+        AutomationProperties.SetName(bubble, Tr.T("tasks-you"));
         return bubble;
     }
 
@@ -515,7 +529,7 @@ public sealed partial class ChatPane : UserControl
         liveClock.IsTextSelectionEnabled = false;
         liveClock.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetLiveSetting(liveNow, AutomationLiveSetting.Polite);
-        var badge = Kit.Wrap(Kit.Strong(live.Provider), Kit.Pill("accent", "执行中"), Kit.Pill("neutral", live.Actual.Length > 0 ? live.Actual : $"请求 {live.Requested}"));
+        var badge = Kit.Wrap(Kit.Strong(live.Provider), Kit.Pill("accent", Tr.T("tasks-running")), Kit.Pill("neutral", live.Actual.Length > 0 ? live.Actual : Tr.T("chat-asked-for", ("requested", live.Requested))));
         var panel = Kit.Column(8, Bubble(live.User), Reply(Kit.Column(8, Kit.Split(badge, liveClock), liveNow, liveText)));
         // The message just sent rises into place; the finished reply later takes its place without moving again.
         Moves.WhenShown(panel, () => Moves.Enter(panel, y: 12, milliseconds: (int)(Motion.Normal * 1000)));
@@ -536,17 +550,17 @@ public sealed partial class ChatPane : UserControl
     /// </summary>
     Border ProgressBlock(RequirementView r)
     {
-        var head = Kit.Wrap(Kit.Hint("已派出"));
+        var head = Kit.Wrap(Kit.Hint(Tr.T("chat-dispatched")));
         if (r.Status is { } s)
         {
             head.Children.Add(Kit.Pill(s.Tone, s.Text));
-            if (s.Passed is { } passed && s.Total > 0) head.Children.Add(Kit.Hint($"逐条验收 {passed}/{s.Total}"));
+            if (s.Passed is { } passed && s.Total > 0) head.Children.Add(Kit.Hint(Tr.T("details-item-by-item-review", ("passed", passed), ("total", s.Total))));
         }
         foreach (var child in head.Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Center;
         var list = Kit.Column(4);
         foreach (var task in r.Tasks)
         {
-            var name = task.Title is { Length: > 0 } title ? title : $"按第 {task.Version} 版派出的任务";
+            var name = task.Title is { Length: > 0 } title ? title : Tr.T("details-task-dispatched-from-version", ("version", task.Version));
             // State, title, and what it waits for: the title gives way, so the state and the wait stay visible in a narrow pane.
             var line = new Grid { ColumnSpacing = 8 };
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -563,7 +577,7 @@ public sealed partial class ChatPane : UserControl
                 line.Children.Add(wait);
             }
             var open = new Button { Content = line, Style = Res.Style("GhostButtonStyle"), HorizontalContentAlignment = HorizontalAlignment.Left, HorizontalAlignment = HorizontalAlignment.Stretch };
-            AutomationProperties.SetName(open, $"{name} {task.State}{(task.Next is { Length: > 0 } n ? "，" + n : "")}");
+            AutomationProperties.SetName(open, Tr.T("chat-text-2", ("name", name), ("state", task.State), ("task", (task.Next is { Length: > 0 } n ? Tr.T("kit-duty-sep") + n : ""))));
             open.Click += (_, _) => shell.OpenTask(task.Task);
             list.Children.Add(open);
         }
@@ -573,24 +587,24 @@ public sealed partial class ChatPane : UserControl
     StackPanel Turn(ChatTurn t)
     {
         var badge = Kit.Wrap(Kit.Strong(t.Provider));
-        badge.Children.Add(t.Actual.Length > 0 ? Kit.Pill("neutral", t.Actual, "模型服务说这一轮用的型号")
-            : Kit.Pill("neutral", $"选的是 {t.Requested}", "模型服务没有说实际用的型号，这里是你选的型号"));
-        if (t.Failed) badge.Children.Add(Kit.Pill("danger", "未完成"));
-        if (t.Proposal) badge.Children.Add(Kit.Pill(t.Current ? "success" : "neutral", $"{(t.Current ? "当前方案" : "历史方案")} · 第 {t.Version} 版"));
+        badge.Children.Add(t.Actual.Length > 0 ? Kit.Pill("neutral", t.Actual, Tr.T("chat-model-service-says-round"))
+            : Kit.Pill("neutral", Tr.T("chat-chose", ("requested", t.Requested)), Tr.T("chat-model-service-didn-t")));
+        if (t.Failed) badge.Children.Add(Kit.Pill("danger", Tr.T("chat-not-finished")));
+        if (t.Proposal) badge.Children.Add(Kit.Pill(t.Current ? "success" : "neutral", Tr.T("chat-version", ("t", (t.Current ? Tr.T("chat-current-plan") : Tr.T("chat-past-plan"))), ("version", t.Version))));
         else if (state?.History == true) badge.Children.Add(Kit.Pill("neutral", t.ModeName));
-        var copy = Kit.IconButton("\uE8C8", "复制原文", () => shell.CopyText(t.Response, "已复制原文"));
+        var copy = Kit.IconButton("\uE8C8", Tr.T("chat-copy-original-text"), () => shell.CopyText(t.Response, Tr.T("chat-original-text-copied")));
         copy.VerticalAlignment = VerticalAlignment.Top;
         var body = Kit.Column(12, Kit.Split(badge, copy));
         if (t.Plan is { } plan)
         {
-            body.Children.Add(Kit.Column(4, Kit.Hint("业务目标"), Kit.Selectable(Kit.Strong(plan.Goal))));
-            body.Children.Add(Numbered("用户会怎么用", plan.Journey));
-            body.Children.Add(Numbered("怎样算做好", plan.Acceptance));
+            body.Children.Add(Kit.Column(4, Kit.Hint(Tr.T("chat-business-goal")), Kit.Selectable(Kit.Strong(plan.Goal))));
+            body.Children.Add(Numbered(Tr.T("chat-how-people-will-use"), plan.Journey));
+            body.Children.Add(Numbered(Tr.T("chat-what-counts-as-done"), plan.Acceptance));
         }
         else body.Children.Add(Markdown.View(t.Response, shell));
         strips.Remove(t.Index);
         if (Tags(t).Count > 0) body.Children.Add(strips[t.Index] = new TagStrip());
-        if (t.Proposal && !t.Current) body.Children.Add(Kit.Hint("历史版本仅供查阅。"));
+        if (t.Proposal && !t.Current) body.Children.Add(Kit.Hint(Tr.T("chat-past-versions-are-for")));
         if (Progress(t) is { } progress)
         {
             var block = ProgressBlock(progress);
@@ -604,7 +618,7 @@ public sealed partial class ChatPane : UserControl
         }
         if (t.Usage is { Text.Length: > 0 } usage)
         {
-            var spent = Kit.Hint($"这一轮的用量：{usage.Line}");
+            var spent = Kit.Hint(Tr.T("chat-round-s-usage", ("line", usage.Line)));
             if (usage.Line != usage.Text)
             {
                 ToolTipService.SetToolTip(spent, usage.Text);
@@ -623,9 +637,9 @@ public sealed partial class ChatPane : UserControl
             // Once the plan has been sent out, sending it again is no longer the thing to do next, so it steps back.
             var sent = Progress(t) != null;
             body.Children.Add(Kit.Wrap(
-                sent ? Kit.Secondary("\uE9D5", "审阅并派工", Dispatch) : Kit.Primary("\uE9D5", "审阅并派工", Dispatch),
-                Kit.Secondary("\uE8BD", "提反馈", async () => { var ok = await shell.Ask("chatFeedback", new { index = (int?)t.Index }); if (ok) FocusInput(); return ok; }),
-                Kit.Secondary("\uE710", "转入待办", () => ToTodos(t))));
+                sent ? Kit.Secondary("\uE9D5", Tr.T("todo-review"), Dispatch) : Kit.Primary("\uE9D5", Tr.T("todo-review"), Dispatch),
+                Kit.Secondary("\uE8BD", Tr.T("chat-give-feedback"), async () => { var ok = await shell.Ask("chatFeedback", new { index = (int?)t.Index }); if (ok) FocusInput(); return ok; }),
+                Kit.Secondary("\uE710", Tr.T("chat-move-do"), () => ToTodos(t))));
         }
         return Kit.Column(8, Bubble(t.User), Reply(body));
     }
@@ -639,7 +653,7 @@ public sealed partial class ChatPane : UserControl
         if (t.Mode != "Business" || t.Plan is not { } plan) return await shell.Ask("importPlan", new { index = t.Index });
         if (plan.Work.Count == 0)
         {
-            shell.ShowMessage("这份方案还没有分到角色的工作项，没有可以转入待办的内容。", error: true);
+            shell.ShowMessage(Tr.T("chat-plan-has-no-work"), error: true);
             return false;
         }
         // Adding an item that is already on the list changes nothing, so pressing this again finishes what an earlier press left.
@@ -672,17 +686,17 @@ public sealed partial class ChatPane : UserControl
             list.Add(new TagItem(id, glyph, name, count > 0 ? count.ToString() : "", "neutral", false, version, build));
         if (t.Plan is { Work.Count: > 0 } plan)
         {
-            Add("work", "\uE912", "技术分解", plan.Work.Count, () => Work(t, plan));
-            if (plan.Alternatives.Count > 0) Add("other", "\uE8AB", "备选方案", plan.Alternatives.Count, () => Numbered("", plan.Alternatives));
+            Add("work", "\uE912", Tr.T("chat-technical-breakdown"), plan.Work.Count, () => Work(t, plan));
+            if (plan.Alternatives.Count > 0) Add("other", "\uE8AB", Tr.T("chat-alternatives"), plan.Alternatives.Count, () => Numbered("", plan.Alternatives));
         }
-        if (t.Diff is { } diff) Add("diff", "\uE8A5", "版本差异", diff.Count, () => Difference(diff));
+        if (t.Diff is { } diff) Add("diff", "\uE8A5", Tr.T("chat-differences-between-versions"), diff.Count, () => Difference(diff));
         if (t.Steps.Count + t.Files.Count > 0 || t.Proposal)
-            Add("sent", "\uE724", "发送范围", t.Steps.Count + t.Files.Count, () => Kit.Column(8,
-                Kit.Hint($"请求模型 {t.Requested} · {(t.Effort.Length > 0 ? t.Effort : "默认强度")}"),
-                Kit.Hint("所选步骤　" + (t.Steps.Count > 0 ? string.Join("、", t.Steps) : "无")),
-                Kit.Hint("附件　" + (t.Files.Count > 0 ? string.Join("、", t.Files) : "无")),
+            Add("sent", "\uE724", Tr.T("chat-what-was-sent"), t.Steps.Count + t.Files.Count, () => Kit.Column(8,
+                Kit.Hint(Tr.T("chat-requested-model", ("requested", t.Requested), ("t", (t.Effort.Length > 0 ? t.Effort : Tr.T("tasks-default-effort"))))),
+                Kit.Hint(Tr.T("chat-selected-steps") + (t.Steps.Count > 0 ? string.Join(Tr.T("list-sep"), t.Steps) : Tr.T("details-none"))),
+                Kit.Hint(Tr.T("chat-attachments") + (t.Files.Count > 0 ? string.Join(Tr.T("list-sep"), t.Files) : Tr.T("details-none"))),
                 null));
-        if (t.Evidence.Count > 0) Add("evidence", "\uE8A1", t.Proposal ? "执行证据" : "查阅记录", t.Evidence.Count, () => Kit.Mono(string.Join("\n", t.Evidence)));
+        if (t.Evidence.Count > 0) Add("evidence", "\uE8A1", t.Proposal ? Tr.T("chat-run-evidence") : Tr.T("chat-records-looked-at"), t.Evidence.Count, () => Kit.Mono(string.Join("\n", t.Evidence)));
         return list;
     }
 
@@ -695,21 +709,21 @@ public sealed partial class ChatPane : UserControl
             var targets = Kit.Wrap();
             foreach (var id in work.Targets)
             {
-                var at = Kit.Ghost("\uE707", id, () => { shell.Select([id]); shell.Reveal(id, "graph"); }, $"在全图中定位 {id}");
+                var at = Kit.Ghost("\uE707", id, () => { shell.Select([id]); shell.Reveal(id, "graph"); }, Tr.T("chat-find-on-map", ("id", id)));
                 at.IsEnabled = shell.Data?.Has(id) == true;
                 targets.Children.Add(at);
             }
-            if (work.Targets.Count == 0) targets.Children.Add(Kit.Hint("这一项还没有关联地图步骤。"));
-            var row = Kit.Column(8, Kit.Wrap(Kit.Strong(work.Title), Kit.Role(work.Role), Kit.Pill(work.WritesMap ? "accent" : "neutral", work.WritesMap ? "会更新地图" : "不改地图")),
+            if (work.Targets.Count == 0) targets.Children.Add(Kit.Hint(Tr.T("chat-item-isn-t-tied")));
+            var row = Kit.Column(8, Kit.Wrap(Kit.Strong(work.Title), Kit.Role(work.Role), Kit.Pill(work.WritesMap ? "accent" : "neutral", work.WritesMap ? Tr.T("todo-writes-map") : Tr.T("todo-keeps-map"))),
                 Kit.Selectable(Res.Text(work.Detail, "SecondaryTextStyle")), targets,
-                work.Files.Count > 0 ? Kit.Mono(string.Join("\n", work.Files)) : Kit.Hint("加入待办后，请填写允许修改的文件。"));
-            if (t.Current) row.Children.Add(Kit.Ghost("\uE710", "只把这一项加入待办", () => shell.Ask("importWork", new { index = t.Index, item })));
+                work.Files.Count > 0 ? Kit.Mono(string.Join("\n", work.Files)) : Kit.Hint(Tr.T("chat-after-adding-do-list")));
+            if (t.Current) row.Children.Add(Kit.Ghost("\uE710", Tr.T("chat-add-only-item-do"), () => shell.Ask("importWork", new { index = t.Index, item })));
             panel.Children.Add(row);
         }
         return panel;
     }
 
-    static UIElement Difference(List<DiffLine> diff) => diff.Count == 0 ? Kit.Hint("此版内容相同。")
+    static UIElement Difference(List<DiffLine> diff) => diff.Count == 0 ? Kit.Hint(Tr.T("chat-version-same"))
         : Kit.Fill(new StackPanel { Spacing = 0 }, diff.Select(line =>
             Kit.Selectable(Kit.Tone(line.Added ? "success" : "danger", $"{(line.Added ? "＋" : "－")} {line.Text}"))).ToArray());
 }

@@ -1,4 +1,5 @@
 //! Structural checks. Modern anchor diagnostics require a bound fact-provider snapshot.
+use crate::i18n::say;
 use crate::source_code;
 use archmap_core::{Fields, MapDocument};
 use serde_json::Value;
@@ -23,9 +24,11 @@ fn nonempty(v: &Value) -> bool {
     v.as_str().is_some_and(|s| !s.trim().is_empty())
 }
 fn strings(v: &Value, k: &str) -> Result<(), String> {
-    let a = v.as_array().ok_or_else(|| format!("{k} 需要文字列表"))?;
+    let a = v
+        .as_array()
+        .ok_or_else(|| say("check-needs-list-text", &[("k", &k)]))?;
     if !a.iter().all(nonempty) {
-        return Err(format!("{k} 需要非空文字"));
+        return Err(say("check-needs-non-empty-text", &[("k", &k)]));
     }
     Ok(())
 }
@@ -95,11 +98,14 @@ pub(crate) fn legacy_refs(
         let file = file.trim();
         let candidate = root.join(file);
         if !valid_file(file) || candidate.canonicalize().is_ok_and(|p| !p.starts_with(root)) {
-            issues.push(format!("{id}：越出源码范围 {file}"));
+            issues.push(say(
+                "check-outside-source-root",
+                &[("id", &id), ("file", &file)],
+            ));
             continue;
         }
         if !candidate.is_file() {
-            issues.push(format!("{id}：找不到文件 {file}"));
+            issues.push(say("check-file-not-found", &[("id", &id), ("file", &file)]));
             continue;
         }
         let parts: Vec<_> = name
@@ -129,9 +135,14 @@ pub(crate) fn legacy_refs(
                 missing.push(last);
             }
             if !missing.is_empty() {
-                issues.push(format!(
-                    "{id}：{file} 里找不到 {}（{anchor}）",
-                    missing.join("、")
+                issues.push(say(
+                    "check-can-t-be-found",
+                    &[
+                        ("id", &id),
+                        ("file", &file),
+                        ("join", &missing.join(&say("list-sep", &[]))),
+                        ("anchor", &anchor),
+                    ],
                 ));
             }
         }
@@ -169,10 +180,10 @@ fn schema_extensions(map: &MapDocument, issues: &mut Problems) {
                 let c = v
                     .as_object()
                     .filter(|m| m.keys().all(|k| allowed.contains(&k.as_str())))
-                    .ok_or("criteria 仅接受 io, invariants, budget, red_lines")?;
+                    .ok_or(say("check-criteria-accepts-only-io", &[]))?;
                 for (k, v) in c {
                     if !nonempty(v) {
-                        return Err(format!("{k} 需要非空文字"));
+                        return Err(say("check-needs-non-empty-text", &[("k", &k)]));
                     }
                 }
             }
@@ -201,11 +212,11 @@ fn schema_extensions(map: &MapDocument, issues: &mut Problems) {
                         .split_once(':')
                         .is_some_and(|(file, symbol)| valid_file(file) && !symbol.is_empty())
                     {
-                        issues.push(format!("需要 文件:符号 · {r}"));
+                        issues.push(say("check-needs-file-symbol", &[("r", &r)]));
                         break;
                     }
                     if refs.contains(r) {
-                        issues.push(format!("函数同时属于流程并标记为流程外：{r}"));
+                        issues.push(say("check-function-both-belongs-flow", &[("r", &r)]));
                     }
                 }
             }
@@ -226,11 +237,11 @@ fn schema_extensions(map: &MapDocument, issues: &mut Problems) {
                                     .is_none()
                         })
                 }) {
-                    return Err("决策需要有效的步骤编号".into());
+                    return Err(say("check-decision-needs-valid-step", &[]));
                 }
                 for k in ["question", "answer", "agent"] {
                     if !nonempty(&entry[k]) {
-                        return Err(format!("{k} 需要非空文字"));
+                        return Err(say("check-needs-non-empty-text", &[("k", &k)]));
                     }
                 }
                 if let Some(v) = entry.get("options") {
@@ -267,7 +278,7 @@ fn run_with_rows(
 ) -> Result<Vec<Problem>, String> {
     let mut issues = Problems::default();
     if map.nodes().next().is_none() {
-        issues.push("地图上还没有步骤".into());
+        issues.push(say("check-map-has-no-steps", &[]));
     }
     schema_extensions(map, &mut issues);
     for role in map
@@ -282,19 +293,22 @@ fn run_with_rows(
             .as_str()
             .is_some_and(|k| !k.is_empty() && !["codex", "claude", "gemini"].contains(&k))
         {
-            issues.push(format!("分工 {id}：agent 只能是 codex、claude、gemini"));
+            issues.push(say("check-role-agent-can-only", &[("id", &id)]));
         }
         if let Some(brief) = role["brief"].as_str().filter(|s| !s.is_empty()) {
             if !repo.join(brief).is_file() {
-                issues.push(format!("分工 {id}：交接文档 {brief} 不存在"));
+                issues.push(say(
+                    "check-role-hand-over-document",
+                    &[("id", &id), ("brief", &brief)],
+                ));
             }
         }
     }
     if map.project.is_empty() {
-        issues.push("缺少 project（项目名）".into());
+        issues.push(say("check-project-project-name-missing", &[]));
     }
     if !root.is_dir() {
-        issues.push(format!("代码根目录不存在：{}", root.display()));
+        issues.push(say("check-code-root-doesn-t", &[("root", &root.display())]));
         return Ok(issues.0);
     }
     let root = root.canonicalize().map_err(|e| e.to_string())?;
@@ -307,25 +321,25 @@ fn run_with_rows(
                 .bytes()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
         {
-            issues.push(format!("模块编号 '{id}' 只能用小写字母、数字和连字符"));
+            issues.push(say("check-module-id-can-use", &[("id", &id)]));
         }
         if !modules.insert(id) {
-            issues.push(format!("模块编号 {id} 重复"));
+            issues.push(say("check-module-id-used-twice", &[("id", &id)]));
         }
         if m.name.is_empty() {
-            issues.push(format!("模块 {id} 缺少 name"));
+            issues.push(say("check-module-has-no-name", &[("id", &id)]));
         }
     }
     for s in &map.stages {
         let sid = s.id.as_str();
         if !(1..=2).contains(&sid.len()) || !sid.bytes().all(|c| c.is_ascii_uppercase()) {
-            issues.push(format!("段编号 '{sid}' 要用一到两个大写字母"));
+            issues.push(say("check-stage-id-must-be", &[("sid", &sid)]));
         }
         if !stages.insert(sid) {
-            issues.push(format!("段编号 {sid} 重复"));
+            issues.push(say("check-stage-id-used-twice", &[("sid", &sid)]));
         }
         if s.name.is_empty() {
-            issues.push(format!("段 {sid} 缺少 name"));
+            issues.push(say("check-stage-has-no-name", &[("sid", &sid)]));
         }
         for (k, group) in [("lane", "lanes"), ("system", "systems")] {
             let expected = list(&map.extra, group);
@@ -337,7 +351,15 @@ fn run_with_rows(
             };
             if used && !expected.iter().any(|e| e["id"].as_str() == actual) {
                 let shown = actual.map_or("None".into(), |v| format!("'{v}'"));
-                issues.push(format!("段 {sid} 的 {k} {shown} 不在 {group} 里"));
+                issues.push(say(
+                    "check-stage-s-isn-t",
+                    &[
+                        ("sid", &sid),
+                        ("k", &k),
+                        ("shown", &shown),
+                        ("group", &group),
+                    ],
+                ));
             }
         }
         for n in &s.nodes {
@@ -350,27 +372,33 @@ fn run_with_rows(
             {
                 issues.step(
                     id,
-                    format!("步骤编号 '{id}' 要以所在段的字母 {sid} 开头、后面跟数字"),
+                    say("check-step-id-must-start", &[("id", &id), ("sid", &sid)]),
                 );
             }
             if !nodes.insert(id) {
-                issues.step(id, format!("步骤编号 {id} 重复"));
+                issues.step(id, say("check-step-id-used-twice", &[("id", &id)]));
             }
             if retired(id) {
-                issues.step(id, format!("步骤编号 {id} 已经退役（retired），不能再用"));
+                issues.step(id, say("check-step-id-retired-can", &[("id", &id)]));
             }
             for (k, x) in [("title", &n.title), ("what", &n.what)] {
                 if x.is_empty() {
-                    issues.step(id, format!("{id} 缺少 {k}"));
+                    issues.step(id, say("check-has-no", &[("id", &id), ("k", &k)]));
                 }
             }
             if n.code.is_empty() {
-                issues.step(id, format!("{id} 没有写代码位置 code"));
+                issues.step(id, say("check-has-no-code-location", &[("id", &id)]));
             }
             for r in &n.modules {
                 let mid = r.split(':').next().unwrap_or("");
                 if !modules.contains(mid) {
-                    issues.step(id, format!("{id} 引用的模块 {mid} 不在 modules 里"));
+                    issues.step(
+                        id,
+                        say(
+                            "check-module-which-refers-isn",
+                            &[("id", &id), ("mid", &mid)],
+                        ),
+                    );
                 }
             }
         }
@@ -381,7 +409,10 @@ fn run_with_rows(
                 if let Some(v) = link.get(end) {
                     let id = txt(v);
                     if !stages.contains(id) && !nodes.contains(id) && !modules.contains(id) {
-                        issues.push(format!("{k} 里的 {end} '{id}' 不是段、步骤或模块编号"));
+                        issues.push(say(
+                            "check-in-isn-t-stage",
+                            &[("k", &k), ("end", &end), ("id", &id)],
+                        ));
                     }
                 }
             }
@@ -390,18 +421,21 @@ fn run_with_rows(
     for m in &map.modules {
         for v in &m.via {
             if !modules.contains(v.as_str()) {
-                issues.push(format!("模块 {} 的 via '{v}' 不是模块编号", m.id));
+                issues.push(say("check-module-s-via-isn", &[("id", &m.id), ("v", &v)]));
             }
         }
     }
     for h in &map.history {
         if !h.is_object() || h.get("ids").is_some_and(|v| !v.is_array()) {
-            issues.push("历史条目需要对象和编号列表".into());
+            issues.push(say("check-history-entry-needs-object", &[]));
             continue;
         }
         for id in h["ids"].as_array().into_iter().flatten().map(txt) {
             if !nodes.contains(id) && !modules.contains(id) && !retired(id) {
-                issues.push(format!("改动记录 {} 里的 {id} 不在地图上", txt(&h["at"])));
+                issues.push(say(
+                    "check-in-change-record-isn",
+                    &[("txt", &txt(&h["at"])), ("id", &id)],
+                ));
             }
         }
     }
@@ -409,11 +443,14 @@ fn run_with_rows(
     for (step, id, code, extra) in map
         .nodes()
         .map(|n| (Some(n.id.as_str()), n.id.to_string(), &n.code, &n.extra))
-        .chain(
-            map.modules
-                .iter()
-                .map(|m| (None, format!("模块 {}", m.id), &m.code, &m.extra)),
-        )
+        .chain(map.modules.iter().map(|m| {
+            (
+                None,
+                say("check-module", &[("id", &m.id)]),
+                &m.code,
+                &m.extra,
+            )
+        }))
     {
         if extra.contains_key("anchors") {
             continue;
@@ -465,23 +502,32 @@ fn run_with_rows(
     for file in &files {
         let p = root.join(file);
         if !valid_file(file) || p.canonicalize().is_ok_and(|p| !p.starts_with(&root)) {
-            issues.push(format!("settings_source 越出源码范围：{file}"));
+            issues.push(say(
+                "check-settings-source-outside-source",
+                &[("file", &file)],
+            ));
         } else if p.is_file() {
             settings_text += &fs::read_to_string(p).map_err(|e| e.to_string())?;
         } else {
-            issues.push(format!("settings_source 里的文件不存在：{file}"));
+            issues.push(say("check-file-in-settings-source", &[("file", &file)]));
         }
     }
     if !files.is_empty() {
         let mut settings = HashMap::new();
-        let files = files.join("、");
+        let files = files.join(&say("list-sep", &[]));
         for n in map.nodes() {
             for k in list(&n.extra, "settings").iter().map(txt) {
                 if !*settings
                     .entry(k)
                     .or_insert_with(|| word_in(&settings_text, k))
                 {
-                    issues.step(&n.id, format!("{}：设置 {k} 在 {files} 里找不到", n.id));
+                    issues.step(
+                        &n.id,
+                        say(
+                            "check-setting-can-t-be",
+                            &[("id", &n.id), ("k", &k), ("files", &files)],
+                        ),
+                    );
                 }
             }
         }
@@ -490,12 +536,9 @@ fn run_with_rows(
 }
 fn report(issues: Vec<Problem>) -> (bool, String) {
     if issues.is_empty() {
-        return (
-            true,
-            "结构检查通过。旧版 code 采用兼容检查，未验证的锚点可用 anchors status 查看。\n".into(),
-        );
+        return (true, say("check-structure-check-passed-older", &[]));
     }
-    let mut text = String::from("地图和代码对不上：\n");
+    let mut text = say("check-map-code-don-t", &[]);
     for issue in issues {
         writeln!(text, "  {}", issue.text).unwrap();
     }

@@ -39,7 +39,7 @@ public sealed partial class ActivityPanel : UserControl
             var repo = shell.Host.Get<TaskState>("task")?.Path;
             map = await Task.Run(() => Engine.LoadAsync(a.Map, CancellationToken.None, repo));
         }
-        catch (Exception e) when (e is Engine.LoadError or IOException) { shell.ShowMessage($"读不到任务地图：{e.Message}", error: true); }
+        catch (Exception e) when (e is Engine.LoadError or IOException) { shell.ShowMessage(Tr.T("activity-can-t-read-task", ("message", e.Message)), error: true); }
         finally { loading = null; }
         Refresh();
     }
@@ -48,7 +48,7 @@ public sealed partial class ActivityPanel : UserControl
     {
         if (shell.Host.Get<ActivityState>("activity") is not { } a)
         {
-            rows.Show([("closed", "", () => Kit.Hint("这个窗口已经关闭，请重新打开。"))]);
+            rows.Show([("closed", "", () => Kit.Hint(Tr.T("activity-window-has-closed-open")))]);
             return;
         }
         var list = new List<(string, string, Func<UIElement>)>
@@ -67,15 +67,15 @@ public sealed partial class ActivityPanel : UserControl
             foreach (var p in proposals)
                 list.Add(("proposal:" + Id(p.GetProperty("row")), KeyedStack.Version(p, writable, map != null), () => Proposal(p, writable)));
             if (a.Task)
-                list.Add(("functions", KeyedStack.Version(functions.Count), () => Kit.Column(4, Kit.Wrap(Kit.Strong("未归图的变动函数"), Kit.Pill(functions.Count > 0 ? "warn" : "success", $"{functions.Count} 个")),
-                    Kit.Hint(functions.Count == 0 ? "当前没有未归图的变动函数。" : "把每个函数归到一个步骤，或者明确它不属于任何步骤。结果写在任务地图里，随交付合入。"))));
+                list.Add(("functions", KeyedStack.Version(functions.Count), () => Kit.Column(4, Kit.Wrap(Kit.Strong(Tr.T("activity-changed-functions-not-on")), Kit.Pill(functions.Count > 0 ? "warn" : "success", Tr.T("details-text-3", ("count", functions.Count)))),
+                    Kit.Hint(functions.Count == 0 ? Tr.T("activity-no-changed-functions-are") : Tr.T("activity-put-each-function-into")))));
             foreach (var code in functions)
                 list.Add(("function:" + code, KeyedStack.Version(a.Steps, writable), () => Function(code, a.Steps ?? [], writable)));
             var diagnostics = a.Diagnostics ?? [];
             if (diagnostics.Count > 0)
                 list.Add(("diagnostics", KeyedStack.Version(diagnostics), () => Diagnostics(diagnostics)));
             if (questions.Count + proposals.Count + functions.Count + diagnostics.Count == 0)
-                list.Add(("none", "", () => Kit.Hint("没有待答问题、地图提案或需要归类的函数。")));
+                list.Add(("none", "", () => Kit.Hint(Tr.T("activity-no-open-questions-map"))));
         }
         rows.Show(list);
     }
@@ -88,14 +88,14 @@ public sealed partial class ActivityPanel : UserControl
     UIElement Note(ActivityState a)
     {
         // Which map this is about, in words. Its place on disk is not something to read here.
-        var path = Kit.Hint(a.Task ? "这个任务自己的地图" : "当前项目的地图");
+        var path = Kit.Hint(a.Task ? Tr.T("activity-task-s-own-map") : Tr.T("activity-current-project-s-map"));
         ToolTipService.SetToolTip(path, a.Map);
-        var again = Kit.Ghost("", "重新核对", () => _ = Act(new { kind = "refresh" }));
+        var again = Kit.Ghost("", Tr.T("panels-check-again"), () => _ = Act(new { kind = "refresh" }));
         again.IsEnabled = !a.Busy;
         again.VerticalAlignment = VerticalAlignment.Top;
         var panel = Kit.Column(8, Kit.Split(path, again));
-        if (a.Busy) panel.Children.Add(Kit.Row(8, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Kit.Hint("正在核对当前内容…")));
-        if (a.ReadOnly is { } reason) panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational, Title = "只读", Message = reason });
+        if (a.Busy) panel.Children.Add(Kit.Row(8, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Kit.Hint(Tr.T("activity-checking-current-content"))));
+        if (a.ReadOnly is { } reason) panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Informational, Title = Tr.T("activity-read-only"), Message = reason });
         if (a.Note.Length > 0)
         {
             var failed = a.Functions == null && !a.Busy;
@@ -113,7 +113,7 @@ public sealed partial class ActivityPanel : UserControl
         var options = RunOverlay.Strings(data, "options");
         var (typed, choice) = answers.GetValueOrDefault(id, ("", -1));
         var agent = RunOverlay.Text(q, "agent");
-        var panel = Kit.Column(8, Kit.Wrap(Kit.Pill("warn", "等你回答"), Kit.Hint($"{(agent.Length > 0 ? agent : "未知来源")} 问 · {string.Join("、", RunOverlay.Strings(data, "steps"))}")),
+        var panel = Kit.Column(8, Kit.Wrap(Kit.Pill("warn", Tr.T("activity-waiting-for-your-answer")), Kit.Hint(Tr.T("activity-asked", ("agent", (agent.Length > 0 ? agent : Tr.T("activity-unknown-source"))), ("join", string.Join(Tr.T("list-sep"), RunOverlay.Strings(data, "steps")))))),
             Kit.Selectable(Kit.Strong(RunOverlay.Text(data, "question"))));
         var choices = new RadioButtons { MaxColumns = 1, IsEnabled = writable };
         foreach (var option in options) choices.Items.Add(new RadioButton { Content = new TextBlock { Text = option, TextWrapping = TextWrapping.Wrap } });
@@ -121,10 +121,10 @@ public sealed partial class ActivityPanel : UserControl
         var own = new TextBox
         {
             Text = typed, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 56, MaxHeight = 160, IsEnabled = writable,
-            PlaceholderText = options.Count > 0 ? "或者自己写回答" : "写回答",
+            PlaceholderText = options.Count > 0 ? Tr.T("panels-or-write-your-own") : Tr.T("panels-write-answer"),
         };
-        AutomationProperties.SetName(own, "自己写回答");
-        var submit = Kit.Secondary("", "回答，写进地图历史", () => { });
+        AutomationProperties.SetName(own, Tr.T("activity-write-your-own-answer"));
+        var submit = Kit.Secondary("", Tr.T("panels-answer-write-into-map"), () => { });
         string Answer() => own.Text.Trim().Length > 0 ? own.Text.Trim() : choices.SelectedIndex >= 0 && choices.SelectedIndex < options.Count ? options[choices.SelectedIndex] : "";
         void Changed()
         {
@@ -149,8 +149,8 @@ public sealed partial class ActivityPanel : UserControl
         if (kind == "proposal")
         {
             if (!writable || map is not { } target)
-                return Kit.Card(Kit.Column(8, Kit.Wrap(Kit.Strong($"地图差异提案 {name}"), Kit.Pill("warn", "待审批")),
-                    Kit.Hint(writable ? "正在读取提案所在的地图…" : "现在只能查看，不能审批。")));
+                return Kit.Card(Kit.Column(8, Kit.Wrap(Kit.Strong(Tr.T("panels-map-difference-proposal", ("name", name))), Kit.Pill("warn", Tr.T("activity-waiting-for-approval"))),
+                    Kit.Hint(writable ? Tr.T("activity-reading-map-proposal") : Tr.T("activity-for-now-can-only"))));
             var proposal = row.Deserialize<ActivityEvent>(MapData.JsonOptions)!;
             return Kit.Card(RunPanels.Proposal(() => target, proposal, null, ActualTheme, _ => { },
                 (approve, items) => Act(new
@@ -159,14 +159,14 @@ public sealed partial class ActivityPanel : UserControl
                     items = JsonSerializer.SerializeToElement(items, MapData.JsonOptions),
                 })));
         }
-        var (tone, text) = kind switch { "approve" => ("success", "已批准"), "reject" => ("danger", "已驳回"), _ => ("neutral", $"状态 {kind}") };
-        var panel = Kit.Column(8, Kit.Wrap(Kit.Strong($"地图差异提案 {name}"), Kit.Pill(tone, text)));
+        var (tone, text) = kind switch { "approve" => ("success", Tr.T("activity-approved")), "reject" => ("danger", Tr.T("activity-rejected")), _ => ("neutral", Tr.T("activity-state", ("kind", kind))) };
+        var panel = Kit.Column(8, Kit.Wrap(Kit.Strong(Tr.T("panels-map-difference-proposal", ("name", name))), Kit.Pill(tone, text)));
         if (kind == "approve")
         {
-            if (entry.GetProperty("queued").GetBoolean()) panel.Children.Add(Kit.Hint("已在待办清单里。"));
-            else panel.Children.Add(Kit.Secondary("", "重新加入待办", () => shell.Ask("recoverApproval", new { @event = Id(row) })));
+            if (entry.GetProperty("queued").GetBoolean()) panel.Children.Add(Kit.Hint(Tr.T("activity-s-in-do-list")));
+            else panel.Children.Add(Kit.Secondary("", Tr.T("activity-add-do-list-again"), () => shell.Ask("recoverApproval", new { @event = Id(row) })));
         }
-        panel.Children.Add(Kit.Disclosure("查看原始数据", () => Kit.Mono(JsonSerializer.Serialize(data, new JsonSerializerOptions(HostClient.Json) { WriteIndented = true }))));
+        panel.Children.Add(Kit.Disclosure(Tr.T("todo-raw"), () => Kit.Mono(JsonSerializer.Serialize(data, new JsonSerializerOptions(HostClient.Json) { WriteIndented = true }))));
         return Kit.Card(panel);
     }
 
@@ -175,12 +175,12 @@ public sealed partial class ActivityPanel : UserControl
         // "Belongs to no step" is a choice like any other. With nothing chosen there is nothing to confirm.
         var choice = new ComboBox
         {
-            PlaceholderText = "请选择归属…", HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = writable,
-            ItemsSource = steps.Select(s => $"{s.Id} {s.Title}").Append("不属于任何步骤").ToList(),
+            PlaceholderText = Tr.T("activity-choose-where-belongs"), HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = writable,
+            ItemsSource = steps.Select(s => $"{s.Id} {s.Title}").Append(Tr.T("activity-belongs-no-step")).ToList(),
         };
-        AutomationProperties.SetName(choice, $"{code} 的归属");
-        var save = Kit.Secondary("", "确认归属", () => { });
-        AutomationProperties.SetName(save, $"确认 {code} 的归属");
+        AutomationProperties.SetName(choice, Tr.T("activity-where-belongs", ("code", code)));
+        var save = Kit.Secondary("", Tr.T("activity-confirm"), () => { });
+        AutomationProperties.SetName(save, Tr.T("activity-confirm-where-belongs", ("code", code)));
         void Changed()
         {
             picks[code] = choice.SelectedIndex;
@@ -205,8 +205,8 @@ public sealed partial class ActivityPanel : UserControl
     {
         var done = new TaskCompletionSource<bool>();
         var flyout = new Flyout();
-        var yes = Kit.Secondary("", "不属于任何步骤", () => { done.TrySetResult(true); flyout.Hide(); });
-        flyout.Content = Kit.Column(8, Kit.Strong("确认它不属于任何步骤？"), Kit.Mono(code), Kit.Hint("确认后，地图不再提醒归类这个函数。"), yes);
+        var yes = Kit.Secondary("", Tr.T("activity-belongs-no-step"), () => { done.TrySetResult(true); flyout.Hide(); });
+        flyout.Content = Kit.Column(8, Kit.Strong(Tr.T("activity-confirm-belongs-no-step")), Kit.Mono(code), Kit.Hint(Tr.T("activity-once-confirmed-map-stops")), yes);
         flyout.Closed += (_, _) => done.TrySetResult(false);
         flyout.ShowAt(at);
         return done.Task;
@@ -214,11 +214,11 @@ public sealed partial class ActivityPanel : UserControl
 
     static UIElement Diagnostics(List<ActivityDiagnostic> rows)
     {
-        var panel = Kit.Column(8, Kit.Strong("需要留意"));
+        var panel = Kit.Column(8, Kit.Strong(Tr.T("activity-worth-look")));
         foreach (var row in rows)
         {
             panel.Children.Add(Kit.Selectable(Res.Text(row.Text)));
-            if (row.Raw is { } raw) panel.Children.Add(Kit.Disclosure("查看原始数据", () => Kit.Mono(raw)));
+            if (row.Raw is { } raw) panel.Children.Add(Kit.Disclosure(Tr.T("todo-raw"), () => Kit.Mono(raw)));
         }
         return Kit.Card(panel);
     }

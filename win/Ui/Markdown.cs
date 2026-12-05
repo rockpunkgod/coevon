@@ -97,7 +97,7 @@ public static partial class Markdown
             for (; i < lines.Length && lines[i].Trim().Length > 0 && (paragraph.Count == 0 || !Starts(lines[i])); i++) paragraph.Add(lines[i].Trim());
             panel.Children.Add(Text(string.Join("\n", paragraph), shell));
         }
-        if (cut) panel.Children.Add(Kit.Hint($"内容很长，这里只显示前 {MaxLines} 行。可以复制原文查看全部。"));
+        if (cut) panel.Children.Add(Kit.Hint(Tr.T("markdown-long-so-only-first", ("maxLines", MaxLines))));
         return panel;
     }
 
@@ -120,7 +120,7 @@ public static partial class Markdown
             if (m.Groups["code"] is { Success: true } code)
                 block.Inlines.Add(new Run { Text = code.Value, FontFamily = (FontFamily)Application.Current.Resources["MonoFont"] });
             else if (m.Groups["alt"] is { Success: true } alt)
-                Plain($"〔图片：{(alt.Value.Length > 0 ? alt.Value : "无说明")}，没有加载〕");
+                Plain(Tr.T("markdown-image-not-loaded", ("alt", (alt.Value.Length > 0 ? alt.Value : Tr.T("markdown-no-description")))));
             else if (m.Groups["url"] is { Success: true } url)
                 Link(block, m.Groups["text"].Value, url.Value, shell);
             else if (m.Groups["bold"] is { Success: true } bold)
@@ -139,7 +139,7 @@ public static partial class Markdown
         if (!Uri.TryCreate(target, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http"))
         {
             // Not a web address: shown in full and never opened.
-            block.Inlines.Add(new Run { Text = text == target ? text : $"{text}（{target}）" });
+            block.Inlines.Add(new Run { Text = text == target ? text : Tr.T("markdown-text", ("text", text), ("target", target)) });
             return;
         }
         var link = new Hyperlink();
@@ -147,7 +147,7 @@ public static partial class Markdown
         ToolTipService.SetToolTip(link, uri.AbsoluteUri);
         link.Click += async (_, _) =>
         {
-            if (await shell.Confirm("在浏览器中打开这个链接？", uri.AbsoluteUri, "打开")) await Windows.System.Launcher.LaunchUriAsync(uri);
+            if (await shell.Confirm(Tr.T("markdown-open-link-in-browser"), uri.AbsoluteUri, Tr.T("tray-open"))) await Windows.System.Launcher.LaunchUriAsync(uri);
         };
         block.Inlines.Add(link);
     }
@@ -156,9 +156,9 @@ public static partial class Markdown
     {
         var text = Kit.Mono(code, wrap: false);
         text.TextTrimming = TextTrimming.None;
-        var label = Kit.Hint(language.Length is > 0 and <= 24 ? language : "代码", wrap: false);
+        var label = Kit.Hint(language.Length is > 0 and <= 24 ? language : Tr.T("details-code-2"), wrap: false);
         label.VerticalAlignment = VerticalAlignment.Center;
-        var copy = Kit.IconButton("", "复制代码", () => shell.CopyText(code, "已复制代码"));
+        var copy = Kit.IconButton("", Tr.T("markdown-copy-code"), () => shell.CopyText(code, Tr.T("markdown-code-copied")));
         var scroll = new ScrollViewer
         {
             Content = text, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,

@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         RunOverlay.Read += ShareActivity;
         Closed += (_, _) => RunOverlay.Read -= ShareActivity;
         Host.Message += (tone, text) => ShowMessage(text, error: tone is "danger" or "warn");
-        Host.Copy += text => CopyText(text, "已复制");
+        Host.Copy += text => CopyText(text, Tr.T("hostui-copied"));
         Host.Navigate += GoTo;
         // A restarted host has none of the activity the window read, so the next reading is shared again.
         Host.Lost += text => { sharedRevision = null; strip.ShowLost(text); todo.Refresh(); tasks.Refresh(); chat.Refresh(); };
@@ -211,9 +211,9 @@ public sealed partial class MainWindow
         RepoText.Text = repo.Text;
         RepoIcon.Foreground = RepoText.Foreground;
         RepoIcon.Glyph = repo.Tone switch { "success" => "\uE73E", "warn" => "\uE7BA", "danger" => "\uE783", _ => "\uE946" };
-        var when = repo.CheckedAt is { } at ? $"{DateTimeOffset.FromUnixTimeMilliseconds(at).ToLocalTime():HH:mm:ss} 核对" : "还没有核对";
-        ToolTipService.SetToolTip(RepoBtn, string.Join("\n", new[] { repo.Hint, when, "点击重新核对" }.Where(x => x.Length > 0)));
-        AutomationProperties.SetName(RepoBtn, $"{repo.Text}，重新核对");
+        var when = repo.CheckedAt is { } at ? Tr.T("hostui-checked", ("fromUnixTimeMilliseconds", DateTimeOffset.FromUnixTimeMilliseconds(at).ToLocalTime().ToString("T", Tr.Culture))) : Tr.T("hostui-not-checked-yet");
+        ToolTipService.SetToolTip(RepoBtn, string.Join("\n", new[] { repo.Hint, when, Tr.T("hostui-click-check-again") }.Where(x => x.Length > 0)));
+        AutomationProperties.SetName(RepoBtn, Tr.T("hostui-check-again", ("text", repo.Text)));
     }
 
     void OnRefreshRepo(object sender, RoutedEventArgs e) => _ = Ask("refreshRepo");
@@ -247,7 +247,7 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
             activityWatch = null;
-            ShowMessage($"无法监听 Agent 活动，切回窗口时仍会刷新：{e.Message}", error: true);
+            ShowMessage(Tr.T("hostui-can-t-watch-agent", ("message", e.Message)), error: true);
         }
     }
 
@@ -308,7 +308,7 @@ public sealed partial class MainWindow
     public async Task<bool> AddBaskets(IReadOnlyList<Basket> items)
     {
         if (!await Ask("addBaskets", new { items = JsonSerializer.SerializeToElement(items, MapData.JsonOptions) })) return false;
-        ShowMessage($"已加入待办清单（共 {Host.Get<TodoState>("todos")?.Items.Count ?? 0} 条）。");
+        ShowMessage(Tr.T("hostui-added-do-list-in", ("host", Host.Get<TodoState>("todos")?.Items.Count ?? 0)));
         return true;
     }
 
@@ -352,7 +352,7 @@ public sealed partial class MainWindow
         // A reply being written keeps its conversation as it is: nothing about the page, mode or context changes under it.
         if (current.Live != null)
         {
-            ShowMessage("正在生成回复。等它结束或停止后，再就选中的部分提问或提需求。");
+            ShowMessage(Tr.T("hostui-reply-being-written-ask"));
             OpenChat();
             return;
         }
@@ -481,7 +481,7 @@ public sealed partial class MainWindow
         {
             Width = 380, MaxHeight = 480,
             Child = items.Count == 0
-                ? Kit.Empty("\uE7E7", "没有等你决定的事", "有事要你决定时，会列在这里。", compact: true)
+                ? Kit.Empty("\uE7E7", Tr.T("hostui-nothing-waiting-for-you"), Tr.T("hostui-when-something-needs-your"), compact: true)
                 : Kit.Scroll(DecisionsList.Build(this, items, decisionsFlyout.Hide, fresh), new Thickness(0, 0, 12, 0)),
         };
     }
@@ -537,6 +537,7 @@ public sealed partial class MainWindow
             dialog.XamlRoot = Root.XamlRoot;
             dialog.RequestedTheme = Root.ActualTheme;
             dialog.Language = Kit.Language;
+            dialog.FlowDirection = Tr.Direction;
             dialog.FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
             return await dialog.ShowAsync();
         }
@@ -546,7 +547,7 @@ public sealed partial class MainWindow
     public async Task<bool> Confirm(string title, string text, string action) =>
         await ShowDialog(new ContentDialog
         {
-            Title = title, Content = Res.Text(text), PrimaryButtonText = action, CloseButtonText = "取消",
+            Title = title, Content = Res.Text(text), PrimaryButtonText = action, CloseButtonText = Tr.T("group-cancel"),
             DefaultButton = ContentDialogButton.Close,
         }) == ContentDialogResult.Primary;
 
@@ -559,7 +560,7 @@ public sealed partial class MainWindow
         activityDialog.Refresh();
         await ShowDialog(new ContentDialog
         {
-            Title = "提问、地图提案与函数归类", CloseButtonText = "关闭",
+            Title = Tr.T("menu-activity"), CloseButtonText = Tr.T("library-close"),
             Content = new Border { Width = 480, Child = Kit.Scroll(activityDialog, new Thickness(0, 0, 12, 0)) },
         });
         activityDialog = null;
@@ -575,8 +576,8 @@ public sealed partial class MainWindow
         var replying = Host.Connected && Host.Get<ChatState>("chat")?.Live != null;
         if (closeConfirmed || options.Shot != null || (running.Count == 0 && !replying)) return;
         e.Cancel = true;
-        var what = running.Count > 0 ? $"还有 {running.Count} 个任务在运行" : "还有一条回复在生成";
-        if (!await Confirm($"{what}，要关闭吗？", "关闭时会先停止 Agent。任务文件和已有改动会保留，以后可以新开一轮继续。", "停止并关闭")) return;
+        var what = running.Count > 0 ? Tr.T("hostui-still-running", ("count", running.Count)) : Tr.T("hostui-reply-still-being-written");
+        if (!await Confirm(Tr.T("hostui-close-anyway", ("what", what)), Tr.T("hostui-closing-stops-agents-first"), Tr.T("hostui-stop-close"))) return;
         closeConfirmed = true;
         Close();
     }

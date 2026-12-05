@@ -2,6 +2,7 @@
 //! adding a step of a group repository to it (with the commit it came from), saying how each is used, and the
 //! assembly order, worked out in the background (each source's code is read to find what a module takes along).
 use crate::wake::Wake;
+use archmap_infra::i18n::say;
 use archmap_infra::{
     Workspace,
     assembly::{license, order, plan, take},
@@ -49,11 +50,11 @@ fn change_map(
     path: &Path,
     change: impl FnOnce(&mut Value) -> Result<(), String>,
 ) -> Result<(), String> {
-    let raw = std::fs::read(path).map_err(|e| format!("新项目的地图读不了：{e}"))?;
+    let raw = std::fs::read(path).map_err(|e| say("asm-new-project-s-map", &[("e", &e)]))?;
     let mut map: Value =
-        serde_json::from_slice(&raw).map_err(|e| format!("新项目的地图格式不对：{e}"))?;
+        serde_json::from_slice(&raw).map_err(|e| say("asm-new-project-s-map-2", &[("e", &e)]))?;
     change(&mut map)?;
-    let dir = path.parent().ok_or("地图要放在一个文件夹里")?;
+    let dir = path.parent().ok_or(say("asm-map-has-be-in", &[]))?;
     let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
     serde_json::to_writer_pretty(&mut file, &map).map_err(|e| e.to_string())?;
     file.persist(path).map_err(|e| e.to_string())?;
@@ -62,25 +63,25 @@ fn change_map(
 
 /// Makes a new project in a folder: Git if it has none, and a map with no steps yet that will hold the plan.
 pub fn new_project(folder: &Path, name: &str) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(folder).map_err(|e| format!("新项目的文件夹建不了：{e}"))?;
+    std::fs::create_dir_all(folder).map_err(|e| say("asm-new-project-s-folder", &[("e", &e)]))?;
     let map = folder.join("docs/arch-map.json");
     if map.exists() {
-        return Err("这个文件夹里已经有地图了。要往里加模块，直接打开它。".into());
+        return Err(say("asm-folder-already-has-map", &[]));
     }
     if !folder.join(".git").exists() {
         archmap_infra::git::run(folder, &["init", "-q"])?;
     }
     std::fs::create_dir_all(folder.join("docs")).map_err(|e| e.to_string())?;
     let name = if name.trim().is_empty() {
-        folder
-            .file_name()
-            .map_or("新项目".into(), |n| n.to_string_lossy().into_owned())
+        folder.file_name().map_or(say("asm-new-project", &[]), |n| {
+            n.to_string_lossy().into_owned()
+        })
     } else {
         name.trim().to_owned()
     };
     let doc = json!({
         "schema": 2, "project": name, "root": ".",
-        "summary": "用现成模块拼的新项目。每一步写着来自哪个仓库、怎么用；代码放进来以后就算落地。",
+        "summary": say("asm-new-project-put-together", &[]),
         "sources": [], "stages": [], "modules": [], "history": [],
     });
     std::fs::write(
@@ -102,7 +103,7 @@ pub fn add_step(
     settings: &Path,
 ) -> Result<String, String> {
     let source_map = map_of(source_dir, settings)
-        .ok_or_else(|| format!("{source} 还没有地图。先打开它画一张。"))?;
+        .ok_or_else(|| say("asm-has-no-map-yet", &[("source", &source)]))?;
     let raw = std::fs::read(&source_map).map_err(|e| e.to_string())?;
     let doc: Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
     let node = doc["stages"]
@@ -111,7 +112,7 @@ pub fn add_step(
         .flatten()
         .flat_map(|s| s["nodes"].as_array().into_iter().flatten())
         .find(|n| n["id"] == step)
-        .ok_or_else(|| format!("{source} 的地图上没有 {step}"))?
+        .ok_or_else(|| say("asm-s-map-has-no", &[("source", &source), ("step", &step)]))?
         .clone();
     let commit = archmap_infra::git::text(source_dir, &["rev-parse", "HEAD"]).unwrap_or_default();
     let mut id = String::new();
@@ -165,9 +166,9 @@ impl History {
         from: &mut Vec<(PathBuf, String, String)>,
         to: &mut Vec<(PathBuf, String, String)>,
     ) -> Result<String, String> {
-        let (map, text, label) = from.pop().ok_or("没有可以撤销或重做的组装操作。")?;
+        let (map, text, label) = from.pop().ok_or(say("asm-there-s-no-assembly", &[]))?;
         let now = std::fs::read_to_string(&map).map_err(|e| e.to_string())?;
-        std::fs::write(&map, text).map_err(|e| format!("地图没能写回：{e}"))?;
+        std::fs::write(&map, text).map_err(|e| say("asm-map-couldn-t-be", &[("e", &e)]))?;
         to.push((map, now, label.clone()));
         Ok(label)
     }
@@ -250,13 +251,30 @@ pub fn warnings(target: &Path, id: &str) -> Value {
         theirs.extend(files.iter().filter_map(|f| language_of(f)));
     }
     let ours: BTreeSet<&'static str> = my_files.iter().filter_map(|f| language_of(f)).collect();
-    let language = (!ours.is_empty() && !theirs.is_empty() && ours.is_disjoint(&theirs)).then(|| {
-        format!(
-            "这一步是 {}，新项目里别的步骤是 {}：语言不同，建议选“只参考”，或者通过接口连起来。",
-            ours.iter().copied().collect::<Vec<_>>().join("、"),
-            theirs.iter().copied().collect::<Vec<_>>().join("、")
-        )
-    });
+    let language =
+        (!ours.is_empty() && !theirs.is_empty() && ours.is_disjoint(&theirs)).then(|| {
+            say(
+                "asm-step-other-steps-in",
+                &[
+                    (
+                        "iter",
+                        &(ours
+                            .iter()
+                            .copied()
+                            .collect::<Vec<_>>()
+                            .join(&say("list-sep", &[]))),
+                    ),
+                    (
+                        "iter2",
+                        &(theirs
+                            .iter()
+                            .copied()
+                            .collect::<Vec<_>>()
+                            .join(&say("list-sep", &[]))),
+                    ),
+                ],
+            )
+        });
     json!({"conflicts": conflicts, "language": language})
 }
 
@@ -269,7 +287,7 @@ pub fn progress(target: &Path) -> Result<Value, String> {
     let folder = target
         .parent()
         .and_then(Path::parent)
-        .ok_or("新项目的地图不在 docs 文件夹里。")?;
+        .ok_or(say("asm-new-project-s-map-3", &[]))?;
     let root = map["root"].as_str().unwrap_or(".");
     let base = if root == "." || root.is_empty() {
         folder.to_owned()
@@ -341,7 +359,7 @@ pub fn preview_open(
 
 /// A step of another repository of the group: its code is read for it.
 fn preview_in(dir: &Path, settings: &Path, step: &str) -> Result<Value, String> {
-    let map_path = map_of(dir, settings).ok_or("这个仓库还没有地图。")?;
+    let map_path = map_of(dir, settings).ok_or(say("asm-repository-has-no-map", &[]))?;
     let doc: archmap_core::MapDocument =
         serde_json::from_slice(&std::fs::read(&map_path).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
@@ -400,7 +418,7 @@ impl Previews {
         let made = match rx.try_recv() {
             Ok(made) => made,
             Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => Err("读代码的线程意外结束".into()),
+            Err(mpsc::TryRecvError::Disconnected) => Err(say("asm-code-reading-thread-ended", &[])),
         };
         let key = key.clone();
         self.ready(key, made);
@@ -442,7 +460,9 @@ impl Orders {
         let done = match rx.try_recv() {
             Ok(done) => done,
             Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => Err("写组装单的线程意外结束".into()),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err(say("asm-assembly-order-thread-ended", &[]))
+            }
         };
         self.pending = None;
         self.view = match done {
@@ -508,7 +528,7 @@ fn write_order(
         .cloned()
         .collect();
     if steps.is_empty() {
-        return Err("新项目的地图上还没有从别的仓库加来的步骤。".into());
+        return Err(say("asm-new-project-s-map-4", &[]));
     }
     // Each source read once: its map, its code index, who owns what, its license.
     struct Read {
@@ -530,8 +550,9 @@ fn write_order(
         if !read.contains_key(&name) {
             let dir = sources
                 .get(&name)
-                .ok_or_else(|| format!("仓库组里找不到来源 {name}，先把它加回来。"))?;
-            let map_path = map_of(dir, settings).ok_or_else(|| format!("{name} 没有地图"))?;
+                .ok_or_else(|| say("asm-source-isn-t-in", &[("name", &name)]))?;
+            let map_path =
+                map_of(dir, settings).ok_or_else(|| say("asm-has-no-map", &[("name", &name)]))?;
             let doc: archmap_core::MapDocument =
                 serde_json::from_slice(&std::fs::read(&map_path).map_err(|e| e.to_string())?)
                     .map_err(|e| e.to_string())?;

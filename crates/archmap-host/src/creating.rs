@@ -3,6 +3,7 @@
 //! code gives nothing to draw (no supported language, or the code engine is missing), the repository still gets a map:
 //! one with no steps yet, as before, for an agent to draw.
 use crate::wake::Wake;
+use archmap_infra::i18n::say;
 use archmap_infra::{facts::Index, first_map};
 use serde_json::{Value, json};
 use std::{
@@ -86,7 +87,9 @@ impl Creating {
         let made = match job.done.try_recv() {
             Err(mpsc::TryRecvError::Empty) => return None,
             Ok(made) => made,
-            Err(mpsc::TryRecvError::Disconnected) => Err("读代码的线程意外结束。".into()),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err(say("creating-code-reading-thread-ended", &[]))
+            }
         };
         let job = self.job.take()?;
         Some(Finished {

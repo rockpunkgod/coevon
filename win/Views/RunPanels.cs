@@ -28,10 +28,10 @@ internal static class RunPanels
     }
 
     static string Who(ActivityEvent e) =>
-        e.SelfReport ? $"{e.Agent}（Agent 说）" : e.Agent == "human" ? "你" : e.Agent;
+        e.SelfReport ? Tr.T("panels-agent-says", ("agent", e.Agent)) : e.Agent == "human" ? Tr.T("tasks-you") : e.Agent;
 
     public static string Time(string at) =>
-        DateTimeOffset.TryParse(at, out var t) ? t.ToLocalTime().ToString("MM-dd HH:mm") : at;
+        DateTimeOffset.TryParse(at, out var t) ? Tr.When(t.ToLocalTime()) : at;
 
     // ------------------------------------------------------------------ questions
 
@@ -43,7 +43,7 @@ internal static class RunPanels
     {
         var panel = new StackPanel { Spacing = 8 };
         var steps = RunOverlay.Strings(q.Data, "steps");
-        panel.Children.Add(Caption($"{Who(q)} 问 · {string.Join("、", steps)}" + (task != null ? $" · 任务「{TaskNames.Of(task.Id)}」" : "") +
+        panel.Children.Add(Caption(Tr.T("panels-asked", ("who", Who(q)), ("join", string.Join(Tr.T("list-sep"), steps))) + (task != null ? Tr.T("panels-task", ("of", TaskNames.Of(task.Id))) : "") +
             $" · {Time(q.At)}", theme));
         var text = Res.Text(RunOverlay.Text(q.Data, "question"), "AppBodyStrongTextBlockStyle");
         text.IsTextSelectionEnabled = true;
@@ -55,11 +55,11 @@ internal static class RunPanels
         if (options.Count > 0) panel.Children.Add(choices);
         var own = new TextBox
         {
-            PlaceholderText = options.Count > 0 ? "或者自己写回答" : "写回答", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            PlaceholderText = options.Count > 0 ? Tr.T("panels-or-write-your-own") : Tr.T("panels-write-answer"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
             MinHeight = 56, MaxHeight = 160,
         };
         panel.Children.Add(own);
-        var submit = new Button { Content = "回答，写进地图历史" };
+        var submit = new Button { Content = Tr.T("panels-answer-write-into-map") };
         var note = Caption("", theme);
         panel.Children.Add(submit);
         panel.Children.Add(note);
@@ -69,25 +69,25 @@ internal static class RunPanels
         {
             Ready();
             if (own.Text.Trim().Length > 0 && choices.SelectedIndex >= 0) choices.SelectedIndex = -1;
-            else if (own.Text.Trim().Length == 0 && note.Text.StartsWith("同时选了选项", StringComparison.Ordinal))
+            else if (own.Text.Trim().Length == 0 && note.Text == Tr.T("panels-you-picked-option-also"))
                 Say(note, "", false, theme);
         };
         choices.SelectionChanged += (_, _) =>
         {
             Ready();
             if (choices.SelectedIndex >= 0 && own.Text.Trim().Length > 0)
-                Say(note, "同时选了选项和写了回答，提交时以自己写的为准；清空输入框则用所选选项。", false, theme);
-            else if (note.Text.StartsWith("同时选了选项", StringComparison.Ordinal))
+                Say(note, Tr.T("panels-you-picked-option-also"), false, theme);
+            else if (note.Text == Tr.T("panels-you-picked-option-also"))
                 Say(note, "", false, theme);
         };
         submit.Click += async (_, _) =>
         {
             var picked = choices.SelectedIndex >= 0 && choices.SelectedIndex < options.Count ? options[choices.SelectedIndex] : "";
             var answer = own.Text.Trim().Length > 0 ? own.Text.Trim() : picked;
-            if (answer.Length == 0) { Say(note, "先选一个选项，或者自己写回答。", true, theme); return; }
-            if (opened() is not { } map) { Say(note, "请先打开地图。", true, theme); return; }
+            if (answer.Length == 0) { Say(note, Tr.T("panels-pick-option-first-or"), true, theme); return; }
+            if (opened() is not { } map) { Say(note, Tr.T("panels-open-map-first"), true, theme); return; }
             submit.IsEnabled = own.IsEnabled = choices.IsEnabled = false;
-            Say(note, "正在写进地图历史…", false, theme);
+            Say(note, Tr.T("panels-writing-map-history"), false, theme);
             try
             {
                 var target = await RunOverlay.MapOf(map, task);
@@ -110,8 +110,8 @@ internal static class RunPanels
                         Note = $"{questionText} → {answer}",
                     });
                 }
-                var where = task == null ? "地图历史" : $"任务「{TaskNames.Of(task.Id)}」的地图历史";
-                var message = $"已写进{where}：{answer}\n以后用 where 查 {string.Join("、", steps)}，以及重做时，都能看到这条决策。";
+                var where = task == null ? Tr.T("panels-map-history") : Tr.T("panels-map-history-task", ("of", TaskNames.Of(task.Id)));
+                var message = Tr.T("panels-written-from-now-on", ("where", where), ("answer", answer), ("join", string.Join(Tr.T("list-sep"), steps)));
                 Say(note, message, false, theme);
                 RunOverlay.NotifyAnswered(map.MapPath, steps, message);
                 _ = RunOverlay.RefreshAsync(map);
@@ -119,7 +119,7 @@ internal static class RunPanels
             catch (Exception e)
             {
                 submit.IsEnabled = own.IsEnabled = choices.IsEnabled = true;
-                Say(note, "没有写进地图：" + e.Message, true, theme);
+                Say(note, Tr.T("panels-not-written-map") + e.Message, true, theme);
             }
         };
         return panel;
@@ -136,7 +136,7 @@ internal static class RunPanels
     {
         var box = new StackPanel { Spacing = 8, Margin = new Thickness(0, 4, 0, 4) };
         var jsonMode = RunOverlay.NeedsJsonEditor(initial);
-        var modeButton = new Button { Content = jsonMode ? "改表单" : "改 JSON", Padding = new Thickness(8, 2, 8, 3) };
+        var modeButton = new Button { Content = jsonMode ? Tr.T("panels-edit-as-form") : Tr.T("panels-edit-json"), Padding = new Thickness(8, 2, 8, 3) };
         var formHost = new StackPanel { Spacing = 8 };
         var jsonBox = new TextBox
         {
@@ -164,17 +164,17 @@ internal static class RunPanels
         {
             formHost.Children.Clear();
             var op = source.Op ?? "";
-            var keyBox = FieldBox("差异编号（key）", source.Key ?? "");
+            var keyBox = FieldBox(Tr.T("panels-difference-key-key"), source.Key ?? "");
             formHost.Children.Add(keyBox);
-            var depsBox = FieldBox("依赖的差异编号（可选，每行一个）", string.Join("\n", RunOverlay.FieldList(source, "depends_on")), multi: true, mono: true);
+            var depsBox = FieldBox(Tr.T("panels-keys-differences-depends-on"), string.Join("\n", RunOverlay.FieldList(source, "depends_on")), multi: true, mono: true);
             if (op == "add_step")
             {
-                var stageBox = FieldBox("所在段（stage）", RunOverlay.Field(source, "stage") ?? "");
-                var idBox = FieldBox("步骤编号（id）", source.Id ?? "");
-                var titleBox = FieldBox("标题（title）", RunOverlay.Field(source, "title") ?? "");
-                var whatBox = FieldBox("说明（what）", RunOverlay.Field(source, "what") ?? "", multi: true);
-                var codeBox = FieldBox("代码位置（每行一个）", string.Join("\n", source.Code ?? new List<string>()), multi: true, mono: true);
-                var modsBox = FieldBox("涉及模块（可选，每行一个）", string.Join("\n", RunOverlay.FieldList(source, "modules")), multi: true, mono: true);
+                var stageBox = FieldBox(Tr.T("panels-stage-stage"), RunOverlay.Field(source, "stage") ?? "");
+                var idBox = FieldBox(Tr.T("panels-step-id-id"), source.Id ?? "");
+                var titleBox = FieldBox(Tr.T("panels-title-title"), RunOverlay.Field(source, "title") ?? "");
+                var whatBox = FieldBox(Tr.T("panels-what-does-what"), RunOverlay.Field(source, "what") ?? "", multi: true);
+                var codeBox = FieldBox(Tr.T("panels-code-locations-one-per"), string.Join("\n", source.Code ?? new List<string>()), multi: true, mono: true);
+                var modsBox = FieldBox(Tr.T("panels-modules-involved-optional-one"), string.Join("\n", RunOverlay.FieldList(source, "modules")), multi: true, mono: true);
                 foreach (var c in new UIElement[] { stageBox, idBox, titleBox, whatBox, codeBox, modsBox, depsBox }) formHost.Children.Add(c);
                 readForm = () =>
                 {
@@ -191,13 +191,13 @@ internal static class RunPanels
             }
             else if (op == "add_module")
             {
-                var idBox = FieldBox("模块编号（id）", source.Id ?? "");
-                var nameBox = FieldBox("名称（name）", RunOverlay.Field(source, "name") ?? "");
-                var kindBox = FieldBox("类型（可选，kind）", RunOverlay.Field(source, "kind") ?? "");
-                var groupBox = FieldBox("分组（可选，group）", RunOverlay.Field(source, "group") ?? "");
-                var whatBox = FieldBox("说明（可选，what）", RunOverlay.Field(source, "what") ?? "", multi: true);
-                var codeBox = FieldBox("代码位置（可选，每行一个）", string.Join("\n", source.Code ?? new List<string>()), multi: true, mono: true);
-                var viaBox = FieldBox("经由模块（可选，每行一个）", string.Join("\n", RunOverlay.FieldList(source, "via")), multi: true, mono: true);
+                var idBox = FieldBox(Tr.T("panels-module-id-id"), source.Id ?? "");
+                var nameBox = FieldBox(Tr.T("panels-name-name"), RunOverlay.Field(source, "name") ?? "");
+                var kindBox = FieldBox(Tr.T("panels-kind-optional-kind"), RunOverlay.Field(source, "kind") ?? "");
+                var groupBox = FieldBox(Tr.T("panels-group-optional-group"), RunOverlay.Field(source, "group") ?? "");
+                var whatBox = FieldBox(Tr.T("panels-what-does-optional-what"), RunOverlay.Field(source, "what") ?? "", multi: true);
+                var codeBox = FieldBox(Tr.T("panels-code-locations-optional-one"), string.Join("\n", source.Code ?? new List<string>()), multi: true, mono: true);
+                var viaBox = FieldBox(Tr.T("panels-via-modules-optional-one"), string.Join("\n", RunOverlay.FieldList(source, "via")), multi: true, mono: true);
                 foreach (var c in new UIElement[] { idBox, nameBox, kindBox, groupBox, whatBox, codeBox, viaBox, depsBox }) formHost.Children.Add(c);
                 readForm = () =>
                 {
@@ -216,8 +216,8 @@ internal static class RunPanels
             }
             else if (op == "retire")
             {
-                var idBox = FieldBox("要退役的步骤编号（id）", source.Id ?? "");
-                var destBox = FieldBox("去向（destination）", RunOverlay.Field(source, "destination") ?? "");
+                var idBox = FieldBox(Tr.T("panels-step-id-retire-id"), source.Id ?? "");
+                var destBox = FieldBox(Tr.T("panels-moved-destination"), RunOverlay.Field(source, "destination") ?? "");
                 foreach (var c in new UIElement[] { idBox, destBox, depsBox }) formHost.Children.Add(c);
                 readForm = () =>
                 {
@@ -234,13 +234,13 @@ internal static class RunPanels
                 var currentGroup = RunOverlay.Field(source, "group");
                 var groupBox = new ComboBox
                 {
-                    Header = "流向种类（group）", ItemsSource = groups, HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Header = Tr.T("panels-kind-flow-group"), ItemsSource = groups, HorizontalAlignment = HorizontalAlignment.Stretch,
                     SelectedIndex = Math.Max(0, Array.IndexOf(groups, currentGroup)),
                 };
-                var fromBox = FieldBox("起点（from）", RunOverlay.Field(source, "from") ?? "");
-                var toBox = FieldBox("终点（to）", RunOverlay.Field(source, "to") ?? "");
-                var labelBox = FieldBox("说明（label）", RunOverlay.Field(source, "label") ?? "");
-                var removeBox = new CheckBox { Content = "删除原流向（remove）", IsChecked = RunOverlay.Flag(source, "remove") };
+                var fromBox = FieldBox(Tr.T("panels-from-from"), RunOverlay.Field(source, "from") ?? "");
+                var toBox = FieldBox(Tr.T("panels-text"), RunOverlay.Field(source, "to") ?? "");
+                var labelBox = FieldBox(Tr.T("panels-label-label"), RunOverlay.Field(source, "label") ?? "");
+                var removeBox = new CheckBox { Content = Tr.T("panels-remove-existing-flow-remove"), IsChecked = RunOverlay.Flag(source, "remove") };
                 void SyncFlowKind()
                 {
                     var handoff = (groupBox.SelectedItem as string) == "handoff";
@@ -276,7 +276,7 @@ internal static class RunPanels
         {
             formHost.Visibility = jsonMode ? Visibility.Collapsed : Visibility.Visible;
             jsonBox.Visibility = jsonMode ? Visibility.Visible : Visibility.Collapsed;
-            modeButton.Content = jsonMode ? "改表单" : "改 JSON";
+            modeButton.Content = jsonMode ? Tr.T("panels-edit-as-form") : Tr.T("panels-edit-json");
         }
 
         if (!jsonMode) BuildForm(initial);
@@ -294,30 +294,30 @@ internal static class RunPanels
             try
             {
                 var parsed = JsonSerializer.Deserialize<ProposalItem>(jsonBox.Text, MapData.JsonOptions)
-                    ?? throw new JsonException("这一条是空的");
+                    ?? throw new JsonException(Tr.T("panels-entry-empty"));
                 if (RunOverlay.NeedsJsonEditor(parsed))
                 {
-                    fail("这一条包含未定义操作或特殊字段，请继续在 JSON 模式修改。");
+                    fail(Tr.T("panels-entry-has-undefined-operation"));
                     return;
                 }
                 BuildForm(parsed);
                 jsonMode = false;
                 SyncMode();
             }
-            catch (JsonException e) { fail($"JSON 读不懂，先修好再切回表单：{e.Message}"); }
+            catch (JsonException e) { fail(Tr.T("panels-json-can-t-be", ("message", e.Message))); }
         };
 
-        var applyBtn = new Button { Content = "用这一条", Style = Res.Style("AccentButtonStyle") };
+        var applyBtn = new Button { Content = Tr.T("panels-use-entry"), Style = Res.Style("AccentButtonStyle") };
         applyBtn.Click += (_, _) =>
         {
             try
             {
                 var next = jsonMode || readForm == null
-                    ? JsonSerializer.Deserialize<ProposalItem>(jsonBox.Text, MapData.JsonOptions) ?? throw new JsonException("这一条是空的")
+                    ? JsonSerializer.Deserialize<ProposalItem>(jsonBox.Text, MapData.JsonOptions) ?? throw new JsonException(Tr.T("panels-entry-empty"))
                     : readForm();
                 apply(next);
             }
-            catch (JsonException e) { fail($"这一条读不懂，没有改：{e.Message}"); }
+            catch (JsonException e) { fail(Tr.T("panels-entry-can-t-be", ("message", e.Message))); }
         };
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -342,14 +342,14 @@ internal static class RunPanels
         var items = RunOverlay.ProposalItems(p);
         var name = RunOverlay.Text(p.Data, "proposal");
         var version = RunOverlay.ProposalVersion(p);
-        panel.Children.Add(Res.Text($"地图差异提案 {name}" + (version > 0 ? $" · 第 {version} 版" : ""), "AppBodyStrongTextBlockStyle"));
-        panel.Children.Add(Caption($"{Who(p)} 提交 · 挂在 {string.Join("、", RunOverlay.Strings(p.Data, "steps"))}" +
-            (task != null ? $" · 任务「{TaskNames.Of(task.Id)}」" : "") + $" · {Time(p.At)}", theme));
+        panel.Children.Add(Res.Text(Tr.T("panels-map-difference-proposal", ("name", name)) + (version > 0 ? Tr.T("panels-version", ("version", version)) : ""), "AppBodyStrongTextBlockStyle"));
+        panel.Children.Add(Caption(Tr.T("panels-submitted-on", ("who", Who(p)), ("join", string.Join(Tr.T("list-sep"), RunOverlay.Strings(p.Data, "steps")))) +
+            (task != null ? Tr.T("panels-task", ("of", TaskNames.Of(task.Id))) : "") + $" · {Time(p.At)}", theme));
         var list = new StackPanel { Spacing = 8 };
         var problems = Caption("", theme, "SystemFillColorCriticalBrush");
-        var approve = new Button { Content = "批准" };
-        var reject = new Button { Content = "驳回" };
-        var reset = new Button { Content = "恢复原提案", Visibility = Visibility.Collapsed };
+        var approve = new Button { Content = Tr.T("panels-approve") };
+        var reject = new Button { Content = Tr.T("panels-reject") };
+        var reset = new Button { Content = Tr.T("panels-restore-original-proposal"), Visibility = Visibility.Collapsed };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(approve);
         buttons.Children.Add(reject);
@@ -369,9 +369,9 @@ internal static class RunPanels
         void Check()
         {
             var issues = target == null
-                ? new List<string> { loadError ?? "正在读取提案所在任务的地图…" }
+                ? new List<string> { loadError ?? Tr.T("panels-reading-map-proposal-s") }
                 : RunOverlay.Validate(target, items);
-            problems.Text = issues.Count == 0 ? "" : "不能批准：" + string.Join("；", issues);
+            problems.Text = issues.Count == 0 ? "" : Tr.T("panels-can-t-approve") + string.Join(Tr.T("assembly-warning-sep"), issues);
             problems.Visibility = issues.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             approve.IsEnabled = !done && !busy && target != null && issues.Count == 0;
             reject.IsEnabled = !done && !busy;
@@ -382,7 +382,7 @@ internal static class RunPanels
         void Render()
         {
             list.Children.Clear();
-            if (items.Count == 0) list.Children.Add(Caption("当前已删空所有差异条目，可点“恢复原提案”或“驳回”。", theme));
+            if (items.Count == 0) list.Children.Add(Caption(Tr.T("panels-every-difference-has-been"), theme));
             for (var k = 0; k < items.Count; k++)
             {
                 var index = k;
@@ -394,7 +394,7 @@ internal static class RunPanels
                 var labelBox = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
                 labelBox.Children.Add(new TextBlock
                 {
-                    Text = $"{item.Key}　{RunOverlay.Describe(item)}", TextWrapping = TextWrapping.Wrap, FontSize = 14,
+                    Text = Tr.T("panels-text-2", ("key", item.Key), ("describe", RunOverlay.Describe(item))), TextWrapping = TextWrapping.Wrap, FontSize = 14,
                     IsTextSelectionEnabled = true,
                 });
                 var detailText = RunOverlay.ProposalDetail(item);
@@ -404,10 +404,10 @@ internal static class RunPanels
                     detailLine.IsTextSelectionEnabled = true;
                     labelBox.Children.Add(detailLine);
                 }
-                var edit = new Button { Content = "改", Padding = new Thickness(8, 2, 8, 3), IsEnabled = !done, VerticalAlignment = VerticalAlignment.Top };
-                var drop = new Button { Content = "删", Padding = new Thickness(8, 2, 8, 3), IsEnabled = !done, VerticalAlignment = VerticalAlignment.Top };
-                ToolTipService.SetToolTip(edit, "改这一条");
-                ToolTipService.SetToolTip(drop, "从这次提案里去掉这一条");
+                var edit = new Button { Content = Tr.T("panels-edit"), Padding = new Thickness(8, 2, 8, 3), IsEnabled = !done, VerticalAlignment = VerticalAlignment.Top };
+                var drop = new Button { Content = Tr.T("panels-delete"), Padding = new Thickness(8, 2, 8, 3), IsEnabled = !done, VerticalAlignment = VerticalAlignment.Top };
+                ToolTipService.SetToolTip(edit, Tr.T("panels-edit-entry"));
+                ToolTipService.SetToolTip(drop, Tr.T("panels-take-entry-out-proposal"));
                 Grid.SetColumn(edit, 1);
                 Grid.SetColumn(drop, 2);
                 row.Children.Add(labelBox);
@@ -430,9 +430,9 @@ internal static class RunPanels
                         items[index] = next;
                         RunOverlay.SetProposalDraft(p.Id, items, panel);
                         draftGen = RunOverlay.DraftGeneration;
-                        Say(note, $"已改第 {index + 1} 条，地图虚线已同步更新；批准时按改过的内容。", false, theme);
+                        Say(note, Tr.T("panels-entry-edited-dashed-lines", ("index", index + 1)), false, theme);
                         Render();
-                    }, err => Say(note, $"第 {index + 1} 条：{err}", true, theme));
+                    }, err => Say(note, Tr.T("panels-entry", ("index", index + 1), ("err", err)), true, theme));
                     editorHost.Visibility = Visibility.Visible;
                 };
                 drop.Click += (_, _) =>
@@ -440,7 +440,7 @@ internal static class RunPanels
                     items.RemoveAt(index);
                     RunOverlay.SetProposalDraft(p.Id, items, panel);
                     draftGen = RunOverlay.DraftGeneration;
-                    Say(note, "已去掉一条，地图虚线已同步更新；批准时不含它。", false, theme);
+                    Say(note, Tr.T("panels-one-entry-taken-out"), false, theme);
                     Render();
                 };
                 list.Children.Add(block);
@@ -477,26 +477,26 @@ internal static class RunPanels
         {
             busy = true;
             Check();
-            Say(note, yes ? "正在批准…" : "正在驳回…", false, theme);
+            Say(note, yes ? Tr.T("panels-approving") : Tr.T("panels-rejecting"), false, theme);
             try
             {
                 if (submit != null)
                 {
                     // The host writes it in the background and reports the outcome in its own state.
                     done = await submit(yes, items);
-                    Say(note, done ? "已提交，正在等待写入结果…" : "没有提交，已填的内容还在。", !done, theme);
+                    Say(note, done ? Tr.T("panels-sent-waiting-for-result") : Tr.T("panels-not-sent-what-you"), !done, theme);
                     if (done) Render();
                     return;
                 }
-                var map = target ?? (opened() is { } open ? await RunOverlay.MapOf(open, task) : throw new InvalidOperationException("请先打开地图。"));
+                var map = target ?? (opened() is { } open ? await RunOverlay.MapOf(open, task) : throw new InvalidOperationException(Tr.T("panels-open-map-first")));
                 var baskets = await Engine.ReviewProposalAsync(map, p, yes, items);
                 done = true;
                 RunOverlay.SetProposalDraft(p.Id, null, panel);
                 draftGen = RunOverlay.DraftGeneration;
                 if (yes) approved(baskets);
                 var message = yes
-                    ? $"已批准提案 {name}（{baskets.Count} 条），已加入待办清单；验收时逐条核对是否落实。"
-                    : $"已驳回提案 {name}，这一版不会进入待办清单。";
+                    ? Tr.T("panels-approved-proposal-added-do", ("name", name), ("count", baskets.Count))
+                    : Tr.T("panels-rejected-proposal-version-won", ("name", name));
                 Say(note, message, false, theme);
                 if (opened() is { } currentMap)
                 {
@@ -505,7 +505,7 @@ internal static class RunPanels
                 }
                 Render();
             }
-            catch (Exception e) { Say(note, (yes ? "没有批准：" : "没有驳回：") + e.Message, true, theme); }
+            catch (Exception e) { Say(note, (yes ? Tr.T("panels-not-approved") : Tr.T("panels-not-rejected")) + e.Message, true, theme); }
             finally
             {
                 busy = false;
@@ -518,11 +518,11 @@ internal static class RunPanels
             try
             {
                 if (opened() is { } open) target = await RunOverlay.MapOf(open, task);
-                else loadError = "请先打开地图。";
+                else loadError = Tr.T("panels-open-map-first");
             }
             catch (Exception e)
             {
-                loadError = "读不到提案所在任务的地图：" + e.Message;
+                loadError = Tr.T("panels-can-t-read-map") + e.Message;
                 Say(note, loadError, true, theme);
             }
             Check();
@@ -535,7 +535,7 @@ internal static class RunPanels
             items = RunOverlay.Items(p);
             RunOverlay.SetProposalDraft(p.Id, null, panel);
             draftGen = RunOverlay.DraftGeneration;
-            Say(note, "已恢复提案原内容，地图虚线已同步恢复。", false, theme);
+            Say(note, Tr.T("panels-proposal-s-original-content"), false, theme);
             Render();
         };
         Render();
@@ -545,9 +545,9 @@ internal static class RunPanels
 
     // ------------------------------------------------------------------ evidence on modules
 
-    public static readonly (string Key, string Label)[] Formats =
+    public static (string Key, string Label)[] Formats => new[]
     {
-        ("log", "日志"), ("trace", "调用链路"), ("serial", "串口"), ("can", "CAN 抓包"),
+        ("log", Tr.T("panels-log")), ("trace", Tr.T("panels-call-trace")), ("serial", Tr.T("panels-serial")), ("can", Tr.T("panels-can-capture")),
     };
 
     public static string FormatLabel(string key) => Formats.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase)).Label ?? key;
@@ -557,21 +557,21 @@ internal static class RunPanels
     {
         var text = input.Trim().Trim('"');
         why = "";
-        if (text.Length == 0) { why = "先写文件路径。"; return null; }
+        if (text.Length == 0) { why = Tr.T("panels-write-file-path-first"); return null; }
         if (Path.IsPathRooted(text))
         {
             var relative = Path.GetRelativePath(map.Repo, text);
             if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar))
             {
-                why = $"文件要在工作区 {map.Repo} 里。";
+                why = Tr.T("panels-file-must-be-in", ("repo", map.Repo));
                 return null;
             }
             text = relative;
         }
         text = text.Replace('\\', '/');
         while (text.StartsWith("./", StringComparison.Ordinal)) text = text[2..];
-        if (text.Length == 0) { why = "先写文件路径。"; return null; }
-        if (text.Split('/').Contains("..")) { why = "路径不能带 ..。"; return null; }
+        if (text.Length == 0) { why = Tr.T("panels-write-file-path-first"); return null; }
+        if (text.Split('/').Contains("..")) { why = Tr.T("panels-path-can-t-contain"); return null; }
         return text;
     }
 
@@ -585,7 +585,7 @@ internal static class RunPanels
         var panel = new StackPanel { Spacing = 8 };
         if (rows.Count == 0)
         {
-            panel.Children.Add(Caption("还没有挂上证据。", theme));
+            panel.Children.Add(Caption(Tr.T("panels-no-evidence-attached-yet"), theme));
             return panel;
         }
         foreach (var (row, task) in rows)
@@ -598,8 +598,8 @@ internal static class RunPanels
                 Text = $"{FormatLabel(RunOverlay.Text(data, "format"))} · {RunOverlay.Text(data, "file")}",
                 TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 14,
             });
-            head.Children.Add(Caption($"来源 {Who(row)}" + (task != null ? $" · 任务「{TaskNames.Of(task.Id)}」" : "") +
-                $" · {Time(row.At)}" + (commit.Length > 0 ? "" : " · 不知道对应哪次提交"), theme));
+            head.Children.Add(Caption(Tr.T("panels-from", ("who", Who(row))) + (task != null ? Tr.T("panels-task", ("of", TaskNames.Of(task.Id))) : "") +
+                $" · {Time(row.At)}" + (commit.Length > 0 ? "" : Tr.T("panels-not-known-which-commit")), theme));
             panel.Children.Add(new Expander
             {
                 Header = head, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -621,9 +621,9 @@ internal static class RunPanels
     public static StackPanel AttachEvidence(Func<MapData?> opened, string module, ElementTheme theme)
     {
         var panel = new StackPanel { Spacing = 8 };
-        var path = new TextBox { Header = "挂上证据文件", PlaceholderText = "工作区里的文件，如 logs/run.log", HorizontalAlignment = HorizontalAlignment.Stretch };
-        var format = new ComboBox { Header = "类型", ItemsSource = Formats.Select(f => f.Label).ToList(), SelectedIndex = 0 };
-        var attach = new Button { Content = "挂上" };
+        var path = new TextBox { Header = Tr.T("panels-attach-evidence-file"), PlaceholderText = Tr.T("panels-file-in-workspace-such"), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var format = new ComboBox { Header = Tr.T("panels-kind"), ItemsSource = Formats.Select(f => f.Label).ToList(), SelectedIndex = 0 };
+        var attach = new Button { Content = Tr.T("panels-attach") };
         var note = Caption("", theme);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         row.Children.Add(format);
@@ -634,20 +634,20 @@ internal static class RunPanels
         panel.Children.Add(note);
         attach.Click += async (_, _) =>
         {
-            if (opened() is not { } map) { Say(note, "请先打开地图。", true, theme); return; }
-            if (!map.IsMod(module)) { Say(note, $"地图里已经没有模块 {module}。", true, theme); return; }
+            if (opened() is not { } map) { Say(note, Tr.T("panels-open-map-first"), true, theme); return; }
+            if (!map.IsMod(module)) { Say(note, Tr.T("panels-map-no-longer-has", ("module", module)), true, theme); return; }
             if (Relative(map, path.Text, out var why) is not { } file) { Say(note, why, true, theme); return; }
             var kind = Formats[Math.Max(0, format.SelectedIndex)].Key;
             attach.IsEnabled = false;
-            Say(note, "正在挂上…", false, theme);
+            Say(note, Tr.T("panels-attaching"), false, theme);
             try
             {
                 await Engine.QueryAsync(map.MapPath, ["--repo", map.Repo, "attach-evidence", "--module", module, "--format", kind, "--file", file]);
                 path.Text = "";
-                Say(note, $"已挂到 {module}，正在刷新证据列表。", false, theme);
+                Say(note, Tr.T("panels-attached-refreshing-evidence-list", ("module", module)), false, theme);
                 _ = RunOverlay.RefreshAsync(map);
             }
-            catch (Exception e) { Say(note, "没有挂上：" + e.Message, true, theme); }
+            catch (Exception e) { Say(note, Tr.T("panels-not-attached") + e.Message, true, theme); }
             finally { attach.IsEnabled = true; }
         };
         return panel;
@@ -663,7 +663,7 @@ internal static class RunPanels
         var on = RunOverlay.OnTone(theme);
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         content.Children.Add(new FontIcon { Glyph = glyph, FontSize = 12, Foreground = on });
-        content.Children.Add(new TextBlock { Text = result, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = on });
+        content.Children.Add(new TextBlock { Text = RunOverlay.ResultLabel(result), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = on });
         return new Border
         {
             CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 1, 8, 2), VerticalAlignment = VerticalAlignment.Top,
@@ -675,16 +675,17 @@ internal static class RunPanels
     /// The acceptance, one row per check: each step's criteria (or the general standard for a step without criteria) and each
     /// approved map difference, with 通过, 不通过 or 无法判定 and the reason. Anything but 通过 means the delivery did not pass.
     /// </summary>
-    public static StackPanel Checks(IReadOnlyList<StepJudgment> checks, ElementTheme theme, string? title = "逐步验收")
+    public static StackPanel Checks(IReadOnlyList<StepJudgment> checks, ElementTheme theme, string? title = "")
     {
         var panel = new StackPanel { Spacing = 8 };
         var failed = checks.Count(c => c.Result != "通过");
         var failedSteps = checks.Any(c => c.Result != "通过" && !c.Key.StartsWith("diff/", StringComparison.Ordinal));
+        if (title == "") title = Tr.T("panels-step-by-step-review");
         if (title != null) panel.Children.Add(Res.Text(title, "AppBodyStrongTextBlockStyle"));
         panel.Children.Add(failed == 0
-            ? Caption($"{checks.Count} 项全部通过。", theme)
-            : Caption($"{checks.Count} 项里 {failed} 项不通过或无法判定，这次交付不算全部通过" +
-                (failedSteps ? "；没通过的步骤在全图和流程图上标红。" : "。"), theme, "SystemFillColorCriticalBrush"));
+            ? Caption(Tr.T("panels-text-3", ("count", checks.Count)), theme)
+            : Caption(Tr.T("panels-items-didn-t-pass", ("count", checks.Count), ("failed", failed)) +
+                (failedSteps ? Tr.T("panels-steps-didn-t-pass") : Tr.T("group-drawn-end")), theme, "SystemFillColorCriticalBrush"));
         foreach (var c in checks.OrderBy(c => c.Result switch { "不通过" => 0, "无法判定" => 1, _ => 2 }))
         {
             var row = new Grid { ColumnSpacing = 8 };
@@ -707,8 +708,8 @@ internal static class RunPanels
 
     public static string AnchorStatus(string status) => status switch
     {
-        "changed" => "内容变了", "relocated" => "挪了位置", "missing" => "找不到了", "ambiguous" => "有歧义，需要确认",
-        "unverified" => "无法核验", "needs_review" => "待复核", "out_of_scope" => "超出范围", _ => status,
+        "changed" => Tr.T("panels-content-changed"), "relocated" => Tr.T("panels-moved"), "missing" => Tr.T("panels-can-t-be-found"), "ambiguous" => Tr.T("panels-ambiguous-needs-confirming"),
+        "unverified" => Tr.T("tasks-can-t-be-verified"), "needs_review" => Tr.T("panels-needs-another-check"), "out_of_scope" => Tr.T("panels-out-scope"), _ => status,
     };
 
     /// <summary>
@@ -723,15 +724,15 @@ internal static class RunPanels
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.Children.Add(Res.Text("地图差异", "AppBodyStrongTextBlockStyle"));
-        var again = new Button { Content = "重新核对", Padding = new Thickness(8, 2, 8, 3) };
-        ToolTipService.SetToolTip(again, "按任务工作树当前的代码再算一次");
+        head.Children.Add(Res.Text(Tr.T("panels-map-changes"), "AppBodyStrongTextBlockStyle"));
+        var again = new Button { Content = Tr.T("panels-check-again"), Padding = new Thickness(8, 2, 8, 3) };
+        ToolTipService.SetToolTip(again, Tr.T("panels-work-out-again-from"));
         Grid.SetColumn(again, 1);
         head.Children.Add(again);
         var body = new StackPanel { Spacing = 8 };
         var note = Caption("", theme);
         panel.Children.Add(head);
-        panel.Children.Add(Caption("这个任务的地图，和派工时相比", theme));
+        panel.Children.Add(Caption(Tr.T("panels-task-s-map-compared"), theme));
         panel.Children.Add(body);
         panel.Children.Add(note);
         // the task's map as last read: its steps fill the 收进步骤 menu, and its revision guards each write
@@ -750,28 +751,28 @@ internal static class RunPanels
         {
             body.Children.Clear();
             actions.Clear();
-            body.Children.Add(Caption(diff.Anchors.Count == 0 ? "代码位置都还对得上。" : $"变了的代码位置（{diff.Anchors.Count}）", theme));
+            body.Children.Add(Caption(diff.Anchors.Count == 0 ? Tr.T("panels-code-locations-all-still") : Tr.T("panels-changed-code-locations", ("count", diff.Anchors.Count)), theme));
             foreach (var a in diff.Anchors)
             {
-                var detail = string.Join("、", a.Flags.Select(f => f switch
+                var detail = string.Join(Tr.T("list-sep"), a.Flags.Select(f => f switch
                 {
-                    "body_changed" => "实现变了", "signature_changed" => "签名变了",
-                    "relations_changed" => "调用关系变了", "moved" => "位置移动", _ => "",
+                    "body_changed" => Tr.T("panels-implementation-changed"), "signature_changed" => Tr.T("panels-signature-changed"),
+                    "relations_changed" => Tr.T("panels-calls-changed"), "moved" => Tr.T("panels-moved-2"), _ => "",
                 }).Where(x => x.Length > 0));
-                var why = string.Join("；", new[] { detail, a.Reason }.Where(x => !string.IsNullOrWhiteSpace(x)));
-                var line = Caption($"{a.OwnerId}{(string.IsNullOrEmpty(a.AnchorId) ? "" : " · " + a.AnchorId)}　{AnchorStatus(a.Status)}" +
+                var why = string.Join(Tr.T("assembly-warning-sep"), new[] { detail, a.Reason }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                var line = Caption(Tr.T("panels-text-4", ("ownerId", a.OwnerId), ("anchorId", (string.IsNullOrEmpty(a.AnchorId) ? "" : " · " + a.AnchorId)), ("anchorStatus", AnchorStatus(a.Status))) +
                     (why.Length > 0 ? $" · {why}" : ""), theme, "SystemFillColorCautionBrush");
                 line.IsTextSelectionEnabled = true;
                 body.Children.Add(line);
             }
-            if (diff.Touched.Count > 0) body.Children.Add(Caption("动到的步骤和模块：" + string.Join("、", diff.Touched), theme));
+            if (diff.Touched.Count > 0) body.Children.Add(Caption(Tr.T("panels-steps-modules-changed") + string.Join(Tr.T("list-sep"), diff.Touched), theme));
             if (diff.OutOfScope.Count > 0)
             {
-                var beyond = Caption($"超出范围：这些文件不在圈定的允许范围里 —— {string.Join("、", diff.OutOfScope)}", theme, "SystemFillColorCriticalBrush");
+                var beyond = Caption(Tr.T("panels-out-scope-these-files", ("join", string.Join("、", diff.OutOfScope))), theme, "SystemFillColorCriticalBrush");
                 beyond.IsTextSelectionEnabled = true;
                 body.Children.Add(beyond);
             }
-            body.Children.Add(Caption(diff.NewFunctions.Count == 0 ? "没有不在图上的新函数。" : $"不在图上的新函数（{diff.NewFunctions.Count}）", theme));
+            body.Children.Add(Caption(diff.NewFunctions.Count == 0 ? Tr.T("panels-no-new-functions-off") : Tr.T("panels-new-functions-off-map", ("count", diff.NewFunctions.Count)), theme));
             foreach (var code in diff.NewFunctions) body.Children.Add(NewFunction(code));
         }
 
@@ -798,10 +799,10 @@ internal static class RunPanels
                 menu.Items.Add(sub);
             }
             var canInclude = menu.Items.Count > 0;
-            var into = new DropDownButton { Content = "收进步骤…", Flyout = menu, Padding = new Thickness(8, 2, 8, 3), IsEnabled = !busy && canInclude };
-            ToolTipService.SetToolTip(into, "把这个函数写进所选步骤的代码位置（写在任务地图里，随交付合入）");
-            var outside = new Button { Content = "不属于流程", Padding = new Thickness(8, 2, 8, 3), IsEnabled = !busy };
-            ToolTipService.SetToolTip(outside, "标成不属于流程：之后的地图差异和 touched 都不再列出它");
+            var into = new DropDownButton { Content = Tr.T("panels-into-step"), Flyout = menu, Padding = new Thickness(8, 2, 8, 3), IsEnabled = !busy && canInclude };
+            ToolTipService.SetToolTip(into, Tr.T("panels-write-function-into-chosen"));
+            var outside = new Button { Content = Tr.T("panels-not-part-flow"), Padding = new Thickness(8, 2, 8, 3), IsEnabled = !busy };
+            ToolTipService.SetToolTip(outside, Tr.T("panels-mark-as-not-part"));
             outside.Click += async (_, _) => await Classify(code, null);
             actions.Add((into, canInclude));
             actions.Add((outside, true));
@@ -816,7 +817,7 @@ internal static class RunPanels
         {
             if (busy) return;
             SetBusy(true);
-            Say(note, step == null ? $"正在把 {code} 标成不属于流程…" : $"正在把 {code} 收进 {step}…", false, theme);
+            Say(note, step == null ? Tr.T("panels-marking-as-not-part", ("code", code)) : Tr.T("panels-adding", ("code", code), ("step", step)), false, theme);
             try
             {
                 // read the task's map again first: each write must name the revision it was made against
@@ -824,10 +825,10 @@ internal static class RunPanels
                 var diff = await Engine.ClassifyAsync(task, map, code, step);
                 taskMap = map;
                 Show(diff);
-                Say(note, step == null ? $"已标成不属于流程：{code}。之后的地图差异和 touched 不再列出它。"
-                    : $"已收进 {step}：{code}。写在任务地图里，随交付合入。", false, theme);
+                Say(note, step == null ? Tr.T("panels-marked-as-not-part", ("code", code))
+                    : Tr.T("panels-added-s-in-task", ("step", step), ("code", code)), false, theme);
             }
-            catch (Exception e) { Say(note, "没有写进任务地图：" + e.Message, true, theme); }
+            catch (Exception e) { Say(note, Tr.T("panels-not-written-task-s") + e.Message, true, theme); }
             finally { SetBusy(false); }
         }
 
@@ -835,14 +836,14 @@ internal static class RunPanels
         {
             if (busy) return;
             SetBusy(true);
-            Say(note, "正在核对任务工作树…", false, theme);
+            Say(note, Tr.T("panels-checking-task-worktree"), false, theme);
             try
             {
                 taskMap = await Engine.LoadAsync(task.Map, CancellationToken.None, task.Repo);
                 Show(await Engine.DifferenceAsync(task.Map, task.Repo, task.Base));
                 Say(note, "", false, theme);
             }
-            catch (Exception e) { Say(note, "没有读到地图差异：" + e.Message, true, theme); }
+            catch (Exception e) { Say(note, Tr.T("panels-couldn-t-read-map") + e.Message, true, theme); }
             finally { SetBusy(false); }
         }
 

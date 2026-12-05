@@ -32,6 +32,7 @@ mod usage;
 mod view;
 mod wake;
 
+use archmap_infra::i18n::say;
 use serde_json::{Value, json};
 pub(crate) use session::Session;
 use std::{
@@ -60,7 +61,7 @@ fn reply(session: &mut Session, line: &str) -> (Value, ChangedScopes) {
                 .map(|raw| raw["id"].clone())
                 .unwrap_or_default();
             return (
-                json!({"id": id, "error": format!("无法识别的请求：{e}")}),
+                json!({"id": id, "error": say("main-unrecognized-request", &[("e", &e)])}),
                 ChangedScopes::All,
             );
         }

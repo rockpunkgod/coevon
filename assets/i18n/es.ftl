@@ -1,0 +1,3445 @@
+# Coevon's interface in Spanish. The same ids as zh-CN.ftl, which is the original; the window and the
+# background service read the same file. Translated from the English, with the original beside it.
+
+app-name = ArchMap
+
+## Navigation
+nav-explore = Explorar
+nav-work = Trabajar con agentes
+nav-graph = Mapa
+nav-flow = Flujo
+nav-modules = Interfaces
+nav-todo = Pendientes
+nav-changes = Cambios
+nav-tasks = Tareas
+
+## Title bar
+title-decisions = Esperándote
+title-decisions-count = { $count ->
+    [0] Esperándote: nada
+    [one] Esperándote: { $count } elemento
+   *[other] Esperándote: { $count } elementos
+}
+title-business = Nuevo requisito
+title-open-project = Abrir proyecto
+title-switch-project = Cambiar de proyecto: { $name }
+
+## More
+menu-more = Más
+menu-open-project = Abrir proyecto…
+menu-open-map = Abrir archivo de mapa…
+menu-reload = Volver a leer
+menu-choose-repo = Elegir repositorio de código…
+menu-reveal = Mostrar en el Explorador de archivos
+menu-roles = Roles y modelos
+menu-agents = Agentes del espacio de trabajo
+menu-activity = Preguntas, propuestas de mapa y funciones
+menu-extensions = Extensiones
+menu-strict = Flujo estricto: requisitos, asignación, revisión punto por punto
+menu-appearance = Apariencia
+menu-theme-system = Usar la configuración del sistema
+menu-theme-light = Claro
+menu-theme-dark = Oscuro
+menu-motion = Animaciones
+menu-motion-system = Usar la configuración de animación del sistema
+menu-motion-on = Animaciones activadas
+menu-motion-reduced = Reducir animaciones
+menu-language = Idioma
+menu-language-system = Usar la configuración del sistema
+menu-keys = Atajos de teclado
+
+## Changes
+changes-files = { $count ->
+    [one] { $count } archivo cambiado
+   *[other] { $count } archivos cambiados
+}
+
+## Background service
+host-strict-off = El flujo estricto está desactivado. Actívalo en Más › Extensiones y vuelve a intentarlo.
+host-language-unknown = Ese idioma no está disponible, así que la interfaz se queda como estaba.
+
+## Tips
+nav-graph-tip = Mapa (Ctrl+1)
+nav-flow-tip = Flujo (Ctrl+2)
+nav-modules-tip = Interfaces (Ctrl+3)
+nav-todo-tip = Pendientes (Ctrl+4)
+nav-changes-tip = Cambios aún sin confirmar, los haya hecho quien los haya hecho (Ctrl+5)
+nav-tasks-tip = Tareas (Ctrl+6)
+title-decisions-tip = Lo que te espera; elige uno para ir a donde se resuelve (Ctrl+J)
+title-business-tip = Di lo que necesitas en términos de negocio y obtén primero un plan para revisar (Ctrl+N)
+title-open-project-tip = Abrir un proyecto
+title-project-tip = { $name }: cambiar a otro proyecto o abrir uno
+title-pane = Panel lateral: detalles y chat
+title-pane-tip = Panel lateral: detalles y chat (Ctrl+I)
+title-search = Buscar pasos, interfaces, archivos o funciones
+menu-open-project-tip = Elige la carpeta del código: se abre su mapa, o un agente dibuja uno
+menu-open-map-tip = Cuando el mapa se guarda aparte del código
+menu-choose-repo-tip = Cuando el mapa no está en el repositorio de código, elige el repositorio al que pertenece
+menu-strict-tip = Añade Tareas y Nuevo requisito; el mapa, los pendientes y los cambios siguen igual
+menu-language-tip = El idioma de la interfaz; las palabras de un mapa son del proyecto y se quedan como están escritas
+
+## Changes page
+list-sep = ,{" "}
+changes-title = Cambios
+changes-reading = Leyendo el código
+changes-reading-said = Una vez leído, los cambios aún sin confirmar de este repositorio aparecen aquí por paso. Un repositorio grande tarda unas decenas de segundos.
+changes-unseen = Ahora no se pueden ver los cambios
+changes-none = Aún no hay cambios
+changes-none-said = Cuando tú o cualquier agente (Claude Code, Codex, Cursor…) cambiáis código en este repositorio sin confirmarlo, aparece aquí en segundos y el paso se marca como cambiado en el mapa.
+changes-sub = { $files ->
+    [one] { $files } archivo cambiado
+   *[other] { $files } archivos cambiados
+} · en { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}
+changes-sub-outside = {" "}· { $count ->
+    [one] { $count } archivo
+   *[other] { $count } archivos
+} fuera del mapa
+changes-pulled-said = { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+} · en { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}
+changes-pulled-outside = {" "}· { $count } fuera del mapa
+changes-pulled = Recién traído
+changes-seen = Entendido
+changes-seen-tip = Quita las marcas del mapa
+changes-on-map = Mostrar en el mapa
+changes-on-map-tip = Seleccionar este paso en el mapa
+changes-last-order = Última orden: { $label }
+changes-order-scope = Abarca { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}. Copiar la siguiente orden la sustituye.
+changes-out-of-scope = { $count ->
+    [one] Se cambió { $count } archivo fuera de la orden
+   *[other] Se cambiaron { $count } archivos fuera de la orden
+}
+changes-out-of-scope-tip = Una orden solo permite al agente cambiar los archivos que enumera; revisa aparte los cambios fuera de ella.
+changes-in-scope = Todos los cambios están dentro de la orden
+changes-no-function = Un cambio fuera de cualquier función
+changes-lines = { $file } · líneas { $from }–{ $to }
+changes-outside-order = Fuera de la orden
+changes-see-code = Ver código
+changes-see-code-tip = Entrar en esta función para ver su código y quién la llama
+changes-open-file = Abrir archivo
+changes-off-map = Cambios fuera del mapa
+changes-off-map-said = Estos archivos cambiaron pero no pertenecen a ningún paso del mapa.
+changes-check-problems = { $count ->
+    [one] La comprobación del mapa encontró { $count } problema
+   *[other] La comprobación del mapa encontró { $count } problemas
+}
+changes-check-said = Normalmente una función se renombró o se movió, así que su lugar en el mapa no se encuentra. Pasa esta orden a un agente; las actualizaciones del mapa que devuelva aparecen una a una encima del mapa para que elijas.
+changes-copy-follow = Copiar la orden de actualización del mapa
+changes-copy-follow-tip = Copiar para un agente: poner el mapa al día con el código
+
+## To-do
+todo-tab = Pendientes
+todo-history-tab = Registro de cambios
+todo-copy-selected = Copiar selección
+todo-copy-selected-tip = Copiar los elementos marcados (Ctrl+Mayús+C)
+todo-clear = Vaciar
+todo-clear-tip = Quitar todos los elementos de la lista
+todo-strict-on = Activar el flujo estricto
+todo-strict-on-tip = También se activa o desactiva en Más › Extensiones
+todo-title = Pendientes
+todo-strict-tasks = { $count ->
+    [one] Este proyecto tiene { $count } registro de tarea, del flujo estricto.
+   *[other] Este proyecto tiene { $count } registros de tareas, del flujo estricto.
+}
+todo-selected = { $selected } de { $total } seleccionados
+todo-empty = La lista de pendientes está vacía
+todo-empty-said = Selecciona pasos en el mapa y elige Añadir a pendientes, o convierte aquí en elementos un plan del chat.
+todo-go-graph = Elegir pasos en el mapa
+todo-check-dispatch = Asignar { $item }
+todo-check-select = Seleccionar { $item }
+todo-place = Buscar { $item } en el mapa
+todo-place-tip = Buscar en el mapa
+todo-not-on-map = Este elemento aún no está ligado a ningún paso del mapa.
+todo-approved-change = Cambio de mapa aprobado
+todo-plan-item = Elemento del plan
+todo-up = Subir { $item }
+todo-down = Bajar { $item }
+todo-remove = Quitar { $item } de la lista
+todo-role-tip = El rol responsable aquí
+todo-no-role = Sin rol
+todo-no-role-tip = Decide quién es responsable antes de asignar
+todo-places = { $count ->
+    [one] { $count } lugar
+   *[other] { $count } lugares
+}
+todo-writes-map = Actualiza el mapa
+todo-keeps-map = No toca el mapa
+todo-fix-map = Corregir el mapa
+todo-draw-map = Dibujar el mapa
+todo-map-only-tip = Solo cambia el archivo del mapa. Al terminar vuelve como una actualización del mapa para que la revises; surte efecto una vez revisada
+todo-steps = { $count ->
+    [one] { $count } paso
+   *[other] { $count } pasos
+}
+todo-note-placeholder = Qué falla ahora y en qué debe convertirse
+todo-note-name = Nota de cambio para { $item }
+todo-approved-fixed = Esto se aprobó y no se puede reescribir aquí. Para cambiarlo, envía una nueva propuesta.
+todo-raw = Ver datos sin procesar
+todo-files = Archivos que puede cambiar ({ $count } añadidos)
+todo-files-placeholder = Más archivos, relativos al repositorio, uno por línea
+todo-files-name = Archivos que { $item } puede cambiar
+todo-give = Copiar para un agente
+todo-give-tip = Copiar los elementos marcados como una sola orden con su alcance (Ctrl+Mayús+C)
+todo-hand-over = Pasar a un agente
+todo-hand-over-said = Los elementos marcados se convierten en una sola orden con su alcance: cambiar solo los archivos que enumera. Pégala a tu agente: Claude Code, Codex y Cursor sirven.
+todo-pick-one = Marca primero al menos un elemento.
+todo-changes-show = Mientras el agente trabaja, los pasos que cambia aparecen en la página Cambios.
+todo-dispatch = Esta asignación
+todo-dispatch-empty = Marca los elementos que asignar; aquí aparece la parte de cada rol.
+todo-review = Revisar y asignar
+todo-preparing = Comprobando el alcance de la tarea…
+todo-review-next = Después verás los archivos de cada rol y lo que se enviará. Los worktrees solo se crean después de que confirmes.
+todo-give-own-tip = No asignar: copiar una sola orden con su alcance para tu propio agente (Ctrl+Mayús+C)
+todo-pick-first = Marca primero en la lista de pendientes lo que quieres copiar.
+todo-order-label = Pendientes, { $count ->
+    [one] { $count } elemento
+   *[other] { $count } elementos
+}
+todo-copied = { $count ->
+    [one] Copiado { $count } elemento.
+   *[other] Copiados { $count } elementos.
+}
+todo-copied-paste = { $count ->
+    [one] Copiado { $count } elemento; pégalo a tu agente.
+   *[other] Copiados { $count } elementos; pégalos a tu agente.
+}
+todo-remove-ask = ¿Quitar { $item }?
+todo-remove-said = Su nota y su alcance también se van. No se puede deshacer.
+todo-remove-do = Quitar
+todo-clear-ask = ¿Vaciar la lista de pendientes?
+todo-clear-said = { $count ->
+    [one] Se quitará el elemento. No se puede deshacer.
+   *[other] Se quitarán los { $count } elementos. No se puede deshacer.
+}
+todo-history-empty = Aún no hay registro de cambios
+todo-history-empty-said = Las tareas fusionadas y los cambios anotados a mano aparecen aquí por fecha.
+todo-more = Más
+todo-qa =
+    P: { $question }
+    R: { $answer }
+todo-no-note = Sin nota
+todo-locate = Buscar { $id }
+
+## Page header
+header-stages-steps = { $stages ->
+    [one] { $stages } sección
+   *[other] { $stages } secciones
+} · { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}
+header-modules = { $modules ->
+    [one] { $modules } interfaz
+   *[other] { $modules } interfaces
+} · { $links ->
+    [one] { $links } conexión
+   *[other] { $links } conexiones
+}
+header-graph-tip = La ruta principal va de izquierda a derecha; cada interfaz se coloca bajo la sección que más la usa
+header-flow-tip = En el orden en que se ejecuta
+header-all-edges = Todas las conexiones
+header-all-edges-tip = Dibujar cada conexión entre pasos e interfaces
+header-requirements = Estado de los requisitos
+header-requirements-tip = Marcar cada paso con el estado de su requisito: en curso, esperándote, fallido, terminado
+header-add-module = Añadir interfaz
+header-add-module-name = Añadir un módulo de interfaz
+
+## Assembly tray
+tray-empty = Aún no hay pasos: elige Añadir a un proyecto nuevo… en un paso de otro repositorio
+tray-count = { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+} · { $landed } ya incorporados
+tray-project = Proyecto nuevo «{ $name }»
+tray-open = Abrir
+tray-open-tip = Abrir el mapa del proyecto nuevo
+tray-next = Siguiente sin incorporar: { $id }
+tray-next-tip = El paso cuyo código aún no está en el proyecto nuevo
+tray-undo = Deshacer
+tray-undo-tip = Deshacer el último cambio de ensamblaje (Ctrl+Z)
+tray-redo = Rehacer
+tray-redo-tip = Rehacer (Ctrl+Y)
+tray-copy = Copiar orden de ensamblaje
+tray-copy-tip = Enumera solo los archivos y funciones que lleva cada módulo, para tu agente
+tray-name = Bandeja de ensamblaje
+tray-undone = Deshecho: { $what }
+tray-redone = Rehecho: { $what }
+
+## Find in the repo group
+library-empty-group = El grupo de repositorios está vacío. Añade primero repositorios en Grupo de repositorios, en el menú del proyecto.
+library-placeholder = Nombres, descripciones o nombres de funciones, en cualquier idioma
+library-title = Buscar en el grupo de repositorios
+library-compare = Comparar
+library-compare-tip = Elige de dos a cuatro pasos para comparar tamaño, interfaces, pruebas, llamadores y el último cambio
+library-close = Cerrar
+library-picked = { $count ->
+    [one] { $count } paso elegido
+   *[other] { $count } pasos elegidos
+}
+library-picked-max = ; cuatro como máximo
+library-picked-more = ; elige uno más para comparar
+library-none = No se encontró nada. Prueba con otras palabras o con un nombre de función.
+library-found = { $count ->
+    [one] { $count } encontrado
+   *[other] { $count } encontrados
+}
+library-kind-stage = Sección
+library-kind-step = Paso
+library-kind-module = Interfaz
+library-tick = Comparar { $repo } { $id } { $title }
+library-row-name = { $title }, { $where }
+compare-size = Tamaño
+compare-size-said = { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+} · { $functions ->
+    [one] { $functions } función
+   *[other] { $functions } funciones
+} · { $lines } líneas
+compare-interfaces = Interfaces
+compare-takes-from = Toma de
+compare-tests = Pruebas
+compare-tests-said = { $count ->
+    [one] { $count } archivo de prueba la nombra
+   *[other] { $count } archivos de prueba la nombran
+}
+compare-no-tests = No se encontraron pruebas
+compare-callers = Llamada desde
+compare-callers-said = unos { $count } lugares
+compare-changed = Último cambio
+compare-license = Licencia
+compare-no-license = No se encontró ningún archivo de licencia
+compare-share-alike = {" "}(pide que las obras derivadas se compartan igual)
+compare-unknown-license = Tiene un archivo de licencia, pero no se reconoce cuál
+compare-open = Abrir
+compare-open-tip = Abrir el mapa de este repositorio con este paso seleccionado
+compare-open-name = Abrir { $repo } { $id }
+compare-title = Lado a lado
+compare-approximate = Las pruebas y los llamadores se encuentran por nombre de función, así que los números son aproximados; las líneas cuentan los archivos donde está el código del paso.
+
+## Repo group
+group-drop = Añadir al grupo de repositorios
+group-cloning = Clonando…
+group-checking = Buscando actualizaciones…
+group-pulling = Trayendo…
+group-not-here = No está en este equipo
+group-dirty = Tiene cambios sin confirmar
+group-diverged = Ambos lados tienen commits nuevos
+group-behind = { $count ->
+    [one] { $count } commit por detrás
+   *[other] { $count } commits por detrás
+}
+group-pulled = Commits nuevos recién traídos
+group-no-map = Aún no hay mapa
+group-latest = Al día
+group-system = Mapa del sistema: los repositorios del grupo juntos
+group-system-tip = Cada repositorio es un grupo; las conexiones entre ellos se deducen del código (interfaces de red, mensajes); las marcadas «quizá» no son seguras
+group-current = Actual: { $name }
+group-find = Buscar en el grupo de repositorios…
+group-find-tip = Biblioteca de módulos: las secciones, pasos e interfaces de cada repositorio, por nombre, descripción o nombre de función
+group-manage = Gestionar el grupo de repositorios…
+group-start = Grupo de repositorios: varios repositorios juntos…
+group-missing-here = Este repositorio no está en este equipo. Clónalo desde su dirección Git en el grupo de repositorios.
+group-added = Añadidos al grupo de repositorios: { $names }.
+group-no-git = { $names }: ahí no hay ningún repositorio Git.
+group-already = Estos repositorios ya están en el grupo.
+group-add-folder = Añadir carpeta…
+group-add-folder-tip = Un repositorio, o una carpeta que contenga varios; también puedes arrastrar carpetas a la ventana
+group-clone = Clonar desde una dirección Git…
+group-clone-tip = Se clona con tu propio Git; Coevon no guarda cuentas ni tokens
+group-check = Buscar actualizaciones
+group-check-tip = Preguntar al remoto de cada repositorio si hay commits nuevos; tu código no cambia
+group-pull-all = Traer todo
+group-pull-all-tip = Solo avance rápido; los repositorios con cambios sin confirmar o commits nuevos en ambos lados se dejan como están, y se explica por qué
+group-hourly = Comprobar cada hora
+group-hourly-tip = Preguntar en segundo plano a cada remoto si hay commits nuevos; tu código no cambia; lo nuevo aparece junto al repositorio
+group-save = Guardar como archivo…
+group-save-tip = Solo nombres y direcciones Git, ninguna ruta de este equipo; ponlo en el repositorio de tu equipo y los demás abrirán el mismo grupo
+group-load = Abrir un archivo de grupo de repositorios…
+group-load-tip = Un grupo que alguien guardó; los repositorios que faltan aquí se enumeran para clonarlos con un clic
+group-title = Grupo de repositorios
+group-close = Cerrar
+group-said = Varios repositorios juntos: cada uno con su propio mapa, que se cambia desde el menú del proyecto (Ctrl+Mayús+1 a 9). Sacar uno del grupo no borra su carpeta.
+group-empty = El grupo de repositorios está vacío. Añade una carpeta o clona desde una dirección Git.
+group-row = { $name } ({ $short })
+group-row-current = { $name } ({ $short }) · actual
+group-open = Abrir
+group-open-tip = Abrir el mapa de este repositorio
+group-pull = Traer
+group-pull-tip = Solo avance rápido
+group-fetch = Clonar
+group-fetch-tip = Clonar desde su dirección Git en una carpeta que elijas
+group-fetch-name = Clonar { $name }
+group-remove = Quitar
+group-remove-ask = ¿Sacar { $name } del grupo de repositorios?
+group-remove-said = Solo se saca del grupo; la carpeta y su código se quedan como están.
+group-remove-tip = Sacarlo del grupo; la carpeta se queda
+group-open-name = Abrir { $name }
+group-pull-name = Traer { $name }
+group-remove-name = Quitar { $name }
+group-map-only = Solo mapa
+group-map-only-name = { $name } solo mapa
+group-map-only-tip = Para repositorios muy grandes: mostrar el mapa sin leer el código, para ahorrar memoria; la página Cambios, entrar bajo el mapa y las conexiones en el mapa del sistema quedan desactivadas para él
+group-url-placeholder = https://… o git@…
+group-url = Dirección Git
+group-branch-placeholder = Rama (opcional)
+group-branch = Rama
+group-clone-title = Clonar desde una dirección Git
+group-clone-where = Elegir dónde…
+group-cancel = Cancelar
+group-clone-said = Se clona con tu propio Git. Coevon no guarda cuentas ni tokens; Git te pide iniciar sesión cuando lo necesita.
+group-cloning-said = Clonando { $name }; aparecerá en el grupo de repositorios cuando termine.
+group-file-name = grupo-de-repositorios
+group-saved = Guardado. Ponlo en el repositorio de tu equipo y los demás abrirán el mismo grupo.
+group-still-missing = Aún no están en este equipo: { $names }. Elige Clonar en la lista.
+group-all-here = Todos los repositorios del grupo están en este equipo.
+group-drawing = Dibujando el mapa del sistema: leyendo el mapa y el código de cada repositorio para encontrar sus conexiones…
+group-not-drawn = No se dibujó el mapa del sistema.
+group-drawn = Mapa del sistema: { $repos ->
+    [one] { $repos } repositorio
+   *[other] { $repos } repositorios
+}, { $links ->
+    [one] { $links } conexión
+   *[other] { $links } conexiones
+}
+group-drawn-maybe = , { $count } de ellas solo quizá
+group-drawn-lost = ; { $count } no se pudieron colocar en un paso
+group-drawn-unread = ; { $names } solo mapa, así que no se dedujeron sus conexiones
+group-drawn-end = .
+
+## Putting a new project together
+how-as-is = Usar tal cual
+how-rework = Adaptar
+how-reference = Solo de referencia
+assembly-need-group = Añade primero este repositorio al grupo de repositorios (menú del proyecto › Grupo de repositorios); después sus pasos podrán ir a un proyecto nuevo.
+assembly-to-last = Añadir al último proyecto nuevo: { $name }
+assembly-to-new = Crear un proyecto nuevo…
+assembly-name-placeholder = Nombre del proyecto nuevo (opcional; si no, el nombre de la carpeta)
+assembly-name = Nombre del proyecto nuevo
+assembly-add-title = Añadir { $steps } a un proyecto nuevo
+assembly-add-do = Añadir
+assembly-cancel = Cancelar
+assembly-add-said = El mapa del proyecto nuevo es el plan de ensamblaje: cada paso anota el repositorio y el commit de donde vino; luego indica cómo se usa y qué añadir o quitar.
+assembly-same-file = { $id } y { $with } traen los dos { $file }: antes de la orden, elige renombrar, fusionar o quedarte con uno
+assembly-step-warning = { $id }: { $said }
+assembly-added-warn = Añadido a { $project }: { $steps }. Ojo: { $warnings }.
+assembly-added = Añadido a { $project }: { $steps }. Ábrelo para indicar cómo se usa cada uno y copiar la orden de ensamblaje.
+assembly-warning-sep = ;{" "}
+assembly-how = Cómo se usa
+assembly-add = Para añadir
+assembly-remove = Para quitar
+assembly-reading = Leyendo el código del repositorio de origen para encontrar las funciones que lleva consigo…
+assembly-plan-title = Cómo se usa { $id } { $title }
+assembly-save = Guardar
+assembly-from = Del { $step } de { $source }, commit { $commit }.
+assembly-functions = Funciones que lleva consigo
+assembly-cannot = Ahora no se puede calcular; la orden de ensamblaje las enumera como siempre.
+assembly-took = { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}, unas { $lines } líneas
+assembly-took-needs = ; además llama a funciones de { $steps } en el origen
+assembly-took-end = . Desmarca lo que se queda atrás.
+assembly-function = { $file }  { $name } (líneas { $from }–{ $to })
+assembly-keep = Llevar { $name }
+assembly-writing = Redactando la orden de ensamblaje: leyendo el código de cada repositorio de origen para ver qué lleva cada módulo…
+assembly-source-files = { $name }: { $files }
+assembly-source-more = { $name }: { $files } y más ({ $count } archivos)
+assembly-source-changed = Cambió un repositorio de origen: { $said }. Los repositorios de origen no deberían cambiar mientras se ensambla un proyecto; comprueba quién lo cambió.
+assembly-copied = Orden de ensamblaje copiada; pégala a tu agente. Solo debe leer los archivos que enumera la orden.
+assembly-order-label = Orden de ensamblaje
+assembly-not-written = No se redactó la orden de ensamblaje.
+assembly-copy = Copiar orden de ensamblaje
+assembly-copy-tip = Enumera solo los archivos y funciones que lleva cada módulo, para tu agente
+
+## Details pane
+details-what-s-wrong-now = Qué falla ahora y en qué debe convertirse (puede quedar vacío; complétalo después de copiar)
+details-notes = Notas
+details-how-change = Cómo cambiarlo
+details-copy-change-order = Copiar orden de cambio
+details-copy-change-order-paste = Copiar la orden de cambio para pegarla a un agente (Ctrl+C)
+details-add-do = Añadir a pendientes
+details-add-do-list-hand = Añadir a la lista de pendientes, para pasarla más tarde a un agente (Ctrl+Intro)
+details-preview-change-order = Vista previa de la orden de cambio
+details-goals-pick-any = Objetivos (elige los que quieras)
+details-write-change-order = Escribir una orden de cambio
+details-properties = Propiedades
+details-click-step-or-interface = Haz clic en un paso o una interfaz para ver su código y hasta dónde llegaría un cambio.
+details-how-do-i-select = ¿Cómo selecciono varios?
+details-shift-click-select-run = Mayús+clic para seleccionar un tramo; Ctrl+clic para añadirlos de uno en uno.
+details-text = : { $note }
+details-interface-module = Módulo de interfaz · { $group } · { $kind }
+details-from = {" "}· de { $source }
+details-enter-step = Entrar en este paso
+details-enter-interface = Entrar en esta interfaz
+details-see-functions-in-step = Ver las funciones de este paso y cómo se llaman entre sí (o haz doble clic, o pulsa Intro)
+details-see-functions-use-or = Ver las funciones que la usan (o haz doble clic, o pulsa Intro)
+details-stage-reviewed = Sección { $id } revisada
+details-you-ve-looked-at = Ya viste cómo se divide esta sección y sus pasos; ya no se marca como borrador
+details-draft-worked-out-from = { $id } { $name } es un borrador deducido del código; nadie lo ha revisado aún.
+details-functions = Funciones
+details-lines = { $file } · líneas { $line }–{ $end }
+details-line = { $file } · línea { $line }
+details-back-map-with-selected = Volver al mapa, con { $id } seleccionado
+details-belongs = Pertenece a
+details-function-isn-t-in = Esta función no está en ningún paso del mapa.
+details-agent-changing-function = Un agente está cambiando esta función.
+details-function-has-changes-not = Esta función tiene cambios sin confirmar.
+details-ask = Preguntar
+details-ask-about-function-step = Preguntar sobre esta función y el paso donde está
+details-copy-change-order-for = Copiar una orden de cambio para esta función, para pegarla a tu agente
+details-add-do-list-under = Añadir a la lista de pendientes, bajo el paso al que pertenece
+details-open-in-vs-code = Abrir en VS Code
+details-code = Código de { $str }
+details-code-2 = Código
+details-only-first-200-lines = Solo las primeras 200 líneas; el resto, en VS Code.
+details-none = Ninguno
+details-no = Sin { $label }
+details-previous-step = Paso anterior
+details-next-step = Paso siguiente
+details-waiting-for-you = Esperándote
+details-text-2 = { $asks }
+details-count = { $count ->
+    [one] { $count } lugar por comprobar
+   *[other] { $count } lugares por comprobar
+}
+details-no-code-marked = Sin código indicado
+details-text-3 = { $count }
+details-found-automatically = Encontrado automáticamente: { $at }
+details-written-in-map = Escrito en el mapa
+details-conditions = Condiciones
+details-facts = { $facts ->
+    [one] { $facts } elemento
+   *[other] { $facts } elementos
+}
+details-agent-work = Trabajo de agentes
+details-working = { $working ->
+    [one] { $working } tarea
+   *[other] { $working } tareas
+}
+details-none-2 = Ninguno
+details-acceptance-criteria = Criterios de aceptación
+details-not-written-yet = Aún sin escribir
+details-total = { $total ->
+    [one] Escrito
+   *[other] Los { $total } escritos
+}
+details-written = { $written } de { $total } escritos
+details-history = Historial
+details-count-2 = { $count ->
+    [one] { $count } entrada
+   *[other] { $count } entradas
+}
+details-used-by = La usan
+details-no-steps = Ningún paso
+details-settings = Ajustes
+details-run-evidence = Evidencias de ejecución
+details-evidence = { $evidence ->
+    [one] { $evidence } registro
+   *[other] { $evidence } registros
+}
+details-taking-brings = Llevarlo arrastra
+details-files = { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+} · unas { $lines ->
+    [one] { $lines } línea
+   *[other] { $lines } líneas
+}
+details-open-see = Abrir para ver
+details-reach = Alcance
+details-reaches-nothing-else = No llega a nada más
+details-reach-2 = { $reach ->
+    [one] { $reach } lugar
+   *[other] { $reach } lugares
+}
+details-no-code-location-recorded = Aún no hay ninguna ubicación de código registrada.
+details-working-out = Calculando…
+details-can-be-worked-out = Se podrá calcular cuando se haya leído el código; vuelve a abrirlo dentro de un momento.
+details-files-2 = { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}, unas { $lines ->
+    [one] { $lines } línea
+   *[other] { $lines } líneas
+}, { $t ->
+    [one] { $t } función
+   *[other] { $t } funciones
+}
+details-uses-outside = ; usa { $outside ->
+    [one] { $outside } función de biblioteca
+   *[other] { $outside } funciones de biblioteca
+}
+details-also-needs-these-steps = ; también necesita estos pasos:{" "}
+details-depends-on-no-other = ; no depende de ningún otro paso.
+details-can-t-be-worked = Ahora no se puede calcular.
+details-timing = Tiempos
+details-state = Estado
+details-settings-2 = Ajustes
+details-records = Registros
+details-pins = Pines
+details-interrupts = Interrupciones
+details-priority = { $get }  prioridad { $get2 }
+details-no-step-uses-yet = Ningún paso la usa todavía.
+details-via = Vía
+details-attached = Conectados
+details-requirements = Requisitos ({ $count })
+details-version = Versión { $version }
+details-item-by-item-review = Revisión punto por punto { $passed }/{ $total }
+details-n-r = 
+    {""}{ $r ->
+    [one] { $r } más
+   *[other] { $r } más
+}
+details-acceptance-conditions = Condiciones de aceptación
+details-not-dispatched-yet = Aún no asignado.
+details-version-2 = Versión { $version } · { $titled }
+details-task-dispatched-from-version = Tarea asignada desde la versión { $version }
+details-view-task = Ver tarea
+details-view-task-2 = Ver tarea: { $name }, { $state }
+details-open-questions = Preguntas abiertas ({ $count })
+details-answer-sent = Respuesta enviada
+details-related-map-proposals-waiting = Propuestas de mapa relacionadas pendientes de aprobación ({ $count })
+details-proposal-handled = Propuesta resuelta
+details-code-changed-so-old = El código cambió, así que el resultado anterior caducó y no cuenta como aprobado; vuelve a ejecutar las pruebas e impórtalas para recuperar el rojo o el verde.
+details-some-bound-tests-failed = Algunas pruebas vinculadas fallaron o dieron error, así que no se aprueba.
+details-all-bound-tests-pass = Todas las pruebas vinculadas pasan con el código actual.
+details-state-no-results-imported = Estado: aún no se importaron resultados para las pruebas vinculadas.
+details-review = Revisión { $result }: { $checkLabel } · { $reason }
+details-claimed-agent-says = Reclamado (según el agente):{" "}
+details-latest-progress-agent-says = Último avance (según el agente):{" "}
+details-code-changed-so-old-2 = El código cambió, así que el resultado anterior no cuenta como aprobado; vuelve a ejecutar las pruebas e impórtalas para recuperar el rojo o el verde.
+details-no-results-imported-yet = Aún no se importaron resultados para las pruebas vinculadas.
+details-latest-review = Última revisión
+details-no-agent-says-s = Ningún agente dice estar trabajando en este paso.
+details-past-decisions = Decisiones anteriores ({ $count })
+details-q = P:{" "}
+details-options = Opciones:{" "}
+details-text-4 = R:{" "}
+details-your-note = Tu nota
+details-question = Pregunta
+details-asked = { $provider } preguntó
+details-asked-in-task = Preguntado en la tarea «{ $named }»
+details-asked-in-task-2 = Preguntado en una tarea
+details-also-on = También en { $join }
+details-how-are-these-criteria = ¿Para qué sirven estos criterios?
+details-they-re-written-on = Se escriben en este paso y se guardan con el mapa. En la revisión cada uno se juzga como aprobado, no aprobado o imposible de saber; un paso sin criterios se revisa con el estándar general de entrega.
+details-save-acceptance-criteria = Guardar criterios de aceptación
+details-there-are-changes-not = Hay cambios aún no escritos en el mapa.
+details-map-changed-or-step = El mapa cambió, o este paso ya no está en él, así que no se guardó nada. Lo que rellenaste sigue aquí.
+details-writing-map = Escribiendo en el mapa…
+details-written-map-stays-after = Escrito en el mapa; se mantiene al volver a abrirlo.
+details-not-saved-what-you = No se guardó; lo que rellenaste sigue aquí:{" "}
+details-reload-press-save =
+    {""}
+    Vuelve a leer el mapa (F5) y pulsa Guardar otra vez.
+details-no-tests-bound-yet = Aún no hay pruebas vinculadas. Vincula casos de prueba de un informe JUnit y los resultados importados se muestran en cada paso en rojo, verde o caducado.
+details-count-3 = { $count ->
+    [one] { $count } caso de prueba vinculado
+   *[other] { $count } casos de prueba vinculados
+}: rojo si falla alguno, verde si pasan todos; cuando cambia el código, los resultados anteriores se marcan como caducados y no cuentan como aprobados.
+details-bound-tests-one-per = Pruebas vinculadas (una por línea, como classname::name de JUnit)
+details-save-bindings = Guardar vínculos
+details-import-test-results = Importar resultados de pruebas
+details-junit-xml-file-in = Un archivo JUnit XML del espacio de trabajo, como build/test-results.xml
+details-import = Importar
+details-written-map = Escrito en el mapa.
+details-importing = Importando…
+details-imported-refreshing-red-green = Importado; actualizando el rojo y el verde en el mapa.
+details-not-imported = No se importó:{" "}
+details-saved-with-time-was = Guardado con la hora en que se adjuntó, mostrado tal cual.
+details-open-code = Abrir código { $a }
+details-open = Abrir { $fullPath }
+details-copy-code-location = Copiar ubicación del código { $a }
+details-code-location-copied = Ubicación del código copiada
+details-copy-code-location-2 = Copiar ubicación del código
+details-anchors = { $anchors ->
+    [one] { $anchors } más
+   *[other] { $anchors } más
+}
+details-count-4 = { $count ->
+    [one] { $count } elemento
+   *[other] { $count } elementos
+} · { $join }
+details-one-continuous-run = {" "}· un tramo continuo
+details-code-count = Código ({ $count ->
+    [one] { $count } archivo
+   *[other] { $count } archivos
+})
+details-trace-along-data-control = Seguir el flujo de datos y de control
+details-text-5 = { $text } { $n }
+details-trace-n = Seguir { $text }, { $n ->
+    [one] { $n } lugar
+   *[other] { $n } lugares
+}
+details-what-changing-would-reach = Hasta dónde llegaría cambiar esto (D)
+details-what-depends-on-u = De qué depende esto (U)
+details-downstream = Aguas abajo
+details-upstream = Aguas arriba
+details-level = Nivel { $key }: { $join }{ $ids }
+details-in-all = , { $count } en total
+
+## Map data
+mapdata-model = , modelo { $modelText }.
+mapdata-claude-code-sends-list = Claude Code envía la lista y el contenido del proyecto que necesita a Anthropic, a través de Proxy Guard
+mapdata-gemini-agy-sends-list = Gemini (agy) envía la lista y el contenido del proyecto que necesita a Google (sin pasar por Claude Proxy Guard)
+mapdata-codex-sends-list-project = Codex envía la lista y el contenido del proyecto que necesita a OpenAI
+mapdata-runs-list = { $displayName } ejecuta la lista
+mapdata-claude-code-sends-plan = Claude Code envía el plan y el contenido del proyecto que necesita a Anthropic, a través de Proxy Guard
+mapdata-gemini-agy-sends-plan = Gemini (agy) envía el plan y el contenido del proyecto que necesita a Google (sin pasar por Claude Proxy Guard)
+mapdata-codex-sends-plan-project = Codex envía el plan y el contenido del proyecto que necesita a OpenAI
+mapdata-carries-out-plan = { $displayName } lleva a cabo el plan
+mapdata-text = { $label } ({ $agentName })
+mapdata-map-empty = El mapa está vacío
+
+## Change orders: how to change, and what for
+action-optimize = Mejorar esta parte
+action-change = Cambiar cómo funciona
+action-before = Añadir un paso antes
+action-after = Añadir un paso después
+action-config = Cambiar la configuración de la interfaz
+action-remove = Quitar
+action-ask = Preguntar primero
+goal-accurate = Más preciso
+goal-faster = Más rápido
+goal-cheaper = Más barato
+goal-steadier = Más estable
+goal-lighter = Que gaste menos recursos
+goal-maintainable = Más fácil de mantener
+
+## Tasks
+tasks-read-tasks-again = Volver a leer las tareas
+tasks-phases = Fases
+tasks-you = Tú
+tasks-pick-task = Elige una tarea
+tasks-task-s-progress-its = Aquí se muestran el avance de la tarea, sus evidencias y lo que tienes que decidir.
+tasks-no-tasks-yet = Aún no hay tareas
+tasks-in-do-list-tick = En la lista de pendientes, marca elementos y elige Revisar y asignar. Cuando lo confirmes, la tarea aparece aquí.
+tasks-open-do-list = Abrir la lista de pendientes
+tasks-couldn-t-read-tasks = No se pudieron leer las tareas: { $error }
+tasks-project-has-no-tasks = Este proyecto aún no tiene tareas.
+tasks-text = { $count ->
+    [one] { $count } tarea
+   *[other] { $count } tareas
+}
+tasks-waiting-for-you = Esperándote ({ $count })
+tasks-in-progress = En curso
+tasks-waiting-for-you-2 = Esperándote
+tasks-finished = Terminadas
+tasks-older-task = Tarea antigua
+tasks-record-only = Solo consulta
+tasks-requirement = Requisito: { $goal }{ $wanted }
+tasks-round = Ronda { $n }
+tasks-text-2 = { $title } ({ $more ->
+    [one] { $more } más
+   *[other] { $more } más
+})
+tasks-text-3 = { $id } { $card }{ $origin }
+tasks-waiting-for-you-3 = , esperándote: { $title }
+tasks-text-4 = , { $more ->
+    [one] { $more } más
+   *[other] { $more } más
+}
+tasks-back-task-list = Volver a la lista de tareas
+tasks-round-2 = Ronda { $attempt }
+tasks-open-task-worktree-in = Abrir el worktree de la tarea en VS Code
+tasks-open-in-file-explorer = Abrir en el Explorador de archivos
+tasks-worktree-folder-no-longer = La carpeta del worktree ya no existe.
+tasks-copy-worktree-path = Copiar ruta del worktree
+tasks-worktree-path-copied = Ruta del worktree copiada
+tasks-task-questions-map-proposals = Preguntas de la tarea, propuestas de mapa y funciones
+tasks-hand-over-phase = Relevar la fase…
+tasks-send-back-start-new = Devolver y empezar una nueva ronda…
+tasks-copy-task-summary = Copiar resumen de la tarea
+tasks-external-tracker-reference = Referencia del gestor externo…
+tasks-past-task-records = Registros de tareas anteriores
+tasks-more-task-actions = Más acciones de la tarea
+tasks-from-requirement-version = De un requisito · versión { $version }
+tasks-task-does = Esta tarea hace:{" "}
+tasks-older-task-2 = Es una tarea antigua
+tasks-you-can-see-its = Puedes ver su registro y sus cambios actuales, pero no puede continuar desde aquí.
+tasks-now = Ahora
+tasks-no-new-action-yet = Aún no hay ninguna acción nueva
+tasks-step-quick-runs-end = Este paso es rápido y llega hasta el final; no se puede detener a medias.
+tasks-what-do-now = Qué hacer ahora
+tasks-who-s-next-which = Aquí se indica a quién le toca y qué botón pulsar. Cada paso espera tu visto bueno.
+tasks-stopping = Deteniendo…
+tasks-stop-keep-worktree = Detener y conservar el worktree
+tasks-check-unfinished-runs = Comprobar ejecuciones sin terminar
+tasks-start-new-round = Empezar una nueva ronda…
+tasks-review-what-will-be = Revisar lo que se va a fusionar
+tasks-revert-merge = Revertir esta fusión…
+tasks-first-prepares-revert-commit = Primero prepara un commit de reversión para que lo revises; la rama de destino solo cambia después de que confirmes
+tasks-go = Ir a { $next }
+tasks-start = Iniciar { $provider }
+tasks-start-independent-review = Iniciar revisión independiente
+tasks-review-by-hand = Revisar a mano
+tasks-review-by-hand-2 = Revisarla a mano
+tasks-phase-s-usage = Uso de esta fase: { $text }
+tasks-review-you = Revisión: tú
+tasks-review = Revisión: { $job } ({ $checker })
+tasks-review-2 = Revisión: { $checker }
+tasks-phase = Fase { $role } { $state }, { $duty }
+tasks-text-5 = { $role }: { $duty }
+tasks-changed-files = Archivos cambiados
+tasks-no-changes = Sin cambios
+tasks-text-6 = { $n ->
+    [one] { $n } archivo
+   *[other] { $n } archivos
+}
+tasks-none-out-bounds = { $files }, ninguno fuera de alcance
+tasks-some-out-bounds = { $files }, algunos fuera de alcance
+tasks-running = En ejecución
+tasks-not-yet = Aún no
+tasks-passed = Aprobado
+tasks-sent-back = Devuelto
+tasks-waiting-for-your-review = Esperando tu revisión
+tasks-not-reviewed-yet = Aún sin revisar
+tasks-progress = Avance
+tasks-check = Comprobación
+tasks-setup = Configuración
+tasks-activity = Actividad
+tasks-no-records-yet = Aún no hay registros
+tasks-pages = { $pages } páginas
+tasks-text-7 = { $log ->
+    [one] { $log } entrada
+   *[other] { $log } entradas
+}
+tasks-delivery-note = Nota de entrega
+tasks-delivered = Entregado
+tasks-not-delivered-yet = Aún sin entregar
+tasks-review-evidence = Evidencias de la revisión
+tasks-red-lines = Líneas rojas
+tasks-text-8 = { $total ->
+    [one] Aprobada
+   *[other] Las { $total } aprobadas
+}
+tasks-passed-2 = { $passed } de { $total } aprobadas
+tasks-check-failed = Falló la comprobación
+tasks-checking = Comprobando
+tasks-not-checked-yet = Aún sin comprobar
+tasks-required-tests = Pruebas obligatorias
+tasks-text-9 = { $count ->
+    [one] { $count } prueba
+   *[other] { $count } pruebas
+}
+tasks-item-by-item-review = Revisión punto por punto
+tasks-steps-compared = Pasos comparados
+tasks-not-compared-yet = Aún sin comparar
+tasks-comparing = Comparando
+tasks-outside-plan = { $count ->
+    [one] { $count } paso
+   *[other] { $count } pasos
+} fuera del plan
+tasks-all-within-plan = Todo dentro del plan
+tasks-frozen-settings = Ajustes congelados
+tasks-set-at-dispatch-they = Fijados al asignar; no cambian
+tasks-not-passed = No aprobado
+tasks-not-relevant-phase = No aplica a esta fase
+tasks-can-t-be-verified = No se puede verificar
+tasks-no-verdict-yet = Aún sin veredicto
+tasks-needs-reason-at-sign = Necesita un motivo en la aprobación final
+tasks-reason-written = Motivo escrito
+tasks-verdict-missing = Falta el veredicto
+tasks-text-10 = { $count ->
+    [one] Comprobado
+   *[other] Los { $count } comprobados
+}
+tasks-checked = { $done } de { $count } comprobados
+tasks-task-has-no-item = Esta tarea no tiene revisión punto por punto: viene de un pendiente escrito a mano, de un plan técnico o de una versión anterior a la actualización. La aprobación final solo mira el veredicto de revisión de cada fase.
+tasks-when-does-item-pass = ¿Cuándo se aprueba un punto?
+tasks-item-passes-when-at = Un punto se aprueba cuando al menos una fase lo da por aprobado y ninguna lo da por no aprobado. Si todas las fases lo juzgan como que no aplica o no pueden verificarlo, la aprobación final necesita un motivo por escrito.
+tasks-item = Punto { $key }
+tasks-no-phase-has-given = Ninguna fase ha dado aún un veredicto.
+tasks-text-11 = { $role }: { $verdictLabel }{ $v }
+tasks-after-delivery-compares-steps = Tras la entrega, aquí se comparan los pasos que el plan pensaba cambiar con los que realmente cambiaron.
+tasks-comparing-steps-actually-changed = Comparando los pasos que realmente cambiaron…
+tasks-find-step-on-map = Buscar este paso en el mapa
+tasks-none = Ninguno.
+tasks-clear-marks-on-map = Quitar las marcas del mapa
+tasks-see-these-steps-on = Ver estos pasos en el mapa
+tasks-what-if-steps-outside = ¿Y si cambiaron pasos fuera del plan?
+tasks-steps-changed-outside-plan = Los pasos cambiados fuera del plan son solo un aviso y no frenan la aprobación final; cambiar archivos que no debían cambiarse sigue contando contra las líneas rojas.
+tasks-item-2 = Punto { $key }: { $text }
+tasks-why-item-can-be = Por qué este punto puede aprobarse sin verificación
+tasks-these-items-weren-t = Estos puntos no se verificaron; la aprobación final necesita un motivo
+tasks-write-reason-sign-off = Escribir el motivo y aprobar
+tasks-every-phase-judged-not = Todas las fases lo juzgaron como que no aplica o no pudieron verificarlo. La aprobación final necesita un motivo por escrito, que va al registro de la tarea.
+tasks-latest = Lo más reciente
+tasks-newer = Más recientes
+tasks-older = Más antiguos
+tasks-earliest = Lo más antiguo
+tasks-page = Página { $page } de { $pages }
+tasks-waiting-for-first-action = Esperando el primer registro de acción
+tasks-text-12 = 
+    {""}{ $moreFiles ->
+    [one] { $moreFiles } archivo más
+   *[other] { $moreFiles } archivos más
+}
+tasks-see-raw-data = Ver datos sin procesar { $facts }
+tasks-only-first-2-000 = Solo se muestran los primeros 2.000 caracteres.
+tasks-read-worktree-changes = Leer los cambios del worktree
+tasks-see-phase-s-changes = Ver los cambios de la fase
+tasks-files-phase-delivered = Los archivos que entregó esta fase
+tasks-changes-are-read-once = Los cambios se leen cuando termina la ejecución.
+tasks-reading-actual-changes-since = Leyendo los cambios reales desde la asignación…
+tasks-no-changes-2 = Sin cambios.
+tasks-text-13 = { $changes ->
+    [one] { $changes } archivo más
+   *[other] { $changes } archivos más
+}
+tasks-phase-hasn-t-delivered = Esta fase aún no ha entregado.
+tasks-text-14 = { $count ->
+    [one] { $count } archivo cambiado
+   *[other] { $count } archivos cambiados
+}
+tasks-passed-3 = Aprobada
+tasks-sent-back-2 = Devuelta
+tasks-round-3 = { $who } · ronda { $attempt }
+tasks-phase-hasn-t-been = Esta fase aún no se ha revisado.
+tasks-reason-for-passing-or = Motivo para aprobar o devolver
+tasks-say-what-you-checked = Di qué comprobaste o qué debe cambiar
+tasks-i-ve-checked-under = He comprobado { $t ->
+    [one] el archivo
+   *[other] los { $t } archivos
+} de Archivos cambiados
+tasks-choose-verdict = Elegir un veredicto
+tasks-verdict-for-item = Veredicto del punto { $key }
+tasks-basis-what-you-looked = Fundamento: qué miraste y cómo lo juzgaste
+tasks-basis-for-item = Fundamento del punto { $key }
+tasks-mark-rest-as-passed = Marcar el resto como aprobados, con el motivo de arriba
+tasks-pass-by-hand = Aprobar a mano
+tasks-send-back-by-hand = Devolver a mano
+tasks-read-worktree-changes-first = Lee primero los cambios del worktree. Una revisión a mano solo vale para lo que has visto.
+tasks-check-changes-first-then = Comprueba primero los cambios y luego marca la casilla de arriba.
+tasks-every-acceptance-condition-needs = Cada condición de aceptación necesita un veredicto y un fundamento.
+tasks-fill-in-reason-first = Rellena primero el motivo.
+tasks-one-item-was-judged = Un punto se juzgó como no aprobado, así que esta fase solo puede devolverse.
+tasks-checking-task-s-evidence = Comprobando las evidencias de la tarea…
+tasks-red-lines-are-checked = Las líneas rojas se comprueban cuando termina este paso.
+tasks-no-required-tests-were = No se fijaron pruebas obligatorias al asignar.
+tasks-tests-can-be-seen = Las pruebas se podrán ver y ejecutar cuando termine este paso.
+tasks-couldn-t-read-test = No se pudieron leer los resultados de las pruebas.
+tasks-reading-test-results = Leyendo los resultados de las pruebas…
+tasks-exit-code = Código de salida { $code }
+tasks-report = Informe { $getFileName }
+tasks-archmap-s-own-map = Es la comprobación de mapa propia de ArchMap; se ejecuta sola en la revisión, sin comando que rellenar.
+tasks-saved-command-contains-credentials = El comando guardado contiene credenciales, así que no se muestra aquí. Puedes ejecutar el comando original o escribir uno nuevo completo para sustituirlo.
+tasks-program = Programa
+tasks-for-example-python = Por ejemplo, python
+tasks-arguments = Argumentos
+tasks-for-example-m-pytest = Por ejemplo, -m pytest -q
+tasks-time-limit-in-seconds = Tiempo máximo en segundos
+tasks-program-2 = Programa ({ $name })
+tasks-arguments-2 = Argumentos ({ $name })
+tasks-time-limit-in-seconds-2 = Tiempo máximo en segundos ({ $name })
+tasks-save-run = Guardar y ejecutar
+tasks-enter-program-s-name = Escribe el nombre del programa o su ruta completa.
+tasks-can-t-find-program = No se encuentra el programa «{ $name }». Indica su ruta completa o instálalo primero.
+tasks-arguments-have-unmatched-quote = Los argumentos tienen una comilla sin cerrar; revísalos.
+tasks-at-most-512-arguments = Como máximo 512 argumentos, ninguno demasiado largo y ninguno con un carácter nulo.
+tasks-run-again = Ejecutar otra vez
+tasks-tests-can-only-run = Las pruebas solo pueden ejecutar directamente programas .exe. Para un script .cmd como npm, pon node como programa y el script que ejecuta como argumento.
+tasks-program-must-be-inside = El programa debe estar dentro de la carpeta del proyecto o indicarse con su ruta completa.
+tasks-text-15 = { $provider } · { $reviewModel } · { $s }
+tasks-role = Rol
+tasks-implementation = Implementación
+tasks-text-16 = { $provider } · { $model } · { $s }
+tasks-review-3 = Revisión
+tasks-delivered-first = Entregado antes
+tasks-allowed-files = Archivos permitidos
+tasks-frozen-at-dispatch-they = Congelados al asignar; no cambian durante la ejecución.
+tasks-see-frozen-prompt-settings = Ver el prompt y los ajustes congelados
+tasks-update-note = Nota de actualización
+tasks-commit-message = Mensaje de commit
+tasks-apply-map-update = Aplicar la actualización del mapa
+tasks-apply-confirmed-map-update = Aplicar la actualización del mapa confirmada
+tasks-commit-merge-update-external = Confirmar la fusión y actualizar el mapa externo
+tasks-commit-fast-forward-merge = Confirmar y fusionar en avance rápido
+tasks-confirm-commit-fast-forward = Confirmar el commit y la fusión en avance rápido
+tasks-fill-in-message-first = Rellena primero el mensaje.
+tasks-target-branch = Rama de destino { $target }
+tasks-merges-only-what-was = Solo fusiona lo que se revisó
+tasks-applies-only-confirmed-map = Solo aplica la actualización del mapa confirmada
+tasks-text-17 = { $count ->
+    [one] { $count } archivo cambiado
+   *[other] { $count } archivos cambiados
+}
+tasks-external-map-updated-too = También se actualiza el mapa externo
+tasks-external-map = Mapa externo
+tasks-original-backed-up-task = Antes se guarda una copia del original en la carpeta de la tarea.
+tasks-see-map-changes = Ver los cambios del mapa
+tasks-cancel-merge = Cancelar la fusión
+tasks-revert-merge-2 = Revertir esta fusión
+tasks-can-t-revert-now = Ahora no se puede revertir
+tasks-text-18 = { $when }  { $subject }
+tasks-these-files-were-changed = Estos archivos volvieron a cambiar después de la fusión. Resuelve primero esos cambios y luego revierte.
+tasks-changes-target-branch = Cambia la rama de destino
+tasks-revert-commit-added-on = Se añade un commit de reversión en la rama de destino que devuelve los archivos de abajo a como estaban antes de la fusión. No se tocan los cambios sin confirmar del espacio de trabajo.
+tasks-merge-put-back-before = La fusión vuelve a antes de que ocurriera. No se tocan los cambios sin confirmar del espacio de trabajo.
+tasks-put-back = { $count ->
+    [one] Se restaura { $count } archivo
+   *[other] Se restauran { $count } archivos
+}
+tasks-external-map-also-goes = El mapa externo también vuelve a su versión de antes de la fusión; antes se guarda aparte el archivo actual.
+tasks-revert-commit-will-say = El commit de reversión dirá:{" "}
+tasks-revert-commit-ordinary-commit = El commit de reversión es un commit normal. Si más adelante hace falta, Git puede revertirlo a su vez.
+tasks-why-you-re-reverting = Por qué reviertes (va al registro de la tarea)
+tasks-for-example-after-release = Por ejemplo: tras el lanzamiento, la página de reembolsos mostraba algo erróneo
+tasks-why-you-re-reverting-2 = Por qué reviertes
+tasks-confirm-reverting-merge = Confirmar la reversión de esta fusión
+tasks-merge-was-reverted = Se revirtió esta fusión
+tasks-write-why-you-re = Escribe primero por qué reviertes.
+tasks-usage = Uso: { $line }
+tasks-why-start-new-round = Por qué empezar una nueva ronda
+tasks-say-what-needs-change = Di qué debe cambiar. Esto va al agente de la próxima ronda.
+tasks-send-back-start-new-2 = Devolver y empezar una nueva ronda
+tasks-new-round = Nueva ronda
+tasks-worktree-its-changes-are = Se conservan el worktree y sus cambios. La entrega y la revisión de la ronda anterior quedan solo como registro; hay que entregar y revisar otra vez.
+tasks-limits-for-new-round = Límites de la nueva ronda: déjalos para mantenerlos, cámbialos para fijar otros, vacíalos para no tener límite.
+tasks-no-limit = Sin límite
+tasks-leave-empty-for-no = Dejar vacío para no tener límite
+tasks-most-actions = Máximo de acciones
+tasks-most-minutes = Máximo de minutos
+tasks-agent-hand-over = Agente que releva
+tasks-model-hand-over = Modelo que releva
+tasks-reasoning-effort = Esfuerzo de razonamiento
+tasks-model-default = Valor predeterminado del modelo
+tasks-why-hand-over = Por qué relevar
+tasks-hand-over-phase-2 = Relevar la fase · { $role }
+tasks-confirm-hand-over = Confirmar el relevo
+tasks-pass-phase-another-agent = Pasar esta fase a otro agente para que continúe. El motivo y lo que se traspasa van al registro de la tarea; la revisión sigue igual.
+tasks-tracker-name = Nombre del gestor
+tasks-task-number-or-link = Número o enlace de la tarea
+tasks-or-paste-reference-json = O pega el JSON de referencia
+tasks-external-tracker-reference-2 = Referencia del gestor externo
+tasks-save-reference = Guardar referencia
+tasks-import-json = Importar JSON
+tasks-reference-kept-only-on = La referencia solo se guarda en este equipo y no se sincroniza en línea. Los registros de ArchMap son siempre los que deciden el veredicto de revisión.
+tasks-task-record = Registro de la tarea
+tasks-copy = Copiar
+tasks-copied-what-s-shown = Se copió lo que se muestra
+tasks-reading = Leyendo…
+tasks-text-19 = {" "}y { $count ->
+    [one] { $count } más
+   *[other] { $count } más
+}
+tasks-default-effort = Esfuerzo predeterminado
+
+## Kit
+kit-working = Trabajando
+kit-by-hand = A mano
+effort-minimal = Mínimo
+effort-low = Bajo
+effort-medium = Medio
+effort-high = Alto
+effort-xhigh = Muy alto
+effort-max = Máximo
+kit-you-implement = Tú implementas
+kit-implements = { $who } implementa
+kit-you-review = tú revisas
+kit-reviews = { $who } revisa
+kit-job-reviews = { $job } ({ $checker }) revisa
+kit-duty-sep = ,{" "}
+# Words a role's name holds, to pick its icon: the back end, design or the front end, the user.
+role-word-backend = backend
+role-word-design = diseño
+role-word-user = Usuario
+# The built-in roles (assets/team.json), shown in the person's language; a project that renames one keeps its words.
+team-role-backend = Backend
+team-role-design = Diseño general, frontend
+team-duty-backend = Backend e implementación: código de negocio, pruebas, compilaciones y, cuando la revisión se aprueba, el despliegue y su registro. No cambia el frontend ni toma decisiones de producto por el usuario. El rigor se pone en pruebas, correcciones y registros: un problema que encuentra una comprobación se corrige por defecto o se deja pasar con una marca; solo se frena donde lo enviado no se puede recuperar, y no se añaden controles «por si acaso». Tras un cambio, lo registra en el mapa con touched y record; si hay que dividir de otro modo las secciones, los pasos o las interfaces, lo dice en la nota de entrega, y el diseño general cambia la estructura del mapa.
+team-duty-design = Estructura general y división en pasos (el mapa de arquitectura), frontend y documentos de traspaso para el backend; revisa cada entrega del backend, con solo dos resultados: «Aprobado» o «Devuelto, con una orden de cambio». No cambia directamente el código del backend: lo que el backend tenga que cambiar se escribe para él como orden de cambio.
+
+## Run overlay
+run-workspace = Este espacio de trabajo
+run-task = Tarea «{ $named }»
+run-task-2 = Una tarea
+run-text = { $join }: { $text }
+run-in-plan-changed = En el plan, cambiado
+run-in-plan-not-changed = En el plan, sin cambiar
+run-changed-outside-plan = Cambiado fuera del plan
+run-workspace-2 = { $agent } · este espacio de trabajo
+run-task-3 = { $agent } · tarea «{ $of }»
+run-reading = Leyendo
+run-waiting-for-review = Esperando revisión
+run-not-passed = No aprobado
+run-can-t-tell = No se puede saber
+run-tests-pass = Las pruebas pasan
+run-tests-fail = Las pruebas fallan
+run-tests-expired = Pruebas caducadas
+run-running = En ejecución
+run-waiting = Esperando
+run-sent-back-redo = Devuelto para rehacer
+run-passed-review = Revisión aprobada
+run-done = Hecho
+run-ran-end-no-verdict = Llegó al final, sin veredicto
+run-stopped = Detenido
+run-failed = Falló
+run-merged = Fusionado
+run-running-2 = En ejecución
+run-done-2 = Hecho
+run-waiting-2 = Esperando
+run-created = Creada
+run-inputs-outputs = Entradas y salidas
+run-what-takes-in-hands = Qué recibe y qué entrega, formatos y límites
+run-invariants = Invariantes
+run-conditions-must-hold-at = Condiciones que deben cumplirse siempre
+run-performance-budget = Presupuesto de rendimiento
+run-limits-on-time-memory = Límites de tiempo, memoria y número de llamadas
+run-things-must-never-do = Cosas que nunca debe hacer
+run-approved-difference = Diferencia aprobada{" "}
+run-general-delivery-standard = { $key } · estándar general de entrega
+run-new-step-stage = Paso nuevo { $id } (sección { $field }): { $field2 }
+run-new-interface-module = Módulo de interfaz nuevo { $id }: { $field }
+run-retire-step-moved = Retirar el paso { $id }, movido a { $field }
+run-stage-s-handoff-becomes = El traspaso de la sección { $field } pasa a ser: { $field2 }
+run-text-2 = { $flag }{ $field } { $field2 } → { $field3 }
+run-text-3 = : { $label }
+run-kind = Tipo { $kind }
+run-group = Grupo { $group }
+run-code = Código{" "}
+run-modules = Módulos{" "}
+run-via = Vía{" "}
+run-depends-on = Depende de{" "}
+run-proposal-needs-at-least = Una propuesta necesita al menos una diferencia
+run-difference-has-no-key = Una diferencia no tiene clave
+run-difference-key-has-spaces = La clave de diferencia { $key } tiene espacios al principio o al final
+run-difference-key-used-twice = La clave de diferencia { $key } se usa dos veces
+run-operation-in-change-isn = No se reconoce la operación «{ $op }» del cambio { $key }
+run-change-has-content-isn = El cambio { $key } tiene contenido que no se reconoce: { $join }
+run-difference-has-no-id = La diferencia { $key } no tiene id
+run-difference-s-id-has = El id de la diferencia { $key } tiene espacios al principio o al final
+run-difference-in-use-or = Diferencia { $key }: { $id } está en uso o retirado
+run-difference-isn-t-valid = Diferencia { $key }: { $id } no es un id de sección o de paso válido
+run-difference-has-no-title = La diferencia { $key } no tiene título
+run-difference-has-no-what = La diferencia { $key } no tiene descripción
+run-difference-new-step-needs = Diferencia { $key }: un paso nuevo necesita una ubicación de código
+run-difference-isn-t-valid-2 = Diferencia { $key }: { $id } no es un id de módulo válido
+run-difference-has-no-name = La diferencia { $key } no tiene nombre
+run-difference-code-location-can = Diferencia { $key }: una ubicación de código no puede estar vacía
+run-difference-code-location-must = Diferencia { $key }: la ubicación del código debe estar dentro de la raíz del código fuente ({ $reference })
+run-difference-doesn-t-say = La diferencia { $key } no dice qué paso retirar (id)
+run-difference-step-can-t = Diferencia { $key }: el paso { $id } no se puede retirar
+run-difference-handoff-refers-stage = Diferencia { $key }: el traspaso se refiere a una sección que no existe
+run-difference-has-no-handoff = La diferencia { $key } no tiene etiqueta de traspaso
+run-difference-needs-both-ends = La diferencia { $key } necesita los dos extremos del flujo, from y to
+run-difference-remove-must-be = Diferencia { $key }: remove debe ser sí o no
+run-difference-unknown-kind-flow = Diferencia { $key }: tipo de flujo desconocido { $group }
+run-difference-several-differences-change = Diferencia { $key }: varias diferencias cambian el mismo flujo
+run-difference-depends-on-must = Diferencia { $key }: depends_on debe ser una lista de textos no vacíos
+run-difference-refers-difference-doesn = La diferencia { $key } se refiere a una diferencia que no existe
+run-difference-retirement-destination-doesn = Diferencia { $key }: el destino de la retirada no existe o está retirado
+run-difference-via-must-be = Diferencia { $key }: via debe ser una lista de textos no vacíos
+run-difference-modules-must-be = Diferencia { $key }: modules debe ser una lista de textos no vacíos
+run-difference-refers-interface-module = La diferencia { $key } se refiere a un módulo de interfaz que no existe
+run-difference-flow-refers-something = Diferencia { $key }: el flujo se refiere a algo que no existe o está retirado
+run-difference-flow-remove-doesn = Diferencia { $key }: el flujo que se quiere quitar no existe
+run-remove = Quitar{" "}
+run-add = Añadir{" "}
+run-loop = bucle
+run-jump = salto
+
+panels-step-by-step-review = Revisión paso a paso
+
+## Run panels
+panels-agent-says = { $agent } (según el agente)
+panels-asked = { $who } preguntó · { $join }
+panels-task = {" "}· tarea «{ $of }»
+panels-or-write-your-own = O escribe tu propia respuesta
+panels-write-answer = Escribir una respuesta
+panels-answer-write-into-map = Responder y escribirlo en el historial del mapa
+panels-you-picked-option-also = Elegiste una opción y además escribiste una respuesta; se usa tu respuesta. Vacía el cuadro para usar la opción.
+panels-pick-option-first-or = Elige primero una opción o escribe tu propia respuesta.
+panels-open-map-first = Abre primero un mapa.
+panels-writing-map-history = Escribiendo en el historial del mapa…
+panels-map-history = el historial del mapa
+panels-map-history-task = el historial del mapa de la tarea «{ $of }»
+panels-written-from-now-on =
+    Escrito en { $where }: { $answer }
+    A partir de ahora esta decisión aparece al consultar { $join } con where, y en cualquier repetición.
+panels-not-written-map = No se escribió en el mapa:{" "}
+panels-edit-as-form = Editar como formulario
+panels-edit-json = Editar JSON
+panels-difference-key-key = Clave de la diferencia (key)
+panels-keys-differences-depends-on = Claves de las diferencias de las que depende (opcional, una por línea)
+panels-stage-stage = Sección (stage)
+panels-step-id-id = Id del paso (id)
+panels-title-title = Título (title)
+panels-what-does-what = Qué hace (what)
+panels-code-locations-one-per = Ubicaciones del código (una por línea)
+panels-modules-involved-optional-one = Módulos implicados (opcional, uno por línea)
+panels-module-id-id = Id del módulo (id)
+panels-name-name = Nombre (name)
+panels-kind-optional-kind = Tipo (opcional, kind)
+panels-group-optional-group = Grupo (opcional, group)
+panels-what-does-optional-what = Qué hace (opcional, what)
+panels-code-locations-optional-one = Ubicaciones del código (opcional, una por línea)
+panels-via-modules-optional-one = Módulos intermedios (opcional, uno por línea)
+panels-step-id-retire-id = Id del paso que se retira (id)
+panels-moved-destination = Movido a (destination)
+panels-kind-flow-group = Tipo de flujo (group)
+panels-from-from = Desde (from)
+panels-text = Hasta (to)
+panels-label-label = Etiqueta (label)
+panels-remove-existing-flow-remove = Quitar el flujo existente (remove)
+panels-entry-empty = Esta entrada está vacía
+panels-entry-has-undefined-operation = Esta entrada tiene una operación no definida o campos especiales; sigue editándola como JSON.
+panels-json-can-t-be = No se puede leer el JSON; corrígelo antes de volver al formulario: { $message }
+panels-use-entry = Usar esta entrada
+panels-entry-can-t-be = No se puede leer esta entrada, así que no cambió nada: { $message }
+panels-map-difference-proposal = Propuesta de diferencias del mapa { $name }
+panels-version = {" "}· versión { $version }
+panels-submitted-on = { $who } la envió · en { $join }
+panels-approve = Aprobar
+panels-reject = Rechazar
+panels-restore-original-proposal = Restaurar la propuesta original
+panels-reading-map-proposal-s = Leyendo el mapa de la tarea de la propuesta…
+panels-can-t-approve = No se puede aprobar:{" "}
+panels-every-difference-has-been = Se borraron todas las diferencias; elige Restaurar la propuesta original o Rechazar.
+panels-text-2 = { $key }  { $describe }
+panels-edit = Editar
+panels-delete = Borrar
+panels-edit-entry = Editar esta entrada
+panels-take-entry-out-proposal = Sacar esta entrada de la propuesta
+panels-entry-edited-dashed-lines = Entrada { $index } editada y líneas discontinuas del mapa actualizadas; la aprobación usa el contenido editado.
+panels-entry = Entrada { $index }: { $err }
+panels-one-entry-taken-out = Se sacó una entrada y se actualizaron las líneas discontinuas del mapa; la aprobación no la incluye.
+panels-approving = Aprobando…
+panels-rejecting = Rechazando…
+panels-sent-waiting-for-result = Enviado; esperando el resultado…
+panels-not-sent-what-you = No se envió; lo que rellenaste sigue aquí.
+panels-approved-proposal-added-do = Propuesta { $name } aprobada ({ $count ->
+    [one] { $count } entrada
+   *[other] { $count } entradas
+}) y añadida a la lista de pendientes; la revisión comprueba que se llevó a cabo cada una.
+panels-rejected-proposal-version-won = Propuesta { $name } rechazada; esta versión no irá a la lista de pendientes.
+panels-not-approved = No se aprobó:{" "}
+panels-not-rejected = No se rechazó:{" "}
+panels-can-t-read-map = No se puede leer el mapa de la tarea de la propuesta:{" "}
+panels-proposal-s-original-content = Se restauró el contenido original de la propuesta, y también las líneas discontinuas del mapa.
+panels-log = Registro
+panels-call-trace = Traza de llamadas
+panels-serial = Puerto serie
+panels-can-capture = Captura CAN
+panels-write-file-path-first = Escribe primero la ruta del archivo.
+panels-file-must-be-in = El archivo debe estar en el espacio de trabajo { $repo }.
+panels-path-can-t-contain = La ruta no puede contener «..».
+panels-no-evidence-attached-yet = Aún no hay evidencias adjuntas.
+panels-from = De { $who }
+panels-not-known-which-commit = {" "}· no se sabe a qué commit corresponde
+panels-attach-evidence-file = Adjuntar un archivo de evidencia
+panels-file-in-workspace-such = Un archivo del espacio de trabajo, como logs/run.log
+panels-kind = Tipo
+panels-attach = Adjuntar
+panels-map-no-longer-has = El mapa ya no tiene el módulo { $module }.
+panels-attaching = Adjuntando…
+panels-attached-refreshing-evidence-list = Adjuntado a { $module }; actualizando la lista de evidencias.
+panels-not-attached = No se adjuntó:{" "}
+panels-text-3 = { $count ->
+    [one] { $count } punto aprobado.
+   *[other] Los { $count } puntos aprobados.
+}
+panels-items-didn-t-pass = { $failed } de { $count } puntos no se aprobaron o no se pudieron juzgar, así que esta entrega no está aprobada del todo
+panels-steps-didn-t-pass = ; los pasos no aprobados se marcan en rojo en el mapa y en el flujo.
+panels-content-changed = Contenido cambiado
+panels-moved = Movido
+panels-can-t-be-found = No se encuentra
+panels-ambiguous-needs-confirming = Ambiguo, hay que confirmarlo
+panels-needs-another-check = Hay que volver a comprobarlo
+panels-out-scope = Fuera de alcance
+panels-map-changes = Cambios del mapa
+panels-check-again = Comprobar otra vez
+panels-work-out-again-from = Volver a calcularlo con el código actual del worktree de la tarea
+panels-task-s-map-compared = El mapa de esta tarea, comparado con la asignación
+panels-code-locations-all-still = Las ubicaciones del código siguen coincidiendo todas.
+panels-changed-code-locations = Ubicaciones del código cambiadas ({ $count })
+panels-implementation-changed = Cambió la implementación
+panels-signature-changed = Cambió la firma
+panels-calls-changed = Cambiaron las llamadas
+panels-moved-2 = Movido
+panels-text-4 = { $ownerId }{ $anchorId }  { $anchorStatus }
+panels-steps-modules-changed = Pasos y módulos cambiados:{" "}
+panels-out-scope-these-files = Fuera de alcance: estos archivos están fuera del conjunto permitido — { $join }
+panels-no-new-functions-off = No hay funciones nuevas fuera del mapa.
+panels-new-functions-off-map = Funciones nuevas fuera del mapa ({ $count })
+panels-into-step = A un paso…
+panels-write-function-into-chosen = Escribir esta función en las ubicaciones del código del paso elegido (en el mapa de la tarea, se fusiona con la entrega)
+panels-not-part-flow = No es parte del flujo
+panels-mark-as-not-part = Marcar como no parte del flujo: los siguientes cambios del mapa y touched dejarán de mostrarla
+panels-marking-as-not-part = Marcando { $code } como no parte del flujo…
+panels-adding = Añadiendo { $code } a { $step }…
+panels-marked-as-not-part = Marcado como no parte del flujo: { $code }. Los siguientes cambios del mapa y touched dejarán de mostrarlo.
+panels-added-s-in-task = Añadido a { $step }: { $code }. Está en el mapa de la tarea y se fusiona con la entrega.
+panels-not-written-task-s = No se escribió en el mapa de la tarea:{" "}
+panels-checking-task-worktree = Comprobando el worktree de la tarea…
+panels-couldn-t-read-map = No se pudieron leer los cambios del mapa:{" "}
+
+## Chat
+chat-ask = Preguntar
+chat-technical-plan = Plan técnico
+chat-requirement = Requisito
+chat-show-every-conversation-in = Mostrar todas las conversaciones de este proyecto
+chat-new-conversation = Nueva conversación
+chat-message-draft = Borrador del mensaje
+chat-add-project-file-or = Añadir un archivo del proyecto (o escribe @ruta)
+chat-open-commands-or-type = Abrir comandos (o escribe / en un borrador vacío)
+chat-see-what-will-be = Ver qué se enviará
+chat-what-agent-gets-time = Lo que recibe el agente esta vez
+chat-send = Enviar
+chat-send-read-only-ctrl = Enviar en solo lectura (Ctrl+Intro)
+chat-stop = Detener
+chat-conversation = Conversación
+chat-say-how-plan-should = Di cómo debe cambiar el plan
+chat-ask-about-project-answers = Pregunta sobre este proyecto; las respuestas son de solo lectura y no cambian archivos
+chat-say-how-you-d = Di cómo te gustaría cambiarlo y obtén un plan técnico
+chat-in-your-own-words = Con tus palabras: quién necesita conseguir qué
+chat-text = { $providerName } · { $c } · { $effortName }
+chat-choose-model = { $providerName } elige un modelo · { $effortName }
+chat-model-settings = Configuración del modelo: { $full }
+chat-choose-read-only-agent = Elegir el agente de solo lectura, el modelo y el esfuerzo de razonamiento
+chat-neighbors = Vecinos
+chat-past-decisions = Decisiones anteriores
+chat-file = Archivo
+chat-other = Otros
+chat-what-agent-gets-time-2 = Lo que recibe el agente esta vez: { $count ->
+    [one] { $count } elemento
+   *[other] { $count } elementos
+}, { $size }
+chat-gets-what-s-listed = { $who } recibe lo que aparece abajo y esta conversación. También puede leer archivos de este repositorio, pero no cambiarlos.
+chat-gets-only-what-s = { $who } recibe solo lo que aparece abajo y esta conversación; no puede leer archivos ni ejecutar comandos.
+chat-once-you-pick-steps = Cuando elijas pasos o archivos, cada uno aparece aquí con su tamaño.
+chat-looks-like-secret = Parece un secreto
+chat-no-steps-or-files = No hay pasos ni archivos seleccionados.
+chat-in-all-limit-over = { $size } en total, límite { $size2 }. Si se pasa del límite no se recorta nada; no se envía.
+chat-message-body-draft-last = El cuerpo del mensaje es el borrador y las últimas cuatro rondas de esta conversación; al revisar un plan se añade la versión anterior; un requisito añade los roles disponibles y los ids y nombres del mapa.
+chat-attachment-looks-like-holds = Un adjunto parece contener un secreto
+chat-has-what-looks-like = { $join } tiene lo que parece una clave o contraseña. Una vez enviado a un agente no se puede recuperar. ¿Enviar de todos modos?
+chat-send-anyway = Enviar de todos modos
+chat-start-new-conversation = ¿Empezar una conversación nueva?
+chat-reply-being-written-will = La respuesta que se está escribiendo se detendrá. Se conservan la conversación anterior y cualquier borrador sin enviar.
+chat-stop-start = Detener y empezar
+chat-remove-from-context = Quitar { $step } del contexto
+chat-remove-file = Quitar el archivo { $file }
+chat-add-selected-steps-context = Añadir los pasos seleccionados al contexto
+chat-revising-current-plan-write = Revisando el plan actual; escribe tus comentarios.
+chat-cancel-feedback = Cancelar comentarios
+chat-path-within-project = Ruta dentro del proyecto
+chat-project-file = Archivo del proyecto
+chat-pick-file-map-knows = Elige un archivo que conozca el mapa o escribe otra ruta del proyecto.
+chat-read-only-agent = Agente de solo lectura
+chat-model = Modelo
+chat-refresh-models = Actualizar modelos
+chat-waiting-for-reply = Esperando una respuesta
+chat-ask-about-project = Pregunta sobre este proyecto
+chat-answers-look-only-at = Las respuestas solo miran lo que das y no cambian archivos.
+chat-see-plan-first-then = Mira primero el plan y luego decide si cambiar
+chat-pick-steps-add-them = Elige pasos y añádelos al contexto; un plan puede ir directamente a la lista de pendientes.
+chat-start-from-business-goal = Empieza por el objetivo de negocio
+chat-you-ll-see-goal = Primero verás el objetivo, el flujo y las condiciones de aceptación. No se asigna nada hasta que confirmes.
+chat-earlier = Anteriores
+chat-later = Posteriores
+chat-asked-for = Se pidió { $requested }
+chat-dispatched = Asignado
+chat-text-2 = { $name } { $state }{ $task }
+chat-model-service-says-round = El servicio del modelo dice que esta ronda usó este modelo
+chat-chose = Se eligió { $requested }
+chat-model-service-didn-t = El servicio del modelo no dijo qué modelo usó; este es el que elegiste
+chat-not-finished = Sin terminar
+chat-version = { $t } · versión { $version }
+chat-copy-original-text = Copiar el texto original
+chat-original-text-copied = Texto original copiado
+chat-business-goal = Objetivo de negocio
+chat-how-people-will-use = Cómo lo usará la gente
+chat-what-counts-as-done = Qué cuenta como terminado
+chat-past-versions-are-for = Las versiones anteriores son solo de consulta.
+chat-round-s-usage = Uso de esta ronda: { $line }
+chat-give-feedback = Comentar
+chat-move-do = Pasar a pendientes
+chat-plan-has-no-work = Este plan no tiene elementos de trabajo asignados a roles, así que no hay nada que pasar a pendientes.
+chat-technical-breakdown = Desglose técnico
+chat-alternatives = Alternativas
+chat-differences-between-versions = Diferencias entre versiones
+chat-what-was-sent = Lo que se envió
+chat-requested-model = Modelo pedido { $requested } · { $t }
+chat-selected-steps = Pasos elegidos{"  "}
+chat-attachments = Adjuntos{"  "}
+chat-run-evidence = Evidencias de ejecución
+chat-records-looked-at = Registros consultados
+chat-find-on-map = Buscar { $id } en el mapa
+chat-item-isn-t-tied = Este elemento aún no está ligado a ningún paso del mapa.
+chat-after-adding-do-list = Después de añadirlo a pendientes, indica los archivos que puede cambiar.
+chat-add-only-item-do = Añadir solo este elemento a pendientes
+chat-version-same = Esta versión es igual.
+chat-choose-model-2 = Elige un modelo
+chat-default-reasoning-effort = Esfuerzo de razonamiento predeterminado
+chat-current-plan = Plan actual
+chat-past-plan = Plan anterior
+chat-effort = Esfuerzo { $name }
+
+## Map layout
+layout-main-path = Ruta principal
+layout-off-main-path = Fuera de la ruta principal
+layout-interface-modules = Módulos de interfaz
+layout-used-by-no-step = Ningún paso lo usa
+
+## Map
+graph-exit = Salida
+graph-text = { $kind }: { $label }
+graph-used-by = { $name } ({ $kind })
+    {""}{ $what }
+    Lo usan { $count ->
+    [one] { $count } paso
+   *[other] { $count } pasos
+}
+graph-run-evidence-attached-see = 
+    {""}{ $evidenceCount ->
+    [one] { $evidenceCount } evidencia de ejecución adjunta
+   *[other] { $evidenceCount } evidencias de ejecución adjuntas
+}; míralas en el panel de propiedades o en la página Interfaces
+graph-draft-worked-out-from =
+    {""}
+    Borrador: deducido del código, aún sin revisar
+graph-click-select-whole-stage =
+    {""}
+    Haz clic para seleccionar toda la sección
+graph-state = Estado:{" "}
+graph-review = Revisión { $resultLabel }: { $checkLabel } · { $reason }
+graph-not-passed-in-all = {" "}({ $failedCount } no aprobados en total)
+graph-code-changed-so-old = : el código cambió, así que los resultados anteriores no cuentan como aprobados
+graph-click-question-mark-answer = { $count ->
+    [one] { $count } pregunta abierta
+   *[other] { $count } preguntas abiertas
+}; haz clic en el signo de interrogación para responder
+graph-link = Enlace
+graph-text-2 = { $laneLabel } · { $count ->
+    [one] { $count } paso
+   *[other] { $count } pasos
+}
+graph-parallel = {" "}· en paralelo
+graph-draft-not-reviewed-yet = {" "}· borrador, aún sin revisar
+graph-progress = Avance:{" "}
+graph-progress-agent-says = Avance (según el agente):{" "}
+graph-step-has-uncommitted-changes = Este paso tiene cambios sin confirmar en el espacio de trabajo; haz clic para ver qué funciones cambiaron
+graph-changed = Cambiado
+graph-click-answer = { $id } · { $count ->
+    [one] { $count } pregunta abierta
+   *[other] { $count } preguntas abiertas
+}; haz clic para responder
+graph-expired = Caducado
+graph-open-questions = { $id } { $title } · preguntas abiertas
+graph-map-difference-proposal-waiting = Propuesta de diferencias del mapa pendiente de aprobación { $name }
+graph-version = {" "}· versión { $ver }
+graph-with-unapproved-edits = {" "}(con ediciones sin aprobar)
+graph-submitted-by = Enviada por { $who }
+graph-fix-before-can-be = { $issues ->
+    [one] { $issues } problema
+   *[other] { $issues } problemas
+} que corregir antes de aprobarla; haz clic para ver por qué
+graph-click-edit-approve-or = Haz clic para editar, aprobar o rechazar
+graph-new-step-invalid-stage = Paso nuevo (sección no válida)
+graph-new-interface = Interfaz nueva { $id }
+graph-retired-moved = Retirado, movido a { $field }
+graph-handoff-becomes = El traspaso pasa a ser: { $field }
+graph-new-loop = Bucle nuevo
+graph-new-jump = Salto nuevo
+graph-text-3 = :{" "}
+graph-via = {" "}· vía { $short }
+graph-shared = {" "}· compartida, { $used ->
+    [one] { $used } paso
+   *[other] { $used } pasos
+}
+graph-text-4 = {" "}· { $used ->
+    [one] { $used } paso
+   *[other] { $used } pasos
+}
+graph-receive-read = Recibe / lee
+graph-write = Escribe
+graph-call = Llama
+graph-configure = Configura
+graph-changed-2 = Cambiado
+graph-not-passed = No aprobado
+graph-waiting-for-you = Esperándote
+graph-not-dispatched-yet = Aún sin asignar
+graph-not-finished = Sin terminar
+graph-reverted = Revertido
+graph-state-unknown = Estado desconocido
+graph-requirement = Requisito: { $goal }
+graph-version-2 = versión { $version }
+graph-step-also-part = Este paso también forma parte de { $more ->
+    [one] { $more } requisito más
+   *[other] { $more } requisitos más
+}
+graph-click-see-step-s =
+    {""}
+    Haz clic para ver el historial de este paso
+graph-open-questions-2 = Preguntas abiertas
+graph-claimed-agent-says = Reclamado (según el agente)
+graph-proposals-waiting-for-approval = Propuestas pendientes de aprobación
+graph-preview-reach = Vista previa del alcance
+graph-only-outside-agents-in = Solo agentes externos de este espacio de trabajo
+graph-only-task = Solo la tarea «{ $named }»
+graph-only-one-task = Solo una tarea
+graph-requirement-2 = Requisito:{" "}
+
+## Main window
+main-search = Buscar
+main-clear-search-trace-selection = Borrar la búsqueda, el seguimiento y la selección
+main-map-flow-interfaces-do = Mapa, flujo, interfaces, pendientes, cambios; con el flujo estricto, también tareas
+main-repo-group-s-repositories = Los repositorios del grupo, por número
+main-find-in-repo-group = Buscar en el grupo de repositorios: secciones, pasos e interfaces de todos los repositorios
+main-back-previous-or-next = Volver al mapa abierto anterior o siguiente, también entre repositorios; al estar dentro, subir un nivel
+main-move-between-steps = Moverse entre pasos
+main-open-or-close-current = Abrir o cerrar las pestañas de la página actual
+main-shift-arrow-keys-shift = Mayús+flechas / Mayús+clic
+main-select-run-flow = Seleccionar un tramo del flujo
+main-ctrl-click-ctrl-space = Ctrl+clic / Ctrl+Espacio
+main-add-selection-one-at = Añadir a la selección de uno en uno
+main-select-whole-stage = Seleccionar toda la sección
+main-trace-downstream-upstream = Seguir aguas abajo / aguas arriba
+main-add-do-list-in = Añadir a pendientes; en el chat, enviar
+main-copy-ticked-do-items = Copiar los pendientes marcados
+main-show-or-hide-right = Mostrar u ocultar el panel derecho
+main-open-another-map = Abrir otro mapa
+main-read-map-again = Volver a leer el mapa
+main-move-between-search-content = Moverse entre la búsqueda, el contenido y el panel derecho
+main-shift-f10-menu-key = Mayús+F10 / tecla Menú
+main-context-menu = Menú contextual
+main-map-drag-wheel = Mapa: arrastrar / rueda
+main-pan-shift-wheel-sideways = Desplazar (Mayús+rueda en horizontal)
+main-map-ctrl-wheel-0 = Mapa: Ctrl+rueda, + / -, 0
+main-zoom-fit-window = Zoom, ajustar a la ventana
+main-map-double-click-empty = Mapa: doble clic en un espacio vacío
+main-fit-window = Ajustar a la ventana
+main-zoom-fit-window-2 = Zoom { $text }, ajustar a la ventana
+main-reading-again-failed-so = Falló la nueva lectura, así que sigue lo que se mostraba antes: { $message }
+main-map-updated = Mapa actualizado el { $version }
+main-map-version = Versión del mapa { $version }
+main-match-code = ⚠ { $count ->
+    [one] { $count } lugar no coincide
+   *[other] { $count } lugares no coinciden
+} con el código
+main-map-file-changed-was = El archivo del mapa cambió y se volvió a leer.
+main-pick-folder-with-code = Elige la carpeta del código
+main-see-sample-project = Ver el proyecto de ejemplo
+main-open-map-file-kept = Abrir un archivo de mapa guardado aparte…
+main-start-from-project = Empezar desde un proyecto
+main-pick-folder-with-code-2 = Elige la carpeta del código: se abre su mapa si tiene uno; si no, un agente dibuja uno, que surte efecto cuando lo revises.
+main-map-can-t-be = No se puede abrir este mapa
+main-file-wasn-t-changed = El archivo no se cambió. Corrígelo y elige Volver a leer, o abre otro proyecto.
+main-open-another-project = Abrir otro proyecto…
+main-project = Proyecto: { $folderName }
+main-copy-map-file-s = Copiar la ubicación del archivo del mapa
+main-map-file-location-copied = Ubicación del archivo del mapa copiada
+main-reason = Motivo: { $problem }
+main-text = { $traceName } { $count }
+main-no = Sin { $traceName }
+main-text-2 = { $count ->
+    [one] { $count } coincidencia
+   *[other] { $count } coincidencias
+}
+main-no-2 = { $join }{ $sel }: sin { $traceName }.
+main-copied-change-order-for = Se copió la orden de cambio de { $label }; pégala a tu agente.
+main-file-not-found = No se encuentra el archivo: { $path }
+main-can-t-open = No se puede abrir: { $message }
+main-trace-downstream = Seguir aguas abajo
+main-trace-upstream = Seguir aguas arriba
+main-add-do-list = Añadir a pendientes
+main-copy-ids = Copiar ids
+main-copied = Copiado: { $label }
+main-how-use = Cómo usarlo…
+main-add-new-project = Añadir a un proyecto nuevo…
+main-open-code = Abrir código
+main-show-in-flow = Mostrar en el flujo
+main-show-on-map = Mostrar en el mapa
+main-show-in-interfaces = Mostrar en Interfaces
+main-select-use = Seleccionar { $count ->
+    [one] el paso que la usa
+   *[other] los { $count } pasos que la usan
+}
+main-code-repository =
+    { $label }
+    Repositorio de código { $repo }
+main-others = {" "}y otros
+
+## Interfaces
+modules-text = { $name }, { $kind }
+modules-run-evidence-latest = Evidencias de ejecución: { $count ->
+    [one] { $count } evidencia
+   *[other] { $count } evidencias
+} · la última { $formatLabel } { $time }
+modules-run-evidence = { $title } ({ $id }) · evidencias de ejecución ({ $count ->
+    [one] { $count } evidencia
+   *[other] { $count } evidencias
+})
+modules-pick-module-in-list = Elige primero un módulo de la lista y luego mira o adjunta evidencias.
+modules-run-evidence-kept-by = Evidencias de ejecución de { $title } ({ $id }): se guardan por fecha y por el commit al que corresponden; abre una para ver su texto.
+modules-module-run-evidence = Evidencias de ejecución del módulo
+modules-text-2 = { $count ->
+    [one] { $count } pin
+   *[other] { $count } pines
+}
+modules-interrupts = Interrupciones { $join }
+modules-dma = DMA { $join }
+modules-via = Vía { $join }
+modules-text-3 = { $count ->
+    [one] { $count } paso
+   *[other] { $count } pasos
+}: { $join }{ $users }
+modules-id-required = ID (obligatorio)
+modules-for-example-uart-debug = Por ejemplo, uart-debug, payment-api
+modules-module-id-required = ID del módulo, obligatorio
+modules-name-required = Nombre (obligatorio)
+modules-for-example-debug-serial = Por ejemplo, puerto serie de depuración, API de pagos
+modules-module-name-required = Nombre del módulo, obligatorio
+modules-kind-optional = Tipo (opcional)
+modules-for-example-serial-port = Por ejemplo, puerto serie, servicio API, base de datos
+modules-module-kind-optional = Tipo del módulo, opcional
+modules-group-optional = Grupo (opcional)
+modules-for-example-leave-empty = Por ejemplo, { $join }; déjalo vacío para «Otros»
+modules-leave-empty-for-other = Déjalo vacío para «Otros»
+modules-module-group-optional = Grupo del módulo, opcional
+modules-what-does-optional = Qué hace (opcional)
+modules-what-module-offers-who = Qué ofrece este módulo y quién lo usa
+modules-module-description-optional = Descripción del módulo, opcional
+modules-code-locations-optional-one = Ubicaciones del código, opcional: una ruta por línea, relativa a la raíz del código del mapa, o archivo:símbolo
+modules-paths-relative-map-s = Rutas relativas a la raíz del código del mapa (en este mapa, la raíz del repositorio), escritas como archivo o archivo:símbolo.
+modules-paths-relative-map-s-2 = Rutas relativas a la raíz del código del mapa { $root }/, escritas como archivo o archivo:símbolo; drivers/uart.c significa { $root }/drivers/uart.c.
+modules-related-steps-optional = Pasos relacionados (opcional)
+modules-related-steps-pick-any = Pasos relacionados; elige los que quieras
+modules-related-steps-optional-picked = Pasos relacionados (opcional, { $count } elegidos)
+modules-map-has-no-steps = El mapa aún no tiene pasos.
+modules-add-module = Añadir módulo
+modules-add = Añadir
+modules-adding = Añadiendo…
+modules-map-s-open-has = El mapa abierto cambió, así que este formulario ya no escribirá nada. Ciérralo y vuelve a añadirlo en el mapa nuevo.
+modules-enter-module-id = Escribe el ID del módulo.
+modules-module-id-can-t = El ID del módulo no puede tener espacios.
+modules-map-already-has-module = El mapa ya tiene un módulo o paso con el ID { $id }; elige otro.
+modules-enter-module-name = Escribe el nombre del módulo.
+modules-code-locations-must-be = Las ubicaciones del código deben ser rutas relativas a la raíz del código del mapa, no absolutas ni con ..: { $trim }
+modules-not-added = No se añadió: { $message }
+
+## Drill
+drill-lines-are-calls-worked = Las líneas son llamadas deducidas del código; nadie las ha revisado.
+drill-where-you-are = Dónde estás
+drill-reading-code-again = {" "}· volviendo a leer el código
+drill-couldn-t-read-level = No se pudo leer este nivel
+drill-try-again = Reintentar
+drill-reading-code = Leyendo el código…
+drill-first-time-takes-few = La primera vez tarda unos segundos; después, moverse entre niveles es inmediato.
+drill-text = { $join } · { $at }
+drill-agent-changing = Un agente la está cambiando
+drill-function = Función { $shortName }, { $where }
+drill-text-2 = , { $changed }
+drill-enter-see-what-calls = . Entra para ver a qué llama
+drill-lines =
+    { $str }
+    { $str2 } líneas { $int }–{ $int2 }
+drill-uses-interfaces =
+    {""}
+    Usa las interfaces: { $modules }
+drill-text-3 = { $str }  { $where }
+drill-enter = Entrar en { $str }
+drill-lines-are-calls-worked-2 = Las líneas son llamadas deducidas del código; nadie las ha revisado
+drill-glow-agent-changing = Halo: un agente la está cambiando
+drill-green-frame-uncommitted-changes = Marco verde: cambios sin confirmar
+drill-no-functions-found = No se encontraron funciones
+drill-worked-out-from-code = { $n ->
+    [one] { $n } función
+   *[other] { $n } funciones
+} · deducido del código
+drill-from = Desde { $id }
+drill-previous-step-enter = Paso anterior { $id } { $title }; entrar
+drill-text-4 = Hacia { $id }
+drill-next-step-enter = Paso siguiente { $id } { $title }; entrar
+drill-whole-file = Archivo completo · { $int ->
+    [one] { $int } función
+   *[other] { $int } funciones
+}
+drill-file-enter = Archivo { $fileName }, { $int ->
+    [one] { $int } función
+   *[other] { $int } funciones
+}; entrar
+drill-function-can-t-be = Esta función no se encuentra en el código
+drill-function-can-t-be-2 = { $title }: esta función no se encuentra en el código; hay que actualizar este lugar del mapa
+drill-with-name = { $title }: { $count } con este nombre
+drill-functions-are-named-pick = Hay { $count } funciones llamadas { $title }; elige una para entrar
+drill-text-5 = { $count ->
+    [one] { $count } función
+   *[other] { $count } funciones
+}
+drill-text-6 = { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}
+drill-step-has-no-code = Este paso no tiene ubicación de código
+drill-worked-out-from-code-2 = {" "}· deducido del código
+drill-more-not-drawn = ; { $more } más sin dibujar
+drill-stage-has-not-drawn = Esta sección tiene { $more ->
+    [one] { $more } función más sin dibujar
+   *[other] { $more } funciones más sin dibujar
+}; entra en uno de sus pasos para ver todas sus funciones.
+drill-file-has-not-drawn = Este archivo tiene { $more ->
+    [one] { $more } función más sin dibujar
+   *[other] { $more } funciones más sin dibujar
+}; puedes llegar a ellas desde las funciones que las llaman.
+drill-step-has-no-code-2 = Este paso no tiene ubicación de código hasta el nivel de función.
+drill-no-step-uses-yet = Ningún paso la usa aún
+drill-used-by-worked-out = La usan { $list ->
+    [one] { $list } paso
+   *[other] { $list } pasos
+} · { $total ->
+    [one] { $total } función
+   *[other] { $total } funciones
+} · deducido del código
+drill-calls = La llaman
+drill-common = Comunes: { $names }{ $common }
+drill-called-from-many-places = { $count ->
+    [one] { $count } función común a la que llama
+   *[other] { $count } funciones comunes a las que llama
+}: se llaman desde muchos sitios, así que se pliegan. Ábrelo para elegir una y entrar
+drill-calls-2 = Llama a
+drill-library-functions-or-code = { $outside ->
+    [one] { $outside } llamada más va
+   *[other] { $outside } llamadas más van
+} a funciones de biblioteca o a código fuera de este proyecto, sin dibujar.
+drill-who-calls = Quién la llama
+drill-nobody-found-calling = No se encontró a nadie que la llame
+drill-what-calls = A qué llama
+drill-calls-no-function-in = No llama a ninguna función de este proyecto
+drill-uses = Usa { $name }
+drill-enter-interface-see-functions = Entrar en la interfaz { $name } para ver las funciones que la usan
+drill-function-has-no-recorded = Esta función no tiene llamadas registradas; solo se puede ver su código.
+drill-code-only-no-calls = Solo código, sin llamadas
+drill-called-from-calls-worked = Llamada desde { $callerCount ->
+    [one] { $callerCount } lugar
+   *[other] { $callerCount } lugares
+} · llama a { $calleeCount } · deducido del código
+drill-tests = Pruebas · { $count }
+drill-folded-open-pick-one = { $count ->
+    [one] { $count } prueba
+   *[other] { $count } pruebas
+} ({ $verb }), plegadas. Ábrelo para elegir una y entrar
+drill-or = {" "}o{" "}
+drill-maybe = Quizá { $names }
+drill-function-may-be-code = La función ({ $verb }) puede ser { $names }; el código tiene varias con este nombre, elige una para entrar
+drill-more-not-drawn-2 = { $more } más sin dibujar.
+drill-more = {" "}y { $count } más
+
+## Dispatch review
+review-back-do = Volver a pendientes
+review-dispatch-review-sheet = Hoja de revisión de la asignación
+review-branch = { $count ->
+    [one] { $count } pendiente
+   *[other] { $count } pendientes
+} · { $count2 ->
+    [one] { $count2 } rol
+   *[other] { $count2 } roles
+} · rama { $branch }
+review-checking-permissions-on-computer = Comprobando permisos en este equipo…
+review-check-again = Comprobar otra vez
+review-confirm-create-tasks = Confirmar y crear tareas
+review-limits-for-each-round = Límites de cada ronda
+review-what-happens-at-limit = ¿Qué pasa al llegar a un límite?
+review-when-one-reached-round = Cuando se alcanza uno, la ronda se detiene y vuelve a ti: dar otra ronda, revisarla tal como está o detenerla. Déjalo vacío para no tener límite. Cada agente cuenta acciones y minutos.
+review-deal-with-first = { $count ->
+    [one] { $count } problema
+   *[other] { $count } problemas
+} que resolver primero
+review-checking-permissions-on-computer-2 = Comprobando permisos en este equipo
+review-step-sends-no-model = Este paso no envía ninguna petición al modelo.
+review-permission-check-passed-on = Comprobación de permisos superada en este equipo
+review-freezing-only-creates-separate = Congelar solo crea worktrees separados y no inicia ningún modelo. Tú inicias la implementación y la revisión en Tareas.
+review-scope-complete = El alcance está completo
+review-checking-permissions-on-computer-3 = A continuación se comprueban los permisos en este equipo; este paso no envía ninguna petición al modelo.
+review-items-picked = Elementos elegidos
+review-agent-can-t-implement = Este agente no puede implementar
+review-how-review-works = Cómo funciona la revisión
+review-implementing-agent = Agente que implementa
+review-how-s-reviewed = Cómo se revisa
+review-review-model = Modelo de revisión
+review-review-effort = Esfuerzo de revisión
+review-who-reviews = Quién revisa
+review-you = Tú
+review-reviewing-role = { $name }: rol que revisa
+review-choose-or-type-model = Elige o escribe un modelo
+review-order = Orden
+review-what-s-sent = Lo que se envía
+review-role-may-change-only = Este rol solo puede cambiar los archivos marcados; salirse de ellos lo detienen las líneas rojas.
+review-no-files-pick-go = No hay archivos que elegir. Vuelve a pendientes y añade los archivos que este elemento puede cambiar.
+review-no-required-tests-add = No hay pruebas obligatorias. Añádelas aquí si hace falta; los comandos se configuran en Tareas.
+review-test-name-for-example = Nombre de la prueba, por ejemplo billing-check
+review-add-required-test = { $name }: añadir una prueba obligatoria
+review-only-one-role-so = Solo hay un rol, así que no hay orden que definir.
+review-once-ticked-role-starts = Una vez marcado, este rol solo empieza cuando ese otro rol haya entregado.
+review-implementation = Implementación · { $provider } · { $model }
+review-at-start-gets-work = Al empezar recibe: el trabajo, los archivos que puede cambiar, su rol, los pasos y la nota de entrega de la fase anterior. Solo cambia cosas dentro del worktree propio de esta tarea.
+review-see-implementation-prompt-will = Ver el prompt de implementación que se congelará
+review-copy-prompt = Copiar prompt
+review-prompt-copied = Prompt copiado
+review-review-by-hand = Revisión · a mano
+review-you-look-at-delivery = Tú miras la nota de entrega, los cambios y los resultados de las pruebas obligatorias en este equipo. No se envía nada a un modelo.
+review-review = Revisión · { $provider } · { $reviewModel }
+review-at-review-gets-phase = En la revisión recibe: el objetivo de la fase, los pasos, el código, la nota de entrega y los resultados de las pruebas obligatorias.
+review-looks-at-code-directly = Mira el código directamente: Codex lee el código actual; antes de empezar, el servicio en segundo plano ha confirmado que no puede cambiar nada.
+review-sees-only-what-s = Solo ve lo que se envía: además el objetivo de negocio, los archivos que puede cambiar y los cambios reales (incluidos los cambios de mapa elegidos); no puede abrir la carpeta del código.
+
+## Map entry
+entry-repository-already-has-map = Este repositorio ya tiene un mapa; está abierto.
+entry-read-code-draft-map = Leer el código y hacer un borrador de mapa
+entry-open-map = Abrir el mapa
+entry-make-map-for-repository = Hacer un mapa del repositorio
+entry-repository-reads-code-only = Repositorio: { $repo }. Solo lee el código y no llama a ningún modelo; el mapa se guarda en la carpeta de datos de ArchMap y no se escribe nada en el repositorio.
+entry-another-dialog-still-open = Hay otro cuadro de diálogo abierto; ciérralo y luego haz el mapa.
+entry-text = { $names }…
+entry-something-unexpected-happened-didn = Pasó algo inesperado y no terminó. El motivo está en el registro.
+entry-background-service-isn-t = El servicio en segundo plano no está conectado, así que ahora no se puede hacer ningún mapa. Vuelve a intentarlo cuando se reconecte.
+entry-stopped-no-map-was = Detenido; no se hizo ningún mapa.
+entry-reading-code-took-too = Leer el código tardó demasiado, así que se detuvo. Puedes volver a intentarlo más tarde.
+entry-background-service-disconnected-map = El servicio en segundo plano se desconectó y no se hizo el mapa. Vuelve a intentarlo cuando se reconecte.
+entry-map-wasn-t-made = No se hizo el mapa.
+entry-map-wasn-t-made-2 = No se hizo el mapa; el motivo está en los mensajes.
+entry-map-was-made-but = Se hizo el mapa, pero no se pudo abrir. Puedes abrirlo desde Abrir el mapa.
+entry-from-map-you-can = ; desde el mapa se llega a { $covered } de { $files } archivos fuente
+entry-draft-made-was-worked = Borrador hecho: { $stages ->
+    [one] { $stages } sección
+   *[other] { $stages } secciones
+}, { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}{ $share }. Se dedujo del código y nadie lo ha revisado aún.
+entry-no-function-in-code = No se pudo dibujar en el mapa ninguna función del código.
+entry-map-with-no-steps = { $why } Se hizo un mapa sin pasos; un agente puede dibujarlo.
+entry-not-made-reason-in = No se hizo. El motivo está en los mensajes de la parte inferior de la ventana.
+entry-didn-t-succeed = No funcionó
+entry-text-2 = { $name }  { $word }
+entry-draw-architecture-map-was = Se añadió «Dibujar el mapa de arquitectura» a pendientes.
+entry-have-agent-draw-map = Que un agente dibuje el mapa
+entry-map-has-no-steps = Este mapa aún no tiene pasos
+entry-agent-reads-code-architecture = Un agente lee el código a la manera del mapa de arquitectura y dibuja las secciones, los pasos y las interfaces. Al terminar vuelve como una actualización del mapa para que la revises; surte efecto cuando lo hagas.
+entry-map-drawing-work-in = El trabajo de dibujar el mapa está en pendientes
+entry-once-you-review-dispatch = Cuando lo revises y lo asignes, un agente empieza a dibujar. Al terminar vuelve como una actualización del mapa para que la revises, y las secciones y los pasos aparecen aquí.
+entry-map-being-drawn = El mapa se está dibujando
+entry-once-agent-finishes-you = Cuando un agente termine y lo hayas revisado, las secciones y los pasos aparecen aquí.
+entry-see-progress = Ver el avance
+entry-background-service-isn-t-2 = El servicio en segundo plano no está conectado, así que ahora no se puede asignar nada. Vuelve a intentarlo cuando se reconecte.
+entry-nothing-fix-yet-have = Aún no hay nada que corregir. Primero, que un agente dibuje el mapa.
+entry-map-drawing-work-already = El trabajo de dibujar el mapa ya está en marcha; ver el avance
+entry-map-fixing-work-already = El trabajo de corregir el mapa ya está en marcha; ver el avance
+entry-have-agent-fix-map = Que un agente corrija el mapa
+entry-update-map-was-added = Se añadió «Actualizar el mapa» a pendientes; solo cambia estos pasos que no coinciden con el código.
+entry-more =
+    {""}
+    …y { $shown } más
+entry-see-which-ones = Ver cuáles
+entry-match-code = { $count ->
+    [one] { $count } lugar del mapa no coincide
+   *[other] { $count } lugares del mapa no coinciden
+} con el código
+entry-usually-function-was-renamed = Normalmente una función se renombró, se movió a otro archivo o se borró. Que un agente cambie solo estos pasos; al terminar vuelve como una actualización del mapa para que la revises.
+
+## Sample project
+sample-sample-project-click-try = Este es un proyecto de ejemplo; haz clic y prueba lo que quieras. La próxima vez se abre como estaba.
+sample-sample-project-couldn-t = No se pudo abrir el proyecto de ejemplo: { $message }
+
+## Activity
+activity-can-t-read-task = No se puede leer el mapa de la tarea: { $message }
+activity-window-has-closed-open = Esta ventana se cerró; vuelve a abrirla.
+activity-changed-functions-not-on = Funciones cambiadas fuera del mapa
+activity-no-changed-functions-are = Ahora no hay funciones cambiadas fuera del mapa.
+activity-put-each-function-into = Pon cada función en un paso o di que no pertenece a ninguno. El resultado se escribe en el mapa de la tarea y se fusiona con la entrega.
+activity-no-open-questions-map = No hay preguntas abiertas, propuestas de mapa ni funciones que colocar.
+activity-task-s-own-map = El mapa propio de esta tarea
+activity-current-project-s-map = El mapa del proyecto actual
+activity-checking-current-content = Comprobando el contenido actual…
+activity-read-only = Solo lectura
+activity-waiting-for-your-answer = Esperando tu respuesta
+activity-asked = { $agent } preguntó · { $join }
+activity-write-your-own-answer = Escribe tu propia respuesta
+activity-waiting-for-approval = Pendiente de aprobación
+activity-reading-map-proposal = Leyendo el mapa de la propuesta…
+activity-for-now-can-only = Por ahora solo se puede ver, no aprobar.
+activity-approved = Aprobada
+activity-rejected = Rechazada
+activity-state = Estado { $kind }
+activity-s-in-do-list = Está en pendientes.
+activity-add-do-list-again = Volver a añadir a pendientes
+activity-choose-where-belongs = Elige dónde pertenece…
+activity-belongs-no-step = No pertenece a ningún paso
+activity-where-belongs = Dónde pertenece { $code }
+activity-confirm = Confirmar
+activity-confirm-where-belongs = Confirmar dónde pertenece { $code }
+activity-confirm-belongs-no-step = ¿Confirmar que no pertenece a ningún paso?
+activity-once-confirmed-map-stops = Una vez confirmado, el mapa deja de pedir que coloques esta función.
+activity-worth-look = Vale la pena mirarlo
+
+## Roles and agents
+team-new-dispatches-use-these = Las nuevas asignaciones usan primero estos ajustes. Aún puedes cambiarlos en la revisión de la asignación; las tareas ya congeladas no se ven afectadas.
+team-restore-default = Restaurar predeterminado
+team-go-back-map-s = Volver a los ajustes del mapa
+team-restore-default-2 = { $name }: restaurar predeterminado
+team-couldn-t-read-activity = No se pudo leer la actividad: { $message }
+team-refresh = Actualizar
+team-workspace-has-no-agent = Este espacio de trabajo aún no tiene actividad de agentes.
+team-task = Tarea «{ $of }»
+team-steps = Pasos{"  "}
+team-actual-model-can-t = Modelo real  no se puede comprobar
+team-model-agent-reports = Modelo que dice el agente  { $reportedModel }
+team-model-configured = Modelo configurado  { $configuredModel }
+team-unverified = Sin verificar
+
+## Activity
+activity-unknown-source = Origen desconocido
+
+## Map updates
+mapupdate-copied-order-for-agent = Se copió la orden para el agente. Cuando el agente entregue sus cambios, aparecerán uno a uno encima del mapa y tú decides cuáles conservar.
+mapupdate-map-update-agent-handed = La actualización del mapa que entregó el agente no pasó la comprobación
+mapupdate-drop = Descartarla
+mapupdate-delete-map-update-map = Borrar esta actualización del mapa; el mapa se queda como está
+mapupdate-agent-handed-in-map = El agente entregó una actualización del mapa: { $count ->
+    [one] { $count } cambio
+   *[other] { $count } cambios
+}
+mapupdate-look-before-deciding-which = Mira antes de decidir cuáles conservar; lo que no aceptes no tocará el mapa. Después de aceptar, el mapa aún tiene que pasar la comprobación.
+mapupdate-be-accepted = { $count ->
+    [one] { $count } no se puede aceptar
+   *[other] { $count } no se pueden aceptar
+}: { $refused }
+mapupdate-go-through-them = Revisarlos uno a uno
+mapupdate-accept-all = Aceptar todo
+mapupdate-accept-every-change = Aceptar todos los cambios
+mapupdate-drop-all = Descartar todo
+mapupdate-keep-none-them-map = No conservar ninguno; el mapa se queda como está
+mapupdate-map-update = Actualización del mapa
+mapupdate-all-map-updates-are = Todas las actualizaciones del mapa están resueltas.
+mapupdate-agent-withdrew-map-update = El agente retiró esta actualización del mapa.
+mapupdate-none = (ninguno)
+mapupdate-before = Antes
+mapupdate-after = Después
+mapupdate-accept = Aceptar
+mapupdate-accept-2 = Aceptar: { $title }
+mapupdate-drop-2 = Descartar
+mapupdate-drop-3 = Descartar: { $title }
+
+## Drilling in
+drillin-lines = líneas { $int }–{ $int2 }
+drillin-line = línea { $int }
+drillin-reply-being-written-ask = Se está escribiendo una respuesta. Pregunta sobre esta función cuando termine o la detengas.
+drillin-about-function = Sobre la función { $str } ({ $str2 } { $lines }):{" "}
+drillin-copied-change-order-for = Se copió la orden de cambio de { $str }; pégala a tu agente.
+drillin-function-isn-t-in = Esta función no está en ningún paso del mapa, así que no puede ir a pendientes; copia la orden de cambio y pásasela directamente a un agente.
+drillin-function = Función { $str } ({ $str2 } { $lines }): { $note }
+drillin-added-do-list = Añadido a pendientes.
+drillin-path-too-long-click = Esta ruta es demasiado larga. Haz clic en la barra de ruta para volver a un nivel anterior y luego baja de nuevo.
+drillin-file-can-t-be = Este archivo ya no se encuentra; puede que se haya movido.
+
+## Drafts
+draft-whole-map-marked-as = Todo el mapa está marcado como revisado y ya no se marca como borrador.
+draft-stages-marked-as-reviewed = Secciones { $join } marcadas como revisadas.
+draft-map-s-steps-reach = Los pasos del mapa llegan a { $covered } de { $files } archivos fuente ({ $files2 } %).
+draft-not-reviewed-yet = { $count ->
+    [one] { $count } sección aún sin revisar.
+   *[other] { $count } secciones aún sin revisar.
+}{" "}
+draft-draft-worked-out-from = Borrador: deducido del código, aún sin revisar
+draft-open-step-see-its = { $left }{ $reach }Abre un paso para ver sus funciones y su código fuente.
+draft-where-doesn-t-reach = Adónde no llega
+draft-see-which-code-map = Ver a qué código no llega el mapa y qué se dejó fuera del mapa como pruebas y ejemplos
+draft-have-agent-improve = Que un agente lo mejore
+draft-copy-order-for-your = Copiar una orden para tu agente: poner nombres, escribir descripciones, ajustar las secciones; cada cambio vuelve a ti para revisarlo
+draft-all-reviewed = Todo revisado
+draft-mark-whole-map-as = Marcar todo el mapa como revisado; ya no se marca como borrador
+draft-about-draft = Sobre el borrador
+draft-map-s-steps-reach-2 = Los pasos del mapa llegan a todos los archivos fuente.
+draft-files-calls-don-t = Archivos a los que no llegan las llamadas
+draft-text = { $dir } · { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}
+draft-not-listed = { $count ->
+    [one] { $count } carpeta más sin listar
+   *[other] { $count } carpetas más sin listar
+}.
+draft-not-drawn-into-map = No dibujado en el mapa
+draft-text-2 = { $why } { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}
+draft-draw-them-in-add = Para dibujarlos, añade pasos al mapa o haz que un agente mejore el mapa.
+
+## Background service
+hostui-copied = Copiado
+hostui-checked = Comprobado { $fromUnixTimeMilliseconds }
+hostui-not-checked-yet = Aún sin comprobar
+hostui-click-check-again = Haz clic para volver a comprobar
+hostui-check-again = { $text }, volver a comprobar
+hostui-can-t-watch-agent = No se puede vigilar la actividad de los agentes; aun así se actualiza cuando vuelves a la ventana: { $message }
+hostui-added-do-list-in = Añadido a pendientes ({ $host ->
+    [one] { $host } elemento
+   *[other] { $host } elementos
+} en total).
+hostui-reply-being-written-ask = Se está escribiendo una respuesta. Pregunta sobre la selección o plantea un requisito cuando termine o la detengas.
+hostui-nothing-waiting-for-you = Nada te espera
+hostui-when-something-needs-your = Cuando algo necesite tu decisión, aparecerá aquí.
+hostui-still-running = { $count ->
+    [one] Aún se está ejecutando { $count } tarea
+   *[other] Aún se están ejecutando { $count } tareas
+}
+hostui-reply-still-being-written = Aún se está escribiendo una respuesta
+hostui-close-anyway = { $what }; ¿cerrar de todos modos?
+hostui-closing-stops-agents-first = Al cerrar se detienen primero los agentes. Los archivos de las tareas y los cambios hechos se conservan; más adelante puedes empezar una nueva ronda para seguir.
+hostui-stop-close = Detener y cerrar
+
+## Flow
+flow-requirement = { $id } { $title }, requisito: { $reqText }
+flow-text = { $count ->
+    [one] { $count } pregunta
+   *[other] { $count } preguntas
+}
+flow-tests-expired-code-changed = Pruebas caducadas: el código cambió, así que los resultados anteriores no cuentan como aprobados
+flow-tests-failed-some-bound = Pruebas fallidas: algunas pruebas vinculadas fallaron o dieron error
+flow-tests-passed-all-bound = Pruebas aprobadas: todas las pruebas vinculadas pasan con el código actual
+flow-parallel = En paralelo
+flow-hands-out = Entrega { $handoff }
+flow-off-main-path = {" "}(fuera de la ruta principal)
+
+## Selection
+selection-ask-about-selection-read = Preguntar sobre la selección; solo lectura, no se crea ninguna tarea
+selection-raise-requirement = Plantear un requisito
+selection-raise-requirement-about-selection = Plantear un requisito sobre la selección; el agente vuelve con un plan que puedes asignar
+selection-add-do-list-ctrl = Añadir a pendientes (Ctrl+Intro)
+selection-copy-change-order-ctrl = Copiar orden de cambio (Ctrl+C)
+selection-clear-selection = Quitar la selección
+selection-actions-on-selection = Acciones sobre la selección
+selection-trace = Seguir { $text }
+
+## Activity strip
+strip-task-activity = Actividad de las tareas
+strip-background-service-disconnected = El servicio en segundo plano se desconectó
+strip-reconnect = Reconectar
+strip-reconnect-then-check-tasks = Reconectar y luego comprobar el estado de las tareas
+strip-stop-keep = Detener y conservar
+strip-stop-round-changes-so = Detener esta ronda; se conservan los cambios hechos
+strip-running = { $count ->
+    [one] { $count } tarea en ejecución
+   *[other] { $count } tareas en ejecución
+}
+strip-waiting-for-you = { $count ->
+    [one] { $count } tarea te espera
+   *[other] { $count } tareas te esperan
+}
+strip-switch-task = { $text }, cambiar de tarea
+
+## Engine
+engine-installation-incomplete-archmap-exe = La instalación está incompleta: falta archmap.exe. Vuelve a instalar.
+engine-reading-map-failed-engine = Falló la lectura del mapa: el motor no devolvió nada.
+engine-map-data-can-t = No se pueden leer los datos del mapa: { $message }
+engine-map-switched = Se cambió el mapa; vuelve a abrirlo.
+engine-unknown-map-edit = Edición de mapa desconocida
+engine-open-map-workspace-question = Abre primero el mapa del espacio de trabajo de la pregunta.
+engine-open-map-workspace-proposal = Abre primero el mapa del espacio de trabajo de la propuesta.
+engine-map-file-not-found = No se encuentra el archivo del mapa: { $mapPath }
+engine-map-engine-can-t = No se puede iniciar el motor del mapa.
+engine-map-operation-failed-exit = Falló la operación del mapa (código de salida { $exitCode })
+
+## Background service link
+host-installation-incomplete-archmap-host = La instalación está incompleta: falta archmap-host.exe. Vuelve a instalar.
+host-background-service-can-t = No se puede iniciar el servicio en segundo plano. Cierra la ventana y vuelve a abrirla; si no basta, vuelve a instalar.
+host-background-service-isn-t = El servicio en segundo plano no responde. Cierra la ventana y vuelve a abrirla.
+host-window-background-service-are = La ventana y el servicio en segundo plano son de versiones distintas. Vuelve a instalar.
+host-background-service-quit-as = El servicio en segundo plano se cerró nada más iniciarse. Cierra la ventana y vuelve a abrirla; si no basta, vuelve a instalar.
+host-background-service-disconnected-s = El servicio en segundo plano se desconectó; no se sabe si este paso se completó. Reconecta y comprueba el estado de la tarea.
+host-background-service-quit = El servicio en segundo plano se cerró: { $detail }
+host-background-service-quit-2 = El servicio en segundo plano se cerró.
+host-background-service-isn-t-2 = El servicio en segundo plano no está conectado; reconecta.
+host-background-service-disconnected-so = El servicio en segundo plano se desconectó, así que este paso no se envió. Reconecta y vuelve a intentarlo.
+
+## Changes view
+diff-previous-page-changes = Página anterior de cambios
+diff-next-page-changes = Página siguiente de cambios
+diff-only-first-48-kib = Solo se muestran los primeros 48 KiB de cambios. Mira todo en VS Code.
+diff-from-line = Desde la línea { $value }
+diff-new-file = {" "}(archivo nuevo)
+diff-deleted = {" "}(borrado)
+diff-was = {" "}(antes { $line })
+diff-binary-file-content-not = Archivo binario, no se muestra el contenido
+
+## Rich text
+markdown-long-so-only-first = Es largo, así que solo se muestran las primeras { $maxLines } líneas. Copia el original para verlo todo.
+markdown-image-not-loaded = [Imagen: { $alt }, sin cargar]
+markdown-text = { $text } ({ $target })
+markdown-open-link-in-browser = ¿Abrir este enlace en el navegador?
+markdown-copy-code = Copiar código
+markdown-code-copied = Código copiado
+
+## Waiting for you
+decisions-task = Tarea
+decisions-agent-question = Pregunta del agente
+decisions-map-proposal = Propuesta de mapa
+decisions-plan = Plan
+decisions-limit-reached = Límite alcanzado
+decisions-deal-with = Por resolver
+decisions-involves = Afecta a{" "}
+decisions-more = {" "}y { $count } más
+
+## Tags
+tags-pinned = Fijado
+tags-open = Abierto
+tags-closed = Cerrado
+tags-alt = { $open } (Alt+{ $index })
+tags-close = Cerrar
+tags-open-2 = Abrir
+tags-unpin = Desfijar { $name }
+tags-pin-so-stays-open = Fijar { $name } para que siga abierto cuando se abran otras pestañas
+
+## Notifications
+notify-waiting-for-you-new = Esperándote: { $count } nuevos, { $count2 } en total
+notify-waiting-for-you = Esperándote: { $count ->
+    [one] { $count } elemento
+   *[other] { $count } elementos
+}
+notify-waiting-for-you-nothing = Esperándote: nada
+notify-something-new-waiting-for = Algo nuevo espera tu decisión ({ $count } en total)
+notify-new-things-are-waiting = { $count } cosas nuevas esperan tu decisión ({ $count2 } en total)
+notify-open-archmap-see = Abre ArchMap para verlo
+
+## Tips
+tips-click-step-try = Haz clic en un paso para probar
+tips-right-pane-says-what = El panel derecho dice qué hace, dónde está su código y hasta dónde llegaría un cambio.
+tips-once-selected = Una vez seleccionado
+tips-you-can-ask-what = Puedes preguntar qué hace o plantear un requisito de negocio para él.
+
+## App
+app-something-went-wrong-in = Algo falló en la ventana; las tareas no se ven afectadas. El motivo está en el registro y puedes seguir; si se repite, reinicia ArchMap
+
+## Pane splitter
+splitter-resize-right-pane = Cambiar el tamaño del panel derecho
+
+## Rich text
+markdown-no-description = sin descripción
+
+## Words named in XAML
+pane-chat = Chat y planes
+pane-close = Cerrar el panel derecho
+pane-close-tip = Cerrar el panel derecho (Ctrl+I)
+zoom-out = Alejar
+zoom-out-tip = Alejar (-)
+zoom-fit-tip = Ajustar a la ventana (0)
+zoom-in = Acercar
+zoom-in-tip = Acercar (+)
+flow-answer-tip = Abrir para responder
+flow-changed-tip = Este paso tiene cambios sin confirmar en el espacio de trabajo
+modules-tab = Módulos
+modules-pins-tab = Tabla de pines
+modules-attach-evidence = Adjuntar evidencia
+modules-attach-evidence-tip = Adjuntar un registro, una traza de llamadas, una captura serie o CAN al módulo seleccionado
+modules-add-module-tip = Escribir a mano un módulo de interfaz en el mapa
+modules-evidence-tip = Selecciona un módulo para ver sus evidencias abajo y en el panel de propiedades
+modules-pin = Pin
+modules-signal = Señal
+modules-mode = Modo
+modules-module = Módulo
+modules-none-yet = Aún no hay módulos de interfaz
+modules-none-said = Aquí aparecen los periféricos, servicios externos y bases de datos que toca el programa. Puedes añadir uno a mano primero.
+
+## How a step relates to a module (the map's own words)
+how-receive = recibe
+how-read = lee
+how-write = escribe
+how-configure = configura
+how-use = usa
+how-interrupt = interrupción
+
+## Next steps
+guide-stopping-waiting-for-wrap = Deteniendo; esperando a que termine
+guide-wait-for-finish-you = Espera a que termine; puedes detenerlo si hace falta
+guide-wait-for-step-finish = Espera a que termine este paso
+guide-activity-log-follows-every = El registro de actividad sigue cada acción. La tarea no se puede cambiar mientras se ejecuta.
+guide-first-check-run-didn = Comprueba primero la ejecución que no terminó bien
+guide-program-running-has-quit = El programa que la ejecutaba se cerró, así que el worktree puede tener trabajo a medias. Después de comprobarlo, decide si empezar una nueva ronda.
+guide-you-can-start = Puedes iniciar { $after }
+guide-once-started-agent-can = Una vez iniciado, el agente solo puede cambiar los archivos congelados. Puedes detenerlo cuando quieras; los cambios se conservan.
+guide-next-start = Siguiente: iniciar { $after }
+guide-choose-phase-then-start = Elige esta fase y luego inicia la implementación.
+guide-review = Revisar { $after }
+guide-look-at-red-lines = Mira primero las líneas rojas, la nota de entrega y los cambios, y luego revisa.
+guide-next-review = Siguiente: revisar { $after }
+guide-choose-phase-then-review = Elige esta fase y luego revisa.
+guide-write-reason-start-new = Escribir el motivo y empezar una nueva ronda
+guide-after-stopping-round-can = Tras detenerla, la ronda no puede seguir donde estaba; se conservan los cambios del worktree.
+guide-see-why-was-sent = Ver por qué se devolvió y empezar una nueva ronda
+guide-review-evidence-says-what = Las evidencias de la revisión dicen qué no pasó. Di qué cambiar y luego empieza una nueva ronda.
+guide-review-what-will-be = Revisar lo que se va a fusionar
+guide-every-phase-passed-review = Todas las fases aprobaron la revisión. La revisión comprueba primero el recibo una vez; no se confirma nada hasta que tú confirmes.
+guide-nothing-committed-target-branch = No se confirma nada ni cambia la rama de destino hasta que tú confirmes.
+guide-deal-with-reason-then = Resolver el motivo y revisar otra vez
+guide-not-merged-into-target = Aún no se fusionó en la rama de destino. Cuando resuelvas los motivos de abajo, podrás revisar y confirmar el mismo contenido otra vez.
+guide-see-what-was-found = Ver qué se encontró mal después de la fusión
+guide-code-already-on-target = El código ya está en la rama de destino. Mira el motivo y resuélvelo pronto.
+guide-nothing-for-you-do = No tienes nada que hacer
+guide-revert-has-been-checked = Se comprobó la reversión; puedes revisarla en el registro de actividad.
+guide-records-evidence-are-kept = Los registros y las evidencias se conservan; puedes revisarlos cuando quieras.
+
+## Activity log
+tl-service = Servicio
+tl-action-background-service-recorded = Una acción que registró el servicio en segundo plano
+tl-actual-changes-background-service = Los cambios reales que el servicio en segundo plano comprobó con Git
+tl-compiler = Compilador
+tl-what-compiler-reported = Lo que informó el compilador
+tl-action-you-confirmed = Una acción que confirmaste
+tl-agent-says = Según el agente
+tl-what-agent-said-about = Lo que el agente dijo de sí mismo; el servicio en segundo plano no lo comprobó
+tl-unnamed-action = Acción sin nombre
+tl-running-command = Ejecutando un comando
+tl-ran-command = Ejecutó un comando
+tl-changing-files = Cambiando archivos
+tl-calling-tool = Llamando a una herramienta
+tl-called-tool = Llamó a una herramienta
+tl-used-tool = Usó una herramienta
+tl-searching-web = Buscando en la web
+tl-searched-web = Buscó en la web
+tl-model-working = El modelo está trabajando
+tl-tool-request-blocked = Petición de herramienta bloqueada
+tl-refused = Rechazado
+tl-succeeded = Correcto
+tl-failed-exit-code = Falló · código de salida { $code }
+tl-run-s-usage = Uso de esta ejecución
+tl-limit-reached-round-stopped = Límite alcanzado; esta ronda se detuvo
+tl-round-s-phase-limits = Se actualizaron los límites de fase de esta ronda
+tl-dispatch-confirmed-scope-prompts = Asignación confirmada; alcance y prompts congelados
+tl-required-test-command-saved = Comando de prueba obligatoria guardado
+tl-implementation-started = Implementación iniciada
+tl-checked-changed = Comprobado: { $files_count ->
+    [one] { $files_count } archivo cambiado
+   *[other] { $files_count } archivos cambiados
+}
+tl-phase-delivered = Fase entregada
+tl-review-done = Revisión terminada
+tl-review-interrupted = Revisión interrumpida
+tl-required-test-started = Prueba obligatoria iniciada
+tl-required-test-finished = Prueba obligatoria terminada
+tl-didn-t-pass-exit = No pasó · código de salida { $code }
+tl-no-result = Sin resultado
+tl-required-test-expired = Prueba obligatoria caducada
+tl-required-test-interrupted = Prueba obligatoria interrumpida
+tl-review-results-confirmed = Resultados de la revisión confirmados
+tl-ready-merge = Listo para fusionar
+tl-item = Punto { $as_str }: { $as_str2 }
+tl-per-item-sign-off = Motivos de aprobación punto por punto registrados
+tl-task-stopped-worktree-kept = Tarea detenida; worktree conservado
+tl-last-run-didn-t = La última ejecución no terminó bien
+tl-phase-handed-over = Fase relevada a { $to }
+tl-external-tracker-references-updated = Referencias del gestor externo actualizadas
+tl-actual-model = Modelo real
+tl-claimed-steps = Pasos reclamados
+tl-reported-progress = Avance informado
+tl-asked-question = Hizo una pregunta
+tl-proposed-map-change = Propuso un cambio en el mapa
+tl-sent-report = Envió un informe
+tl-checkpoint-recorded = Punto de control registrado
+tl-merge-confirmed = Fusión confirmada
+tl-reverting-merge-confirmed = Reversión de la fusión confirmada
+tl-merge-reverted = Fusión revertida
+tl-revert-refused = Reversión rechazada
+tl-revert-record-not-verified = Registro de reversión sin verificar
+tl-merged-into-target-branch = Fusionado en la rama de destino
+tl-merged-check-afterwards-found = Fusionado; la comprobación posterior encontró un problema
+tl-needs-attention = Requiere atención
+tl-external-map-updated = Mapa externo actualizado
+tl-applied = Aplicado
+tl-task-committed-not-merged = Tarea confirmada; aún no se fusionó en la rama de destino
+tl-waiting-merge = Esperando a fusionar
+tl-merge-refused = Fusión rechazada
+tl-s = { $ms },{ $ms2 } s
+tl-min-s = { $minutes } min { $ms } s
+
+## Service calls
+calls-do-item-has-changed = Este pendiente cambió; compruébalo antes de seguir.
+calls-map-was-switched-refresh = Se cambió el mapa; actualiza la actividad.
+calls-map-s-activity-list = La lista de actividad del mapa está incompleta; vuelve a leerla.
+calls-map-being-made-for = Se está haciendo un mapa para un repositorio; espera a que termine antes de hacer el siguiente.
+calls-repository-isn-t-in = Ese repositorio no está en el grupo de repositorios o no está en este equipo
+calls-added-from = se añadió { $step } de { $repo }
+calls-changed-how-used = se cambió cómo se usa { $step }
+calls-repository-isn-t-in-2 = Ese repositorio no está en el grupo de repositorios o no está en este equipo.
+calls-path-too-long-go = Esta ruta es demasiado larga; vuelve al mapa y entra de nuevo.
+calls-record-has-no-source = Este registro no tiene ninguna ubicación de código que abrir.
+calls-only-items-business-plan = Solo a los elementos de un plan de negocio se les pueden añadir archivos.
+calls-dispatch-review-sheet-has = Se cerró la hoja de revisión de la asignación.
+calls-role-can-t-be = No se encuentra ese rol.
+calls-role-s-settings-can = No se encuentran los ajustes de ese rol.
+calls-phase-depends-on-isn = La fase de la que depende no es válida.
+calls-enter-test-name = Escribe el nombre de la prueba.
+calls-review-sheet-changed-before = La hoja de revisión cambió antes de que confirmaras; vuelve a comprobarla.
+calls-project-s-roles-are = Se guardaron los roles del proyecto.
+calls-choose-codex-claude-or = Elige Codex, Claude o Gemini.
+calls-step-no-longer-on = Ese paso ya no está en el mapa.
+calls-choose-task-first = Elige primero una tarea.
+calls-task-or-round-has = La tarea o la ronda cambió; compruébalo antes de seguir.
+calls-enter-review-reason = Escribe el motivo de la revisión.
+calls-what-will-be-merged = Lo que se va a fusionar cambió; vuelve a revisarlo.
+calls-enter-message = Escribe el mensaje.
+calls-confirm-external-map-s = Confirma primero la actualización del mapa externo.
+
+## Chat (service)
+hchat-looking-up-client-s = Consultando la lista de modelos del cliente…
+hchat-model-list-connection-closed = Se cerró la conexión con la lista de modelos
+hchat-model-list = Lista de modelos de { $provider }: { $e }
+hchat-model-connection-closed = Se cerró la conexión con el modelo
+hchat-plan-can-t-go =
+    {""}
+    {""}
+    El plan no puede pasar a la asignación: { $e }
+hchat-file-must-be-inside = Un @archivo debe estar dentro del proyecto.
+hchat-file-can-t-be = No se encuentra el archivo o no se puede leer.
+hchat-project-folder-can-t = No se puede leer la carpeta del proyecto.
+hchat-file-isn-t-in = El archivo no está en el proyecto.
+hchat-no-permission-read = Sin permiso para leerlo.
+hchat-attachment-s-size-can = No se puede leer el tamaño del adjunto.
+hchat-attachment-bytes-over-64 = El adjunto ocupa { $size } bytes, más que el límite de 64 KiB.
+hchat-attachment-must-be-utf = Un adjunto debe ser texto UTF-8 de 64 KiB como máximo.
+hchat-conversation-already-running = Ya hay una conversación en curso.
+hchat-open-map = Abrir un mapa
+hchat-enter-question-actual-model = Escribe la pregunta y el ID real del modelo.
+hchat-unknown-agent = Agente desconocido
+hchat-read-only-access-hasn = El acceso de solo lectura no se ha verificado para este modelo en este sistema.
+hchat-version-plan-doesn-t = Esa versión del plan no existe.
+hchat-there-s-newer-version = Hay una versión más reciente del plan; da tu opinión sobre esa.
+hchat-there-s-newer-version-2 = Hay una versión más reciente del plan; usa esa.
+hchat-version-has-no-business = Esta versión no tiene plan de negocio.
+hchat-plan-has-no-such = El plan no tiene ese elemento.
+hchat-plan-s-record-has = El registro del plan ha cambiado; quita el pendiente antiguo y vuelve a añadirlo.
+hchat-linked-existing-do-item = Vinculado al pendiente existente · { $title }
+hchat-already-in-do-list = «{ $title }» ya está en la lista de pendientes.
+hchat-added-do-list = Añadido a la lista de pendientes · { $step }
+hchat-for-business-plan-add = Para un plan de negocio, añade cada elemento a la lista de pendientes desde Desglose técnico.
+hchat-round-was-question-there = Esta ronda fue una pregunta; no hay plan que pasar a la lista de pendientes.
+hchat-plan-isn-t-tied = Este plan no está vinculado a ningún paso. Añade pasos al contexto y vuelve a hacerlo.
+hchat-plan-in-do-list = El plan está en la lista de pendientes.
+hchat-plan-in-do-list-2 = El plan está en la lista de pendientes; se conservaron las órdenes de cambio que escribiste: { $join }
+hchat-chosen-can-t-be = { $status }. El modelo elegido, { $model }, no se puede usar ahora; elige otro
+hchat-claude-s-official-list = La lista oficial de Claude tiene { $usable_count ->
+    [one] { $usable_count } modelo
+   *[other] { $usable_count } modelos
+} para elegir
+hchat-these-can-t-confirm = . Estos no pueden confirmar qué modelo respondió de verdad, así que aún no se ofrecen: { $join }
+hchat-returned = { $provider } devolvió { $live_count ->
+    [one] { $live_count } modelo
+   *[other] { $live_count } modelos
+}
+hchat-read = Leído · { $display } · { $bytes }
+hchat-read-2 = Leído · { $display }
+
+## Service views
+view-workspace-clean = Espacio de trabajo limpio
+view-text = { $dirty ->
+    [one] { $dirty } cambio sin confirmar
+   *[other] { $dirty } cambios sin confirmar
+}
+view-nothing-committed-yet = Aún no hay nada confirmado
+view-not-on-branch = No está en una rama { $hint }
+view-not-in-git = No está en Git
+view-can-t-check-workspace = No se puede comprobar el espacio de trabajo
+view-checking-workspace = Comprobando el espacio de trabajo…
+view-text-2 = { $text } ({ $detail })
+view-text-3 = { $a }, { $b }
+view-more = { $a }, { $b } y { $titles_count } más
+view-task = esta tarea
+view-text-4 = «{ $title }»
+view-can-be-checked-once = Se puede comprobar cuando todas las fases hayan pasado la revisión
+view-interrupted = Interrumpido
+view-expired = Caducado
+view-not-run-yet = Aún sin ejecutar
+view-no-command-set-yet = Aún no hay comando
+view-stopped-as-asked-didn = Detenido a petición, sin terminar
+view-over-time-limit-stopped = Superó el tiempo límite, detenido
+view-round-command-or-files = La ronda, el comando o los archivos cambiaron después de ejecutarlo; vuelve a ejecutarlo
+view-merged-check-found-problem = Fusionado; la comprobación encontró un problema
+view-external-map-applied-code = Mapa externo aplicado; la rama de código no cambió
+view-merge-refused = Fusión rechazada
+view-task-committed-not-merged = Tarea confirmada; aún no fusionada en la rama de destino
+view-workspace-integrity = Integridad del espacio de trabajo
+view-role-scope = Rol / alcance
+view-read-only-review = Revisión de solo lectura
+view-code-locations = Ubicaciones del código
+view-business-review = Revisión de negocio
+view-not-verified = Sin verificar
+view-not-applicable = No aplica
+view-took = Tardó { $took }
+
+## Activity work
+aw-task-folder-missing = Falta la carpeta de la tarea
+aw-task-doesn-t-belong = La tarea no pertenece al worktree de este proyecto.
+aw-map-has-no-file = El mapa no tiene nombre de archivo
+aw-task-map-isn-t = El mapa de la tarea no está en la carpeta propia de este proyecto.
+aw-task-s-git-worktree = El worktree de Git o la rama de la tarea ha cambiado.
+aw-changed-files = Archivos cambiados
+aw-places-reached = Lugares alcanzados
+aw-functions-not-confirmed = Funciones sin confirmar
+aw-place-not-on-map = Un lugar que no está en el mapa
+aw-code-location-needs-checking = Hay que comprobar la ubicación del código
+aw-task-has-passed-review = La tarea ha pasado la revisión; esta página es de solo lectura.
+aw-original-task-has-passed = La tarea original ha pasado la revisión o se ha fusionado; esta página es de solo lectura.
+aw-map-or-task-changed = El mapa o la tarea cambió mientras se leía; vuelve a comprobarlo.
+aw-map-changed-after-was = El mapa cambió después de mostrarse; vuelve a comprobarlo.
+aw-question-doesn-t-match = La pregunta no corresponde a esta comprobación
+aw-answer-was-written-into = La respuesta se escribió en el historial del mapa mostrado.
+aw-proposal-doesn-t-match = La propuesta no corresponde a esta comprobación
+aw-proposal-approved-its-differences = La propuesta está aprobada y sus diferencias registradas.
+aw-proposal-rejected = La propuesta está rechazada.
+aw-changed-functions-can-only = Las funciones cambiadas solo se pueden colocar dentro de un worktree de tarea
+aw-function-no-longer-waiting = Esta función ya no espera a ser colocada; vuelve a comprobarlo.
+aw-task-s-content-changed = El contenido de la tarea cambió; vuelve a comprobarlo.
+aw-placed-in-task-map = { $code } colocado en el mapa de la tarea
+aw-refresh-isn-t-write = Actualizar no es una escritura
+aw-older-task-s-content = El contenido o el estado de la tarea anterior cambió; vuelve a comprobarlo.
+aw-check-current-content-first = Comprueba primero el contenido actual
+aw-checking-please-wait = Comprobando; espera un momento.
+aw-window-has-closed = Esta ventana se ha cerrado.
+aw-approved-proposal-can-t = No se encuentra esa propuesta aprobada; vuelve a comprobarlo.
+aw-checking-thread-has-ended = El hilo de comprobación ha terminado
+aw-checking-current-state-failed = { $note } Falló la comprobación del estado actual: { $e }
+aw-map-change = Cambio del mapa
+
+## Task actions
+ha-implementing = Implementando
+ha-independent-review-running = Revisión independiente en curso
+ha-submitting-your-review = Enviando tu revisión
+ha-checking-review-results = Comprobando los resultados de la revisión
+ha-starting-new-round = Empezando una nueva ronda
+ha-preparing-merge-review = Preparando la revisión de la fusión
+ha-merging = Fusionando
+ha-preparing-revert-review = Preparando la revisión de la reversión
+ha-reverting-merge = Revirtiendo la fusión
+ha-reading-test-results = Leyendo los resultados de las pruebas
+ha-saving-test-command = Guardando el comando de prueba
+ha-running-required-tests = Ejecutando las pruebas obligatorias
+ha-handing-over-next-phase = Relevando a la siguiente fase
+ha-exporting-summary = Exportando el resumen
+ha-updating-external-tracker = Actualizando el gestor externo
+ha-wait-for-current-action = Espera a que termine la acción en curso
+ha-task-has-nothing-running = Esta tarea no tiene nada en ejecución.
+ha-task-doing-another-step = Esta tarea está haciendo otro paso; vuelve a intentarlo cuando termine.
+ha-reference-material-over-64 = El material de referencia supera 64 KiB
+ha-external-reference-json-isn = El JSON de referencia externa no es válido: { $e }
+ha-test = { $name }: prueba { $known }
+ha-stopped-as-asked = { $name } se detuvo a petición · { $e }
+ha-step-was-interrupted-unexpectedly = Este paso se interrumpió inesperadamente; vuelve a intentarlo.
+ha-copied-s-summary-references = Se copiaron el resumen y las referencias de { $name }
+ha-added = { $name }: { $count ->
+    [one] { $count } referencia del gestor externo añadida
+   *[other] { $count } referencias del gestor externo añadidas
+}
+ha-updated = { $name } actualizado
+ha-reverted-s-merge = Se revirtió la fusión de { $name }
+ha-committed-but-not-merged = { $name } está confirmado pero aún no fusionado en la rama de destino · { $reason }
+ha-s-external-map-updated = El mapa externo de { $name } está actualizado; { $if }. El original tiene copia en la carpeta de la tarea
+ha-code-merged-into-target = el código está fusionado en la rama de destino
+ha-target-branch-didn-t = la rama de destino no cambió
+ha-merged-into-target-branch = { $name } está fusionado en la rama de destino
+ha-merged-into-target-branch-2 = { $name } está fusionado en la rama de destino · { $reason }
+
+## Task view
+tv-task-s-worktree-moved = El worktree de la tarea se movió; actualiza las tareas antes de abrirlo.
+tv-worktree-can-t-be = Este worktree no se puede abrir en VS Code.
+tv-worktree-path-can-t = { $id }: no se puede verificar la ruta del worktree
+tv-git-baseline-isn-t = { $id }: la base de Git no es válida
+tv-external-map-applied = Mapa externo aplicado
+tv-review-passed = Revisión aprobada
+tv-delivered-waiting-for-review = Entregado, esperando revisión
+tv-run-didn-t-finish = Una ejecución no terminó; hay que comprobarla
+tv-assigned = Asignada
+tv-committed-waiting-merge = Confirmada, esperando la fusión
+tv-review-confirmed-waiting-merge = Revisión confirmada, esperando la fusión
+tv-waiting-for-review-be = Esperando que se confirme la revisión
+tv-waiting-run = Esperando para ejecutarse
+tv-some-phases-delivered = Algunas fases entregadas
+tv-red-line-checking-thread = El hilo de comprobación de líneas rojas ha terminado
+tv-phase-has-no-delivery = Esta fase no tiene entrega
+tv-past-delivery-has-no = Esta entrega anterior no tiene registro de los cambios de la fase
+tv-changes-when-phase-delivered =
+    Los cambios cuando esta fase entregó
+    { $body }
+tv-every-change-since-dispatch =
+    Todos los cambios desde la asignación
+    { $from_utf8_lossy }
+tv-candidate-changes-external-map =
+    {""}
+    Cambios candidatos al mapa externo
+    {""}
+tv-worktree-changed-while-reading = El worktree cambió durante la lectura; vuelve a mirar los cambios.
+
+## Task actions
+ha-code-merged = el código está fusionado en la rama de destino
+ha-target-unchanged = la rama de destino no cambió
+
+## Chat (service)
+
+## Assembly (service)
+asm-new-project-s-map = No se puede leer el mapa del nuevo proyecto: { $e }
+asm-new-project-s-map-2 = El mapa del nuevo proyecto no tiene el formato correcto: { $e }
+asm-map-has-be-in = El mapa tiene que estar en una carpeta
+asm-new-project-s-folder = No se puede crear la carpeta del nuevo proyecto: { $e }
+asm-folder-already-has-map = Esta carpeta ya tiene un mapa. Para añadirle módulos, simplemente ábrela.
+asm-new-project = Nuevo proyecto
+asm-new-project-put-together = Un nuevo proyecto ensamblado a partir de módulos existentes. Cada paso dice de qué repositorio viene y cómo se usa; cuando su código entra, ya está incorporado.
+asm-has-no-map-yet = { $source } aún no tiene mapa. Ábrelo y dibuja uno primero.
+asm-s-map-has-no = El mapa de { $source } no tiene { $step }
+asm-there-s-no-assembly = No hay ningún cambio de ensamblaje que deshacer o rehacer.
+asm-map-couldn-t-be = No se pudo volver a escribir el mapa: { $e }
+asm-step-other-steps-in = Este paso está en { $iter } y los demás pasos del nuevo proyecto están en { $iter2 }: lenguajes distintos. Elige «Solo de referencia» o conéctalos mediante una interfaz.
+asm-new-project-s-map-3 = El mapa del nuevo proyecto no está en una carpeta docs.
+asm-repository-has-no-map = Este repositorio aún no tiene mapa.
+asm-code-reading-thread-ended = El hilo de lectura del código terminó inesperadamente
+asm-assembly-order-thread-ended = El hilo del orden de ensamblaje terminó inesperadamente
+asm-new-project-s-map-4 = El mapa del nuevo proyecto aún no tiene pasos añadidos desde otros repositorios.
+asm-source-isn-t-in = La fuente { $name } no está en el grupo de repositorios; vuelve a añadirla primero.
+asm-has-no-map = { $name } no tiene mapa
+
+## Project maps
+pmaps-interface-modules-couldn-t = No se pudieron leer los módulos de interfaz de los ajustes del proyecto; el agente los añadirá al dibujar el mapa
+pmaps-choose-repository-folder = Elige una carpeta de repositorio
+pmaps-repository-folder-has-no = La carpeta del repositorio no tiene nombre
+pmaps-repository-already-has-map = Este repositorio ya tiene mapa; ábrelo directamente
+pmaps-can-t-check-whether = No se puede comprobar si el repositorio ya tiene mapa
+pmaps-can-t-find-archmap = No se encuentra la carpeta de datos de ArchMap
+pmaps-can-t-read-repository = No se puede leer el nombre de la carpeta del repositorio
+pmaps-there-s-already-file = Ya hay un archivo ahí; elige otro lugar
+pmaps-choose-where-map-file = Elige dónde va el archivo del mapa
+pmaps-can-t-find-map = No se encuentra la carpeta del mapa
+pmaps-choose-place-in-archmap = Elige un lugar en la carpeta de datos de ArchMap, fuera del repositorio
+pmaps-can-t-find-project = No se encuentran las preferencias del proyecto
+pmaps-place-keeps-project-preferences = Este lugar guarda las preferencias del proyecto; elige otro
+pmaps-can-t-make-map = No se puede crear la carpeta del mapa
+pmaps-can-t-make-map-2 = No se puede crear el borrador del mapa
+pmaps-can-t-write-map = No se puede escribir el borrador del mapa
+pmaps-can-t-save-map = No se puede guardar el borrador del mapa
+
+## Repo group (service)
+rgroup-repository-set-map-only = Este repositorio está configurado como solo mapa: su código no se lee, así que no se puede ver aquí. Desmarca «Solo mapa» en el grupo de repositorios.
+rgroup-repo-group-couldn-t = No se pudo guardar el grupo de repositorios: { $e }
+rgroup-repo-group-file-couldn = No se pudo guardar el archivo del grupo de repositorios: { $e }
+rgroup-repo-group-file-can = No se puede leer este archivo de grupo de repositorios: { $e }
+rgroup-repository-isn-t-in = Ese repositorio no está en el grupo de repositorios
+rgroup-repository-has-no-git = Este repositorio no tiene dirección Git registrada; búscala tú y añade la carpeta.
+rgroup-folder-already-has-folder = Ahí ya hay una carpeta con el mismo nombre; elige otro lugar.
+rgroup-doesn-t-look-like = Eso no parece una dirección Git.
+rgroup-choose-two-four-steps = Elige de dos a cuatro pasos para comparar.
+rgroup-repository-isn-t-in-2 = Ese repositorio no está en el grupo de repositorios.
+rgroup-isn-t-on-computer = { $name } no está en este equipo; clónalo primero.
+rgroup-has-no-map-yet = { $name } aún no tiene mapa.
+rgroup-s-map-can-t = No se puede leer el mapa de { $name }.
+rgroup-system-map-needs-at = Un mapa del sistema necesita al menos dos repositorios con mapa. Añade primero repositorios al grupo; abre los que no tengan mapa y dibuja uno.
+rgroup-system-map-thread-ended = El hilo del mapa del sistema terminó inesperadamente
+rgroup-s-map-can-t-2 = No se puede leer el mapa de { $name }: { $e }
+rgroup-s-map-isn-t = El mapa de { $name } no tiene el formato correcto: { $e }
+rgroup-system-map-couldn-t = No se pudo guardar el mapa del sistema: { $e }
+
+## Usage
+usage-min-s = { $minutes } min { $seconds } s
+usage-s = { $seconds } s
+usage-took = tardó { $time }
+usage-text = { $actions ->
+    [one] { $actions } acción
+   *[other] { $actions } acciones
+}
+usage-text-2 = { $calls ->
+    [one] { $calls } llamada
+   *[other] { $calls } llamadas
+}
+usage-tokens-in-from-cache = { $token_count } tokens de entrada ({ $token_count2 } desde la caché)
+usage-tokens-in = { $token_count } tokens de entrada
+usage-tokens-from-cache = { $token_count } tokens desde la caché
+usage-tokens-out = { $token_count } tokens de salida
+usage-min = { $minutes } min
+usage-h = { $hours } h
+usage-h-min = { $hours } h { $minutes } min
+usage-about-tokens = unos { $about } tokens
+
+## Source links
+srcl-source-file-can-t = No se encuentra el archivo fuente { $file }
+srcl-line-number-too-large = El número de línea es demasiado grande
+srcl-line-number-outside-current = El número de línea está fuera del archivo actual.
+srcl-setting-defined-in-several = El ajuste está definido en varios lugares, así que no se puede saber su línea de origen.
+srcl-setting-can-t-be = No se encuentra el ajuste en el archivo actual.
+srcl-file-outside-worktree = El archivo está fuera del worktree
+srcl-symbol-matches-in-current = El símbolo { $symbol } coincide con { $rows_count ->
+    [one] { $rows_count } lugar
+   *[other] { $rows_count } lugares
+} en el archivo actual.
+srcl-function-s-place-in = No se encuentra el lugar de esta función en el código.
+srcl-code-changed-while-finding = El código cambió mientras se buscaba; vuelve a intentarlo.
+srcl-vs-code-can-t = No se encuentra VS Code. Instala VS Code y vuelve a intentarlo.
+srcl-finding-current-source = Buscando la fuente actual…
+srcl-source-finding-thread-has = El hilo de búsqueda de la fuente se ha cerrado
+srcl-source-file-has-been = El archivo fuente se ha eliminado
+srcl-copied = { $location } copiado
+srcl-opened = { $location } abierto
+
+## Pre checks
+hchecks-agent = Este agente
+hchecks-can-t-change-code = { $name } aún no puede cambiar código en este equipo: su aislamiento de archivos no se ha verificado, así que la comprobación lo detendrá. Usa Codex para implementar.
+hchecks-claude-code-looks-only = Claude Code solo mira la nota de entrega, los cambios y los resultados de pruebas que se le envían, y no abre la carpeta del código. Este equipo debe tener la sesión de Claude iniciada y ejecutar el proxy de seguridad de Claude (Claude Proxy Guard).
+hchecks-gemini-looks-only-at = Gemini solo mira la nota de entrega, los cambios y los resultados de pruebas que se le envían; no puede usar ninguna herramienta y no abre la carpeta del código.
+hchecks-checking-permissions-on-computer = Comprobando los permisos en este equipo.
+hchecks-check-permissions-on-computer = Comprueba primero los permisos en este equipo.
+hchecks-treview-by-person = { $role }	revisión · por una persona
+hchecks-t-no-agent-set = { $role }	{ $part } · sin agente asignado
+hchecks-tsees-only-what-s = { $role }	solo ve lo que se envía · { $actual } · solo se envían la nota de entrega, los pasos elegidos, los cambios de este rol y los resultados de las pruebas obligatorias; no puede usar herramientas
+hchecks-tthis-kind-review-can = { $role }	este tipo de revisión no se puede usar ahora: { $e }
+hchecks-version-unknown = versión desconocida
+hchecks-t-usable-t = { $role }	{ $part } · { $name } { $model } · utilizable	{ $version } · { $detail }
+hchecks-t-blocked-t = { $role }	{ $part } · { $name } { $model } · bloqueado: { $detail }	{ $version }
+hchecks-preview-thread-was-interrupted = El hilo de vista previa se interrumpió
+hchecks-pre-check-thread-has = El hilo de comprobación previa se ha cerrado.
+
+## Session
+hsession-older-project-preferences-couldn = No se pudieron leer las preferencias antiguas del proyecto: { $e }
+hsession-project-preferences-couldn-t = No se pudieron leer las preferencias del proyecto: { $e }
+hsession-map-activity-waiting-for = No se puede leer la actividad del mapa que espera revisión: { $e }
+hsession-recent-projects-couldn-t = No se pudieron guardar los proyectos recientes: { $e }
+hsession-project-preferences-couldn-t-2 = No se pudieron guardar las preferencias del proyecto: { $e }
+hsession-task-can-t-be = No se encuentra esta tarea; actualiza la lista de tareas.
+hsession-project-s-tasks-couldn = No se pudieron leer las tareas del proyecto; actualiza y vuelve a intentarlo
+hsession-current-map-couldn-t = No se pudo leer el mapa actual
+hsession-map-has-changed-open = El mapa ha cambiado; vuelve a abrirlo antes de corregir el mapa
+hsession-map-do-item-couldn = No se pudo guardar el pendiente del mapa; vuelve a intentarlo
+hsession-what-you-selected-no = Lo que seleccionaste ya no está en el mapa; vuelve a seleccionar.
+hsession-frozen-waiting-for-you = { $task_name } está congelada y espera a que la inicies.
+
+## Workspace agents
+hagents-what-agent-said-about = Lo que el agente dijo de sí mismo, sin comprobar
+hagents-submitted-map-proposal = Envió una propuesta de mapa
+hagents-reported-interface-evidence = Informó evidencias de interfaz
+hagents-reported-test-results = Informó resultados de pruebas
+hagents-earlier-record-not-checked = Un registro anterior, no comprobado ahora
+hagents-round = Ronda { $round }
+
+## Service: task_info
+task-info-task-root-folder-can = No se encuentra la carpeta raíz de tareas
+task-info-older-task-isn-t = La tarea anterior no está en el proyecto actual
+task-info-task-reading-thread-has = El hilo de lectura de tareas ha terminado.
+task-info-frozen-prompt-settings = { $stage_name } · prompt y ajustes congelados
+task-info-task-s-round-has = La ronda de la tarea ha cambiado; vuelve a abrirla.
+task-info-phase-can-t-be = No se encuentra esta fase; actualiza las tareas.
+
+## Service: dispatch/review
+dispatch-review-file-isn-t-among = Este archivo no está entre los que se pueden elegir.
+dispatch-review-several-phases-picked-map = Varias fases eligieron este mapa; quítalo de las otras fases o asígnalas por separado
+dispatch-review-project-has-uncommitted-changes = El proyecto tiene cambios sin confirmar. Confírmalos o deshazlos primero y luego asigna.
+dispatch-review-choose-agent-implements = { $role }: elige el agente que implementa.
+dispatch-review-choose-how-s-reviewed = { $role }: elige cómo se revisa.
+dispatch-review-enter-review-model-or = { $role }: escribe el modelo de revisión o cámbialo a revisión manual.
+dispatch-review-review-implementation-use-same = { $role }: la revisión y la implementación usan el mismo modelo, así que no es una revisión independiente. Elige otro modelo de revisión o revisa a mano.
+dispatch-review-tick-at-least-one = { $name }: marca al menos un archivo que pueda cambiar.
+
+## Service: next
+next-round-has-already-passed = Esta ronda ya pasó la revisión
+next-phase-has-already-delivered = Esta fase ya entregó
+next-run-didn-t-end = Una ejecución no terminó con normalidad; elige primero «Comprobar ejecuciones sin terminar»
+next-task-has-stopped-start = La tarea se detuvo; empieza una nueva ronda para continuar
+next-finish-phase-depends-on = Termina primero la fase de la que depende
+next-can-be-reviewed-once = Se puede revisar cuando todas las fases hayan entregado
+
+## Service: map_updates
+map-updates-map-update-agent-handed = La actualización del mapa que entregó el agente tiene algo que Coevon no puede leer. Pide al agente que ejecute la comprobación y corrija hasta que pase, y que luego la entregue.
+map-updates-no-map-update-waiting = Ninguna actualización del mapa espera revisión
+map-updates-after-accepting-map-check = Tras aceptarla, la comprobación del mapa falla: { $first }
+map-updates-map-update-agent-handed-2 = La actualización del mapa que entregó el agente no es JSON completo; hay un error cerca de la línea { $line }. Pide al agente que lo corrija y que luego la entregue.
+map-updates-what-agent-handed-in = Lo que entregó el agente no es un mapa: no tiene lista de secciones. Pide al agente que copie el mapa como dice la orden y que luego lo cambie.
+map-updates-map-update-agent-handed-3 = La actualización del mapa que entregó el agente no pasó la comprobación ({ $found_count ->
+    [one] { $found_count } lugar
+   *[other] { $found_count } lugares
+}), por ejemplo: { $first }. Pide al agente que ejecute la comprobación y corrija hasta que pase, y que luego la entregue.
+
+## Service: dispatch/scope
+dispatch-scope-file-scope-must-be = El alcance de archivos debe contener archivos relativos al repositorio, sin rutas superiores.
+dispatch-scope-parent-folder-missing = Falta la carpeta superior
+dispatch-scope-new-file-s-parent = La carpeta superior del nuevo archivo debe existir y poder verificarse
+dispatch-scope-new-file-s-parent-2 = La carpeta superior del nuevo archivo está fuera del repositorio.
+dispatch-scope-work-can-t-be = No se puede asignar trabajo a esta carpeta.
+dispatch-scope-file-name-missing = Falta el nombre de archivo
+dispatch-scope-code-scope-has-absolute = El alcance de código tiene una ruta absoluta o superior.
+dispatch-scope-code-location-outside-repository = La ubicación del código está fuera del repositorio
+dispatch-scope-code-location-can-t = La ubicación del código { $name } no se puede asignar
+
+## Service: dispatch/freeze
+dispatch-freeze-scope-map-covers-has = El alcance que cubre el mapa ha cambiado; vuelve a revisarlo.
+dispatch-freeze-roles-have-changed-review = Los roles han cambiado; vuelve a revisarlo.
+dispatch-freeze-some-files-weren-t = Algunos archivos no se te mostraron en la hoja de revisión; vuelve a revisarlo.
+dispatch-freeze-required-tests-set-by = Las pruebas obligatorias fijadas por el mapa no se pueden quitar. Para cambiarlas, cambia primero el mapa.
+dispatch-freeze-do-items-roles-branch = Los pendientes, los roles, la rama o el mapa han cambiado; vuelve a revisarlo.
+dispatch-freeze-review-sheet-doesn-t = La hoja de revisión ya no coincide con la situación actual; vuelve a revisarla antes de asignar.
+dispatch-freeze-worktree-kept-at = { $e }. El worktree se conserva en { $folder }
+
+## Service: decisions
+decisions-phase = esta fase
+decisions-question-waiting-for-your = Una pregunta espera tu respuesta
+decisions-agent-asked-question-needs = Un agente hizo una pregunta y necesita más información tuya.
+decisions-map-differences-waiting-for = Diferencias del mapa esperando revisión
+decisions-check-proposal-s-changes = Revisa los cambios de la propuesta y decide si la apruebas.
+decisions-version-plan-has-work = La versión { $version } del plan tiene elementos de trabajo en la lista de pendientes, esperando que los revises y asignes
+decisions-version-plan-isn-t = La versión { $version } del plan aún no está en la lista de pendientes
+
+## Service: drill/layers
+drill-layers-step-no-longer-on = Ese paso ya no está en el mapa. Vuelve al mapa y míralo.
+drill-layers-stage-no-longer-on = Esa sección ya no está en el mapa. Vuelve al mapa y míralo.
+drill-layers-interface-no-longer-on = Esa interfaz ya no está en el mapa. Vuelve al mapa y míralo.
+drill-layers-not-on-map = No está en el mapa
+drill-layers-function-can-t-be = Esta función ya no se encuentra en el código; puede que se haya renombrado o movido. Sube un nivel y mira.
+drill-layers-level-isn-t-recognized = Este nivel no se reconoce. Vuelve al mapa e inténtalo de nuevo.
+
+## Service: code_facts
+code-facts-code-reading-component-installed = No se encuentra el componente de lectura de código instalado con ArchMap. Reinstala y vuelve a intentarlo.
+code-facts-project-s-code-folder = No se puede leer la carpeta de código de este proyecto: debe ser la raíz de un repositorio Git o no estar en ningún repositorio Git.
+code-facts-code-folder-has-index = La carpeta de código tiene un índice que dejó otra herramienta; bórralo y vuelve a intentarlo.
+code-facts-reading-code-was-cancelled = Se canceló la lectura del código.
+code-facts-reading-code-timed-out = La lectura del código superó el tiempo. Pasa con proyectos muy grandes; vuelve a intentarlo más tarde.
+code-facts-code-couldn-t-be = No se pudo leer todo el código; vuelve a intentarlo más tarde.
+
+## Service: chat/proposals
+chat-proposals-version-plan-doesn-t = Esa versión del plan no existe
+chat-proposals-there-s-newer-version = Hay una versión más reciente del plan; vuelve a revisarla.
+chat-proposals-business-plan-missing = Falta el plan de negocio
+chat-proposals-add-steps-context-make = Añade pasos al contexto y haz un nuevo plan técnico; luego revísalo y asígnalo.
+chat-proposals-question-doesn-t-lead = Una pregunta no lleva a una asignación.
+
+## Service: map_watch
+map-watch-outside-change-can-t = No se puede volver a leer el cambio externo, así que se sigue mostrando el mapa leído la última vez. { $e }
+map-watch-outside-change-switched-map = Un cambio externo cambió el espacio de trabajo del mapa; vuelve a abrir el proyecto para confirmarlo.
+map-watch-loaded-map-changed-outside = Cargado el mapa cambiado desde fuera.
+map-watch-map-activity-waiting-for = {" "}No se pudo actualizar por ahora la actividad del mapa que espera revisión.
+
+## Service: project/legacy
+project-legacy-older-map-difference = Diferencia de mapa anterior { $d }
+project-legacy-older-do-item = Pendiente anterior
+
+## Service: extensions
+extensions-no-such-extension = No existe esa extensión
+extensions-extension-settings-couldn-t = No se pudieron guardar los ajustes de la extensión: { $e }
+
+## Service: task_view/compare
+task-view-compare-step-comparison-was-interrupted = Se interrumpió la comparación de pasos.
+task-view-compare-steps-actually-changed-can = Ahora no se pueden comprobar los pasos realmente cambiados; actualiza la tarea y vuelve a intentarlo.
+
+## Service: roles
+roles-project-has-no-role = El proyecto no tiene el rol { $id }.
+roles-roles-were-updated-from = Los roles se actualizaron desde otra ventana; cancela y vuelve a abrirlos.
+
+## Service: dispatch/roles
+dispatch-roles-no-team-roles = No hay roles de equipo
+dispatch-roles-role-has-no-id = Un rol no tiene ID
+
+## Service: repo_status
+repo-status-git-status-thread-has = El hilo de estado de Git ha terminado
+
+## Service: main
+main-unrecognized-request = Solicitud no reconocida: { $e }
+
+## Service: creating
+creating-code-reading-thread-ended = El hilo de lectura del código terminó inesperadamente.
+
+## Service: dispatch/prepare
+dispatch-prepare-steps = pasos
+dispatch-prepare-files = archivos
+dispatch-prepare-another-task = otra tarea
+dispatch-prepare-task-still-holds-finish = La tarea { $task } aún ocupa { $join }. Termínala o detenla primero, o quita la superposición.
+dispatch-prepare-and = {" "}y{" "}
+dispatch-prepare-map-has-changed-open = El mapa ha cambiado; vuelve a abrirlo antes de revisar.
+dispatch-prepare-choose-at-least-one = Elige al menos un pendiente.
+dispatch-prepare-plan-s-record-has = El registro del plan ha cambiado; vuelve a añadirlo a la lista de pendientes.
+dispatch-prepare-original-approval-record-missing = Falta el registro de aprobación original
+dispatch-prepare-difference-has-no-approval = La diferencia no tiene aprobación
+dispatch-prepare-plan-s-history-doesn = El historial del plan no existe
+dispatch-prepare-refers-older-plan-review = { $step } se refiere a un plan anterior; vuelve a revisar la última versión.
+dispatch-prepare-drawing-map-fixing-map = Dibujar el mapa y corregir el mapa cambian cosas distintas; asígnalos por separado
+dispatch-prepare-source-root-outside-worktree = La raíz de fuentes está fuera del worktree
+dispatch-prepare-reviewed-business-plan-missing = Falta el plan de negocio revisado
+dispatch-prepare-roles-goal-or-map = Los roles, el objetivo o la acción sobre el mapa han cambiado; vuelve a revisar el plan de negocio.
+dispatch-prepare-work-item-isn-t = Este elemento de trabajo no puede cambiar el mapa.
+dispatch-prepare-can-t-be-found = No se encuentra { $id } en el mapa
+dispatch-prepare-has-no-code-scope = { $step } no tiene alcance de código que congelar; vincula primero una ubicación de código en el mapa.
+dispatch-prepare-couldn-t-be-confirmed = No se pudo confirmar si esto cambiaría el mismo lugar que otra tarea: { $join }. Vuelve a intentarlo más tarde.
+dispatch-prepare-chosen-steps-or-files = Los pasos o archivos elegidos los ocupa otra tarea; espera a que termine antes de asignar
+
+## Round limits
+limits-reached-actions = Se alcanzó el límite que fijaste: { $limit ->
+    [one] { $limit } acción
+   *[other] { $limit } acciones
+}
+limits-reached-minutes = Se alcanzó el límite que fijaste: { $limit ->
+    [one] { $limit } minuto
+   *[other] { $limit } minutos
+}
+
+## Runtime: run_host/redlines
+redlines-checked-task-worktree-target = Comprobados el worktree de la tarea, la rama de destino y el mapa original
+redlines-worktree-changed-during-read = El worktree cambió durante la revisión de solo lectura
+redlines-waiting-for-independent-review = Esperando la revisión independiente
+redlines-review-snapshot-doesn-t = La instantánea de revisión no coincide con el contenido actual
+redlines-worktree-snapshots-before-after = Las instantáneas del worktree antes y después de la revisión coinciden
+redlines-waiting-for-business-verdict = Esperando el veredicto de negocio
+redlines-business-verdict-for-earlier = El veredicto de negocio es de una instantánea anterior
+redlines-independent-review-passed = Revisión independiente aprobada
+redlines-independent-review-sent-back = La revisión independiente lo devolvió
+redlines-phase-has-no-frozen = Esta fase no tiene pruebas obligatorias congeladas
+redlines-checked-host-s-report = Comprobados el informe y el código de salida del servicio en segundo plano
+redlines-required-test-ended-with = Una prueba obligatoria terminó con un código de salida distinto de cero
+redlines-test-report-command-round = Cambió el informe de pruebas, el comando, la ronda o la instantánea del worktree
+redlines-test-running = La prueba se está ejecutando
+redlines-test-was-interrupted-without = La prueba se interrumpió, sin un resultado completo
+redlines-candidate-map-will-be = El mapa candidato se comprobará en la revisión
+redlines-command-saved-waiting-run = Comando guardado, esperando para ejecutarse
+redlines-checked-host-test-report = Comprobado el informe de pruebas del servicio en segundo plano vinculado a la revisión
+redlines-snapshot-or-test-report = Cambió la instantánea o el informe de pruebas vinculado a la revisión
+redlines-existing-test-evidence-has = Las evidencias de prueba existentes han caducado
+redlines-host-test-evidence-missing = Faltan las evidencias de prueba del servicio en segundo plano
+redlines-task-s-content-changed = El contenido de la tarea cambió durante la comprobación; actualiza Tareas.
+redlines-review-verdict-for-earlier = El veredicto de revisión es de una instantánea anterior
+redlines-phase-didn-t-pass = Una fase no pasó
+redlines-waiting-for-phases-review = Esperando los veredictos de revisión de las fases
+redlines-waiting-for-sign-off = Esperando un motivo de aprobación final escrito a mano
+redlines-signed-off-with-reason = Aprobado con un motivo escrito a mano
+redlines-item = Punto { $key }: { $text }. { $detail }
+redlines-checked-frozen-role-scope = Comprobados el alcance congelado del rol y { $changes_count ->
+    [one] { $changes_count } cambio neto
+   *[other] { $changes_count } cambios netos
+}
+redlines-outside-frozen-scope = Fuera del alcance congelado: { $into_iter }
+redlines-problem-found-in-check = Se encontró un problema en la comprobación tras la fusión
+redlines-checked-at-final-review = Comprobado en la revisión final y la fusión
+redlines-checked-at-final-review-2 = Comprobado en la revisión final
+
+## Runtime: run_host/mod
+mod-frozen-phase-missing = Falta la fase congelada
+mod-scope-drawing-or-fixing = El alcance de dibujar o corregir el mapa ha cambiado; vuelve a revisarlo
+mod-acceptance-conditions-numbers-or = Los números o el contenido de las condiciones de aceptación no coinciden; vuelve a revisarlo.
+mod-task-root-folder-missing = Falta la carpeta raíz de tareas
+mod-task-worktree-s-record = El registro del worktree de la tarea no coincide con la confirmación de asignación
+mod-task-s-round-has = La ronda de la tarea ha cambiado; compruébala antes de seguir.
+mod-not-valid-task-folder = No es una carpeta de tarea válida
+mod-task-was-reverted = La tarea se revirtió
+mod-external-map-was-applied = El mapa externo se aplicó y la tarea ha terminado
+mod-task-merged = La tarea está fusionada { $as_str }
+mod-original-map-changed-after = El mapa original cambió después de confirmar; vuelve a revisarlo: { $original }
+mod-phase-isn-t-in = La fase { $id } no está en el plan congelado
+mod-task-has-passed-review = La tarea ha pasado la revisión; lo que pasó la revisión no se puede cambiar.
+mod-task-worktree-changed-since = El worktree de la tarea cambió desde que se mostró; vuelve a comprobarlo.
+mod-material-review-session = Sesión de revisión con materiales { $session_id }
+mod-round-has-already-passed = Esta ronda ya pasó la revisión. Vuelve a revisar lo que se fusionará; no hace falta volver a implementar
+mod-task-has-stopped-current = La tarea se detuvo; se conserva el worktree actual
+mod-worktree-changed-while-recording = El worktree cambió mientras se registraban los cambios de la fase
+mod-task-map-isn-t = El mapa de la tarea no es válido: { $e }
+mod-map-from-before-fix = No se pudo leer el mapa de antes de la corrección
+mod-original-map-isn-t = El mapa original no es válido
+mod-candidate-map-isn-t = El mapa candidato no es válido
+mod-not-every-approved-map = No se aplicaron todas las diferencias de mapa aprobadas: { $json }
+mod-item-content-changed-review = Punto { $key }: el contenido cambió; vuelve a revisarlo.
+mod-frozen-phase-input-missing = Falta la entrada congelada de la fase
+mod-content-differs-from-proof = El contenido difiere de la prueba que revisó el usuario
+mod-worktree-changed-during-review = El worktree cambió durante la revisión
+mod-review-receipt-missing = Falta el recibo de revisión
+
+## Runtime: run_host/revert
+revert-revert-form-changed-prepare = El formulario de reversión cambió; vuelve a prepararlo
+revert-revert-content-in-temporary = No se puede comprobar el contenido de la reversión en el worktree temporal
+revert-target-branch-couldn-t = La rama de destino no pudo avanzar rápido; comprueba la copia de trabajo y vuelve a prepararla
+revert-revert-content-in-target = Hay que volver a comprobar el contenido de la reversión en la copia de trabajo de destino
+revert-revert-commit-has-landed = La confirmación de reversión llegó a la rama de destino; aún hay que comprobar la reversión. { $reason }
+revert-task-s-merge-record = No se puede leer el registro de fusión de la tarea
+revert-task-s-commit-record = No se puede comprobar el registro de confirmaciones de la tarea
+revert-merge-didn-t-land = Esta fusión no llegó a la rama de destino, así que no hace falta revertirla
+revert-task-has-no-merge = Esta tarea aún no tiene registro de fusión
+revert-merge-has-already-been = Esta fusión ya se revirtió
+revert-checkable-merge-commit-missing = Falta una confirmación de fusión comprobable
+revert-merge-record-doesn-t = El registro de fusión no coincide con el destino de la asignación
+revert-external-map-s-merge = No se puede leer el registro de confirmación de fusión del mapa externo
+revert-map-check-record-applied = Falta el registro de comprobación del mapa aplicado en ese momento
+revert-external-map-doesn-t = El mapa externo no coincide con el registro de confirmación de fusión
+revert-map-backup-from-before = Falta la copia del mapa de antes de la fusión
+revert-target-branch-s-current = El historial actual de la rama de destino no tiene esta confirmación de fusión
+revert-earlier-revert-confirmation-can = No se puede comprobar la confirmación de reversión anterior
+revert-task-has-another-action = Esta tarea tiene otra acción en curso; prepara la reversión más tarde
+revert-landed-revert-commit-s = No se puede leer el mensaje de la confirmación de reversión que llegó
+revert-revert-commit-has-landed-2 = La confirmación de reversión llegó a la rama de destino; hay que volver a comprobar los archivos de la copia de trabajo de destino
+revert-task-has-another-action-2 = Esta tarea tiene otra acción en curso; confirma la reversión más tarde
+revert-revert-confirmation-couldn-t = No se pudo escribir la confirmación de reversión en el registro de la tarea
+revert-revert-has-landed-but = La reversión llegó, pero no se pudo escribir el resultado en el registro de la tarea. Vuelve a prepararla y compruébala
+revert-reason-for-refusing-couldn = { $reason }. No se pudo escribir el motivo del rechazo en el registro de la tarea
+
+## Runtime: integration
+integration-target-branch-or-head = La rama de destino o HEAD cambió. Se esperaba { $target } @ { $expected }, se encontró { $branch } @ { $head }
+integration-target-workspace-has = El espacio de trabajo de destino tiene { $paths_count ->
+    [one] { $paths_count } ruta sin confirmar
+   *[other] { $paths_count } rutas sin confirmar
+}. { $names }
+integration-path-outside-scope = Ruta fuera del alcance
+integration-file-type-or-content = No se puede comprobar el tipo o el contenido del archivo dentro del worktree
+integration-current-review-receipt-missing = Falta el recibo de revisión actual
+integration-task-target-branch-or = La tarea, la rama de destino o la ronda de revisión no coinciden
+integration-review-receipt-has-expired = El recibo de revisión ha caducado
+integration-external-map-has-no = El mapa externo no tiene permiso congelado, o su original cambió
+integration-task-folder-missing = Falta la carpeta de la tarea
+integration-another-merge-under-way = Hay otra fusión en curso
+integration-review-sheet-changed-or = La hoja de revisión cambió, o falta el mensaje de confirmación
+integration-task-branch-changed = La rama de la tarea cambió
+integration-review-tick-confirm-external = Revisa y marca para confirmar por separado las diferencias del mapa externo
+integration-there-are-no-changes = No hay cambios que fusionar
+integration-external-map-s-review = La revisión del mapa externo ha caducado
+integration-task-branch-has-moved = La rama de la tarea se ha apartado de la línea base congelada
+integration-worktree-changed-before-committing = El worktree cambió antes de confirmar
+integration-files-changed-after-staging = Los archivos cambiaron después de prepararlos; vuelve a revisarlos
+integration-commit-hook-changed-content = Un hook de confirmación cambió el contenido; hay que volver a revisarlo
+integration-committed-but-task-worktree = Confirmado, pero el worktree de la tarea aún tiene cambios
+integration-git-checkout-filter-would = Un filtro de checkout de Git cambiaría el contenido revisado de { $file }; vuelve a revisarlo en la forma de la copia de trabajo de destino
+integration-target-workspace-s-file = Hay que volver a comprobar el contenido de los archivos del espacio de trabajo de destino. { $path }
+integration-code-merged-external-map = El código está fusionado; el mapa externo aún no está actualizado. { $reason }
+
+## Runtime: run_host/revert/checkout
+revert-checkout-commit-history-can-t = No se puede comprobar el historial de confirmaciones
+revert-checkout-commit-history-in-repository = No se puede comprobar el historial de confirmaciones del repositorio
+revert-checkout-current-checkout-isn-t = La copia de trabajo actual no está en la rama de destino de esta fusión
+revert-checkout-target-workspace-can-t = No se puede comprobar el espacio de trabajo de destino
+revert-checkout-target-workspace-has = El espacio de trabajo de destino tiene { $dirty_count ->
+    [one] { $dirty_count } archivo sin confirmar
+   *[other] { $dirty_count } archivos sin confirmar
+}
+revert-checkout-target-branch-s-current = No se puede comprobar la confirmación actual de la rama de destino
+revert-checkout-files-revert-touches-can = No se pueden leer los archivos que toca la reversión
+revert-checkout-file-name-can-t = No se puede mostrar un nombre de archivo, así que no se puede confirmar la reversión
+revert-checkout-revert-s-temporary-folder = No se puede crear la carpeta temporal de la reversión
+revert-checkout-temporary-worktree-s-path = No se puede leer la ruta del worktree temporal
+revert-checkout-revert-s-temporary-worktree = No se puede crear el worktree temporal de la reversión
+revert-checkout-merge-commit-doesn-t = La confirmación de fusión no coincide con la línea base de la asignación
+revert-checkout-external-map-s-merge = No se puede comprobar la base de fusión del mapa externo
+revert-checkout-merge-commit-can-t = No se puede comprobar la confirmación de fusión
+revert-checkout-merge-s-range-can = No se puede comprobar el rango de la fusión
+revert-checkout-merge-s-linear-commit = No se puede comprobar el rango lineal de confirmaciones de esta fusión
+revert-checkout-revert-commit-couldn-t = No se pudo hacer la confirmación de reversión; comprueba el contenido de la reversión y los ajustes de confirmación de este equipo
+revert-checkout-files-revert-touches-can-2 = No se pueden comprobar los archivos que toca la reversión
+revert-checkout-revert-conflicts-with-later = La reversión choca con cambios posteriores; comprueba los archivos en conflicto
+revert-checkout-revert-commit-can-t = No se puede comprobar la confirmación de reversión
+revert-checkout-later-commits-conflicting-files = No se pueden comprobar las confirmaciones posteriores de los archivos en conflicto
+revert-checkout-conflicting-files-commit-record = El registro de confirmaciones de los archivos en conflicto está incompleto
+
+## Runtime: lib
+lib-task-baseline-or-implementing = Falta la tarea, la línea base o el rol que implementa
+lib-phase-or-role-settings = Faltan los ajustes de la fase o del rol
+lib-implementing-role-can-t = El rol que implementa no puede revisarse a sí mismo de forma independiente
+lib-dispatch-scope-must-use = El alcance de la asignación debe usar nombres de archivo relativos al repositorio
+lib-phase-dependencies-have-cycle = Las dependencias de las fases forman un ciclo o se refieren a una fase desconocida
+lib-unknown-phase = Fase desconocida
+lib-task-isn-t-ready = La tarea no está lista, o el worktree ya tiene un escritor
+lib-dependency-hasn-t-delivered = Una dependencia aún no ha entregado
+lib-no-matching-active-phase = No hay ninguna fase activa ni evidencia de entrega que coincida
+lib-what-was-actually-written = Lo que realmente se escribió sale del alcance de esta fase
+lib-stop-current-writer-first = Detén primero al escritor actual
+lib-all-implementation-handovers-must = Primero deben terminar toda la implementación y todos los relevos
+lib-review-identity-read-only = La identidad de revisión, la instantánea de solo lectura o las evidencias no coinciden
+lib-reviews-aren-t-all = Aún no han llegado todas las revisiones
+lib-net-changes-go-outside = Los cambios netos salen del alcance
+lib-review-didn-t-pass = La revisión no pasó, caducó o le faltan pruebas obligatorias
+
+## Runtime: run_host/map_work
+map-work-there-s-already-map = Ya hay un trabajo de dibujo del mapa
+map-work-there-s-already-map-2 = Ya hay un trabajo de corrección del mapa
+map-work-draw-architecture-map = Dibujar el mapa de arquitectura
+map-work-update-map-match-code = Actualizar el mapa: { $steps_count ->
+    [one] { $steps_count } paso no coincide
+   *[other] { $steps_count } pasos no coinciden
+} con el código
+map-work-delivery-includes-steps-outside = La entrega incluye pasos fuera del alcance de esta corrección
+map-work-map-has-no-stages = El mapa no tiene secciones
+map-work-step-has-no-id = Un paso no tiene ID
+map-work-fixing-map-must-keep = Corregir el mapa debe conservar los ID de los pasos; un paso eliminado tiene que decir adónde fue
+map-work-step-change-no-longer = Un paso que hay que cambiar ya no está en el mapa candidato
+map-work-map-s-retirement-record = El registro de retirados del mapa no es válido
+map-work-deleted-step-must-move = Un paso eliminado debe pasar al registro de retirados y decir adónde fue
+map-work-map-fix-goes-beyond = La corrección del mapa va más allá de los pasos listados
+
+## Runtime: run_host/worktask
+worktask-not-valid-checkpoint-number = Número de punto de control no válido
+worktask-task-round-has-no = Esta ronda de la tarea no tiene ese punto de control
+worktask-checkpoint-file-missing = Falta el archivo del punto de control
+worktask-checkpoint-file-changed = El archivo del punto de control cambió
+worktask-worktree-changed-while-taking = El worktree cambió mientras se tomaba el punto de control
+worktask-not-valid-checkpoint-file = Archivo de punto de control no válido
+worktask-checkpoint-numbers-are-used = Se agotaron los números de punto de control
+worktask-unknown-watch-state = Estado de vigilancia desconocido
+worktask-read-path-outside-task = La ruta leída está fuera del worktree de la tarea
+worktask-worktree-changed-while-watching = El worktree cambió durante la vigilancia
+worktask-worktree-changed-while-checking = El worktree cambió mientras se comprobaba la revisión
+
+## Runtime: run_host/handoff
+handoff-hand-over-needs-new = Un relevo necesita un modelo nuevo y una nota de relevo
+handoff-only-stopped-task-or = Solo se puede relevar una tarea detenida o una cuya fase se devolvió
+handoff-unknown-implementation-phase = Fase de implementación desconocida
+handoff-model-effort-haven-t = El modelo y el esfuerzo no han cambiado; usa Continuar
+handoff-hand-over-runner-same = El ejecutor del relevo es el mismo que el modelo de revisión independiente congelado
+handoff-no-delivery-yet = Aún no hay entrega
+handoff-frozen-task-missing = Falta la tarea congelada
+handoff-hand-over-file-name = El nombre del archivo de relevo no es válido
+handoff-hand-over-settings-path = La ruta de los ajustes de relevo no es válida
+handoff-hand-over-settings-don = Los ajustes de relevo no coinciden con el recibo congelado
+
+## Runtime: acceptance
+acceptance-review-verdict-includes-items = El veredicto de revisión incluye puntos fuera del alcance de esta fase.
+acceptance-item-verdict-given-twice = Punto { $key }: el veredicto se da dos veces.
+acceptance-item-enter-review-reason = Punto { $key }: escribe el motivo de la revisión.
+acceptance-item-review-verdict-missing = Punto { $key }: falta el veredicto de revisión.
+acceptance-each-acceptance-condition-can = Cada condición de aceptación solo puede tener un motivo de aprobación final.
+acceptance-phase-judged-not-passed = Una fase lo consideró no aprobado.
+acceptance-phase-still-has-no = Una fase aún no tiene veredicto de revisión.
+acceptance-every-phase-judged-not = Todas las fases lo consideraron no aplicable o no pudieron verificarlo; escribe un motivo de aprobación final.
+acceptance-passed-no-sign-off = Pasó; no hace falta motivo de aprobación final.
+acceptance-signed-off-reason-recorded = Aprobado; el motivo queda registrado.
+acceptance-item = Punto { $key }: { $problem }
+acceptance-sign-off-reasons-include = Los motivos de aprobación final incluyen puntos ajenos a esta tarea.
+
+## Runtime: run_host/external
+external-external-map-mark-doesn = Esta marca de mapa externo no pertenece al proyecto actual
+external-external-map-over-material = El mapa externo supera el límite de este material; divídelo o edita a mano la copia de la tarea
+external-external-map-delivery-over = La entrega del mapa externo supera el límite de tamaño
+external-external-map-delivery-s = El JSON de la entrega del mapa externo no es válido. { $e }
+external-external-map-delivery-s-2 = Falta la nota de la entrega del mapa externo
+external-external-map-delivery-missing = A la entrega del mapa externo le falta el objeto de parche acordado
+external-external-map-patch-can = El parche del mapa externo no puede cambiar el espacio de trabajo ni la versión del formato
+external-external-map-copy-changed = La copia del mapa externo cambió
+
+## Runtime: run_host/exchange
+exchange-external-system-s-name = El nombre del sistema externo no es válido
+exchange-enter-external-task-number = Escribe el número de la tarea externa o su enlace web
+exchange-external-link-isn-t = El enlace externo no tiene el formato correcto
+exchange-external-link-must-be = El enlace externo debe ser la dirección de una página de tarea, sin credenciales ni parámetros de consulta
+exchange-external-number-has-characters = El número externo tiene caracteres no válidos
+exchange-external-reference-isn-t = La referencia externa no está vinculada a una tarea de este proyecto, o hay demasiadas
+exchange-each-task-keeps-at = Cada tarea guarda como máximo 64 referencias externas
+
+## Runtime: limits
+limits-enter-whole-number-from = Escribe un número entero de 1 a 4294967295 para el límite; déjalo vacío para no tener límite.
+limits-enter-whole-number-above = Escribe un número entero mayor que cero para el límite; déjalo vacío para no tener límite.
+
+## Runtime: run_host/diff
+diff-not-valid-phase-file = No es un archivo de fase válido
+diff-not-valid-phase-changes = No es un archivo de cambios de fase válido
+diff-phase-s-changes-don = Los cambios de la fase no coinciden con el recibo del servicio en segundo plano
+
+## Runtime: run_host/review/required
+review-required-map-check-run-by = La comprobación del mapa la ejecuta el servicio en segundo plano; no hace falta definir ningún comando
+review-required-result-required-test-has = El resultado de la prueba obligatoria { $name } ha caducado: el worktree cambió después de ejecutarla. Vuelve a ejecutar la prueba y luego inicia la revisión.
+review-required-required-test-has-no = La prueba obligatoria { $name } aún no tiene un resultado utilizable. Ejecuta primero la prueba y luego inicia la revisión.
+
+## Runtime: run_host/review
+review-phase-s-changes-for = Los cambios de esta fase para la revisión con materiales superan 96 KiB; divide la fase o elige una revisión que pueda mirar el propio worktree
+review-external-map-s-differences = Las diferencias del mapa externo superan el límite de materiales; revisa a mano o divide la fase
+review-give-valid-verdict-reason = Da un veredicto y un motivo válidos para cada condición de aceptación de esta fase.
+
+## Runtime: run_host/integrate
+integrate-writing-task-log-failed = { $err }; falló la escritura del registro de la tarea: { $store }
+integrate-git-operation-done-but = { $reason }; la operación de Git está hecha, pero falló la escritura del registro de la tarea: { $error }
+integrate-external-map-updated-backup = El mapa externo está actualizado, copia { $backup }; falló la escritura del registro: { $error }
+
+## Runtime: integration/proof
+integration-proof-file-path-isn-t = La ruta del archivo no está en UTF-8
+
+## Map check
+check-needs-list-text = { $k } necesita una lista de textos
+check-needs-non-empty-text = { $k } necesita un texto no vacío
+check-outside-source-root = { $id }: fuera de la raíz de fuentes { $file }
+check-file-not-found = { $id }: no se encuentra el archivo { $file }
+check-can-t-be-found = { $id }: no se encuentra { $join } en { $file } ({ $anchor })
+check-criteria-accepts-only-io = criteria solo acepta io, invariants, budget, red_lines
+check-needs-file-symbol = necesita archivo:símbolo · { $r }
+check-function-both-belongs-flow = Una función pertenece al flujo y a la vez está marcada fuera de él: { $r }
+check-decision-needs-valid-step = Una decisión necesita un ID de paso válido
+check-map-has-no-steps = El mapa aún no tiene pasos
+check-role-agent-can-only = Rol { $id }: el agente solo puede ser codex, claude o gemini
+check-role-hand-over-document = Rol { $id }: el documento de relevo { $brief } no existe
+check-project-project-name-missing = Falta project (el nombre del proyecto)
+check-code-root-doesn-t = La raíz del código no existe: { $root }
+check-module-id-can-use = El ID de módulo «{ $id }» solo puede usar minúsculas, dígitos y guiones
+check-module-id-used-twice = El ID de módulo { $id } se usa dos veces
+check-module-has-no-name = El módulo { $id } no tiene nombre
+check-stage-id-must-be = El ID de sección «{ $sid }» debe ser una o dos letras mayúsculas
+check-stage-id-used-twice = El ID de sección { $sid } se usa dos veces
+check-stage-has-no-name = La sección { $sid } no tiene nombre
+check-stage-s-isn-t = { $k } { $shown } de la sección { $sid } no está en { $group }
+check-step-id-must-start = El ID de paso «{ $id }» debe empezar por la letra de su sección, { $sid }, seguida de un número
+check-step-id-used-twice = El ID de paso { $id } se usa dos veces
+check-step-id-retired-can = El ID de paso { $id } está retirado y no se puede volver a usar
+check-has-no = { $id } no tiene { $k }
+check-has-no-code-location = { $id } no tiene ubicación de código (code)
+check-module-which-refers-isn = El módulo { $mid }, al que se refiere { $id }, no está en modules
+check-in-isn-t-stage = { $end } «{ $id }» en { $k } no es un ID de sección, paso ni módulo
+check-module-s-via-isn = via «{ $v }» del módulo { $id } no es un ID de módulo
+check-history-entry-needs-object = Una entrada del historial necesita un objeto y una lista de ID
+check-in-change-record-isn = { $id }, en el registro de cambio { $txt }, no está en el mapa
+check-module = Módulo { $id }
+check-settings-source-outside-source = settings_source está fuera de la raíz de fuentes: { $file }
+check-file-in-settings-source = Un archivo de settings_source no existe: { $file }
+check-setting-can-t-be = { $id }: no se encuentra el ajuste { $k } en { $files }
+check-structure-check-passed-older =
+    La comprobación de estructura pasó. Las ubicaciones de código antiguas usan la comprobación compatible; consulta los anclajes sin verificar con anchors status.
+    {""}
+check-map-code-don-t =
+    El mapa y el código no coinciden:
+    {""}
+
+## Map updates (service)
+update-text = { $label }: { $shown }
+update-cleared = { $label }: (borrado)
+update-name = Nombre
+update-where = Dónde
+update-handoff = Traspaso
+update-handoff-note = Nota de traspaso
+update-tag = Etiqueta
+update-what-does-now = Qué hace ahora
+update-subheading = Subtítulo
+update-what-does = Qué hace
+update-group = Grupo
+update-project-name = Nombre del proyecto
+update-one-line-summary = Resumen en una línea
+update-text-2 = { $text } { $text2 }: { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}{ $as_bool }
+update-main-path = {" "}(ruta principal)
+update-text-3 = { $count ->
+    [one] { $count } enlace
+   *[other] { $count } enlaces
+}, { $count2 ->
+    [one] { $count2 } bucle
+   *[other] { $count2 } bucles
+}, { $count3 ->
+    [one] { $count3 } salida
+   *[other] { $count3 } salidas
+}; { $modules ->
+    [one] { $modules } interfaz
+   *[other] { $modules } interfaces
+}
+update-new-stage = Nueva sección { $text } «{ $text2 }»
+update-stage-renumbered-as = Sección { $text } «{ $text2 }» renumerada como { $text3 }
+update-order-steps-in-stage = Cambió el orden de los pasos de la sección { $text } «{ $text2 }»
+update-stage-changed = Sección { $text } «{ $text2 }»: cambió { $k }
+update-stage-removed = Sección { $text } «{ $text2 }» eliminada
+update-new-step-in-stage = Nuevo paso «{ $text }» en la sección { $sid }, código { $key }
+update-step-moved-from-stage = Paso «{ $text }» movido de la sección { $was_sid } «{ $stage_name }» a la sección { $sid } «{ $stage_name2 }»
+update-step-code-locations-changed = Paso «{ $text }»: cambiaron las ubicaciones del código
+update-step-interfaces-used-changed = Paso «{ $text }»: cambiaron las interfaces usadas
+update-step-removed-was-in = Paso «{ $text }» eliminado (estaba en la sección { $sid })
+update-new-interface = Nueva interfaz «{ $text }»
+update-interface-how-s-recognized = Interfaz «{ $text }»: cambió cómo se reconoce o por dónde pasa
+update-interface-removed = Interfaz «{ $text }» eliminada
+update-links = Enlaces
+update-loops = Bucles
+update-exits = Salidas
+update-lanes = Carriles
+update-systems = Sistemas
+update-start = Inicio
+update-changed = Cambió { $label }
+update-text-4 = { $more ->
+    [one] { $more } más
+   *[other] { $more } más
+}
+update-how-stages-steps-are = Cómo se disponen las secciones y los pasos
+update-map-s-name-summary = El nombre y el resumen del mapa
+update-stage-name-description = Sección { $text } «{ $text2 }»: nombre y descripción
+update-step-name-description = Paso { $text } «{ $text2 }»: nombre y descripción
+update-interface-name-description = Interfaz «{ $text }»: nombre y descripción
+update-map-update-isn-t = La actualización del mapa no es un mapa
+update-stage-no-longer-on = Esa sección ya no está en el mapa
+update-stage-no-longer-in = Esa sección ya no está en la actualización del mapa
+update-step-no-longer-in = Ese paso ya no está en la actualización del mapa
+update-step-no-longer-on = Ese paso ya no está en el mapa
+update-interface-no-longer-in = Esa interfaz ya no está en la actualización del mapa
+update-interface-no-longer-on = Esa interfaz ya no está en el mapa
+update-map-update-entry-isn = No se reconoce esta entrada de actualización del mapa
+
+## Library: proposal
+proposal-each-difference-needs-object = Cada diferencia necesita un objeto
+proposal-difference-key-has-spaces = Una clave de diferencia tiene espacios al principio o al final
+proposal-map-change-has-operation = El cambio de mapa { $key } tiene una operación o un contenido no reconocido
+proposal-id-has-spaces-at = Un ID tiene espacios al principio o al final
+proposal-in-use-or-retired = { $id } está en uso o retirado
+proposal-isn-t-valid-stage = { $id } no es un ID de sección ni de paso válido
+proposal-new-step-needs-code = Un paso nuevo necesita una ubicación de código
+proposal-not-valid-module-id = ID de módulo no válido
+proposal-code-location-must-be = La ubicación del código debe estar dentro de la raíz de fuentes
+proposal-step-can-t-be = El paso { $id } no se puede retirar
+proposal-handoff-refers-stage-doesn = handoff se refiere a una sección que no existe
+proposal-remove-needs-true-or = remove necesita true o false
+proposal-unknown-kind-flow = Tipo de flujo desconocido
+proposal-several-differences-change-same = Varias diferencias cambian el mismo flujo { $slot }
+proposal-difference-refers-doesn-t = La diferencia a la que se refiere no existe
+proposal-retirement-destination-doesn-t = El destino del retiro no existe o está retirado
+proposal-interface-module-refers-doesn = El módulo de interfaz al que se refiere no existe
+proposal-flow-refers-something-doesn = El flujo se refiere a algo que no existe o está retirado
+proposal-flow-remove-doesn-t = El flujo que se quiere quitar no existe
+proposal-proposal-key-missing = Falta la clave de la propuesta
+proposal-workspace-path-must-be = La ruta del espacio de trabajo debe estar en UTF-8
+proposal-needs-approve-or-reject = Necesita approve o reject
+proposal-map-changed-after-review = El mapa cambió después de la revisión; vuelve a comprobarlo
+proposal-proposal-s-version-changed = La versión de la propuesta cambió o ya se gestionó
+proposal-proposal-doesn-t-belong = La propuesta no pertenece al proyecto ni al espacio de trabajo revisados
+
+## Library: module_edit
+module-edit-file-not-found = No se encuentra el archivo { $file }
+module-edit-outside-source-folder = Fuera de la carpeta de fuentes
+module-edit-enter-full-symbol-name = Escribe el nombre completo del símbolo: { $raw }
+module-edit-outside-worktree = Fuera del worktree
+module-edit-repo-only-for-checking = --repo solo sirve para comprobar y mirar. Para añadir un módulo, elige con --map el mapa en el que escribir.
+module-edit-module-added = Módulo { $trim } añadido
+module-edit-module-id-must-start = Un ID de módulo debe empezar por una minúscula o un dígito y contener solo minúsculas, dígitos y guiones.
+module-edit-map-already-has-id = El mapa ya tiene el ID { $id }; elige otro ID de módulo.
+module-edit-module-id-retired-use = El ID de módulo { $id } está retirado; usa un ID nuevo.
+module-edit-related-step-can-t = No se encuentra el paso relacionado { $step }; actualiza el mapa y vuelve a elegir.
+module-edit-modules-needs-list = modules necesita una lista
+module-edit-stages-missing = Falta stages
+module-edit-nodes-missing = Falta nodes
+module-edit-step-not-found = No se encuentra el paso
+module-edit-code-needs-non-empty = code necesita un texto no vacío
+module-edit-file-not-found-2 = No se encuentra el archivo { $f }
+module-edit-choose-function = Elige una función
+module-edit-outside-source-root = Fuera de la raíz de fuentes
+module-edit-function-already-on-map = La función ya está en el mapa
+module-edit-code-reference-missing = Falta la referencia al código
+module-edit-function-can-t-be = Función: no se encuentra { $join } en { $file } ({ $projection })
+module-edit-anchors-needs-list = anchors necesita una lista
+module-edit-new-style-symbol-anchor = Un anclaje de símbolo de nuevo estilo necesita que se compruebe la fuente
+module-edit-code-needs-list = code necesita una lista
+module-edit-excluded-functions-needs-list = excluded_functions necesita una lista
+
+## Library: worktree/external
+worktree-external-map-was-changed-again = El mapa se volvió a cambiar después de la fusión
+worktree-external-map-backup-from-before = No se puede comprobar la copia del mapa de antes de la fusión
+worktree-external-map-backup-from-before-2 = No se puede leer la copia del mapa de antes de la fusión
+worktree-external-original-map-s-binding = No se puede comprobar el vínculo del mapa original
+worktree-external-map-backup-from-before-3 = La copia del mapa de antes de la fusión no coincide con el registro de asignación
+worktree-external-external-map-can-t = No se puede bloquear el mapa externo
+worktree-external-map-from-before-revert = No se puede apartar el mapa de antes de la reversión
+worktree-external-restoring-map-backup-can = No se puede preparar la restauración de la copia del mapa
+worktree-external-map-backup-can-t = No se puede restaurar la copia del mapa
+worktree-external-restored-map-can-t = No se puede comprobar el mapa restaurado
+worktree-external-restored-map-s-content = Hay que volver a comprobar el contenido del mapa restaurado
+worktree-external-map-folder-missing = Falta la carpeta del mapa
+worktree-external-external-map-changed-during = El mapa externo cambió durante la comparación
+worktree-external-map-difference-output-missing = Falta la salida de diferencias del mapa
+worktree-external-external-map-comparison-failed = Falló la comparación del mapa externo, o su contenido cambió
+worktree-external-map-name-missing = Falta el nombre del mapa
+worktree-external-external-map-s-binding = Cambió el vínculo del mapa externo
+worktree-external-external-map-s-review = La hoja de revisión del mapa externo ha caducado; vuelve a revisarlo
+worktree-external-external-map-s-content = El contenido del mapa externo no coincide con la confirmación
+worktree-external-original-map-changed-before = El mapa original cambió antes de guardar
+
+## Library: board
+board-archmap-task-root-must = ARCHMAP_TASK_ROOT debe ser una ruta absoluta
+board-task-folder-can-t = No se puede usar la carpeta de la tarea
+board-task-folder-must-be = La carpeta de la tarea debe estar fuera del espacio de trabajo original
+board-dispatch-lock-path-out = La ruta del bloqueo de asignación está fuera de los límites
+board-another-dispatch-review-being = Se está confirmando otra revisión de asignación; vuelve a intentarlo: { $e }
+board-waiting-for-phase-start = Esperando a que empiece la fase
+board-run-state-recorded-current = Estado de ejecución registrado; el proceso actual no lo ha verificado
+board-self-reported-activity-current = Actividad declarada por el agente; el proceso actual no la ha verificado
+board-task-map-missing = Falta el mapa de la tarea
+board-task-workspace-missing = Falta el espacio de trabajo de la tarea
+board-task-folder-can-t-2 = No se puede leer la carpeta de la tarea: { $e }
+board-task-folder-can-t-3 = No se puede acceder a la carpeta de la tarea: { $e }
+board-task-entry-can-t = No se puede leer una entrada de tarea: { $e }
+board-text = { $id }: { $e }
+board-task-folder-s-link = El vínculo de la carpeta de la tarea está fuera de los límites
+board-task-metadata-out-bounds = Los metadatos de la tarea están fuera de los límites
+board-task-map-isn-t = El mapa de la tarea no está en el worktree registrado
+board-task-round-file-out = El archivo de ronda de la tarea está fuera de los límites
+
+## Library: context
+context-bytes = { $label } { $bytes } bytes
+context-what-would-be-sent = Lo que se enviaría ocupa { $total } bytes, más que el límite de { $LIMIT } bytes ({ $breakdown }). Elige menos pasos o archivos y vuelve a intentarlo.
+context-attachment-looks-like-holds = El adjunto «{ $join }» parece contener un secreto; confírmalo antes de enviar.
+context-text = », «
+context-untitled = Sin título
+context-selected-map-steps-are = Los pasos del mapa seleccionados ya no son válidos
+context-text-2 = { $direction } de { $from } · { $id } { $title }
+context-attachment = { $label } (adjunto { $index })
+context-attachment-can-t-be = No se puede leer el adjunto «{ $label }»: { $error }
+
+## Library: map_edit
+map-edit-path-can-t-be = La ruta no se puede escribir en UTF-8
+map-edit-user-data-folder-can = No se encuentra la carpeta de datos del usuario
+map-edit-workspace-mismatch-task-bound = WORKSPACE_MISMATCH: la tarea solo está vinculada a su propio worktree
+map-edit-workspace-mismatch-edit-commands = WORKSPACE_MISMATCH: los comandos de edición solo están vinculados al mapa de la tarea actual
+map-edit-workspace-mismatch-only-task = WORKSPACE_MISMATCH: solo se puede escribir el mapa de la tarea
+map-edit-needs-non-empty-text = { $label } necesita un texto no vacío
+map-edit-needs-list-text = { $label } necesita una lista de textos
+map-edit-map-needs-object = El mapa necesita un objeto
+map-edit-history-needs-list = history necesita una lista
+map-edit-question-already-has-another = La pregunta ya tiene otra respuesta
+map-edit-map-was-switched-or = El mapa se cambió o se modificó; vuelve a abrirlo
+map-edit-map-path-has-no = La ruta del mapa no tiene carpeta superior
+map-edit-map-changed-while-editing = El mapa cambió durante la edición
+
+## Library: proposal/approval
+proposal-approval-task-map-missing = Falta el mapa de la tarea
+proposal-approval-task-worktree-missing = Falta el worktree de la tarea
+proposal-approval-approval-record-from-current = No se encuentra el registro de aprobación del espacio de trabajo actual
+proposal-approval-proposal-has-newer-version = La propuesta tiene una versión más reciente o se retiró; vuelve a revisarla
+proposal-approval-do-difference-doesn-t = La diferencia del pendiente no coincide con el elemento aprobado original
+proposal-approval-do-target-doesn-t = El destino del pendiente no coincide con el alcance aprobado
+proposal-approval-map-has-no-stages = El mapa no tiene secciones
+proposal-approval-object-or-its-stage = El objeto o su sección no coinciden
+proposal-approval-differs-from-what-was = { $field } difiere de lo aprobado
+proposal-approval-approved-relation-missing = Falta la relación { $field } aprobada { $text }
+proposal-approval-step-still-in-use = El paso aún está en uso, o el destino del retiro no coincide
+proposal-approval-stage-handoff-doesn-t = El traspaso de la sección no coincide
+proposal-approval-flow-differs-from-what = El flujo difiere de lo aprobado
+proposal-approval-unknown-approval-operation = Operación de aprobación desconocida
+proposal-approval-checked = Comprobado
+
+## Library: anchors
+anchors-source-check-didn-t = La comprobación de la fuente no encontró el archivo
+anchors-settings-format-has-no = El formato de ajustes no tiene adaptador
+anchors-setting-repeated-or-doesn = El ajuste está repetido o no existe
+anchors-checked-file-location-or = Comprobada la ubicación del archivo o la clave de ajuste
+anchors-not-enough-coverage-confirm = No hay cobertura suficiente para confirmar la definición
+anchors-several-definitions-match = Coinciden varias definiciones
+anchors-candidate-has-no-separate = El candidato no tiene evidencia propia de traslado o cambio de nombre
+anchors-original-signature-gone-overload = La firma original ha desaparecido; hay que confirmar la identidad de la sobrecarga
+anchors-language-or-fingerprint-version = El lenguaje o la versión de la huella no coinciden
+anchors-fingerprint-baseline-used-missing = Falta la huella que usó la línea base
+anchors-only-definition-was-found = Solo se encontró la definición; no está confirmado que la implementación coincida
+anchors-checked-against-definition-available = Comprobado con la definición y las huellas disponibles
+anchors-older-code-location-not = { $c } · una ubicación de código antigua, aún sin migrar
+anchors-anchors-must-be-array = anchors debe ser un array
+anchors-repeated-anchor-or-code = Un anclaje repetido, o code choca con la proyección de los anclajes
+
+## Library: evidence
+evidence-workspace-file-can-t = No se encuentra el archivo del espacio de trabajo
+evidence-needs-non-empty-text = { $key } necesita un texto no vacío
+evidence-junit-xml-isn-t = El XML de JUnit está mal formado: { $e }
+evidence-needs-junit-testsuite-testsuites = Necesita un testsuite/testsuites de JUnit
+evidence-testcase-name-needs-non = testcase.name necesita un texto no vacío
+evidence-evidence-file-doesn-t = El archivo de evidencia no existe
+evidence-interface-module-doesn-t = El módulo de interfaz no existe
+evidence-not-valid-kind-evidence = Tipo de evidencia no válido
+evidence-source-changed-while-reading = La fuente cambió mientras se leía la evidencia
+evidence-map-changed-check-module = El mapa cambió; vuelve a comprobar el módulo.
+evidence-question-isn-t-in = La pregunta no está en este espacio de trabajo
+evidence-decision-record-can-t = No se encuentra el registro de decisión
+
+## Library: worktree
+worktree-dispatch-needs-clean-git = La asignación necesita un espacio de trabajo Git limpio; confirma o guarda con stash primero.
+worktree-git-merge-or-rebase = Aún hay una fusión o un rebase de Git en curso
+worktree-needs-root-folder-git = Necesita la carpeta raíz de un espacio de trabajo Git
+worktree-map-isn-t-committed = El mapa no está confirmado
+worktree-task-folder-must-be = La carpeta de la tarea debe estar fuera del espacio de trabajo
+worktree-map-path-has-no = La ruta del mapa no tiene nombre de archivo
+worktree-original-branch-changed-during = La rama original cambió durante la asignación; el worktree se conserva en { $folder }
+worktree-git-snapshot-failed = Falló la instantánea de Git: { $from_utf8_lossy }
+worktree-task-folder-path-isn = La ruta de la carpeta de la tarea no está en UTF-8
+worktree-not-valid-git-object = ID de objeto de Git no válido
+
+## Library: preview
+preview-proposal-s-target-stage = La sección de destino de la propuesta no existe
+preview-nodes-needs-list = nodes necesita una lista
+preview-flow-needs-list = El flujo necesita una lista
+preview-unknown-proposal-operation = Operación de propuesta desconocida
+preview-task-map-path-missing = Falta la ruta del mapa de la tarea
+preview-approved-proposal-version-can = No se encuentra la versión aprobada de la propuesta
+preview-file-has-no-function = Este archivo no tiene ninguna definición de función que se pueda verificar
+preview-static-call-graph-covers = El grafo de llamadas estático tiene límites; pueden faltar el despacho en tiempo de ejecución y las definiciones externas
+preview-preview-includes-unknown-id = La vista previa incluye un ID desconocido
+
+## Library: repo_group/git
+repo-group-git-already-exists-choose-another = { $into } ya existe; elige otra carpeta.
+repo-group-git-branch-name-isn-t = El nombre de la rama no es correcto.
+repo-group-git-git-can-t-be = No se encuentra Git: { $e }
+repo-group-git-cloning-didn-t-succeed = La clonación no salió bien: { $from_utf8_lossy }
+repo-group-git-checking-for-updates-didn = La búsqueda de actualizaciones no salió bien: { $from_utf8_lossy }
+repo-group-git-git-s-answer-can = No se puede leer la respuesta de Git: { $counts }
+repo-group-git-you-have-uncommitted-changes = Tienes cambios sin confirmar; confírmalos antes de traer cambios.
+repo-group-git-branch-has-no-remote = Esta rama no tiene rama remota, así que no hay de dónde traer cambios.
+repo-group-git-both-sides-have-new = Ambos lados tienen confirmaciones nuevas; fusiónalas en Git. Coevon no fusiona por ti.
+
+## Library: board/native
+board-native-task-record-out-bounds = El registro de la tarea está fuera de los límites
+board-native-original-map-path-missing = Falta la ruta del mapa original
+board-native-worktree-path-missing = Falta la ruta del worktree
+board-native-task-worktree-or-map = El worktree o el mapa de la tarea están fuera de los límites
+board-native-not-valid-task-number = Número de tarea no válido
+board-native-dispatch-number-or-role = El número de asignación o el registro de rol no es válido
+
+## Library: overlay
+overlay-outside-agent = Agente externo
+overlay-works-in-workspace-as = Trabaja en este espacio de trabajo (según el agente)
+overlay-active-in-workspace = Activo en este espacio de trabajo
+overlay-has-open-question-waiting = Tiene una pregunta abierta, esperando confirmación
+
+## Library: repo_group/system
+repo-group-system-maybe = Quizá: { $kind } { $key }
+repo-group-system-system-map = Mapa del sistema
+repo-group-system-system-map-links-between = Mapa del sistema de { $parts_count ->
+    [one] { $parts_count } repositorio
+   *[other] { $parts_count } repositorios
+}: { $join }. Los vínculos entre repositorios se deducen del código; los marcados con «Quizá» no son seguros.
+
+## Library: agents/catalog
+agents-catalog-model-list-too-large = La lista de modelos es demasiado grande
+agents-catalog-looking-up-model-list = Falló la consulta de la lista de modelos { $status }
+agents-catalog-claude-didn-t-answer = Claude no respondió a la solicitud de control del modelo
+agents-catalog-model-list-isn-t = La lista de modelos no tiene el formato correcto
+agents-catalog-client-returned-no-models = El cliente no devolvió ningún modelo para elegir
+
+## Library: app_state
+app-state-older-version-s-data = La carpeta de datos de la versión anterior debe ser una ruta absoluta
+app-state-older-version-s-local = No se encuentra la carpeta de datos local de la versión anterior
+app-state-older-project-preferences-need = Las preferencias antiguas del proyecto necesitan un objeto JSON
+app-state-older-recent-projects-list = La lista antigua de proyectos recientes no es válida
+
+## Library: lib
+lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: la carpeta de fuentes está fuera del worktree vinculado
+
+## Library: agents/mod
+agents-mod-role-uses-read-only = Este rol usa acceso de solo lectura al worktree
+agents-mod-external-task-map-must = Un mapa de tarea externo debe ser la copia del servicio en segundo plano en una carpeta de tarea propia
+
+## Library: change_diff/batch
+change-diff-batch-git-path-incomplete = La ruta de Git está incompleta
+change-diff-batch-new-path-rename-missing = Falta la nueva ruta del cambio de nombre
+
+## Library: anchors/confirm
+anchors-confirm-chosen-anchor-couldn-t = No se pudo verificar el anclaje elegido
+
+## Library: anchors/bind
+anchors-bind-enter-full-symbol-name = Escribe el nombre completo del símbolo
+
+## Library: redact
+redact-credentials-hidden = [credenciales ocultas]
+
+## Library: repo_group/file
+repo-group-file-repository = Repositorio
+
+## Library: repo_group/compare
+repo-group-compare-step-no-longer-on = Este paso ya no está en el mapa.
+
+## Library: change_diff
+change-diff-parsing-was-cancelled = Se canceló el análisis
+
+## Library: assembly/take
+assembly-take-isn-t-on-map = { $id } no está en el mapa
+
+## Library: assembly/plan
+assembly-plan-new-project-s-map = El mapa del nuevo proyecto no tiene el formato correcto
+assembly-plan-there-s-no-such = No existe esa sección
+assembly-plan-only-ways-use-are = Solo se puede usar tal cual, adaptado o solo de referencia
+assembly-plan-new-project-s-map-2 = El mapa del nuevo proyecto no tiene { $step }
+assembly-plan-wasn-t-added-from = { $step } no se añadió desde otro repositorio

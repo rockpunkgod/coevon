@@ -9,6 +9,7 @@ use crate::{
     task_view::{Detail, Listing},
     tone::Tone,
 };
+use archmap_infra::i18n::say;
 use archmap_infra::{activity::Journal, overlay};
 use archmap_runtime::Plan;
 use serde::Serialize;
@@ -50,7 +51,7 @@ pub fn task(detail: &Detail, plan: &Plan, since: &str) -> Option<Item> {
         _ => None,
     };
     let (tone, title, guidance) = guidance::text(&next, stage.unwrap_or(""), None, &facts, &|_| {
-        "这个阶段".into()
+        say("decisions-phase", &[])
     });
     let mut target = json!({"page":"tasks","task":detail.card.id});
     let (kind, why) = limit.map_or_else(
@@ -140,13 +141,13 @@ impl Evidence {
             let (kind, title, why) = match row["kind"].as_str() {
                 Some("question") => (
                     "question",
-                    "有问题等你回答",
-                    "Agent 已提出问题，需要你补充信息。",
+                    say("decisions-question-waiting-for-your", &[]),
+                    say("decisions-agent-asked-question-needs", &[]),
                 ),
                 Some("proposal") => (
                     "proposal",
-                    "地图差异等待审阅",
-                    "请核对提案中的改动，再决定是否批准。",
+                    say("decisions-map-differences-waiting-for", &[]),
+                    say("decisions-check-proposal-s-changes", &[]),
                 ),
                 _ => continue,
             };
@@ -178,7 +179,7 @@ impl Evidence {
                 Item {
                     key,
                     kind,
-                    title: title.into(),
+                    title,
                     why: why.into(),
                     steps,
                     tone: Tone::Warn,
@@ -221,10 +222,13 @@ fn pending_requirement(s: &Session, tasks: &Listing) -> Option<Item> {
     let (page, why) = if in_todos {
         (
             "todo",
-            format!("方案第 {version} 版的工作项已在待办清单，等你审阅并派工"),
+            say("decisions-version-plan-has-work", &[("version", &version)]),
         )
     } else {
-        ("chat", format!("方案第 {version} 版还没有加入待办"))
+        (
+            "chat",
+            say("decisions-version-plan-isn-t", &[("version", &version)]),
+        )
     };
     Some(Item {
         key: format!("requirement:{}:{version}", turn.requirement),
@@ -254,9 +258,11 @@ pub fn view(s: &Session) -> Value {
     items.extend(requirement.as_ref());
     for (owner, entries) in &s.decision_evidence.by_task {
         if owner.as_ref().is_none_or(|id| {
-            listing
-                .and_then(|l| l.card(id))
-                .is_some_and(|c| c.overview.as_ref().is_none_or(|o| o.phase != "已撤回"))
+            listing.and_then(|l| l.card(id)).is_some_and(|c| {
+                c.overview
+                    .as_ref()
+                    .is_none_or(|o| o.phase != say("graph-reverted", &[]))
+            })
         }) {
             items.extend(entries);
         }
@@ -281,7 +287,7 @@ pub fn view(s: &Session) -> Value {
                 let title = item.target["task"]
                     .as_str()
                     .and_then(|id| crate::view::title_of(s, id));
-                row["title"] = title.unwrap_or_else(|| "这个任务".into()).into();
+                row["title"] = title.unwrap_or_else(|| say("view-task", &[])).into();
             }
             row
         })

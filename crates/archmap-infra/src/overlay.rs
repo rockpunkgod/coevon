@@ -1,4 +1,5 @@
 //! Fold immutable activity into a view. Self-reported progress cannot authorize a verdict.
+use crate::i18n::say;
 use archmap_core::MapDocument;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -17,13 +18,13 @@ pub fn agent_id(s: &str) -> String {
         _ => s.trim().into(),
     }
 }
-fn display(k: &str) -> &str {
+fn display(k: &str) -> std::borrow::Cow<'_, str> {
     match k {
-        "codex" => "Codex",
-        "claude" => "Claude Code",
-        "gemini" => "Gemini",
-        "" => "外部 Agent",
-        k => k,
+        "codex" => "Codex".into(),
+        "claude" => "Claude Code".into(),
+        "gemini" => "Gemini".into(),
+        "" => say("overlay-outside-agent", &[]).into(),
+        k => k.into(),
     }
 }
 fn actor_key(row: &Value) -> String {
@@ -36,8 +37,8 @@ fn actor_key(row: &Value) -> String {
 }
 fn workspace_agent(row: &Value) -> Value {
     let agent = agent_id(text(&row["agent"]));
-    json!({"role_id":text(&row["role_id"]),"role_label":"外部 Agent","duty":"在这个工作区里协作（Agent 自己说的）",
-        "agent":agent,"agent_name":display(&agent),"model":"","effort":"","model_text":"","status":"running","status_detail":"本工作区活动中",
+    json!({"role_id":text(&row["role_id"]),"role_label":say("overlay-outside-agent", &[]),"duty":say("overlay-works-in-workspace-as", &[]),
+        "agent":agent,"agent_name":display(&agent),"model":"","effort":"","model_text":"","status":"running","status_detail":say("overlay-active-in-workspace", &[]),
         "current_steps":[],"planned_steps":[],"last_progress":"","progress_source":"","progress_at":"","updated_at":""})
 }
 /// Only a matching identity supplied by the fact index may color a prior JUnit report green.
@@ -187,7 +188,7 @@ pub fn project(doc: &MapDocument, rows: &[Value], identity: Option<&CodeIdentity
     for (k, e) in &mut agents {
         if waiting.contains(k) {
             e["status"] = "waiting".into();
-            e["status_detail"] = "有待答问题，等待确认".into();
+            e["status_detail"] = say("overlay-has-open-question-waiting", &[]).into();
         }
     }
     output["proposals"] = proposals.into_values().collect::<Vec<_>>().into();

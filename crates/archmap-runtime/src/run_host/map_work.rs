@@ -1,4 +1,5 @@
 use super::*;
+use archmap_infra::i18n::say;
 
 pub const MAP_CHECK: &str = "地图核对";
 
@@ -10,10 +11,10 @@ pub enum MapKind {
 }
 
 impl MapKind {
-    pub fn duplicate(self) -> &'static str {
+    pub fn duplicate(self) -> String {
         match self {
-            Self::Draft => "已经有一项画地图的工作",
-            Self::Fix => "已经有一项补地图的工作",
+            Self::Draft => say("map-work-there-s-already-map", &[]),
+            Self::Fix => say("map-work-there-s-already-map-2", &[]),
         }
     }
 }
@@ -28,8 +29,11 @@ pub struct MapWork {
 impl MapWork {
     pub fn title(&self) -> String {
         match self.kind {
-            MapKind::Draft => "画架构地图".into(),
-            MapKind::Fix => format!("更新地图：{} 步和代码对不上", self.steps.len()),
+            MapKind::Draft => say("map-work-draw-architecture-map", &[]),
+            MapKind::Fix => say(
+                "map-work-update-map-match-code",
+                &[("steps_count", &self.steps.len())],
+            ),
         }
     }
 
@@ -45,15 +49,20 @@ impl MapWork {
             .iter()
             .all(|id| self.steps.iter().any(|step| step == id))
         {
-            return Err("交付包含这次补图范围以外的步骤".into());
+            return Err(say("map-work-delivery-includes-steps-outside", &[]));
         }
         let mut retired = BTreeMap::new();
-        for stage in map["stages"].as_array_mut().ok_or("地图缺少段")? {
+        for stage in map["stages"]
+            .as_array_mut()
+            .ok_or(say("map-work-map-has-no-stages", &[]))?
+        {
             let Some(nodes) = stage.get_mut("nodes").and_then(Value::as_array_mut) else {
                 continue;
             };
             for node in nodes.iter_mut() {
-                let id = node["id"].as_str().ok_or("步骤缺少编号")?;
+                let id = node["id"]
+                    .as_str()
+                    .ok_or(say("map-work-step-has-no-id", &[]))?;
                 let Some(change) = changes.get(id) else {
                     continue;
                 };
@@ -64,13 +73,13 @@ impl MapWork {
                 } else if change.is_object() && change["id"] == id {
                     *node = change.clone();
                 } else {
-                    return Err("补图必须保留步骤编号，删掉的步骤需要说明去向".into());
+                    return Err(say("map-work-fixing-map-must-keep", &[]));
                 }
             }
             nodes.retain(|n| !n.is_null());
         }
         if !remaining.is_empty() {
-            return Err("要改的步骤已不在候选地图上".into());
+            return Err(say("map-work-step-change-no-longer", &[]));
         }
         for (id, reason) in retired {
             if map["retired"].is_null() {
@@ -78,7 +87,7 @@ impl MapWork {
             }
             map["retired"]
                 .as_object_mut()
-                .ok_or("地图的退役记录无效")?
+                .ok_or(say("map-work-map-s-retirement-record", &[]))?
                 .insert(id, reason.into());
         }
         Ok(())
@@ -104,13 +113,13 @@ impl MapWork {
                 let why = candidate["retired"][id]
                     .as_str()
                     .filter(|s| !s.trim().is_empty())
-                    .ok_or("删掉的步骤需要移到退役记录并说明去向")?;
+                    .ok_or(say("map-work-deleted-step-must-move", &[]))?;
                 changes.insert(id.clone(), why.into());
             }
         }
         self.apply_steps(&mut original, &changes)?;
         if original != *candidate {
-            return Err("补图改动超出了列出的步骤".into());
+            return Err(say("map-work-map-fix-goes-beyond", &[]));
         }
         Ok(())
     }

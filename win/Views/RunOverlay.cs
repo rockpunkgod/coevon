@@ -1,3 +1,4 @@
+using ArchMap.Ui;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ArchMap.Model;
@@ -26,18 +27,18 @@ internal sealed class StepRun
     {
         var prefix = new List<string>();
         // A task is named by what it is about, never by its id; the agent by its product name.
-        if (includeScope) prefix.Add(p.TaskId == null ? "本工作区" : TaskNames.Of(p.TaskId) is var named && named != p.TaskId ? $"任务「{named}」" : "一个任务");
+        if (includeScope) prefix.Add(p.TaskId == null ? Tr.T("run-workspace") : TaskNames.Of(p.TaskId) is var named && named != p.TaskId ? Tr.T("run-task", ("named", named)) : Tr.T("run-task-2"));
         if (!string.IsNullOrWhiteSpace(p.Agent)) prefix.Add(ArchMap.Ui.Kit.Provider(p.Agent));
         var time = RunOverlay.ShortTime(p.At);
         if (time.Length > 0) prefix.Add(time);
-        return prefix.Count == 0 ? p.Text : $"{string.Join(" · ", prefix)}：{p.Text}";
+        return prefix.Count == 0 ? p.Text : Tr.T("run-text", ("join", string.Join(" · ", prefix)), ("text", p.Text));
     }
 
     public string? Progress => Progresses.Count switch
     {
         0 => null,
         1 => FormatProgress(Progresses[0], includeScope: false),
-        _ => string.Join("；", Progresses.Select(p => FormatProgress(p, includeScope: true))),
+        _ => string.Join(Tr.T("assembly-warning-sep"), Progresses.Select(p => FormatProgress(p, includeScope: true))),
     };
 
     /// <summary>What the step shows: a failed or undetermined check outranks the run state.</summary>
@@ -127,7 +128,19 @@ internal static class RunOverlay
         Changed?.Invoke();
     }
 
-    public const string MarkDone = "计划内，已动到", MarkPlanned = "计划要动，未动到", MarkExtra = "计划外动到";
+    /// <summary>How a step stands against a task's plan; <see cref="MarkLabel"/> says it.</summary>
+    public const string MarkDone = "done", MarkPlanned = "planned", MarkExtra = "extra";
+
+    /// <summary>A verdict as the person reads it. The background service records it as 通过, 不通过 or 无法判定.</summary>
+    public static string ResultLabel(string? result) => result switch
+    {
+        "通过" => Tr.T("tasks-passed"), "不通过" => Tr.T("run-not-passed"), "无法判定" => Tr.T("run-can-t-tell"), _ => result ?? "",
+    };
+
+    public static string MarkLabel(string mark) => mark switch
+    {
+        MarkDone => Tr.T("run-in-plan-changed"), MarkPlanned => Tr.T("run-in-plan-not-changed"), MarkExtra => Tr.T("run-changed-outside-plan"), _ => mark,
+    };
 
     /// <summary>
     /// The open task's steps marked on the map, each with what it is: planned and changed, planned but not changed, or changed
@@ -193,7 +206,7 @@ internal static class RunOverlay
                 if (FailureRank(s.Verdict) > FailureRank(r.Failed)) r.Failed = s.Verdict;
                 r.Checks.AddRange(s.Judgments.Values);
                 foreach (var agent in s.Claims.OrderByDescending(kv => kv.Value, StringComparer.Ordinal).Select(kv => kv.Key))
-                    r.Claims.Add(task == null ? $"{agent} · 本工作区" : $"{agent} · 任务「{TaskNames.Of(task.Id)}」");
+                    r.Claims.Add(task == null ? Tr.T("run-workspace-2", ("agent", agent)) : Tr.T("run-task-3", ("agent", agent), ("of", TaskNames.Of(task.Id))));
                 if (!string.IsNullOrEmpty(s.Progress)) r.Progresses.Add((task?.Id, s.ProgressAgent, s.ProgressAt, s.Progress));
             }
             foreach (var q in snapshot.Questions)
@@ -321,7 +334,7 @@ internal static class RunOverlay
 
     public static string Label(string? kind) => kind switch
     {
-        "reading" => "读取", "modified" => "改动", "pending" => "待验收", "returned" => "退回", "failed" => "不通过", "undetermined" => "无法判定", _ => "",
+        "reading" => Tr.T("run-reading"), "modified" => Tr.T("nav-changes"), "pending" => Tr.T("run-waiting-for-review"), "returned" => Tr.T("tasks-sent-back"), "failed" => Tr.T("run-not-passed"), "undetermined" => Tr.T("run-can-t-tell"), _ => "",
     };
 
     public static string Glyph(string? kind) => kind switch
@@ -329,15 +342,15 @@ internal static class RunOverlay
         "reading" => "", "modified" => "", "pending" => "", "returned" => "", "failed" => "", "undetermined" => "", _ => "",
     };
 
-    public static string TestLabel(string? test) => test switch { "green" => "测试通过", "red" => "测试失败", "stale" => "测试过期", _ => "" };
+    public static string TestLabel(string? test) => test switch { "green" => Tr.T("run-tests-pass"), "red" => Tr.T("run-tests-fail"), "stale" => Tr.T("run-tests-expired"), _ => "" };
 
     public static string TestGlyph(string? test) => test switch { "green" => "", "red" => "", "stale" => "", _ => "" };
 
     public static string StatusText(string status) => status switch
     {
-        "running" => "运行中", "waiting" => "等待中", "returned" => "退回待重做", "accepted" => "已通过验收",
-        "completed" => "已完成", "finished" => "执行完，没有结论",
-        "stopped" => "已停止", "failed" => "失败", "merged" => "已合入", _ => status,
+        "running" => Tr.T("run-running"), "waiting" => Tr.T("run-waiting"), "returned" => Tr.T("run-sent-back-redo"), "accepted" => Tr.T("run-passed-review"),
+        "completed" => Tr.T("run-done"), "finished" => Tr.T("run-ran-end-no-verdict"),
+        "stopped" => Tr.T("run-stopped"), "failed" => Tr.T("run-failed"), "merged" => Tr.T("run-merged"), _ => status,
     };
 
     public static string AgentStatusKey(string? status) => (status ?? "").Trim().ToLowerInvariant() switch
@@ -350,10 +363,10 @@ internal static class RunOverlay
 
     public static string AgentStatusText(string? status) => AgentStatusKey(status) switch
     {
-        "running" => "运行",
-        "failed" => "失败",
-        "completed" => "完成",
-        _ => "等待",
+        "running" => Tr.T("run-running-2"),
+        "failed" => Tr.T("run-failed"),
+        "completed" => Tr.T("run-done-2"),
+        _ => Tr.T("run-waiting-2"),
     };
 
     public static string AgentStatusTone(string? status) => AgentStatusKey(status) switch
@@ -376,11 +389,11 @@ internal static class RunOverlay
     {
         if (string.IsNullOrWhiteSpace(at)) return "";
         return DateTimeOffset.TryParse(at, out var parsed)
-            ? parsed.ToLocalTime().ToString("MM-dd HH:mm:ss")
+            ? Tr.When(parsed.ToLocalTime(), seconds: true)
             : at.Trim();
     }
 
-    public static string PhaseText(string phase) => phase switch { "created" => "已创建", "" => "—", _ => phase };
+    public static string PhaseText(string phase) => phase switch { "created" => Tr.T("run-created"), "" => "—", _ => phase };
 
     public static Color Tone(string kind, bool dark) => kind switch
     {
@@ -405,12 +418,12 @@ internal static class RunOverlay
     // ------------------------------------------------------------------ acceptance criteria and checks
 
     /// <summary>The four kinds of criteria a step can carry (map_edit.LABELS).</summary>
-    public static readonly (string Key, string Label, string Hint)[] Criteria =
+    public static (string Key, string Label, string Hint)[] Criteria => new[]
     {
-        ("io", "输入输出", "收什么、交出什么，格式和边界"),
-        ("invariants", "不变量", "任何时候都必须成立的条件"),
-        ("budget", "性能预算", "耗时、内存、调用次数的上限"),
-        ("red_lines", "红线", "绝对不能做的事"),
+        ("io", Tr.T("run-inputs-outputs"), Tr.T("run-what-takes-in-hands")),
+        ("invariants", Tr.T("run-invariants"), Tr.T("run-conditions-must-hold-at")),
+        ("budget", Tr.T("run-performance-budget"), Tr.T("run-limits-on-time-memory")),
+        ("red_lines", Tr.T("tasks-red-lines"), Tr.T("run-things-must-never-do")),
     };
 
     public static string CriterionLabel(string key) => Criteria.FirstOrDefault(c => c.Key == key).Label ?? key;
@@ -418,9 +431,9 @@ internal static class RunOverlay
     /// <summary>An acceptance check key as people read it: A1/io, A1 (the general standard) or diff/KEY.</summary>
     public static string CheckLabel(string key)
     {
-        if (key.StartsWith("diff/", StringComparison.Ordinal)) return "已批准差异 " + key[5..];
+        if (key.StartsWith("diff/", StringComparison.Ordinal)) return Tr.T("run-approved-difference") + key[5..];
         var slash = key.IndexOf('/');
-        return slash < 0 ? $"{key} · 通用交付标准" : $"{key[..slash]} · {CriterionLabel(key[(slash + 1)..])}";
+        return slash < 0 ? Tr.T("run-general-delivery-standard", ("key", key)) : $"{key[..slash]} · {CriterionLabel(key[(slash + 1)..])}";
     }
 
     // ------------------------------------------------------------------ map proposals
@@ -481,28 +494,28 @@ internal static class RunOverlay
 
     public static string Describe(ProposalItem i) => i.Op switch
     {
-        "add_step" => $"新步骤 {i.Id}（{Field(i, "stage")} 段）：{Field(i, "title")}",
-        "add_module" => $"新接口模块 {i.Id}：{Field(i, "name")}",
-        "retire" => $"退役步骤 {i.Id}，去向 {Field(i, "destination")}",
-        "flow" when Field(i, "group") == "handoff" => $"{Field(i, "from")} 段的交接改为：{Field(i, "label")}",
-        "flow" => $"{(Flag(i, "remove") ? "删除" : "新增")}{(Field(i, "group") == "loops" ? "回环" : "跳转")} {Field(i, "from")} → {Field(i, "to")}"
-                  + (Field(i, "label") is { Length: > 0 } label ? $"：{label}" : ""),
+        "add_step" => Tr.T("run-new-step-stage", ("id", i.Id), ("field", Field(i, "stage")), ("field2", Field(i, "title"))),
+        "add_module" => Tr.T("run-new-interface-module", ("id", i.Id), ("field", Field(i, "name"))),
+        "retire" => Tr.T("run-retire-step-moved", ("id", i.Id), ("field", Field(i, "destination"))),
+        "flow" when Field(i, "group") == "handoff" => Tr.T("run-stage-s-handoff-becomes", ("field", Field(i, "from")), ("field2", Field(i, "label"))),
+        "flow" => Tr.T("run-text-2", ("flag", (Flag(i, "remove") ? Tr.T("run-remove") : Tr.T("run-add"))), ("field", (Field(i, "group") == "loops" ? Tr.T("run-loop") : Tr.T("run-jump"))), ("field2", Field(i, "from")), ("field3", Field(i, "to")))
+                  + (Field(i, "label") is { Length: > 0 } label ? Tr.T("run-text-3", ("label", label)) : ""),
         _ => $"{i.Op} {i.Id}",
     };
 
     public static string ProposalDetail(ProposalItem i)
     {
         var bits = new List<string>();
-        if (Field(i, "kind") is { Length: > 0 } kind) bits.Add($"类型 {kind}");
-        if (Field(i, "group") is { Length: > 0 } group && i.Op == "add_module") bits.Add($"分组 {group}");
+        if (Field(i, "kind") is { Length: > 0 } kind) bits.Add(Tr.T("run-kind", ("kind", kind)));
+        if (Field(i, "group") is { Length: > 0 } group && i.Op == "add_module") bits.Add(Tr.T("run-group", ("group", group)));
         if (Field(i, "what") is { Length: > 0 } what) bits.Add(what.Trim());
-        if (i.Code is { Count: > 0 } code) bits.Add("代码 " + string.Join("、", code.Take(3)) + (code.Count > 3 ? $" 等 {code.Count} 处" : ""));
+        if (i.Code is { Count: > 0 } code) bits.Add(Tr.T("run-code") + string.Join(Tr.T("list-sep"), code.Take(3)) + (code.Count > 3 ? Tr.T("details-in-all", ("count", code.Count)) : ""));
         var mods = FieldList(i, "modules");
-        if (mods.Count > 0) bits.Add("模块 " + string.Join("、", mods));
+        if (mods.Count > 0) bits.Add(Tr.T("run-modules") + string.Join(Tr.T("list-sep"), mods));
         var via = FieldList(i, "via");
-        if (via.Count > 0) bits.Add("经由 " + string.Join("、", via));
+        if (via.Count > 0) bits.Add(Tr.T("run-via") + string.Join(Tr.T("list-sep"), via));
         var deps = FieldList(i, "depends_on");
-        if (deps.Count > 0) bits.Add("依赖 " + string.Join("、", deps));
+        if (deps.Count > 0) bits.Add(Tr.T("run-depends-on") + string.Join(Tr.T("list-sep"), deps));
         return string.Join(" · ", bits);
     }
 
@@ -598,7 +611,7 @@ internal static class RunOverlay
         var problems = new List<string>();
         if (items.Count == 0)
         {
-            problems.Add("提案至少需要一条差异");
+            problems.Add(Tr.T("run-proposal-needs-at-least"));
             return problems;
         }
         var stages = d.Stages.Select(s => s.Id).ToHashSet();
@@ -613,43 +626,43 @@ internal static class RunOverlay
         {
             var rawKey = i.Key ?? "";
             var key = rawKey.Trim();
-            if (key.Length == 0) { problems.Add("有一条差异没有编号"); continue; }
-            if (key != rawKey) problems.Add($"差异编号 {key} 含有首尾空格");
-            if (!keys.Add(key)) { problems.Add($"重复差异编号 {key}"); continue; }
+            if (key.Length == 0) { problems.Add(Tr.T("run-difference-has-no-key")); continue; }
+            if (key != rawKey) problems.Add(Tr.T("run-difference-key-has-spaces", ("key", key)));
+            if (!keys.Add(key)) { problems.Add(Tr.T("run-difference-key-used-twice", ("key", key))); continue; }
             var op = i.Op ?? "";
-            if (!OpFields.TryGetValue(op, out var allowed)) { problems.Add($"改动 {key} 里的操作“{op}”认不出来"); continue; }
+            if (!OpFields.TryGetValue(op, out var allowed)) { problems.Add(Tr.T("run-operation-in-change-isn", ("key", key), ("op", op))); continue; }
             var present = new List<string>(i.Fields.Keys);
             if (i.Id != null) present.Add("id");
             if (i.Code != null) present.Add("code");
             var unknown = present.Where(f => !allowed.Contains(f) && f != "depends_on").ToList();
-            if (unknown.Count > 0) { problems.Add($"改动 {key} 里有认不出的内容：{string.Join("、", unknown)}"); continue; }
+            if (unknown.Count > 0) { problems.Add(Tr.T("run-change-has-content-isn", ("key", key), ("join", string.Join(Tr.T("list-sep"), unknown)))); continue; }
             if (op is "add_step" or "add_module")
             {
                 var id = i.Id ?? "";
-                if (id.Trim().Length == 0) { problems.Add($"差异 {key} 缺少编号 id"); continue; }
-                if (id.Trim() != id) problems.Add($"差异 {key} 的编号含有首尾空格");
-                if (reserved.Contains(id)) { problems.Add($"差异 {key}：{id} 已使用或已退役"); continue; }
+                if (id.Trim().Length == 0) { problems.Add(Tr.T("run-difference-has-no-id", ("key", key))); continue; }
+                if (id.Trim() != id) problems.Add(Tr.T("run-difference-s-id-has", ("key", key)));
+                if (reserved.Contains(id)) { problems.Add(Tr.T("run-difference-in-use-or", ("key", key), ("id", id))); continue; }
                 if (op == "add_step")
                 {
                     var stage = Field(i, "stage");
                     if (stage == null || !stages.Contains(stage) || !Regex.IsMatch(id, "^" + Regex.Escape(stage) + @"\d+[a-z]?\z"))
-                        problems.Add($"差异 {key}：无效的段或步骤编号 {id}");
-                    if (string.IsNullOrWhiteSpace(Field(i, "title"))) problems.Add($"差异 {key} 缺少标题 title");
-                    if (string.IsNullOrWhiteSpace(Field(i, "what"))) problems.Add($"差异 {key} 缺少说明 what");
-                    if (i.Code is not { Count: > 0 }) problems.Add($"差异 {key}：新步骤需要代码位置");
+                        problems.Add(Tr.T("run-difference-isn-t-valid", ("key", key), ("id", id)));
+                    if (string.IsNullOrWhiteSpace(Field(i, "title"))) problems.Add(Tr.T("run-difference-has-no-title", ("key", key)));
+                    if (string.IsNullOrWhiteSpace(Field(i, "what"))) problems.Add(Tr.T("run-difference-has-no-what", ("key", key)));
+                    if (i.Code is not { Count: > 0 }) problems.Add(Tr.T("run-difference-new-step-needs", ("key", key)));
                 }
                 else
                 {
-                    if (!ModuleId.IsMatch(id)) problems.Add($"差异 {key}：无效的模块编号 {id}");
-                    if (string.IsNullOrWhiteSpace(Field(i, "name"))) problems.Add($"差异 {key} 缺少名称 name");
+                    if (!ModuleId.IsMatch(id)) problems.Add(Tr.T("run-difference-isn-t-valid-2", ("key", key), ("id", id)));
+                    if (string.IsNullOrWhiteSpace(Field(i, "name"))) problems.Add(Tr.T("run-difference-has-no-name", ("key", key)));
                     modules.Add(id);
                 }
                 foreach (var reference in i.Code ?? new List<string>())
                 {
-                    if (string.IsNullOrWhiteSpace(reference)) { problems.Add($"差异 {key}：代码位置不能为空"); continue; }
+                    if (string.IsNullOrWhiteSpace(reference)) { problems.Add(Tr.T("run-difference-code-location-can", ("key", key))); continue; }
                     var file = MapData.SplitAnchor(reference).File.Replace('\\', '/');
                     if (file.Length == 0 || Path.IsPathRooted(file) || file.Split('/').Contains(".."))
-                        problems.Add($"差异 {key}：代码位置应在源码根内（{reference}）");
+                        problems.Add(Tr.T("run-difference-code-location-must", ("key", key), ("reference", reference)));
                 }
                 reserved.Add(id);
                 known.Add(id);
@@ -657,8 +670,8 @@ internal static class RunOverlay
             else if (op == "retire")
             {
                 var id = i.Id ?? "";
-                if (string.IsNullOrWhiteSpace(id)) problems.Add($"差异 {key} 缺少要退役的步骤编号 id");
-                else if (!steps.Contains(id) || !retired.Add(id)) problems.Add($"差异 {key}：步骤 {id} 不能退役");
+                if (string.IsNullOrWhiteSpace(id)) problems.Add(Tr.T("run-difference-doesn-t-say", ("key", key)));
+                else if (!steps.Contains(id) || !retired.Add(id)) problems.Add(Tr.T("run-difference-step-can-t", ("key", key), ("id", id)));
             }
             else
             {
@@ -668,42 +681,42 @@ internal static class RunOverlay
                 if (group == "handoff")
                 {
                     if (from == null || !stages.Contains(from) || i.Fields.ContainsKey("to") || Truthy(i, "remove"))
-                        problems.Add($"差异 {key}：交接引用不存在的段");
-                    if (string.IsNullOrWhiteSpace(Field(i, "label"))) problems.Add($"差异 {key} 缺少交接内容 label");
+                        problems.Add(Tr.T("run-difference-handoff-refers-stage", ("key", key)));
+                    if (string.IsNullOrWhiteSpace(Field(i, "label"))) problems.Add(Tr.T("run-difference-has-no-handoff", ("key", key)));
                 }
                 else if (group is "links" or "loops")
                 {
-                    if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to)) problems.Add($"差异 {key} 缺少流向两端 from、to");
+                    if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to)) problems.Add(Tr.T("run-difference-needs-both-ends", ("key", key)));
                     if (i.Fields.TryGetValue("remove", out var remove) && remove.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                        problems.Add($"差异 {key}：remove 需要是或否");
+                        problems.Add(Tr.T("run-difference-remove-must-be", ("key", key)));
                 }
                 else
                 {
-                    problems.Add($"差异 {key}：未知的流向种类 {group}");
+                    problems.Add(Tr.T("run-difference-unknown-kind-flow", ("key", key), ("group", group)));
                     continue;
                 }
-                if (!slots.Add((group!, from ?? "", to))) problems.Add($"差异 {key}：多条差异修改同一流向");
+                if (!slots.Add((group!, from ?? "", to))) problems.Add(Tr.T("run-difference-several-differences-change", ("key", key)));
             }
         }
         var active = known.Except(retired).ToHashSet();
         foreach (var i in items)
         {
             var key = i.Key ?? "";
-            if (BadStringList(i, "depends_on", out var deps)) problems.Add($"差异 {key}：depends_on 需要非空文字列表");
-            else if (deps.Any(k => !keys.Contains(k))) problems.Add($"差异 {key} 引用的差异不存在");
+            if (BadStringList(i, "depends_on", out var deps)) problems.Add(Tr.T("run-difference-depends-on-must", ("key", key)));
+            else if (deps.Any(k => !keys.Contains(k))) problems.Add(Tr.T("run-difference-refers-difference-doesn", ("key", key)));
             if (i.Op == "retire" && (Field(i, "destination") is not { } destination || !active.Contains(destination)))
-                problems.Add($"差异 {key}：退役去向不存在或已退役");
-            if (BadStringList(i, "via", out var via)) problems.Add($"差异 {key}：via 需要非空文字列表");
-            if (BadStringList(i, "modules", out var mods)) problems.Add($"差异 {key}：modules 需要非空文字列表");
+                problems.Add(Tr.T("run-difference-retirement-destination-doesn", ("key", key)));
+            if (BadStringList(i, "via", out var via)) problems.Add(Tr.T("run-difference-via-must-be", ("key", key)));
+            if (BadStringList(i, "modules", out var mods)) problems.Add(Tr.T("run-difference-modules-must-be", ("key", key)));
             var refs = via.Concat(mods.Select(r => r.Split(':')[0]));
-            if (refs.Any(r => !modules.Contains(r))) problems.Add($"差异 {key} 引用的接口模块不存在");
+            if (refs.Any(r => !modules.Contains(r))) problems.Add(Tr.T("run-difference-refers-interface-module", ("key", key)));
             if (i.Op != "flow") continue;
             var removing = Flag(i, "remove");
             var ends = new[] { Field(i, "from"), Field(i, "to") }.OfType<string>();
-            if (ends.Any(e => !(removing ? known : active).Contains(e))) problems.Add($"差异 {key}：流向引用不存在或已退役的对象");
+            if (ends.Any(e => !(removing ? known : active).Contains(e))) problems.Add(Tr.T("run-difference-flow-refers-something", ("key", key)));
             var edges = Field(i, "group") switch { "links" => d.Doc.Links, "loops" => d.Doc.Loops, _ => new List<FlowRef>() };
             if (removing && !edges.Any(e => e.From == Field(i, "from") && e.To == Field(i, "to")))
-                problems.Add($"差异 {key}：要删除的流向不存在");
+                problems.Add(Tr.T("run-difference-flow-remove-doesn", ("key", key)));
         }
         return problems.Distinct().ToList();
     }

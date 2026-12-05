@@ -1,4 +1,5 @@
 use super::*;
+use archmap_infra::i18n::say;
 use archmap_infra::worktree::EXTERNAL_MAP;
 
 impl TaskHost {
@@ -12,11 +13,11 @@ impl TaskHost {
             return Ok(None);
         }
         if self.work.map.starts_with(&self.work.repo) {
-            return Err("此外置地图标记不属于当前项目".into());
+            return Err(say("external-external-map-mark-doesn", &[]));
         }
         let bytes = fs::read(&self.work.map).map_err(|e| e.to_string())?;
         if map_work.is_none() && bytes.len() > 256 * 1024 {
-            return Err("外置地图超出本次材料上限，请拆分或人工编辑任务副本".into());
+            return Err(say("external-external-map-over-material", &[]));
         }
         let revision = map_edit::revision(&self.work.map, &bytes)?;
         if map_work.is_some_and(|w| w.kind == MapKind::Fix) {
@@ -45,14 +46,14 @@ impl TaskHost {
         map_work: Option<&MapWork>,
     ) -> Result<String, String> {
         if raw.len() > 1024 * 1024 {
-            return Err("外置地图交付超出大小上限".into());
+            return Err(say("external-external-map-delivery-over", &[]));
         }
-        let reply: Value =
-            serde_json::from_str(raw.trim()).map_err(|e| format!("外置地图交付 JSON 无效。{e}"))?;
+        let reply: Value = serde_json::from_str(raw.trim())
+            .map_err(|e| say("external-external-map-delivery-s", &[("e", &e)]))?;
         let note = reply["delivery"]
             .as_str()
             .filter(|s| !s.trim().is_empty())
-            .ok_or("缺少外置地图交付说明")?;
+            .ok_or(say("external-external-map-delivery-s-2", &[]))?;
         let fix = map_work.filter(|w| w.kind == MapKind::Fix);
         let field = if fix.is_some() {
             "map_steps"
@@ -61,18 +62,18 @@ impl TaskHost {
         };
         let patch = reply[field]
             .as_object()
-            .ok_or("外置地图交付缺少约定的补丁对象")?;
+            .ok_or(say("external-external-map-delivery-missing", &[]))?;
         if fix.is_none()
             && ["repo", "root", "schema"]
                 .iter()
                 .any(|k| patch.contains_key(*k))
         {
-            return Err("外置地图补丁不能改变工作区或格式版本".into());
+            return Err(say("external-external-map-patch-can", &[]));
         }
         if patch.is_empty() {
             let bytes = fs::read(&self.work.map).map_err(|e| e.to_string())?;
             if map_edit::revision(&self.work.map, &bytes)? != revision {
-                return Err("外置地图副本已变化".into());
+                return Err(say("external-external-map-copy-changed", &[]));
             }
         } else {
             map_edit::mutate(

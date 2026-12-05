@@ -2,6 +2,7 @@
 //! then the task's worktree is made and the task written, before any to-do entry is used up.
 use super::Review;
 use crate::project::{Prefs, Project};
+use archmap_infra::i18n::say;
 use archmap_infra::{git, worktree::Worktree};
 use archmap_runtime::run_host::{MAP_CHECK, TaskHost};
 use std::path::Path;
@@ -15,15 +16,15 @@ impl Review {
             return Err(current.blockers.join("\n"));
         }
         if current.candidate_files != self.candidate_files {
-            return Err("地图涉及的范围变了，请重新审阅。".into());
+            return Err(say("dispatch-freeze-scope-map-covers-has", &[]));
         }
         for (id, a) in &self.assignments {
             let b = current
                 .assignments
                 .get_mut(id)
-                .ok_or("分工变了，请重新审阅。")?;
+                .ok_or(say("dispatch-freeze-roles-have-changed-review", &[]))?;
             if !a.files.is_subset(&b.files) {
-                return Err("有文件没在终审单上给你看过，请重新审阅。".into());
+                return Err(say("dispatch-freeze-some-files-weren-t", &[]));
             }
             if b.files.contains(&self.map_file)
                 && !a.files.contains(&self.map_file)
@@ -34,7 +35,7 @@ impl Review {
             b.files = a.files.clone();
             b.depends_on = a.depends_on.clone();
             if !a.required_tests.is_superset(&b.required_tests) {
-                return Err("地图指定的必需测试不能去掉。要改就先改地图。".into());
+                return Err(say("dispatch-freeze-required-tests-set-by", &[]));
             }
             b.required_tests = a.required_tests.clone();
         }
@@ -48,23 +49,23 @@ impl Review {
             || current.plan("review") != self.plan("review")
             || current.repo != self.repo
         {
-            return Err("待办、分工、分支或地图已变化，请重新审阅。".into());
+            return Err(say("dispatch-freeze-do-items-roles-branch", &[]));
         }
         let wt = Worktree::create(&self.repo, &self.map, storage)?;
         let folder = wt
             .repo
             .parent()
-            .ok_or("终审单和现在的情况对不上，请重新审阅后再派工。")?;
+            .ok_or(say("dispatch-freeze-review-sheet-doesn-t", &[]))?;
         let id = folder
             .file_name()
             .and_then(|s| s.to_str())
-            .ok_or("终审单和现在的情况对不上，请重新审阅后再派工。")?;
+            .ok_or(say("dispatch-freeze-review-sheet-doesn-t", &[]))?;
         let save = || {
             if wt.target != self.branch
                 || wt.base != self.base
                 || git::digest_file(&wt.map)? != git::digest_file(&self.map)?
             {
-                return Err("终审单和现在的情况对不上，请重新审阅后再派工。".to_string());
+                return Err(say("dispatch-freeze-review-sheet-doesn-t", &[]).to_string());
             }
             let inputs = self
                 .assignments
@@ -80,7 +81,12 @@ impl Review {
             )?;
             Ok(())
         };
-        save().map_err(|e| format!("{e}。工作树已保留在 {}", folder.display()))?;
+        save().map_err(|e| {
+            say(
+                "dispatch-freeze-worktree-kept-at",
+                &[("e", &e), ("folder", &folder.display())],
+            )
+        })?;
         Ok(id.to_owned())
     }
 }

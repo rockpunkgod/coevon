@@ -1,5 +1,6 @@
 //! Human-mediated links to an external company task board. ArchMap is the status authority.
 use super::*;
+use archmap_infra::i18n::say;
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15,30 +16,31 @@ impl BoardLink {
             || self.system.len() > 64
             || self.system.chars().any(char::is_control)
         {
-            return Err("外部系统名称无效".into());
+            return Err(say("exchange-external-system-s-name", &[]));
         }
         let value = &self.reference;
         if value.is_empty()
             || value.len() > 512
             || value.chars().any(|c| c.is_control() || c.is_whitespace())
         {
-            return Err("请输入外部任务编号或网页链接".into());
+            return Err(say("exchange-enter-external-task-number", &[]));
         }
         if value.contains(':') {
-            let url = url::Url::parse(value).map_err(|_| "外部链接格式有误")?;
+            let url =
+                url::Url::parse(value).map_err(|_| say("exchange-external-link-isn-t", &[]))?;
             if !matches!(url.scheme(), "http" | "https")
                 || url.host().is_none()
                 || !url.username().is_empty()
                 || url.password().is_some()
                 || url.query().is_some()
             {
-                return Err("外部链接须为不含凭据和查询参数的任务页地址".into());
+                return Err(say("exchange-external-link-must-be", &[]));
             }
         } else if !value
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '/' | '.' | '#'))
         {
-            return Err("外部编号包含无效字符".into());
+            return Err(say("exchange-external-number-has-characters", &[]));
         }
         Ok(())
     }
@@ -96,7 +98,7 @@ impl TaskHost {
             || packet.map_revision != plan.map_revision
             || packet.references.len() > 64
         {
-            return Err("外部引用未绑定当前项目任务或超过数量限制".into());
+            return Err(say("exchange-external-reference-isn-t", &[]));
         }
         for item in &packet.references {
             item.validate()?;
@@ -104,7 +106,7 @@ impl TaskHost {
         let previous = s.journal.board_links(&plan.task)?;
         let new: Vec<_> = packet.references.difference(&previous).collect();
         if previous.len() + new.len() > 64 {
-            return Err("每项任务最多保留64条外部引用".into());
+            return Err(say("exchange-each-task-keeps-at", &[]));
         }
         if !new.is_empty() {
             s.log(

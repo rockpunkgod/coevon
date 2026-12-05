@@ -240,12 +240,12 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <SelectorBar x:Name="PaneTabs" SelectionChanged="OnPaneTab">
-                            <SelectorBarItem x:Name="DetailsTab" Text="属性" />
-                            <SelectorBarItem x:Name="ChatTab" Text="对话与方案" />
+                            <SelectorBarItem x:Name="DetailsTab" ui:Words.Text="details-properties" />
+                            <SelectorBarItem x:Name="ChatTab" ui:Words.Text="pane-chat" />
                         </SelectorBar>
                         <Button Grid.Column="1" Style="{StaticResource GhostButtonStyle}" VerticalAlignment="Center" Click="OnClosePane"
-                                AutomationProperties.Name="收起右栏" ToolTipService.ToolTip="收起右栏（Ctrl+I）">
-                            <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                                ui:Words.Name="pane-close" ui:Words.Tip="pane-close-tip">
+                            <FontIcon Glyph="&#xE76C;" FontSize="12" MirroredWhenRightToLeft="True" />
                         </Button>
                     </Grid>
                     <Grid x:Name="PaneBody" Grid.Row="1" />
@@ -270,12 +270,12 @@
                     <TextBlock x:Name="StTrace" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource HintTextStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                     <TextBlock x:Name="StVer" Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource HintTextStyle}" />
                     <StackPanel x:Name="ZoomBox" Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Button Style="{StaticResource GhostButtonStyle}" MinHeight="24" Padding="8,4" Click="OnZoomOut" AutomationProperties.Name="缩小" ToolTipService.ToolTip="缩小（-）">
+                        <Button Style="{StaticResource GhostButtonStyle}" MinHeight="24" Padding="8,4" Click="OnZoomOut" ui:Words.Name="zoom-out" ui:Words.Tip="zoom-out-tip">
                             <FontIcon Glyph="&#xE738;" FontSize="12" />
                         </Button>
                         <Button x:Name="ZoomText" Content="100%" Style="{StaticResource GhostButtonStyle}" MinHeight="24" MinWidth="52" Padding="4,2,4,2" FontSize="12" Click="OnFit"
-                                ToolTipService.ToolTip="适应窗口（0）" />
-                        <Button Style="{StaticResource GhostButtonStyle}" MinHeight="24" Padding="8,4" Click="OnZoomIn" AutomationProperties.Name="放大" ToolTipService.ToolTip="放大（+）">
+                                ui:Words.Tip="zoom-fit-tip" />
+                        <Button Style="{StaticResource GhostButtonStyle}" MinHeight="24" Padding="8,4" Click="OnZoomIn" ui:Words.Name="zoom-in" ui:Words.Tip="zoom-in-tip">
                             <FontIcon Glyph="&#xE710;" FontSize="12" />
                         </Button>
                     </StackPanel>

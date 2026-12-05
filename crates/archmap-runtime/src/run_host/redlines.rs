@@ -3,6 +3,7 @@ use crate::{
     StageReview,
     TestResult::{self, Failed, NotApplicable, Passed, Stale, Unverified},
 };
+use archmap_infra::i18n::say;
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -77,7 +78,7 @@ impl TaskHost {
         let mut rows = vec![
             Redline::checked(
                 Workspace,
-                workspace.map(|()| "已核对任务工作树、目标分支和原地图".into()),
+                workspace.map(|()| say("redlines-checked-task-worktree-target", &[])),
             ),
             Redline::checked(Scope, self.redline_scope(&s)),
             Redline::checked(Anchors, self.verify_map()),
@@ -95,26 +96,40 @@ impl TaskHost {
             let read_only = if interrupted.as_ref().is_some_and(|payload| {
                 payload["reason"] == "Content changed during read-only review"
             }) {
-                (Failed, "只读验收期间工作树发生变化")
+                (Failed, say("redlines-worktree-changed-during-read", &[]))
             } else {
                 match (review, bound) {
-                    (None, _) => (Unverified, "等待独立验收"),
-                    (Some(_), false) => (Stale, "验收快照与当前内容不一致"),
-                    (Some(_), true) => (Passed, "验收前后的工作树快照一致"),
+                    (None, _) => (
+                        Unverified,
+                        say("redlines-waiting-for-independent-review", &[]),
+                    ),
+                    (Some(_), false) => (Stale, say("redlines-review-snapshot-doesn-t", &[])),
+                    (Some(_), true) => {
+                        (Passed, say("redlines-worktree-snapshots-before-after", &[]))
+                    }
                 }
             };
             rows.push(Redline::row(ReadOnlyReview, read_only.0, read_only.1).stage(stage));
             let business = match (review, bound) {
-                (None, _) => (Unverified, "等待业务结论"),
-                (Some(_), false) => (Stale, "业务结论对应先前快照"),
-                (Some(r), true) if r.passed => (Passed, "独立验收已通过"),
-                (Some(_), true) => (Failed, "独立验收已退回"),
+                (None, _) => (
+                    Unverified,
+                    say("redlines-waiting-for-business-verdict", &[]),
+                ),
+                (Some(_), false) => (Stale, say("redlines-business-verdict-for-earlier", &[])),
+                (Some(r), true) if r.passed => {
+                    (Passed, say("redlines-independent-review-passed", &[]))
+                }
+                (Some(_), true) => (Failed, say("redlines-independent-review-sent-back", &[])),
             };
             rows.push(Redline::row(BusinessAcceptance, business.0, business.1).stage(stage));
             if assignment.required_tests.is_empty() {
                 rows.push(
-                    Redline::row(RequiredTest, NotApplicable, "此阶段没有冻结的必需测试")
-                        .stage(stage),
+                    Redline::row(
+                        RequiredTest,
+                        NotApplicable,
+                        say("redlines-phase-has-no-frozen", &[]),
+                    )
+                    .stage(stage),
                 );
                 continue;
             }
@@ -128,13 +143,18 @@ impl TaskHost {
             };
             for test in review::test_readbacks(self, &s, stage, test_snapshot)? {
                 let (result, detail) = match test.status.as_str() {
-                    "passed" => (Passed, "已核验宿主报告和退出码"),
-                    "failed" => (Failed, "必需测试以非零退出码结束"),
-                    "stale" => (Stale, "测试报告、命令、轮次或工作树快照已变化"),
-                    "running" => (Unverified, "测试正在运行"),
-                    "interrupted" => (Unverified, "测试中断，没有完整结果"),
-                    "ready" if test.builtin => (Unverified, "将在验收时核对候选地图"),
-                    "ready" => (Unverified, "已保存命令，等待执行"),
+                    "passed" => (Passed, say("redlines-checked-host-s-report", &[])),
+                    "failed" => (Failed, say("redlines-required-test-ended-with", &[])),
+                    "stale" => (Stale, say("redlines-test-report-command-round", &[])),
+                    "running" => (Unverified, say("redlines-test-running", &[])),
+                    "interrupted" => (
+                        Unverified,
+                        say("redlines-test-was-interrupted-without", &[]),
+                    ),
+                    "ready" if test.builtin => {
+                        (Unverified, say("redlines-candidate-map-will-be", &[]))
+                    }
+                    "ready" => (Unverified, say("redlines-command-saved-waiting-run", &[])),
                     _ => match review.and_then(|r| r.tests.get(&test.name).map(|v| (r, *v))) {
                         Some((r, result @ (Passed | Failed))) => {
                             if bound
@@ -145,13 +165,15 @@ impl TaskHost {
                                     &test.name,
                                 )
                             {
-                                (result, "已核对验收绑定的宿主测试报告")
+                                (result, say("redlines-checked-host-test-report", &[]))
                             } else {
-                                (Stale, "验收绑定的快照或测试报告已变化")
+                                (Stale, say("redlines-snapshot-or-test-report", &[]))
                             }
                         }
-                        Some((_, Stale)) => (Stale, "既有测试证据已过期"),
-                        _ => (Unverified, "缺少宿主测试证据"),
+                        Some((_, Stale)) => {
+                            (Stale, say("redlines-existing-test-evidence-has", &[]))
+                        }
+                        _ => (Unverified, say("redlines-host-test-evidence-missing", &[])),
                     },
                 };
                 let mut row = Redline::row(RequiredTest, result, detail).stage(stage);
@@ -161,7 +183,7 @@ impl TaskHost {
         }
         rows.extend(self.item_redlines(&s.state, Some(&snapshot), accepted_commit));
         if self.session()?.seq != s.seq || self.work.snapshot()? != snapshot {
-            return Err("核对期间任务内容已变化，请刷新任务中心。".into());
+            return Err(say("redlines-task-s-content-changed", &[]));
         }
         Ok(rows)
     }
@@ -188,20 +210,31 @@ impl TaskHost {
                     })
                 });
                 let (result, detail) = if stale {
-                    (Stale, "验收结论对应先前快照")
+                    (Stale, say("redlines-review-verdict-for-earlier", &[]))
                 } else {
                     match row.status(state.receipt().is_some()) {
-                        ItemStatus::Passed => (Passed, "已通过"),
-                        ItemStatus::Failed => (Failed, "有阶段未通过"),
-                        ItemStatus::Open => (Unverified, "等待阶段验收结论"),
-                        ItemStatus::NeedsReason => (Unverified, "等待人工填写签收理由"),
-                        ItemStatus::Waived => (Passed, "已凭人工理由签收"),
+                        ItemStatus::Passed => (Passed, say("tasks-passed-3", &[])),
+                        ItemStatus::Failed => (Failed, say("redlines-phase-didn-t-pass", &[])),
+                        ItemStatus::Open => {
+                            (Unverified, say("redlines-waiting-for-phases-review", &[]))
+                        }
+                        ItemStatus::NeedsReason => {
+                            (Unverified, say("redlines-waiting-for-sign-off", &[]))
+                        }
+                        ItemStatus::Waived => (Passed, say("redlines-signed-off-with-reason", &[])),
                     }
                 };
                 Redline::row(
                     RedlineKind::BusinessAcceptance,
                     result,
-                    format!("第 {} 条：{}。{}", row.item.key, row.item.text, detail),
+                    say(
+                        "redlines-item",
+                        &[
+                            ("key", &row.item.key),
+                            ("text", &row.item.text),
+                            ("detail", &detail),
+                        ],
+                    ),
                 )
             })
             .collect()
@@ -236,11 +269,20 @@ impl TaskHost {
             }
         }
         if outside.is_empty() {
-            Ok(format!("已核对冻结角色范围和 {} 个净变更", changes.len()))
+            Ok(say(
+                "redlines-checked-frozen-role-scope",
+                &[("changes_count", &changes.len())],
+            ))
         } else {
-            Err(format!(
-                "超出冻结范围：{}",
-                outside.into_iter().collect::<Vec<_>>().join("、")
+            Err(say(
+                "redlines-outside-frozen-scope",
+                &[(
+                    "into_iter",
+                    &(outside
+                        .into_iter()
+                        .collect::<Vec<_>>()
+                        .join(&say("list-sep", &[]))),
+                )],
             ))
         }
     }
@@ -270,24 +312,58 @@ fn archived(state: &Coordinator, event: &Event) -> Vec<Redline> {
             Redline::row(
                 Workspace,
                 Failed,
-                event.payload["reason"].as_str().unwrap_or("合入后复核异常"),
+                event.payload["reason"]
+                    .as_str()
+                    .unwrap_or(&say("redlines-problem-found-in-check", &[])),
             )
         } else {
-            Redline::row(Workspace, Passed, "最终验收与合入时已核对")
+            Redline::row(
+                Workspace,
+                Passed,
+                say("redlines-checked-at-final-review", &[]),
+            )
         },
-        Redline::row(Scope, Passed, "最终验收与合入时已核对"),
-        Redline::row(Anchors, Passed, "最终验收时已核对"),
+        Redline::row(Scope, Passed, say("redlines-checked-at-final-review", &[])),
+        Redline::row(
+            Anchors,
+            Passed,
+            say("redlines-checked-at-final-review-2", &[]),
+        ),
     ];
     for (stage, assignment) in &state.plan().assignments {
-        rows.push(Redline::row(ReadOnlyReview, Passed, "最终验收时已核对").stage(stage));
-        rows.push(Redline::row(BusinessAcceptance, Passed, "最终验收时已核对").stage(stage));
+        rows.push(
+            Redline::row(
+                ReadOnlyReview,
+                Passed,
+                say("redlines-checked-at-final-review-2", &[]),
+            )
+            .stage(stage),
+        );
+        rows.push(
+            Redline::row(
+                BusinessAcceptance,
+                Passed,
+                say("redlines-checked-at-final-review-2", &[]),
+            )
+            .stage(stage),
+        );
         if assignment.required_tests.is_empty() {
             rows.push(
-                Redline::row(RequiredTest, NotApplicable, "此阶段没有冻结的必需测试").stage(stage),
+                Redline::row(
+                    RequiredTest,
+                    NotApplicable,
+                    say("redlines-phase-has-no-frozen", &[]),
+                )
+                .stage(stage),
             );
         }
         for test in &assignment.required_tests {
-            let mut row = Redline::row(RequiredTest, Passed, "最终验收时已核对").stage(stage);
+            let mut row = Redline::row(
+                RequiredTest,
+                Passed,
+                say("redlines-checked-at-final-review-2", &[]),
+            )
+            .stage(stage);
             row.test = Some(test.clone());
             rows.push(row);
         }

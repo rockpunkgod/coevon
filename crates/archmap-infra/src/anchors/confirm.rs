@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::say;
 use crate::map_edit;
 
 use std::{fs, io::Write};
@@ -80,7 +81,7 @@ pub fn confirm(
         let result = diagnose("", &anchor, &index, ws, &selected)?;
         if result["status"] != "verified" {
             index.ensure_fresh()?;
-            return Err("未能验证选中的锚点".into());
+            return Err(say("anchors-confirm-chosen-anchor-couldn-t", &[]));
         }
         Ok(result["candidate"].clone())
     };
@@ -117,7 +118,7 @@ pub fn confirm(
                 .map(|a| projection(ws, a))
                 .collect::<Result<Vec<_>, _>>()?;
             if ids.len() != original.len() || object["code"] != json!(projected) {
-                return Err("重复锚点或 code 与 anchors 投影冲突".into());
+                return Err(say("anchors-repeated-anchor-or-code", &[]));
             }
             let symbols = index.matching_symbols(&SymbolQuery::default())?;
             for a in original {

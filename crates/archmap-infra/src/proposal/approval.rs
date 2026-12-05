@@ -1,5 +1,6 @@
 //! Manual approvals are exact journal events. A basket can select a subset of their items.
 use super::validate;
+use crate::i18n::say;
 use crate::{activity::Journal, check};
 use archmap_core::MapDocument;
 use serde::{Deserialize, Serialize};
@@ -58,8 +59,16 @@ pub fn confirm(
     {
         for task in crate::board::scan_in(path, None, storage)?.tasks {
             if same(&task["main"], &repo) {
-                let map = Path::new(task["map"].as_str().ok_or("任务地图缺失")?);
-                let work = Path::new(task["repo"].as_str().ok_or("任务工作树缺失")?);
+                let map = Path::new(
+                    task["map"]
+                        .as_str()
+                        .ok_or(say("proposal-approval-task-map-missing", &[]))?,
+                );
+                let work = Path::new(
+                    task["repo"]
+                        .as_str()
+                        .ok_or(say("proposal-approval-task-worktree-missing", &[]))?,
+                );
                 sources.push(events(map, work)?);
             }
         }
@@ -76,26 +85,26 @@ pub fn confirm(
                     })
                     .map(|r| (rows, r))
             })
-            .ok_or("找不到当前工作区签发的批准记录")?;
+            .ok_or(say("proposal-approval-approval-record-from-current", &[]))?;
         let latest = source
             .iter()
             .rev()
             .find(|r| r["data"]["proposal"] == found["data"]["proposal"]);
         if latest.is_none_or(|r| r["id"] != found["id"]) {
-            return Err("提案已有新版或已撤回，请重新审阅".into());
+            return Err(say("proposal-approval-proposal-has-newer-version", &[]));
         }
         if !found["data"]["items"]
             .as_array()
             .is_some_and(|a| a.contains(&change.item))
         {
-            return Err("待办差异与原批准条目不符".into());
+            return Err(say("proposal-approval-do-difference-doesn-t", &[]));
         }
         let mounted: BTreeSet<_> = text_list(&found["data"]["steps"])
             .chain(change.item["id"].as_str())
             .collect();
         let requested: BTreeSet<_> = change.steps.iter().map(String::as_str).collect();
         if requested != mounted || requested.len() != change.steps.len() {
-            return Err("待办目标与批准范围不符".into());
+            return Err(say("proposal-approval-do-target-doesn-t", &[]));
         }
     }
     validate(
@@ -114,7 +123,9 @@ pub fn verify(map: &Value, source: &Path, changes: &[Change]) -> Result<Vec<Valu
     for change in changes {
         let item = &change.item;
         let id = item["id"].as_str().unwrap_or("");
-        let stages = map["stages"].as_array().ok_or("地图缺少 stages")?;
+        let stages = map["stages"]
+            .as_array()
+            .ok_or(say("proposal-approval-map-has-no-stages", &[]))?;
         let step = stages.iter().find_map(|s| {
             s["nodes"]
                 .as_array()?
@@ -137,17 +148,23 @@ pub fn verify(map: &Value, source: &Path, changes: &[Change]) -> Result<Vec<Valu
                 };
                 let object = object.unwrap_or(&Value::Null);
                 if object.is_null() {
-                    issues.push("对象或所在段不符".into());
+                    issues.push(say("proposal-approval-object-or-its-stage", &[]));
                 }
                 for field in ["title", "what", "name", "kind", "group"] {
                     if item.get(field).is_some() && object[field] != item[field] {
-                        issues.push(format!("{field} 与批准内容不同"));
+                        issues.push(say(
+                            "proposal-approval-differs-from-what-was",
+                            &[("field", &field)],
+                        ));
                     }
                 }
                 for field in ["code", "via", "modules"] {
                     for text in text_list(&item[field]) {
                         if !text_list(&object[field]).any(|v| v == text) {
-                            issues.push(format!("缺少批准的 {field} 关系 {text}"));
+                            issues.push(say(
+                                "proposal-approval-approved-relation-missing",
+                                &[("field", &field), ("text", &text)],
+                            ));
                         }
                     }
                 }
@@ -158,7 +175,7 @@ pub fn verify(map: &Value, source: &Path, changes: &[Change]) -> Result<Vec<Valu
             }
             Some("retire") => {
                 if step.is_some() || map["retired"][id] != item["destination"] {
-                    issues.push("步骤仍在使用或退役去向不符".into());
+                    issues.push(say("proposal-approval-step-still-in-use", &[]));
                 }
             }
             Some("flow") if item["group"] == "handoff" => {
@@ -166,7 +183,7 @@ pub fn verify(map: &Value, source: &Path, changes: &[Change]) -> Result<Vec<Valu
                     .iter()
                     .any(|s| s["id"] == item["from"] && s["handoff"] == item["label"])
                 {
-                    issues.push("段交接内容不符".into());
+                    issues.push(say("proposal-approval-stage-handoff-doesn-t", &[]));
                 }
             }
             Some("flow") => {
@@ -184,12 +201,12 @@ pub fn verify(map: &Value, source: &Path, changes: &[Change]) -> Result<Vec<Valu
                     })
                 };
                 if !applied {
-                    issues.push("流向与批准内容不同".into());
+                    issues.push(say("proposal-approval-flow-differs-from-what", &[]));
                 }
             }
-            _ => return Err("未知批准操作".into()),
+            _ => return Err(say("proposal-approval-unknown-approval-operation", &[])),
         }
-        rows.push(json!({"key":item["key"],"passed":issues.is_empty(),"reason":if issues.is_empty(){"已核对".into()}else{issues.join("；")}}));
+        rows.push(json!({"key":item["key"],"passed":issues.is_empty(),"reason":if issues.is_empty(){say("proposal-approval-checked", &[])}else{issues.join(&say("assembly-warning-sep", &[]))}}));
     }
     Ok(rows)
 }

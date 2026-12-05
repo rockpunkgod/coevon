@@ -706,6 +706,11 @@ fn run(args: Args) -> Result<(), String> {
     Ok(())
 }
 fn main() {
+    // The command line speaks Chinese, for agents and for people at a terminal. The window starts it with its own
+    // language, so the problems it shows from `export` are in the person's language.
+    if let Ok(code) = std::env::var("ARCHMAP_LANGUAGE") {
+        archmap_infra::i18n::set(&code);
+    }
     if let Err(e) = run(Args::parse()) {
         eprintln!("{e}");
         std::process::exit(1)

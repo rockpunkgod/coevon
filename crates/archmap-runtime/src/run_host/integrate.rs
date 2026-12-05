@@ -3,6 +3,7 @@ use crate::{
     integration::{Confirmation, MergeOutcome},
     journal::Source,
 };
+use archmap_infra::i18n::say;
 use serde_json::json;
 impl TaskHost {
     /// Recheck external reports as well as the Git worktree when presenting the confirmation form.
@@ -43,7 +44,10 @@ impl TaskHost {
                 );
                 return Err(match saved {
                     Ok(()) => err,
-                    Err(store) => format!("{err}；任务日志写入失败：{store}"),
+                    Err(store) => say(
+                        "integrate-writing-task-log-failed",
+                        &[("err", &err), ("store", &store)],
+                    ),
                 });
             }
         };
@@ -75,8 +79,8 @@ impl TaskHost {
         };
         if let Err(error)=s.log("",("host","git"),Source::Git,kind,
             json!({"commit":commit,"target":confirmed.target,"base":confirmed.base,"snapshot":accepted,"confirmed_snapshot":confirmed.snapshot,"files":confirmed.files,"reason":reason,"external_backup":external_backup})){
-            let reason=format!("{reason}；Git 操作已完成，任务日志写入失败：{error}");
-            return Ok(match result{MergeOutcome::ExternalMapApplied{backup,code_merged:false,..}=>return Err(format!("外置地图已更新，备份 {}；日志写入失败：{error}",backup.display())),
+            let reason=say("integrate-git-operation-done-but", &[("reason", &reason), ("error", &error)]);
+            return Ok(match result{MergeOutcome::ExternalMapApplied{backup,code_merged:false,..}=>return Err(say("integrate-external-map-updated-backup", &[("backup", &backup.display()), ("error", &error)])),
                 MergeOutcome::ExternalMapApplied{commit,code_merged:true,..}=>MergeOutcome::MergedWithWarning{commit,reason},
                 MergeOutcome::CommittedOnly{commit,..}=>MergeOutcome::CommittedOnly{commit,reason},
                 MergeOutcome::Merged{commit}|MergeOutcome::MergedWithWarning{commit,..}=>MergeOutcome::MergedWithWarning{commit,reason}});

@@ -42,11 +42,17 @@ public sealed partial class TodoPage : UserControl
         tabs.Items.Add(historyTab);
         tabs.SelectedItem = todoTab;
         tabs.SelectionChanged += (_, _) => Refresh();
-        copy = Kit.Ghost("\uE8C8", Tr.T("todo-copy-selected"), () => _ = CopyAsync(), Tr.T("todo-copy-selected-tip"));
-        clear = Kit.Ghost("\uE74D", Tr.T("todo-clear"), () => _ = ClearAsync(), Tr.T("todo-clear-tip"));
+        copy = Kit.Ghost("\uE8C8", "", () => _ = CopyAsync());
+        clear = Kit.Ghost("\uE74D", "", () => _ = ClearAsync());
         strictNote.Children.Add(strictText);
-        strictNote.Children.Add(Kit.Ghost(null, Tr.T("todo-strict-on"), () => shell.Ask("setExtension", new { name = "strict", on = true }),
-            Tr.T("todo-strict-on-tip")));
+        var strictOn = Kit.Ghost(null, "", () => shell.Ask("setExtension", new { name = "strict", on = true }));
+        strictNote.Children.Add(strictOn);
+        Tr.Keep(() =>
+        {
+            Kit.Say(copy, "\uE8C8", Tr.T("todo-copy-selected"), Tr.T("todo-copy-selected-tip"));
+            Kit.Say(clear, "\uE74D", Tr.T("todo-clear"), Tr.T("todo-clear-tip"));
+            Kit.Say(strictOn, null, Tr.T("todo-strict-on"), Tr.T("todo-strict-on-tip"));
+        });
         var title = Kit.Column(0, pageTitle, sub, strictNote);
         var head = Kit.Split(title, Kit.Row(4, copy, clear));
         head.Padding = new Thickness(24, 12, 12, 0);
@@ -181,7 +187,7 @@ public sealed partial class TodoPage : UserControl
         if (item.Basket?.Difference != null) pills.Children.Add(Kit.Pill("accent", Tr.T("todo-approved-change")));
         if (item.Basket is { Difference: null } basket)
         {
-            if (MapData.Actions.FirstOrDefault(a => a.Key == basket.Action) is { } action) pills.Children.Add(Kit.Pill("neutral", action.Label));
+            if (MapData.Actions.FirstOrDefault(a => a.Key == basket.Action) is { } action) pills.Children.Add(Kit.Pill("neutral", action.Shown));
             foreach (var goal in basket.Goals) pills.Children.Add(Kit.Pill("neutral", goal));
         }
         if (item.Targets.Count > 1) pills.Children.Add(Kit.Pill("neutral", Tr.T("todo-places", ("count", item.Targets.Count)), string.Join(Tr.T("list-sep"), item.Targets)));

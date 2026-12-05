@@ -3,6 +3,7 @@
 //! takes from, whether tests name its functions, how many places call them, and when its code last changed. Read from
 //! the map and the person's own Git (`git grep`, `git log`): no code index and no model, so it is quick across
 //! repositories. Counts by name are approximate and said so.
+use crate::i18n::say;
 use archmap_core::{anchor_text::split_anchor, MapDocument};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, path::Path};
@@ -15,7 +16,7 @@ pub fn step_facts(repo: &Path, map: &Value, step: &str) -> Result<Value, String>
         .flatten()
         .flat_map(|s| s["nodes"].as_array().into_iter().flatten())
         .find(|n| n["id"] == step)
-        .ok_or("这一步已经不在地图上了。")?;
+        .ok_or(say("repo-group-compare-step-no-longer-on", &[]))?;
     let root = map["root"]
         .as_str()
         .unwrap_or(".")

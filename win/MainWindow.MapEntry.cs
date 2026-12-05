@@ -58,10 +58,10 @@ public sealed partial class MainWindow
         {
             await OpenMap(repo);
             // A map that did not load says why on the page itself; that reason is not covered with a vaguer one.
-            if (Opened(inside)) ShowMessage("这个仓库已经有地图，已经打开。");
+            if (Opened(inside)) ShowMessage(Tr.T("entry-repository-already-has-map"));
             return;
         }
-        string[] names = ["读代码，起草地图", "打开地图"];
+        string[] names = [Tr.T("entry-read-code-draft-map"), Tr.T("entry-open-map")];
         var rows = names.Select(n => new MapStep(n)).ToArray();
         var result = Kit.Hint("");
         AutomationLive(result);
@@ -70,9 +70,9 @@ public sealed partial class MainWindow
         var stopping = false;
         var dialog = new ContentDialog
         {
-            Title = "给仓库建地图", CloseButtonText = "停止", DefaultButton = ContentDialogButton.None, IsPrimaryButtonEnabled = false,
+            Title = Tr.T("entry-make-map-for-repository"), CloseButtonText = Tr.T("chat-stop"), DefaultButton = ContentDialogButton.None, IsPrimaryButtonEnabled = false,
             Content = Kit.Column(12,
-                Kit.Hint($"仓库：{(folder.Length > 0 ? folder : repo)}。只读代码，不调用模型；地图放在程序自己的数据目录里，不往仓库里写文件。"),
+                Kit.Hint(Tr.T("entry-repository-reads-code-only", ("repo", (folder.Length > 0 ? folder : repo)))),
                 Kit.Column(8, rows.Select(r => (UIElement)r.Row).ToArray()), result),
         };
         dialog.Closing += (_, args) => { if (running) args.Cancel = true; };
@@ -90,18 +90,18 @@ public sealed partial class MainWindow
         dialog.Opened += (_, _) => opened.TrySetResult();
         var shown = ShowDialog(dialog);
         // Another dialog may be open; then this one never appears and nothing is started.
-        if (await Task.WhenAny(opened.Task, shown) != opened.Task) { ShowMessage("另一个对话框还开着，关掉它再建地图。", error: true); return; }
+        if (await Task.WhenAny(opened.Task, shown) != opened.Task) { ShowMessage(Tr.T("entry-another-dialog-still-open"), error: true); return; }
         // Notices from the host while the map is made (an import that found nothing) belong in this dialog.
         var notices = new List<string>();
         void Heard(string tone, string text) => notices.Add(text);
         async Task<bool> Step(int i, Func<Task<bool>> work)
         {
             rows[i].Set("doing");
-            Kit.Announce(rows[i].Row, $"正在{names[i]}");
+            Kit.Announce(rows[i].Row, Tr.T("entry-text", ("names", names[i])));
             bool ok;
             try { ok = await work(); }
             catch (HostClient.HostError e) { ok = false; result.Text = e.Message; }
-            catch (Exception e) { ok = false; result.Text = "出了意外，没有完成。原因已经记录在日志里。"; App.Problem(e); }
+            catch (Exception e) { ok = false; result.Text = Tr.T("entry-something-unexpected-happened-didn"); App.Problem(e); }
             rows[i].Set(ok ? "done" : "failed");
             return ok;
         }
@@ -113,7 +113,7 @@ public sealed partial class MainWindow
             var ok = await Step(0, async () =>
             {
                 if (!Host.Connected) await Connect();
-                if (!Host.Connected) { result.Text = "后台服务没有连上，暂时建不了地图。重新连接后再试。"; return false; }
+                if (!Host.Connected) { result.Text = Tr.T("entry-background-service-isn-t"); return false; }
                 Host.Message += Heard;
                 try
                 {
@@ -123,27 +123,27 @@ public sealed partial class MainWindow
                     var deadline = DateTime.UtcNow.AddMinutes(10);
                     while ((state = Host.Get<CreatingState>("creating")) is not { } c || c.Asked != asked || c.State == "reading")
                     {
-                        if (stopping) { result.Text = "已经停下，没有建地图。"; return false; }
+                        if (stopping) { result.Text = Tr.T("entry-stopped-no-map-was"); return false; }
                         if (DateTime.UtcNow > deadline)
                         {
                             _ = Ask("cancelCreateMap");
-                            result.Text = "读代码太久了，已经停下。可以稍后再试。";
+                            result.Text = Tr.T("entry-reading-code-took-too");
                             return false;
                         }
-                        if (!Host.Connected) { result.Text = "后台服务断开了，地图没有建成。重新连接后再试。"; return false; }
+                        if (!Host.Connected) { result.Text = Tr.T("entry-background-service-disconnected-map"); return false; }
                         await Task.Delay(150);
                     }
                 }
                 finally { Host.Message -= Heard; }
                 // Reading is over; opening the map takes a moment and is not stopped halfway.
                 dialog.CloseButtonText = "";
-                if (state.State == "cancelled") { result.Text = "已经停下，没有建地图。"; return false; }
-                if (state.State == "failed") { result.Text = state.Problem ?? "地图没有建成。"; return false; }
+                if (state.State == "cancelled") { result.Text = Tr.T("entry-stopped-no-map-was"); return false; }
+                if (state.State == "failed") { result.Text = state.Problem ?? Tr.T("entry-map-wasn-t-made"); return false; }
                 // The host opens the new map for this repository; anything else means it is not the one just made.
                 var project = Host.Get<ProjectState>("project");
                 if (project?.Map is not { Length: > 0 } path || !SamePath(project.Repo, repo))
                 {
-                    result.Text = "地图没有建出来，原因已记在消息里。";
+                    result.Text = Tr.T("entry-map-wasn-t-made-2");
                     return false;
                 }
                 map = Plain(path);
@@ -152,31 +152,31 @@ public sealed partial class MainWindow
             ok = ok && await Step(1, async () =>
             {
                 await OpenMap(map!, repo);
-                if (!Opened(map!)) result.Text = "地图建好了，但没能打开。可以从“打开地图”里打开它。";
+                if (!Opened(map!)) result.Text = Tr.T("entry-map-was-made-but");
                 return Opened(map!);
             });
             var said = new List<string>(notices);
             if (ok && state is { State: "done", Summary: { } s })
             {
                 made = true;
-                var share = s.Files > 0 ? $"，从地图能走到 {s.Files} 个源文件中的 {s.Covered} 个" : "";
-                ShowMessage($"草图建好了：{s.Stages} 段、{s.Steps} 步{share}。它是由代码推出来的，还没有人审过。");
+                var share = s.Files > 0 ? Tr.T("entry-from-map-you-can", ("files", s.Files), ("covered", s.Covered)) : "";
+                ShowMessage(Tr.T("entry-draft-made-was-worked", ("stages", s.Stages), ("steps", s.Steps), ("share", share)));
             }
             else if (ok)
             {
-                var why = state?.Problem ?? "代码里没有找到能画进地图的函数。";
-                if (!why.EndsWith('。')) why += "。";
-                said.Add($"{why}已经建了一张还没有步骤的地图，可以让 Agent 来画。");
+                var why = state?.Problem ?? Tr.T("entry-no-function-in-code");
+                if (!why.EndsWith('。') && !why.EndsWith('.')) why += Tr.T("group-drawn-end");
+                said.Add(Tr.T("entry-map-with-no-steps", ("why", why)));
             }
             else if (result.Text.Length > 0) said.Add(result.Text);
-            else said.Add("没有建成。原因在窗口下方的消息里。");
+            else said.Add(Tr.T("entry-not-made-reason-in"));
             result.Text = string.Join("\n", said);
             Kit.Announce(result, result.Text);
         }
         finally
         {
             running = false;
-            dialog.CloseButtonText = "关闭";
+            dialog.CloseButtonText = Tr.T("library-close");
             dialog.DefaultButton = ContentDialogButton.Close;
         }
         // A first map that came out of the code is the answer itself: the dialog steps aside and the map is in front.
@@ -212,8 +212,8 @@ public sealed partial class MainWindow
                 "failed" => Kit.Icon("\uE711"),
                 _ => Kit.QuietIcon("\uEA3A"),
             };
-            var word = state switch { "doing" => "进行中", "done" => "完成", "failed" => "没有成功", _ => "等待" };
-            text.Text = $"{name}　{word}";
+            var word = state switch { "doing" => Tr.T("tasks-in-progress"), "done" => Tr.T("run-done-2"), "failed" => Tr.T("entry-didn-t-succeed"), _ => Tr.T("run-waiting-2") };
+            text.Text = Tr.T("entry-text-2", ("name", name), ("word", word));
             text.Style = Res.Style(state == "waiting" ? "HintTextStyle" : "BodyTextBlockStyle");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Row, text.Text);
         }
@@ -222,7 +222,7 @@ public sealed partial class MainWindow
     async Task<bool> DraftMapAsync()
     {
         if (!await Ask("draftMap")) return false;
-        ShowMessage("“画架构地图”已加入待办清单。");
+        ShowMessage(Tr.T("entry-draw-architecture-map-was"));
         GoTo("todo");
         return true;
     }
@@ -256,18 +256,18 @@ public sealed partial class MainWindow
         Button? needsHost = null;
         if (!drawing)
         {
-            needsHost = Kit.Primary("\uE8A5", "让 Agent 画地图", DraftMapAsync);
-            panel = Kit.Empty("\uE707", "这张地图还没有步骤",
-                "让 Agent 按架构地图的方法读代码，画出各段、步骤和接口。画好以后作为一份地图更新给你审，审过才生效。", needsHost);
+            needsHost = Kit.Primary("\uE8A5", Tr.T("entry-have-agent-draw-map"), DraftMapAsync);
+            panel = Kit.Empty("\uE707", Tr.T("entry-map-has-no-steps"),
+                Tr.T("entry-agent-reads-code-architecture"), needsHost);
         }
         else if (queued)
         {
-            needsHost = Kit.Primary("\uE9D5", "审阅并派工", ReviewMapWork);
-            panel = Kit.Empty("\uE707", "画地图的工作在待办清单里", "审阅并派工以后，Agent 开始画。画好以后作为一份地图更新给你审，各段和步骤就会出现在这里。",
+            needsHost = Kit.Primary("\uE9D5", Tr.T("todo-review"), ReviewMapWork);
+            panel = Kit.Empty("\uE707", Tr.T("entry-map-drawing-work-in"), Tr.T("entry-once-you-review-dispatch"),
                 needsHost);
         }
-        else panel = Kit.Empty("\uE707", "地图正在画", "Agent 画完、你审过之后，各段和步骤就会出现在这里。",
-            Kit.Primary("\uE8A5", "去看进度", () => GoToMapWork("draft")));
+        else panel = Kit.Empty("\uE707", Tr.T("entry-map-being-drawn"), Tr.T("entry-once-agent-finishes-you"),
+            Kit.Primary("\uE8A5", Tr.T("entry-see-progress"), () => GoToMapWork("draft")));
         // A disabled button shows no tooltip and takes no focus, so the reason is written under it.
         if (needsHost != null && !Host.Connected)
         {
@@ -280,7 +280,7 @@ public sealed partial class MainWindow
         if (!first) Moves.Changed(panel);
     }
 
-    const string HostAway = "后台服务没有连上，暂时派不了。重新连接后再试。";
+    static string HostAway => Tr.T("entry-background-service-isn-t-2");
 
     /// <summary>Opens the dispatch review of the to-do list, where the map work waits; the person still confirms it there.</summary>
     void ReviewMapWork()
@@ -303,10 +303,10 @@ public sealed partial class MainWindow
             flyout.Content = new Border
             {
                 Width = 380,
-                Child = Kit.Column(12, Kit.Strong("这张地图还没有步骤"), Kit.Hint("没有可以补的地方。让 Agent 先把地图画出来。"),
+                Child = Kit.Column(12, Kit.Strong(Tr.T("entry-map-has-no-steps")), Kit.Hint(Tr.T("entry-nothing-fix-yet-have")),
                     Host.Get<ProjectState>("project")?.MapState?.Pending == "draft"
-                        ? Kit.Secondary("\uE8A5", "画地图的工作已经在做，去看进度", () => { flyout.Hide(); GoToMapWork("draft"); })
-                        : Connected(Kit.Primary("\uE8A5", "让 Agent 画地图", async () =>
+                        ? Kit.Secondary("\uE8A5", Tr.T("entry-map-drawing-work-already"), () => { flyout.Hide(); GoToMapWork("draft"); })
+                        : Connected(Kit.Primary("\uE8A5", Tr.T("entry-have-agent-draw-map"), async () =>
                         {
                             if (!await DraftMapAsync()) return false;
                             flyout.Hide();
@@ -318,25 +318,25 @@ public sealed partial class MainWindow
         }
         var pending = Host.Get<ProjectState>("project")?.MapState?.Pending == "fix";
         Button act = pending
-            ? Kit.Secondary("\uE8A5", "补地图的工作已经在做，去看进度", () => { flyout.Hide(); GoToMapWork("fix"); })
-            : Kit.Primary("\uE90F", "让 Agent 补地图", async () =>
+            ? Kit.Secondary("\uE8A5", Tr.T("entry-map-fixing-work-already"), () => { flyout.Hide(); GoToMapWork("fix"); })
+            : Kit.Primary("\uE90F", Tr.T("entry-have-agent-fix-map"), async () =>
             {
                 if (!await Ask("fixMap")) return false;
                 flyout.Hide();
-                ShowMessage("“更新地图”已加入待办清单，只改和代码对不上的这些步骤。");
+                ShowMessage(Tr.T("entry-update-map-was-added"));
                 GoTo("todo");
                 return true;
             });
         var why = Host.Connected ? null : Kit.Hint(HostAway);
         act.IsEnabled = Host.Connected;
         const int shown = 40;
-        var text = string.Join("\n", d.Problems.Take(shown)) + (d.Problems.Count > shown ? $"\n……还有 {d.Problems.Count - shown} 处" : "");
-        var details = Kit.Disclosure("看是哪几处", () => new ScrollViewer { MaxHeight = 240, Content = Kit.Mono(text) });
+        var text = string.Join("\n", d.Problems.Take(shown)) + (d.Problems.Count > shown ? Tr.T("entry-more", ("shown", d.Problems.Count - shown)) : "");
+        var details = Kit.Disclosure(Tr.T("entry-see-which-ones"), () => new ScrollViewer { MaxHeight = 240, Content = Kit.Mono(text) });
         flyout.Content = new Border
         {
             Width = 380,
-            Child = Kit.Column(12, Kit.Strong($"{d.Problems.Count} 处地图和代码对不上"),
-                Kit.Hint("通常是函数改了名、挪了文件或被删掉。让 Agent 只改这些步骤，改完作为地图更新给你审。"), details, act, why),
+            Child = Kit.Column(12, Kit.Strong(Tr.T("entry-match-code", ("count", d.Problems.Count))),
+                Kit.Hint(Tr.T("entry-usually-function-was-renamed")), details, act, why),
         };
         flyout.ShowAt(StProblems);
     }

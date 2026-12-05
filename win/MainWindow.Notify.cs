@@ -81,18 +81,18 @@ public sealed partial class MainWindow
         // Anything not seen before is news, even when other items were dealt with in the same moment.
         var fresh = items.Where(i => notified.Add(i.Key)).ToList();
         // Every change is said: a new count, or new items in place of ones that were dealt with.
-        if (fresh.Count > 0) Kit.Announce(DecisionsBtn, $"待你决定，新来 {fresh.Count} 项，共 {count} 项");
-        else if (count != before) Kit.Announce(DecisionsBtn, count > 0 ? $"待你决定，{count} 项" : "待你决定，暂无");
+        if (fresh.Count > 0) Kit.Announce(DecisionsBtn, Tr.T("notify-waiting-for-you-new", ("count", fresh.Count), ("count2", count)));
+        else if (count != before) Kit.Announce(DecisionsBtn, count > 0 ? Tr.T("notify-waiting-for-you", ("count", count)) : Tr.T("notify-waiting-for-you-nothing"));
         if (fresh.Count == 0) return;
         Moves.Pulse(DecisionsBadge);
         if (!notificationsRegistered || notifying != this || windowActive) return;
         var first = fresh[0];
-        var about = string.Join("：", new[] { first.Title, first.Why }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        var about = string.Join(Tr.T("graph-text-3"), new[] { first.Title, first.Why }.Where(s => !string.IsNullOrWhiteSpace(s)));
         try
         {
             var note = new AppNotificationBuilder()
-                .AddText(fresh.Count == 1 ? $"新来一件事等你决定（共 {count} 件）" : $"新来 {fresh.Count} 件事等你决定（共 {count} 件）")
-                .AddText(about.Length > 0 ? about : "打开架构地图查看")
+                .AddText(fresh.Count == 1 ? Tr.T("notify-something-new-waiting-for", ("count", count)) : Tr.T("notify-new-things-are-waiting", ("count", fresh.Count), ("count2", count)))
+                .AddText(about.Length > 0 ? about : Tr.T("notify-open-archmap-see"))
                 .AddArgument("open", "decisions")
                 .BuildNotification();
             AppNotificationManager.Default.Show(note);

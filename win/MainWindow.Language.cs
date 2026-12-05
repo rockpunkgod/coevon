@@ -8,8 +8,9 @@ namespace ArchMap;
 /// <summary>
 /// The interface language (v4.0). The person picks it under More › Language; the window and the background service
 /// both say their words in it, from the same Fluent files, and it is kept with the window's other choices. The words in
-/// a map are the project's own and stay as written. This slice covers the window's frame: navigation, title bar and the
-/// More menu; the pages follow.
+/// a map are the project's own and stay as written. The frame (navigation, title bar, the More menu) is said again here;
+/// XAML names its other fixed words by id (<see cref="Words"/>); the panes that keep words of their own say them again
+/// themselves, and every page is drawn again in the new language.
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -18,10 +19,7 @@ public sealed partial class MainWindow
 
     void InitLanguage()
     {
-        Tr.Choose(Tr.Choice);
-        // A test or a screenshot may ask for a language without touching the person's choice.
-        var asked = Environment.GetEnvironmentVariable("ARCHMAP_LANGUAGE");
-        if (!string.IsNullOrEmpty(asked)) Tr.Set(asked);
+        // The language itself was set before the window was made (EarlyLanguage).
         followWindows = Choice("", Tr.T("menu-language-system"));
         foreach (var (code, name) in Tr.Languages)
             // Each language is named in itself, so whoever can't read the current one still finds theirs.
@@ -48,6 +46,9 @@ public sealed partial class MainWindow
 
     void ApplyLanguage()
     {
+        // Arabic reads right to left, so the whole window turns round; the map canvases keep left to right (see
+        // GraphView and DrillView), since the order things run in reads left to right in every language.
+        Root.FlowDirection = Tr.Direction;
         if (followWindows != null)
         {
             followWindows.Text = Tr.T("menu-language-system");
@@ -74,6 +75,12 @@ public sealed partial class MainWindow
         ShowProject(shownProject);
         changes.Refresh();
         todo.Refresh();
+        tasks.Refresh();
+        strip.Refresh();
+        ShowDecisions();
+        RefreshAll();
+        if (Drilling) OnDrillState();
+        _ = RefreshTray();
         AllEdgesText.Text = Tr.T("header-all-edges");
         Say(AllEdgesBtn, "header-all-edges", "header-all-edges-tip");
         RequirementsText.Text = Tr.T("header-requirements");

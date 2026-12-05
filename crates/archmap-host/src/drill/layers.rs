@@ -2,6 +2,7 @@
 //! it, grouped by step, and what it calls, with shared helpers and tests folded). Pure work on the map, the code index
 //! (through `map_code::Graph`) and the files a layer reads; the window's path and the cache are the module's business.
 use archmap_core::{MapDocument, Node, anchor_text::split_anchor};
+use archmap_infra::i18n::say;
 use archmap_infra::{
     facts::{End, Function},
     first_map::short,
@@ -228,7 +229,7 @@ fn calls_among(g: &dyn Graph, functions: &[Function]) -> Result<Vec<[usize; 2]>,
 fn step_layer(map: &MapPart, g: &dyn Graph, ctx: &Ctx, id: &str) -> Result<Value, String> {
     let node = map
         .node(id)
-        .ok_or("地图上已经没有这一步了。回到全图看看。")?;
+        .ok_or(say("drill-layers-step-no-longer-on", &[]))?;
     let (mut drawn, mut entries, mut files) = (Vec::new(), Vec::new(), Vec::new());
     for anchor in &node.code {
         let (file, name) = split_anchor(anchor);
@@ -264,7 +265,7 @@ fn stage_layer(map: &MapPart, g: &dyn Graph, ctx: &Ctx, id: &str) -> Result<Valu
         .stages
         .iter()
         .find(|s| s.id == id)
-        .ok_or("地图上已经没有这一段了。回到全图看看。")?;
+        .ok_or(say("drill-layers-stage-no-longer-on", &[]))?;
     let mut functions = Vec::new();
     let mut steps = Vec::new();
     for node in &stage.nodes {
@@ -302,7 +303,7 @@ fn module_layer(map: &MapPart, g: &dyn Graph, ctx: &Ctx, target: &Value) -> Resu
         .modules
         .iter()
         .find(|m| m.id == id)
-        .ok_or("地图上已经没有这个接口了。回到全图看看。")?;
+        .ok_or(say("drill-layers-interface-no-longer-on", &[]))?;
     let mut by_step: BTreeMap<String, (String, Vec<Function>)> = BTreeMap::new();
     for usage in target["uses"].as_array().into_iter().flatten() {
         let step = usage["step"].as_str().unwrap_or_default().to_owned();
@@ -378,7 +379,7 @@ impl Side {
                 .into_iter()
                 .map(|((_, step), functions)| {
                     let title = if step.is_empty() {
-                        "不在地图上".to_owned()
+                        say("drill-layers-not-on-map", &[]).to_owned()
                     } else {
                         map.step_label(&step)
                     };
@@ -409,7 +410,7 @@ fn function_layer(
         .find(file, name)?
         .into_iter()
         .min_by_key(|f| f.line.abs_diff(line))
-        .ok_or("代码里已经找不到这个函数了，可能改了名或挪了位置。回到上一层看看。")?;
+        .ok_or(say("drill-layers-function-can-t-be", &[]))?;
     let mut layer = json!({
         "kind": "function", "function": ctx.function(&center), "source": ctx.source(&center),
     });
@@ -518,6 +519,6 @@ pub(super) fn layer(
         Some("file") => file_layer(g, ctx, target["file"].as_str().unwrap_or_default()),
         Some("module") => module_layer(map, g, ctx, target),
         Some("function") => function_layer(map, g, ctx, target),
-        _ => Err("不认识这一层。回到全图再试。".into()),
+        _ => Err(say("drill-layers-level-isn-t-recognized", &[])),
     }
 }

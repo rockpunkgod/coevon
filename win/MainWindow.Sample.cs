@@ -1,4 +1,5 @@
 using System.Text;
+using ArchMap.Ui;
 
 namespace ArchMap;
 
@@ -15,7 +16,13 @@ public sealed partial class MainWindow
         ("src/refunds.py", "def request(order):\n    return order\n\n\ndef status(refund):\n    return refund\n"),
         ("src/notify.py", "def send(user, text):\n    return text\n"),
         ("web/refund_page.py", "def render(status):\n    return f'<p>{status}</p>'\n"),
-        ("docs/arch-map.json", """
+    ];
+
+    /// <summary>The sample's map, in Chinese or, for every other interface language, in English: a map's words are the
+    /// project's own, and the sample is a project written for whoever opens it.</summary>
+    static string SampleMap => Tr.Current == "zh-CN" ? SampleMapZh : SampleMapEn;
+
+    const string SampleMapZh = """
         {
           "schema": 2, "project": "示例：小店订单", "summary": "从下单、付款到退款的流程", "version": "示例",
           "lanes": [{"id": "api", "label": "后端"}, {"id": "web", "label": "页面"}],
@@ -40,8 +47,34 @@ public sealed partial class MainWindow
           ],
           "history": []
         }
-        """),
-    ];
+        """;
+
+    const string SampleMapEn = """
+        {
+          "schema": 2, "project": "Sample: a small shop", "summary": "From placing an order and paying to refunds", "version": "sample",
+          "lanes": [{"id": "api", "label": "Back end"}, {"id": "web", "label": "Pages"}],
+          "stages": [
+            {"id": "A", "name": "Order", "lane": "api", "main": true, "nodes": [
+              {"id": "A1", "title": "Create order", "what": "Checks the items and the delivery address, and makes an order number.", "code": ["src/orders.py:create"]},
+              {"id": "A2", "title": "Work out total", "what": "Adds up items, shipping and discounts.", "code": ["src/orders.py:total"]}]},
+            {"id": "B", "name": "Payment", "lane": "api", "main": true, "nodes": [
+              {"id": "B1", "title": "Start payment", "what": "Calls the payment gateway and records the transaction.", "code": ["src/payments.py:pay"], "modules": ["gateway"]},
+              {"id": "B2", "title": "Reconcile", "what": "Checks the day's transactions every night.", "code": ["src/payments.py:settle"], "modules": ["db"]}]},
+            {"id": "C", "name": "Refund", "lane": "api", "main": true, "nodes": [
+              {"id": "C1", "title": "Request refund", "what": "Checks the order allows a refund and writes a refund record.", "code": ["src/refunds.py:request"], "modules": ["db"]},
+              {"id": "C2", "title": "Check progress", "what": "Returns the refund's current state.", "code": ["src/refunds.py:status"], "modules": ["db", "gateway"]},
+              {"id": "C3", "title": "Notify customer", "what": "Sends an in-app message when the state changes.", "code": ["src/notify.py:send"], "modules": ["sms"]}]},
+            {"id": "D", "name": "Customer pages", "lane": "web", "nodes": [
+              {"id": "D1", "title": "Refund progress page", "what": "Shows how the refund is going.", "code": ["web/refund_page.py:render"]}]}
+          ],
+          "modules": [
+            {"id": "gateway", "name": "Payment gateway", "kind": "External service", "group": "External services", "what": "Third-party payment API"},
+            {"id": "db", "name": "Order database", "kind": "Database", "group": "Data", "what": "Orders, transactions and refund records"},
+            {"id": "sms", "name": "Message service", "kind": "External service", "group": "External services", "what": "Text and in-app messages"}
+          ],
+          "history": []
+        }
+        """;
 
     /// <summary>The sample's folder, inside the window's own data folder.</summary>
     static string SampleRoot => Path.Combine(Model.Engine.LocalBase, "sample", "shop");
@@ -59,7 +92,7 @@ public sealed partial class MainWindow
             var data = Path.GetFullPath(Model.Engine.LocalBase).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (!root.StartsWith(data, StringComparison.OrdinalIgnoreCase)) return;
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-            foreach (var (path, text) in SampleFiles)
+            foreach (var (path, text) in SampleFiles.Append(("docs/arch-map.json", SampleMap)))
             {
                 var file = Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -68,11 +101,11 @@ public sealed partial class MainWindow
             var map = Path.Combine(root, "docs", "arch-map.json");
             await OpenMap(map);
             // Opening says for itself why it failed; only an opened sample gets the welcome.
-            if (Opened(map)) ShowMessage("这是示例项目，可以随便点、随便试。下次打开会恢复原样。");
+            if (Opened(map)) ShowMessage(Tr.T("sample-sample-project-click-try"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            ShowMessage($"示例项目没能打开：{e.Message}", error: true);
+            ShowMessage(Tr.T("sample-sample-project-couldn-t", ("message", e.Message)), error: true);
         }
         finally { openingSample = false; }
     }

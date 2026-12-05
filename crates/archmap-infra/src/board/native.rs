@@ -1,5 +1,6 @@
 //! Read the host's durable SQLite state without creating or migrating a task.
 use super::{canonical, read_json};
+use crate::i18n::say;
 use rusqlite::{Connection, OpenFlags};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -36,7 +37,7 @@ struct State {
 fn local(folder: &Path, name: &str) -> Result<PathBuf, String> {
     let p = canonical(&folder.join(name))?;
     if p.parent() != Some(folder) {
-        return Err("任务记录越界".into());
+        return Err(say("board-native-task-record-out-bounds", &[]));
     }
     Ok(p)
 }
@@ -47,19 +48,29 @@ pub(super) fn read(
     main: Option<&Path>,
 ) -> Result<Option<Value>, String> {
     if canonical(folder)?.parent() != Some(root) {
-        return Err("任务目录联接越界".into());
+        return Err(say("board-task-folder-s-link", &[]));
     }
     let mut info = read_json(&local(folder, "v31-worktree.json")?)?;
-    let orig = info["original_map"].as_str().ok_or("缺少原地图路径")?;
+    let orig = info["original_map"]
+        .as_str()
+        .ok_or(say("board-native-original-map-path-missing", &[]))?;
     if !super::matches_checkout(&info, main)
         || canonical(Path::new(orig)).ok().as_deref() != Some(map)
     {
         return Ok(None);
     }
-    let repo = canonical(Path::new(info["repo"].as_str().ok_or("缺少工作树路径")?))?;
-    let task_map = canonical(Path::new(info["map"].as_str().ok_or("缺少任务地图")?))?;
+    let repo = canonical(Path::new(
+        info["repo"]
+            .as_str()
+            .ok_or(say("board-native-worktree-path-missing", &[]))?,
+    ))?;
+    let task_map = canonical(Path::new(
+        info["map"]
+            .as_str()
+            .ok_or(say("board-task-map-missing", &[]))?,
+    ))?;
     if repo != folder.join("work") || !task_map.starts_with(folder) {
-        return Err("任务工作树或地图越界".into());
+        return Err(say("board-native-task-worktree-or-map", &[]));
     }
     let db = Connection::open_with_flags(
         local(folder, "v31.sqlite")?,
@@ -69,7 +80,7 @@ pub(super) fn read(
     let id = folder
         .file_name()
         .and_then(|p| p.to_str())
-        .ok_or("无效任务编号")?;
+        .ok_or(say("board-native-not-valid-task-number", &[]))?;
     // Both state and latest phase come from the same SQLite read snapshot.
     let (raw,latest,merge):(String,String,Option<String>)=db.query_row(
         "SELECT state,(SELECT json_extract(body,'$.kind') FROM v31_activity a WHERE a.task=t.task AND a.seq<=t.rev
@@ -81,7 +92,7 @@ pub(super) fn read(
     let kind = merge.unwrap_or(latest);
     let s: State = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
     if s.plan.task != id || s.plan.assignments.is_empty() {
-        return Err("派工编号或角色记录无效".into());
+        return Err(say("board-native-dispatch-number-or-role", &[]));
     }
     let merged = matches!(
         kind.as_str(),

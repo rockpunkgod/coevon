@@ -1,6 +1,7 @@
 //! State of the main checkout for the status bar. A failed check never reads as a clean one.
 use crate::wake::Wake;
 use archmap_infra::git;
+use archmap_infra::i18n::say;
 use std::{
     path::{Path, PathBuf},
     sync::mpsc,
@@ -87,7 +88,7 @@ impl RepoStatus {
                 Err(mpsc::TryRecvError::Empty) if asked == repo => return,
                 Ok(state) if asked == repo => Some(state),
                 Err(mpsc::TryRecvError::Disconnected) if asked == repo => {
-                    Some(State::Failed("Git 状态线程已结束".into()))
+                    Some(State::Failed(say("repo-status-git-status-thread-has", &[])))
                 }
                 // The answer belongs to a project that is no longer open.
                 _ => None,

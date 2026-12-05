@@ -7,6 +7,7 @@ use crate::{
 };
 use archmap_infra::agents::{self, Access, AgentEvent, Provider, RunMeter, RunUsage, Turn};
 use archmap_infra::context::{self, Manifest, Material};
+use archmap_infra::i18n::say;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -28,11 +29,11 @@ pub enum Mode {
     Business,
 }
 impl Mode {
-    fn title(self) -> &'static str {
+    fn title(self) -> String {
         match self {
-            Self::Ask => "问答",
-            Self::Plan => "技术计划",
-            Self::Business => "业务需求",
+            Self::Ask => say("chat-ask", &[]),
+            Self::Plan => say("chat-technical-plan", &[]),
+            Self::Business => say("chat-requirement", &[]),
         }
     }
 }
@@ -206,7 +207,7 @@ impl Panel {
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
         let wake = wake.clone();
-        self.catalog_status = "正在查询客户端模型目录…".into();
+        self.catalog_status = say("hchat-looking-up-client-s", &[]);
         self.catalog_request = Some(CatalogRequest {
             provider: name.into(),
             cancel,
@@ -224,14 +225,19 @@ impl Panel {
         let result = match job.rx.try_recv() {
             Ok(v) => v,
             Err(mpsc::TryRecvError::Empty) => return,
-            Err(_) => Err("模型目录连接已关闭".into()),
+            Err(_) => Err(say("hchat-model-list-connection-closed", &[])),
         };
         match result {
             Ok(entries) => {
                 self.catalog_status = catalog_status(&job.provider, &entries);
                 self.catalogs.insert(job.provider.clone(), entries);
             }
-            Err(e) => self.catalog_status = format!("{} 模型目录：{e}", job.provider),
+            Err(e) => {
+                self.catalog_status = say(
+                    "hchat-model-list",
+                    &[("provider", &job.provider), ("e", &e)],
+                )
+            }
         }
         self.catalog_request = None;
     }
@@ -260,7 +266,7 @@ pub fn tick(s: &mut Session) {
             }
             Err(mpsc::TryRecvError::Empty) => break,
             Err(mpsc::TryRecvError::Disconnected) => {
-                done = Some(Err("模型连接已关闭".to_string()));
+                done = Some(Err(say("hchat-model-connection-closed", &[]).to_string()));
                 break;
             }
         }
@@ -296,7 +302,7 @@ pub fn tick(s: &mut Session) {
                 a.record.failed = true;
                 a.record
                     .response
-                    .push_str(&format!("\n\n方案无法进入派工：{e}"));
+                    .push_str(&say("hchat-plan-can-t-go", &[("e", &e)]));
             }
         }
     }
@@ -345,26 +351,29 @@ pub fn attachment(repo: &std::path::Path, name: &str) -> Result<String, String> 
             .components()
             .any(|c| c.as_os_str().eq_ignore_ascii_case(".git"))
     {
-        return Err("@文件须位于项目内。".into());
+        return Err(say("hchat-file-must-be-inside", &[]));
     }
     let path =
-        std::fs::canonicalize(repo.join(relative)).map_err(|_| "找不到文件或没有读取权限。")?;
-    let root = std::fs::canonicalize(repo).map_err(|_| "项目目录不可读。")?;
+        std::fs::canonicalize(repo.join(relative)).map_err(|_| say("hchat-file-can-t-be", &[]))?;
+    let root = std::fs::canonicalize(repo).map_err(|_| say("hchat-project-folder-can-t", &[]))?;
     if !path.starts_with(root) || !path.is_file() {
-        return Err("文件不在项目中。".into());
+        return Err(say("hchat-file-isn-t-in", &[]));
     }
     use std::io::Read;
-    let file = std::fs::File::open(path).map_err(|_| "没有读取权限。")?;
-    let size = file.metadata().map_err(|_| "无法读取附件大小。")?.len();
+    let file = std::fs::File::open(path).map_err(|_| say("hchat-no-permission-read", &[]))?;
+    let size = file
+        .metadata()
+        .map_err(|_| say("hchat-attachment-s-size-can", &[]))?
+        .len();
     if size > context::LIMIT as u64 {
-        return Err(format!("单个附件为 {size} 字节，超过 64 KiB 上限。"));
+        return Err(say("hchat-attachment-bytes-over-64", &[("size", &size)]));
     }
     let mut body = String::new();
     file.take(context::LIMIT as u64 + 1)
         .read_to_string(&mut body)
-        .map_err(|_| "附件须为 64 KiB 内的 UTF-8 文本。")?;
+        .map_err(|_| say("hchat-attachment-must-be-utf", &[]))?;
     if body.len() > context::LIMIT || body.contains('\0') {
-        return Err("附件须为 64 KiB 内的 UTF-8 文本。".into());
+        return Err(say("hchat-attachment-must-be-utf", &[]));
     }
     Ok(body)
 }
@@ -400,13 +409,13 @@ fn start(
     + 'static,
 ) -> Result<(), String> {
     if s.chat.active.is_some() {
-        return Err("已有对话在执行。".into());
+        return Err(say("hchat-conversation-already-running", &[]));
     }
-    let p = s.project.as_ref().ok_or("请打开地图")?;
+    let p = s.project.as_ref().ok_or(say("hchat-open-map", &[]))?;
     let state = &s.prefs.chat;
     let prompt = prompt.to_owned();
     if prompt.is_empty() || state.model.trim().is_empty() {
-        return Err("请填写问题和实际模型 ID。".into());
+        return Err(say("hchat-enter-question-actual-model", &[]));
     }
     let binding = p.binding();
     let mut message = format!(
@@ -463,7 +472,7 @@ fn start(
         "" | "codex" => Provider::Codex,
         "gemini" => Provider::Gemini,
         "claude" => Provider::Claude,
-        _ => return Err("未知 Agent".into()),
+        _ => return Err(say("hchat-unknown-agent", &[])),
     };
     let path = p.path.clone();
     let model = state.model.clone();
@@ -587,7 +596,7 @@ pub fn send(s: &mut Session, mode: Mode, text: &str, allow_secrets: bool) -> Res
             }
             #[cfg(not(windows))]
             {
-                Err("当前系统未验证此模型的只读权限。".into())
+                Err(say("hchat-read-only-access-hasn", &[]).into())
             }
         },
     )
@@ -608,9 +617,12 @@ pub fn new_conversation(s: &mut Session) {
 pub fn feedback(s: &mut Session, index: Option<usize>) -> Result<(), String> {
     let c = &mut s.prefs.chat;
     if let Some(index) = index {
-        let turn = c.turns.get(index).ok_or("方案版本不存在。")?;
+        let turn = c
+            .turns
+            .get(index)
+            .ok_or(say("hchat-version-plan-doesn-t", &[]))?;
         if c.latest_plan(c.session, turn.mode) != Some(index) {
-            return Err("已有新版方案，请在新版上反馈。".into());
+            return Err(say("hchat-there-s-newer-version", &[]));
         }
         s.chat.mode = turn.mode;
     }
@@ -621,12 +633,21 @@ pub fn feedback(s: &mut Session, index: Option<usize>) -> Result<(), String> {
 
 pub fn import_work(s: &mut Session, index: usize, item: usize) -> Result<(), String> {
     let c = &s.prefs.chat;
-    let exchange = c.turns.get(index).ok_or("方案版本不存在。")?;
+    let exchange = c
+        .turns
+        .get(index)
+        .ok_or(say("hchat-version-plan-doesn-t", &[]))?;
     if c.latest_plan(exchange.session, exchange.mode) != Some(index) {
-        return Err("已有新版方案，请使用新版。".into());
+        return Err(say("hchat-there-s-newer-version-2", &[]));
     }
-    let plan = exchange.plan.as_ref().ok_or("这一版没有业务方案。")?;
-    let work = plan.work.get(item).ok_or("方案中没有这一项。")?;
+    let plan = exchange
+        .plan
+        .as_ref()
+        .ok_or(say("hchat-version-has-no-business", &[]))?;
+    let work = plan
+        .work
+        .get(item)
+        .ok_or(say("hchat-plan-has-no-such", &[]))?;
     let known = s.prefs.todos.iter_mut().find(|todo| {
         todo.proposal == Some(index) && todo.work.as_ref().is_some_and(|known| known.index == item)
     });
@@ -634,15 +655,15 @@ pub fn import_work(s: &mut Session, index: usize, item: usize) -> Result<(), Str
         if todo.turn.as_ref().is_some_and(|id| id != &exchange.id)
             || todo.work.as_ref().is_none_or(|known| &known.item != work)
         {
-            return Err("方案记录已变化，请移除原待办后重新加入。".into());
+            return Err(say("hchat-plan-s-record-has", &[]));
         }
         if todo.turn.is_none() {
             todo.turn = Some(exchange.id.clone());
-            s.notice = format!("已关联原待办 · {}", work.title);
+            s.notice = say("hchat-linked-existing-do-item", &[("title", &work.title)]);
             s.persist();
             return Ok(());
         }
-        s.notice = format!("“{}”已在待办清单中。", work.title);
+        s.notice = say("hchat-already-in-do-list", &[("title", &work.title)]);
         return Ok(());
     }
     let todo = project::Todo {
@@ -658,7 +679,7 @@ pub fn import_work(s: &mut Session, index: usize, item: usize) -> Result<(), Str
         }),
         ..project::Todo::default()
     };
-    s.notice = format!("已加入待办 · {}", todo.step);
+    s.notice = say("hchat-added-do-list", &[("step", &todo.step)]);
     s.prefs.todos.push(todo);
     s.persist();
     Ok(())
@@ -666,18 +687,21 @@ pub fn import_work(s: &mut Session, index: usize, item: usize) -> Result<(), Str
 
 pub fn import_plan(s: &mut Session, index: usize) -> Result<(), String> {
     let c = &s.prefs.chat;
-    let turn = c.turns.get(index).ok_or("方案版本不存在。")?;
+    let turn = c
+        .turns
+        .get(index)
+        .ok_or(say("hchat-version-plan-doesn-t", &[]))?;
     // A business proposal is not a plan. Saying a newer version exists would send the person looking for one.
     match turn.mode {
         Mode::Plan => {}
-        Mode::Business => return Err("业务方案请在“技术分解”里把各项加入待办。".into()),
-        _ => return Err("这一轮是问答，没有可以转入待办的计划。".into()),
+        Mode::Business => return Err(say("hchat-for-business-plan-add", &[])),
+        _ => return Err(say("hchat-round-was-question-there", &[])),
     }
     if c.latest_plan(turn.session, turn.mode) != Some(index) {
-        return Err("已有新版方案，请使用新版。".into());
+        return Err(say("hchat-there-s-newer-version-2", &[]));
     }
     if turn.steps.is_empty() {
-        return Err("这份计划没有关联步骤。请加入上下文步骤后重新生成。".into());
+        return Err(say("hchat-plan-isn-t-tied", &[]));
     }
     let (steps, note) = (turn.steps.clone(), turn.response.clone());
     let mut kept = vec![];
@@ -706,9 +730,12 @@ pub fn import_plan(s: &mut Session, index: usize) -> Result<(), String> {
         }
     }
     s.notice = if kept.is_empty() {
-        "方案已进入待办。".into()
+        say("hchat-plan-in-do-list", &[])
     } else {
-        format!("方案已进入待办，保留了你写的改动单：{}", kept.join("、"))
+        say(
+            "hchat-plan-in-do-list-2",
+            &[("join", &kept.join(&say("list-sep", &[])))],
+        )
     };
     s.persist();
     Ok(())
@@ -846,7 +873,10 @@ fn catalog_text(
                 && !model.is_empty()
                 && !exact_claude(live).iter().any(|id| id == model) =>
         {
-            format!("{status}。当前选择的 {model} 现在不能用，请改选")
+            say(
+                "hchat-chosen-can-t-be",
+                &[("status", &status), ("model", &model)],
+            )
         }
         _ => status.into(),
     }
@@ -860,16 +890,22 @@ fn catalog_status(provider: &str, live: &[agents::ModelInfo]) -> String {
             .map(|model| model.id.as_str())
             .filter(|id| !agents::claude_model_is_exact(id))
             .collect();
-        let mut text = format!("Claude 官方目录有 {} 个可选型号", usable.len());
+        let mut text = say(
+            "hchat-claude-s-official-list",
+            &[("usable_count", &usable.len())],
+        );
         if !other.is_empty() {
-            text.push_str(&format!(
-                "。这些没法确认实际用的型号，先不提供：{}",
-                other.join("、")
+            text.push_str(&say(
+                "hchat-these-can-t-confirm",
+                &[("join", &other.join(&say("list-sep", &[])))],
             ));
         }
         text
     } else {
-        format!("{provider} 返回 {} 个模型", live.len())
+        say(
+            "hchat-returned",
+            &[("provider", &provider), ("live_count", &live.len())],
+        )
     }
 }
 
@@ -944,9 +980,20 @@ fn attachment_evidence_label(line: &str) -> std::borrow::Cow<'_, str> {
             .map_or(rest, |(entry, _)| entry);
         if let Some((name, bytes)) = entry.rsplit_once(" · ") {
             let filename = name.rsplit(['/', '\\']).next().unwrap_or(name);
-            return format!("已读取 · {} · {bytes}", crate::task_info::display(filename)).into();
+            return say(
+                "hchat-read",
+                &[
+                    ("display", &crate::task_info::display(filename)),
+                    ("bytes", &bytes),
+                ],
+            )
+            .into();
         }
-        return format!("已读取 · {}", crate::task_info::display(entry)).into();
+        return say(
+            "hchat-read-2",
+            &[("display", &crate::task_info::display(entry))],
+        )
+        .into();
     }
     crate::task_info::display(line)
 }

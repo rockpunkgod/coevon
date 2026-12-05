@@ -9,6 +9,7 @@ use crate::{
     task_view::{self, Detail, Listing},
     wake::Wake,
 };
+use archmap_infra::i18n::say;
 use archmap_runtime::{
     integration::Confirmation,
     run_host::{MapKind, RequiredTest, RevertPreparation},
@@ -128,7 +129,7 @@ impl Session {
         if let Some(p) = &self.project
             && self.repos.map_only(&p.repo)
         {
-            self.workspace = json!({"problem": crate::repo_group::MAP_ONLY});
+            self.workspace = json!({"problem": crate::repo_group::map_only()});
             self.workspace_key.clear();
             return;
         }
@@ -242,7 +243,7 @@ impl Session {
             Err(e) => {
                 let (draft, notify) = project::maps::empty_draft(&done.repo, &done.name);
                 if notify {
-                    self.notice = project::maps::IMPORT_NOTICE.into();
+                    self.notice = project::maps::import_notice();
                 }
                 (draft, None, Some(crate::code_facts::plain(&e)))
             }
@@ -273,13 +274,13 @@ impl Session {
             Ok(mut all) => match all.remove(&project.key) {
                 Some(prefs) => prefs,
                 None => project::legacy::load(&project, map).unwrap_or_else(|e| {
-                    self.error = format!("旧版项目偏好读取失败：{e}");
+                    self.error = say("hsession-older-project-preferences-couldn", &[("e", &e)]);
                     Prefs::default()
                 }),
             },
             // The file is left alone, so a later save also fails instead of replacing it.
             Err(e) => {
-                self.error = format!("项目偏好读取失败：{e}");
+                self.error = say("hsession-project-preferences-couldn-t", &[("e", &e)]);
                 Prefs::default()
             }
         };
@@ -295,14 +296,14 @@ impl Session {
         self.activity = Default::default();
         self.decision_evidence = Default::default();
         if let Err(e) = self.decision_evidence.load_main(&project) {
-            self.notice = format!("无法读取待审地图活动：{e}");
+            self.notice = say("hsession-map-activity-waiting-for", &[("e", &e)]);
         }
         self.task_info = Default::default();
         // A new project starts on its map; what was read belongs to the last one, and so does any map update.
         self.drill.clear();
         self.updates = Default::default();
         if let Err(e) = project::recent::remember(&project) {
-            self.notice = format!("最近项目未能保存：{e}");
+            self.notice = say("hsession-recent-projects-couldn-t", &[("e", &e)]);
         }
         self.project = Some(project);
         self.prefs = prefs;
@@ -328,7 +329,7 @@ impl Session {
         if let Some(p) = &self.project
             && let Err(e) = save_settings(&settings_path(), &p.key, &self.prefs)
         {
-            self.error = format!("项目偏好未能保存：{e}");
+            self.error = say("hsession-project-preferences-couldn-t-2", &[("e", &e)]);
         }
     }
 
@@ -351,7 +352,7 @@ impl Session {
         }
         let card = self.tasks.as_ref().ok().and_then(|tasks| tasks.card(id));
         let Some(card) = card else {
-            self.error = "找不到这个任务，请刷新任务列表。".into();
+            self.error = say("hsession-task-can-t-be", &[]);
             return;
         };
         match Detail::open(card) {
@@ -402,19 +403,23 @@ impl Session {
 
     pub fn add_map_todo(&mut self, kind: MapKind) -> Result<(), String> {
         self.flush_prefs();
-        let p = self.project.as_mut().ok_or("请先打开地图。")?;
+        let p = self
+            .project
+            .as_mut()
+            .ok_or(say("panels-open-map-first", &[]))?;
         self.tasks = task_view::list(&p.path, &p.repo);
         let tasks = self
             .tasks
             .as_ref()
-            .map_err(|_| "未能读取项目任务，请刷新后重试")?;
+            .map_err(|_| say("hsession-project-s-tasks-couldn", &[]))?;
         if tasks.pending_maps().any(|pending| pending == kind) {
-            return Err(kind.duplicate().into());
+            return Err(kind.duplicate());
         }
         if kind == MapKind::Fix {
-            let bytes = std::fs::read(&p.path).map_err(|_| "未能读取当前地图")?;
+            let bytes =
+                std::fs::read(&p.path).map_err(|_| say("hsession-current-map-couldn-t", &[]))?;
             if archmap_infra::map_edit::revision(&p.path, &bytes)? != p.revision {
-                return Err("地图已变化，请重新打开后再补地图".into());
+                return Err(say("hsession-map-has-changed-open", &[]));
             }
             p.refresh_problems();
         }
@@ -445,28 +450,31 @@ impl Session {
             self.prefs.todos = todos;
         }
         result.map_err(|e| match e.kind() {
-            std::io::ErrorKind::AlreadyExists => kind.duplicate().into(),
+            std::io::ErrorKind::AlreadyExists => kind.duplicate(),
             std::io::ErrorKind::InvalidInput => e.to_string(),
-            _ => "地图待办保存失败，请重试".into(),
+            _ => say("hsession-map-do-item-couldn", &[]),
         })
     }
 
     pub fn add_baskets(&mut self, items: Vec<Basket>) -> Result<(), String> {
-        let p = self.project.as_ref().ok_or("请先打开地图。")?;
+        let p = self
+            .project
+            .as_ref()
+            .ok_or(say("panels-open-map-first", &[]))?;
         let mut added = Vec::new();
         for item in items {
             // An approved difference may introduce ids the map does not have yet.
             if item.difference.is_none()
                 && (item.ids.is_empty() || item.ids.iter().any(|id| !p.details.contains_key(id)))
             {
-                return Err("选中的内容已不在地图里，请重新选择。".into());
+                return Err(say("hsession-what-you-selected-no", &[]));
             }
             added.push(Todo {
                 step: item
                     .ids
                     .first()
                     .cloned()
-                    .unwrap_or_else(|| "地图变更".into()),
+                    .unwrap_or_else(|| say("aw-map-change", &[])),
                 note: item.note.clone(),
                 checked: true,
                 legacy_item: Some(item),
@@ -491,7 +499,10 @@ impl Session {
                 self.flush_prefs();
                 self.refresh_tasks();
                 self.open_task(&id);
-                self.notice = format!("{}已冻结，等你启动。", crate::view::task_name(self, &id));
+                self.notice = say(
+                    "hsession-frozen-waiting-for-you",
+                    &[("task_name", &crate::view::task_name(self, &id))],
+                );
                 self.events.push(json!({"event":"navigate","page":"tasks"}));
             }
             Err(e) => self.error = e,

@@ -176,8 +176,8 @@ public sealed partial class TagStrip : UserControl
             }
         }
         AutomationProperties.SetName(p.Button, tag.Count.Length > 0 ? $"{tag.Name} {tag.Count}" : tag.Name);
-        AutomationProperties.SetItemStatus(p.Button, pinned.Contains(tag.Id) ? "已固定" : open ? "已展开" : "已收起");
-        ToolTipService.SetToolTip(p.Button, index < 6 ? $"{(open ? "收起" : "展开")}（Alt+{index + 1}）" : open ? "收起" : "展开");
+        AutomationProperties.SetItemStatus(p.Button, pinned.Contains(tag.Id) ? Tr.T("tags-pinned") : open ? Tr.T("tags-open") : Tr.T("tags-closed"));
+        ToolTipService.SetToolTip(p.Button, index < 6 ? Tr.T("tags-alt", ("open", (open ? Tr.T("tags-close") : Tr.T("tags-open-2"))), ("index", index + 1)) : open ? Tr.T("tags-close") : Tr.T("tags-open-2"));
     }
 
     UIElement Section(TagItem tag)
@@ -185,7 +185,7 @@ public sealed partial class TagStrip : UserControl
         var isPinned = pinned.Contains(tag.Id);
         var title = Kit.Strong(tag.Name, wrap: false);
         title.VerticalAlignment = VerticalAlignment.Center;
-        var pin = Kit.IconButton(isPinned ? Unpin : PinGlyph, isPinned ? $"取消固定{tag.Name}" : $"固定{tag.Name}，打开其他标签时它也不收起", () => Pin(tag.Id));
+        var pin = Kit.IconButton(isPinned ? Unpin : PinGlyph, isPinned ? Tr.T("tags-unpin", ("name", tag.Name)) : Tr.T("tags-pin-so-stays-open", ("name", tag.Name)), () => Pin(tag.Id));
         var section = Kit.Inset(Kit.Column(8, Kit.Split(title, pin), tag.Build()));
         section.Padding = new Thickness(16, 8, 12, 16);
         section.Loaded += (_, _) => Moves.Enter(section, y: -8, milliseconds: 167);

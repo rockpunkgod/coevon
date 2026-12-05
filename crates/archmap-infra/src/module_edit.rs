@@ -4,6 +4,7 @@ use super::{
     facts::{safe_file, Index},
     git, map_edit, source_code, Workspace,
 };
+use crate::i18n::say;
 use archmap_core::MapDocument;
 use serde_json::{json, Value};
 use std::{collections::HashSet, path::Path};
@@ -38,12 +39,12 @@ fn references(ws: &Workspace, refs: &[String]) -> Result<(Vec<String>, Vec<Value
         let (file, symbol) = archmap_core::anchor_text::split_anchor(&normalized);
         let path = safe_file(&ws.source, file)?;
         if !path.is_file() {
-            return Err(format!("找不到文件 {file}"));
+            return Err(say("module-edit-file-not-found", &[("file", &file)]));
         }
         let actual = dunce::canonicalize(path).map_err(|e| e.to_string())?;
         let relative = actual
             .strip_prefix(&ws.source)
-            .map_err(|_| "越出源码目录")?
+            .map_err(|_| say("module-edit-outside-source-folder", &[]))?
             .to_string_lossy()
             .replace('\\', "/");
         if normalized.contains(':')
@@ -53,13 +54,13 @@ fn references(ws: &Workspace, refs: &[String]) -> Result<(Vec<String>, Vec<Value
                     .flat_map(|p| p.split('.'))
                     .any(str::is_empty))
         {
-            return Err(format!("请填写完整的符号名：{raw}"));
+            return Err(say("module-edit-enter-full-symbol-name", &[("raw", &raw)]));
         }
         let aid = format!("a{}", codes.len() + 1);
         let mut anchor = if let Some(index) = idx.as_ref() {
             anchors::bind_code_in_snapshot(ws, index, &aid, &normalized)?
         } else {
-            json!({"kind":"file","file":actual.strip_prefix(&ws.repo).map_err(|_|"越出工作树")?.to_string_lossy().replace('\\',"/"),"id":aid})
+            json!({"kind":"file","file":actual.strip_prefix(&ws.repo).map_err(|_|say("module-edit-outside-worktree", &[]))?.to_string_lossy().replace('\\',"/"),"id":aid})
         };
         let code = match anchor["symbol"].as_str() {
             Some(n) if !n.is_empty() => format!("{relative}:{n}"),
@@ -100,10 +101,10 @@ pub fn add_module(
     o: &ModuleOptions,
 ) -> Result<String, String> {
     if requested.is_some() {
-        return Err("--repo 只用于核对和查看。添加模块时请用 --map 选择要写入的地图。".into());
+        return Err(say("module-edit-repo-only-for-checking", &[]));
     }
     add(path, None, None, o)?;
-    Ok(format!("已添加模块 {}", o.id.trim()))
+    Ok(say("module-edit-module-added", &[("trim", &o.id.trim())]))
 }
 
 /// A desktop edit is bound to the map and workspace that were visible when its form opened.
@@ -125,12 +126,10 @@ fn add(
     let id = o.id.trim();
     let name = o.name.trim();
     if !module_id(id) {
-        return Err(
-            "模块 ID 必须以小写英文字母或数字开头，只能包含小写英文字母、数字和连字符。".into(),
-        );
+        return Err(say("module-edit-module-id-must-start", &[]));
     }
     if name.is_empty() {
-        return Err("请填写模块名称。".into());
+        return Err(say("modules-enter-module-name", &[]));
     }
     map_edit::mutate(
         path,
@@ -143,14 +142,14 @@ fn add(
                 || typed.stages.iter().any(|s| s.id == id)
                 || typed.modules.iter().any(|m| m.id == id)
             {
-                return Err(format!("地图上已存在 ID {id}，请换一个模块 ID。"));
+                return Err(say("module-edit-map-already-has-id", &[("id", &id)]));
             }
             if doc["retired"].get(id).is_some() {
-                return Err(format!("模块 ID {id} 已经退役，请使用新 ID。"));
+                return Err(say("module-edit-module-id-retired-use", &[("id", &id)]));
             }
             for step in &o.steps {
                 if !typed.nodes().any(|n| &n.id == step) {
-                    return Err(format!("找不到关联步骤 {step}，请刷新地图并重新选择。"));
+                    return Err(say("module-edit-related-step-can-t", &[("step", &step)]));
                 }
             }
             let mut module = json!({"id":id,"name":name});
@@ -177,15 +176,23 @@ fn add(
             }
             doc["modules"]
                 .as_array_mut()
-                .ok_or("modules 需要列表")?
+                .ok_or(say("module-edit-modules-needs-list", &[]))?
                 .push(module);
-            for stage in doc["stages"].as_array_mut().ok_or("缺少 stages")? {
-                for n in stage["nodes"].as_array_mut().ok_or("缺少 nodes")? {
+            for stage in doc["stages"]
+                .as_array_mut()
+                .ok_or(say("module-edit-stages-missing", &[]))?
+            {
+                for n in stage["nodes"]
+                    .as_array_mut()
+                    .ok_or(say("module-edit-nodes-missing", &[]))?
+                {
                     if o.steps.iter().any(|s| n["id"] == *s) {
                         if n["modules"].is_null() {
                             n["modules"] = json!([])
                         }
-                        let links = n["modules"].as_array_mut().ok_or("modules 需要列表")?;
+                        let links = n["modules"]
+                            .as_array_mut()
+                            .ok_or(say("module-edit-modules-needs-list", &[]))?;
                         if !links
                             .iter()
                             .any(|v| v.as_str().and_then(|x| x.split(':').next()) == Some(id))
@@ -215,17 +222,17 @@ pub fn classify(
             let typed: MapDocument =
                 serde_json::from_value(doc.clone()).map_err(|e| e.to_string())?;
             if step.is_some_and(|id| !typed.nodes().any(|n| n.id == id)) {
-                return Err("找不到步骤".into());
+                return Err(say("module-edit-step-not-found", &[]));
             }
             if code.trim().is_empty() {
-                return Err("code 需要非空文字".into());
+                return Err(say("module-edit-code-needs-non-empty", &[]));
             }
             let ws = Workspace::bind(path, &typed, requested)?;
             let raw = code.trim().replace('\\', "/");
             let (f, symbol) = archmap_core::anchor_text::split_anchor(&raw);
             let location = safe_file(&ws.source, f)?;
             if !location.is_file() {
-                return Err(format!("找不到文件 {f}"));
+                return Err(say("module-edit-file-not-found-2", &[("f", &f)]));
             }
             if symbol.is_empty()
                 || location
@@ -238,16 +245,16 @@ pub fn classify(
                         )
                     })
             {
-                return Err("请选择一个函数".into());
+                return Err(say("module-edit-choose-function", &[]));
             }
             let qualified = symbol.replace("::", ".");
             if qualified.split('.').any(str::is_empty) {
-                return Err(format!("请填写完整的符号名：{raw}"));
+                return Err(say("module-edit-enter-full-symbol-name", &[("raw", &raw)]));
             }
             let canonical = dunce::canonicalize(&location).map_err(|e| e.to_string())?;
             let file = canonical
                 .strip_prefix(&ws.source)
-                .map_err(|_| "越出源码范围")?
+                .map_err(|_| say("module-edit-outside-source-root", &[]))?
                 .to_string_lossy()
                 .replace('\\', "/");
             let projection = format!("{file}:{symbol}");
@@ -261,7 +268,7 @@ pub fn classify(
             } else if typed.nodes().any(|n| n.code.contains(&projection))
                 || typed.modules.iter().any(|m| m.code.contains(&projection))
             {
-                return Err("函数已在地图上".into());
+                return Err(say("module-edit-function-already-on-map", &[]));
             }
             let modern = step.is_some_and(|id| {
                 typed
@@ -271,14 +278,16 @@ pub fn classify(
             let (reference, mut bound) = if modern {
                 let (refs, mut anchors) = references(&ws, &[projection])?;
                 (
-                    refs.into_iter().next().ok_or("代码引用缺失")?,
+                    refs.into_iter()
+                        .next()
+                        .ok_or(say("module-edit-code-reference-missing", &[]))?,
                     anchors.pop(),
                 )
             } else {
                 let bytes = std::fs::read(&location).map_err(|e| e.to_string())?;
                 let source = String::from_utf8_lossy(&bytes);
                 let mut parts: Vec<_> = qualified.split('.').collect();
-                let name = parts.pop().ok_or("请选择一个函数")?;
+                let name = parts.pop().ok_or(say("module-edit-choose-function", &[]))?;
                 let mut missing: Vec<_> = parts
                     .into_iter()
                     .filter(|s| !super::module_links::contains_token(&source, s))
@@ -295,9 +304,13 @@ pub fn classify(
                     missing.push(name);
                 }
                 if !missing.is_empty() {
-                    return Err(format!(
-                        "函数：{file} 里找不到 {}（{projection}）",
-                        missing.join("、")
+                    return Err(say(
+                        "module-edit-function-can-t-be",
+                        &[
+                            ("file", &file),
+                            ("join", &missing.join(&say("list-sep", &[]))),
+                            ("projection", &projection),
+                        ],
                     ));
                 }
                 (projection, None)
@@ -305,27 +318,33 @@ pub fn classify(
             if let Some(s) = step {
                 let n = doc["stages"]
                     .as_array_mut()
-                    .ok_or("缺少 stages")?
+                    .ok_or(say("module-edit-stages-missing", &[]))?
                     .iter_mut()
                     .filter_map(|s| s["nodes"].as_array_mut())
                     .flatten()
                     .find(|n| n["id"] == s)
-                    .ok_or("找不到步骤")?;
+                    .ok_or(say("module-edit-step-not-found", &[]))?;
                 if let Some(a) = n.get_mut("anchors") {
-                    let a = a.as_array_mut().ok_or("anchors 需要列表")?;
+                    let a = a
+                        .as_array_mut()
+                        .ok_or(say("module-edit-anchors-needs-list", &[]))?;
                     let used: HashSet<_> = a.iter().filter_map(|v| v["id"].as_str()).collect();
                     let mut i = 1;
                     while used.contains(format!("a{i}").as_str()) {
                         i += 1
                     }
-                    let mut anchor = bound.take().ok_or("新式符号锚点需要源码复核")?;
+                    let mut anchor = bound
+                        .take()
+                        .ok_or(say("module-edit-new-style-symbol-anchor", &[]))?;
                     anchor["id"] = format!("a{i}").into();
                     a.push(anchor);
                 }
                 if n["code"].is_null() {
                     n["code"] = json!([]);
                 }
-                let refs = n["code"].as_array_mut().ok_or("code 需要列表")?;
+                let refs = n["code"]
+                    .as_array_mut()
+                    .ok_or(say("module-edit-code-needs-list", &[]))?;
                 if !refs.contains(&Value::String(reference.clone())) {
                     refs.push(reference.clone().into());
                 }
@@ -341,7 +360,7 @@ pub fn classify(
                 }
                 let a = doc["excluded_functions"]
                     .as_array_mut()
-                    .ok_or("excluded_functions 需要列表")?;
+                    .ok_or(say("module-edit-excluded-functions-needs-list", &[]))?;
                 if !a.iter().any(|v| v == &reference) {
                     a.push(reference.clone().into());
                 }

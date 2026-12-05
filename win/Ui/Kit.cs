@@ -31,9 +31,13 @@ public static class Kit
         return t;
     }
 
-    public static FontIcon Icon(string glyph, double size = 14) => new() { Glyph = glyph, FontSize = size };
+    public static FontIcon Icon(string glyph, double size = 14) =>
+        new() { Glyph = glyph, FontSize = size, MirroredWhenRightToLeft = Directional(glyph) };
     public static FontIcon QuietIcon(string glyph, double size = 14) =>
-        new() { Glyph = glyph, Style = Res.Style("SecondaryIconStyle"), FontSize = size };
+        new() { Glyph = glyph, Style = Res.Style("SecondaryIconStyle"), FontSize = size, MirroredWhenRightToLeft = Directional(glyph) };
+
+    /// <summary>Back, forward and the chevrons point the way the language reads, so they turn round in Arabic.</summary>
+    static bool Directional(string glyph) => glyph is "" or "" or "" or "";
 
     /// <summary>A state shown in words as well as colour.</summary>
     public static Border Pill(string? tone, string text, string? tip = null)
@@ -70,7 +74,9 @@ public static class Kit
 
     /// <summary>Code for the back end, a brush for design and the front end, a person for the user, people for anyone else.</summary>
     public static string RoleGlyph(string label) =>
-        label.Contains("后端") ? "\uE943" : label.Contains("前端") || label.Contains("设计") ? "\uE771" : label.Contains("用户") || label == "你" ? "\uE77B" : "\uE716";
+        label.Contains("后端") || label.Contains(Tr.T("role-word-backend"), StringComparison.OrdinalIgnoreCase) ? "\uE943"
+        : label.Contains("前端") || label.Contains("设计") || label.Contains(Tr.T("role-word-design"), StringComparison.OrdinalIgnoreCase) ? "\uE771"
+        : label.Contains("用户") || label == Tr.T("tasks-you") || label.Contains(Tr.T("role-word-user"), StringComparison.OrdinalIgnoreCase) ? "\uE77B" : "\uE716";
 
     /// <summary>
     /// How something works, asked for rather than always on the page: a short question that opens its answer. It takes the
@@ -117,6 +123,21 @@ public static class Kit
 
     public static object Label(string? glyph, string text) => glyph == null ? text :
         Row(8, Icon(glyph), new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+
+    /// <summary>Says a button's words again, in another language: its label, its name and its tooltip.</summary>
+    public static void Say(Button b, string? glyph, string text, string? tip = null)
+    {
+        b.Content = Label(glyph, text);
+        AutomationProperties.SetName(b, text);
+        if (tip != null) ToolTipService.SetToolTip(b, tip);
+    }
+
+    /// <summary>Names an element for screen readers and shows the same words as its tooltip.</summary>
+    public static void Name(FrameworkElement e, string name)
+    {
+        AutomationProperties.SetName(e, name);
+        ToolTipService.SetToolTip(e, name);
+    }
 
     static Button Make(string style, string? glyph, string text, string? tip)
     {
@@ -168,7 +189,7 @@ public static class Kit
                 ? new ProgressRing { IsActive = true, Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center }
                 : QuietIcon("\uE916");
             b.Content = Row(8, sign, new TextBlock { Text = text + (Motion.Enabled ? "" : "…"), VerticalAlignment = VerticalAlignment.Center });
-            AutomationProperties.SetItemStatus(b, "正在处理");
+            AutomationProperties.SetItemStatus(b, Tr.T("kit-working"));
         };
         timer.Start();
         var ok = false;
@@ -285,20 +306,20 @@ public static class Kit
 
     public static string Provider(string? id) => id switch
     {
-        "codex" => "Codex", "claude" => "Claude", "gemini" => "Gemini", "manual" => "人工", null or "" => "", _ => id,
+        "codex" => "Codex", "claude" => "Claude", "gemini" => "Gemini", "manual" => Tr.T("kit-by-hand"), null or "" => "", _ => id,
     };
 
     /// <summary>A reasoning effort in one short word. The agents' own names stay in the accessible names and the frozen record.</summary>
     public static string EffortName(string? effort) => effort switch
     {
-        null or "" => "默认强度", "minimal" => "最低", "low" => "低", "medium" => "中", "high" => "高", "xhigh" => "极高", "max" => "最高", _ => effort,
+        null or "" => Tr.T("tasks-default-effort"), "minimal" => Tr.T("effort-minimal"), "low" => Tr.T("effort-low"), "medium" => Tr.T("effort-medium"), "high" => Tr.T("effort-high"), "xhigh" => Tr.T("effort-xhigh"), "max" => Tr.T("effort-max"), _ => effort,
     };
 
-    /// <summary>An agent with the model it runs, the way the division names it: "Codex gpt-6.2-astra". The person is "你".</summary>
+    /// <summary>An agent with the model it runs, the way the division names it: "Codex gpt-6.2-astra". The person is "you", in the interface language.</summary>
     public static string AgentModel(string? provider, string? model) => provider switch
     {
         null or "" => "",
-        "manual" or "human" or "user" => "你",
+        "manual" or "human" or "user" => Tr.T("tasks-you"),
         _ => string.IsNullOrWhiteSpace(model) ? Provider(provider) : $"{Provider(provider)} {model.Trim()}",
     };
 
@@ -308,12 +329,13 @@ public static class Kit
     /// </summary>
     public static string Duty(string doer, string? reviewerJob, string checker)
     {
-        static string Does(string who, string what) => who == "你" ? $"你{what}" : $"{who} {what}";
+        var you = Tr.T("tasks-you");
         var parts = new List<string>();
-        if (doer.Length > 0) parts.Add(Does(doer, "实施"));
+        if (doer.Length > 0) parts.Add(doer == you ? Tr.T("kit-you-implement") : Tr.T("kit-implements", ("who", doer)));
         if (checker.Length > 0)
-            parts.Add(checker != "你" && reviewerJob is { Length: > 0 } job && job != "你" ? $"{job}（{checker}）验收" : Does(checker, "验收"));
-        return string.Join("，", parts);
+            parts.Add(checker != you && reviewerJob is { Length: > 0 } job && job != you ? Tr.T("kit-job-reviews", ("job", job), ("checker", checker))
+                : checker == you ? Tr.T("kit-you-review") : Tr.T("kit-reviews", ("who", checker)));
+        return string.Join(Tr.T("kit-duty-sep"), parts);
     }
 
     /// <summary>The host names an icon by meaning; this maps it to Segoe Fluent Icons.</summary>

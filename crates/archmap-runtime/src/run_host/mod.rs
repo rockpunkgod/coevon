@@ -20,6 +20,7 @@ use crate::{
     limits::RunLimits,
     Assignment, Coordinator, Delivery, Plan, Receipt,
 };
+use archmap_infra::i18n::say;
 use archmap_infra::{
     agents::{self, Access, AgentEvent, Mcp, Provider, Turn},
     git, map_edit,
@@ -202,7 +203,10 @@ impl TaskHost {
         );
         for (id, i) in &mut inputs {
             i.limits.validate()?;
-            let a = plan.assignments.get_mut(id).ok_or("缺少冻结阶段")?;
+            let a = plan
+                .assignments
+                .get_mut(id)
+                .ok_or(say("mod-frozen-phase-missing", &[]))?;
             i.map_check = a.files.contains(&map_file);
             if i.map_check {
                 a.required_tests.insert(MAP_CHECK.into());
@@ -213,7 +217,7 @@ impl TaskHost {
                     || work.steps.iter().collect::<BTreeSet<_>>() != a.steps.iter().collect()
                     || (work.kind == MapKind::Draft) != work.steps.is_empty()
             }) {
-                return Err("建图或补图的范围已变化，请重新终审".into());
+                return Err(say("mod-scope-drawing-or-fixing", &[]));
             }
             provider(&a.provider)?;
             if i.reviewer.provider != "manual" {
@@ -236,7 +240,7 @@ impl TaskHost {
                         .insert(&item.key, &item.text)
                         .is_some_and(|text| text != &item.text)
                 {
-                    return Err("验收条件的编号或内容不一致，请重新审阅。".into());
+                    return Err(say("mod-acceptance-conditions-numbers-or", &[]));
                 }
             }
         }
@@ -248,7 +252,9 @@ impl TaskHost {
                 &w.main,
                 &doc,
                 &approved,
-                folder.parent().ok_or("任务根目录缺失")?,
+                folder
+                    .parent()
+                    .ok_or(say("mod-task-root-folder-missing", &[]))?,
             )?;
         }
         let hash = plan_hash(&plan)?;
@@ -308,7 +314,7 @@ impl TaskHost {
             .and_then(|db|db.query_row("SELECT json_extract(body,'$.payload.inputs'),json_extract(body,'$.payload.worktree') FROM v31_activity WHERE task=?1 AND seq=1 AND json_extract(body,'$.kind')='confirmed'",[folder.file_name().and_then(|s|s.to_str()).ok_or(rusqlite::Error::InvalidQuery)?],|r|Ok((r.get(0)?,r.get(1)?)))).map_err(|e|e.to_string())?;
         let actual_metadata = git::digest_file(&folder.join("v31-worktree.json"))?;
         if metadata.is_some_and(|expected| expected != actual_metadata) {
-            return Err("任务工作树登记与派工确认记录不符".into());
+            return Err(say("mod-task-worktree-s-record", &[]));
         }
         if expected != git::digest_file(&folder.join("v31-host.json"))? {
             return Err("Frozen inputs changed after confirmation".into());
@@ -343,7 +349,7 @@ impl TaskHost {
             .seen_attempt
             .is_some_and(|attempt| attempt != state.attempt())
         {
-            return Err("任务轮次已经变化，请核对后再操作。".into());
+            return Err(say("mod-task-s-round-has", &[]));
         }
         if plan_hash(state.plan())? != self.config.plan_hash {
             return Err("Frozen host roster and plan differ".into());
@@ -359,19 +365,19 @@ impl TaskHost {
             .folder
             .file_name()
             .and_then(|n| n.to_str())
-            .ok_or("无效任务目录")?;
+            .ok_or(say("mod-not-valid-task-folder", &[]))?;
         if let Some(event) =
             Journal::open_readonly(&self.folder.join("v31.sqlite"))?.terminal(id)?
         {
             if event.kind == "merge_reverted" {
-                return Err("任务已撤回".into());
+                return Err(say("mod-task-was-reverted", &[]));
             }
             if event.kind == "external_map_applied" {
-                return Err("外置地图已应用，任务已结束".into());
+                return Err(say("mod-external-map-was-applied", &[]));
             }
-            return Err(format!(
-                "任务已合入 {}",
-                event.payload["commit"].as_str().unwrap_or("")
+            return Err(say(
+                "mod-task-merged",
+                &[("as_str", &(event.payload["commit"].as_str().unwrap_or("")))],
             ));
         }
         Ok(())
@@ -386,9 +392,9 @@ impl TaskHost {
         let revision =
             map_edit::revision(original, &fs::read(original).map_err(|e| e.to_string())?)?;
         if self.state()?.plan().map_revision != revision {
-            return Err(format!(
-                "确认后原地图已变化，请重新审阅：{}",
-                original.display()
+            return Err(say(
+                "mod-original-map-changed-after",
+                &[("original", &original.display())],
             ));
         }
         Ok(())
@@ -398,7 +404,7 @@ impl TaskHost {
             .config
             .inputs
             .get(id)
-            .ok_or_else(|| format!("阶段 {id} 不在冻结方案中"))?
+            .ok_or_else(|| say("mod-phase-isn-t-in", &[("id", &id)]))?
             .clone();
         let s = self.load_session(Journal::open_readonly(&self.folder.join("v31.sqlite"))?)?;
         input.limits = self.stage_limits(&s, id)?;
@@ -422,10 +428,10 @@ impl TaskHost {
         let _lease = tree::lease(&self.folder)?;
         self.check_original()?;
         if self.state()?.receipt().is_some() {
-            return Err("任务已经验收，不能修改已验收内容。".into());
+            return Err(say("mod-task-has-passed-review", &[]));
         }
         if self.work.snapshot()? != expected {
-            return Err("任务工作树自展示后已变化，请重新核对。".into());
+            return Err(say("mod-task-worktree-changed-since", &[]));
         }
         apply()
     }
@@ -446,7 +452,11 @@ impl TaskHost {
                 &mut *sink,
             )?;
             sink(AgentEvent::Activity(
-                format!("材料审阅会话 {}", receipt.session_id).into(),
+                say(
+                    "mod-material-review-session",
+                    &[("session_id", &receipt.session_id)],
+                )
+                .into(),
             ));
             return Ok(receipt.text);
         }
@@ -491,7 +501,7 @@ impl TaskHost {
         let _lease = tree::lease(&self.folder)?;
         let mut s = self.session()?;
         if s.state.receipt().is_some() {
-            return Err("此轮已经验收。请重新审阅合入内容，无需重新启动实施".into());
+            return Err(say("mod-round-has-already-passed", &[]));
         }
         self.check_original()?;
         let a = s
@@ -535,7 +545,7 @@ impl TaskHost {
             )?;
             self.check_original()?;
             if cancel.load(std::sync::atomic::Ordering::Acquire) {
-                return Err("任务已停止，保留当前工作树".into());
+                return Err(say("mod-task-has-stopped-current", &[]));
             }
             let note = match &sidecar {
                 Some((revision, _)) => self.apply_external_response(revision, &note, map_work)?,
@@ -551,7 +561,7 @@ impl TaskHost {
                 sidecar.as_ref().map(|(_, f)| f.path()),
             )?;
             if self.work.snapshot()? != content {
-                return Err("记录阶段差异期间工作树发生变化".into());
+                return Err(say("mod-worktree-changed-while-recording", &[]));
             }
             s.log(
                 stage,
@@ -690,7 +700,7 @@ impl TaskHost {
     pub fn verify_map(&self) -> Result<String, String> {
         let bytes = fs::read(&self.work.map).map_err(|e| e.to_string())?;
         let doc: archmap_core::MapDocument =
-            serde_json::from_slice(&bytes).map_err(|e| format!("任务地图无效：{e}"))?;
+            serde_json::from_slice(&bytes).map_err(|e| say("mod-task-map-isn-t", &[("e", &e)]))?;
         let ws = archmap_infra::Workspace::bind(&self.work.map, &doc, Some(&self.work.repo))?;
         for work in self
             .config
@@ -699,10 +709,12 @@ impl TaskHost {
             .filter_map(|i| i.map_work.as_ref())
             .filter(|w| w.kind == MapKind::Fix)
         {
-            let original = fs::read(&self.work.original_map).map_err(|_| "未能读取补图前的地图")?;
+            let original = fs::read(&self.work.original_map)
+                .map_err(|_| say("mod-map-from-before-fix", &[]))?;
             work.check_fix(
-                serde_json::from_slice(&original).map_err(|_| "原地图无效")?,
-                &serde_json::from_slice(&bytes).map_err(|_| "候选地图无效")?,
+                serde_json::from_slice(&original)
+                    .map_err(|_| say("mod-original-map-isn-t", &[]))?,
+                &serde_json::from_slice(&bytes).map_err(|_| say("mod-candidate-map-isn-t", &[]))?,
             )?;
         }
         let (ok, report) = archmap_infra::check::run(&doc, &ws.repo, &ws.source)?;
@@ -715,7 +727,10 @@ impl TaskHost {
             .filter(|r| r["passed"] != true)
             .collect();
         if !failures.is_empty() {
-            return Err(format!("已批准的地图差异未全部落实：{}", json!(failures)));
+            return Err(say(
+                "mod-not-every-approved-map",
+                &[("json", &(json!(failures)))],
+            ));
         }
         Ok(report)
     }
@@ -748,14 +763,18 @@ impl TaskHost {
                     verdict.is_some() && state.reviews()[*id].after != snapshot
                 })
             })
-            .map(|row| format!("第 {} 条：内容已变化，请重新验收。", row.item.key))
+            .map(|row| say("mod-item-content-changed-review", &[("key", &row.item.key)]))
             .collect::<Vec<_>>();
         if !stale.is_empty() {
             return Err(stale.join("\n"));
         }
         acceptance::check_waivers(&rows, waivers, state.receipt().is_some())?;
         for (stage, review) in state.reviews() {
-            let input = self.config.inputs.get(stage).ok_or("缺少冻结的阶段输入")?;
+            let input = self
+                .config
+                .inputs
+                .get(stage)
+                .ok_or(say("mod-frozen-phase-input-missing", &[]))?;
             acceptance::check_items(&input.acceptance, &review.items)?;
         }
         Ok(())
@@ -774,16 +793,20 @@ impl TaskHost {
         let changes = self.final_changes()?;
         let before = self.work.snapshot()?;
         if expected.is_some_and(|proof| proof != before) {
-            return Err("内容与用户已审阅的 proof 不同".into());
+            return Err(say("mod-content-differs-from-proof", &[]));
         }
         self.check_acceptance(&s.state, waivers, &before)?;
         let graph = self.verify_map()?;
         let proof = crate::integration::AcceptedTree::capture(&self.work)?;
         if before != self.work.snapshot()? {
-            return Err("验收期间工作树发生变化".into());
+            return Err(say("mod-worktree-changed-during-review", &[]));
         }
         s.state.accept(&before, &changes)?;
-        let receipt = s.state.receipt.as_mut().ok_or("缺少验收回执")?;
+        let receipt = s
+            .state
+            .receipt
+            .as_mut()
+            .ok_or(say("mod-review-receipt-missing", &[]))?;
         receipt.accepted_tree = Some(proof);
         let receipt = receipt.clone();
         let mut events = Vec::new();

@@ -23,6 +23,7 @@ pub use preflight::{preflight, Preflight};
 pub use test_command::run_isolated_test;
 pub use usage::{RunMeter, RunUsage, UsageCounts};
 
+use crate::i18n::say;
 use serde_json::{json, Value};
 use std::{
     env,
@@ -52,7 +53,7 @@ pub fn material_preflight(
     match provider {
         Provider::Gemini => gemini_material_preflight(model, effort),
         Provider::Claude => claude_material_preflight(model, effort, cancel),
-        Provider::Codex => Err("此角色使用工作树只读权限".into()),
+        Provider::Codex => Err(say("agents-mod-role-uses-read-only", &[])),
     }
 }
 pub fn review_materials(
@@ -64,6 +65,8 @@ pub fn review_materials(
     timeout: Duration,
     sink: impl FnMut(AgentEvent),
 ) -> Result<MaterialReview, String> {
+    let materials = crate::i18n::with_reply_language(materials);
+    let materials = materials.as_ref();
     match provider {
         Provider::Gemini => {
             review_gemini_materials(model, effort, materials, cancel, timeout, sink)
@@ -71,7 +74,7 @@ pub fn review_materials(
         Provider::Claude => {
             review_claude_materials(model, effort, materials, cancel, timeout, sink)
         }
-        Provider::Codex => Err("此角色使用工作树只读权限".into()),
+        Provider::Codex => Err(say("agents-mod-role-uses-read-only", &[])),
     }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -456,7 +459,7 @@ fn arguments(cmd: &mut Command, t: &Turn<'_>) -> Result<(), String> {
                 || map.parent() != sidecar.as_deref()
                 || repo.file_name().and_then(|s| s.to_str()) != Some("work"))
         {
-            return Err("外置任务地图必须是独立任务目录下的宿主副本".into());
+            return Err(say("agents-mod-external-task-map-must", &[]));
         }
         // Codex receives authorized external map edits as data. It has no additional writable directory.
         if t.provider == Provider::Claude {
@@ -483,6 +486,8 @@ pub fn run_turn(
     let mut cmd = guarded_command(t.provider, cancel)?;
     arguments(&mut cmd, t)?;
     let mut reply = protocol::Reply::default();
+    // The prompt stays as written; the agent is asked to reply in the person's language.
+    let prompt = crate::i18n::with_reply_language(prompt);
     let status = process::agent_stream(
         cmd,
         prompt.as_bytes().to_vec(),

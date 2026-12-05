@@ -1,4 +1,5 @@
 use super::*;
+use archmap_infra::i18n::say;
 use std::io::Write;
 impl TaskHost {
     pub(super) fn valid_deliveries(
@@ -49,44 +50,49 @@ impl TaskHost {
         reason: &str,
     ) -> Result<(), String> {
         if reason.trim().is_empty() || new_model.trim().is_empty() {
-            return Err("接力需填写新模型与交接说明".into());
+            return Err(say("handoff-hand-over-needs-new", &[]));
         }
         provider(new_provider)?;
         let _guard = tree::lease(&self.folder)?;
         self.check_original()?;
         let mut s = self.session()?;
         if !s.state.stopped && !s.state.reviews.get(id).is_some_and(|r| !r.passed) {
-            return Err("只有已停止或该阶段被退回的任务才能接力".into());
+            return Err(say("handoff-only-stopped-task-or", &[]));
         }
         let mut assignments = s.state.plan().assignments.clone();
-        let current = assignments.get_mut(id).ok_or("未知实施阶段")?;
+        let current = assignments
+            .get_mut(id)
+            .ok_or(say("handoff-unknown-implementation-phase", &[]))?;
         let old =
             json!({"provider":current.provider,"model":current.model,"effort":current.effort});
         if current.provider == new_provider
             && current.model == new_model.trim()
             && current.effort == new_effort.trim()
         {
-            return Err("模型与强度没有变更，请使用继续执行".into());
+            return Err(say("handoff-model-effort-haven-t", &[]));
         }
         current.provider = new_provider.into();
         current.model = new_model.trim().into();
         current.effort = new_effort.trim().into();
         let reviewer = &self.config.inputs[id].reviewer;
         if reviewer.provider == new_provider && reviewer.model.trim() == new_model.trim() {
-            return Err("接力执行器与冻结的独立验收模型相同".into());
+            return Err(say("handoff-hand-over-runner-same", &[]));
         }
         let kept = self.valid_deliveries(&s, BTreeSet::from([id.to_owned()]))?;
+        let none_yet = say("handoff-no-delivery-yet", &[]);
         let previous = s
             .state
             .deliveries
             .get(id)
             .map(|d| d.note.as_str())
-            .unwrap_or("尚无交付");
+            .unwrap_or(&none_yet);
         let mut inputs = self.config.inputs.clone();
         for (stage, input) in &mut inputs {
             input.limits = self.stage_limits(&s, stage)?;
         }
-        let input = inputs.get_mut(id).ok_or("缺少冻结任务")?;
+        let input = inputs
+            .get_mut(id)
+            .ok_or(say("handoff-frozen-task-missing", &[]))?;
         input.prompt = format!(
             "{}\n\n接力说明：{}\n本阶段上次交付：{}",
             input.prompt,
@@ -114,7 +120,7 @@ impl TaskHost {
         let filename = saved
             .path()
             .file_name()
-            .ok_or("交接文件名无效")?
+            .ok_or(say("handoff-hand-over-file-name", &[]))?
             .to_string_lossy()
             .into_owned();
         let digest = git::digest_file(saved.path())?;
@@ -128,7 +134,7 @@ pub(super) fn load(folder: &Path, base: Config) -> Result<Config, String> {
     let id = folder
         .file_name()
         .and_then(|p| p.to_str())
-        .ok_or("无效任务目录")?;
+        .ok_or(say("mod-not-valid-task-folder", &[]))?;
     let db = rusqlite::Connection::open_with_flags(
         folder.join("v31.sqlite"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -142,11 +148,11 @@ pub(super) fn load(folder: &Path, base: Config) -> Result<Config, String> {
         || !filename.ends_with(".json")
         || Path::new(&filename).file_name().and_then(|s| s.to_str()) != Some(&filename)
     {
-        return Err("接力配置路径无效".into());
+        return Err(say("handoff-hand-over-settings-path", &[]));
     }
     let file = dunce::canonicalize(folder.join(filename)).map_err(|e| e.to_string())?;
     if file.parent() != Some(folder) || git::digest_file(&file)? != hash {
-        return Err("接力配置与冻结回执不符".into());
+        return Err(say("handoff-hand-over-settings-don", &[]));
     }
     serde_json::from_slice(&fs::read(file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }

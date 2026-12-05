@@ -1,4 +1,5 @@
 //! Credential filter shared by stored executor actions and every user-visible projection.
+use crate::i18n::say;
 use regex::Regex;
 use std::{borrow::Cow, sync::LazyLock};
 
@@ -38,7 +39,7 @@ pub fn display(text: &str) -> Cow<'_, str> {
                         .get(1..)
                         .is_some_and(|s| s.starts_with('-') && !s.contains([' ', ':', '='])));
         if hidden || end || matched || pending_value {
-            output.push_str("〔凭据已隐去〕");
+            output.push_str(&say("redact-credentials-hidden", &[]));
             if line.ends_with('\n') {
                 output.push('\n');
             }

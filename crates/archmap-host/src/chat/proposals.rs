@@ -1,19 +1,26 @@
 //! Turning a reviewed proposal into dispatch entries, and comparing its versions.
 use super::{Conversation, Exchange, Mode};
 use crate::project::{BusinessItem, Todo};
+use archmap_infra::i18n::say;
 use serde_json::{Value, json};
 
 impl Conversation {
     /// A direct review covers this version only. The manual basket keeps its own selection.
     pub fn dispatch_entries(&self, index: usize, basket: &[Todo]) -> Result<Vec<Todo>, String> {
-        let turn = self.turns.get(index).ok_or("方案版本不存在")?;
+        let turn = self
+            .turns
+            .get(index)
+            .ok_or(say("chat-proposals-version-plan-doesn-t", &[]))?;
         if self.latest_plan(turn.session, turn.mode) != Some(index) {
-            return Err("已有新版方案，请重新审阅。".into());
+            return Err(say("chat-proposals-there-s-newer-version", &[]));
         }
         let mut entries = Vec::new();
         match turn.mode {
             Mode::Business => {
-                let plan = turn.plan.as_ref().ok_or("缺少业务方案")?;
+                let plan = turn
+                    .plan
+                    .as_ref()
+                    .ok_or(say("chat-proposals-business-plan-missing", &[]))?;
                 for (work_index, work) in plan.work.iter().enumerate() {
                     let mut item = basket
                         .iter()
@@ -40,7 +47,7 @@ impl Conversation {
             }
             Mode::Plan => {
                 if turn.steps.is_empty() {
-                    return Err("请加入上下文步骤并生成新版技术计划，再审阅派工。".into());
+                    return Err(say("chat-proposals-add-steps-context-make", &[]));
                 }
                 for step in &turn.steps {
                     entries.push(Todo {
@@ -53,7 +60,7 @@ impl Conversation {
                     });
                 }
             }
-            Mode::Ask => return Err("问答不提供派工。".into()),
+            Mode::Ask => return Err(say("chat-proposals-question-doesn-t-lead", &[])),
         }
         Ok(entries)
     }

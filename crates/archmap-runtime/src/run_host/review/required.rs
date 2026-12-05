@@ -1,4 +1,5 @@
 use super::*;
+use archmap_infra::i18n::say;
 use rusqlite::{params, Connection, OpenFlags};
 use std::{
     fs::{File, OpenOptions},
@@ -262,7 +263,7 @@ impl TaskHost {
         let mut s = self.session()?;
         mutable(&s, stage, name)?;
         if self.is_map_check(stage, name) {
-            return Err("地图核对由宿主执行，无需设置命令".into());
+            return Err(say("review-required-map-check-run-by", &[]));
         }
         let hash = checked_program(&command)?;
         if history(self, &s, stage)?
@@ -419,11 +420,17 @@ impl TaskHost {
                     "passed" => TestResult::Passed,
                     "failed" => TestResult::Failed,
                     "stale" => {
-                        return Err(format!(
-                            "必需测试 {name} 的结果已过期：执行以后工作树又有改动。请重新执行这项测试，再启动验收。"
+                        return Err(say(
+                            "review-required-result-required-test-has",
+                            &[("name", &name)],
                         ));
                     }
-                    _ => return Err(format!("必需测试 {name} 还没有可用的结果。请先执行这项测试，再启动验收。")),
+                    _ => {
+                        return Err(say(
+                            "review-required-required-test-has-no",
+                            &[("name", &name)],
+                        ))
+                    }
                 };
                 let (_, _, p) = h.run.ok_or("Missing run")?;
                 Ok(TestEvidence {

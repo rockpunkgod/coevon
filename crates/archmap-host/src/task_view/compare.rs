@@ -1,4 +1,5 @@
 use crate::wake::Wake;
+use archmap_infra::i18n::say;
 use archmap_infra::{change_diff, worktree::Worktree};
 use archmap_runtime::Plan;
 use serde_json::{Value, json};
@@ -55,7 +56,10 @@ impl Comparisons {
             let result = match job.rx.try_recv() {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => return Ok(()),
-                Err(mpsc::TryRecvError::Disconnected) => Err("步骤对比中断。".into()),
+                Err(mpsc::TryRecvError::Disconnected) => Err(say(
+                    "task-view-compare-step-comparison-was-interrupted",
+                    &[],
+                )),
             };
             let current = !self.refreshed && job.repo == work.repo;
             match result {
@@ -67,7 +71,7 @@ impl Comparisons {
                     self.cached.remove(&job.repo);
                     self.job = None;
                     self.finished = true;
-                    return Err("暂时无法核对实际改动的步骤，请刷新任务重试。".into());
+                    return Err(say("task-view-compare-steps-actually-changed-can", &[]));
                 }
                 _ => {}
             }

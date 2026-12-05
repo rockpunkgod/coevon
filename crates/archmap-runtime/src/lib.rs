@@ -1,4 +1,5 @@
 //! Host-side coordinator. Agent messages carry proposals and evidence, never authority.
+use archmap_infra::i18n::say;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 pub mod acceptance;
@@ -31,17 +32,17 @@ impl Plan {
             .any(|s| s.trim().is_empty())
             || self.assignments.is_empty()
         {
-            return Err("缺少任务、基线或实施角色".into());
+            return Err(say("lib-task-baseline-or-implementing", &[]));
         }
         for (id, role) in &self.assignments {
             if [id, &role.role, &role.provider, &role.model, &role.reviewer]
                 .iter()
                 .any(|v| v.trim().is_empty())
             {
-                return Err("缺少阶段或角色配置".into());
+                return Err(say("lib-phase-or-role-settings", &[]));
             }
             if role.reviewer == role.role {
-                return Err("实施角色不能独立验收自己".into());
+                return Err(say("lib-implementing-role-can-t", &[]));
             }
             if role.files.iter().any(|s| {
                 s.is_empty()
@@ -50,7 +51,7 @@ impl Plan {
                     || s.split('/')
                         .any(|c| matches!(c, "" | ".." | ".") || c.eq_ignore_ascii_case(".git"))
             }) {
-                return Err("派工范围必须使用仓库相对文件名".into());
+                return Err(say("lib-dispatch-scope-must-use", &[]));
             }
         }
         let mut resolved = BTreeSet::new();
@@ -62,7 +63,7 @@ impl Plan {
                 }
             }
             if resolved.len() == old {
-                return Err("阶段依赖含环或引用未知阶段".into());
+                return Err(say("lib-phase-dependencies-have-cycle", &[]));
             }
         }
         Ok(())
@@ -154,29 +155,33 @@ impl Coordinator {
         self.stopped
     }
     pub fn start(&mut self, stage: &str) -> Result<(), String> {
-        let a = self.plan.assignments.get(stage).ok_or("未知阶段")?;
+        let a = self
+            .plan
+            .assignments
+            .get(stage)
+            .ok_or(say("lib-unknown-phase", &[]))?;
         if self.stopped
             || self.active.is_some()
             || self.deliveries.contains_key(stage)
             || self.receipt.is_some()
         {
-            return Err("任务未就绪或工作树已有写入者".into());
+            return Err(say("lib-task-isn-t-ready", &[]));
         }
         if a.depends_on
             .iter()
             .any(|id| !self.deliveries.contains_key(id))
         {
-            return Err("依赖尚未交付".into());
+            return Err(say("lib-dependency-hasn-t-delivered", &[]));
         }
         self.active = Some(stage.into());
         Ok(())
     }
     pub fn deliver(&mut self, stage: &str, d: Delivery) -> Result<(), String> {
         if self.active() != Some(stage) || d.content.is_empty() || d.note.trim().is_empty() {
-            return Err("没有匹配的活动阶段或交付证据".into());
+            return Err(say("lib-no-matching-active-phase", &[]));
         }
         if !d.files.is_subset(&self.plan.assignments[stage].files) {
-            return Err("实际写入超出本阶段范围".into());
+            return Err(say("lib-what-was-actually-written", &[]));
         }
         self.deliveries.insert(stage.into(), d);
         self.active = None;
@@ -192,7 +197,7 @@ impl Coordinator {
         assignments: Option<BTreeMap<String, Assignment>>,
     ) -> Result<(), String> {
         if self.active.is_some() {
-            return Err("先停止当前写入者".into());
+            return Err(say("lib-stop-current-writer-first", &[]));
         }
         let mut plan = self.plan.clone();
         if let Some(a) = assignments {
@@ -208,12 +213,16 @@ impl Coordinator {
         Ok(())
     }
     pub fn review(&mut self, mut r: StageReview) -> Result<(), String> {
-        let role = self.plan.assignments.get(&r.stage).ok_or("未知阶段")?;
+        let role = self
+            .plan
+            .assignments
+            .get(&r.stage)
+            .ok_or(say("lib-unknown-phase", &[]))?;
         if self.stopped
             || self.active.is_some()
             || self.deliveries.len() != self.plan.assignments.len()
         {
-            return Err("必须先完成全部实施与交接".into());
+            return Err(say("lib-all-implementation-handovers-must", &[]));
         }
         if r.attempt != self.attempt
             || r.before.is_empty()
@@ -221,7 +230,7 @@ impl Coordinator {
             || r.reviewer != role.reviewer
             || r.evidence.trim().is_empty()
         {
-            return Err("验收身份、只读快照或证据不符".into());
+            return Err(say("lib-review-identity-read-only", &[]));
         }
         if r.items
             .iter()
@@ -243,13 +252,13 @@ impl Coordinator {
             || self.active.is_some()
             || self.reviews.len() != self.plan.assignments.len()
         {
-            return Err("验收未齐全".into());
+            return Err(say("lib-reviews-aren-t-all", &[]));
         }
         if actual_files
             .iter()
             .any(|f| !self.plan.assignments.values().any(|a| a.files.contains(f)))
         {
-            return Err("净变更越界".into());
+            return Err(say("lib-net-changes-go-outside", &[]));
         }
         for (id, role) in &self.plan.assignments {
             let r = &self.reviews[id];
@@ -261,7 +270,7 @@ impl Coordinator {
                     .iter()
                     .any(|test| r.tests.get(test) != Some(&TestResult::Passed))
             {
-                return Err("验收未通过、已过期或缺少必要测试".into());
+                return Err(say("lib-review-didn-t-pass", &[]));
             }
         }
         use sha2::{Digest, Sha256};

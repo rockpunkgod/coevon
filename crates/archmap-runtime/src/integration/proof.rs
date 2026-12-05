@@ -1,4 +1,5 @@
 use super::{content, git, Worktree};
+use archmap_infra::i18n::say;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, path::Path};
 /// The accepted material can be fast-forwarded after the user commits it in an IDE.
@@ -60,7 +61,8 @@ impl AcceptedTree {
         )?;
         let listed: BTreeSet<&Path> = files.iter().map(Path::new).collect();
         for item in paths.split(|b| *b == 0).filter(|i| !i.is_empty()) {
-            let p = std::str::from_utf8(item).map_err(|_| "非 UTF-8 文件路径")?;
+            let p = std::str::from_utf8(item)
+                .map_err(|_| say("integration-proof-file-path-isn-t", &[]))?;
             if !listed.contains(Path::new(p)) {
                 return Ok(false);
             }

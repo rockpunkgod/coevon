@@ -1,3 +1,4 @@
+using ArchMap.Ui;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 
@@ -96,7 +97,7 @@ public partial class App : Application
             File.AppendAllText(Path.Combine(Model.Engine.LocalBase, "app-error.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {error}\n\n");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        try { (Current as App)?.window?.ShowMessage("界面出错了，任务不受影响。原因已经记录在日志里，可以继续使用；如果反复出现，请重启 ArchMap", error: true); }
+        try { (Current as App)?.window?.ShowMessage(Tr.T("app-something-went-wrong-in"), error: true); }
         catch (Exception) { }
     }
 

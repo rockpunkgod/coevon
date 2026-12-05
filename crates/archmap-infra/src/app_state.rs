@@ -1,4 +1,5 @@
 //! Read-only compatibility with AppState.FileFor and app.model.state_file.
+use crate::i18n::say;
 use serde_json::Value;
 use sha1::{Digest, Sha1};
 use std::{
@@ -21,13 +22,13 @@ pub fn data_dir() -> io::Result<PathBuf> {
     if let Some(dir) = env::var_os("ARCHMAP_LEGACY_DATA_DIR") {
         let p = PathBuf::from(dir);
         if !p.is_absolute() {
-            return Err(io::Error::other("旧版本数据目录必须是绝对路径"));
+            return Err(io::Error::other(say("app-state-older-version-s-data", &[])));
         }
         return Ok(p);
     }
     let local = env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("找不到旧版本本机数据目录"))?;
+        .ok_or_else(|| io::Error::other(say("app-state-older-version-s-local", &[])))?;
     let config = local.join("Programs/ArchMap/engine.json");
     if let Some(dir) = json_file(&config)?
         .and_then(|json| json["data_dir"].as_str().map(PathBuf::from))
@@ -53,7 +54,10 @@ pub fn read(map: &Path, directory: &Path) -> io::Result<Option<Value>> {
         let path = directory.join("state").join(format!("{id}.json"));
         if let Some(value) = json_file(&path)? {
             if !value.is_object() {
-                return Err(io::Error::other("旧版项目偏好需要 JSON 对象"));
+                return Err(io::Error::other(say(
+                    "app-state-older-project-preferences-need",
+                    &[],
+                )));
             }
             return Ok(Some(value));
         }
@@ -67,7 +71,7 @@ pub fn recent(directory: &Path) -> io::Result<Vec<PathBuf>> {
     };
     let rows = v
         .as_array()
-        .ok_or_else(|| io::Error::other("旧版最近项目列表无效"))?;
+        .ok_or_else(|| io::Error::other(say("app-state-older-recent-projects-list", &[])))?;
     Ok(rows
         .iter()
         .filter_map(Value::as_str)

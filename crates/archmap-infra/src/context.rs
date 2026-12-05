@@ -1,4 +1,5 @@
 //! The exact UTF-8 material attached to a conversation. Only the manifest goes to the window.
+use crate::i18n::say;
 use archmap_core::MapDocument;
 use serde::Serialize;
 use serde_json::Value;
@@ -53,12 +54,21 @@ impl Material {
                 .manifest
                 .items
                 .iter()
-                .map(|item| format!("{} {} 字节", item.label, item.bytes))
+                .map(|item| {
+                    say(
+                        "context-bytes",
+                        &[("label", &item.label), ("bytes", &item.bytes)],
+                    )
+                })
                 .collect::<Vec<_>>()
-                .join("、");
-            format!(
-                "要发出的内容共 {} 字节，超过了 {LIMIT} 字节的上限（{breakdown}）。少选几个步骤或文件再试。",
-                self.manifest.total
+                .join(&say("list-sep", &[]));
+            say(
+                "context-what-would-be-sent",
+                &[
+                    ("total", &self.manifest.total),
+                    ("LIMIT", &LIMIT),
+                    ("breakdown", &breakdown),
+                ],
             )
         })
     }
@@ -89,9 +99,9 @@ impl Material {
                 .map(|i| i.label.as_str())
                 .collect();
             if !names.is_empty() {
-                return Err(format!(
-                    "附件“{}”含有疑似密钥，请确认后再发送。",
-                    names.join("”、“")
+                return Err(say(
+                    "context-attachment-looks-like-holds",
+                    &[("join", &names.join(&say("context-text", &[])))],
                 ));
             }
         }
@@ -99,11 +109,11 @@ impl Material {
     }
 }
 
-fn title(node: &Value) -> &str {
+fn title(node: &Value) -> std::borrow::Cow<'_, str> {
     node["title"]
         .as_str()
         .or_else(|| node["name"].as_str())
-        .unwrap_or("未命名")
+        .map_or_else(|| say("context-untitled", &[]).into(), Into::into)
 }
 
 pub fn build(
@@ -125,7 +135,7 @@ pub fn build(
                 false,
             );
         } else {
-            problems.push("选中的地图步骤已失效".to_owned());
+            problems.push(say("context-selected-map-steps-are", &[]).to_owned());
         }
     }
     if !selected.is_empty() {
@@ -136,23 +146,39 @@ pub fn build(
             .filter(|e| !e.trace_only && e.kind != "loop")
         {
             if selected.contains(edge.source.as_str()) {
-                neighbors.insert((edge.source.clone(), "下游", edge.target.clone()));
+                neighbors.insert((
+                    edge.source.clone(),
+                    say("details-downstream", &[]),
+                    edge.target.clone(),
+                ));
             }
             if selected.contains(edge.target.as_str()) {
-                neighbors.insert((edge.target, "上游", edge.source));
+                neighbors.insert((edge.target, say("details-upstream", &[]), edge.source));
             }
         }
         for (from, direction, id) in neighbors {
             if let Some(node) = details.get(&id) {
-                let label = format!("{from} 的{direction} · {id} {}", title(node));
+                let label = say(
+                    "context-text-2",
+                    &[
+                        ("from", &from),
+                        ("direction", &direction),
+                        ("id", &id),
+                        ("title", &title(node)),
+                    ],
+                );
                 let body = format!("\n{label}\n");
                 material.push("neighbor", label, body, false);
             }
         }
         let facts = doc.criteria(steps);
         for (kind, field, name) in [
-            ("criteria", "criteria", "验收标准"),
-            ("decision", "decisions", "历史决策"),
+            (
+                "criteria",
+                "criteria",
+                say("details-acceptance-criteria", &[]),
+            ),
+            ("decision", "decisions", say("chat-past-decisions", &[])),
         ] {
             for &id in &selected {
                 let value = &facts[id][field];
@@ -178,12 +204,18 @@ pub fn build(
     for (index, name) in files.into_iter().enumerate() {
         let mut label = filename(name);
         if counts[&label] > 1 {
-            label = format!("{label}（附件 {}）", index + 1);
+            label = say(
+                "context-attachment",
+                &[("label", &label), ("index", &(index + 1))],
+            );
         }
         let body = match read(name) {
             Ok(body) => body,
             Err(error) => {
-                problems.push(format!("附件“{label}”无法读取：{error}"));
+                problems.push(say(
+                    "context-attachment-can-t-be",
+                    &[("label", &label), ("error", &error)],
+                ));
                 material.push("file", label, String::new(), false);
                 continue;
             }
@@ -200,7 +232,7 @@ pub fn build(
         problems.push(reason);
     }
     if !problems.is_empty() {
-        material.manifest.problem = Some(problems.join("。"));
+        material.manifest.problem = Some(problems.join(&say("group-drawn-end", &[])));
     }
     material
 }

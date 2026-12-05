@@ -27,14 +27,14 @@ namespace ArchMap;
 
 public sealed partial class MainWindow : Window, IShell
 {
-    public static readonly (string Keys, string What)[] KeyList =
+    public static (string Keys, string What)[] KeyList => new[]
     {
-        ("Ctrl+F", "搜索"), ("Esc", "清除搜索、追踪和选择"), ("Ctrl+1 … 6", "全图、流程、接口、待办清单、改动，打开严格流程时还有任务中心"), ("Ctrl+Shift+1 … 9", "仓库组里的第几个仓库"), ("Ctrl+Shift+F", "在仓库组里找：所有仓库的段、步骤、接口"), ("Alt+← / Alt+→", "回到上一张、下一张打开过的地图，跨仓库也算；下钻时回上一层"), ("↑ ↓ ← →", "在步骤之间移动"),
-        ("Alt+1 … 6", "展开或收起当前页面的标签"), ("Ctrl+N", "提业务需求"),
-        ("Shift+方向键 / Shift+点击", "选一段流程"), ("Ctrl+点击 / Ctrl+空格", "逐个加选"), ("Ctrl+A", "选中整段"), ("D / U", "追踪下游 / 上游"),
-        ("Ctrl+C", "复制改动单"), ("Ctrl+Enter", "加入待办清单；在对话里是发送"), ("Ctrl+Shift+C", "复制勾选的待办清单"), ("Ctrl+I", "显示或收起右栏"),
-        ("Ctrl+O", "打开另一张地图"), ("F5", "重新读取地图"), ("F6", "在搜索、内容和右栏之间切换"), ("Shift+F10 / 菜单键", "右键菜单"),
-        ("全图：拖动 / 滚轮", "平移（Shift+滚轮横向）"), ("全图：Ctrl+滚轮、+ / -、0", "缩放、适应窗口"), ("全图：双击空白处", "适应窗口"),
+        ("Ctrl+F", Tr.T("main-search")), ("Esc", Tr.T("main-clear-search-trace-selection")), ("Ctrl+1 … 6", Tr.T("main-map-flow-interfaces-do")), ("Ctrl+Shift+1 … 9", Tr.T("main-repo-group-s-repositories")), ("Ctrl+Shift+F", Tr.T("main-find-in-repo-group")), ("Alt+← / Alt+→", Tr.T("main-back-previous-or-next")), ("↑ ↓ ← →", Tr.T("main-move-between-steps")),
+        ("Alt+1 … 6", Tr.T("main-open-or-close-current")), ("Ctrl+N", Tr.T("title-business")),
+        (Tr.T("main-shift-arrow-keys-shift"), Tr.T("main-select-run-flow")), (Tr.T("main-ctrl-click-ctrl-space"), Tr.T("main-add-selection-one-at")), ("Ctrl+A", Tr.T("main-select-whole-stage")), ("D / U", Tr.T("main-trace-downstream-upstream")),
+        ("Ctrl+C", Tr.T("details-copy-change-order")), ("Ctrl+Enter", Tr.T("main-add-do-list-in")), ("Ctrl+Shift+C", Tr.T("main-copy-ticked-do-items")), ("Ctrl+I", Tr.T("main-show-or-hide-right")),
+        ("Ctrl+O", Tr.T("main-open-another-map")), ("F5", Tr.T("main-read-map-again")), ("F6", Tr.T("main-move-between-search-content")), (Tr.T("main-shift-f10-menu-key"), Tr.T("main-context-menu")),
+        (Tr.T("main-map-drag-wheel"), Tr.T("main-pan-shift-wheel-sideways")), (Tr.T("main-map-ctrl-wheel-0"), Tr.T("main-zoom-fit-window")), (Tr.T("main-map-double-click-empty"), Tr.T("main-fit-window")),
     };
 
     readonly LaunchOptions options;
@@ -65,6 +65,8 @@ public sealed partial class MainWindow : Window, IShell
     public MainWindow(LaunchOptions options)
     {
         this.options = options;
+        // The language is known before anything is made, so every part says its words in it from the start.
+        EarlyLanguage();
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -109,7 +111,7 @@ public sealed partial class MainWindow : Window, IShell
             var text = $"{Math.Round(z * 100)}%";
             if (ZoomText.Content as string == text) return;
             ZoomText.Content = text;
-            AutomationProperties.SetName(ZoomText, $"缩放 {text}，适应窗口");
+            AutomationProperties.SetName(ZoomText, Tr.T("main-zoom-fit-window-2", ("text", text)));
         };
 
         var q = DispatcherQueue;
@@ -143,6 +145,23 @@ public sealed partial class MainWindow : Window, IShell
 
     static string WindowFile => Path.Combine(Engine.LocalBase, "window.json");
 
+    /// <summary>The person's language from last time (or Windows'), and a test's or a screenshot's, which doesn't change
+    /// the person's choice.</summary>
+    static void EarlyLanguage()
+    {
+        var choice = "";
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(WindowFile));
+            if (doc.RootElement.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String)
+                choice = language.GetString() ?? "";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+        Tr.Choose(choice);
+        var asked = Environment.GetEnvironmentVariable("ARCHMAP_LANGUAGE");
+        if (!string.IsNullOrEmpty(asked)) Tr.Set(asked);
+    }
+
     void PlaceWindow()
     {
         int w = options.Width, h = options.Height;
@@ -159,7 +178,6 @@ public sealed partial class MainWindow : Window, IShell
                 if (doc.RootElement.TryGetProperty("motion", out var motion)) Motion.Choice = motion.GetString() ?? "";
                 if (doc.RootElement.TryGetProperty("requirements", out var marks)) requirementMarks = marks.GetBoolean();
                 if (doc.RootElement.TryGetProperty("assembly", out var target) && target.ValueKind == JsonValueKind.String) assemblyTarget = target.GetString();
-                if (doc.RootElement.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String) Tr.Choose(language.GetString() ?? "");
             }
             catch { }
         }
@@ -278,7 +296,7 @@ public sealed partial class MainWindow : Window, IShell
         {
             Loading.IsActive = false;
             if (Data == null) ShowEmpty(true, e.Message);
-            else ShowMessage($"重新读取失败，这里还是上一次的内容：{e.Message}", error: true);
+            else ShowMessage(Tr.T("main-reading-again-failed-so", ("message", e.Message)), error: true);
             return;
         }
         if (cts.IsCancellationRequested) return;
@@ -329,16 +347,16 @@ public sealed partial class MainWindow : Window, IShell
         // A map's version is usually written as "date · branch commit". People read the date: the rest shows on hover.
         var version = d.Doc.Version ?? "";
         var dated = version.Length >= 10 && DateOnly.TryParseExact(version[..10], "yyyy-MM-dd", out _);
-        StVer.Text = version.Length == 0 ? "" : dated ? $"地图更新于 {version[..10]}" : $"地图版本 {version}";
+        StVer.Text = version.Length == 0 ? "" : dated ? Tr.T("main-map-updated", ("version", version[..10])) : Tr.T("main-map-version", ("version", version));
         ToolTipService.SetToolTip(StVer, dated && version.Length > 10 ? version : null);
         if (d.Problems.Count > 0)
         {
-            StProblems.Content = $"⚠ {d.Problems.Count} 处和代码对不上";
+            StProblems.Content = Tr.T("main-match-code", ("count", d.Problems.Count));
             ToolTipService.SetToolTip(StProblems, string.Join("\n", d.Problems.Take(15)));
             StProblems.Visibility = Visibility.Visible;
         }
         else StProblems.Visibility = Visibility.Collapsed;
-        if (external) ShowMessage("地图文件有变化，已重新读取。");
+        if (external) ShowMessage(Tr.T("main-map-file-changed-was"));
         if (first && sel.Count > 0 && select != null)
             DispatcherQueue.TryEnqueue(() => App.Guard(() => { if (view == "graph") graph.OpenAt(sel[0]); else Reveal(sel[0]); }));
         if (newModuleId is { } module && d.IsMod(module))
@@ -389,11 +407,11 @@ public sealed partial class MainWindow : Window, IShell
             ShowProject(null);
             // One way in: a code folder. One with a map opens; one without gets a draft that an Agent draws and the person reviews.
             // The sample is for looking around first. A map kept outside its code still opens from the quiet link.
-            var project = Kit.Primary("\uE8F4", "打开项目…", StartCreateMap, "选代码所在的文件夹");
-            var sample = Kit.Secondary("\uE7BE", "看看示例项目", () => _ = OpenSample());
-            var file = new HyperlinkButton { Content = "打开单独存放的地图文件…", Style = Res.Style("QuietLinkStyle"), HorizontalAlignment = HorizontalAlignment.Center };
+            var project = Kit.Primary("\uE8F4", Tr.T("menu-open-project"), StartCreateMap, Tr.T("main-pick-folder-with-code"));
+            var sample = Kit.Secondary("\uE7BE", Tr.T("main-see-sample-project"), () => _ = OpenSample());
+            var file = new HyperlinkButton { Content = Tr.T("main-open-map-file-kept"), Style = Res.Style("QuietLinkStyle"), HorizontalAlignment = HorizontalAlignment.Center };
             file.Click += (_, _) => OnOpen(this, new RoutedEventArgs());
-            var panel = Kit.Empty("\uE8F4", "从一个项目开始", "选代码所在的文件夹：已经有地图就直接打开，没有就请 Agent 画一张，你审过才生效。");
+            var panel = Kit.Empty("\uE8F4", Tr.T("main-start-from-project"), Tr.T("main-pick-folder-with-code-2"));
             var buttons = Kit.Row(8, project, sample);
             buttons.HorizontalAlignment = HorizontalAlignment.Center;
             buttons.Margin = new Thickness(0, 12, 0, 0);
@@ -401,24 +419,24 @@ public sealed partial class MainWindow : Window, IShell
         }
         else
         {
-            var panel = Kit.Empty("\uE783", "这张地图打不开", "文件没有被改动。修好后点“重新读取”，或者打开另一个项目。");
-            var open = Kit.Primary("\uE8F4", "打开另一个项目…", StartCreateMap);
+            var panel = Kit.Empty("\uE783", Tr.T("main-map-can-t-be"), Tr.T("main-file-wasn-t-changed"));
+            var open = Kit.Primary("\uE8F4", Tr.T("main-open-another-project"), StartCreateMap);
             // The title bar names the project that could not open, not the one open before it.
             ShowProject(mapPath != null ? FolderName(mapPath, repoPath) : null);
-            var buttons = Kit.Row(8, open, Kit.Secondary("\uE72C", "重新读取", () => _ = Reload(external: false)));
+            var buttons = Kit.Row(8, open, Kit.Secondary("\uE72C", Tr.T("menu-reload"), () => _ = Reload(external: false)));
             buttons.HorizontalAlignment = HorizontalAlignment.Center;
             buttons.Margin = new Thickness(0, 12, 0, 0);
             // The project goes by its folder's name. Where the file is can be copied, for fixing it, by keyboard as well.
             UIElement? which = null;
             if (mapPath is { } path)
             {
-                var name = Kit.Hint($"项目：{FolderName(path, repoPath)}");
+                var name = Kit.Hint(Tr.T("main-project", ("folderName", FolderName(path, repoPath))));
                 name.VerticalAlignment = VerticalAlignment.Center;
-                var row = Kit.Row(4, name, Kit.IconButton("\uE8C8", "复制地图文件的位置", () => CopyText(path, "已复制地图文件的位置")));
+                var row = Kit.Row(4, name, Kit.IconButton("\uE8C8", Tr.T("main-copy-map-file-s"), () => CopyText(path, Tr.T("main-map-file-location-copied"))));
                 row.HorizontalAlignment = HorizontalAlignment.Center;
                 which = row;
             }
-            EmptyHost.Child = Kit.Fill(panel, which, Kit.Selectable(Kit.Tone("danger", $"原因：{problem}")), buttons);
+            EmptyHost.Child = Kit.Fill(panel, which, Kit.Selectable(Kit.Tone("danger", Tr.T("main-reason", ("problem", problem)))), buttons);
         }
         LayoutPane();
         UpdateCommands();
@@ -533,8 +551,8 @@ public sealed partial class MainWindow : Window, IShell
         var d = Data;
         if (d == null) return;
         StTrace.Visibility = OnMap ? Visibility.Visible : Visibility.Collapsed;
-        StTrace.Text = TraceDir != null && sel.Count > 0 ? (Traced.Count > 0 ? $"{TraceName} {Traced.Count} 处" : $"没有{TraceName}")
-            : Matches != null ? $"搜索到 {Matches.Count} 处" : "";
+        StTrace.Text = TraceDir != null && sel.Count > 0 ? (Traced.Count > 0 ? Tr.T("main-text", ("traceName", TraceName), ("count", Traced.Count)) : Tr.T("main-no", ("traceName", TraceName)))
+            : Matches != null ? Tr.T("main-text-2", ("count", Matches.Count)) : "";
     }
 
     void RefreshAll(bool rebuildDetails = false)
@@ -599,10 +617,10 @@ public sealed partial class MainWindow : Window, IShell
         RefreshAll(rebuildDetails: true);
         // A trace that reaches nothing says so where the person is looking, instead of dimming the whole map.
         if (TraceDir != null && sel.Count > 0 && Traced.Count == 0)
-            ShowMessage($"{string.Join("、", sel.Take(3))}{(sel.Count > 3 ? " 等" : "")} 没有{TraceName}。");
+            ShowMessage(Tr.T("main-no-2", ("join", string.Join(Tr.T("list-sep"), sel.Take(3))), ("sel", (sel.Count > 3 ? Tr.T("main-others") : "")), ("traceName", TraceName)));
     }
 
-    string TraceName => TraceDir == "down" ? "下游" : "上游";
+    string TraceName => TraceDir == "down" ? Tr.T("details-downstream") : Tr.T("details-upstream");
 
     void Recompute()
     {
@@ -692,7 +710,7 @@ public sealed partial class MainWindow : Window, IShell
     public void CopyBrief()
     {
         if (Data == null || sel.Count == 0) return;
-        CopyOrder(Data.Brief(sel, State.Action, State.Goals, State.Note), sel, Data.Label(sel), $"已复制 {Data.Label(sel)} 的改动单，粘贴给 Agent 即可。");
+        CopyOrder(Data.Brief(sel, State.Action, State.Goals, State.Note), sel, Data.Label(sel), Tr.T("main-copied-change-order-for", ("label", Data.Label(sel))));
     }
 
     /// <summary>
@@ -729,7 +747,7 @@ public sealed partial class MainWindow : Window, IShell
         if (Data == null) return;
         var (file, name) = MapData.SplitAnchor(anchor);
         var path = Data.DiskPath(file);
-        if (!File.Exists(path)) { ShowMessage($"找不到文件：{path}", error: true); return; }
+        if (!File.Exists(path)) { ShowMessage(Tr.T("main-file-not-found", ("path", path)), error: true); return; }
         int line = 0;
         if (name.Length > 0)
         {
@@ -765,7 +783,7 @@ public sealed partial class MainWindow : Window, IShell
             }
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
-        catch (Exception e) { ShowMessage($"打不开：{e.Message}", error: true); }
+        catch (Exception e) { ShowMessage(Tr.T("main-can-t-open", ("message", e.Message)), error: true); }
     }
 
     static string? FindOnPath(string exe) =>
@@ -787,38 +805,38 @@ public sealed partial class MainWindow : Window, IShell
             it.Click += (_, _) => act();
             return it;
         }
-        m.Items.Add(Item("追踪下游", null, () => { if (TraceDir != "down") SetTrace("down"); }, "D", "\uE74B"));
-        m.Items.Add(Item("追踪上游", null, () => { if (TraceDir != "up") SetTrace("up"); }, "U", "\uE74A"));
+        m.Items.Add(Item(Tr.T("main-trace-downstream"), null, () => { if (TraceDir != "down") SetTrace("down"); }, "D", "\uE74B"));
+        m.Items.Add(Item(Tr.T("main-trace-upstream"), null, () => { if (TraceDir != "up") SetTrace("up"); }, "U", "\uE74A"));
         m.Items.Add(new MenuFlyoutSeparator());
-        m.Items.Add(Item("复制改动单", Symbol.Copy, CopyBrief, "Ctrl+C"));
-        m.Items.Add(Item("加入待办清单", Symbol.Add, () => _ = AddToTodo(), "Ctrl+Enter"));
-        m.Items.Add(Item("复制编号", null, () => CopyText(d.Label(sel), $"已复制：{d.Label(sel)}"), null, "\uE8C8"));
+        m.Items.Add(Item(Tr.T("details-copy-change-order"), Symbol.Copy, CopyBrief, "Ctrl+C"));
+        m.Items.Add(Item(Tr.T("main-add-do-list"), Symbol.Add, () => _ = AddToTodo(), "Ctrl+Enter"));
+        m.Items.Add(Item(Tr.T("main-copy-ids"), null, () => CopyText(d.Label(sel), Tr.T("main-copied", ("label", d.Label(sel)))), null, "\uE8C8"));
         if (d.IsStep(id) && IsAssembly && d.ById[id].From != null)
-            m.Items.Add(Item("怎么用…", null, () => _ = EditPlan(id), null, "\uE70F"));
+            m.Items.Add(Item(Tr.T("main-how-use"), null, () => _ = EditPlan(id), null, "\uE70F"));
         else if (d.IsStep(id) && !IsAssembly)
-            m.Items.Add(Item("加到新项目…", null, () => _ = AddToNewProject(sel.Count > 0 ? sel : [id]), null, "\uE710"));
+            m.Items.Add(Item(Tr.T("main-add-new-project"), null, () => _ = AddToNewProject(sel.Count > 0 ? sel : [id]), null, "\uE710"));
         var code = d.CodeOf(id);
         if (code.Count > 0)
         {
             var anchors = string.Join("\n", code.Select(a => { var (f, n) = MapData.SplitAnchor(a); return d.FullPath(f) + (n.Length > 0 ? "  " + n : ""); }));
-            m.Items.Add(Item("复制代码位置", null, () => CopyText(anchors, "已复制代码位置"), null, "\uE8C8"));
-            var sub = new MenuFlyoutSubItem { Text = "打开代码", Icon = new FontIcon { Glyph = "\uE943" } };
+            m.Items.Add(Item(Tr.T("details-copy-code-location-2"), null, () => CopyText(anchors, Tr.T("details-code-location-copied")), null, "\uE8C8"));
+            var sub = new MenuFlyoutSubItem { Text = Tr.T("main-open-code"), Icon = new FontIcon { Glyph = "\uE943" } };
             foreach (var a in code.Take(12)) sub.Items.Add(Item(a, null, () => OpenCode(a)));
             m.Items.Add(sub);
         }
         m.Items.Add(new MenuFlyoutSeparator());
         if (d.IsStep(id))
         {
-            if (view != "flow") m.Items.Add(Item("在流程中显示", Symbol.List, () => Reveal(id, "flow")));
-            if (view != "graph") m.Items.Add(Item("在全图中显示", Symbol.Map, () => Reveal(id, "graph")));
-            m.Items.Add(Item("选中整段", Symbol.SelectAll, () => Select(d.StageOf[id].Nodes.Select(n => n.Id), focus: id), "Ctrl+A"));
+            if (view != "flow") m.Items.Add(Item(Tr.T("main-show-in-flow"), Symbol.List, () => Reveal(id, "flow")));
+            if (view != "graph") m.Items.Add(Item(Tr.T("main-show-on-map"), Symbol.Map, () => Reveal(id, "graph")));
+            m.Items.Add(Item(Tr.T("main-select-whole-stage"), Symbol.SelectAll, () => Select(d.StageOf[id].Nodes.Select(n => n.Id), focus: id), "Ctrl+A"));
         }
         else
         {
-            if (view != "modules") m.Items.Add(Item("在接口中显示", Symbol.Link, () => Reveal(id, "modules")));
-            if (view != "graph") m.Items.Add(Item("在全图中显示", Symbol.Map, () => Reveal(id, "graph")));
+            if (view != "modules") m.Items.Add(Item(Tr.T("main-show-in-interfaces"), Symbol.Link, () => Reveal(id, "modules")));
+            if (view != "graph") m.Items.Add(Item(Tr.T("main-show-on-map"), Symbol.Map, () => Reveal(id, "graph")));
             if (d.Users.TryGetValue(id, out var users) && users.Count > 0)
-                m.Items.Add(Item($"选中用到它的 {users.Count} 个步骤", Symbol.SelectAll, () => Select(users.Select(u => u.Step), focus: users[0].Step)));
+                m.Items.Add(Item(Tr.T("main-select-use", ("count", users.Count)), Symbol.SelectAll, () => Select(users.Select(u => u.Step), focus: users[0].Step)));
         }
         m.ShowAt(target, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = at });
     }
@@ -963,17 +981,17 @@ public sealed partial class MainWindow : Window, IShell
         {
             // A project goes by the name of its folder. Where that folder is shows on hover.
             var it = new MenuFlyoutItem { Text = FolderName(entry.Map, entry.Repo) };
-            ToolTipService.SetToolTip(it, entry.Repo == null ? entry.Label : $"{entry.Label}\n代码仓库 {entry.Repo}");
+            ToolTipService.SetToolTip(it, entry.Repo == null ? entry.Label : Tr.T("main-code-repository", ("label", entry.Label), ("repo", entry.Repo)));
             it.Click += (_, _) => _ = OpenMap(entry.Map, entry.Repo);
             ProjectMenu.Items.Add(it);
         }
         // The host knows which checkout each map was opened with. Its list is ready the next time this menu opens.
         _ = ReadRecent();
         if (ProjectMenu.Items.Count > 0) ProjectMenu.Items.Add(new MenuFlyoutSeparator());
-        var project = new MenuFlyoutItem { Text = "打开项目…", Icon = new FontIcon { Glyph = "\uE8F4" } };
+        var project = new MenuFlyoutItem { Text = Tr.T("menu-open-project"), Icon = new FontIcon { Glyph = "\uE8F4" } };
         project.Click += OnCreateMap;
         ProjectMenu.Items.Add(project);
-        var open = new MenuFlyoutItem { Text = "打开地图文件…", Icon = new FontIcon { Glyph = "\uE8E5" } };
+        var open = new MenuFlyoutItem { Text = Tr.T("menu-open-map"), Icon = new FontIcon { Glyph = "\uE8E5" } };
         open.Click += OnOpen;
         ProjectMenu.Items.Add(open);
     }
@@ -998,7 +1016,7 @@ public sealed partial class MainWindow : Window, IShell
         }
         var dlg = new ContentDialog
         {
-            Title = "键盘快捷键", CloseButtonText = "关闭", DefaultButton = ContentDialogButton.Close,
+            Title = Tr.T("menu-keys"), CloseButtonText = Tr.T("library-close"), DefaultButton = ContentDialogButton.Close,
             Content = new ScrollViewer { Content = grid, MaxHeight = 520 },
         };
         await ShowDialog(dlg);

@@ -1,6 +1,7 @@
 //! Recorded activity of every agent in this workspace, including ones started elsewhere.
 use crate::project::Project;
 use archmap_core::MapDocument;
+use archmap_infra::i18n::say;
 use archmap_infra::{activity::Journal, overlay};
 use serde_json::{Value, json};
 use std::{
@@ -56,7 +57,7 @@ fn project(doc: &MapDocument, rows: &[Value]) -> Vec<Card> {
                 who: text(agent, "agent_name").into(),
                 role: role.into(),
                 state: text(agent, "status").into(),
-                source: "Agent 自己说的，没有核对".into(),
+                source: say("hagents-what-agent-said-about", &[]),
                 at: text(agent, "updated_at").into(),
                 activity: text(agent, "last_progress").into(),
                 steps: agent["current_steps"]
@@ -94,15 +95,14 @@ fn project(doc: &MapDocument, rows: &[Value]) -> Vec<Card> {
             }
             card.at = text(row, "at").into();
             card.activity = match kind {
-                "progress" => text(data, "message"),
-                "claim" => "认领步骤",
-                "question" => text(data, "question"),
-                "proposal" => "已提交地图提案",
-                "module_evidence" => "已报告接口证据",
-                _ => "已报告测试结果",
-            }
-            .into();
-            card.source = "Agent 自己说的，没有核对".into();
+                "progress" => text(data, "message").into(),
+                "claim" => say("tl-claimed-steps", &[]),
+                "question" => text(data, "question").into(),
+                "proposal" => say("hagents-submitted-map-proposal", &[]),
+                "module_evidence" => say("hagents-reported-interface-evidence", &[]),
+                _ => say("hagents-reported-test-results", &[]),
+            };
+            card.source = say("hagents-what-agent-said-about", &[]);
             card.state = text(data, "reported_status").to_owned();
             if !matches!(
                 card.state.as_str(),
@@ -118,7 +118,7 @@ fn project(doc: &MapDocument, rows: &[Value]) -> Vec<Card> {
             card.who = data["agent_name"].as_str().unwrap_or(agent).to_owned();
             card.role = role.into();
             card.state = text(data, "status").into();
-            card.source = "以前的记录，现在没有核对".into();
+            card.source = say("hagents-earlier-record-not-checked", &[]);
             card.at = text(row, "at").into();
             card.activity = data["progress"]
                 .as_str()
@@ -191,7 +191,7 @@ pub fn snapshot(p: &Project) -> Result<Value, String> {
             // The window names the task by its title. The round and the stage are said in words.
             let mut scope = Vec::new();
             if !card.round.is_empty() {
-                scope.push(format!("第 {} 轮", card.round));
+                scope.push(say("hagents-round", &[("round", &card.round)]));
             }
             if !card.stage.is_empty() {
                 scope.push(p.role_name(&card.stage).to_owned());

@@ -1,6 +1,7 @@
 //! The repo group file and where its repositories are on this computer. The file can go into a team's repository: it
 //! names each repository, gives it a short name and a colour the window uses everywhere, and says where to clone it from.
 //! Where a repository is on this computer is kept apart, in the program's data folder, so a shared file carries no paths.
+use crate::i18n::say;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -109,9 +110,9 @@ impl Group {
     /// Adds a repository under a name not yet used, with a short name and colour of its own. Returns its name.
     pub fn add(&mut self, folder_name: &str, url: Option<String>) -> String {
         let base = if folder_name.trim().is_empty() {
-            "仓库"
+            say("repo-group-file-repository", &[])
         } else {
-            folder_name.trim()
+            folder_name.trim().to_owned()
         };
         let mut name = base.to_owned();
         let mut k = 2;

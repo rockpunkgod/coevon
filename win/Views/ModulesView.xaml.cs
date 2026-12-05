@@ -15,7 +15,7 @@ namespace ArchMap.Views;
 public sealed class ModuleItem : INotifyPropertyChanged
 {
     /// <summary>What a screen reader says for the row.</summary>
-    public override string ToString() => $"{Name}，{Kind}";
+    public override string ToString() => Tr.T("modules-text", ("name", Name), ("kind", Kind));
 
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
@@ -45,7 +45,7 @@ public sealed class ModuleItem : INotifyPropertyChanged
 public sealed class ModuleGroup : ObservableCollection<ModuleItem>
 {
     public string Name { get; init; } = "";
-    public string CountText => $"{Count} 个";
+    public string CountText => Tr.T("details-text-3", ("count", Count));
 }
 
 public sealed class PinItem
@@ -111,7 +111,7 @@ public sealed partial class ModulesView : UserControl
         {
             var rows = d == null ? new List<(ActivityEvent Row, TaskActivity? Task)>() : RunOverlay.Evidence(d, id);
             item.Evidence = rows.Count > 0
-                ? $"运行证据 {rows.Count} 份 · 最近 {RunPanels.FormatLabel(RunOverlay.Text(rows[0].Row.Data, "format"))} {RunPanels.Time(rows[0].Row.At)}"
+                ? Tr.T("modules-run-evidence-latest", ("count", rows.Count), ("formatLabel", RunPanels.FormatLabel(RunOverlay.Text(rows[0].Row.Data, "format"))), ("time", RunPanels.Time(rows[0].Row.At)))
                 : "";
         }
         UpdateEvidenceDetail();
@@ -131,7 +131,7 @@ public sealed partial class ModulesView : UserControl
         var id = picked[0];
         var rows = RunOverlay.Evidence(d!, id);
         EvidenceDetail.Visibility = Visibility.Visible;
-        var heading = $"{d!.Title(id)}（{id}）· 运行证据（{rows.Count} 份）";
+        var heading = Tr.T("modules-run-evidence", ("title", d!.Title(id)), ("id", id), ("count", rows.Count));
         EvidenceExpander.Header = heading;
         // The control takes the name a screen reader reads from its first heading only.
         AutomationProperties.SetName(EvidenceExpander, heading);
@@ -159,7 +159,7 @@ public sealed partial class ModulesView : UserControl
         EventHandler? refresh = null;
         Action? filterRefresh = null;
         if (picked.Count != 1)
-            body.Children.Add(new TextBlock { Text = "先在列表里选一个模块，再查看或挂上证据。", TextWrapping = TextWrapping.Wrap });
+            body.Children.Add(new TextBlock { Text = Tr.T("modules-pick-module-in-list"), TextWrapping = TextWrapping.Wrap });
         else
         {
             var id = picked[0];
@@ -170,15 +170,15 @@ public sealed partial class ModulesView : UserControl
             filterRefresh = Fill;
             d.Overlay.Changed += refresh;
             RunOverlay.Changed += filterRefresh;
-            body.Children.Add(new TextBlock { Text = $"{d.Title(id)}（{id}）的运行证据：按时间和对应提交留存，点开可看文本内容。", TextWrapping = TextWrapping.Wrap });
+            body.Children.Add(new TextBlock { Text = Tr.T("modules-run-evidence-kept-by", ("title", d.Title(id)), ("id", id)), TextWrapping = TextWrapping.Wrap });
             body.Children.Add(listHost);
             body.Children.Add(RunPanels.AttachEvidence(() => host.Data, id, ActualTheme));
         }
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = "模块运行证据",
+            XamlRoot = XamlRoot, FlowDirection = Tr.Direction, Title = Tr.T("modules-module-run-evidence"),
             Content = new ScrollViewer { Content = body, MaxHeight = 520, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            CloseButtonText = "关闭", DefaultButton = ContentDialogButton.Close,
+            CloseButtonText = Tr.T("library-close"), DefaultButton = ContentDialogButton.Close,
         };
         try { await dialog.ShowAsync(); }
         catch (Exception) { }   // another dialog is already open on this window
@@ -224,23 +224,23 @@ public sealed partial class ModulesView : UserControl
         }
         items.Clear();
         var groups = new List<ModuleGroup>();
-        foreach (var grp in d.Modules.GroupBy(m => string.IsNullOrEmpty(m.Group) ? "其他" : m.Group!))
+        foreach (var grp in d.Modules.GroupBy(m => string.IsNullOrEmpty(m.Group) ? Tr.T("chat-other") : m.Group!))
         {
             var g = new ModuleGroup { Name = grp.Key };
             foreach (var m in grp)
             {
                 var facts = new List<string>();
-                if (m.Pins.Count > 0) facts.Add($"{m.Pins.Count} 个引脚");
-                if (m.Irq.Count > 0) facts.Add($"中断 {string.Join("、", m.Irq.Select(q => MapData.Get(q, "name") + " " + MapData.Get(q, "priority")))}");
-                if (m.Dma.Count > 0) facts.Add($"DMA {string.Join("、", m.Dma.Select(x => MapData.Get(x, "stream")).Where(x => x.Length > 0))}");
-                if (m.Via.Count > 0) facts.Add($"经由 {string.Join("、", m.Via.Select(d.Title))}");
-                if (m.Config.Count > 0 && facts.Count < 2) facts.Add(string.Join("；", m.Config.Take(3).Select(kv => $"{kv.Key}={MapData.Str(kv.Value)}")));
+                if (m.Pins.Count > 0) facts.Add(Tr.T("modules-text-2", ("count", m.Pins.Count)));
+                if (m.Irq.Count > 0) facts.Add(Tr.T("modules-interrupts", ("join", string.Join(Tr.T("list-sep"), m.Irq.Select(q => MapData.Get(q, "name") + " " + MapData.Get(q, "priority"))))));
+                if (m.Dma.Count > 0) facts.Add(Tr.T("modules-dma", ("join", string.Join(Tr.T("list-sep"), m.Dma.Select(x => MapData.Get(x, "stream")).Where(x => x.Length > 0)))));
+                if (m.Via.Count > 0) facts.Add(Tr.T("modules-via", ("join", string.Join(Tr.T("list-sep"), m.Via.Select(d.Title)))));
+                if (m.Config.Count > 0 && facts.Count < 2) facts.Add(string.Join(Tr.T("assembly-warning-sep"), m.Config.Take(3).Select(kv => $"{kv.Key}={MapData.Str(kv.Value)}")));
                 var users = d.Users[m.Id];
                 var item = new ModuleItem
                 {
                     Id = m.Id, Name = m.Name, Kind = m.Kind ?? "", What = m.What ?? "", Glyph = GlyphFor(m),
                     Facts = string.Join(" · ", facts),
-                    UsedBy = users.Count == 0 ? "没有步骤用到" : $"{users.Count} 个步骤：{string.Join("、", users.Take(4).Select(u => u.Step))}{(users.Count > 4 ? " 等" : "")}",
+                    UsedBy = users.Count == 0 ? Tr.T("layout-used-by-no-step") : Tr.T("modules-text-3", ("count", users.Count), ("join", string.Join(Tr.T("list-sep"), users.Take(4).Select(u => u.Step))), ("users", (users.Count > 4 ? Tr.T("main-others") : ""))),
                 };
                 items[m.Id] = item;
                 g.Add(item);
@@ -404,19 +404,19 @@ public sealed partial class ModulesView : UserControl
             return b;
         }
 
-        var idBox = Box("ID（必填）", "如 uart-debug、payment-api", "模块 ID，必填");
-        var nameBox = Box("名称（必填）", "如 调试串口、支付接口", "模块名称，必填");
-        var kindBox = Box("类型（可选）", "如 串口、API 服务、数据库", "模块类型，可选");
+        var idBox = Box(Tr.T("modules-id-required"), Tr.T("modules-for-example-uart-debug"), Tr.T("modules-module-id-required"));
+        var nameBox = Box(Tr.T("modules-name-required"), Tr.T("modules-for-example-debug-serial"), Tr.T("modules-module-name-required"));
+        var kindBox = Box(Tr.T("modules-kind-optional"), Tr.T("modules-for-example-serial-port"), Tr.T("modules-module-kind-optional"));
         var groups = d.Modules.Select(m => m.Group).Where(g => !string.IsNullOrEmpty(g)).Distinct().Take(3).ToList();
-        var groupBox = Box("分组（可选）", groups.Count > 0 ? $"如 {string.Join("、", groups)}；留空归入“其他”" : "留空归入“其他”", "模块分组，可选");
-        var whatBox = Box("说明（可选）", "这个模块对外提供什么、谁在用它", "模块说明，可选");
+        var groupBox = Box(Tr.T("modules-group-optional"), groups.Count > 0 ? Tr.T("modules-for-example-leave-empty", ("join", string.Join(Tr.T("list-sep"), groups))) : Tr.T("modules-leave-empty-for-other"), Tr.T("modules-module-group-optional"));
+        var whatBox = Box(Tr.T("modules-what-does-optional"), Tr.T("modules-what-module-offers-who"), Tr.T("modules-module-description-optional"));
         whatBox.AcceptsReturn = true;
         whatBox.TextWrapping = TextWrapping.Wrap;
         whatBox.MinHeight = 60;
         whatBox.MaxHeight = 120;
         // code locations are read against the map's source root ("root"), which is not always the repository
         var atRepo = d.Root is "" or ".";
-        var codeBox = Box("代码位置（可选，每行一个）", "drivers/uart.c\napi/pay.ts:createOrder", "代码位置，可选，每行一个相对地图源码根的路径或 文件:符号");
+        var codeBox = Box(Tr.T("panels-code-locations-optional-one"), "drivers/uart.c\napi/pay.ts:createOrder", Tr.T("modules-code-locations-optional-one"));
         codeBox.AcceptsReturn = true;
         codeBox.TextWrapping = TextWrapping.NoWrap;
         codeBox.FontFamily = new FontFamily("Cascadia Mono, Consolas");
@@ -425,21 +425,21 @@ public sealed partial class ModulesView : UserControl
         ScrollViewer.SetHorizontalScrollBarVisibility(codeBox, ScrollBarVisibility.Auto);
         var codeHint = new TextBlock
         {
-            Text = atRepo ? "相对地图源码根（这张地图就是仓库根目录）的路径，可写成 文件 或 文件:符号。"
-                : $"相对地图源码根 {d.Root}/ 的路径，可写成 文件 或 文件:符号；如 drivers/uart.c 指 {d.Root}/drivers/uart.c。",
+            Text = atRepo ? Tr.T("modules-paths-relative-map-s")
+                : Tr.T("modules-paths-relative-map-s-2", ("root", d.Root)),
             Style = (Style)Application.Current.Resources["AppCaptionTextBlockStyle"],
             Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -8, 0, 0),
         };
 
         // related steps, preselecting the steps that are selected in the map right now
         var preset = host.Sel.Where(d.IsStep).ToHashSet();
-        var stepsHeader = new TextBlock { Text = "相关步骤（可选）" };
+        var stepsHeader = new TextBlock { Text = Tr.T("modules-related-steps-optional") };
         var stepList = new ListView
         {
             SelectionMode = ListViewSelectionMode.Multiple, MaxHeight = 220, BorderThickness = new Thickness(1),
             BorderBrush = (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"], CornerRadius = new CornerRadius(4),
         };
-        AutomationProperties.SetName(stepList, "相关步骤，可多选");
+        AutomationProperties.SetName(stepList, Tr.T("modules-related-steps-pick-any"));
         foreach (var n in d.Nodes)
         {
             var stage = d.StageOf.TryGetValue(n.Id, out var s) ? s.Name : "";
@@ -454,12 +454,12 @@ public sealed partial class ModulesView : UserControl
             AutomationProperties.SetName(li, n.Title.Length > 0 ? n.Title : n.Id);
             stepList.Items.Add(li);
         }
-        void CountSteps() => stepsHeader.Text = stepList.SelectedItems.Count > 0 ? $"相关步骤（可选，已选 {stepList.SelectedItems.Count} 个）" : "相关步骤（可选）";
+        void CountSteps() => stepsHeader.Text = stepList.SelectedItems.Count > 0 ? Tr.T("modules-related-steps-optional-picked", ("count", stepList.SelectedItems.Count)) : Tr.T("modules-related-steps-optional");
         stepList.SelectionChanged += (_, _) => CountSteps();
         CountSteps();
         UIElement steps = d.Nodes.Count > 0 ? stepList : new TextBlock
         {
-            Text = "地图里还没有步骤。", Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            Text = Tr.T("modules-map-has-no-steps"), Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
         };
 
         var error = new TextBlock
@@ -477,9 +477,9 @@ public sealed partial class ModulesView : UserControl
         // the dialog does not scroll its content itself: on a short window the step list and the error would be cut off
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = "添加模块",
+            XamlRoot = XamlRoot, FlowDirection = Tr.Direction, Title = Tr.T("modules-add-module"),
             Content = new ScrollViewer { Content = form, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
-            PrimaryButtonText = "添加", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Primary,
+            PrimaryButtonText = Tr.T("modules-add"), CloseButtonText = Tr.T("group-cancel"), DefaultButton = ContentDialogButton.Primary,
         };
 
         void ShowError(string message, Control? field = null)
@@ -499,7 +499,7 @@ public sealed partial class ModulesView : UserControl
             foreach (var c in inputs) c.IsEnabled = !on;
             progress.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             dialog.IsPrimaryButtonEnabled = !on;
-            dialog.PrimaryButtonText = on ? "正在添加…" : "添加";
+            dialog.PrimaryButtonText = on ? Tr.T("modules-adding") : Tr.T("modules-add");
         }
 
         dialog.PrimaryButtonClick += async (_, args) =>
@@ -510,15 +510,15 @@ public sealed partial class ModulesView : UserControl
             if (addStale || !SameMap(host.Data?.MapPath, mapPath))
             {
                 dialog.IsPrimaryButtonEnabled = false;
-                ShowError("当前打开的地图已经换了，这个表单不会再写入。请关闭后在新地图里重新添加。");
+                ShowError(Tr.T("modules-map-s-open-has"));
                 return;
             }
             var id = idBox.Text.Trim();
             var name = nameBox.Text.Trim();
-            if (id.Length == 0) { ShowError("请填写模块 ID。", idBox); return; }
-            if (id.Any(char.IsWhiteSpace)) { ShowError("模块 ID 不能包含空格。", idBox); return; }
-            if (host.Data?.Has(id) == true) { ShowError($"地图里已经有 ID 为 {id} 的模块或步骤，请换一个。", idBox); return; }
-            if (name.Length == 0) { ShowError("请填写模块名称。", nameBox); return; }
+            if (id.Length == 0) { ShowError(Tr.T("modules-enter-module-id"), idBox); return; }
+            if (id.Any(char.IsWhiteSpace)) { ShowError(Tr.T("modules-module-id-can-t"), idBox); return; }
+            if (host.Data?.Has(id) == true) { ShowError(Tr.T("modules-map-already-has-module", ("id", id)), idBox); return; }
+            if (name.Length == 0) { ShowError(Tr.T("modules-enter-module-name"), nameBox); return; }
             var code = new List<string>();
             foreach (var raw in codeBox.Text.Split('\r', '\n'))
             {
@@ -527,7 +527,7 @@ public sealed partial class ModulesView : UserControl
                 var file = Regex.Replace(line, @":[^:/]*$", "");
                 if (Regex.IsMatch(line, @"^([A-Za-z]:|/|~)") || file.Split('/').Contains(".."))
                 {
-                    ShowError($"代码位置要写相对地图源码根的路径，不能是绝对路径或带 ..：{raw.Trim()}", codeBox);
+                    ShowError(Tr.T("modules-code-locations-must-be", ("trim", raw.Trim())), codeBox);
                     return;
                 }
                 if (!code.Contains(line)) code.Add(line);
@@ -543,7 +543,7 @@ public sealed partial class ModulesView : UserControl
             catch (Exception ex)
             {
                 SetBusy(false);
-                ShowError($"没有添加：{ex.Message}");
+                ShowError(Tr.T("modules-not-added", ("message", ex.Message)));
                 return;
             }
             SetBusy(false);

@@ -3,6 +3,7 @@
 //! The source stays visible on every row: what the host measured and what a model claimed must
 //! never look alike. Unknown event kinds keep their recorded name, so nothing is hidden.
 use crate::tone::Tone;
+use archmap_infra::i18n::say;
 use archmap_runtime::journal::{LoggedEvent, Source};
 use serde::Deserialize;
 use serde_json::Value;
@@ -65,14 +66,34 @@ impl Line {
     }
 }
 
-pub fn source(source: &Source) -> (&'static str, Tone, &'static str) {
+pub fn source(source: &Source) -> (String, Tone, String) {
     match source {
         // Who did it is not a state; only what nobody checked is marked.
-        Source::Runner => ("后台", Tone::Neutral, "后台服务记录的动作"),
-        Source::Git => ("Git", Tone::Neutral, "后台服务用 Git 核对的实际改动"),
-        Source::Compiler => ("编译器", Tone::Neutral, "编译器给出的结果"),
-        Source::Manual => ("你", Tone::Neutral, "你确认的操作"),
-        Source::SelfReport => ("Agent 说", Tone::Warn, "Agent 自己说的，后台服务没有核对"),
+        Source::Runner => (
+            say("tl-service", &[]),
+            Tone::Neutral,
+            say("tl-action-background-service-recorded", &[]),
+        ),
+        Source::Git => (
+            "Git".to_string(),
+            Tone::Neutral,
+            say("tl-actual-changes-background-service", &[]),
+        ),
+        Source::Compiler => (
+            say("tl-compiler", &[]),
+            Tone::Neutral,
+            say("tl-what-compiler-reported", &[]),
+        ),
+        Source::Manual => (
+            say("tasks-you", &[]),
+            Tone::Neutral,
+            say("tl-action-you-confirmed", &[]),
+        ),
+        Source::SelfReport => (
+            say("tl-agent-says", &[]),
+            Tone::Warn,
+            say("tl-what-agent-said-about", &[]),
+        ),
     }
 }
 
@@ -97,24 +118,41 @@ fn strings(value: &Value) -> Vec<String> {
 }
 
 fn executor(payload: &Value) -> Line {
-    let event = payload["protocol_event"].as_str().unwrap_or("未命名动作");
+    let unnamed = say("tl-unnamed-action", &[]);
+    let event = payload["protocol_event"].as_str().unwrap_or(&unnamed);
     let target = payload["target"].as_str();
     let started = payload["started"] == true;
     let failed = payload["failed"] == true;
     let name = |now: &str, done: &str| if started { now } else { done }.to_owned();
     let mut line = match event {
-        "command_execution" => {
-            Line::new("command", name("正在执行命令", "执行命令")).detail(target)
-        }
-        "file_change" => Line::new("edit", name("正在改动文件", "改动文件")),
-        "mcp_tool_call" => Line::new("gear", name("正在调用工具", "调用工具")).detail(target),
-        "tool_use" => Line::new("gear", "使用工具").detail(target),
-        "web_search" => Line::new("search", name("正在联网搜索", "联网搜索")).detail(target),
-        "step_update" => Line::new("pulse", "模型正在处理"),
+        "command_execution" => Line::new(
+            "command",
+            name(&say("tl-running-command", &[]), &say("tl-ran-command", &[])),
+        )
+        .detail(target),
+        "file_change" => Line::new(
+            "edit",
+            name(
+                &say("tl-changing-files", &[]),
+                &say("tasks-changed-files", &[]),
+            ),
+        ),
+        "mcp_tool_call" => Line::new(
+            "gear",
+            name(&say("tl-calling-tool", &[]), &say("tl-called-tool", &[])),
+        )
+        .detail(target),
+        "tool_use" => Line::new("gear", say("tl-used-tool", &[])).detail(target),
+        "web_search" => Line::new(
+            "search",
+            name(&say("tl-searching-web", &[]), &say("tl-searched-web", &[])),
+        )
+        .detail(target),
+        "step_update" => Line::new("pulse", say("tl-model-working", &[])),
         other => match other.strip_prefix("Denied tool: ") {
-            Some(tool) => Line::new("blocked", "已拦截工具请求")
+            Some(tool) => Line::new("blocked", say("tl-tool-request-blocked", &[]))
                 .detail(Some(tool))
-                .outcome("已拒绝", Tone::Warn),
+                .outcome(say("tl-refused", &[]), Tone::Warn),
             None => Line::new("dot", other),
         },
     };
@@ -123,16 +161,16 @@ fn executor(payload: &Value) -> Line {
     line.files = strings(&payload["files"]);
     line.more_files = payload["more_files"].as_u64().unwrap_or(0) as usize;
     if started {
-        line.outcome = Some(("进行中".into(), Tone::Accent));
+        line.outcome = Some((say("tasks-in-progress", &[]), Tone::Accent));
     } else if let Some(code) = payload["exit_code"].as_i64() {
         // How it went first; the exit code only when it failed, for whoever looks into it.
         line.outcome = Some(if code == 0 {
-            ("成功".into(), Tone::Success)
+            (say("tl-succeeded", &[]), Tone::Success)
         } else {
-            (format!("失败 · 退出码 {code}"), Tone::Danger)
+            (say("tl-failed-exit-code", &[("code", &code)]), Tone::Danger)
         });
     } else if failed {
-        line.outcome = Some(("失败".into(), Tone::Danger));
+        line.outcome = Some((say("run-failed", &[]), Tone::Danger));
     }
     line
 }
@@ -154,54 +192,65 @@ pub fn describe(row: &LoggedEvent) -> Line {
         "cli_activity" => executor(payload),
         "usage" => {
             let usage = archmap_infra::agents::RunUsage::deserialize(payload).ok();
-            Line::new("info", "本次运行用量")
+            Line::new("info", say("tl-run-s-usage", &[]))
                 .detail(usage.as_ref().map(crate::usage::text).as_deref())
         }
         "limit_reached" => {
             let limit = archmap_runtime::limits::LimitReached::deserialize(payload).ok();
-            Line::new("stop", "已到上限，本轮停止").detail(limit.map(|l| l.reason()).as_deref())
+            Line::new("stop", say("tl-limit-reached-round-stopped", &[]))
+                .detail(limit.map(|l| l.reason()).as_deref())
         }
-        "stage_limits" => Line::new("info", "已更新本轮阶段上限"),
-        "confirmed" => Line::new("shield", "确认派工，范围和提示词已冻结"),
-        "test_command" => Line::new("test", "保存必需测试命令").detail(text("name")),
-        "launch_requested" => Line::new("play", "启动实施").detail(Some(agent_name(&event.agent))),
+        "stage_limits" => Line::new("info", say("tl-round-s-phase-limits", &[])),
+        "confirmed" => Line::new("shield", say("tl-dispatch-confirmed-scope-prompts", &[])),
+        "test_command" => {
+            Line::new("test", say("tl-required-test-command-saved", &[])).detail(text("name"))
+        }
+        "launch_requested" => Line::new("play", say("tl-implementation-started", &[]))
+            .detail(Some(agent_name(&event.agent))),
         "stage_changes" => {
             let files = strings(&payload["files"]);
-            let mut line = Line::new("diff", format!("核对到 {} 个文件有改动", files.len()));
+            let mut line = Line::new(
+                "diff",
+                say("tl-checked-changed", &[("files_count", &files.len())]),
+            );
             line.code = true;
             line.files = files;
             line
         }
-        "delivered" => Line::new("delivery", "阶段已交付").outcome("待验收", Tone::Warn),
-        "review_requested" => {
-            Line::new("play", "启动独立验收").detail(Some(agent_name(&event.agent)))
-        }
-        "reviewed" if payload["passed"] == true => {
-            Line::new("check", "验收完成").outcome("通过", Tone::Success)
-        }
-        "reviewed" => Line::new("return", "验收完成").outcome("退回", Tone::Danger),
-        "review_interrupted" => Line::new("alert", "验收中断")
+        "delivered" => Line::new("delivery", say("tl-phase-delivered", &[]))
+            .outcome(say("run-waiting-for-review", &[]), Tone::Warn),
+        "review_requested" => Line::new("play", say("tasks-start-independent-review", &[]))
+            .detail(Some(agent_name(&event.agent))),
+        "reviewed" if payload["passed"] == true => Line::new("check", say("tl-review-done", &[]))
+            .outcome(say("tasks-passed", &[]), Tone::Success),
+        "reviewed" => Line::new("return", say("tl-review-done", &[]))
+            .outcome(say("tasks-sent-back", &[]), Tone::Danger),
+        "review_interrupted" => Line::new("alert", say("tl-review-interrupted", &[]))
             .detail(text("reason"))
-            .outcome("未完成", Tone::Danger),
+            .outcome(say("chat-not-finished", &[]), Tone::Danger),
         "test_started" => {
-            let mut line = Line::new("test", "开始必需测试").detail(text("name"));
+            let mut line =
+                Line::new("test", say("tl-required-test-started", &[])).detail(text("name"));
             line.started = true;
             line
         }
         "test_finished" => {
-            let line = Line::new("test", "必需测试结束").detail(text("name"));
+            let line =
+                Line::new("test", say("tl-required-test-finished", &[])).detail(text("name"));
             match payload["exit_code"].as_i64() {
-                Some(0) => line.outcome("通过", Tone::Success),
-                Some(code) => line.outcome(format!("没通过 · 退出码 {code}"), Tone::Danger),
-                None => line.outcome("没有结果", Tone::Danger),
+                Some(0) => line.outcome(say("tasks-passed", &[]), Tone::Success),
+                Some(code) => {
+                    line.outcome(say("tl-didn-t-pass-exit", &[("code", &code)]), Tone::Danger)
+                }
+                None => line.outcome(say("tl-no-result", &[]), Tone::Danger),
             }
         }
         // A test that did not run to its end says why in plain words, as the test's own section does.
         "test_interrupted" | "test_stale" => {
             let title = if event.kind == "test_stale" {
-                "必需测试已过期"
+                say("tl-required-test-expired", &[])
             } else {
-                "必需测试中断"
+                say("tl-required-test-interrupted", &[])
             };
             let line = Line::new("stop", title).detail(text("name"));
             match text("reason").map(crate::view::test_reason) {
@@ -209,26 +258,33 @@ pub fn describe(row: &LoggedEvent) -> Line {
                 _ => line,
             }
         }
-        "accepted" => Line::new("shield", "确认验收结果").outcome("可合入", Tone::Success),
+        "accepted" => Line::new("shield", say("tl-review-results-confirmed", &[]))
+            .outcome(say("tl-ready-merge", &[]), Tone::Success),
         "acceptance_waived" => {
             let reasons = payload["waivers"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(|item| {
-                    Some(format!(
-                        "第 {} 条：{}",
-                        item["key"].as_str()?,
-                        item["reason"].as_str()?
+                    Some(say(
+                        "tl-item",
+                        &[
+                            ("as_str", &(item["key"].as_str()?)),
+                            ("as_str2", &(item["reason"].as_str()?)),
+                        ],
                     ))
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            Line::new("shield", "已记录逐条签收理由").detail(Some(&reasons))
+            Line::new("shield", say("tl-per-item-sign-off", &[])).detail(Some(&reasons))
         }
-        "stopped" => Line::new("stop", "任务已停止，工作树保留").detail(text("reason")),
-        "interrupted" => Line::new("alert", "上次执行没有正常结束").detail(text("reason")),
-        "retry" => Line::new("return", "退回并新开一轮").detail(text("reason")),
+        "stopped" => {
+            Line::new("stop", say("tl-task-stopped-worktree-kept", &[])).detail(text("reason"))
+        }
+        "interrupted" => Line::new("alert", say("tl-last-run-didn-t", &[])).detail(text("reason")),
+        "retry" => {
+            Line::new("return", say("tasks-send-back-start-new-2", &[])).detail(text("reason"))
+        }
         "handoff" => {
             let to = ["provider", "model", "effort"]
                 .into_iter()
@@ -237,56 +293,61 @@ pub fn describe(row: &LoggedEvent) -> Line {
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()
                 .join(" / ");
-            Line::new("handoff", format!("阶段接力给 {to}")).detail(text("reason"))
+            Line::new("handoff", say("tl-phase-handed-over", &[("to", &to)])).detail(text("reason"))
         }
-        "external_references" => Line::new("link", "更新外部台账引用"),
-        "model" => Line::new("info", "实际型号").detail(text("model")),
+        "external_references" => {
+            Line::new("link", say("tl-external-tracker-references-updated", &[]))
+        }
+        "model" => Line::new("info", say("tl-actual-model", &[])).detail(text("model")),
         "report" => {
-            let steps = strings(&payload["steps"]).join("、");
+            let steps = strings(&payload["steps"]).join(&say("list-sep", &[]));
             let kind = match text("kind") {
-                Some("claim") => "认领步骤",
-                Some("progress") => "报告进度",
-                Some("question") => "提出问题",
-                Some("proposal") => "提出地图变更",
-                Some(other) => other,
-                None => "发来报告",
+                Some("claim") => say("tl-claimed-steps", &[]),
+                Some("progress") => say("tl-reported-progress", &[]),
+                Some("question") => say("tl-asked-question", &[]),
+                Some("proposal") => say("tl-proposed-map-change", &[]),
+                Some(other) => other.to_owned(),
+                None => say("tl-sent-report", &[]),
             };
             Line::new("chat", kind).detail(Some(&steps))
         }
         "checkpoint" => {
-            let mut line = Line::new("history", "记录检查点");
+            let mut line = Line::new("history", say("tl-checkpoint-recorded", &[]));
             line.files = strings(&payload["files"]);
             line
         }
-        "merge_requested" => Line::new("user", "确认合入").detail(text("target")),
+        "merge_requested" => {
+            Line::new("user", say("tl-merge-confirmed", &[])).detail(text("target"))
+        }
         "revert_requested" if matches!(event.source, Source::Manual) => {
-            Line::new("user", "确认撤回合入")
+            Line::new("user", say("tl-reverting-merge-confirmed", &[]))
         }
         "merge_reverted" if matches!(event.source, Source::Git) => {
-            Line::new("return", "合入已撤回").outcome("已撤回", Tone::Neutral)
+            Line::new("return", say("tl-merge-reverted", &[]))
+                .outcome(say("graph-reverted", &[]), Tone::Neutral)
         }
         "revert_refused" if matches!(event.source, Source::Git) => {
-            Line::new("blocked", "撤回被拒绝")
+            Line::new("blocked", say("tl-revert-refused", &[]))
                 .detail(text("reason"))
-                .outcome("已拒绝", Tone::Warn)
+                .outcome(say("tl-refused", &[]), Tone::Warn)
         }
         "merge_reverted" | "revert_requested" | "revert_refused" => {
-            Line::new("dot", "未核验的撤回记录")
+            Line::new("dot", say("tl-revert-record-not-verified", &[]))
         }
         // The commit stays in the row's raw record. People go by the branch it went into.
-        "merged" => Line::new("check", "已合入目标分支").outcome("已合入", Tone::Success),
-        "merged_with_warning" => Line::new("alert", "已合入，复核发现异常")
+        "merged" => Line::new("check", say("tl-merged-into-target-branch", &[]))
+            .outcome(say("run-merged", &[]), Tone::Success),
+        "merged_with_warning" => Line::new("alert", say("tl-merged-check-afterwards-found", &[]))
             .detail(text("reason"))
-            .outcome("需处理", Tone::Warn),
-        "external_map_applied" => {
-            Line::new("check", "外置地图已更新").outcome("已应用", Tone::Success)
-        }
-        "committed_only" => Line::new("alert", "任务已提交，目标分支还没有合入")
+            .outcome(say("tl-needs-attention", &[]), Tone::Warn),
+        "external_map_applied" => Line::new("check", say("tl-external-map-updated", &[]))
+            .outcome(say("tl-applied", &[]), Tone::Success),
+        "committed_only" => Line::new("alert", say("tl-task-committed-not-merged", &[]))
             .detail(text("reason"))
-            .outcome("待合入", Tone::Warn),
-        "merge_refused" => Line::new("blocked", "合入被拒绝")
+            .outcome(say("tl-waiting-merge", &[]), Tone::Warn),
+        "merge_refused" => Line::new("blocked", say("tl-merge-refused", &[]))
             .detail(text("reason"))
-            .outcome("已拒绝", Tone::Danger),
+            .outcome(say("tl-refused", &[]), Tone::Danger),
         other => Line::new("dot", other).detail(text("reason")),
     }
 }
@@ -365,9 +426,12 @@ pub fn entries(rows: &[LoggedEvent]) -> Vec<Entry<'_>> {
                 .map(|delta| {
                     let ms = delta.num_milliseconds();
                     if ms < 60_000 {
-                        format!("{}.{} 秒", ms / 1000, ms % 1000 / 100)
+                        say("tl-s", &[("ms", &(ms / 1000)), ("ms2", &(ms % 1000 / 100))])
                     } else {
-                        format!("{} 分 {} 秒", ms / 60_000, ms / 1000 % 60)
+                        say(
+                            "tl-min-s",
+                            &[("minutes", &(ms / 60_000)), ("ms", &(ms / 1000 % 60))],
+                        )
                     }
                 });
             Entry {

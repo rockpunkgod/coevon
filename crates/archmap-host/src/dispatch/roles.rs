@@ -1,6 +1,7 @@
 //! Who does what: each role's agent, model, effort and reviewer, from the person's choices or else from the map's team,
 //! and the team itself as the map describes it.
 use crate::project::Prefs;
+use archmap_infra::i18n::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -68,9 +69,15 @@ impl RoleSetting {
 pub(crate) fn team(doc: &archmap_core::MapDocument) -> Result<BTreeMap<String, Value>, String> {
     let team = archmap_core::team::profile(doc, None)?;
     let mut roles = BTreeMap::new();
-    for role in team["roles"].as_array().ok_or("无团队角色")? {
+    for role in team["roles"]
+        .as_array()
+        .ok_or(say("dispatch-roles-no-team-roles", &[]))?
+    {
         roles.insert(
-            role["id"].as_str().ok_or("角色缺少 id")?.to_owned(),
+            role["id"]
+                .as_str()
+                .ok_or(say("dispatch-roles-role-has-no-id", &[]))?
+                .to_owned(),
             role.clone(),
         );
     }

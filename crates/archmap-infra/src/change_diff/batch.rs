@@ -1,6 +1,7 @@
 //! Machine-readable change identities and streamed patches/blob contents.
 use super::Change;
 use crate::git;
+use crate::i18n::say;
 use std::{
     collections::{BTreeMap, HashMap},
     io::{BufRead, BufReader, Read, Write},
@@ -203,9 +204,13 @@ pub(super) fn changes(
         let [old_mode, _, old_oid, _, status] = fields.as_slice() else {
             return Err(format!("Invalid git diff --raw header: {header}"));
         };
-        let old = parts.next().ok_or("Git 路径不完整")?;
+        let old = parts
+            .next()
+            .ok_or(say("change-diff-batch-git-path-incomplete", &[]))?;
         let file = if status.starts_with(['R', 'C']) {
-            parts.next().ok_or("缺少重命名的新路径")?
+            parts
+                .next()
+                .ok_or(say("change-diff-batch-new-path-rename-missing", &[]))?
         } else {
             old
         };

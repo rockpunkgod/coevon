@@ -24,8 +24,8 @@ public sealed partial class DiffView : UserControl
         lines = Readable(diff);
         text = Kit.Mono("", wrap: false);
         text.TextTrimming = TextTrimming.None;
-        previous = Kit.IconButton("", "上一页差异", () => Turn(-1));
-        next = Kit.IconButton("", "下一页差异", () => Turn(1));
+        previous = Kit.IconButton("", Tr.T("diff-previous-page-changes"), () => Turn(-1));
+        next = Kit.IconButton("", Tr.T("diff-next-page-changes"), () => Turn(1));
         where.VerticalAlignment = VerticalAlignment.Center;
         var pager = Kit.Row(4, previous, where, next);
         pager.Visibility = Pages > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -34,7 +34,7 @@ public sealed partial class DiffView : UserControl
             Content = text, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 520, Padding = new Thickness(0, 0, 0, 12),
         };
-        Content = Kit.Column(8, pager, scroll, truncated ? Kit.Hint("只显示前 48 KiB 差异。完整内容请在 VS Code 中查看。") : null);
+        Content = Kit.Column(8, pager, scroll, truncated ? Kit.Hint(Tr.T("diff-only-first-48-kib")) : null);
         ActualThemeChanged += (_, _) => Draw();
         Loaded += (_, _) => Draw();
     }
@@ -66,15 +66,15 @@ public sealed partial class DiffView : UserControl
             {
                 header = false;
                 var part = Part.Match(line);
-                rows.Add((part.Success ? $"第 {part.Groups[1].Value} 行起" + (part.Groups[2].Value.Trim() is { Length: > 0 } inside ? $" · {inside}" : "") : line, 'h'));
+                rows.Add((part.Success ? Tr.T("diff-from-line", ("value", part.Groups[1].Value)) + (part.Groups[2].Value.Trim() is { Length: > 0 } inside ? $" · {inside}" : "") : line, 'h'));
             }
             else if (header)
             {
                 // Between a file's name and its first part there is only bookkeeping, except what happened to the file.
-                if (line.StartsWith("new file mode")) Mark("（新文件）");
-                else if (line.StartsWith("deleted file mode")) Mark("（已删除）");
-                else if (line.StartsWith("rename from ")) Mark($"（原名 {line["rename from ".Length..]}）");
-                else if (line.StartsWith("Binary files")) rows.Add(("二进制文件，不显示内容", 'h'));
+                if (line.StartsWith("new file mode")) Mark(Tr.T("diff-new-file"));
+                else if (line.StartsWith("deleted file mode")) Mark(Tr.T("diff-deleted"));
+                else if (line.StartsWith("rename from ")) Mark(Tr.T("diff-was", ("line", line["rename from ".Length..])));
+                else if (line.StartsWith("Binary files")) rows.Add((Tr.T("diff-binary-file-content-not"), 'h'));
             }
             else rows.Add((line, line.StartsWith('+') ? '+' : line.StartsWith('-') ? '-' : ' '));
         }

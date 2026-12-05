@@ -3,6 +3,7 @@
 //! window never waits for the network. Opening a repository's map is the window's usual way of opening a map.
 use crate::wake::Wake;
 use archmap_infra::activity::resolved;
+use archmap_infra::i18n::say;
 use archmap_infra::repo_group::{
     file::{Group, Places},
     git::{self, Pulled, Standing},
@@ -24,8 +25,9 @@ fn every() -> Duration {
 }
 
 /// What a page that needs the code says for a repository set to "map only".
-pub const MAP_ONLY: &str =
-    "这个仓库设成了只看地图：不读代码，所以这里看不到。在“仓库组”里取消“只看地图”就行。";
+pub fn map_only() -> String {
+    say("rgroup-repository-set-map-only", &[])
+}
 
 /// What a repository is doing in the background.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,7 +105,7 @@ impl RepoGroup {
         self.group
             .write(&self.group_file)
             .and_then(|_| self.places.write(&self.places_file))
-            .map_err(|e| format!("仓库组没能保存：{e}"))
+            .map_err(|e| say("rgroup-repo-group-couldn-t", &[("e", &e)]))
     }
 
     /// Where each repository stands, from what Git already knows (no network): uncommitted work, behind and ahead.
@@ -181,13 +183,14 @@ impl RepoGroup {
         };
         shared
             .write(path)
-            .map_err(|e| format!("仓库组文件没能保存：{e}"))
+            .map_err(|e| say("rgroup-repo-group-file-couldn", &[("e", &e)]))
     }
 
     /// Takes in a shared group file: repositories not yet in the group join it (keeping their short names and colours);
     /// those not on this computer are listed, to be cloned from their Git addresses.
     pub fn import(&mut self, path: &Path) -> Result<Value, String> {
-        let shared = Group::read(path).map_err(|e| format!("读不了这个仓库组文件：{e}"))?;
+        let shared =
+            Group::read(path).map_err(|e| say("rgroup-repo-group-file-can", &[("e", &e)]))?;
         if self.group.name.is_empty() {
             self.group.name = shared.name.clone();
         }
@@ -223,13 +226,13 @@ impl RepoGroup {
             .repos
             .iter()
             .find(|r| r.name == name)
-            .ok_or("仓库组里没有这个仓库")?
+            .ok_or(say("rgroup-repository-isn-t-in", &[]))?
             .url
             .clone()
-            .ok_or("这个仓库没有记下 Git 地址，只能自己找到它再添加文件夹。")?;
+            .ok_or(say("rgroup-repository-has-no-git", &[]))?;
         let into = folder.join(git::folder_for(&url));
         if into.exists() {
-            return Err("那个文件夹里已经有同名的文件夹了，换一个位置。".into());
+            return Err(say("rgroup-folder-already-has-folder", &[]));
         }
         self.status.entry(name.to_owned()).or_default().busy = Some(Work::Cloning);
         let key = name.to_owned();
@@ -265,7 +268,7 @@ impl RepoGroup {
     /// Takes a repository out of the group. Its folder stays where it is.
     pub fn remove(&mut self, name: &str) -> Result<(), String> {
         if !self.group.remove(name) {
-            return Err("仓库组里没有这个仓库".into());
+            return Err(say("rgroup-repository-isn-t-in", &[]));
         }
         self.places.0.remove(name);
         self.status.remove(name);
@@ -281,11 +284,11 @@ impl RepoGroup {
         wake: &Wake,
     ) -> Result<String, String> {
         if !git::plausible_url(url) {
-            return Err("这不像一个 Git 地址。".into());
+            return Err(say("rgroup-doesn-t-look-like", &[]));
         }
         let into = folder.join(git::folder_for(url));
         if into.exists() {
-            return Err("那个文件夹里已经有同名的文件夹了，换一个位置。".into());
+            return Err(say("rgroup-folder-already-has-folder", &[]));
         }
         let name = self
             .group
@@ -382,7 +385,7 @@ impl RepoGroup {
     pub fn compare(&self, items: &[(String, String)], settings: &Path) -> Result<Value, String> {
         use archmap_infra::repo_group::compare::step_facts;
         if !(2..=4).contains(&items.len()) {
-            return Err("选两到四步来比较。".into());
+            return Err(say("rgroup-choose-two-four-steps", &[]));
         }
         let mut out = Vec::new();
         for (name, step) in items {
@@ -391,18 +394,19 @@ impl RepoGroup {
                 .repos
                 .iter()
                 .find(|r| &r.name == name)
-                .ok_or("仓库组里没有这个仓库。")?;
+                .ok_or(say("rgroup-repository-isn-t-in-2", &[]))?;
             let repo = self
                 .places
                 .0
                 .get(name)
                 .filter(|p| p.is_dir())
-                .ok_or_else(|| format!("{name} 不在这台电脑上，先克隆它。"))?;
-            let map_file = map_of(repo, settings).ok_or_else(|| format!("{name} 还没有地图。"))?;
+                .ok_or_else(|| say("rgroup-isn-t-on-computer", &[("name", &name)]))?;
+            let map_file = map_of(repo, settings)
+                .ok_or_else(|| say("rgroup-has-no-map-yet", &[("name", &name)]))?;
             let map: Value = std::fs::read(&map_file)
                 .ok()
                 .and_then(|t| serde_json::from_slice(&t).ok())
-                .ok_or_else(|| format!("{name} 的地图读不了。"))?;
+                .ok_or_else(|| say("rgroup-s-map-can-t", &[("name", &name)]))?;
             let title = map["stages"]
                 .as_array()
                 .into_iter()
@@ -490,10 +494,7 @@ impl RepoGroup {
             })
             .collect();
         if parts.len() < 2 {
-            return Err(
-                "系统图要至少两个有地图的仓库。先在仓库组里加仓库，没有地图的先打开它画一张。"
-                    .into(),
-            );
+            return Err(say("rgroup-system-map-needs-at", &[]));
         }
         let folder = settings.with_file_name("system-map");
         let group = self.group.name.clone();
@@ -521,8 +522,7 @@ impl RepoGroup {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.system = None;
-                    self.system_view =
-                        json!({"state": "failed", "problem": "画系统图的线程意外结束"});
+                    self.system_view = json!({"state": "failed", "problem": say("rgroup-system-map-thread-ended", &[])});
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
             }
@@ -581,7 +581,7 @@ impl RepoGroup {
             .repos
             .iter_mut()
             .find(|r| r.name == name)
-            .ok_or("仓库组里没有这个仓库。")?;
+            .ok_or(say("rgroup-repository-isn-t-in-2", &[]))?;
         repo.map_only = on;
         self.save()
     }
@@ -659,10 +659,11 @@ fn make_system(group: &str, parts: &[SystemPart], folder: &Path) -> Made {
     let mut names = Vec::new();
     for part in parts {
         let name = &part.name;
-        let text = std::fs::read(&part.map).map_err(|e| format!("{name} 的地图读不了：{e}"))?;
+        let text = std::fs::read(&part.map)
+            .map_err(|e| say("rgroup-s-map-can-t-2", &[("name", &name), ("e", &e)]))?;
         maps.push(
             serde_json::from_slice::<Value>(&text)
-                .map_err(|e| format!("{name} 的地图格式不对：{e}"))?,
+                .map_err(|e| say("rgroup-s-map-isn-t", &[("name", &name), ("e", &e)]))?,
         );
         if part.map_only {
             continue;
@@ -690,7 +691,7 @@ fn make_system(group: &str, parts: &[SystemPart], folder: &Path) -> Made {
     map["repo"] = folder.to_string_lossy().into_owned().into();
     let path = folder.join("arch-map.json");
     let text = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| format!("系统图没能保存：{e}"))?;
+    std::fs::write(&path, text).map_err(|e| say("rgroup-system-map-couldn-t", &[("e", &e)]))?;
     let maybe = found.iter().filter(|l| !l.sure).count();
     Ok(json!({
         "state": "ready", "map": path, "repos": parts.len(),

@@ -1,5 +1,6 @@
 //! User-visible task evidence. The signed originals remain intact; display and copying share this filtered projection.
 use crate::{Session, task_view::Card, wake::Wake};
+use archmap_infra::i18n::say;
 use serde_json::json;
 use std::sync::mpsc;
 
@@ -12,7 +13,10 @@ pub struct Inspector {
     title: String,
 }
 fn legacy(card: &Card) -> Result<String, String> {
-    let root = card.folder().parent().ok_or("找不到任务根目录")?;
+    let root = card
+        .folder()
+        .parent()
+        .ok_or(say("task-info-task-root-folder-can", &[]))?;
     let current =
         archmap_infra::board::scan_project(&card.work.original_map, &card.work.main, None, root)?;
     let expected = std::fs::canonicalize(&card.work.repo).map_err(|e| e.to_string())?;
@@ -24,7 +28,7 @@ fn legacy(card: &Card) -> Result<String, String> {
                 .as_str()
                 .is_some_and(|s| std::fs::canonicalize(s).is_ok_and(|p| p == expected))
         })
-        .ok_or("旧任务不在当前项目中")?;
+        .ok_or(say("task-info-older-task-isn-t", &[]))?;
     let fields = [
         "id", "branch", "base", "status", "phase", "claims", "changed", "agents", "plan",
     ];
@@ -43,7 +47,7 @@ impl Inspector {
         self.text = match rx.try_recv() {
             Ok(Ok(text)) => text,
             Ok(Err(e)) => e,
-            Err(mpsc::TryRecvError::Disconnected) => "任务读取线程已结束。".into(),
+            Err(mpsc::TryRecvError::Disconnected) => say("task-info-task-reading-thread-has", &[]),
             Err(mpsc::TryRecvError::Empty) => return,
         };
         self.pending = None;
@@ -62,12 +66,14 @@ pub fn open(s: &mut Session, stage: Option<String>) {
     };
     let card = detail.card.clone();
     let attempt = detail.attempt;
-    let title = stage.as_ref().map_or("历史任务记录".into(), |id| {
-        format!(
-            "{} · 冻结提示词与参数",
-            crate::view::stage_name(s, detail, id)
-        )
-    });
+    let title = stage
+        .as_ref()
+        .map_or(say("tasks-past-task-records", &[]), |id| {
+            say(
+                "task-info-frozen-prompt-settings",
+                &[("stage_name", &crate::view::stage_name(s, detail, id))],
+            )
+        });
     let (send, recv) = mpsc::channel();
     s.task_info = Inspector {
         pending: Some(recv),
@@ -83,14 +89,14 @@ pub fn open(s: &mut Session, stage: Option<String>) {
             let host = archmap_runtime::run_host::TaskHost::open(card.folder())?;
             let state = host.state()?;
             if state.attempt() != attempt {
-                return Err("任务轮次已经变更，请重新打开。".into());
+                return Err(say("task-info-task-s-round-has", &[]));
             }
             let input = host.frozen_stage(&id)?;
             let assignment = state
                 .plan()
                 .assignments
                 .get(&id)
-                .ok_or("找不到这个阶段，请刷新任务。")?;
+                .ok_or(say("task-info-phase-can-t-be", &[]))?;
             let params = json!({"阶段":id,"轮次":attempt,"项目分支":state.plan().branch,"地图版本":state.plan().map_revision,"执行":assignment,"独立验收":input.reviewer});
             let readable = serde_json::to_string_pretty(&params).map_err(|e| e.to_string())?;
             Ok(format!("{}\n\n{}", readable, input.prompt))

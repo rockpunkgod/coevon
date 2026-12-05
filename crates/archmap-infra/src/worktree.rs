@@ -1,6 +1,7 @@
 //! Isolated Git workspaces. Creating one never stages, commits or stashes the original.
 mod external;
 use crate::git::{self, Identity};
+use crate::i18n::say;
 pub use external::{ExternalMap, ExternalRestore, EXTERNAL_MAP};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -16,7 +17,7 @@ fn clean(repo: &Path) -> Result<(), String> {
     )?
     .is_empty()
     {
-        return Err("派工需要干净的 Git 工作区，请先提交或 stash。".into());
+        return Err(say("worktree-dispatch-needs-clean-git", &[]));
     }
     for state in [
         "MERGE_HEAD",
@@ -29,7 +30,7 @@ fn clean(repo: &Path) -> Result<(), String> {
             .join(git::text(repo, &["rev-parse", "--git-path", state])?)
             .exists()
         {
-            return Err("Git 合并或变基仍在进行".into());
+            return Err(say("worktree-git-merge-or-rebase", &[]));
         }
     }
     Ok(())
@@ -50,7 +51,7 @@ impl Worktree {
         let top = dunce::canonicalize(git::text(&repo, &["rev-parse", "--show-toplevel"])?)
             .map_err(|e| e.to_string())?;
         if top != repo {
-            return Err("需要 Git 工作区根目录".into());
+            return Err(say("worktree-needs-root-folder-git", &[]));
         }
         clean(&repo)?;
         let target = git::text(&repo, &["symbolic-ref", "--short", "HEAD"])?;
@@ -64,13 +65,13 @@ impl Worktree {
                 rel.to_str().ok_or("non UTF-8 map")?.replace('\\', "/")
             );
             if git::text(&repo, &["cat-file", "-t", &spec])? != "blob" {
-                return Err("地图未提交".into());
+                return Err(say("worktree-map-isn-t-committed", &[]));
             }
         }
         // Storage must exist and be outside the original checkout, including directory junction aliases.
         let parent = dunce::canonicalize(storage).map_err(|e| e.to_string())?;
         if parent.starts_with(&repo) {
-            return Err("任务目录必须位于工作区外".into());
+            return Err(say("worktree-task-folder-must-be", &[]));
         }
         let folder = tempfile::Builder::new()
             .prefix("run-")
@@ -80,7 +81,7 @@ impl Worktree {
         let id = folder
             .file_name()
             .and_then(|v| v.to_str())
-            .ok_or("无效任务目录")?;
+            .ok_or(say("mod-not-valid-task-folder", &[]))?;
         let work = folder.join("work");
         let branch = format!("archmap/{id}");
         let work_arg = work.to_str().ok_or("non UTF-8 path")?;
@@ -91,9 +92,11 @@ impl Worktree {
         let task_map = match inside {
             Some(rel) => work.join(rel),
             None => {
-                let f = folder
-                    .join("map")
-                    .join(original_map.file_name().ok_or("地图路径没有文件名")?);
+                let f = folder.join("map").join(
+                    original_map
+                        .file_name()
+                        .ok_or(say("worktree-map-path-has-no", &[]))?,
+                );
                 fs::create_dir(f.parent().unwrap())
                     .and_then(|_| fs::copy(&original_map, &f))
                     .map_err(|e| e.to_string())?;
@@ -115,9 +118,9 @@ impl Worktree {
         if git::text(&task.main, &["symbolic-ref", "--short", "HEAD"])? != task.target
             || git::text(&task.main, &["rev-parse", "HEAD"])? != task.base
         {
-            return Err(format!(
-                "派工期间原分支变化，工作树保留在 {}",
-                folder.display()
+            return Err(say(
+                "worktree-original-branch-changed-during",
+                &[("folder", &folder.display())],
             ));
         }
         Ok(task)
@@ -162,8 +165,12 @@ impl Worktree {
         if changed.is_empty() {
             return git::text(&self.repo, &["rev-parse", "HEAD^{tree}"]);
         }
-        let private = tempfile::tempdir_in(self.repo.parent().ok_or("缺少任务目录")?)
-            .map_err(|e| e.to_string())?;
+        let private = tempfile::tempdir_in(
+            self.repo
+                .parent()
+                .ok_or(say("integration-task-folder-missing", &[]))?,
+        )
+        .map_err(|e| e.to_string())?;
         let pathspec = private.path().join("paths");
         let paths = changed
             .iter()
@@ -180,9 +187,9 @@ impl Worktree {
                 .output()
                 .map_err(|e| e.to_string())?;
             if !out.status.success() {
-                return Err(format!(
-                    "Git 快照失败：{}",
-                    String::from_utf8_lossy(&out.stderr)
+                return Err(say(
+                    "worktree-git-snapshot-failed",
+                    &[("from_utf8_lossy", &String::from_utf8_lossy(&out.stderr))],
                 ));
             }
             Ok(String::from_utf8_lossy(&out.stdout).trim().into())
@@ -195,7 +202,9 @@ impl Worktree {
             "--pathspec-file-nul",
             &format!(
                 "--pathspec-from-file={}",
-                pathspec.to_str().ok_or("任务目录路径不是 UTF-8")?
+                pathspec
+                    .to_str()
+                    .ok_or(say("worktree-task-folder-path-isn", &[]))?
             ),
         ])?;
         run(&["write-tree"])
@@ -227,7 +236,7 @@ impl Worktree {
             .iter()
             .any(|s| !matches!(s.len(), 40 | 64) || !s.bytes().all(|b| b.is_ascii_hexdigit()))
         {
-            return Err("无效的 Git 对象编号".into());
+            return Err(say("worktree-not-valid-git-object", &[]));
         }
         use std::io::Read;
         let mut child = git::command()

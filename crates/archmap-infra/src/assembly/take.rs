@@ -3,6 +3,7 @@
 //! dependency (another module to bring, or to replace), not something to copy. Library calls and calls the index could
 //! not follow are listed apart. Answered from the code index through `map_code::Graph`, so it can be tried on a
 //! hand-written graph.
+use crate::i18n::say;
 use crate::{
     facts::{End, Function},
     map_code::{in_repo, Graph, Owners},
@@ -50,7 +51,7 @@ pub fn take(
     let node = doc
         .nodes()
         .find(|n| n.id == id)
-        .ok_or_else(|| format!("地图上没有 {id}"))?;
+        .ok_or_else(|| say("assembly-take-isn-t-on-map", &[("id", &id)]))?;
     let mut out = Take::default();
     let mut queue: VecDeque<(Function, usize)> = VecDeque::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();

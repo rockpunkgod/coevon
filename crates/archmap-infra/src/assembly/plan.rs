@@ -3,13 +3,14 @@
 //! (used as it is, reworked, or only as a reference; what to add and what to take out). A step taken from a source keeps
 //! its code locations: once the agent has put that code in the new project, the map check finds them and the step has
 //! landed.
+use crate::i18n::say;
 use serde_json::{json, Value};
 
-/// How a module is used in the new project.
+/// How a module is used in the new project: the code, and its words' id.
 pub const HOWS: [(&str, &str); 3] = [
-    ("as_is", "原样用"),
-    ("rework", "改造"),
-    ("reference", "只参考"),
+    ("as_is", "how-as-is"),
+    ("rework", "how-rework"),
+    ("reference", "how-reference"),
 ];
 
 /// A repository a module comes from, as the new project's map records it (no paths of this computer).
@@ -30,30 +31,34 @@ pub fn add_step(
 ) -> Result<String, String> {
     let sources = map
         .as_object_mut()
-        .ok_or("新项目的地图格式不对")?
+        .ok_or(say("assembly-plan-new-project-s-map", &[]))?
         .entry("sources")
         .or_insert_with(|| json!([]));
-    let list = sources.as_array_mut().ok_or("新项目的地图格式不对")?;
+    let list = sources
+        .as_array_mut()
+        .ok_or(say("assembly-plan-new-project-s-map", &[]))?;
     if !list.iter().any(|s| s["name"] == source.name.as_str()) {
         list.push(json!({"name": source.name, "url": source.url}));
     }
     let stages = map
         .as_object_mut()
-        .ok_or("新项目的地图格式不对")?
+        .ok_or(say("assembly-plan-new-project-s-map", &[]))?
         .entry("stages")
         .or_insert_with(|| json!([]))
         .as_array_mut()
-        .ok_or("新项目的地图格式不对")?;
+        .ok_or(say("assembly-plan-new-project-s-map", &[]))?;
     if !stages.iter().any(|s| s["id"] == stage) {
-        stages.push(json!({"id": stage, "name": "新项目", "main": true, "nodes": []}));
+        stages.push(
+            json!({"id": stage, "name": say("asm-new-project", &[]), "main": true, "nodes": []}),
+        );
     }
     let target = stages
         .iter_mut()
         .find(|s| s["id"] == stage)
-        .ok_or("没有这一段")?;
+        .ok_or(say("assembly-plan-there-s-no-such", &[]))?;
     let nodes = target["nodes"]
         .as_array_mut()
-        .ok_or("新项目的地图格式不对")?;
+        .ok_or(say("assembly-plan-new-project-s-map", &[]))?;
     let mut n = 1;
     while nodes
         .iter()
@@ -86,7 +91,7 @@ pub fn set_plan(
     drop: &[String],
 ) -> Result<(), String> {
     if !HOWS.iter().any(|(h, _)| *h == how) {
-        return Err("处理方式只有原样用、改造、只参考三种".into());
+        return Err(say("assembly-plan-only-ways-use-are", &[]));
     }
     let node = map["stages"]
         .as_array_mut()
@@ -94,9 +99,9 @@ pub fn set_plan(
         .flatten()
         .flat_map(|s| s["nodes"].as_array_mut().into_iter().flatten())
         .find(|n| n["id"] == step)
-        .ok_or_else(|| format!("新项目的地图上没有 {step}"))?;
+        .ok_or_else(|| say("assembly-plan-new-project-s-map-2", &[("step", &step)]))?;
     if node.get("from").is_none() {
-        return Err(format!("{step} 不是从别的仓库加来的"));
+        return Err(say("assembly-plan-wasn-t-added-from", &[("step", &step)]));
     }
     node["plan"] = json!({"how": how, "add": add.trim(), "remove": remove.trim()});
     if !drop.is_empty() {
@@ -106,10 +111,12 @@ pub fn set_plan(
 }
 
 /// What the map says a planned step is.
-pub fn how_said(how: &str) -> &'static str {
-    HOWS.iter()
+pub fn how_said(how: &str) -> String {
+    let id = HOWS
+        .iter()
         .find(|(h, _)| *h == how)
-        .map_or("原样用", |(_, said)| said)
+        .map_or("how-as-is", |(_, id)| id);
+    say(id, &[])
 }
 
 #[cfg(test)]

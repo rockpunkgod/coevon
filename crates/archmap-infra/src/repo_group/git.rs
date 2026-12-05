@@ -3,6 +3,7 @@
 //! anything on a console here. Pulling only ever fast-forwards a clean checkout: it never merges, rebases or stashes,
 //! and when it cannot pull it says why and what to do.
 use crate::git::{command, text};
+use crate::i18n::say;
 use std::path::{Path, PathBuf};
 
 /// Whether a folder is the top of a Git checkout (a `.git` folder, or a `.git` file for a worktree).
@@ -73,16 +74,19 @@ fn quiet(cmd: &mut std::process::Command) -> &mut std::process::Command {
 /// Clones into `into` (which must not exist yet), a branch of it if one is named.
 pub fn clone(url: &str, into: &Path, branch: Option<&str>) -> Result<(), String> {
     if !plausible_url(url) {
-        return Err("这不像一个 Git 地址。".into());
+        return Err(say("rgroup-doesn-t-look-like", &[]));
     }
     if into.exists() {
-        return Err(format!("{} 已经有了，换一个文件夹。", into.display()));
+        return Err(say(
+            "repo-group-git-already-exists-choose-another",
+            &[("into", &into.display())],
+        ));
     }
     let mut cmd = command();
     quiet(&mut cmd).args(["clone", "--quiet"]);
     if let Some(branch) = branch.map(str::trim).filter(|b| !b.is_empty()) {
         if branch.starts_with('-') {
-            return Err("分支名不对。".into());
+            return Err(say("repo-group-git-branch-name-isn-t", &[]));
         }
         cmd.args(["--branch", branch]);
     }
@@ -91,13 +95,16 @@ pub fn clone(url: &str, into: &Path, branch: Option<&str>) -> Result<(), String>
         .arg(url.trim())
         .arg(into)
         .output()
-        .map_err(|e| format!("找不到 Git：{e}"))?;
+        .map_err(|e| say("repo-group-git-git-can-t-be", &[("e", &e)]))?;
     if out.status.success() {
         Ok(())
     } else {
-        Err(format!(
-            "克隆没有成功：{}",
-            String::from_utf8_lossy(&out.stderr).trim()
+        Err(say(
+            "repo-group-git-cloning-didn-t-succeed",
+            &[(
+                "from_utf8_lossy",
+                &(String::from_utf8_lossy(&out.stderr).trim()),
+            )],
         ))
     }
 }
@@ -109,13 +116,16 @@ pub fn fetch(repo: &Path) -> Result<(), String> {
         .arg(repo)
         .args(["fetch", "--quiet"])
         .output()
-        .map_err(|e| format!("找不到 Git：{e}"))?;
+        .map_err(|e| say("repo-group-git-git-can-t-be", &[("e", &e)]))?;
     if out.status.success() {
         Ok(())
     } else {
-        Err(format!(
-            "检查更新没有成功：{}",
-            String::from_utf8_lossy(&out.stderr).trim()
+        Err(say(
+            "repo-group-git-checking-for-updates-didn",
+            &[(
+                "from_utf8_lossy",
+                &(String::from_utf8_lossy(&out.stderr).trim()),
+            )],
         ))
     }
 }
@@ -150,7 +160,10 @@ pub fn standing(repo: &Path) -> Result<Standing, String> {
     let mut parts = counts.split_whitespace().map(str::parse::<u32>);
     match (parts.next(), parts.next()) {
         (Some(Ok(behind)), Some(Ok(ahead))) => Ok(Standing::Tracking { behind, ahead }),
-        _ => Err(format!("看不懂 Git 的回答：{counts}")),
+        _ => Err(say(
+            "repo-group-git-git-s-answer-can",
+            &[("counts", &counts)],
+        )),
     }
 }
 
@@ -167,13 +180,13 @@ pub fn pull(repo: &Path) -> Result<Pulled, String> {
     let dirty =
         !crate::git::run(repo, &["status", "--porcelain=v1", "--untracked-files=no"])?.is_empty();
     if dirty {
-        return Err("你有还没提交的改动，先提交再拉取。".into());
+        return Err(say("repo-group-git-you-have-uncommitted-changes", &[]));
     }
     match standing(repo)? {
-        Standing::Alone => Err("这个分支没有对应的远程分支，没有地方可拉。".into()),
+        Standing::Alone => Err(say("repo-group-git-branch-has-no-remote", &[])),
         Standing::Tracking { behind: 0, .. } => Ok(Pulled::UpToDate),
         Standing::Tracking { ahead, .. } if ahead > 0 => {
-            Err("两边都有新提交，要在 Git 里合并。Coevon 不替你合并。".into())
+            Err(say("repo-group-git-both-sides-have-new", &[]))
         }
         Standing::Tracking { .. } => {
             let from = text(repo, &["rev-parse", "HEAD"])?;

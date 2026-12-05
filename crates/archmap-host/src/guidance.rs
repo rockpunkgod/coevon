@@ -5,6 +5,7 @@ use crate::{
     next::{Facts, Next},
     tone::Tone,
 };
+use archmap_infra::i18n::say;
 
 pub fn text(
     next: &Next,
@@ -12,11 +13,11 @@ pub fn text(
     running: Option<&Running<'_>>,
     facts: &Facts<'_>,
     name: &dyn Fn(&str) -> String,
-) -> (Tone, String, &'static str) {
-    // A space only next to Latin names: "可以启动后端", "可以启动 build".
+) -> (Tone, String, String) {
+    // In Chinese a space only next to Latin names: "可以启动后端", "可以启动 build"; other languages space their words.
     let after = |id: &str| {
         let name = name(id);
-        if name.starts_with(|c: char| c.is_ascii()) {
+        if archmap_infra::i18n::current() == "zh-CN" && name.starts_with(|c: char| c.is_ascii()) {
             format!(" {name}")
         } else {
             name
@@ -26,76 +27,76 @@ pub fn text(
         Next::Wait => (
             Tone::Accent,
             match running {
-                Some(running) if running.stopping => "正在停止，等它收尾".into(),
-                Some(running) if running.stage.is_some() => "等它做完，需要时可以停止".into(),
-                _ => "等这一步做完".into(),
+                Some(running) if running.stopping => say("guide-stopping-waiting-for-wrap", &[]),
+                Some(running) if running.stage.is_some() => say("guide-wait-for-finish-you", &[]),
+                _ => say("guide-wait-for-step-finish", &[]),
             },
-            "活动记录会持续更新每个动作。执行期间不能修改任务。",
+            say("guide-activity-log-follows-every", &[]),
         ),
         Next::Recover => (
             Tone::Warn,
-            "先核对没有正常结束的那次执行".into(),
-            "执行它的程序已经退出，工作树里可能有半成品。核对以后，再决定是否新开一轮。",
+            say("guide-first-check-run-didn", &[]),
+            say("guide-program-running-has-quit", &[]),
         ),
         Next::Start(target) if target == stage => (
             Tone::Accent,
-            format!("可以启动{}", after(stage)),
-            "启动后，Agent 只能修改冻结的文件。你可以随时停止，改动会保留。",
+            say("guide-you-can-start", &[("after", &after(stage))]),
+            say("guide-once-started-agent-can", &[]),
         ),
         Next::Start(target) => (
             Tone::Accent,
-            format!("下一步是启动{}", after(target)),
-            "选择这个阶段，再启动实施。",
+            say("guide-next-start", &[("after", &after(target))]),
+            say("guide-choose-phase-then-start", &[]),
         ),
         Next::Review(target) if target == stage => (
             Tone::Warn,
-            format!("验收{}", after(stage)),
-            "先看红线、交付单和差异，再进行验收。",
+            say("guide-review", &[("after", &after(stage))]),
+            say("guide-look-at-red-lines", &[]),
         ),
         Next::Review(target) => (
             Tone::Warn,
-            format!("下一步是验收{}", after(target)),
-            "选择这个阶段，再进行验收。",
+            say("guide-next-review", &[("after", &after(target))]),
+            say("guide-choose-phase-then-review", &[]),
         ),
         Next::Rework if facts.stopped => (
             Tone::Warn,
-            "写清理由，新开一轮".into(),
-            "停止后不能接着原来的轮次执行，工作树里的改动会保留。",
+            say("guide-write-reason-start-new", &[]),
+            say("guide-after-stopping-round-can", &[]),
         ),
         Next::Rework => (
             Tone::Danger,
-            "看退回的原因，新开一轮".into(),
-            "验收证据里写着哪里没过。写清要改什么，再新开一轮。",
+            say("guide-see-why-was-sent", &[]),
+            say("guide-review-evidence-says-what", &[]),
         ),
         Next::Accept => (
             Tone::Accent,
-            "审阅要合入的内容".into(),
-            "各阶段都已通过验收。审阅时会先核验一次回执；你确认之前，不会提交。",
+            say("guide-review-what-will-be", &[]),
+            say("guide-every-phase-passed-review", &[]),
         ),
         Next::Merge => (
             Tone::Success,
-            "审阅要合入的内容".into(),
-            "你确认之前，不会提交，也不会改动目标分支。",
+            say("guide-review-what-will-be", &[]),
+            say("guide-nothing-committed-target-branch", &[]),
         ),
         Next::Resolve => (
             Tone::Warn,
-            "处理原因，再审阅一次".into(),
-            "还没有合入目标分支。按下面的原因处理后，可以重新审阅并确认同一份内容。",
+            say("guide-deal-with-reason-then", &[]),
+            say("guide-not-merged-into-target", &[]),
         ),
         Next::Inspect => (
             Tone::Warn,
-            "查看合入后发现的异常".into(),
-            "代码已经在目标分支上。请查看原因并尽快处理。",
+            say("guide-see-what-was-found", &[]),
+            say("guide-code-already-on-target", &[]),
         ),
         Next::Done if facts.merged == Some("merge_reverted") => (
             Tone::Neutral,
-            "没有要你做的事了".into(),
-            "还原内容已核对，可以在活动记录中回看这次撤回。",
+            say("guide-nothing-for-you-do", &[]),
+            say("guide-revert-has-been-checked", &[]),
         ),
         Next::Done => (
             Tone::Success,
-            "没有要你做的事了".into(),
-            "记录和证据会一直保留，可以随时回看。",
+            say("guide-nothing-for-you-do", &[]),
+            say("guide-records-evidence-are-kept", &[]),
         ),
     }
 }

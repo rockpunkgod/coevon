@@ -12,7 +12,7 @@ namespace ArchMap.Views;
 public sealed class StepItem : INotifyPropertyChanged
 {
     /// <summary>What a screen reader says for the row, including its requirement's state.</summary>
-    public override string ToString() => ReqText.Length > 0 ? $"{Id} {Title}，需求：{ReqText}" : $"{Id} {Title}";
+    public override string ToString() => ReqText.Length > 0 ? Tr.T("flow-requirement", ("id", Id), ("title", Title), ("reqText", ReqText)) : $"{Id} {Title}";
 
     // the state of the requirement this step belongs to, as on the map
     string reqKey = "";
@@ -106,27 +106,27 @@ public sealed class StepItem : INotifyPropertyChanged
             : preview ? pal!.AccentFaint : tint);
         RowStroke = new SolidColorBrush(tint);
         RowStrokeThickness = new Thickness(kind is "failed" or "undetermined" or "returned" ? 2 : kind != null || preview ? 1 : 0);
-        Questions = run is { Questions.Count: > 0 } ? $"{run.Questions.Count} 个问题" : "";
+        Questions = run is { Questions.Count: > 0 } ? Tr.T("flow-text", ("count", run.Questions.Count)) : "";
         QuestionBrush = RunOverlay.Brush("question", theme);
         TestText = RunOverlay.TestLabel(run?.Test);
         TestGlyph = RunOverlay.TestGlyph(run?.Test);
         TestBrush = run?.Test != null ? RunOverlay.Brush(run.Test, theme) : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Claim = run == null ? "" : string.Join(" · ", new[]
         {
-            run.Claims.Count > 0 ? "认领（Agent 说）：" + string.Join("、", run.Claims.Distinct()) : "",
-            string.IsNullOrEmpty(run.Progress) ? "" : (run.Claims.Count > 0 ? "进度：" : "进度（Agent 说）：") + run.Progress,
+            run.Claims.Count > 0 ? Tr.T("details-claimed-agent-says") + string.Join(Tr.T("list-sep"), run.Claims.Distinct()) : "",
+            string.IsNullOrEmpty(run.Progress) ? "" : (run.Claims.Count > 0 ? Tr.T("graph-progress") : Tr.T("graph-progress-agent-says")) + run.Progress,
         }.Where(s => s.Length > 0));
         PreviewVisibility = preview ? Visibility.Visible : Visibility.Collapsed;
-        PreviewText = mark ?? "预演波及";
+        PreviewText = mark != null ? RunOverlay.MarkLabel(mark) : Tr.T("graph-preview-reach");
         PreviewBrush = mark == RunOverlay.MarkExtra ? RunOverlay.Brush("stale", theme)
             : new SolidColorBrush(Palette.For(theme).AccentText);
-        RunTip = run?.Failed is { } f ? $"验收{f.Result}：{RunOverlay.CheckLabel(f.Key)} · {f.Reason}" +
-            (failedCount > 1 ? $"（共 {failedCount} 项未通过）" : "") : RunText;
+        RunTip = run?.Failed is { } f ? Tr.T("graph-review", ("resultLabel", RunOverlay.ResultLabel(f.Result)), ("checkLabel", RunOverlay.CheckLabel(f.Key)), ("reason", f.Reason)) +
+            (failedCount > 1 ? Tr.T("graph-not-passed-in-all", ("failedCount", failedCount)) : "") : RunText;
         TestTip = run?.Test switch
         {
-            "stale" => "测试过期：代码改过，旧结果不算通过",
-            "red" => "测试失败：绑定的测试中有失败或错误",
-            "green" => "测试通过：绑定的测试在当前代码下全部通过",
+            "stale" => Tr.T("flow-tests-expired-code-changed"),
+            "red" => Tr.T("flow-tests-failed-some-bound"),
+            "green" => Tr.T("flow-tests-passed-all-bound"),
             _ => "",
         };
         foreach (var name in new[] { nameof(RunText), nameof(RunGlyph), nameof(RunVisibility), nameof(RunBrush), nameof(OnRunBrush),
@@ -231,7 +231,7 @@ public sealed partial class FlowView : UserControl
         var d = bound;
         if (d == null || !RunOverlay.Steps(d).TryGetValue(id, out var run) || run.Questions.Count == 0) return;
         var panel = new StackPanel { Spacing = 24, Width = 380 };
-        panel.Children.Add(Res.Text($"{id} {d.Title(id)} · 待答问题", "AppBodyStrongTextBlockStyle"));
+        panel.Children.Add(Res.Text(Tr.T("graph-open-questions", ("id", id), ("title", d.Title(id))), "AppBodyStrongTextBlockStyle"));
         foreach (var (q, task) in run.Questions) panel.Children.Add(RunPanels.Question(() => host.Data, q, task, ActualTheme));
         // Anchor to List rather than the question badge, so the flyout stays open with its confirmation after the badge hides.
         new Flyout { Content = new ScrollViewer { Content = panel, MaxHeight = 540, HorizontalScrollMode = ScrollMode.Disabled } }
@@ -250,20 +250,20 @@ public sealed partial class FlowView : UserControl
         {
             var slot = d.Slot(s.Lane);
             var lane = new SolidColorBrush(pal.LaneColor(slot));
-            var bits = new List<string> { d.LaneOf(s.Lane).Label, $"{s.Nodes.Count} 步" };
-            if (s.Parallel) bits.Add("并行");
+            var bits = new List<string> { d.LaneOf(s.Lane).Label, Tr.T("todo-steps", ("count", s.Nodes.Count)) };
+            if (s.Parallel) bits.Add(Tr.T("flow-parallel"));
             if (!string.IsNullOrEmpty(s.Where)) bits.Add(s.Where!);
-            if (!string.IsNullOrEmpty(s.Handoff)) bits.Add($"交出 {s.Handoff}");
+            if (!string.IsNullOrEmpty(s.Handoff)) bits.Add(Tr.T("flow-hands-out", ("handoff", s.Handoff)));
             var g = new StageGroup
             {
-                Id = s.Id, Name = s.Name + (s.Main ? "" : "（主路之外）"), Sub = string.Join(" · ", bits),
+                Id = s.Id, Name = s.Name + (s.Main ? "" : Tr.T("flow-off-main-path")), Sub = string.Join(" · ", bits),
                 LaneBrush = lane, LaneSoftBrush = new SolidColorBrush(pal.LaneSoftColor(slot)),
             };
             string? sub = null;
             foreach (var n in s.Nodes)
             {
                 var links = d.LinksOf(n.Id).OrderBy(kv => Array.IndexOf(MapData.HowOrder, kv.Value.How))
-                    .Select(kv => $"{(d.ModById.TryGetValue(kv.Key, out var m) ? GraphLayout.ShortName(m) : kv.Key)} {kv.Value.How}");
+                    .Select(kv => $"{(d.ModById.TryGetValue(kv.Key, out var m) ? GraphLayout.ShortName(m) : kv.Key)} {MapData.HowShown(kv.Value.How)}");
                 var item = new StepItem
                 {
                     Id = n.Id, Title = n.Title, What = n.What ?? "",

@@ -30,7 +30,7 @@ public sealed partial class PaneSplitter : UserControl
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
         line = new Border { Width = 3, Height = 32, CornerRadius = new CornerRadius(1.5), Opacity = 0.6, Style = Res.Style("SplitterGripStyle") };
         Content = new Grid { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent), Children = { line } };
-        AutomationProperties.SetName(this, "调整右栏宽度");
+        Tr.Keep(() => AutomationProperties.SetName(this, Tr.T("splitter-resize-right-pane")));
         PointerEntered += (_, _) => line.Opacity = 1;
         PointerExited += (_, _) => { if (!dragging) line.Opacity = 0.6; };
         PointerPressed += (_, e) =>

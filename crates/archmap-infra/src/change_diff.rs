@@ -8,6 +8,7 @@ use super::{
     facts::{c_family, safe_file},
     Workspace,
 };
+use crate::i18n::say;
 use archmap_core::MapDocument;
 use serde_json::{json, Value};
 use std::{
@@ -114,7 +115,9 @@ fn parsed_symbols(file: &str, bytes: &[u8]) -> Result<Option<Vec<Span>>, String>
     };
     let mut parser = tree_sitter::Parser::new();
     parser.set_language(&lang).map_err(|e| e.to_string())?;
-    let tree = parser.parse(bytes, None).ok_or("解析取消")?;
+    let tree = parser
+        .parse(bytes, None)
+        .ok_or(say("change-diff-parsing-was-cancelled", &[]))?;
     if tree.root_node().has_error() {
         return Ok(None);
     }

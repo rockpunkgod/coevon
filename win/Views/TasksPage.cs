@@ -43,8 +43,9 @@ public sealed partial class TasksPage : UserControl
         this.shell = shell;
         IsTabStop = true;
         UseSystemFocusVisuals = false;
-        var refresh = Kit.IconButton("\uE72C", "重新读取任务", () => _ = shell.Ask("refreshTasks"));
-        var head = Kit.Split(Kit.Column(0, Res.Text("任务中心", "AppSubtitleTextBlockStyle"), listHint), refresh);
+        var refresh = Kit.IconButton("\uE72C", "", () => _ = shell.Ask("refreshTasks"));
+        var headTitle = Res.Text("", "AppSubtitleTextBlockStyle");
+        var head = Kit.Split(Kit.Column(0, headTitle, listHint), refresh);
         head.Padding = new Thickness(24, 12, 8, 8);
         refresh.VerticalAlignment = VerticalAlignment.Top;
         var list = new Grid();
@@ -60,7 +61,12 @@ public sealed partial class TasksPage : UserControl
             Content = stages, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 0, 12),
         };
-        AutomationProperties.SetName(stages, "阶段");
+        Tr.Keep(() =>
+        {
+            Kit.Name(refresh, Tr.T("tasks-read-tasks-again"));
+            headTitle.Text = Tr.T("nav-tasks");
+            AutomationProperties.SetName(stages, Tr.T("tasks-phases"));
+        });
         // Blocks of the page are 24 apart. The stages keep 12 below them for a scroll bar, and give it back to the gap.
         stageScroll.Margin = new Thickness(0, 0, 0, -12);
         var content = Kit.Column(24, top, stageScroll, tags);
@@ -99,7 +105,7 @@ public sealed partial class TasksPage : UserControl
     string Who(string? id) => id switch
     {
         null or "" => "",
-        "human" or "manual" or "user" => "你",
+        "human" or "manual" or "user" => Tr.T("tasks-you"),
         "codex" or "claude" or "gemini" => Kit.Provider(id),
         _ => shell.Host.Get<ProjectState>("project")?.RoleName(id) ?? id,
     };
@@ -127,9 +133,9 @@ public sealed partial class TasksPage : UserControl
             // Marks on the map belong to an open task.
             if (markedFor != null) Unmark();
             var has = all?.Cards is { Count: > 0 };
-            none.Child = has ? Kit.Empty("\uE7C1", "选择一个任务", "这里会显示任务的进展、证据和需要你决定的事。")
-                : Kit.Empty("\uE7C1", "还没有任务", "在待办清单勾选条目，点“审阅并派工”。确认后，任务会出现在这里。",
-                    Kit.Secondary("\uE9D5", "打开待办清单", () => shell.GoTo("todo")));
+            none.Child = has ? Kit.Empty("\uE7C1", Tr.T("tasks-pick-task"), Tr.T("tasks-task-s-progress-its"))
+                : Kit.Empty("\uE7C1", Tr.T("tasks-no-tasks-yet"), Tr.T("tasks-in-do-list-tick"),
+                    Kit.Secondary("\uE9D5", Tr.T("tasks-open-do-list"), () => shell.GoTo("todo")));
             UpdateInfo();
             return;
         }
@@ -142,7 +148,7 @@ public sealed partial class TasksPage : UserControl
     void ShowList(TasksState? state, string? open)
     {
         var list = state?.Cards ?? [];
-        listHint.Text = state?.Error is { } error ? $"任务读取失败：{error}" : list.Count == 0 ? "这个项目还没有任务。" : $"{list.Count} 个任务";
+        listHint.Text = state?.Error is { } error ? Tr.T("tasks-couldn-t-read-tasks", ("error", error)) : list.Count == 0 ? Tr.T("tasks-project-has-no-tasks") : Tr.T("tasks-text", ("count", list.Count));
         var rows = new List<(string, string, Func<UIElement>)>();
         // What waits on the person comes first, tasks or not, the same list as 待你决定 in the title bar. A task is listed once:
         // one that waits on the person is its own card at the top, saying what it waits for. Each row is rebuilt only when it
@@ -158,7 +164,7 @@ public sealed partial class TasksPage : UserControl
             // The count is every decision, as in the title bar; a task with more than one says so on its card.
             rows.Add(("decisions", waiting.Count.ToString(), () =>
             {
-                var t = Kit.Strong($"待你决定（{waiting.Count}）");
+                var t = Kit.Strong(Tr.T("tasks-waiting-for-you", ("count", waiting.Count)));
                 t.Margin = new Thickness(8, 4, 0, 4);
                 return t;
             }));
@@ -180,7 +186,7 @@ public sealed partial class TasksPage : UserControl
             if (card.Group != group)
             {
                 group = card.Group;
-                var name = group switch { "running" => "进行中", "waiting" => "等你处理", "closed" => "已结束", _ => "旧版任务" };
+                var name = group switch { "running" => Tr.T("tasks-in-progress"), "waiting" => Tr.T("tasks-waiting-for-you-2"), "closed" => Tr.T("tasks-finished"), _ => Tr.T("tasks-older-task") };
                 rows.Add(("group:" + group, name, () =>
                 {
                     var t = Kit.Hint(name);
@@ -213,7 +219,7 @@ public sealed partial class TasksPage : UserControl
     /// <param name="more">How many other decisions the same task waits for.</param>
     ToggleButton Card(TaskCard card, bool selected, bool news = false, DecisionItem? waits = null, int more = 0)
     {
-        var state = card.Phase is { } phase ? Kit.Pill(card.Tone, phase) : Kit.Pill("neutral", "只能查看记录");
+        var state = card.Phase is { } phase ? Kit.Pill(card.Tone, phase) : Kit.Pill("neutral", Tr.T("tasks-record-only"));
 
         // A task goes by what it is about. Its id only tells programs apart, so it is the automation id and not on the page.
         var name = card.Title is { Length: > 0 } title ? Kit.Strong(title, wrap: false) : Kit.Mono(card.Id, wrap: false);
@@ -222,23 +228,23 @@ public sealed partial class TasksPage : UserControl
         TextBlock? origin = null;
         if (card.Requirements is { Count: > 0 } wanted)
         {
-            origin = Kit.Hint($"需求：{wanted[0].Goal}{(wanted.Count > 1 ? $" 等 {wanted.Count} 条" : "")}", wrap: false);
+            origin = Kit.Hint(Tr.T("tasks-requirement", ("goal", wanted[0].Goal), ("wanted", (wanted.Count > 1 ? Tr.T("tasks-text-19", ("count", wanted.Count)) : ""))), wrap: false);
             origin.TextTrimming = TextTrimming.CharacterEllipsis;
         }
         // The card's content sits on its own border, which is what lights up when the task's state changes.
         var content = new Border
         {
             CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(-4, -2, -4, -2),
-            Child = Kit.Column(4, name, origin, Kit.Wrap(state, card.Attempt is { } n ? Kit.Hint($"第 {n} 轮") : null),
-                waits != null ? Kit.Tone(waits.Tone, more > 0 ? $"{waits.Title}（还有 {more} 件）" : waits.Title) : null),
+            Child = Kit.Column(4, name, origin, Kit.Wrap(state, card.Attempt is { } n ? Kit.Hint(Tr.T("tasks-round", ("n", n))) : null),
+                waits != null ? Kit.Tone(waits.Tone, more > 0 ? Tr.T("tasks-text-2", ("title", waits.Title), ("more", more)) : waits.Title) : null),
         };
         var button = new ToggleButton
         {
             Content = content, IsChecked = selected, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(12), CornerRadius = new CornerRadius(8),
         };
-        AutomationProperties.SetName(button, $"{card.Title ?? card.Id} {card.Phase ?? "旧版任务"}{(origin != null ? " " + origin.Text : "")}"
-            + (waits != null ? $"，待你决定：{waits.Title}" + (more > 0 ? $"，还有 {more} 件" : "") : ""));
+        AutomationProperties.SetName(button, Tr.T("tasks-text-3", ("id", card.Title ?? card.Id), ("card", card.Phase ?? Tr.T("tasks-older-task")), ("origin", (origin != null ? " " + origin.Text : "")))
+            + (waits != null ? Tr.T("tasks-waiting-for-you-3", ("title", waits.Title)) + (more > 0 ? Tr.T("tasks-text-4", ("more", more)) : "") : ""));
         AutomationProperties.SetAutomationId(button, card.Id);
         // A new state for a task the page is already showing: the card fades back in once.
         if (news && IsLoaded) Moves.WhenShown(content, () => Moves.Changed(content));
@@ -330,17 +336,17 @@ public sealed partial class TasksPage : UserControl
     Grid Head(TaskState t)
     {
         var title = Kit.Wrap();
-        if (narrow) title.Children.Add(Kit.IconButton("\uE72B", "返回任务列表", () => { backToList = true; Refresh(); }));
+        if (narrow) title.Children.Add(Kit.IconButton("\uE72B", Tr.T("tasks-back-task-list"), () => { backToList = true; Refresh(); }));
         // The heading says what the task is about. Where its files are is an action in the menu, not a line to read.
         var id = Res.Text(t.Title is { Length: > 0 } ? t.Title : t.Id, "AppSubtitleTextBlockStyle", wrap: false);
         id.TextTrimming = TextTrimming.CharacterEllipsis;
-        Kit.Fill(title, id, Kit.Pill(t.Tone, t.Phase ?? "旧版任务"), t.Attempt > 0 ? Kit.Hint($"第 {t.Attempt} 轮") : null);
+        Kit.Fill(title, id, Kit.Pill(t.Tone, t.Phase ?? Tr.T("tasks-older-task")), t.Attempt > 0 ? Kit.Hint(Tr.T("tasks-round-2", ("attempt", t.Attempt))) : null);
         foreach (var child in title.Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Center;
 
-        var code = Kit.IconButton("\uE943", "用 VS Code 打开任务工作树", () => _ = shell.Ask("openEditor"));
-        var folder = Kit.IconButton("\uE838", "在资源管理器中打开", () =>
+        var code = Kit.IconButton("\uE943", Tr.T("tasks-open-task-worktree-in"), () => _ = shell.Ask("openEditor"));
+        var folder = Kit.IconButton("\uE838", Tr.T("tasks-open-in-file-explorer"), () =>
         {
-            if (!Directory.Exists(t.Path)) { shell.ShowMessage("工作树文件夹已不存在。", error: true); return; }
+            if (!Directory.Exists(t.Path)) { shell.ShowMessage(Tr.T("tasks-worktree-folder-no-longer"), error: true); return; }
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(t.Path) { UseShellExecute = true });
         });
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
@@ -351,18 +357,18 @@ public sealed partial class TasksPage : UserControl
             menu.Items.Add(item);
         }
         var idle = t.Running == null;
-        Add("\uE8C8", "复制工作树路径", () => shell.CopyText(t.Path, "已复制工作树路径"));
-        Add("\uE9D5", "任务提问、地图提案与函数归类", () => _ = ActivityAsync());
+        Add("\uE8C8", Tr.T("tasks-copy-worktree-path"), () => shell.CopyText(t.Path, Tr.T("tasks-worktree-path-copied")));
+        Add("\uE9D5", Tr.T("tasks-task-questions-map-proposals"), () => _ = ActivityAsync());
         if (!t.Legacy)
         {
-            Add("\uE8AB", "阶段接力…", () => _ = HandoffAsync(t), idle && !t.Receipt && !t.Merged);
-            Add("\uE7A7", "退回并新开一轮…", () => _ = RetryAsync(t), idle && !t.Merged);
+            Add("\uE8AB", Tr.T("tasks-hand-over-phase"), () => _ = HandoffAsync(t), idle && !t.Receipt && !t.Merged);
+            Add("\uE7A7", Tr.T("tasks-send-back-start-new"), () => _ = RetryAsync(t), idle && !t.Merged);
             menu.Items.Add(new MenuFlyoutSeparator());
-            Add("\uE8C8", "复制任务摘要", () => Run(t, new { action = "export" }), idle);
-            Add("\uE71B", "外部台账引用…", () => _ = BoardAsync(t), idle);
+            Add("\uE8C8", Tr.T("tasks-copy-task-summary"), () => Run(t, new { action = "export" }), idle);
+            Add("\uE71B", Tr.T("tasks-external-tracker-reference"), () => _ = BoardAsync(t), idle);
         }
-        else Add("\uE81C", "历史任务记录", () => _ = InfoAsync(null));
-        var more = Kit.IconButton("\uE712", "更多任务操作", () => { });
+        else Add("\uE81C", Tr.T("tasks-past-task-records"), () => _ = InfoAsync(null));
+        var more = Kit.IconButton("\uE712", Tr.T("tasks-more-task-actions"), () => { });
         more.Flyout = menu;
         return Kit.Split(title, Kit.Row(0, code, folder, more));
     }
@@ -372,20 +378,20 @@ public sealed partial class TasksPage : UserControl
     static StackPanel Origin(List<TaskRequirement> origins) => Kit.Column(12, origins.Select(o =>
     {
         var quote = new Border { Style = Res.Style("QuoteStyle"), Child = Kit.Selectable(Res.Text(o.Goal, "SecondaryTextStyle")) };
-        return (UIElement)Kit.Column(4, Kit.Hint($"来自需求 · 第 {o.Version} 版"), quote,
-            o.Items.Count > 0 ? Kit.Hint("这个任务做：" + string.Join("、", o.Items)) : null);
+        return (UIElement)Kit.Column(4, Kit.Hint(Tr.T("tasks-from-requirement-version", ("version", o.Version))), quote,
+            o.Items.Count > 0 ? Kit.Hint(Tr.T("tasks-task-does") + string.Join(Tr.T("list-sep"), o.Items)) : null);
     }).ToArray());
 
     /// <summary>What is happening and the one thing to do about it.</summary>
     Border Now(TaskState t, StageView? stage)
     {
         var tone = stage?.Guidance.Tone ?? "neutral";
-        var title = stage?.Guidance.Title ?? "这是旧版任务";
-        var hint = stage?.Guidance.Hint ?? "可以查看它的记录和当前差异，不能在这里继续执行。";
-        var heading = Kit.Wrap(Kit.Pill(tone, "现在"), Kit.Strong(title));
+        var title = stage?.Guidance.Title ?? Tr.T("tasks-older-task-2");
+        var hint = stage?.Guidance.Hint ?? Tr.T("tasks-you-can-see-its");
+        var heading = Kit.Wrap(Kit.Pill(tone, Tr.T("tasks-now")), Kit.Strong(title));
         var text = Kit.Column(4, heading, Res.Text(hint, "SecondaryTextStyle"));
         if (t.Running is { } running)
-            text.Children.Add(Kit.Hint(running.Current ?? (running.Stoppable ? "还没有收到新的动作" : "这一步很快，需要完整执行，不能中途停止。")));
+            text.Children.Add(Kit.Hint(running.Current ?? (running.Stoppable ? Tr.T("tasks-no-new-action-yet") : Tr.T("tasks-step-quick-runs-end"))));
         if (t.Outcome is { } outcome)
         {
             // The state is beside the task's name already; the outcome is said here only when it says something more.
@@ -404,7 +410,7 @@ public sealed partial class TasksPage : UserControl
         // The first task anyone opens says where their part is. The tip points at the heading, so the buttons stay clear, and
         // waits for the layout so the heading has a size.
         card.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => App.Guard(() =>
-            shell.Tip("task", heading, "现在该做的事", "下一步该谁、按哪个按钮，都写在这里。每一步都要你点头才会往下走。")));
+            shell.Tip("task", heading, Tr.T("tasks-what-do-now"), Tr.T("tasks-who-s-next-which"))));
         return card;
     }
 
@@ -416,7 +422,7 @@ public sealed partial class TasksPage : UserControl
         {
             if (running.Stoppable)
             {
-                var stop = Kit.Secondary("\uE71A", running.Stopping ? "正在停止…" : "停止并保留工作树", () => shell.Ask("stopTask", new { task = t.Id }));
+                var stop = Kit.Secondary("\uE71A", running.Stopping ? Tr.T("tasks-stopping") : Tr.T("tasks-stop-keep-worktree"), () => shell.Ask("stopTask", new { task = t.Id }));
                 stop.IsEnabled = !running.Stopping;
                 row.Children.Add(stop);
             }
@@ -425,41 +431,41 @@ public sealed partial class TasksPage : UserControl
         switch (t.Next)
         {
             case "recover":
-                row.Children.Add(Kit.Primary("\uE895", "核对未结束的执行", () => Run(t, new { action = "recover" })));
+                row.Children.Add(Kit.Primary("\uE895", Tr.T("tasks-check-unfinished-runs"), () => Run(t, new { action = "recover" })));
                 break;
             case "rework":
-                row.Children.Add(Kit.Primary("\uE7A7", "新开一轮…", () => _ = RetryAsync(t)));
+                row.Children.Add(Kit.Primary("\uE7A7", Tr.T("tasks-start-new-round"), () => _ = RetryAsync(t)));
                 break;
             case "accept":
                 // Verifying the receipt is part of reviewing what will be merged: one press does both, in one operation of the
                 // host, and the merge itself stays a separate confirmation.
-                row.Children.Add(Kit.Blocked(Kit.Primary("\uE8A5", "审阅合入内容", () => AcceptAsync(t)), t.AcceptBlocked));
+                row.Children.Add(Kit.Blocked(Kit.Primary("\uE8A5", Tr.T("tasks-review-what-will-be"), () => AcceptAsync(t)), t.AcceptBlocked));
                 break;
             case "merge" or "resolve":
-                row.Children.Add(Kit.Primary("\uE8A5", "审阅合入内容", () => Run(t, new { action = "prepareMerge" })));
+                row.Children.Add(Kit.Primary("\uE8A5", Tr.T("tasks-review-what-will-be"), () => Run(t, new { action = "prepareMerge" })));
                 break;
             case "done":
                 if (Revertable(t))
-                    row.Children.Add(Kit.Secondary("\uE7A7", "撤回这次合入…", () => Run(t, new { action = "prepareRevert" }),
-                        "先准备一个还原提交给你审，你确认后才会改动目标分支"));
-                row.Children.Add(Kit.Secondary("\uE9D5", "打开待办清单", () => shell.GoTo("todo")));
+                    row.Children.Add(Kit.Secondary("\uE7A7", Tr.T("tasks-revert-merge"), () => Run(t, new { action = "prepareRevert" }),
+                        Tr.T("tasks-first-prepares-revert-commit")));
+                row.Children.Add(Kit.Secondary("\uE9D5", Tr.T("tasks-open-do-list"), () => shell.GoTo("todo")));
                 break;
             case "start" or "review" when stage.Expected == null && stage.StartBlocked != null:
                 if (t.Suggested is { } next && next != stage.Id)
-                    row.Children.Add(Kit.Secondary("\uE72A", $"转到 {t.Stages?.FirstOrDefault(x => x.Id == next)?.Role ?? next}", () => Pick(t, next)));
+                    row.Children.Add(Kit.Secondary("\uE72A", Tr.T("tasks-go", ("next", t.Stages?.FirstOrDefault(x => x.Id == next)?.Role ?? next)), () => Pick(t, next)));
                 else row.Children.Add(Kit.Hint(stage.StartBlocked));
                 break;
             case "start" or "review" when stage.Expected != "review" && stage.StartBlocked == null:
-                row.Children.Add(Kit.Primary("\uE768", $"启动 {Kit.Provider(stage.Provider)}", () => Run(t, new { action = "implement", stage = stage.Id }),
+                row.Children.Add(Kit.Primary("\uE768", Tr.T("tasks-start", ("provider", Kit.Provider(stage.Provider))), () => Run(t, new { action = "implement", stage = stage.Id }),
                     $"{stage.Role} · {Kit.Provider(stage.Provider)} / {stage.Model}"));
                 break;
             case "review" when stage.Expected == "review":
                 if (stage.ReviewProvider != "manual")
-                    row.Children.Add(Kit.Blocked(Kit.Primary("\uEA18", "启动独立验收", () => Run(t, new { action = "review", stage = stage.Id })), t.ReviewBlocked));
+                    row.Children.Add(Kit.Blocked(Kit.Primary("\uEA18", Tr.T("tasks-start-independent-review"), () => Run(t, new { action = "review", stage = stage.Id })), t.ReviewBlocked));
                 if (stage.ReviewProvider is null or "manual")
                     row.Children.Add(stage.ReviewProvider == null
-                        ? Kit.Secondary("\uE77B", "人工验收", () => tags.OpenTag("review"))
-                        : Kit.Primary("\uE77B", "进行人工验收", () => tags.OpenTag("review")));
+                        ? Kit.Secondary("\uE77B", Tr.T("tasks-review-by-hand"), () => tags.OpenTag("review"))
+                        : Kit.Primary("\uE77B", Tr.T("tasks-review-by-hand-2"), () => tags.OpenTag("review")));
                 break;
         }
         return row;
@@ -498,7 +504,7 @@ public sealed partial class TasksPage : UserControl
             foreach (var button in stages.Children.OfType<ToggleButton>())
             {
                 var s = list.FirstOrDefault(x => "stage-" + x.Id == AutomationProperties.GetAutomationId(button));
-                var usage = s?.Usage is { Text.Length: > 0 } u ? $"这个阶段的用量：{u.Text}" : null;
+                var usage = s?.Usage is { Text.Length: > 0 } u ? Tr.T("tasks-phase-s-usage", ("text", u.Text)) : null;
                 ToolTipService.SetToolTip(button, usage);
                 AutomationProperties.SetHelpText(button, usage ?? "");
             }
@@ -520,7 +526,8 @@ public sealed partial class TasksPage : UserControl
             var doer = Kit.AgentModel(s.Provider, s.Model);
             var checker = Kit.AgentModel(s.ReviewProvider, s.ReviewModel);
             var job = Who(s.Reviewer);
-            var accepts = checker switch { "" => null, "你" => "验收：你", _ => job.Length > 0 && job != "你" ? $"验收：{job}（{checker}）" : $"验收：{checker}" };
+            var you = Tr.T("tasks-you");
+            var accepts = checker == "" ? null : checker == you ? Tr.T("tasks-review-you") : job.Length > 0 && job != you ? Tr.T("tasks-review", ("job", job), ("checker", checker)) : Tr.T("tasks-review-2", ("checker", checker));
             // The role is told by its icon and name; colour is for the stage's state.
             var role = Kit.QuietIcon(Kit.RoleGlyph(s.Role));
             role.VerticalAlignment = VerticalAlignment.Center;
@@ -533,8 +540,8 @@ public sealed partial class TasksPage : UserControl
                 HorizontalContentAlignment = HorizontalAlignment.Left, MinWidth = 168,
             };
             var duty = Kit.Duty(doer, job, checker);
-            AutomationProperties.SetName(button, $"阶段 {s.Role} {s.State}，{duty}");
-            ToolTipService.SetToolTip(button, $"{s.Role}：{duty}");
+            AutomationProperties.SetName(button, Tr.T("tasks-phase", ("role", s.Role), ("state", s.State), ("duty", duty)));
+            ToolTipService.SetToolTip(button, Tr.T("tasks-text-5", ("role", s.Role), ("duty", duty)));
             AutomationProperties.SetAutomationId(button, "stage-" + s.Id);
             button.Click += (_, _) => { button.IsChecked = true; Pick(t, s.Id); };
             stages.Children.Add(button);
@@ -547,9 +554,9 @@ public sealed partial class TasksPage : UserControl
     // ------------------------------------------------------------------ tags
 
     List<TagItem> LegacyTags(TaskState t) =>
-        [new("changes", "\uE8A5", "改动文件", t.Changes is { } c ? Files(c.Files.Count) : "", "neutral", false, KeyedStack.Version(t.Changes), () => Changes(t, null))];
+        [new("changes", "\uE8A5", Tr.T("tasks-changed-files"), t.Changes is { } c ? Files(c.Files.Count) : "", "neutral", false, KeyedStack.Version(t.Changes), () => Changes(t, null))];
 
-    static string Files(int n) => n == 0 ? "没有改动" : $"{n} 个文件";
+    static string Files(int n) => n == 0 ? Tr.T("tasks-no-changes") : Tr.T("tasks-text-6", ("n", n));
 
     List<TagItem> Tags(TaskState t, StageView s)
     {
@@ -558,67 +565,67 @@ public sealed partial class TasksPage : UserControl
         var stale = red?.Rows?.Any(r => r.Result == "stale") == true;
         var files = t.Changes?.Files.Count ?? s.Delivery?.Files.Count;
         // "没有越界" is said only after the host has checked it.
-        var changed = files is { } n ? red?.Scope switch { "clean" => $"{Files(n)}，没有越界", "violated" => $"{Files(n)}，有越界", _ => Files(n) }
-            : t.Running != null ? "执行中" : "还没有";
+        var changed = files is { } n ? red?.Scope switch { "clean" => Tr.T("tasks-none-out-bounds", ("files", Files(n))), "violated" => Tr.T("tasks-some-out-bounds", ("files", Files(n))), _ => Files(n) }
+            : t.Running != null ? Tr.T("tasks-running") : Tr.T("tasks-not-yet");
         var tests = t.Tests?.GetValueOrDefault(s.Id);
         var log = t.Log?.Rows.Count ?? 0;
         var manual = s.Expected == "review" && s.ReviewProvider is null or "manual";
-        var review = s.Review is { } r ? r.Passed ? "通过" : "退回" : manual ? "等你验收" : "还没验收";
+        var review = s.Review is { } r ? r.Passed ? Tr.T("tasks-passed") : Tr.T("tasks-sent-back") : manual ? Tr.T("tasks-waiting-for-your-review") : Tr.T("tasks-not-reviewed-yet");
         var id = s.Id;
         // Three groups, in the order a person goes through a task: how it is going, what to check, and what it was set up with.
-        const string Progress = "进展", Check = "核对", Setup = "设置";
+        string Progress = Tr.T("tasks-progress"), Check = Tr.T("tasks-check"), Setup = Tr.T("tasks-setup");
         return
         [
-            new("log", "\uE9D9", "活动流", log == 0 ? "还没有记录" : t.Log is { Pages: > 1 } pages ? $"共 {pages.Pages} 页" : $"{log} 条", t.Running != null ? "accent" : "neutral", false,
+            new("log", "\uE9D9", Tr.T("tasks-activity"), log == 0 ? Tr.T("tasks-no-records-yet") : t.Log is { Pages: > 1 } pages ? Tr.T("tasks-pages", ("pages", pages.Pages)) : Tr.T("tasks-text-7", ("log", log)), t.Running != null ? "accent" : "neutral", false,
                 subject, Log, Progress),
-            new("delivery", "\uE7B8", "交付单", s.Delivery != null ? "已交付" : "还没交付", s.Delivery != null ? "success" : "neutral", false,
+            new("delivery", "\uE7B8", Tr.T("tasks-delivery-note"), s.Delivery != null ? Tr.T("tasks-delivered") : Tr.T("tasks-not-delivered-yet"), s.Delivery != null ? "success" : "neutral", false,
                 KeyedStack.Version(id, s.Delivery), () => Delivery(s), Progress),
-            new("changes", "\uE8A5", "改动文件", changed, red?.Scope switch { "violated" => "danger", "clean" => "success", _ => "neutral" }, red?.Scope == "violated",
+            new("changes", "\uE8A5", Tr.T("tasks-changed-files"), changed, red?.Scope switch { "violated" => "danger", "clean" => "success", _ => "neutral" }, red?.Scope == "violated",
                 KeyedStack.Version(id, t.Changes, s.Delivery?.Files, t.Running != null), () => Changes(t, s), Check),
-            new("review", "\uEA18", "验收证据", review, s.Review is { } done ? done.Passed ? "success" : "danger" : manual ? "warn" : "neutral", s.Review?.Passed == false,
+            new("review", "\uEA18", Tr.T("tasks-review-evidence"), review, s.Review is { } done ? done.Passed ? "success" : "danger" : manual ? "warn" : "neutral", s.Review?.Passed == false,
                 KeyedStack.Version(id, s.Review, manual, t.Stamp, t.ReviewBlocked, t.Running != null), () => Review(t, s, manual), Check),
-            new("redlines", "\uE730", "红线", red?.State switch
+            new("redlines", "\uE730", Tr.T("tasks-red-lines"), red?.State switch
                 {
-                    "ready" when red.Passed == red.Total => $"{red.Total} 条都通过",
-                    "ready" => $"{red.Total} 条里 {red.Passed} 条通过",
-                    "error" => "核对失败", "checking" => "核对中", _ => "待核对",
+                    "ready" when red.Passed == red.Total => Tr.T("tasks-text-8", ("total", red.Total)),
+                    "ready" => Tr.T("tasks-passed-2", ("total", red.Total), ("passed", red.Passed)),
+                    "error" => Tr.T("tasks-check-failed"), "checking" => Tr.T("tasks-checking"), _ => Tr.T("tasks-not-checked-yet"),
                 },
                 failed ? "danger" : stale ? "warn" : red?.State == "ready" && red.Passed == red.Total ? "success" : "neutral", failed || stale,
                 KeyedStack.Version(red), () => Redlines(red), Check),
-            new("tests", "\uE9F9", "必需测试", s.RequiredTests.Count == 0 ? "没有" : $"{s.RequiredTests.Count} 项", "neutral", false,
+            new("tests", "\uE9F9", Tr.T("tasks-required-tests"), s.RequiredTests.Count == 0 ? Tr.T("details-none-2") : Tr.T("tasks-text-9", ("count", s.RequiredTests.Count)), "neutral", false,
                 KeyedStack.Version(id, s.RequiredTests, tests, t.Running != null, testsFailed, testsSent), () => Tests(t, s, tests), Check),
-            new("acceptance", "\uE9D5", "逐条验收", AcceptanceCount(t.Acceptance), AcceptanceTone(t.Acceptance),
+            new("acceptance", "\uE9D5", Tr.T("tasks-item-by-item-review"), AcceptanceCount(t.Acceptance), AcceptanceTone(t.Acceptance),
                 t.Acceptance?.Rows.Any(r => r.Status == "failed") == true, KeyedStack.Version(t.Acceptance), () => AcceptanceCard(t), Check),
-            new("compare", "\uE8EF", "步骤对照", t.Compare switch
+            new("compare", "\uE8EF", Tr.T("tasks-steps-compared"), t.Compare switch
                 {
-                    null => "还没对照", { Pending: true } => "对照中", { Extra.Count: > 0 } c => $"{c.Extra.Count} 步在计划外", _ => "都在计划内",
+                    null => Tr.T("tasks-not-compared-yet"), { Pending: true } => Tr.T("tasks-comparing"), { Extra.Count: > 0 } c => Tr.T("tasks-outside-plan", ("count", c.Extra.Count)), _ => Tr.T("tasks-all-within-plan"),
                 },
                 t.Compare?.Extra.Count > 0 ? "warn" : "neutral", false, KeyedStack.Version(t.Id, t.Compare, markedFor == t.Id), () => CompareCard(t), Check),
-            new("frozen", "\uE72E", "冻结参数", "派工时定下，不再变化", "neutral", false, KeyedStack.Version(s, t.PlanBase), () => Frozen(t, s), Setup),
+            new("frozen", "\uE72E", Tr.T("tasks-frozen-settings"), Tr.T("tasks-set-at-dispatch-they"), "neutral", false, KeyedStack.Version(s, t.PlanBase), () => Frozen(t, s), Setup),
         ];
     }
 
     // ------------------------------------------------------------------ acceptance items and what the task changed
 
-    static readonly (string Value, string Label)[] Verdicts =
-        [("passed", "通过"), ("failed", "未通过"), ("not_applicable", "与本阶段无关"), ("unverifiable", "无法核验")];
+    static (string Value, string Label)[] Verdicts =>
+        [("passed", Tr.T("tasks-passed")), ("failed", Tr.T("tasks-not-passed")), ("not_applicable", Tr.T("tasks-not-relevant-phase")), ("unverifiable", Tr.T("tasks-can-t-be-verified"))];
 
-    static string VerdictLabel(string? verdict) => Verdicts.FirstOrDefault(v => v.Value == verdict).Label ?? "还没有结论";
+    static string VerdictLabel(string? verdict) => Verdicts.FirstOrDefault(v => v.Value == verdict).Label ?? Tr.T("tasks-no-verdict-yet");
 
     static (string Tone, string Label) Status(string status) => status switch
     {
-        "passed" => ("success", "通过"),
-        "failed" => ("danger", "未通过"),
-        "needs_reason" => ("warn", "签收时要写理由"),
-        "waived" => ("neutral", "已写理由"),
-        _ => ("neutral", "还缺结论"),
+        "passed" => ("success", Tr.T("tasks-passed")),
+        "failed" => ("danger", Tr.T("tasks-not-passed")),
+        "needs_reason" => ("warn", Tr.T("tasks-needs-reason-at-sign")),
+        "waived" => ("neutral", Tr.T("tasks-reason-written")),
+        _ => ("neutral", Tr.T("tasks-verdict-missing")),
     };
 
     static string AcceptanceCount(AcceptanceView? a)
     {
-        if (a is not { Applies: true, Rows.Count: > 0 }) return "没有";
+        if (a is not { Applies: true, Rows.Count: > 0 }) return Tr.T("details-none-2");
         var done = a.Rows.Count(r => r.Status is "passed" or "waived");
-        return done == a.Rows.Count ? $"{a.Rows.Count} 条都已核对" : $"{a.Rows.Count} 条里 {done} 条已核对";
+        return done == a.Rows.Count ? Tr.T("tasks-text-10", ("count", a.Rows.Count)) : Tr.T("tasks-checked", ("count", a.Rows.Count), ("done", done));
     }
 
     static string AcceptanceTone(AcceptanceView? a) => a is not { Applies: true, Rows.Count: > 0 } ? "neutral"
@@ -630,15 +637,15 @@ public sealed partial class TasksPage : UserControl
     static UIElement AcceptanceCard(TaskState t)
     {
         if (t.Acceptance is not { Applies: true } a)
-            return Kit.Hint("这条任务没有逐条验收：它来自手写的待办、技术计划或升级之前的版本。签收只看各阶段的验收结论。");
-        var panel = Kit.Column(16, Kit.Explain("怎么算通过？", "至少一个阶段判为通过，并且没有阶段判为不通过，这一条才算通过。各阶段都判为无关或无法核验的，签收时要写明理由。"));
+            return Kit.Hint(Tr.T("tasks-task-has-no-item"));
+        var panel = Kit.Column(16, Kit.Explain(Tr.T("tasks-when-does-item-pass"), Tr.T("tasks-item-passes-when-at")));
         foreach (var row in a.Rows)
         {
             var (tone, label) = Status(row.Status);
-            var item = Kit.Column(4, Kit.Wrap(Kit.Pill(tone, label), Kit.Strong($"第 {row.Key} 条")), Kit.Selectable(Res.Text(row.Text)));
-            if (row.Stages.Count == 0) item.Children.Add(Kit.Hint("还没有阶段给出结论。"));
+            var item = Kit.Column(4, Kit.Wrap(Kit.Pill(tone, label), Kit.Strong(Tr.T("tasks-item", ("key", row.Key)))), Kit.Selectable(Res.Text(row.Text)));
+            if (row.Stages.Count == 0) item.Children.Add(Kit.Hint(Tr.T("tasks-no-phase-has-given")));
             foreach (var v in row.Stages)
-                item.Children.Add(Kit.Selectable(Kit.Hint($"{v.Role}：{VerdictLabel(v.Verdict)}{(v.Reason.Length > 0 ? " · " + v.Reason : "")}")));
+                item.Children.Add(Kit.Selectable(Kit.Hint(Tr.T("tasks-text-11", ("role", v.Role), ("verdictLabel", VerdictLabel(v.Verdict)), ("v", (v.Reason.Length > 0 ? " · " + v.Reason : ""))))));
             panel.Children.Add(item);
         }
         return panel;
@@ -661,8 +668,8 @@ public sealed partial class TasksPage : UserControl
     /// <summary>The steps the task planned to change against the ones it did change. Outside the plan is a notice, not a block.</summary>
     UIElement CompareCard(TaskState t)
     {
-        if (t.Compare is not { } c) return Kit.Hint("交付以后，这里对照计划要动和实际动到的步骤。");
-        if (c.Pending) return Kit.Hint("正在对照实际动到的步骤…");
+        if (t.Compare is not { } c) return Kit.Hint(Tr.T("tasks-after-delivery-compares-steps"));
+        if (c.Pending) return Kit.Hint(Tr.T("tasks-comparing-steps-actually-changed"));
         var data = shell.Data;
         UIElement Group(string label, string tone, List<string> ids)
         {
@@ -671,14 +678,14 @@ public sealed partial class TasksPage : UserControl
                 if (shell.Data?.Has(id) != true) return;
                 shell.Select(new[] { id });
                 shell.Reveal(id);
-            }, "在地图上找到这一步")).ToArray());
-            return Kit.Column(4, Kit.Wrap(Kit.Pill(tone, label), Kit.Hint($"{ids.Count} 步")), ids.Count > 0 ? chips : Kit.Hint("没有。"));
+            }, Tr.T("tasks-find-step-on-map"))).ToArray());
+            return Kit.Column(4, Kit.Wrap(Kit.Pill(tone, label), Kit.Hint(Tr.T("todo-steps", ("count", ids.Count)))), ids.Count > 0 ? chips : Kit.Hint(Tr.T("tasks-none")));
         }
         var done = c.Planned.Where(c.Touched.Contains).ToList();
         var untouched = c.Planned.Where(id => !c.Touched.Contains(id)).ToList();
         var marked = markedFor == t.Id;
         var marks = Marks(c);
-        var toggle = Kit.Secondary("\uE81E", marked ? "取消地图上的标记" : "到地图上看这些步骤", () =>
+        var toggle = Kit.Secondary("\uE81E", marked ? Tr.T("tasks-clear-marks-on-map") : Tr.T("tasks-see-these-steps-on"), () =>
         {
             // Marking shows the map, where the marks are; clearing them stays here.
             if (markedFor == t.Id) { Unmark(); Refresh(); return; }
@@ -690,10 +697,10 @@ public sealed partial class TasksPage : UserControl
         });
         toggle.IsEnabled = marked || marks.Count > 0;
         return Kit.Column(16,
-            Group(RunOverlay.MarkExtra, c.Extra.Count > 0 ? "warn" : "neutral", c.Extra),
-            Group(RunOverlay.MarkDone, "accent", done),
-            Group(RunOverlay.MarkPlanned, "neutral", untouched),
-            Kit.Explain("计划外会怎样？", "计划外动到的步骤只是提示，不会拦下签收；改了不该改的文件，仍然按红线处理。"),
+            Group(RunOverlay.MarkLabel(RunOverlay.MarkExtra), c.Extra.Count > 0 ? "warn" : "neutral", c.Extra),
+            Group(RunOverlay.MarkLabel(RunOverlay.MarkDone), "accent", done),
+            Group(RunOverlay.MarkLabel(RunOverlay.MarkPlanned), "neutral", untouched),
+            Kit.Explain(Tr.T("tasks-what-if-steps-outside"), Tr.T("tasks-steps-changed-outside-plan")),
             Kit.Wrap(toggle));
     }
 
@@ -709,14 +716,14 @@ public sealed partial class TasksPage : UserControl
         if (open.Count == 0) return await Run(t, new { action = "accept", prepare = true });
         var boxes = open.Select(r => (Row: r, Box: new TextBox
         {
-            Header = $"第 {r.Key} 条：{r.Text}", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 56,
-            PlaceholderText = "为什么这一条可以不经验证就签收",
+            Header = Tr.T("tasks-item-2", ("key", r.Key), ("text", r.Text)), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 56,
+            PlaceholderText = Tr.T("tasks-why-item-can-be"),
         })).ToList();
         var dialog = new ContentDialog
         {
-            Title = "这几条没有经过验证，签收要写理由", PrimaryButtonText = "写好理由并签收", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close,
+            Title = Tr.T("tasks-these-items-weren-t"), PrimaryButtonText = Tr.T("tasks-write-reason-sign-off"), CloseButtonText = Tr.T("group-cancel"), DefaultButton = ContentDialogButton.Close,
             IsPrimaryButtonEnabled = false,
-            Content = Kit.Scroll(Kit.Column(12, new UIElement[] { Kit.Hint("各阶段都判为与本阶段无关或无法核验。写明理由后才能签收，理由会记进任务记录。") }
+            Content = Kit.Scroll(Kit.Column(12, new UIElement[] { Kit.Hint(Tr.T("tasks-every-phase-judged-not")) }
                 .Concat(boxes.Select(b => (UIElement)b.Box)).ToArray()), new Thickness(0, 0, 12, 0)),
         };
         foreach (var (_, box) in boxes)
@@ -745,10 +752,10 @@ public sealed partial class TasksPage : UserControl
         Button Page(string glyph, string name, string page) => Kit.IconButton(glyph, name, () => _ = Turn(page));
         var where = Kit.Hint("", wrap: false);
         where.VerticalAlignment = VerticalAlignment.Center;
-        var first = Page("\uE892", "最新记录", "latest");
-        var newer = Page("\uE76B", "较新记录", "newer");
-        var older = Page("\uE76C", "较早记录", "older");
-        var last = Page("\uE893", "最初记录", "earliest");
+        var first = Page("\uE892", Tr.T("tasks-latest"), "latest");
+        var newer = Page("\uE76B", Tr.T("tasks-newer"), "newer");
+        var older = Page("\uE76C", Tr.T("tasks-older"), "older");
+        var last = Page("\uE893", Tr.T("tasks-earliest"), "earliest");
         pager = (Kit.Row(4, first, newer, where, older, last), first, newer, where, older, last);
         return pager.Value;
     }
@@ -781,13 +788,13 @@ public sealed partial class TasksPage : UserControl
             {
                 pager.First.IsEnabled = pager.Newer.IsEnabled = log.Newer;
                 pager.Older.IsEnabled = pager.Last.IsEnabled = log.Older;
-                pager.Where.Text = log.Pages > 0 && log.Page > 0 ? $"第 {log.Page} 页，共 {log.Pages} 页" : "";
+                pager.Where.Text = log.Pages > 0 && log.Page > 0 ? Tr.T("tasks-page", ("page", log.Page), ("pages", log.Pages)) : "";
                 if (logPages.Child != pager.Row) logPages.Child = pager.Row;
             }
         }
         var rows = log?.Rows ?? [];
         // The empty line says whether a first action is on its way; its words are its version, so it changes with them.
-        var empty = t.Running != null ? "正在等待第一条动作记录" : "还没有记录";
+        var empty = t.Running != null ? Tr.T("tasks-waiting-for-first-action") : Tr.T("tasks-no-records-yet");
         logRows.Show(rows.Count == 0
             ? [("empty", empty, () => Kit.Hint(empty))]
             : rows.Select(row => (row.Seq.ToString(), KeyedStack.Version(row), (Func<UIElement>)(() => Row(row)))));
@@ -800,10 +807,10 @@ public sealed partial class TasksPage : UserControl
         icon.Margin = new Thickness(0, 4, 0, 0);
         var head = Kit.Wrap(Kit.Strong(row.Title));
         if (row.Outcome is { } outcome) head.Children.Add(Kit.Pill(outcome.Tone, outcome.Text));
-        else if (row.Live) head.Children.Add(Kit.Pill("accent", "进行中"));
+        else if (row.Live) head.Children.Add(Kit.Pill("accent", Tr.T("tasks-in-progress")));
         var body = Kit.Column(4, head);
         if (row.Detail is { Length: > 0 } text) body.Children.Add(Kit.Selectable(row.Code ? Kit.Mono(text) : Res.Text(text, "SecondaryTextStyle")));
-        if (row.Files.Count > 0) body.Children.Add(Kit.Mono(string.Join("\n", row.Files) + (row.MoreFiles > 0 ? $"\n另有 {row.MoreFiles} 个文件" : "")));
+        if (row.Files.Count > 0) body.Children.Add(Kit.Mono(string.Join("\n", row.Files) + (row.MoreFiles > 0 ? Tr.T("tasks-text-12", ("moreFiles", row.MoreFiles)) : "")));
         // Who did it is not a state, so the tag is quiet; only what nobody checked ("Agent 说") keeps its warning.
         var source = Kit.Pill(row.Source.Tone == "warn" ? "warn" : "neutral", row.Source.Text, row.Source.Hint);
         source.Padding = new Thickness(8, 0, 8, 1);
@@ -812,11 +819,11 @@ public sealed partial class TasksPage : UserControl
         time.VerticalAlignment = VerticalAlignment.Center;
         // The stored record is one click away, after the readable line.
         var raw = new HyperlinkButton { Content = row.Facts, Style = Res.Style("QuietLinkStyle"), HorizontalAlignment = HorizontalAlignment.Left };
-        AutomationProperties.SetName(raw, $"查看原始数据 {row.Facts}");
-        ToolTipService.SetToolTip(raw, "查看原始数据");
+        AutomationProperties.SetName(raw, Tr.T("tasks-see-raw-data", ("facts", row.Facts)));
+        ToolTipService.SetToolTip(raw, Tr.T("todo-raw"));
         raw.Click += (_, _) =>
         {
-            var view = Kit.Column(8, Kit.Strong(row.Kind), Kit.Mono(row.Payload), row.PayloadCut ? Kit.Hint("仅显示前 2000 字。") : null);
+            var view = Kit.Column(8, Kit.Strong(row.Kind), Kit.Mono(row.Payload), row.PayloadCut ? Kit.Hint(Tr.T("tasks-only-first-2-000")) : null);
             new Flyout { Content = new Border { MaxWidth = 480, MaxHeight = 400, Child = Kit.Scroll(view, new Thickness(0, 0, 12, 0)) } }.ShowAt(raw);
         };
         body.Children.Add(raw);
@@ -834,28 +841,28 @@ public sealed partial class TasksPage : UserControl
     UIElement Changes(TaskState t, StageView? s)
     {
         var buttons = Kit.Wrap();
-        var read = Kit.Ghost("\uE72C", t.Changes == null ? "读取工作树差异" : "重新读取", () => shell.Ask("taskDiff"));
+        var read = Kit.Ghost("\uE72C", t.Changes == null ? Tr.T("tasks-read-worktree-changes") : Tr.T("menu-reload"), () => shell.Ask("taskDiff"));
         read.IsEnabled = t.Running == null;
         buttons.Children.Add(read);
         if (s?.Delivery?.HasDiff == true)
-            buttons.Children.Add(Kit.Ghost("\uE7B8", "查看阶段差异", () => shell.Ask("stageDiff", new { stage = s.Id }), "这个阶段交付的文件"));
+            buttons.Children.Add(Kit.Ghost("\uE7B8", Tr.T("tasks-see-phase-s-changes"), () => shell.Ask("stageDiff", new { stage = s.Id }), Tr.T("tasks-files-phase-delivered")));
         var panel = Kit.Column(8, buttons);
         if (t.Changes is not { } changes)
         {
-            panel.Children.Add(Kit.Hint(t.Running != null ? "执行结束后会读取改动。" : "正在读取和派工时相比的实际改动…"));
+            panel.Children.Add(Kit.Hint(t.Running != null ? Tr.T("tasks-changes-are-read-once") : Tr.T("tasks-reading-actual-changes-since")));
             return panel;
         }
-        if (changes.Files.Count == 0) panel.Children.Add(Kit.Hint("没有改动。"));
+        if (changes.Files.Count == 0) panel.Children.Add(Kit.Hint(Tr.T("tasks-no-changes-2")));
         foreach (var file in changes.Files.Take(100)) panel.Children.Add(Kit.Mono(file));
-        if (changes.Files.Count > 100) panel.Children.Add(Kit.Hint($"另有 {changes.Files.Count - 100} 个文件"));
+        if (changes.Files.Count > 100) panel.Children.Add(Kit.Hint(Tr.T("tasks-text-13", ("changes", changes.Files.Count - 100))));
         if (changes.Diff.Trim().Length > 0) panel.Children.Add(new DiffView(changes.Diff, changes.Truncated));
         return panel;
     }
 
     UIElement Delivery(StageView s)
     {
-        if (s.Delivery is not { } d) return Kit.Hint("这个阶段还没有交付。");
-        return Kit.Column(8, Markdown.View(d.Note, shell), Kit.Strong($"{d.Files.Count} 个改动文件"), Kit.Mono(string.Join("\n", d.Files)));
+        if (s.Delivery is not { } d) return Kit.Hint(Tr.T("tasks-phase-hasn-t-delivered"));
+        return Kit.Column(8, Markdown.View(d.Note, shell), Kit.Strong(Tr.T("tasks-text-14", ("count", d.Files.Count))), Kit.Mono(string.Join("\n", d.Files)));
     }
 
     UIElement Review(TaskState t, StageView s, bool manual)
@@ -863,20 +870,20 @@ public sealed partial class TasksPage : UserControl
         var panel = Kit.Column(8);
         if (s.Review is { } r)
         {
-            panel.Children.Add(Kit.Wrap(Kit.Pill(r.Passed ? "success" : "danger", r.Passed ? "已通过" : "已退回"), Kit.Hint($"{Who(r.Reviewer)} · 第 {r.Attempt} 轮")));
+            panel.Children.Add(Kit.Wrap(Kit.Pill(r.Passed ? "success" : "danger", r.Passed ? Tr.T("tasks-passed-3") : Tr.T("tasks-sent-back-2")), Kit.Hint(Tr.T("tasks-round-3", ("who", Who(r.Reviewer)), ("attempt", r.Attempt)))));
             panel.Children.Add(Markdown.View(r.Evidence, shell));
         }
-        else if (!manual) panel.Children.Add(Kit.Hint("这个阶段还没有验收。"));
+        else if (!manual) panel.Children.Add(Kit.Hint(Tr.T("tasks-phase-hasn-t-been")));
         if (!manual || t.Running != null) return panel;
 
         var key = $"{subject}|{s.Id}";
         var stamp = t.Stamp;
         var reason = new TextBox
         {
-            Header = "验收或退回理由", Text = reasons.GetValueOrDefault(key) ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80,
-            PlaceholderText = "写清核对了什么，或者要改什么",
+            Header = Tr.T("tasks-reason-for-passing-or"), Text = reasons.GetValueOrDefault(key) ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80,
+            PlaceholderText = Tr.T("tasks-say-what-you-checked"),
         };
-        var seen = new CheckBox { Content = new TextBlock { Text = $"我已核对“改动文件”里的 {t.Changes?.Files.Count ?? 0} 个文件", TextWrapping = TextWrapping.Wrap } };
+        var seen = new CheckBox { Content = new TextBlock { Text = Tr.T("tasks-i-ve-checked-under", ("t", t.Changes?.Files.Count ?? 0)), TextWrapping = TextWrapping.Wrap } };
         // Each acceptance item this stage is asked about gets a verdict and a reason of its own.
         var items = s.Acceptance ?? [];
         var itemForm = Kit.Column(12);
@@ -888,13 +895,13 @@ public sealed partial class TasksPage : UserControl
             var (verdict, written) = itemDrafts.GetValueOrDefault(Draft(item));
             var choice = new ComboBox
             {
-                ItemsSource = Verdicts.Select(v => v.Label).ToList(), PlaceholderText = "选择结论", MinWidth = 150,
+                ItemsSource = Verdicts.Select(v => v.Label).ToList(), PlaceholderText = Tr.T("tasks-choose-verdict"), MinWidth = 150,
                 SelectedIndex = Array.FindIndex(Verdicts, v => v.Value == verdict),
             };
-            AutomationProperties.SetName(choice, $"第 {item.Key} 条的结论");
+            AutomationProperties.SetName(choice, Tr.T("tasks-verdict-for-item", ("key", item.Key)));
             AutomationProperties.SetHelpText(choice, item.Text);
-            var because = new TextBox { Text = written ?? "", PlaceholderText = "依据：看了什么、怎么判断的", TextWrapping = TextWrapping.Wrap };
-            AutomationProperties.SetName(because, $"第 {item.Key} 条的依据");
+            var because = new TextBox { Text = written ?? "", PlaceholderText = Tr.T("tasks-basis-what-you-looked"), TextWrapping = TextWrapping.Wrap };
+            AutomationProperties.SetName(because, Tr.T("tasks-basis-for-item", ("key", item.Key)));
             AutomationProperties.SetHelpText(because, item.Text);
             void Save()
             {
@@ -905,11 +912,11 @@ public sealed partial class TasksPage : UserControl
             choice.SelectionChanged += (_, _) => Save();
             because.TextChanged += (_, _) => Save();
             itemBoxes.Add((choice, because));
-            itemForm.Children.Add(Kit.Column(8, Kit.Strong($"第 {item.Key} 条"), Kit.Selectable(Res.Text(item.Text)), choice, because));
+            itemForm.Children.Add(Kit.Column(8, Kit.Strong(Tr.T("tasks-item", ("key", item.Key))), Kit.Selectable(Res.Text(item.Text)), choice, because));
         }
         // When the items hold for the same reason, one press records that for each item not yet decided; an item the person
         // already judged otherwise keeps its verdict and basis, and each can still be changed after.
-        var allPassed = Kit.Ghost("\uE73E", "其余各条判为通过，依据用上面的理由", () =>
+        var allPassed = Kit.Ghost("\uE73E", Tr.T("tasks-mark-rest-as-passed"), () =>
         {
             var passedAt = Array.FindIndex(Verdicts, v => v.Value == "passed");
             foreach (var (choice, because) in itemBoxes)
@@ -928,20 +935,20 @@ public sealed partial class TasksPage : UserControl
             Run(t, items.Count == 0
                 ? (object)new { action = "manual", stage = s.Id, reason = reason.Text.Trim(), passed, stamp }
                 : new { action = "manual", stage = s.Id, reason = reason.Text.Trim(), passed, stamp, items = ItemVerdicts() }));
-        var pass = Decide("\uE73E", "人工通过", true);
-        var back = Decide("\uE7A7", "人工退回", false);
+        var pass = Decide("\uE73E", Tr.T("tasks-pass-by-hand"), true);
+        var back = Decide("\uE7A7", Tr.T("tasks-send-back-by-hand"), false);
         var why = Kit.Hint("");
         void Check()
         {
             // The stamp ties the decision to the content on screen. If that changes, this form starts again unchecked.
-            var blocked = t.ReviewBlocked ?? (stamp == null ? "先读取工作树差异。人工验收只对你看过的内容有效。"
-                : seen.IsChecked != true ? "先核对改动，再勾选上面一项。"
-                : items.Any(Unanswered) ? "每一条验收条件都要选结论、写依据。"
-                : reason.Text.Trim().Length == 0 ? "先填写理由。" : null);
+            var blocked = t.ReviewBlocked ?? (stamp == null ? Tr.T("tasks-read-worktree-changes-first")
+                : seen.IsChecked != true ? Tr.T("tasks-check-changes-first-then")
+                : items.Any(Unanswered) ? Tr.T("tasks-every-acceptance-condition-needs")
+                : reason.Text.Trim().Length == 0 ? Tr.T("tasks-fill-in-reason-first") : null);
             var failedItem = items.Any(item => itemDrafts.GetValueOrDefault(Draft(item)).Verdict == "failed");
             pass.IsEnabled = blocked == null && !failedItem;
             back.IsEnabled = blocked == null;
-            why.Text = blocked ?? (failedItem ? "有一条判为未通过，这个阶段只能退回。" : "");
+            why.Text = blocked ?? (failedItem ? Tr.T("tasks-one-item-was-judged") : "");
         }
         bool Unanswered(AcceptanceItemView item)
         {
@@ -955,24 +962,24 @@ public sealed partial class TasksPage : UserControl
         seen.IsEnabled = stamp != null;
         Check();
         // The overall reason comes first, so the items can take it as their basis.
-        Kit.Fill(panel, seen, reason, items.Count > 0 ? Kit.Column(8, Kit.Strong("逐条验收"), items.Count > 1 ? allPassed : null, itemForm) : null,
+        Kit.Fill(panel, seen, reason, items.Count > 0 ? Kit.Column(8, Kit.Strong(Tr.T("tasks-item-by-item-review")), items.Count > 1 ? allPassed : null, itemForm) : null,
             Kit.Wrap(pass, back), why);
         return panel;
     }
 
     static UIElement Redlines(RedlineView? red) => red?.State switch
     {
-        "error" => Kit.Selectable(Kit.Tone("danger", red.Error ?? "核对失败")),
-        "checking" => Kit.Hint("正在核对任务证据…"),
+        "error" => Kit.Selectable(Kit.Tone("danger", red.Error ?? Tr.T("tasks-check-failed"))),
+        "checking" => Kit.Hint(Tr.T("tasks-checking-task-s-evidence")),
         "ready" => Kit.Fill(new StackPanel { Spacing = 12 }, (red.Rows ?? []).Select(row =>
             Kit.Column(4, Kit.Pill(row.Tone, row.Title), row.Detail.Length > 0 ? Kit.Selectable(Kit.Hint(row.Detail)) : null)).ToArray()),
-        _ => Kit.Hint("这一步做完后核对红线。"),
+        _ => Kit.Hint(Tr.T("tasks-red-lines-are-checked")),
     };
 
     UIElement Tests(TaskState t, StageView s, List<TestView>? tests)
     {
-        if (s.RequiredTests.Count == 0) return Kit.Hint("派工时没有设置必需测试。");
-        if (t.Running != null) return Kit.Hint("这一步做完后可以查看和运行测试。");
+        if (s.RequiredTests.Count == 0) return Kit.Hint(Tr.T("tasks-no-required-tests-were"));
+        if (t.Running != null) return Kit.Hint(Tr.T("tasks-tests-can-be-seen"));
         var panel = Kit.Column(12);
         if (tests == null)
         {
@@ -983,10 +990,10 @@ public sealed partial class TasksPage : UserControl
             if (testsAsked != asked) { testsAsked = asked; _ = ReadTests(t, s.Id, asked); }
             if (testsFailed == asked || testsSent == asked)
             {
-                panel.Children.Add(Kit.Hint("没能读到测试结果。"));
-                panel.Children.Add(Kit.Secondary("\uE72C", "重新读取", () => ReadTests(t, s.Id, asked, redraw: true)));
+                panel.Children.Add(Kit.Hint(Tr.T("tasks-couldn-t-read-test")));
+                panel.Children.Add(Kit.Secondary("\uE72C", Tr.T("menu-reload"), () => ReadTests(t, s.Id, asked, redraw: true)));
             }
-            else panel.Children.Add(Kit.Hint("正在读取测试结果…"));
+            else panel.Children.Add(Kit.Hint(Tr.T("tasks-reading-test-results")));
             foreach (var name in s.RequiredTests) panel.Children.Add(Kit.Mono(name));
             return panel;
         }
@@ -994,25 +1001,25 @@ public sealed partial class TasksPage : UserControl
         {
             // The status says how it went. An exit code is shown only when it failed, for whoever looks into it.
             var row = Kit.Column(8, Kit.Wrap(Kit.Strong(test.Name), Kit.Pill(test.Tone, test.Status),
-                test.ExitCode is { } code and not 0 ? Kit.Hint($"退出码 {code}") : null));
+                test.ExitCode is { } code and not 0 ? Kit.Hint(Tr.T("tasks-exit-code", ("code", code))) : null));
             if (test.Detail.Length > 0) row.Children.Add(Kit.Selectable(Kit.Hint(test.Detail)));
             if (test.Report is { } report)
             {
                 // The report goes by its file name. The folder it is in shows on hover.
-                var file = Kit.Hint($"报告 {Path.GetFileName(report)}", wrap: false);
+                var file = Kit.Hint(Tr.T("tasks-report", ("getFileName", Path.GetFileName(report))), wrap: false);
                 ToolTipService.SetToolTip(file, report);
                 row.Children.Add(file);
             }
             // The map check is the program's own: it runs by itself at acceptance and has no command to edit.
             if (test.BuiltIn)
             {
-                row.Children.Add(Kit.Hint("这是程序自带的地图核对，验收时会自动运行，不需要填写命令。"));
+                row.Children.Add(Kit.Hint(Tr.T("tasks-archmap-s-own-map")));
                 panel.Children.Add(row);
                 continue;
             }
             if (test.CommandHidden)
             {
-                row.Children.Add(Kit.Hint("已保存的命令包含凭据，这里不显示。可以执行原命令，或输入完整的新命令替换。"));
+                row.Children.Add(Kit.Hint(Tr.T("tasks-saved-command-contains-credentials")));
                 // What the host keeps hidden is not kept in the window's own file either.
                 if (shell.State.Tests.Remove(test.Name)) shell.SaveStateLater();
             }
@@ -1058,24 +1065,24 @@ public sealed partial class TasksPage : UserControl
     {
         var (program, args, timeout) = test.CommandHidden ? ("", new List<string>(), 120)
             : SavedCommand(test.Command) ?? Remembered(test.Name) ?? SuggestedCommand(test.Name);
-        var programBox = new TextBox { Header = "程序", Text = ProgramName(program), PlaceholderText = "例如 python", MinWidth = 160 };
-        var argsBox = new TextBox { Header = "参数", Text = JoinArgs(args), PlaceholderText = "例如 -m pytest -q", MinWidth = 260 };
-        var timeoutBox = new NumberBox { Header = "最长秒数", Value = timeout, Minimum = 1, Maximum = 86400, SmallChange = 30, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 120 };
+        var programBox = new TextBox { Header = Tr.T("tasks-program"), Text = ProgramName(program), PlaceholderText = Tr.T("tasks-for-example-python"), MinWidth = 160 };
+        var argsBox = new TextBox { Header = Tr.T("tasks-arguments"), Text = JoinArgs(args), PlaceholderText = Tr.T("tasks-for-example-m-pytest"), MinWidth = 260 };
+        var timeoutBox = new NumberBox { Header = Tr.T("tasks-time-limit-in-seconds"), Value = timeout, Minimum = 1, Maximum = 86400, SmallChange = 30, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, MinWidth = 120 };
         // Each field says which test it belongs to; the program's full path is offered to screen readers and on hover.
-        AutomationProperties.SetName(programBox, $"程序（{test.Name}）");
-        AutomationProperties.SetName(argsBox, $"参数（{test.Name}）");
-        AutomationProperties.SetName(timeoutBox, $"最长秒数（{test.Name}）");
+        AutomationProperties.SetName(programBox, Tr.T("tasks-program-2", ("name", test.Name)));
+        AutomationProperties.SetName(argsBox, Tr.T("tasks-arguments-2", ("name", test.Name)));
+        AutomationProperties.SetName(timeoutBox, Tr.T("tasks-time-limit-in-seconds-2", ("name", test.Name)));
         if (Path.IsPathFullyQualified(program))
         {
             ToolTipService.SetToolTip(programBox, program);
             AutomationProperties.SetHelpText(programBox, program);
         }
-        var saveAndRun = Kit.Secondary("\uE768", "保存并执行", async () =>
+        var saveAndRun = Kit.Secondary("\uE768", Tr.T("tasks-save-run"), async () =>
         {
             var name = programBox.Text.Trim().Trim('"').Trim();
             if (name.Length == 0)
             {
-                shell.ShowMessage("请填写程序名，或者程序的完整路径。", error: true);
+                shell.ShowMessage(Tr.T("tasks-enter-program-s-name"), error: true);
                 return false;
             }
             // A program left as it was keeps the file it was found at, while that file is still there.
@@ -1083,17 +1090,17 @@ public sealed partial class TasksPage : UserControl
                 ? (program, null) : FindProgram(name, shell.Data?.Repo);
             if (exe == null)
             {
-                shell.ShowMessage(problem ?? $"找不到程序“{name}”。请写它的完整路径，或者先把它装好。", error: true);
+                shell.ShowMessage(problem ?? Tr.T("tasks-can-t-find-program", ("name", name)), error: true);
                 return false;
             }
             if (!TrySplitArgs(argsBox.Text, out var argv))
             {
-                shell.ShowMessage("参数里有没配对的引号，请检查一下。", error: true);
+                shell.ShowMessage(Tr.T("tasks-arguments-have-unmatched-quote"), error: true);
                 return false;
             }
             if (argv.Count > 512 || argv.Any(a => a.Length > 32767 || a.Contains('\0')))
             {
-                shell.ShowMessage("参数不能超过 512 个，每个不能太长，也不能含有空字符。", error: true);
+                shell.ShowMessage(Tr.T("tasks-at-most-512-arguments"), error: true);
                 return false;
             }
             var seconds = double.IsNaN(timeoutBox.Value) ? 120 : (int)Math.Clamp(timeoutBox.Value, 1, 86400);
@@ -1107,7 +1114,7 @@ public sealed partial class TasksPage : UserControl
             shell.SaveStateLater();
             return true;
         });
-        var run = Kit.Secondary("\uE72C", "再执行一次", () => Run(t, new { action = "runTest", stage = s.Id, name = test.Name }));
+        var run = Kit.Secondary("\uE72C", Tr.T("tasks-run-again"), () => Run(t, new { action = "runTest", stage = s.Id, name = test.Name }));
         run.Visibility = test.HasCommand ? Visibility.Visible : Visibility.Collapsed;
         var fields = new WrapPanel { HorizontalSpacing = 12, VerticalSpacing = 8 };
         Kit.Fill(fields, programBox, argsBox, timeoutBox);
@@ -1203,7 +1210,7 @@ public sealed partial class TasksPage : UserControl
     /// </summary>
     static (string? Path, string? Problem) FindProgram(string name, string? repo)
     {
-        const string script = "测试只能直接运行 .exe 程序。像 npm 这样的 .cmd 脚本，请把程序写成 node，参数写它要运行的脚本。";
+        var script = Tr.T("tasks-tests-can-only-run");
         static bool Exe(string path) => path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
         if (name.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
@@ -1220,7 +1227,7 @@ public sealed partial class TasksPage : UserControl
             if (string.IsNullOrEmpty(repo)) return (null, null);
             var root = Path.GetFullPath(repo).TrimEnd('\\') + '\\';
             var full = Path.GetFullPath(Path.Combine(repo, name));
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return (null, "程序的路径要在项目文件夹里面，或者写完整路径。");
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return (null, Tr.T("tasks-program-must-be-inside"));
             var candidate = Exe(full) ? full : full + ".exe";
             return File.Exists(candidate) ? (candidate, null) : (null, null);
         }
@@ -1314,15 +1321,15 @@ public sealed partial class TasksPage : UserControl
             Grid.SetColumn(value, 1);
             Kit.Fill(grid, label, value);
         }
-        var review = s.ReviewProvider is null or "" ? "" : s.ReviewProvider is "manual" or "human" or "user" ? "人工验收"
-            : $"{Kit.Provider(s.ReviewProvider)} · {s.ReviewModel} · {(s.ReviewEffort is { Length: > 0 } e ? e : "默认强度")}";
-        Add("角色", Res.Text(s.Role));
-        Add("实施", Res.Text($"{Kit.Provider(s.Provider)} · {s.Model} · {(s.Effort.Length > 0 ? s.Effort : "默认强度")}"));
-        Add("验收", Res.Text(string.Join(" · ", new[] { Who(s.Reviewer), review }.Where(x => x.Length > 0))));
-        Add("步骤", Kit.Mono(string.Join("、", s.Steps)));
-        if (s.DependsOn.Count > 0) Add("先交付", Res.Text(string.Join("、", s.DependsOn.Select(id => t.Stages?.FirstOrDefault(x => x.Id == id)?.Role ?? id))));
-        Add("允许文件", Kit.Mono(string.Join("\n", s.Files)));
-        return Kit.Column(12, Kit.Hint("派工时冻结，执行中不会变化。"), grid, Kit.Ghost("\uE8A5", "查看冻结提示词与参数", () => _ = InfoAsync(s.Id)));
+        var review = s.ReviewProvider is null or "" ? "" : s.ReviewProvider is "manual" or "human" or "user" ? Tr.T("tasks-review-by-hand")
+            : Tr.T("tasks-text-15", ("provider", Kit.Provider(s.ReviewProvider)), ("reviewModel", s.ReviewModel), ("s", (s.ReviewEffort is { Length: > 0 } e ? e : Tr.T("tasks-default-effort"))));
+        Add(Tr.T("tasks-role"), Res.Text(s.Role));
+        Add(Tr.T("tasks-implementation"), Res.Text(Tr.T("tasks-text-16", ("provider", Kit.Provider(s.Provider)), ("model", s.Model), ("s", (s.Effort.Length > 0 ? s.Effort : Tr.T("tasks-default-effort"))))));
+        Add(Tr.T("tasks-review-3"), Res.Text(string.Join(" · ", new[] { Who(s.Reviewer), review }.Where(x => x.Length > 0))));
+        Add(Tr.T("library-kind-step"), Kit.Mono(string.Join(Tr.T("list-sep"), s.Steps)));
+        if (s.DependsOn.Count > 0) Add(Tr.T("tasks-delivered-first"), Res.Text(string.Join(Tr.T("list-sep"), s.DependsOn.Select(id => t.Stages?.FirstOrDefault(x => x.Id == id)?.Role ?? id))));
+        Add(Tr.T("tasks-allowed-files"), Kit.Mono(string.Join("\n", s.Files)));
+        return Kit.Column(12, Kit.Hint(Tr.T("tasks-frozen-at-dispatch-they")), grid, Kit.Ghost("\uE8A5", Tr.T("tasks-see-frozen-prompt-settings"), () => _ = InfoAsync(s.Id)));
     }
 
     // ------------------------------------------------------------------ merge
@@ -1332,22 +1339,22 @@ public sealed partial class TasksPage : UserControl
         // Starts from what the task is called, so the usual merge needs no typing; the person can still rewrite it.
         var message = new TextBox
         {
-            Header = m.External != null && m.Files.Count == 0 ? "更新说明" : "提交说明", Text = t.Title ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64,
+            Header = m.External != null && m.Files.Count == 0 ? Tr.T("tasks-update-note") : Tr.T("tasks-commit-message"), Text = t.Title ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64,
         };
         // What the press will do, in its own words: a map kept outside the code is written only by a press that says so, with its
         // diff right above.
         var (title, verb) = (m.External != null, m.Files.Count > 0) switch
         {
-            (true, false) => ("应用地图更新", "应用已确认的地图更新"),
-            (true, true) => ("提交合入，并更新外置地图", "提交合入，并更新外置地图"),
-            _ => ("提交并快进合入", "确认提交并快进合入"),
+            (true, false) => (Tr.T("tasks-apply-map-update"), Tr.T("tasks-apply-confirmed-map-update")),
+            (true, true) => (Tr.T("tasks-commit-merge-update-external"), Tr.T("tasks-commit-merge-update-external")),
+            _ => (Tr.T("tasks-commit-fast-forward-merge"), Tr.T("tasks-confirm-commit-fast-forward")),
         };
         var confirm = Kit.Primary("\uE73E", verb, () =>
             Run(t, new { action = "merge", snapshot = m.Snapshot, message = message.Text.Trim(), external = m.External != null }));
         var why = Kit.Hint("");
         void Check()
         {
-            var blocked = message.Text.Trim().Length == 0 ? "先填写说明。" : null;
+            var blocked = message.Text.Trim().Length == 0 ? Tr.T("tasks-fill-in-message-first") : null;
             confirm.IsEnabled = blocked == null;
             why.Text = blocked ?? "";
         }
@@ -1357,16 +1364,16 @@ public sealed partial class TasksPage : UserControl
         var panel = Kit.Column(12, Kit.Strong(title),
             // A map-only update writes no branch, so it names none.
             m.Files.Count > 0 || m.External == null
-                ? Kit.Wrap(Kit.Pill("accent", $"目标分支 {m.Target}"), Kit.Hint($"第 {m.Attempt} 轮"), Kit.Hint("只合入已经验收的内容"))
-                : Kit.Wrap(Kit.Hint($"第 {m.Attempt} 轮"), Kit.Hint("只应用已经确认的地图更新")),
-            m.Files.Count > 0 ? Kit.Disclosure($"{m.Files.Count} 个变动文件", () => Kit.Mono(string.Join("\n", m.Files))) : null);
+                ? Kit.Wrap(Kit.Pill("accent", Tr.T("tasks-target-branch", ("target", m.Target))), Kit.Hint(Tr.T("tasks-round-2", ("attempt", m.Attempt))), Kit.Hint(Tr.T("tasks-merges-only-what-was")))
+                : Kit.Wrap(Kit.Hint(Tr.T("tasks-round-2", ("attempt", m.Attempt))), Kit.Hint(Tr.T("tasks-applies-only-confirmed-map"))),
+            m.Files.Count > 0 ? Kit.Disclosure(Tr.T("tasks-text-17", ("count", m.Files.Count)), () => Kit.Mono(string.Join("\n", m.Files))) : null);
         if (m.External is { } external)
         {
-            panel.Children.Add(Kit.Inset(Kit.Column(8, Kit.Strong(m.Files.Count > 0 ? "外置地图会一起更新" : "外置地图"), Kit.Mono(external.Target),
-                Kit.Hint("原件会先备份到任务目录。"),
-                Kit.Disclosure("查看地图差异", () => new DiffView(external.Diff, external.Truncated)))));
+            panel.Children.Add(Kit.Inset(Kit.Column(8, Kit.Strong(m.Files.Count > 0 ? Tr.T("tasks-external-map-updated-too") : Tr.T("tasks-external-map")), Kit.Mono(external.Target),
+                Kit.Hint(Tr.T("tasks-original-backed-up-task")),
+                Kit.Disclosure(Tr.T("tasks-see-map-changes"), () => new DiffView(external.Diff, external.Truncated)))));
         }
-        Kit.Fill(panel, message, Kit.Wrap(confirm, Kit.Secondary(null, m.Files.Count > 0 ? "取消合入" : "取消", () => shell.Ask("cancelMerge")), why));
+        Kit.Fill(panel, message, Kit.Wrap(confirm, Kit.Secondary(null, m.Files.Count > 0 ? Tr.T("tasks-cancel-merge") : Tr.T("group-cancel"), () => shell.Ask("cancelMerge")), why));
         return Kit.Card(panel);
     }
 
@@ -1387,36 +1394,36 @@ public sealed partial class TasksPage : UserControl
         if (!r.Ready)
         {
             // What stops it comes first; what undoing would do is not worth reading until it can be done.
-            var stopped = Kit.Column(12, Kit.Strong("撤回这次合入"), new InfoBar
+            var stopped = Kit.Column(12, Kit.Strong(Tr.T("tasks-revert-merge-2")), new InfoBar
             {
-                IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Error, Title = "现在不能撤回", Message = r.Why ?? "",
+                IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Error, Title = Tr.T("tasks-can-t-revert-now"), Message = r.Why ?? "",
             });
             foreach (var conflict in conflicts)
             {
                 var lines = Kit.Column(4, Kit.Mono(conflict.File ?? ""));
-                foreach (var commit in conflict.Commits ?? []) lines.Children.Add(Kit.Hint($"{commit.When}　{commit.Subject}"));
+                foreach (var commit in conflict.Commits ?? []) lines.Children.Add(Kit.Hint(Tr.T("tasks-text-18", ("when", commit.When), ("subject", commit.Subject))));
                 stopped.Children.Add(Kit.Inset(lines));
             }
-            if (conflicts.Count > 0) stopped.Children.Add(Kit.Hint("这些文件在合入之后又被改过。先处理好这些改动，再来撤回。"));
-            stopped.Children.Add(Kit.Secondary(null, "关闭", () => Run(t, new { action = "cancelRevert" })));
+            if (conflicts.Count > 0) stopped.Children.Add(Kit.Hint(Tr.T("tasks-these-files-were-changed")));
+            stopped.Children.Add(Kit.Secondary(null, Tr.T("library-close"), () => Run(t, new { action = "cancelRevert" })));
             return Kit.Card(stopped);
         }
-        var panel = Kit.Column(12, Kit.Strong("撤回这次合入"),
-            Kit.Wrap(Kit.Pill("warn", "会改动目标分支"), Kit.Hint($"目标分支 {r.Target}")),
+        var panel = Kit.Column(12, Kit.Strong(Tr.T("tasks-revert-merge-2")),
+            Kit.Wrap(Kit.Pill("warn", Tr.T("tasks-changes-target-branch")), Kit.Hint(Tr.T("tasks-target-branch", ("target", r.Target)))),
             Res.Text(files.Count > 0
-                ? "会在目标分支上加一个还原提交，把下面这些文件恢复到合入之前。工作区里没有提交的改动不会被碰。"
-                : "会把这次合入恢复到合入之前。工作区里没有提交的改动不会被碰。"));
-        if (files.Count > 0) panel.Children.Add(Kit.Disclosure($"{files.Count} 个文件会恢复", () => Kit.Mono(string.Join("\n", files))));
-        if (r.External) panel.Children.Add(Kit.Hint("外置地图也会恢复到合入之前的那一版，现在的文件会先另存一份。"));
-        if (r.Message is { Length: > 0 } said) panel.Children.Add(Kit.Wrap(Kit.Hint("还原提交会写："), Kit.Selectable(Kit.Strong(said))));
-        panel.Children.Add(Kit.Hint("还原提交是一个普通提交。以后需要时，可以用 Git 把它再还原回来。"));
+                ? Tr.T("tasks-revert-commit-added-on")
+                : Tr.T("tasks-merge-put-back-before")));
+        if (files.Count > 0) panel.Children.Add(Kit.Disclosure(Tr.T("tasks-put-back", ("count", files.Count)), () => Kit.Mono(string.Join("\n", files))));
+        if (r.External) panel.Children.Add(Kit.Hint(Tr.T("tasks-external-map-also-goes")));
+        if (r.Message is { Length: > 0 } said) panel.Children.Add(Kit.Wrap(Kit.Hint(Tr.T("tasks-revert-commit-will-say")), Kit.Selectable(Kit.Strong(said))));
+        panel.Children.Add(Kit.Hint(Tr.T("tasks-revert-commit-ordinary-commit")));
         // The commit was prepared with the form; what the person writes here is why, kept in the task log.
-        var message = new TextBox { Header = "撤回的原因（记进任务日志）", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 48, PlaceholderText = "例如：上线后发现退款页显示错了" };
-        AutomationProperties.SetName(message, "撤回的原因");
-        var confirm = Kit.Primary("\uE7A7", "确认撤回这次合入", async () =>
+        var message = new TextBox { Header = Tr.T("tasks-why-you-re-reverting"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 48, PlaceholderText = Tr.T("tasks-for-example-after-release") };
+        AutomationProperties.SetName(message, Tr.T("tasks-why-you-re-reverting-2"));
+        var confirm = Kit.Primary("\uE7A7", Tr.T("tasks-confirm-reverting-merge"), async () =>
         {
             var ok = await Run(t, new { action = "revert", form = r.Form, message = message.Text.Trim() });
-            if (ok) Kit.Announce(this, "已撤回这次合入");
+            if (ok) Kit.Announce(this, Tr.T("tasks-merge-was-reverted"));
             return ok;
         });
         var why = Kit.Hint("");
@@ -1424,18 +1431,18 @@ public sealed partial class TasksPage : UserControl
         void Check()
         {
             confirm.IsEnabled = message.Text.Trim().Length > 0;
-            why.Text = confirm.IsEnabled ? "" : "先写撤回的原因。";
+            why.Text = confirm.IsEnabled ? "" : Tr.T("tasks-write-why-you-re");
         }
         message.TextChanged += (_, _) => Check();
         Check();
-        Kit.Fill(panel, message, Kit.Wrap(confirm, Kit.Secondary(null, "取消", () => Run(t, new { action = "cancelRevert" })), why));
+        Kit.Fill(panel, message, Kit.Wrap(confirm, Kit.Secondary(null, Tr.T("group-cancel"), () => Run(t, new { action = "cancelRevert" })), why));
         return Kit.Card(panel);
     }
 
     /// <summary>One short line; every count is on its tooltip and read with it.</summary>
     static UIElement Usage(UsageView usage)
     {
-        var text = Kit.Hint($"用量：{usage.Line}");
+        var text = Kit.Hint(Tr.T("tasks-usage", ("line", usage.Line)));
         var line = Kit.Wrap(Kit.QuietIcon("\uE9D9"), text);
         foreach (var child in line.Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Center;
         if (usage.Line != usage.Text)
@@ -1453,8 +1460,8 @@ public sealed partial class TasksPage : UserControl
         var key = $"{subject}|retry";
         var reason = new TextBox
         {
-            Header = "为什么要新开一轮", Text = reasons.GetValueOrDefault(key) ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 96,
-            PlaceholderText = "写清哪里要改。这段话会交给下一轮的 Agent。",
+            Header = Tr.T("tasks-why-start-new-round"), Text = reasons.GetValueOrDefault(key) ?? "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 96,
+            PlaceholderText = Tr.T("tasks-say-what-needs-change"),
         };
         // The boxes start at the limits this round had, so a person sees them before changing them.
         var current = Stage(t)?.Limits;
@@ -1462,10 +1469,10 @@ public sealed partial class TasksPage : UserControl
         var before = ReadLimits(actions, minutes);
         var dialog = new ContentDialog
         {
-            Title = "退回并新开一轮", PrimaryButtonText = "新开一轮", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close,
+            Title = Tr.T("tasks-send-back-start-new-2"), PrimaryButtonText = Tr.T("tasks-new-round"), CloseButtonText = Tr.T("group-cancel"), DefaultButton = ContentDialogButton.Close,
             IsPrimaryButtonEnabled = reason.Text.Trim().Length > 0,
-            Content = Kit.Column(12, Res.Text("工作树和已有改动会保留。上一轮的交付和验收只作为记录，要重新交付和验收。"), reason,
-                Kit.Hint("新一轮的上限：不动就沿用，改了就按新的算，清空就是不限。"), Kit.Row(12, actions, minutes)),
+            Content = Kit.Column(12, Res.Text(Tr.T("tasks-worktree-its-changes-are")), reason,
+                Kit.Hint(Tr.T("tasks-limits-for-new-round")), Kit.Row(12, actions, minutes)),
         };
         reason.TextChanged += (_, _) => { reasons[key] = reason.Text; dialog.IsPrimaryButtonEnabled = reason.Text.Trim().Length > 0; };
         if (await shell.ShowDialog(dialog) != ContentDialogResult.Primary) return;
@@ -1482,14 +1489,14 @@ public sealed partial class TasksPage : UserControl
         {
             var box = new NumberBox
             {
-                Header = header, PlaceholderText = "不限", Minimum = 1, Maximum = 100000, SmallChange = 5, LargeChange = 50, Width = 160,
+                Header = header, PlaceholderText = Tr.T("tasks-no-limit"), Minimum = 1, Maximum = 100000, SmallChange = 5, LargeChange = 50, Width = 160,
                 SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Value = value ?? double.NaN,
             };
             AutomationProperties.SetName(box, header);
-            AutomationProperties.SetHelpText(box, "留空表示不限");
+            AutomationProperties.SetHelpText(box, Tr.T("tasks-leave-empty-for-no"));
             return box;
         }
-        return (Box("最多动作数", actions), Box("最多分钟数", minutes));
+        return (Box(Tr.T("tasks-most-actions"), actions), Box(Tr.T("tasks-most-minutes"), minutes));
     }
 
     /// <summary>What the two boxes say. Empty, or less than one, is no limit.</summary>
@@ -1506,18 +1513,18 @@ public sealed partial class TasksPage : UserControl
     {
         if (Stage(t) is not { } s) return;
         string[] agents = ["codex", "claude", "gemini"], efforts = ["", "low", "medium", "high", "xhigh"];
-        var agent = new ComboBox { Header = "接力 Agent", ItemsSource = agents.Select(Kit.Provider).ToList(), SelectedIndex = Math.Max(0, Array.IndexOf(agents, s.Provider)), HorizontalAlignment = HorizontalAlignment.Stretch };
-        var model = new TextBox { Header = "接力模型", Text = s.Model };
+        var agent = new ComboBox { Header = Tr.T("tasks-agent-hand-over"), ItemsSource = agents.Select(Kit.Provider).ToList(), SelectedIndex = Math.Max(0, Array.IndexOf(agents, s.Provider)), HorizontalAlignment = HorizontalAlignment.Stretch };
+        var model = new TextBox { Header = Tr.T("tasks-model-hand-over"), Text = s.Model };
         var effort = new ComboBox
         {
-            Header = "推理强度", ItemsSource = efforts.Select(e => e.Length > 0 ? e : "模型默认").ToList(),
+            Header = Tr.T("tasks-reasoning-effort"), ItemsSource = efforts.Select(e => e.Length > 0 ? e : Tr.T("tasks-model-default")).ToList(),
             SelectedIndex = Math.Max(0, Array.IndexOf(efforts, s.Effort)), HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var reason = new TextBox { Header = "交接原因", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80 };
+        var reason = new TextBox { Header = Tr.T("tasks-why-hand-over"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80 };
         var dialog = new ContentDialog
         {
-            Title = $"阶段接力 · {s.Role}", PrimaryButtonText = "确认接力", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close, IsPrimaryButtonEnabled = false,
-            Content = Kit.Scroll(Kit.Column(12, Res.Text("把这个阶段交给另一个 Agent 继续。原因和交接内容会写入任务记录，验收方式不变。"), agent, model, effort, reason)),
+            Title = Tr.T("tasks-hand-over-phase-2", ("role", s.Role)), PrimaryButtonText = Tr.T("tasks-confirm-hand-over"), CloseButtonText = Tr.T("group-cancel"), DefaultButton = ContentDialogButton.Close, IsPrimaryButtonEnabled = false,
+            Content = Kit.Scroll(Kit.Column(12, Res.Text(Tr.T("tasks-pass-phase-another-agent")), agent, model, effort, reason)),
         };
         void Check() => dialog.IsPrimaryButtonEnabled = model.Text.Trim().Length > 0 && reason.Text.Trim().Length > 0;
         model.TextChanged += (_, _) => Check();
@@ -1534,14 +1541,14 @@ public sealed partial class TasksPage : UserControl
 
     async Task BoardAsync(TaskState t)
     {
-        var system = new TextBox { Header = "台账名称" };
-        var reference = new TextBox { Header = "任务编号或链接" };
-        var raw = new TextBox { Header = "或者粘贴引用 JSON", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80 };
+        var system = new TextBox { Header = Tr.T("tasks-tracker-name") };
+        var reference = new TextBox { Header = Tr.T("tasks-task-number-or-link") };
+        var raw = new TextBox { Header = Tr.T("tasks-or-paste-reference-json"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80 };
         var dialog = new ContentDialog
         {
-            Title = "外部台账引用", PrimaryButtonText = "保存引用", SecondaryButtonText = "导入 JSON", CloseButtonText = "取消",
+            Title = Tr.T("tasks-external-tracker-reference-2"), PrimaryButtonText = Tr.T("tasks-save-reference"), SecondaryButtonText = Tr.T("tasks-import-json"), CloseButtonText = Tr.T("group-cancel"),
             IsPrimaryButtonEnabled = false, IsSecondaryButtonEnabled = false,
-            Content = Kit.Scroll(Kit.Column(12, Res.Text("只在本机保存引用，不会联网同步。验收结论始终以 ArchMap 的记录为准。"), system, reference, raw)),
+            Content = Kit.Scroll(Kit.Column(12, Res.Text(Tr.T("tasks-reference-kept-only-on")), system, reference, raw)),
         };
         void Check()
         {
@@ -1564,9 +1571,9 @@ public sealed partial class TasksPage : UserControl
         var shown = infoText;
         await shell.ShowDialog(new ContentDialog
         {
-            Title = shell.Host.Get<TaskInfoState>("taskInfo")?.Title ?? "任务记录", PrimaryButtonText = "复制", CloseButtonText = "关闭", DefaultButton = ContentDialogButton.Close,
+            Title = shell.Host.Get<TaskInfoState>("taskInfo")?.Title ?? Tr.T("tasks-task-record"), PrimaryButtonText = Tr.T("tasks-copy"), CloseButtonText = Tr.T("library-close"), DefaultButton = ContentDialogButton.Close,
             Content = new Border { MaxHeight = 560, Child = Kit.Scroll(shown, new Thickness(0, 0, 12, 0)) },
-        }.OnPrimary(() => shell.CopyText(shown.Text, "已复制所示内容")));
+        }.OnPrimary(() => shell.CopyText(shown.Text, Tr.T("tasks-copied-what-s-shown"))));
         infoText = null;
         await shell.Ask("closeTaskInfo");
     }
@@ -1575,7 +1582,7 @@ public sealed partial class TasksPage : UserControl
     {
         if (infoText == null) return;
         var info = shell.Host.Get<TaskInfoState>("taskInfo");
-        infoText.Text = info == null ? "" : info.Busy ? "正在读取…" : info.Text;
+        infoText.Text = info == null ? "" : info.Busy ? Tr.T("tasks-reading") : info.Text;
     }
 
     ActivityPanel? activity;
@@ -1587,7 +1594,7 @@ public sealed partial class TasksPage : UserControl
         activity.Refresh();
         await shell.ShowDialog(new ContentDialog
         {
-            Title = "任务提问、地图提案与函数归类", CloseButtonText = "关闭",
+            Title = Tr.T("tasks-task-questions-map-proposals"), CloseButtonText = Tr.T("library-close"),
             Content = new Border { Width = 480, Child = Kit.Scroll(activity, new Thickness(0, 0, 12, 0)) },
         });
         activity = null;

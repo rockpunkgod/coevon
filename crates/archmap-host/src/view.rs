@@ -14,6 +14,7 @@ use crate::{
     timeline,
     tone::{Tone, display_path, phase_tone, relative},
 };
+use archmap_infra::i18n::say;
 use archmap_runtime::{TestResult, run_host::RedlineKind};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -102,33 +103,39 @@ fn repo(s: &Session) -> Value {
             dirty,
         } => {
             let (tone, state) = if *dirty == 0 {
-                (Tone::Success, "工作区干净".to_owned())
+                (Tone::Success, say("view-workspace-clean", &[]).to_owned())
             } else {
-                (Tone::Warn, format!("有 {dirty} 处未提交改动"))
+                (Tone::Warn, say("view-text", &[("dirty", &dirty)]))
             };
             // People go by the branch. Which commit it is at is Git's business and one command away.
             let hint = if head.is_some() {
                 ""
             } else {
-                "还没有提交"
+                &say("view-nothing-committed-yet", &[])
             };
             match branch {
                 Some(branch) => (tone, format!("{state} · {branch}"), hint.to_owned()),
                 None => (
                     tone,
                     state,
-                    format!("没有在分支上 {hint}").trim().to_owned(),
+                    say("view-not-on-branch", &[("hint", &hint)])
+                        .trim()
+                        .to_owned(),
                 ),
             }
         }
-        State::Unversioned => (Tone::Neutral, "项目不在 Git 中".into(), String::new()),
+        State::Unversioned => (Tone::Neutral, say("view-not-in-git", &[]), String::new()),
         // Never shown as clean: the reason is in the tooltip.
         State::Failed(reason) => (
             Tone::Danger,
-            "无法核对工作区".into(),
+            say("view-can-t-check-workspace", &[]),
             display(reason).into_owned(),
         ),
-        State::Unchecked => (Tone::Neutral, "正在核对工作区…".into(), String::new()),
+        State::Unchecked => (
+            Tone::Neutral,
+            say("view-checking-workspace", &[]),
+            String::new(),
+        ),
     };
     json!({
         "tone": tone,
@@ -344,7 +351,9 @@ fn review(s: &Session) -> Value {
                 .into_iter()
                 .flat_map(|report| report.lines.iter())
                 .map(|line| match check_line(s, line) {
-                    (text, Some(detail)) => format!("{text}（{detail}）"),
+                    (text, Some(detail)) => {
+                        say("view-text-2", &[("text", &text), ("detail", &detail)])
+                    }
                     (text, None) => text,
                 }),
         )
@@ -411,7 +420,7 @@ fn tasks(s: &Session) -> Value {
     };
     let group = |card: &Card| match &card.overview {
         _ if s.work.active(&card.id) => 0,
-        Some(overview) if matches!(phase_tone(overview.phase), Tone::Warn | Tone::Danger) => 1,
+        Some(overview) if matches!(phase_tone(&overview.phase), Tone::Warn | Tone::Danger) => 1,
         Some(_) => 2,
         None => 3,
     };
@@ -433,8 +442,8 @@ fn tasks(s: &Session) -> Value {
                 "title": title_of(s, &card.id),
                 "group": name,
                 "attempt": card.overview.as_ref().map(|o| o.attempt),
-                "phase": card.overview.as_ref().map(|o| o.phase),
-                "tone": card.overview.as_ref().map(|o| phase_tone(o.phase)),
+                "phase": card.overview.as_ref().map(|o| o.phase.clone()),
+                "tone": card.overview.as_ref().map(|o| phase_tone(&o.phase)),
                 "requirements": card.requirements.iter().map(|r| json!({
                     "goal": display(&r.goal), "version": r.version
                 })).collect::<Vec<_>>(),
@@ -454,7 +463,7 @@ fn tasks(s: &Session) -> Value {
     json!({"cards": cards, "steps": steps, "warnings": warnings})
 }
 
-fn reason(result: Result<(), &'static str>) -> Option<&'static str> {
+fn reason(result: Result<(), String>) -> Option<String> {
     result.err()
 }
 
@@ -470,8 +479,11 @@ fn task_title<'a>(s: &Session, steps: impl IntoIterator<Item = &'a str>) -> Opti
     match titles.as_slice() {
         [] => None,
         [one] => Some((*one).to_owned()),
-        [a, b] => Some(format!("{a}、{b}")),
-        [a, b, ..] => Some(format!("{a}、{b} 等 {} 步", titles.len())),
+        [a, b] => Some(say("view-text-3", &[("a", &a), ("b", &b)])),
+        [a, b, ..] => Some(say(
+            "view-more",
+            &[("a", &a), ("b", &b), ("titles_count", &titles.len())],
+        )),
     }
 }
 
@@ -488,7 +500,9 @@ pub(crate) fn title_of(s: &Session, id: &str) -> Option<String> {
 
 /// How a notice names a task: by its title, or as "这个任务" when the map has no title for it.
 pub fn task_name(s: &Session, id: &str) -> String {
-    title_of(s, id).map_or("这个任务".to_owned(), |title| format!("「{title}」"))
+    title_of(s, id).map_or(say("view-task", &[]).to_owned(), |title| {
+        say("view-text-4", &[("title", &title)])
+    })
 }
 
 /// The engine names a task by its id, which the window shows nowhere else. A message names it by its title.
@@ -526,7 +540,7 @@ fn name_task(text: &str, id: &str, title: &str) -> String {
         if kept + 1 == out.len() && chinese(out[..kept].chars().next_back()) {
             out.truncate(kept);
         }
-        out.push_str(&format!("「{title}」"));
+        out.push_str(&say("view-text-4", &[("title", &title)]));
         if let Some(tail) = after
             .strip_prefix(' ')
             .filter(|tail| chinese(tail.chars().next()))
@@ -581,7 +595,7 @@ fn task(s: &Session) -> Value {
         "base": d.card.work.base,
         "attempt": d.attempt,
         "phase": d.phase(),
-        "tone": d.phase().map(phase_tone),
+        "tone": d.phase().as_deref().map(phase_tone),
         "running": running.as_ref().map(running_view),
         "stamp": d.stamp,
         "changes": d.changes.as_ref().map(|(files, diff, truncated)| json!({
@@ -653,7 +667,7 @@ fn task(s: &Session) -> Value {
     view["suggested"] = json!(suggested);
     view["stages"] = json!(stages);
     view["reviewBlocked"] = json!(reason(facts.can_review()));
-    view["acceptBlocked"] = json!((!complete).then_some("所有阶段通过验收后才能核验"));
+    view["acceptBlocked"] = json!((!complete).then_some(say("view-can-be-checked-once", &[])));
     view["receipt"] = d.receipt.is_some().into();
     view["merged"] = d.merged.into();
     if d.terminal
@@ -739,10 +753,11 @@ fn stage_view(
     let a = &facts.plan.assignments[stage];
     let live = running.filter(|running| running.stage == Some(stage));
     let (state, tone) = match live {
-        Some(running) => (running.label, Tone::Accent),
+        Some(running) => (running.label.to_string(), Tone::Accent),
         None => {
             let state = d.stage_state(stage);
-            (state, phase_tone(state))
+            let tone = phase_tone(&state);
+            (state, tone)
         }
     };
     let (guide_tone, title, hint) =
@@ -821,20 +836,20 @@ fn test_view(test: &archmap_runtime::run_host::RequiredTest) -> Value {
         .as_ref()
         .is_some_and(|raw| display(raw).as_ref() != raw.as_str());
     let (status, tone) = match test.status.as_str() {
-        "passed" => ("通过", Tone::Success),
-        "failed" => ("未通过", Tone::Danger),
-        "running" => ("运行中", Tone::Accent),
-        "interrupted" => ("已中断", Tone::Warn),
-        "stale" => ("已过期", Tone::Warn),
-        "ready" => ("还没执行", Tone::Neutral),
-        "unconfigured" => ("还没设置命令", Tone::Warn),
-        other => (other, Tone::Neutral),
+        "passed" => (say("tasks-passed", &[]), Tone::Success),
+        "failed" => (say("tasks-not-passed", &[]), Tone::Danger),
+        "running" => (say("run-running", &[]), Tone::Accent),
+        "interrupted" => (say("view-interrupted", &[]), Tone::Warn),
+        "stale" => (say("view-expired", &[]), Tone::Warn),
+        "ready" => (say("view-not-run-yet", &[]), Tone::Neutral),
+        "unconfigured" => (say("view-no-command-set-yet", &[]), Tone::Warn),
+        other => (other.to_string(), Tone::Neutral),
     };
     let mut row = json!({
         "name": test.name,
         "status": status,
         "tone": tone,
-        "detail": display(test_reason(&test.detail)),
+        "detail": display(&test_reason(&test.detail)),
         "exitCode": test.exit_code,
         "report": test.report.as_ref().map(|report| display_path(report)),
         "hasCommand": command.is_some(),
@@ -848,14 +863,14 @@ fn test_view(test: &archmap_runtime::run_host::RequiredTest) -> Value {
 }
 
 /// The engine states why a test has no result in its own words. These are the ones people run into.
-pub fn test_reason(reason: &str) -> &str {
+pub fn test_reason(reason: &str) -> std::borrow::Cow<'_, str> {
     match reason {
-        "Required test cancelled" => "已按要求停止，没有跑完",
-        "Required test timed out" => "超过时间上限，已停止",
+        "Required test cancelled" => say("view-stopped-as-asked-didn", &[]).into(),
+        "Required test timed out" => say("view-over-time-limit-stopped", &[]).into(),
         "Attempt, command or worktree snapshot changed" => {
-            "执行之后轮次、命令或文件有变化，需要重新执行"
+            say("view-round-command-or-files", &[]).into()
         }
-        other => other,
+        other => other.into(),
     }
 }
 
@@ -864,12 +879,12 @@ fn outcome(d: &Detail) -> Value {
         return Value::Null;
     };
     let (text, tone) = match event.kind.as_str() {
-        "merge_reverted" => ("已撤回", Tone::Neutral),
-        "merged_with_warning" => ("已合入，复核异常", Tone::Warn),
-        "external_map_applied" => ("外置地图已应用，代码分支没有变化", Tone::Success),
-        "merge_refused" => ("合入已拒绝", Tone::Danger),
-        "committed_only" => ("任务已提交，目标分支尚未合入", Tone::Warn),
-        _ => ("已合入", Tone::Success),
+        "merge_reverted" => (say("graph-reverted", &[]), Tone::Neutral),
+        "merged_with_warning" => (say("view-merged-check-found-problem", &[]), Tone::Warn),
+        "external_map_applied" => (say("view-external-map-applied-code", &[]), Tone::Success),
+        "merge_refused" => (say("view-merge-refused", &[]), Tone::Danger),
+        "committed_only" => (say("view-task-committed-not-merged", &[]), Tone::Warn),
+        _ => (say("run-merged", &[]), Tone::Success),
     };
     json!({
         "text": text,
@@ -907,26 +922,32 @@ fn redlines(s: &Session, d: &Detail, running: bool) -> Value {
         .iter()
         .map(|row| {
             let kind = match row.kind {
-                RedlineKind::Workspace => "工作区完整性",
-                RedlineKind::Scope => "角色/范围",
-                RedlineKind::ReadOnlyReview => "只读验收",
-                RedlineKind::Anchors => "代码位置",
-                RedlineKind::BusinessAcceptance => "业务验收",
-                RedlineKind::RequiredTest => "必需测试",
+                RedlineKind::Workspace => say("view-workspace-integrity", &[]),
+                RedlineKind::Scope => say("view-role-scope", &[]),
+                RedlineKind::ReadOnlyReview => say("view-read-only-review", &[]),
+                RedlineKind::Anchors => say("view-code-locations", &[]),
+                RedlineKind::BusinessAcceptance => say("view-business-review", &[]),
+                RedlineKind::RequiredTest => say("tasks-required-tests", &[]),
             };
             let (status, result, tone) = match row.result {
-                TestResult::Passed => ("通过", "passed", Tone::Success),
-                TestResult::Failed => ("失败", "failed", Tone::Danger),
-                TestResult::Stale => ("过期", "stale", Tone::Warn),
-                TestResult::Unverified => ("未验证", "unverified", Tone::Neutral),
-                TestResult::NotApplicable => ("不适用", "notApplicable", Tone::Neutral),
+                TestResult::Passed => (say("tasks-passed", &[]), "passed", Tone::Success),
+                TestResult::Failed => (say("run-failed", &[]), "failed", Tone::Danger),
+                TestResult::Stale => (say("graph-expired", &[]), "stale", Tone::Warn),
+                TestResult::Unverified => {
+                    (say("view-not-verified", &[]), "unverified", Tone::Neutral)
+                }
+                TestResult::NotApplicable => (
+                    say("view-not-applicable", &[]),
+                    "notApplicable",
+                    Tone::Neutral,
+                ),
             };
             let stage = row.stage.as_deref().map(|stage| stage_name(s, d, stage));
             let title = [
-                Some(kind),
+                Some(kind.as_str()),
                 stage.as_deref(),
                 row.test.as_deref(),
-                Some(status),
+                Some(status.as_str()),
             ]
             .into_iter()
             .flatten()
@@ -956,12 +977,12 @@ fn log(s: &Session, d: &Detail) -> Value {
             let (row, line) = (entry.row, &entry.line);
             let (source, tone, hint) = timeline::source(&row.event.source);
             // Who did it is already said by the source next to it. The sequence number and the ids are in the raw record.
-            let mut facts = vec![format!("第 {} 轮", row.attempt)];
+            let mut facts = vec![say("tasks-round-2", &[("attempt", &row.attempt)])];
             if !row.event.stage_id.is_empty() {
                 facts.push(stage_name(s, d, &row.event.stage_id));
             }
             if let Some(took) = &entry.took {
-                facts.push(format!("用时 {took}"));
+                facts.push(say("view-took", &[("took", &took)]));
             }
             let payload = serde_json::to_string_pretty(&row.event.payload).unwrap_or_default();
             let payload = display(&payload);

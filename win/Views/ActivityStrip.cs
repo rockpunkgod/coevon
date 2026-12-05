@@ -32,9 +32,12 @@ public sealed partial class ActivityStrip : UserControl
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        AutomationProperties.SetName(this, "任务动态");
         AutomationProperties.SetLandmarkType(this, AutomationLandmarkType.Custom);
-        AutomationProperties.SetLocalizedLandmarkType(this, "任务动态");
+        Tr.Keep(() =>
+        {
+            AutomationProperties.SetName(this, Tr.T("strip-task-activity"));
+            AutomationProperties.SetLocalizedLandmarkType(this, Tr.T("strip-task-activity"));
+        });
         tick.Tick += (_, _) => ShowClock();
     }
 
@@ -73,8 +76,8 @@ public sealed partial class ActivityStrip : UserControl
         clock = null;
         if (lost != null)
         {
-            Fill(Kit.Pill("danger", "后台服务断开了"), Kit.Hint(lost, wrap: false),
-                Kit.Secondary("", "重新连接", () => Reconnect?.Invoke(), "重新连接后再核对任务状态"));
+            Fill(Kit.Pill("danger", Tr.T("strip-background-service-disconnected")), Kit.Hint(lost, wrap: false),
+                Kit.Secondary("", Tr.T("strip-reconnect"), () => Reconnect?.Invoke(), Tr.T("strip-reconnect-then-check-tasks")));
             return;
         }
         if (running.Count > 0)
@@ -89,7 +92,7 @@ public sealed partial class ActivityStrip : UserControl
             // The stage goes by the name of its role, as on the task page.
             var title = Kit.Strong(task.Stage is { Length: > 0 } stage ? $"{task.Label} · {shell.Host.Get<ProjectState>("project")?.RoleName(stage) ?? stage}" : task.Label, wrap: false);
             title.MaxWidth = 320;
-            var what = Kit.Hint(task.Current ?? "还没有收到新的动作", wrap: false);
+            var what = Kit.Hint(task.Current ?? Tr.T("tasks-no-new-action-yet"), wrap: false);
             title.VerticalAlignment = what.VerticalAlignment = VerticalAlignment.Center;
             var middle = new Grid { ColumnSpacing = 12 };
             for (var i = 0; i < 3; i++)
@@ -100,21 +103,21 @@ public sealed partial class ActivityStrip : UserControl
             var buttons = Kit.Row(4);
             if (task.Stoppable)
             {
-                var stop = Kit.Ghost("", task.Stopping ? "正在停止…" : "停止并保留",
-                    () => _ = shell.Ask("stopTask", new { task = task.Id }), "停止这一轮，已有改动会保留");
+                var stop = Kit.Ghost("", task.Stopping ? Tr.T("tasks-stopping") : Tr.T("strip-stop-keep"),
+                    () => _ = shell.Ask("stopTask", new { task = task.Id }), Tr.T("strip-stop-round-changes-so"));
                 stop.IsEnabled = !task.Stopping;
                 buttons.Children.Add(stop);
             }
-            buttons.Children.Add(Kit.Ghost("", "查看任务", () => shell.OpenTask(task.Id)));
+            buttons.Children.Add(Kit.Ghost("", Tr.T("details-view-task"), () => shell.OpenTask(task.Id)));
             var rows = running.Select(t => (t.Id, $"{TaskNames.Of(t.Id)} · {t.Label}")).ToList();
-            Fill(Switcher("accent", $"{running.Count} 个任务运行中", rows, waiting), middle, buttons);
+            Fill(Switcher("accent", Tr.T("strip-running", ("count", running.Count)), rows, waiting), middle, buttons);
             return;
         }
         if (waiting.Count > 0)
         {
             var first = waiting[0];
-            Fill(Switcher("warn", $"{waiting.Count} 个任务等你处理", [], waiting), Kit.Hint($"{first.Title ?? first.Id} · {first.Phase}", wrap: false),
-                Kit.Ghost("", "查看任务", () => shell.OpenTask(first.Id)));
+            Fill(Switcher("warn", Tr.T("strip-waiting-for-you", ("count", waiting.Count)), [], waiting), Kit.Hint($"{first.Title ?? first.Id} · {first.Phase}", wrap: false),
+                Kit.Ghost("", Tr.T("details-view-task"), () => shell.OpenTask(first.Id)));
             return;
         }
         bar.Children.Clear();
@@ -144,7 +147,7 @@ public sealed partial class ActivityStrip : UserControl
             Content = pill, Flyout = menu, Padding = new Thickness(4, 4, 8, 4), MinHeight = 28, BorderThickness = new Thickness(0),
             Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
-        AutomationProperties.SetName(button, $"{text}，切换任务");
+        AutomationProperties.SetName(button, Tr.T("strip-switch-task", ("text", text)));
         return button;
     }
 }

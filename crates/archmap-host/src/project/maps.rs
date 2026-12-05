@@ -1,4 +1,5 @@
 use super::{Project, Todo};
+use archmap_infra::i18n::say;
 use archmap_infra::{
     activity::{inside, resolved},
     check,
@@ -15,7 +16,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const IMPORT_NOTICE: &str = "没能从项目配置里读出接口模块，Agent 画地图时会补";
+pub fn import_notice() -> String {
+    say("pmaps-interface-modules-couldn-t", &[])
+}
 const SKILL: &str = include_str!("../../../../SKILL.md");
 
 /// Where a new map of a repository goes: the repository, its name, and a free place in the program's data folder (never
@@ -30,40 +33,53 @@ pub fn place(
     let repo = resolved(repo)
         .ok()
         .filter(|p| p.is_dir())
-        .ok_or("请选择一个仓库目录")?;
+        .ok_or(say("pmaps-choose-repository-folder", &[]))?;
     let name = repo
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or("仓库目录缺少名称")?;
+        .ok_or(say("pmaps-repository-folder-has-no", &[]))?;
     let internal = repo.join("docs/arch-map.json");
     let check_internal = || match fs::symlink_metadata(&internal) {
-        Ok(_) => Err("这个仓库已经有地图，请直接打开它"),
+        Ok(_) => Err(say("pmaps-repository-already-has-map", &[])),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err("无法核实仓库里是否已有地图"),
+        Err(_) => Err(say("pmaps-can-t-check-whether", &[])),
     };
     check_internal()?;
-    let state = std::path::absolute(settings).map_err(|_| "无法定位程序数据目录")?;
-    let data = data_dir(settings).ok_or("无法定位程序数据目录")?;
-    repo.to_str().ok_or("无法读取仓库目录名")?;
+    let state = std::path::absolute(settings).map_err(|_| say("pmaps-can-t-find-archmap", &[]))?;
+    let data = data_dir(settings).ok_or(say("pmaps-can-t-find-archmap", &[]))?;
+    repo.to_str()
+        .ok_or(say("pmaps-can-t-read-repository", &[]))?;
     let target = match requested {
         Some(path) => data.join(path),
-        None => kept_for(&repo, settings).ok_or("无法定位程序数据目录")?,
+        None => kept_for(&repo, settings).ok_or(say("pmaps-can-t-find-archmap", &[]))?,
     };
-    let exists = "目标位置已有文件，请选择其他位置";
+    let exists = say("pmaps-there-s-already-file", &[]);
     if fs::symlink_metadata(&target).is_ok() {
-        return Err(exists.into());
+        return Err(exists);
     }
-    let parent =
-        resolved(target.parent().ok_or("请选择地图文件的位置")?).map_err(|_| "无法定位地图目录")?;
+    let parent = resolved(
+        target
+            .parent()
+            .ok_or(say("pmaps-choose-where-map-file", &[]))?,
+    )
+    .map_err(|_| say("pmaps-can-t-find-map", &[]))?;
     if !inside(&parent, &data) || inside(&parent, &repo) {
-        return Err("请选择程序数据目录中、仓库以外的位置".into());
+        return Err(say("pmaps-choose-place-in-archmap", &[]));
     }
-    let target = parent.join(target.file_name().ok_or("请选择地图文件的位置")?);
+    let target = parent.join(
+        target
+            .file_name()
+            .ok_or(say("pmaps-choose-where-map-file", &[]))?,
+    );
     if inside(
         &target,
-        &data.join(state.file_name().ok_or("无法定位项目偏好")?),
+        &data.join(
+            state
+                .file_name()
+                .ok_or(say("pmaps-can-t-find-project", &[]))?,
+        ),
     ) {
-        return Err("这个位置用于保存项目偏好，请选择其他位置".into());
+        return Err(say("pmaps-place-keeps-project-preferences", &[]));
     }
     Ok((repo.clone(), name.to_owned(), target))
 }
@@ -81,19 +97,23 @@ pub fn empty_draft(repo: &Path, name: &str) -> (Value, bool) {
 pub fn save(repo: &Path, target: &Path, draft: &Value) -> Result<(), String> {
     let internal = repo.join("docs/arch-map.json");
     let check_internal = || match fs::symlink_metadata(&internal) {
-        Ok(_) => Err("这个仓库已经有地图，请直接打开它"),
+        Ok(_) => Err(say("pmaps-repository-already-has-map", &[])),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err("无法核实仓库里是否已有地图"),
+        Err(_) => Err(say("pmaps-can-t-check-whether", &[])),
     };
     check_internal()?;
-    let exists = "目标位置已有文件，请选择其他位置";
-    let parent = target.parent().ok_or("请选择地图文件的位置")?;
-    fs::create_dir_all(parent).map_err(|_| "无法创建地图目录")?;
-    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|_| "无法创建地图草稿")?;
-    serde_json::to_writer_pretty(&mut tmp, &draft).map_err(|_| "无法写入地图草稿")?;
+    let exists = say("pmaps-there-s-already-file", &[]);
+    let parent = target
+        .parent()
+        .ok_or(say("pmaps-choose-where-map-file", &[]))?;
+    fs::create_dir_all(parent).map_err(|_| say("pmaps-can-t-make-map", &[]))?;
+    let mut tmp =
+        tempfile::NamedTempFile::new_in(parent).map_err(|_| say("pmaps-can-t-make-map-2", &[]))?;
+    serde_json::to_writer_pretty(&mut tmp, &draft)
+        .map_err(|_| say("pmaps-can-t-write-map", &[]))?;
     tmp.write_all(b"\n")
         .and_then(|_| tmp.as_file().sync_all())
-        .map_err(|_| "无法写入地图草稿")?;
+        .map_err(|_| say("pmaps-can-t-write-map", &[]))?;
     check_internal()?;
     tmp.persist_noclobber(target).map_err(|e| {
         // A creation that got there first may still be finishing its move, so the name is taken but cannot be read yet:
@@ -102,7 +122,7 @@ pub fn save(repo: &Path, target: &Path, draft: &Value) -> Result<(), String> {
         if e.error.kind() == io::ErrorKind::AlreadyExists || !free {
             exists
         } else {
-            "无法保存地图草稿"
+            say("pmaps-can-t-save-map", &[])
         }
     })?;
     Ok(())

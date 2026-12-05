@@ -8,6 +8,7 @@ use super::{
     task_root,
 };
 use crate::project::{Prefs, Project, Todo};
+use archmap_infra::i18n::say;
 use archmap_infra::{
     git,
     proposal::approval::{self, Change},
@@ -33,18 +34,25 @@ pub(super) fn conflict_text(conflict: &Value) -> String {
             .flatten()
             .filter_map(Value::as_str)
             .collect();
-        names.join("、")
+        names.join(&say("list-sep", &[]))
     };
     let mut held = Vec::new();
-    for (label, names) in [("步骤", names("steps")), ("文件", names("files"))] {
+    for (label, names) in [
+        (say("dispatch-prepare-steps", &[]), names("steps")),
+        (say("dispatch-prepare-files", &[]), names("files")),
+    ] {
         if !names.is_empty() {
             held.push(format!("{label} {names}"));
         }
     }
-    let task = conflict["task"].as_str().unwrap_or("另一个任务");
-    format!(
-        "任务 {task} 还占用{}。请先完成或停止它，或者去掉重叠的范围。",
-        held.join("和")
+    let another = say("dispatch-prepare-another-task", &[]);
+    let task = conflict["task"].as_str().unwrap_or(&another);
+    say(
+        "dispatch-prepare-task-still-holds-finish",
+        &[
+            ("task", &task),
+            ("join", &held.join(&say("dispatch-prepare-and", &[]))),
+        ],
     )
 }
 
@@ -84,7 +92,7 @@ impl Review {
         let raw = fs::read(&p.path).map_err(|e| e.to_string())?;
         let revision = archmap_infra::map_edit::revision(&p.path, &raw)?;
         if revision != p.revision {
-            return Err("地图已变化，请重新打开后审阅。".into());
+            return Err(say("dispatch-prepare-map-has-changed-open", &[]));
         }
         let dirty = !git::run(
             &repo,
@@ -97,7 +105,7 @@ impl Review {
             None => prefs.todos.iter().filter(|t| t.checked).cloned().collect(),
         };
         if entries.is_empty() {
-            return Err("请选中至少一条待办。".into());
+            return Err(say("dispatch-prepare-choose-at-least-one", &[]));
         }
         let ownership = archmap_core::team::Ownership::from_map(&p.doc)?;
         let mut choices = BTreeMap::new();
@@ -116,26 +124,35 @@ impl Review {
             if let Some(turn) = &todo.turn
                 && source.map(|t| &t.id) != Some(turn)
             {
-                return Err("方案记录已变化，请重新加入待办。".into());
+                return Err(say("dispatch-prepare-plan-s-record-has", &[]));
             }
             let difference = todo
                 .legacy_item
                 .as_ref()
                 .and_then(|b| b.difference.as_ref());
             if let Some(item) = difference {
-                let basket = todo.legacy_item.as_ref().ok_or("缺少原批准记录")?;
+                let basket = todo.legacy_item.as_ref().ok_or(say(
+                    "dispatch-prepare-original-approval-record-missing",
+                    &[],
+                ))?;
                 approved.push(Change {
-                    approval: basket.approval.clone().ok_or("差异缺少批准凭据")?,
+                    approval: basket
+                        .approval
+                        .clone()
+                        .ok_or(say("dispatch-prepare-difference-has-no-approval", &[]))?,
                     item: item.clone(),
                     steps: basket.ids.clone(),
                 });
             }
             let proposal_origin = if let Some(index) = todo.proposal {
-                let proposal = source.ok_or("方案历史不存在")?;
+                let proposal = source.ok_or(say("dispatch-prepare-plan-s-history-doesn", &[]))?;
                 if proposal.failed
                     || prefs.chat.latest_plan(proposal.session, proposal.mode) != Some(index)
                 {
-                    return Err(format!("{} 引用较旧的方案，请重新审阅最新版。", todo.step));
+                    return Err(say(
+                        "dispatch-prepare-refers-older-plan-review",
+                        &[("step", &todo.step)],
+                    ));
                 }
                 use sha2::{Digest, Sha256};
                 let origin = origins.entry(index).or_insert_with(|| json!({
@@ -154,13 +171,13 @@ impl Review {
             let real_repo = fs::canonicalize(&repo).map_err(|e| e.to_string())?;
             if let Some(work) = &todo.map {
                 if map_material.is_some() {
-                    return Err("画图和补图的改动范围不同，请分别派工".into());
+                    return Err(say("dispatch-prepare-drawing-map-fixing-map", &[]));
                 }
                 if crate::task_view::list_in(&p.path, &repo, storage)?
                     .pending_maps()
                     .any(|k| k == work.kind)
                 {
-                    return Err(work.kind.duplicate().into());
+                    return Err(work.kind.duplicate());
                 }
                 by_role
                     .entry(p.map_owner.clone())
@@ -181,7 +198,7 @@ impl Review {
                 let prefix = binding
                     .source
                     .strip_prefix(&binding.repo)
-                    .map_err(|_| "源码根超出工作树")?;
+                    .map_err(|_| say("dispatch-prepare-source-root-outside-worktree", &[]))?;
                 for anchor in item["code"]
                     .as_array()
                     .into_iter()
@@ -197,7 +214,8 @@ impl Review {
                 }
             }
             if let Some(w) = &todo.work {
-                let (index, revision, origin) = proposal_origin.ok_or("缺少已审核业务方案")?;
+                let (index, revision, origin) = proposal_origin
+                    .ok_or(say("dispatch-prepare-reviewed-business-plan-missing", &[]))?;
                 let typed = match proposals.entry(index) {
                     std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                     std::collections::btree_map::Entry::Vacant(entry) => {
@@ -216,7 +234,7 @@ impl Review {
                 if revision.mode != crate::chat::Mode::Business
                     || typed.work.get(w.index) != Some(&w.item)
                 {
-                    return Err("角色、目标或地图动作已变化，请重新审阅业务方案。".into());
+                    return Err(say("dispatch-prepare-roles-goal-or-map", &[]));
                 }
                 let requirement = requirements.entry(index).or_insert_with(|| {
                     let version = prefs.chat.version(index);
@@ -243,7 +261,7 @@ impl Review {
                     if !w.item.map_action.writes()
                         && fs::canonicalize(repo.join(&name)).ok().as_ref() == Some(&p.path)
                     {
-                        return Err("此工作项未授权修改地图。".into());
+                        return Err(say("dispatch-prepare-work-item-isn-t", &[]));
                     }
                     files.insert(name);
                 }
@@ -264,7 +282,7 @@ impl Review {
                 let detail = p
                     .details
                     .get(id)
-                    .ok_or_else(|| format!("地图中找不到 {id}"))?;
+                    .ok_or_else(|| say("dispatch-prepare-can-t-be-found", &[("id", &id)]))?;
                 tests.extend(
                     detail["tests"]
                         .as_array()
@@ -302,9 +320,9 @@ impl Review {
                 }
             }
             if by_role.is_empty() {
-                return Err(format!(
-                    "{} 无可冻结的代码范围，请先在地图绑定位置。",
-                    todo.step
+                return Err(say(
+                    "dispatch-prepare-has-no-code-scope",
+                    &[("step", &todo.step)],
                 ));
             }
             let mut stages = BTreeSet::new();
@@ -369,13 +387,16 @@ impl Review {
         )?;
         let mut blockers = vec![];
         if !checks.warnings.is_empty() {
-            blockers.push(format!(
-                "没能确认会不会和别的任务改到同一处：{}。稍后再试。",
-                checks.warnings.join("；")
+            blockers.push(say(
+                "dispatch-prepare-couldn-t-be-confirmed",
+                &[(
+                    "join",
+                    &checks.warnings.join(&say("assembly-warning-sep", &[])),
+                )],
             ));
         }
         if map_material.is_some() && !checks.conflicts.is_empty() {
-            blockers.push("所选的步骤或文件已被另一项任务占用，请等它结束后再派工".into());
+            blockers.push(say("dispatch-prepare-chosen-steps-or-files", &[]));
         } else {
             blockers.extend(checks.conflicts.iter().map(conflict_text));
         }

@@ -1,5 +1,6 @@
 pub mod compare;
 use crate::wake::Wake;
+use archmap_infra::i18n::say;
 use archmap_infra::worktree::Worktree;
 use archmap_runtime::{
     Plan,
@@ -30,7 +31,7 @@ pub struct Card {
 #[derive(Clone)]
 pub struct Overview {
     pub attempt: u64,
-    pub phase: &'static str,
+    pub phase: String,
     /// Time of the latest journal entry, for ordering.
     pub updated: String,
     pub decision: Option<crate::decisions::Item>,
@@ -52,11 +53,11 @@ impl Card {
     pub fn open_editor(&self) -> Result<(), String> {
         let checkout = fs::canonicalize(&self.work.repo).map_err(|e| e.to_string())?;
         if checkout != fs::canonicalize(self.folder.join("work")).map_err(|e| e.to_string())? {
-            return Err("任务的工作树换了位置，请刷新任务后再打开。".into());
+            return Err(say("tv-task-s-worktree-moved", &[]));
         }
         let code = crate::source_links::editor(&checkout)?;
         let uri = url::Url::from_directory_path(&checkout)
-            .map_err(|_| "没法在 VS Code 里打开这个工作树。")?;
+            .map_err(|_| say("tv-worktree-can-t-be", &[]))?;
         std::process::Command::new(code)
             .arg("--new-window")
             .arg("--folder-uri")
@@ -73,7 +74,7 @@ impl Card {
 pub struct Listing {
     cards: Vec<Card>,
     pub warnings: Vec<String>,
-    tasks_by_step: BTreeMap<String, BTreeMap<String, Vec<&'static str>>>,
+    tasks_by_step: BTreeMap<String, BTreeMap<String, Vec<String>>>,
     steps_by_task: HashMap<String, Vec<String>>,
 }
 impl std::ops::Deref for Listing {
@@ -110,9 +111,9 @@ impl Listing {
 
     pub fn step_states(&self) -> impl Iterator<Item = (&str, impl Iterator<Item = (&str, &str)>)> {
         self.tasks_by_step.iter().map(|(step, tasks)| {
-            let rows = tasks
-                .iter()
-                .flat_map(|(task, states)| states.iter().map(|&state| (task.as_str(), state)));
+            let rows = tasks.iter().flat_map(|(task, states)| {
+                states.iter().map(|state| (task.as_str(), state.as_str()))
+            });
             (step.as_str(), rows)
         })
     }
@@ -137,7 +138,7 @@ impl Listing {
         }
     }
 
-    fn update_steps(&mut self, id: &str, steps: BTreeMap<String, Vec<&'static str>>) {
+    fn update_steps(&mut self, id: &str, steps: BTreeMap<String, Vec<String>>) {
         if let Some(previous) = self.steps_by_task.get(id) {
             for step in previous.iter().filter(|step| !steps.contains_key(*step)) {
                 if let Entry::Occupied(mut row) = self.tasks_by_step.entry(step.clone()) {
@@ -256,10 +257,10 @@ fn load_card(
     };
     let verified = fs::canonicalize(folder.join("work")).ok();
     if verified.is_none() || verified != fs::canonicalize(&work.repo).ok() {
-        return Err(format!("{id} 工作树路径无法核验"));
+        return Err(say("tv-worktree-path-can-t", &[("id", &id)]));
     }
     if !matches!(work.base.len(), 40 | 64) || !work.base.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(format!("{id} 的 Git 基线无效"));
+        return Err(say("tv-git-baseline-isn-t", &[("id", &id)]));
     }
     Ok(Some(Card {
         id,
@@ -312,13 +313,13 @@ pub struct Detail {
     redline_rx: Option<mpsc::Receiver<Result<Vec<Redline>, String>>>,
 }
 impl Detail {
-    fn step_states(&self) -> BTreeMap<String, Vec<&'static str>> {
+    fn step_states(&self) -> BTreeMap<String, Vec<String>> {
         let mut steps = BTreeMap::<_, Vec<_>>::new();
         if let Some(plan) = &self.plan {
             for (stage, assignment) in &plan.assignments {
                 let state = self.stage_state(stage);
                 for step in &assignment.steps {
-                    steps.entry(step.clone()).or_default().push(state);
+                    steps.entry(step.clone()).or_default().push(state.clone());
                 }
             }
         }
@@ -434,46 +435,54 @@ impl Detail {
     pub fn stopped(&self) -> bool {
         self.stopped
     }
-    fn terminal_phase(&self) -> Option<&'static str> {
+    fn terminal_phase(&self) -> Option<String> {
         self.terminal
             .as_ref()
             .map(|event| match event.kind.as_str() {
-                "merge_reverted" => "已撤回",
-                "merged_with_warning" => "已合入，复核异常",
-                "external_map_applied" => "外置地图已应用",
-                _ => "已合入",
+                "merge_reverted" => say("graph-reverted", &[]),
+                "merged_with_warning" => say("view-merged-check-found-problem", &[]),
+                "external_map_applied" => say("tv-external-map-applied", &[]),
+                _ => say("run-merged", &[]),
             })
     }
     /// The state people see for a stage and its steps. Journal event names stay in the journal.
-    pub fn stage_state(&self, stage: &str) -> &'static str {
+    pub fn stage_state(&self, stage: &str) -> String {
         if let Some(phase) = self.terminal_phase() {
             return phase;
         }
         match self.reviews.get(stage) {
-            Some(review) if review.passed => "验收通过",
-            Some(_) => "已退回",
-            None if self.deliveries.contains_key(stage) => "已交付，待验收",
+            Some(review) if review.passed => say("tv-review-passed", &[]),
+            Some(_) => say("tasks-sent-back-2", &[]),
+            None if self.deliveries.contains_key(stage) => {
+                say("tv-delivered-waiting-for-review", &[])
+            }
             // Another process may still own this stage, so it is not called finished or lost.
-            None if self.active.as_deref() == Some(stage) => "执行未结束，待核对",
-            None if self.stopped => "已停止",
-            None => "已指派",
+            None if self.active.as_deref() == Some(stage) => say("tv-run-didn-t-finish", &[]),
+            None if self.stopped => say("run-stopped", &[]),
+            None => say("tv-assigned", &[]),
         }
     }
-    pub fn phase(&self) -> Option<&'static str> {
+    pub fn phase(&self) -> Option<String> {
         let plan = self.plan.as_ref()?;
         Some(match self.terminal_phase() {
             Some(phase) => phase,
             None => match self.unmerged.as_ref().map(|event| event.kind.as_str()) {
-                Some("committed_only") => "已提交，待合入",
-                Some("merge_refused") => "合入已拒绝",
-                _ if self.receipt.is_some() => "验收已确认，待合入",
-                _ if self.active.is_some() => "执行未结束，待核对",
-                _ if self.reviews.values().any(|review| !review.passed) => "已退回",
-                _ if self.stopped => "已停止",
-                _ if self.reviews.len() == plan.assignments.len() => "待确认验收",
-                _ if self.deliveries.len() == plan.assignments.len() => "待验收",
-                _ if self.deliveries.is_empty() => "等待执行",
-                _ => "部分阶段已交付",
+                Some("committed_only") => say("tv-committed-waiting-merge", &[]),
+                Some("merge_refused") => say("view-merge-refused", &[]),
+                _ if self.receipt.is_some() => say("tv-review-confirmed-waiting-merge", &[]),
+                _ if self.active.is_some() => say("tv-run-didn-t-finish", &[]),
+                _ if self.reviews.values().any(|review| !review.passed) => {
+                    say("tasks-sent-back-2", &[])
+                }
+                _ if self.stopped => say("run-stopped", &[]),
+                _ if self.reviews.len() == plan.assignments.len() => {
+                    say("tv-waiting-for-review-be", &[])
+                }
+                _ if self.deliveries.len() == plan.assignments.len() => {
+                    say("run-waiting-for-review", &[])
+                }
+                _ if self.deliveries.is_empty() => say("tv-waiting-run", &[]),
+                _ => say("tv-some-phases-delivered", &[]),
             },
         })
     }
@@ -534,7 +543,9 @@ impl Detail {
         if let Some(rx) = &self.redline_rx {
             self.redlines = match rx.try_recv() {
                 Ok(result) => Some(result),
-                Err(mpsc::TryRecvError::Disconnected) => Some(Err("红线核对线程已结束".into())),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Some(Err(say("tv-red-line-checking-thread", &[])))
+                }
                 Err(mpsc::TryRecvError::Empty) => return,
             };
             self.redline_rx = None;
@@ -605,14 +616,20 @@ impl Detail {
         Ok(())
     }
     pub fn stage_diff(&mut self, stage: &str) -> Result<(), String> {
-        let delivery = self.deliveries.get(stage).ok_or("缺少该阶段的交付")?;
-        let diff = delivery.diff.as_ref().ok_or("该历史交付没有记录阶段差异")?;
+        let delivery = self
+            .deliveries
+            .get(stage)
+            .ok_or(say("tv-phase-has-no-delivery", &[]))?;
+        let diff = delivery
+            .diff
+            .as_ref()
+            .ok_or(say("tv-past-delivery-has-no", &[]))?;
         let body = diff.read(self.card.folder())?;
         self.stamp = None;
         self.changes = Some((
             delivery.files.iter().cloned().collect(),
             // The two snapshots it was taken between are in the delivery's raw record.
-            format!("这个阶段交付时的改动\n{body}"),
+            say("tv-changes-when-phase-delivered", &[("body", &body)]),
             diff.truncated,
         ));
         Ok(())
@@ -629,20 +646,20 @@ impl Detail {
         let before = host.as_ref().map(|h| h.review_snapshot()).transpose()?;
         let (bytes, mut truncated) = self.card.work.diff(48 * 1024)?;
         let mut changed = self.card.work.changed_files()?;
-        let mut text = format!(
-            "和派工时相比的全部改动\n{}",
-            String::from_utf8_lossy(&bytes)
+        let mut text = say(
+            "tv-every-change-since-dispatch",
+            &[("from_utf8_lossy", &String::from_utf8_lossy(&bytes))],
         );
         if host.is_some()
             && let Some(map) = self.card.work.external_diff()?
         {
             changed.insert(archmap_infra::worktree::EXTERNAL_MAP.into());
-            text.push_str("\n外置地图的候选改动\n");
+            text.push_str(&say("tv-candidate-changes-external-map", &[]));
             text.push_str(&map.diff);
             truncated |= map.truncated;
         }
         if host.as_ref().map(|h| h.review_snapshot()).transpose()? != before {
-            return Err("读取期间工作树变化，请重新查看差异。".into());
+            return Err(say("tv-worktree-changed-while-reading", &[]));
         }
         self.stamp = before;
         self.changes = Some((changed.into_iter().collect(), text, truncated));

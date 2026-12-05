@@ -56,7 +56,7 @@ struct Status {
 struct Task<'a> {
     task: &'a str,
     version: usize,
-    state: &'static str,
+    state: &'a str,
     tone: Tone,
     title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -221,8 +221,8 @@ pub(super) fn view(s: &Session) -> Value {
                 row.tasks.push(Task {
                     task: &card.id,
                     version: origin.version,
-                    state: overview.phase,
-                    tone: phase_tone(overview.phase),
+                    state: &overview.phase,
+                    tone: phase_tone(&overview.phase),
                     title: title
                         .clone()
                         .unwrap_or_else(|| format!("按第 {} 版派出的任务", origin.version)),

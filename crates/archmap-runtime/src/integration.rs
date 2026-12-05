@@ -1,6 +1,7 @@
 //! The GUI presents Confirmation to the user. Only its explicit submit button invokes commit_and_merge.
 mod proof;
 use crate::Coordinator;
+use archmap_infra::i18n::say;
 use archmap_infra::{
     git,
     worktree::{ExternalMap, Worktree, EXTERNAL_MAP},
@@ -42,9 +43,14 @@ fn check_checkout(w: &Worktree, expected: &str) -> Result<(), String> {
     let branch = git::text(&w.main, &["symbolic-ref", "--short", "HEAD"])?;
     let head = git::text(&w.main, &["rev-parse", "HEAD"])?;
     if branch != w.target || head != expected {
-        return Err(format!(
-            "目标分支或 HEAD 已变化。预期 {} @ {}，实际 {} @ {}",
-            w.target, expected, branch, head
+        return Err(say(
+            "integration-target-branch-or-head",
+            &[
+                ("target", &w.target),
+                ("expected", &expected),
+                ("branch", &branch),
+                ("head", &head),
+            ],
         ));
     }
     let paths = dirty_paths(&w.main)?;
@@ -56,11 +62,10 @@ fn check_checkout(w: &Worktree, expected: &str) -> Result<(), String> {
         .take(32)
         .cloned()
         .collect::<Vec<_>>()
-        .join("、");
-    Err(format!(
-        "目标工作区有 {} 个未提交路径。{}",
-        paths.len(),
-        names
+        .join(&say("list-sep", &[]));
+    Err(say(
+        "integration-target-workspace-has",
+        &[("paths_count", &paths.len()), ("names", &names)],
     ))
 }
 
@@ -97,7 +102,7 @@ pub(crate) fn content(
             .components()
             .any(|c| !matches!(c, std::path::Component::Normal(_)))
         {
-            return Err("越界路径".into());
+            return Err(say("integration-path-outside-scope", &[]));
         }
         let digest = match std::fs::symlink_metadata(&path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -109,7 +114,7 @@ pub(crate) fn content(
             {
                 Some(git::digest_file(&path)?)
             }
-            _ => return Err("无法在工作树内核对文件类型或内容".into()),
+            _ => return Err(say("integration-file-type-or-content", &[])),
         };
         results.push((file.clone(), digest));
     }
@@ -117,7 +122,10 @@ pub(crate) fn content(
 }
 impl Coordinator {
     pub fn prepare(&self, w: &Worktree) -> Result<Confirmation, String> {
-        let receipt = self.receipt.as_ref().ok_or("缺少当前验收回执")?;
+        let receipt = self
+            .receipt
+            .as_ref()
+            .ok_or(say("integration-current-review-receipt-missing", &[]))?;
         if w.repo
             .parent()
             .and_then(|p| p.file_name())
@@ -128,7 +136,7 @@ impl Coordinator {
             || w.base != self.plan.base
             || w.target != self.plan.branch
         {
-            return Err("任务、目标分支或验收轮次不符".into());
+            return Err(say("integration-task-target-branch-or", &[]));
         }
         let expected = w.snapshot()?;
         if receipt.snapshot != expected
@@ -139,7 +147,7 @@ impl Coordinator {
                 .transpose()?
                 .unwrap_or(false)
         {
-            return Err("验收回执已过期".into());
+            return Err(say("integration-review-receipt-has-expired", &[]));
         }
         check_target(w)?;
         let external_map = w.external_diff()?.map(Box::new);
@@ -153,7 +161,7 @@ impl Coordinator {
                     .values()
                     .any(|a| a.files.contains(EXTERNAL_MAP))
         {
-            return Err("外置地图缺少冻结授权或原件已变化".into());
+            return Err(say("integration-external-map-has-no", &[]));
         }
         Ok(Confirmation {
             attempt: self.attempt,
@@ -180,11 +188,13 @@ impl Coordinator {
             .open(
                 w.repo
                     .parent()
-                    .ok_or("缺少任务目录")?
+                    .ok_or(say("integration-task-folder-missing", &[]))?
                     .join("v31-merge.lock"),
             )
             .map_err(|e| e.to_string())?;
-        guard.try_lock().map_err(|_| "另一个合入操作正在进行")?;
+        guard
+            .try_lock()
+            .map_err(|_| say("integration-another-merge-under-way", &[]))?;
         let live = self.prepare(w)?;
         if live.snapshot != confirmed.snapshot
             || live.base != confirmed.base
@@ -194,19 +204,22 @@ impl Coordinator {
             || live.attempt != confirmed.attempt
             || confirmed.message.trim().is_empty()
         {
-            return Err("终审单已变化或缺少提交说明".into());
+            return Err(say("integration-review-sheet-changed-or", &[]));
         }
         if git::text(&w.repo, &["symbolic-ref", "--short", "HEAD"])? != w.branch {
-            return Err("任务分支已变化".into());
+            return Err(say("integration-task-branch-changed", &[]));
         }
         if live.external_map.is_some() && !confirmed.confirm_external {
-            return Err("请单独审阅并勾选确认外置地图差异".into());
+            return Err(say("integration-review-tick-confirm-external", &[]));
         }
         if live.files.is_empty() {
-            let external = live.external_map.as_ref().ok_or("没有可合入的改动")?;
+            let external = live
+                .external_map
+                .as_ref()
+                .ok_or(say("integration-there-are-no-changes", &[]))?;
             check_target(w)?;
             if w.snapshot()? != confirmed.snapshot {
-                return Err("外置地图验收已过期".into());
+                return Err(say("integration-external-map-s-review", &[]));
             }
             let backup = w.apply_external(external)?;
             return Ok(MergeOutcome::ExternalMapApplied {
@@ -232,18 +245,18 @@ impl Coordinator {
             .map_err(|e| e.to_string())?
             .success()
         {
-            return Err("任务分支已偏离冻结基线".into());
+            return Err(say("integration-task-branch-has-moved", &[]));
         }
         let commit = if dirty {
             if w.snapshot()? != live.snapshot {
-                return Err("提交前工作树发生变化".into());
+                return Err(say("integration-worktree-changed-before-committing", &[]));
             }
             git::run(&w.repo, &add)?;
             if !git::run(&w.repo, &["diff", "--name-only", "-z", "--"])?.is_empty()
                 || w.changed_files()? != live.files
                 || content(&w.repo, &live.files)? != bytes
             {
-                return Err("暂存后文件发生变化，请重新审阅".into());
+                return Err(say("integration-files-changed-after-staging", &[]));
             }
             let tree = git::text(&w.repo, &["write-tree"])?;
             git::run(&w.repo, &["commit", "-m", &confirmed.message])?;
@@ -251,7 +264,7 @@ impl Coordinator {
             if git::text(&w.repo, &["rev-parse", "HEAD^{tree}"])? != tree {
                 return Ok(MergeOutcome::CommittedOnly {
                     commit,
-                    reason: "提交钩子改变了内容，需重新验收".into(),
+                    reason: say("integration-commit-hook-changed-content", &[]),
                 });
             }
             commit
@@ -266,7 +279,7 @@ impl Coordinator {
             .is_empty()
                 || content(&w.repo, &live.files)? != bytes
             {
-                return Err("已提交，但任务工作树仍有变化".into());
+                return Err(say("integration-committed-but-task-worktree", &[]));
             }
             // Checkout filters (including core.autocrlf) may materialize different bytes
             // than the ones the reviewer accepted. Detect this before changing the target.
@@ -283,8 +296,9 @@ impl Coordinator {
                         ],
                     )?;
                     if &format!("sha256:{:x}", Sha256::digest(materialized)) != expected {
-                        return Err(format!(
-                            "Git 签出过滤器会改变 {file} 的已验收内容，请按目标签出格式重新验收"
+                        return Err(say(
+                            "integration-git-checkout-filter-would",
+                            &[("file", &file)],
                         ));
                     }
                 }
@@ -301,7 +315,10 @@ impl Coordinator {
             let actual = content(&w.main, &live.files)?;
             for ((path, expected), (_, found)) in bytes.iter().zip(&actual) {
                 if expected != found {
-                    return Err(format!("目标工作区文件内容需要复核。{path}"));
+                    return Err(say(
+                        "integration-target-workspace-s-file",
+                        &[("path", &path)],
+                    ));
                 }
             }
             Ok(())
@@ -316,7 +333,10 @@ impl Coordinator {
                     },
                     Err(reason) => MergeOutcome::MergedWithWarning {
                         commit,
-                        reason: format!("代码已合入，外置地图尚未更新。{reason}"),
+                        reason: say(
+                            "integration-code-merged-external-map",
+                            &[("reason", &reason)],
+                        ),
                     },
                 },
                 None => MergeOutcome::Merged { commit },

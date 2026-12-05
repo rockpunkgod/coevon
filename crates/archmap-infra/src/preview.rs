@@ -1,5 +1,6 @@
 //! Project the dispatch perimeter from semantic edges and optional evidence from an isolated index.
 use super::{activity::Journal, board, facts::Index, proposal, Workspace};
+use crate::i18n::say;
 use archmap_core::{
     facts::{FactProvider, SymbolQuery},
     graph::BusinessGraph,
@@ -28,10 +29,10 @@ fn project_approved(subject: &mut Value, items: &Value) -> Result<(), String> {
                 let stage = subject["stages"]
                     .as_array_mut()
                     .and_then(|a| a.iter_mut().find(|s| s["id"] == i["stage"]))
-                    .ok_or("提案目标段不存在")?;
+                    .ok_or(say("preview-proposal-s-target-stage", &[]))?;
                 stage["nodes"]
                     .as_array_mut()
-                    .ok_or("nodes 需要列表")?
+                    .ok_or(say("preview-nodes-needs-list", &[]))?
                     .push(obj);
             }
             Some("add_module") => {
@@ -40,7 +41,7 @@ fn project_approved(subject: &mut Value, items: &Value) -> Result<(), String> {
                 }
                 subject["modules"]
                     .as_array_mut()
-                    .ok_or("modules 需要列表")?
+                    .ok_or(say("module-edit-modules-needs-list", &[]))?
                     .push(obj);
             }
             Some("flow") if i["group"] == "handoff" => {
@@ -52,11 +53,15 @@ fn project_approved(subject: &mut Value, items: &Value) -> Result<(), String> {
                 }
             }
             Some("flow") => {
-                let g = i["group"].as_str().ok_or("未知流向类别")?;
+                let g = i["group"]
+                    .as_str()
+                    .ok_or(say("proposal-unknown-kind-flow", &[]))?;
                 if subject[g].is_null() {
                     subject[g] = json!([])
                 }
-                let edges = subject[g].as_array_mut().ok_or("流向需要列表")?;
+                let edges = subject[g]
+                    .as_array_mut()
+                    .ok_or(say("preview-flow-needs-list", &[]))?;
                 edges.retain(|e| e["from"] != i["from"] || e["to"] != i["to"]);
                 if i["remove"] != true {
                     let mut edge = json!({"from":i["from"],"to":i["to"]});
@@ -67,7 +72,7 @@ fn project_approved(subject: &mut Value, items: &Value) -> Result<(), String> {
                 }
             }
             Some("retire") => {} // legacy previews retirement without removing the selectable old node
-            _ => return Err("未知提案操作".into()),
+            _ => return Err(say("preview-unknown-proposal-operation", &[])),
         }
     }
     Ok(())
@@ -82,14 +87,24 @@ fn approved(
     collect_rows(&mut found, Journal::open(path, repo, None)?.events(0)?);
     if ids.iter().any(|id| !found.contains_key(id)) {
         for t in tasks {
-            let path = Path::new(t["map"].as_str().ok_or("任务地图路径缺失")?);
-            let repo = Path::new(t["repo"].as_str().ok_or("任务目录缺失")?);
+            let path = Path::new(
+                t["map"]
+                    .as_str()
+                    .ok_or(say("preview-task-map-path-missing", &[]))?,
+            );
+            let repo = Path::new(
+                t["repo"]
+                    .as_str()
+                    .ok_or(say("aw-task-folder-missing", &[]))?,
+            );
             collect_rows(&mut found, Journal::open(path, repo, None)?.events(0)?);
         }
     }
     let mut items = vec![];
     for id in ids {
-        let approved = found.get(id).ok_or("找不到已批准的提案版本")?;
+        let approved = found
+            .get(id)
+            .ok_or(say("preview-approved-proposal-version-can", &[]))?;
         items.extend(list(approved).iter().cloned());
     }
     Ok(items)
@@ -156,7 +171,7 @@ fn facts(
                 vec![json!({"qualified_name":symbol})]
             };
             if seeds.is_empty() {
-                result.push(json!({"owner":id,"file":file,"status":"partial","reason":"此文件没有可核验的函数定义"}))
+                result.push(json!({"owner":id,"file":file,"status":"partial","reason":say("preview-file-has-no-function", &[])}))
             }
             for seed in seeds {
                 let name = seed["qualified_name"].as_str().unwrap_or_default();
@@ -176,9 +191,7 @@ fn facts(
     if let Err(e) = index.ensure_fresh() {
         return vec![json!({"status":"partial","reason":e})];
     }
-    result.push(
-        json!({"status":"partial","reason":"静态调用图覆盖有限，运行时分派和外部定义可能缺失"}),
-    );
+    result.push(json!({"status":"partial","reason":say("preview-static-call-graph-covers", &[])}));
     result
 }
 pub fn preview(
@@ -252,7 +265,7 @@ fn selected_map(path: &Path, ids: &[String], items: &[Value]) -> Result<MapDocum
         .chain(doc.modules.iter().map(|m| m.id.as_str()))
         .collect::<BTreeSet<_>>();
     if ids.iter().any(|id| !available.contains(id.as_str())) {
-        return Err("预演包含未知编号".into());
+        return Err(say("preview-preview-includes-unknown-id", &[]));
     }
     Ok(doc)
 }

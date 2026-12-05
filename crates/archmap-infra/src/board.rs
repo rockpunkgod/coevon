@@ -1,5 +1,6 @@
 //! Project-local task directory projection. Reopening a journal does not establish a running lease.
 use super::{activity::Journal, overlay};
+use crate::i18n::say;
 mod native;
 use archmap_core::MapDocument;
 use serde_json::{json, Map, Value};
@@ -26,26 +27,26 @@ pub fn task_root() -> Result<PathBuf, String> {
     if let Some(root) = env::var_os("ARCHMAP_TASK_ROOT") {
         let path = PathBuf::from(root);
         if !path.is_absolute() {
-            return Err("ARCHMAP_TASK_ROOT 必须是绝对路径".into());
+            return Err(say("board-archmap-task-root-must", &[]));
         }
         return Ok(path);
     }
     let base = env::var_os("LOCALAPPDATA")
         .or_else(|| env::var_os("USERPROFILE"))
         .or_else(|| env::var_os("HOME"))
-        .ok_or("任务目录不可用")?;
+        .ok_or(say("board-task-folder-can-t", &[]))?;
     Ok(PathBuf::from(base).join("ArchMap/tasks"))
 }
 /// Serialize the conflict recheck and registration of new tasks across desktop processes.
 pub fn dispatch_lock(storage: &Path, repo: &Path) -> Result<fs::File, String> {
     let root = super::activity::resolved(storage)?;
     if root.starts_with(canonical(repo)?) {
-        return Err("任务目录必须在原工作区外".into());
+        return Err(say("board-task-folder-must-be", &[]));
     }
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let path = root.join("dispatch.lock");
     if fs::symlink_metadata(&path).is_ok() && canonical(&path)?.parent() != Some(root.as_path()) {
-        return Err("派工锁路径越界".into());
+        return Err(say("board-dispatch-lock-path-out", &[]));
     }
     let lock = fs::OpenOptions::new()
         .create(true)
@@ -55,7 +56,7 @@ pub fn dispatch_lock(storage: &Path, repo: &Path) -> Result<fs::File, String> {
         .open(path)
         .map_err(|e| e.to_string())?;
     lock.try_lock()
-        .map_err(|e| format!("另一个派工终审正在确认，请重试：{e}"))?;
+        .map_err(|e| say("board-another-dispatch-review-being", &[("e", &e)]))?;
     Ok(lock)
 }
 fn status(raw: &str) -> &str {
@@ -72,7 +73,7 @@ fn agents(info: &Value, rows: &[Value], activity: &Value) -> Vec<Value> {
         let Some(rid) = role["role_id"].as_str().filter(|s| !s.is_empty()) else {
             continue;
         };
-        let mut e = json!({"role_id":rid,"role_label":rid,"agent":"","agent_name":"","duty":"","model":"","effort":"","model_text":"","status":"waiting","status_detail":"等待阶段启动","planned_steps":[],"current_steps":[],"last_progress":"","progress_source":"","progress_at":"","updated_at":""});
+        let mut e = json!({"role_id":rid,"role_label":rid,"agent":"","agent_name":"","duty":"","model":"","effort":"","model_text":"","status":"waiting","status_detail":say("board-waiting-for-phase-start", &[]),"planned_steps":[],"current_steps":[],"last_progress":"","progress_source":"","progress_at":"","updated_at":""});
         for k in [
             "role_label",
             "agent",
@@ -122,7 +123,7 @@ fn agents(info: &Value, rows: &[Value], activity: &Value) -> Vec<Value> {
             e["current_steps"] = v.clone();
         }
         if e["status"] == "unverified" {
-            e["status_detail"] = "已记录运行状态，当前进程尚未核验".into()
+            e["status_detail"] = say("board-run-state-recorded-current", &[]).into()
         }
     }
     for external in list(&activity["workspace_agents"]) {
@@ -132,7 +133,7 @@ fn agents(info: &Value, rows: &[Value], activity: &Value) -> Vec<Value> {
             let mut e = external.clone();
             if e["status"] == "running" {
                 e["status"] = "unverified".into();
-                e["status_detail"] = "自报活动，当前进程尚未核验".into()
+                e["status_detail"] = say("board-self-reported-activity-current", &[]).into()
             }
             entries.insert(format!("external:{}", val(&e["agent"])), e);
         } else {
@@ -166,8 +167,16 @@ pub struct Scan {
 /// Complete a validated native board entry with its separate map evidence. No
 /// execution journal is needed here, and most maps have no recorded activity.
 pub fn include_map_activity(task: &mut Value) -> Result<(), String> {
-    let map = Path::new(task["map"].as_str().ok_or("缺少任务地图")?);
-    let repo = Path::new(task["repo"].as_str().ok_or("缺少任务工作区")?);
+    let map = Path::new(
+        task["map"]
+            .as_str()
+            .ok_or(say("board-task-map-missing", &[]))?,
+    );
+    let repo = Path::new(
+        task["repo"]
+            .as_str()
+            .ok_or(say("board-task-workspace-missing", &[]))?,
+    );
     let rows = Journal::open(map, repo, None)?.events(0)?;
     if !rows.is_empty() {
         let doc = serde_json::from_value(read_json(map)?).map_err(|e| e.to_string())?;
@@ -202,21 +211,24 @@ fn read_tasks(
     let mut out = Scan::default();
     if let Err(e) = fs::metadata(requested) {
         if e.kind() != std::io::ErrorKind::NotFound {
-            out.warnings.push(format!("无法读取任务目录：{e}"));
+            out.warnings
+                .push(say("board-task-folder-can-t-2", &[("e", &e)]));
         }
         return Ok(out);
     }
     let storage = match canonical(requested) {
         Ok(p) => p,
         Err(e) => {
-            out.warnings.push(format!("任务目录不可访问：{e}"));
+            out.warnings
+                .push(say("board-task-folder-can-t-3", &[("e", &e)]));
             return Ok(out);
         }
     };
     let dirs = match fs::read_dir(&storage) {
         Ok(items) => items,
         Err(e) => {
-            out.warnings.push(format!("无法读取任务目录：{e}"));
+            out.warnings
+                .push(say("board-task-folder-can-t-2", &[("e", &e)]));
             return Ok(out);
         }
     };
@@ -226,7 +238,9 @@ fn read_tasks(
             Ok(e) => {
                 folders.insert(e.path());
             }
-            Err(e) => out.warnings.push(format!("无法读取任务条目：{e}")),
+            Err(e) => out
+                .warnings
+                .push(say("board-task-entry-can-t", &[("e", &e)])),
         }
     }
     for folder in folders {
@@ -244,7 +258,9 @@ fn read_tasks(
         match result {
             Ok(Some(task)) => out.tasks.push(task),
             Ok(None) => {}
-            Err(e) => out.warnings.push(format!("{id}：{e}")),
+            Err(e) => out
+                .warnings
+                .push(say("board-text", &[("id", &id), ("e", &e)])),
         }
     }
     Ok(out)
@@ -254,7 +270,7 @@ pub fn tasks(map: &Path, activity_root: Option<&Path>) -> Result<Vec<Value>, Str
     if found.warnings.is_empty() {
         Ok(found.tasks)
     } else {
-        Err(found.warnings.join("；"))
+        Err(found.warnings.join(&say("assembly-warning-sep", &[])))
     }
 }
 fn matches_checkout(info: &Value, repo: Option<&Path>) -> bool {
@@ -274,11 +290,11 @@ fn load_one(
     main: Option<&Path>,
 ) -> Result<Option<Value>, String> {
     if canonical(folder)?.parent() != Some(storage) {
-        return Err("任务目录联接越界".into());
+        return Err(say("board-task-folder-s-link", &[]));
     }
     let metadata = canonical(&folder.join("task.json"))?;
     if metadata.parent() != Some(folder) {
-        return Err("任务元数据越界".into());
+        return Err(say("board-task-metadata-out-bounds", &[]));
     }
     let mut info = read_json(&metadata)?;
     if !matches_checkout(&info, main)
@@ -298,7 +314,7 @@ fn load_one(
     }
     let path = canonical(path)?;
     if !path.starts_with(folder) {
-        return Err("任务地图不在登记工作树".into());
+        return Err(say("board-task-map-isn-t", &[]));
     }
     let doc: MapDocument = serde_json::from_value(read_json(&path)?).map_err(|e| e.to_string())?;
     let rows = Journal::open(&path, &repo, activity_root)?.events(0)?;
@@ -306,7 +322,7 @@ fn load_one(
     let mut attempt = String::new();
     if attempt_file.is_file() {
         if canonical(&attempt_file)?.parent() != Some(folder) {
-            return Err("任务轮次文件越界".into());
+            return Err(say("board-task-round-file-out", &[]));
         }
         attempt = fs::read_to_string(attempt_file)
             .map_err(|e| e.to_string())?

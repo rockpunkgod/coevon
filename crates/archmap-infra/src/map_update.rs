@@ -8,6 +8,7 @@
 //! and the person's own record: history, what was retired, the draft note, the division of work, the rules) stays as it
 //! was. Steps are known by their first code location and stages by the steps they hold, so a step keeps its identity when
 //! the agent renames, moves or renumbers it, and a stage keeps its own when the agent inserts another before it.
+use crate::i18n::say;
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -203,13 +204,13 @@ fn shown(v: &Value) -> String {
             .iter()
             .map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_owned))
             .collect::<Vec<_>>()
-            .join("、"),
+            .join(&say("list-sep", &[])),
         other => other.to_string(),
     }
 }
 
 /// Only what changes, side by side; a field the update empties says so.
-fn changed(was: &Value, will: &Value, labels: &[(&str, &str)]) -> (Vec<String>, Vec<String>) {
+fn changed(was: &Value, will: &Value, labels: &[(&str, String)]) -> (Vec<String>, Vec<String>) {
     let (mut before, mut after) = (Vec::new(), Vec::new());
     for (k, label) in labels {
         let (a, b) = (meaningful(was.get(*k)), meaningful(will.get(*k)));
@@ -217,11 +218,17 @@ fn changed(was: &Value, will: &Value, labels: &[(&str, &str)]) -> (Vec<String>, 
             continue;
         }
         if let Some(a) = a {
-            before.push(format!("{label}：{}", shown(a)));
+            before.push(say(
+                "update-text",
+                &[("label", &label), ("shown", &shown(a))],
+            ));
         }
         match b {
-            Some(b) => after.push(format!("{label}：{}", shown(b))),
-            None => after.push(format!("{label}：（清空）")),
+            Some(b) => after.push(say(
+                "update-text",
+                &[("label", &label), ("shown", &shown(b))],
+            )),
+            None => after.push(say("update-cleared", &[("label", &label)])),
         }
     }
     (before, after)
@@ -233,57 +240,75 @@ fn words_differ(was: &Value, will: &Value, fields: &[&str]) -> bool {
         .any(|k| meaningful(was.get(*k)) != meaningful(will.get(*k)))
 }
 
-const STAGE_LABELS: [(&str, &str); 7] = [
-    ("name", "名字"),
-    ("where", "在哪"),
-    ("handoff", "交接"),
-    ("handoff_note", "交接说明"),
-    ("states", "状态"),
-    ("tag", "标签"),
-    ("exit", "出口"),
-];
-const STEP_LABELS: [(&str, &str); 7] = [
-    ("title", "名字"),
-    ("what", "现在怎么做"),
-    ("state", "状态"),
-    ("timing", "时序"),
-    ("group", "小标题"),
-    ("records", "记录"),
-    ("settings", "设置"),
-];
-const MODULE_LABELS: [(&str, &str); 4] = [
-    ("name", "名字"),
-    ("what", "做什么"),
-    ("kind", "类型"),
-    ("group", "分组"),
-];
-const MAP_LABELS: [(&str, &str); 2] = [("project", "项目名"), ("summary", "一句话说明")];
+fn stage_labels() -> [(&'static str, String); 7] {
+    [
+        ("name", say("update-name", &[]).to_string()),
+        ("where", say("update-where", &[]).to_string()),
+        ("handoff", say("update-handoff", &[]).to_string()),
+        ("handoff_note", say("update-handoff-note", &[]).to_string()),
+        ("states", say("details-state", &[]).to_string()),
+        ("tag", say("update-tag", &[]).to_string()),
+        ("exit", say("graph-exit", &[]).to_string()),
+    ]
+}
+fn step_labels() -> [(&'static str, String); 7] {
+    [
+        ("title", say("update-name", &[]).to_string()),
+        ("what", say("update-what-does-now", &[]).to_string()),
+        ("state", say("details-state", &[]).to_string()),
+        ("timing", say("details-timing", &[]).to_string()),
+        ("group", say("update-subheading", &[]).to_string()),
+        ("records", say("details-records", &[]).to_string()),
+        ("settings", say("details-settings-2", &[]).to_string()),
+    ]
+}
+fn module_labels() -> [(&'static str, String); 4] {
+    [
+        ("name", say("update-name", &[]).to_string()),
+        ("what", say("update-what-does", &[]).to_string()),
+        ("kind", say("panels-kind", &[]).to_string()),
+        ("group", say("update-group", &[]).to_string()),
+    ]
+}
+fn map_labels() -> [(&'static str, String); 2] {
+    [
+        ("project", say("update-project-name", &[]).to_string()),
+        ("summary", say("update-one-line-summary", &[]).to_string()),
+    ]
+}
 
 /// The stages in a few lines, with how many steps each has.
 fn outline(map: &Value) -> Vec<String> {
     let mut lines: Vec<String> = stages(map)
         .iter()
         .map(|s| {
-            format!(
-                "{} {}：{} 步{}",
-                text(s, "id"),
-                text(s, "name"),
-                nodes(s).len(),
-                if s["main"].as_bool() == Some(true) {
-                    "（主路）"
-                } else {
-                    ""
-                }
+            say(
+                "update-text-2",
+                &[
+                    ("text", &text(s, "id")),
+                    ("text2", &text(s, "name")),
+                    ("steps", &(nodes(s).len())),
+                    (
+                        "as_bool",
+                        &(if s["main"].as_bool() == Some(true) {
+                            say("update-main-path", &[])
+                        } else {
+                            "".to_string()
+                        }),
+                    ),
+                ],
             )
         })
         .collect();
     let count = |k: &str| map.get(k).and_then(Value::as_array).map_or(0, Vec::len);
-    lines.push(format!(
-        "连接 {} 条，回路 {} 条，出口 {} 条；接口 {} 个",
-        count("links"),
-        count("loops"),
-        count("exits"),
-        modules(map).len()
+    lines.push(say(
+        "update-text-3",
+        &[
+            ("count", &count("links")),
+            ("count2", &count("loops")),
+            ("count3", &count("exits")),
+            ("modules", &(modules(map).len())),
+        ],
     ));
     lines
 }
@@ -296,19 +321,23 @@ fn details(current: &Value, next: &Value) -> Vec<String> {
     let matched: HashSet<usize> = pairs.values().copied().collect();
     for (p, stage) in stages(next).iter().enumerate() {
         match pairs.get(&p) {
-            None => out.push(format!(
-                "新加 {} 段「{}」",
-                text(stage, "id"),
-                text(stage, "name")
+            None => out.push(say(
+                "update-new-stage",
+                &[
+                    ("text", &text(stage, "id")),
+                    ("text2", &text(stage, "name")),
+                ],
             )),
             Some(&c) => {
                 let old = &stages(current)[c];
                 if text(old, "id") != text(stage, "id") {
-                    out.push(format!(
-                        "{} 段「{}」改编号为 {}",
-                        text(old, "id"),
-                        text(old, "name"),
-                        text(stage, "id")
+                    out.push(say(
+                        "update-stage-renumbered-as",
+                        &[
+                            ("text", &text(old, "id")),
+                            ("text2", &text(old, "name")),
+                            ("text3", &text(stage, "id")),
+                        ],
                     ));
                 }
                 let order = |s: &Value| nodes(s).iter().filter_map(identity).collect::<Vec<_>>();
@@ -316,18 +345,20 @@ fn details(current: &Value, next: &Value) -> Vec<String> {
                 let kept: Vec<&String> = now.iter().filter(|k| was.contains(k)).collect();
                 let before: Vec<&String> = was.iter().filter(|k| now.contains(k)).collect();
                 if kept != before {
-                    out.push(format!(
-                        "{} 段「{}」里步骤的先后换了",
-                        text(stage, "id"),
-                        text(old, "name")
+                    out.push(say(
+                        "update-order-steps-in-stage",
+                        &[("text", &text(stage, "id")), ("text2", &text(old, "name"))],
                     ));
                 }
                 for k in ["lane", "main", "parallel", "system"] {
                     if old.get(k) != stage.get(k) {
-                        out.push(format!(
-                            "{} 段「{}」的 {k} 改了",
-                            text(stage, "id"),
-                            text(old, "name")
+                        out.push(say(
+                            "update-stage-changed",
+                            &[
+                                ("text", &text(stage, "id")),
+                                ("text2", &text(old, "name")),
+                                ("k", &k),
+                            ],
                         ));
                     }
                 }
@@ -336,10 +367,9 @@ fn details(current: &Value, next: &Value) -> Vec<String> {
     }
     for (c, old) in stages(current).iter().enumerate() {
         if !matched.contains(&c) {
-            out.push(format!(
-                "去掉 {} 段「{}」",
-                text(old, "id"),
-                text(old, "name")
+            out.push(say(
+                "update-stage-removed",
+                &[("text", &text(old, "id")), ("text2", &text(old, "name"))],
             ));
         }
     }
@@ -353,9 +383,9 @@ fn details(current: &Value, next: &Value) -> Vec<String> {
     };
     for (key, (node, sid)) in &now {
         match was.get(key) {
-            None => out.push(format!(
-                "新加步骤「{}」在 {sid} 段，代码 {key}",
-                text(node, "title")
+            None => out.push(say(
+                "update-new-step-in-stage",
+                &[("text", &text(node, "title")), ("sid", &sid), ("key", &key)],
             )),
             Some((old, was_sid)) => {
                 let moved_stage = pairs
@@ -363,27 +393,37 @@ fn details(current: &Value, next: &Value) -> Vec<String> {
                     .find(|(p, _)| text(&stages(next)[**p], "id") == sid)
                     .map(|(_, c)| text(&stages(current)[*c], "id"));
                 if moved_stage != Some(was_sid.as_str()) {
-                    out.push(format!(
-                        "步骤「{}」从 {was_sid} 段「{}」移到 {sid} 段「{}」",
-                        text(old, "title"),
-                        stage_name(current, was_sid),
-                        stage_name(next, sid)
+                    out.push(say(
+                        "update-step-moved-from-stage",
+                        &[
+                            ("text", &text(old, "title")),
+                            ("was_sid", &was_sid),
+                            ("stage_name", &stage_name(current, was_sid)),
+                            ("sid", &sid),
+                            ("stage_name2", &stage_name(next, sid)),
+                        ],
                     ));
                 }
                 if old.get("code") != node.get("code") {
-                    out.push(format!("步骤「{}」的代码位置改了", text(old, "title")));
+                    out.push(say(
+                        "update-step-code-locations-changed",
+                        &[("text", &text(old, "title"))],
+                    ));
                 }
                 if meaningful(old.get("modules")) != meaningful(node.get("modules")) {
-                    out.push(format!("步骤「{}」用到的接口改了", text(old, "title")));
+                    out.push(say(
+                        "update-step-interfaces-used-changed",
+                        &[("text", &text(old, "title"))],
+                    ));
                 }
             }
         }
     }
     for (key, (old, sid)) in &was {
         if !now.contains_key(key) {
-            out.push(format!(
-                "去掉步骤「{}」（原在 {sid} 段）",
-                text(old, "title")
+            out.push(say(
+                "update-step-removed-was-in",
+                &[("text", &text(old, "title")), ("sid", &sid)],
             ));
         }
     }
@@ -396,35 +436,41 @@ fn details(current: &Value, next: &Value) -> Vec<String> {
     let (mods_was, mods_now) = (ids(current), ids(next));
     for (id, m) in &mods_now {
         match mods_was.get(id) {
-            None => out.push(format!("新加接口「{}」", text(m, "name"))),
+            None => out.push(say("update-new-interface", &[("text", &text(m, "name"))])),
             Some(old) => {
                 if pick(old, &MODULE_ARRANGEMENT) != pick(m, &MODULE_ARRANGEMENT) {
-                    out.push(format!("接口「{}」的认法或经由改了", text(old, "name")));
+                    out.push(say(
+                        "update-interface-how-s-recognized",
+                        &[("text", &text(old, "name"))],
+                    ));
                 }
             }
         }
     }
     for (id, old) in &mods_was {
         if !mods_now.contains_key(id) {
-            out.push(format!("去掉接口「{}」", text(old, "name")));
+            out.push(say(
+                "update-interface-removed",
+                &[("text", &text(old, "name"))],
+            ));
         }
     }
     for (k, label) in [
-        ("links", "连接"),
-        ("loops", "回路"),
-        ("exits", "出口"),
-        ("lanes", "执行线"),
-        ("systems", "系统"),
-        ("start", "起点"),
+        ("links", say("update-links", &[])),
+        ("loops", say("update-loops", &[])),
+        ("exits", say("update-exits", &[])),
+        ("lanes", say("update-lanes", &[])),
+        ("systems", say("update-systems", &[])),
+        ("start", say("update-start", &[])),
     ] {
         if meaningful(current.get(k)) != meaningful(next.get(k)) {
-            out.push(format!("{label}改了"));
+            out.push(say("update-changed", &[("label", &label)]));
         }
     }
     if out.len() > DETAIL {
         let more = out.len() - DETAIL;
         out.truncate(DETAIL);
-        out.push(format!("还有 {more} 处"));
+        out.push(say("update-text-4", &[("more", &more)]));
     }
     out
 }
@@ -442,17 +488,17 @@ pub fn items(current: &Value, proposed: &Value) -> Vec<Item> {
         out.push(Item {
             key: "arrangement".into(),
             kind: "arrangement",
-            title: "分段和步骤的安排".into(),
+            title: say("update-how-stages-steps-are", &[]),
             before: outline(current),
             after,
         });
     }
     if words_differ(current, proposed, &MAP_WORDS) {
-        let (before, after) = changed(current, proposed, &MAP_LABELS);
+        let (before, after) = changed(current, proposed, &map_labels());
         out.push(Item {
             key: "map".into(),
             kind: "map",
-            title: "地图的名字和说明".into(),
+            title: say("update-map-s-name-summary", &[]),
             before,
             after,
         });
@@ -462,14 +508,13 @@ pub fn items(current: &Value, proposed: &Value) -> Vec<Item> {
         let Some(&c) = pairs.get(&p) else { continue };
         let old = &stages(current)[c];
         if words_differ(old, stage, &STAGE_WORDS) {
-            let (before, after) = changed(old, stage, &STAGE_LABELS);
+            let (before, after) = changed(old, stage, &stage_labels());
             out.push(Item {
                 key: format!("stage:{}", text(old, "id")),
                 kind: "stage",
-                title: format!(
-                    "{} 段「{}」：名字和说明",
-                    text(old, "id"),
-                    text(old, "name")
+                title: say(
+                    "update-stage-name-description",
+                    &[("text", &text(old, "id")), ("text2", &text(old, "name"))],
                 ),
                 before,
                 after,
@@ -484,14 +529,13 @@ pub fn items(current: &Value, proposed: &Value) -> Vec<Item> {
                 continue;
             };
             if words_differ(old, node, &STEP_WORDS) {
-                let (before, after) = changed(old, node, &STEP_LABELS);
+                let (before, after) = changed(old, node, &step_labels());
                 out.push(Item {
                     key: format!("step:{key}"),
                     kind: "step",
-                    title: format!(
-                        "步骤 {}「{}」：名字和说明",
-                        text(old, "id"),
-                        text(old, "title")
+                    title: say(
+                        "update-step-name-description",
+                        &[("text", &text(old, "id")), ("text2", &text(old, "title"))],
                     ),
                     before,
                     after,
@@ -508,11 +552,14 @@ pub fn items(current: &Value, proposed: &Value) -> Vec<Item> {
             continue;
         };
         if words_differ(old, module, &MODULE_WORDS) {
-            let (before, after) = changed(old, module, &MODULE_LABELS);
+            let (before, after) = changed(old, module, &module_labels());
             out.push(Item {
                 key: format!("module:{}", text(old, "id")),
                 kind: "module",
-                title: format!("接口「{}」：名字和说明", text(old, "name")),
+                title: say(
+                    "update-interface-name-description",
+                    &[("text", &text(old, "name"))],
+                ),
                 before,
                 after,
             });
@@ -606,7 +653,7 @@ pub fn take(current: &mut Value, proposed: &Value, key: &str) -> Result<(), Stri
     match key {
         "arrangement" => {
             if !proposed.is_object() {
-                return Err("地图更新不是一张地图".into());
+                return Err(say("update-map-update-isn-t", &[]));
             }
             take_arrangement(current, proposed);
             Ok(())
@@ -620,26 +667,26 @@ pub fn take(current: &mut Value, proposed: &Value, key: &str) -> Result<(), Stri
                 let c = stages(current)
                     .iter()
                     .position(|s| text(s, "id") == id)
-                    .ok_or("地图上没有这一段了")?;
+                    .ok_or(say("update-stage-no-longer-on", &[]))?;
                 let pairs = stage_pairs(current, proposed);
                 let p = pairs
                     .iter()
                     .find(|(_, cc)| **cc == c)
                     .map(|(p, _)| *p)
-                    .ok_or("地图更新里没有这一段了")?;
+                    .ok_or(say("update-stage-no-longer-in", &[]))?;
                 let from = stages(proposed)[p].clone();
                 let place = current
                     .get_mut("stages")
                     .and_then(Value::as_array_mut)
                     .and_then(|s| s.get_mut(c))
-                    .ok_or("地图上没有这一段了")?;
+                    .ok_or(say("update-stage-no-longer-on", &[]))?;
                 set_fields(place, &from, &STAGE_WORDS);
                 Ok(())
             } else if let Some(code) = key.strip_prefix("step:") {
                 let from = steps(proposed)
                     .get(code)
                     .map(|(n, _)| (*n).clone())
-                    .ok_or("地图更新里没有这一步了")?;
+                    .ok_or(say("update-step-no-longer-in", &[]))?;
                 let place = current
                     .get_mut("stages")
                     .and_then(Value::as_array_mut)
@@ -652,7 +699,7 @@ pub fn take(current: &mut Value, proposed: &Value, key: &str) -> Result<(), Stri
                             .flatten()
                     })
                     .find(|n| identity(n).as_deref() == Some(code))
-                    .ok_or("地图上没有这一步了")?;
+                    .ok_or(say("update-step-no-longer-on", &[]))?;
                 set_fields(place, &from, &STEP_WORDS);
                 Ok(())
             } else if let Some(id) = key.strip_prefix("module:") {
@@ -660,18 +707,18 @@ pub fn take(current: &mut Value, proposed: &Value, key: &str) -> Result<(), Stri
                     .iter()
                     .find(|m| text(m, "id") == id)
                     .cloned()
-                    .ok_or("地图更新里没有这个接口了")?;
+                    .ok_or(say("update-interface-no-longer-in", &[]))?;
                 let place = current
                     .get_mut("modules")
                     .and_then(Value::as_array_mut)
                     .into_iter()
                     .flatten()
                     .find(|m| text(m, "id") == id)
-                    .ok_or("地图上没有这个接口了")?;
+                    .ok_or(say("update-interface-no-longer-on", &[]))?;
                 set_fields(place, &from, &MODULE_WORDS);
                 Ok(())
             } else {
-                Err("认不出这一条地图更新".into())
+                Err(say("update-map-update-entry-isn", &[]))
             }
         }
     }

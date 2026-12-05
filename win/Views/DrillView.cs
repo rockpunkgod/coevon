@@ -35,7 +35,7 @@ public sealed partial class DrillView : UserControl
     readonly Grid surface = new();
     readonly ScrollViewer scroll;
     readonly Border state = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock legend = Kit.Hint("线是从代码推断出来的调用，没有人审过。", wrap: false);
+    readonly TextBlock legend = Kit.Hint(Tr.T("drill-lines-are-calls-worked"), wrap: false);
     string? shown;
     double width, height;
 
@@ -48,7 +48,7 @@ public sealed partial class DrillView : UserControl
     {
         this.shell = shell;
         crumbs.ItemClicked += (_, e) => shell.DrillTo(e.Index);
-        AutomationProperties.SetName(crumbs, "所在位置");
+        Tr.Keep(() => AutomationProperties.SetName(crumbs, Tr.T("drill-where-you-are")));
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => halo.Pause(Visibility != Visibility.Visible));
         surface.Children.Add(lines);
         surface.Children.Add(cards);
@@ -58,6 +58,8 @@ public sealed partial class DrillView : UserControl
             Content = surface, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             ZoomMode = ZoomMode.Enabled, MinZoomFactor = 0.4f, MaxZoomFactor = 2f,
+            // The layer reads left to right in every language, like the map; the path above it turns round in Arabic.
+            FlowDirection = FlowDirection.LeftToRight,
         };
         crumbs.Margin = new Thickness(16, 8, 16, 0);
         legend.Margin = new Thickness(16, 0, 16, 12);
@@ -98,7 +100,7 @@ public sealed partial class DrillView : UserControl
     {
         if (drill.ValueKind != JsonValueKind.Object) return;
         Path = List(drill, "path").Select(p => Str(p, "label")).ToList();
-        var items = new List<string> { "全图" };
+        var items = new List<string> { Tr.T("nav-graph") };
         items.AddRange(Path);
         crumbs.ItemsSource = items;
         var key = drill.GetRawText();
@@ -114,7 +116,7 @@ public sealed partial class DrillView : UserControl
             scroll.Visibility = legend.Visibility = Visibility.Visible;
             Render(layer);
             // A newer index may be on its way; what is shown stays until it is.
-            if (status == "reading") Summary += " · 正在重新读代码";
+            if (status == "reading") Summary += Tr.T("drill-reading-code-again");
             return;
         }
         Layer = null;
@@ -127,15 +129,15 @@ public sealed partial class DrillView : UserControl
         state.Visibility = Visibility.Visible;
         if (Str(drill, "problem") is { Length: > 0 } problem)
         {
-            Summary = "没能读到这一层";
-            var retry = Kit.Primary("\uE72C", "再试一次", () => shell.Ask("drillRetry"));
-            state.Child = Kit.Empty("\uE783", "没能读到这一层", problem, status == "failed" ? retry : null);
+            Summary = Tr.T("drill-couldn-t-read-level");
+            var retry = Kit.Primary("\uE72C", Tr.T("drill-try-again"), () => shell.Ask("drillRetry"));
+            state.Child = Kit.Empty("\uE783", Tr.T("drill-couldn-t-read-level"), problem, status == "failed" ? retry : null);
         }
         else
         {
-            Summary = "正在读代码…";
+            Summary = Tr.T("drill-reading-code");
             var ring = new ProgressRing { IsActive = true, Width = 32, Height = 32 };
-            var panel = Kit.Column(12, ring, Kit.Strong("正在读代码"), Kit.Hint("第一次要几秒钟；之后在各层之间走，都是马上出来。"));
+            var panel = Kit.Column(12, ring, Kit.Strong(Tr.T("changes-reading")), Kit.Hint(Tr.T("drill-first-time-takes-few")));
             foreach (var child in panel.Children.OfType<FrameworkElement>()) child.HorizontalAlignment = HorizontalAlignment.Center;
             state.Child = panel;
         }
@@ -150,7 +152,7 @@ public sealed partial class DrillView : UserControl
         var name = file.Contains('/') ? file[(file.LastIndexOf('/') + 1)..] : file;
         var steps = List(f, "steps").Select(s => s.GetString()).Where(s => !string.IsNullOrEmpty(s)).ToList();
         var at = $"{name}:{Int(f, "line")}";
-        return steps.Count > 0 ? $"{string.Join("、", steps)} · {at}" : at;
+        return steps.Count > 0 ? Tr.T("drill-text", ("join", string.Join(Tr.T("list-sep"), steps)), ("at", at)) : at;
     }
 
     static JsonObject Target(JsonElement f) => new()
@@ -186,8 +188,8 @@ public sealed partial class DrillView : UserControl
     /// <summary>What is being changed in a function, said in words: a running task, or changes not yet committed.</summary>
     static string Changed(JsonElement f) => Str(f, "changed") switch
     {
-        "task" => "Agent 正在改",
-        "work" => "有还没提交的改动",
+        "task" => Tr.T("drill-agent-changing"),
+        "work" => Tr.T("group-dirty"),
         _ => "",
     };
 
@@ -196,10 +198,10 @@ public sealed partial class DrillView : UserControl
         var shortName = Str(f, "short");
         var where = Where(f);
         var changed = Changed(f);
-        var modules = string.Join("、", List(f, "modules").Select(m => shell.Data?.ModById.GetValueOrDefault(m.GetString() ?? "")?.Name).Where(n => n != null));
-        var name = $"函数 {shortName}，{where}" + (changed.Length > 0 ? $"，{changed}" : "") + (center ? "" : "。进入看它调用了谁");
-        var tip = $"{Str(f, "name")}\n{Str(f, "file")} 第 {Int(f, "line")}–{Int(f, "endLine")} 行" +
-            (modules.Length > 0 ? $"\n用到接口：{modules}" : "") + (changed.Length > 0 ? $"\n{changed}" : "");
+        var modules = string.Join(Tr.T("list-sep"), List(f, "modules").Select(m => shell.Data?.ModById.GetValueOrDefault(m.GetString() ?? "")?.Name).Where(n => n != null));
+        var name = Tr.T("drill-function", ("shortName", shortName), ("where", where)) + (changed.Length > 0 ? Tr.T("drill-text-2", ("changed", changed)) : "") + (center ? "" : Tr.T("drill-enter-see-what-calls"));
+        var tip = Tr.T("drill-lines", ("str", Str(f, "name")), ("str2", Str(f, "file")), ("int", Int(f, "line")), ("int2", Int(f, "endLine"))) +
+            (modules.Length > 0 ? Tr.T("drill-uses-interfaces", ("modules", modules)) : "") + (changed.Length > 0 ? $"\n{changed}" : "");
         var card = Card(shortName, where, name, tip, center ? null : () => shell.DrillInto(Target(f)), center);
         card.Tag = $"{Str(f, "file")}:{Int(f, "line")}";
         // Changes not yet committed have the colour the map uses for changed steps; a running task breathes.
@@ -221,7 +223,7 @@ public sealed partial class DrillView : UserControl
         var flyout = new Flyout { Content = Kit.Scroll(list, new Thickness(0, 0, 12, 0)) };
         foreach (var f in functions)
         {
-            var row = Kit.Ghost(null, $"{Str(f, "short")}　{Where(f)}", () => { flyout.Hide(); shell.DrillInto(Target(f)); }, $"进入 {Str(f, "short")}");
+            var row = Kit.Ghost(null, Tr.T("drill-text-3", ("str", Str(f, "short")), ("where", Where(f))), () => { flyout.Hide(); shell.DrillInto(Target(f)); }, Tr.T("drill-enter", ("str", Str(f, "short"))));
             row.HorizontalAlignment = HorizontalAlignment.Stretch;
             row.HorizontalContentAlignment = HorizontalAlignment.Left;
             list.Children.Add(row);
@@ -291,10 +293,10 @@ public sealed partial class DrillView : UserControl
         var accent = Palette.For(ActualTheme).Accent;
         halo.Show(working.Select(w => (w.Id, new Rect(Canvas.GetLeft(w.Card), Canvas.GetTop(w.Card), CardW, CardH))), accent);
         // The legend names the marks on screen and nothing else.
-        var marks = new List<string> { "线是从代码推断出来的调用，没有人审过" };
-        if (working.Count > 0) marks.Add("光环：Agent 正在改");
-        if (uncommitted > 0) marks.Add("绿框：有还没提交的改动");
-        legend.Text = string.Join("。", marks) + "。";
+        var marks = new List<string> { Tr.T("drill-lines-are-calls-worked-2") };
+        if (working.Count > 0) marks.Add(Tr.T("drill-glow-agent-changing"));
+        if (uncommitted > 0) marks.Add(Tr.T("drill-green-frame-uncommitted-changes"));
+        legend.Text = string.Join(Tr.T("group-drawn-end"), marks) + Tr.T("group-drawn-end");
         if (same)
         {
             // Only the marks changed: the view stays where it was, and so does the keyboard.
@@ -324,7 +326,7 @@ public sealed partial class DrillView : UserControl
     static string Count(JsonElement layer)
     {
         var n = List(layer, "functions").Count();
-        return n == 0 ? "没有找到函数" : $"{n} 个函数 · 由代码推断";
+        return n == 0 ? Tr.T("drill-no-functions-found") : Tr.T("drill-worked-out-from-code", ("n", n));
     }
 
     /// <summary>
@@ -373,7 +375,7 @@ public sealed partial class DrillView : UserControl
         var left = Pad;
         if (prev != null)
         {
-            var from = Card($"从 {prev.Id}", prev.Title, $"上一步 {prev.Id} {prev.Title}，进入它", null, () => shell.DrillSibling(prev.Id));
+            var from = Card(Tr.T("drill-from", ("id", prev.Id)), prev.Title, Tr.T("drill-previous-step-enter", ("id", prev.Id), ("title", prev.Title)), null, () => shell.DrillSibling(prev.Id));
             Place(from, Pad, Pad);
             left += CardW + GapX;
         }
@@ -384,7 +386,7 @@ public sealed partial class DrillView : UserControl
         {
             // After the functions; with none, after the files and other locations, which stand in the first column.
             var x = (placed.Count == 0 ? left : placed.Max(c => Canvas.GetLeft(c))) + CardW + GapX;
-            var to = Card($"交给 {next.Id}", next.Title, $"下一步 {next.Id} {next.Title}，进入它", null, () => shell.DrillSibling(next.Id));
+            var to = Card(Tr.T("drill-text-4", ("id", next.Id)), next.Title, Tr.T("drill-next-step-enter", ("id", next.Id), ("title", next.Title)), null, () => shell.DrillSibling(next.Id));
             Place(to, x, Pad);
             if (placed.Count > 0) Line(Right(placed[^1]), Left(to));
         }
@@ -393,7 +395,7 @@ public sealed partial class DrillView : UserControl
         {
             var path = Str(file, "file");
             var fileName = path.Contains('/') ? path[(path.LastIndexOf('/') + 1)..] : path;
-            var card = Card(fileName, $"整个文件 · {Int(file, "functions")} 个函数", $"文件 {fileName}，{Int(file, "functions")} 个函数，进入它", path,
+            var card = Card(fileName, Tr.T("drill-whole-file", ("int", Int(file, "functions"))), Tr.T("drill-file-enter", ("fileName", fileName), ("int", Int(file, "functions"))), path,
                 () => shell.DrillInto(new JsonObject { ["kind"] = "file", ["file"] = path }));
             Place(card, left, y);
             y += CardH + GapY;
@@ -405,39 +407,39 @@ public sealed partial class DrillView : UserControl
             var title = Str(entry, "name");
             if (found == "none")
             {
-                var gone = Card(title, "代码里找不到这个函数", $"{title}：代码里找不到这个函数，地图上的这个位置要更新", Str(entry, "file"), null);
+                var gone = Card(title, Tr.T("drill-function-can-t-be"), Tr.T("drill-function-can-t-be-2", ("title", title)), Str(entry, "file"), null);
                 gone.Opacity = 0.7;
                 Place(gone, left, y);
             }
             else
             {
                 var many = List(entry, "candidates").ToList();
-                var b = Folded($"{title}：同名的有 {many.Count} 个", $"{title} 同名的有 {many.Count} 个，选一个进入", many);
+                var b = Folded(Tr.T("drill-with-name", ("title", title), ("count", many.Count)), Tr.T("drill-functions-are-named-pick", ("title", title), ("count", many.Count)), many);
                 Place(b, left, y);
             }
             y += CardH + GapY;
         }
         var files = List(layer, "files").Count();
         var parts = new List<string>();
-        if (functions.Count > 0) parts.Add($"{functions.Count} 个函数");
-        if (files > 0) parts.Add($"{files} 个文件");
-        Summary = parts.Count == 0 ? "这一步没有写代码位置" : string.Join("，", parts) + " · 由代码推断";
+        if (functions.Count > 0) parts.Add(Tr.T("drill-text-5", ("count", functions.Count)));
+        if (files > 0) parts.Add(Tr.T("drill-text-6", ("files", files)));
+        Summary = parts.Count == 0 ? Tr.T("drill-step-has-no-code") : string.Join(Tr.T("kit-duty-sep"), parts) + Tr.T("drill-worked-out-from-code-2");
     }
 
     void RenderStage(JsonElement layer)
     {
         RenderGraph(layer, List(layer, "functions").ToList());
         var more = Int(layer, "more");
-        Summary = Count(layer) + (more > 0 ? $"，另有 {more} 个没画出来" : "");
-        if (more > 0) Place(Kit.Hint($"这一段还有 {more} 个函数没画出来；进入其中一步能看到它的全部函数。"), Pad, height);
+        Summary = Count(layer) + (more > 0 ? Tr.T("drill-more-not-drawn", ("more", more)) : "");
+        if (more > 0) Place(Kit.Hint(Tr.T("drill-stage-has-not-drawn", ("more", more))), Pad, height);
     }
 
     void RenderFile(JsonElement layer)
     {
         RenderGraph(layer, List(layer, "functions").ToList());
         var more = Int(layer, "more");
-        Summary = Count(layer) + (more > 0 ? $"，另有 {more} 个没画出来" : "");
-        if (more > 0) Place(Kit.Hint($"这个文件还有 {more} 个函数没画出来；从调用它们的函数进去能找到。"), Pad, height);
+        Summary = Count(layer) + (more > 0 ? Tr.T("drill-more-not-drawn", ("more", more)) : "");
+        if (more > 0) Place(Kit.Hint(Tr.T("drill-file-has-not-drawn", ("more", more))), Pad, height);
     }
 
     void RenderModule(JsonElement layer)
@@ -453,7 +455,7 @@ public sealed partial class DrillView : UserControl
             var functions = List(use, "functions").ToList();
             if (functions.Count == 0)
             {
-                Place(Kit.Hint("这一步没有写到函数的代码位置。"), Pad, y);
+                Place(Kit.Hint(Tr.T("drill-step-has-no-code-2")), Pad, y);
                 y += GroupH;
                 continue;
             }
@@ -466,7 +468,7 @@ public sealed partial class DrillView : UserControl
             }
             y += CardH + GapY * 2;
         }
-        Summary = total == 0 ? "还没有步骤用到它" : $"{List(layer, "uses").Count()} 步用到它 · {total} 个函数 · 由代码推断";
+        Summary = total == 0 ? Tr.T("drill-no-step-uses-yet") : Tr.T("drill-used-by-worked-out", ("list", List(layer, "uses").Count()), ("total", total));
     }
 
     void RenderFunction(JsonElement layer)
@@ -493,7 +495,7 @@ public sealed partial class DrillView : UserControl
                 y += CardH + GapY;
             }
         }
-        y = Extras(callers, x0, y, "调用它");
+        y = Extras(callers, x0, y, Tr.T("drill-calls"));
         var leftBottom = y;
         y = top + GroupH;
         var right = new List<Button>();
@@ -508,24 +510,24 @@ public sealed partial class DrillView : UserControl
         var common = List(callees, "common").ToList();
         if (common.Count > 0)
         {
-            var names = string.Join("、", common.Take(2).Select(f => Str(f, "short")));
-            Place(Folded($"常用：{names}{(common.Count > 2 ? $" 等 {common.Count} 个" : "")}",
-                $"它调用的常用函数 {common.Count} 个：被很多地方调用，收起来了。打开选一个进入", common), x2, y);
+            var names = string.Join(Tr.T("list-sep"), common.Take(2).Select(f => Str(f, "short")));
+            Place(Folded(Tr.T("drill-common", ("names", names), ("common", (common.Count > 2 ? Tr.T("drill-more", ("count", common.Count)) : ""))),
+                Tr.T("drill-called-from-many-places", ("count", common.Count)), common), x2, y);
             y += CardH + GapY;
         }
-        y = Extras(callees, x2, y, "它调用");
+        y = Extras(callees, x2, y, Tr.T("drill-calls-2"));
         if (Int(callees, "outside") is var outside and > 0)
         {
-            Place(Kit.Hint($"另有 {outside} 处调用库函数或这个项目之外的代码，没有画出来。"), x2, y);
+            Place(Kit.Hint(Tr.T("drill-library-functions-or-code", ("outside", outside))), x2, y);
             y += GroupH;
         }
         // The function in the middle, level with the first function on either side.
         var me = Function(center, center: true);
         var cy = top + GroupH;
         Place(me, x1, cy);
-        Place(Heading(left.Count > 0 || List(callers, "tests").Any() || List(callers, "maybe").Any() ? "谁调用它" : "没有找到谁调用它"), x0, Pad);
+        Place(Heading(left.Count > 0 || List(callers, "tests").Any() || List(callers, "maybe").Any() ? Tr.T("drill-who-calls") : Tr.T("drill-nobody-found-calling")), x0, Pad);
         Place(Heading(right.Count > 0 || common.Count > 0 || List(callees, "maybe").Any() || List(callees, "tests").Any()
-            ? "它调用谁" : "它没有调用这个项目里的函数"), x2, Pad);
+            ? Tr.T("drill-what-calls") : Tr.T("drill-calls-no-function-in")), x2, Pad);
         foreach (var card in left) Line(Right(card), Left(me));
         foreach (var card in right) Line(Right(me), Left(card));
         // The interfaces its code uses, as ways into them.
@@ -534,15 +536,15 @@ public sealed partial class DrillView : UserControl
         {
             var id = m.GetString() ?? "";
             if (shell.Data?.ModById.GetValueOrDefault(id) is not { } module) continue;
-            var link = Kit.Ghost("\uE950", $"用到 {module.Name}", () => shell.Enter(id, further: true), $"进入接口 {module.Name}，看用到它的函数");
+            var link = Kit.Ghost("\uE950", Tr.T("drill-uses", ("name", module.Name)), () => shell.Enter(id, further: true), Tr.T("drill-enter-interface-see-functions", ("name", module.Name)));
             Place(link, x1, below);
             below += 36;
         }
         var unlinked = layer.TryGetProperty("unlinked", out var u) && u.ValueKind == JsonValueKind.True;
-        if (unlinked) Place(Kit.Hint("这个函数没有调用关系的记录，只能看它的代码。"), x1, below);
+        if (unlinked) Place(Kit.Hint(Tr.T("drill-function-has-no-recorded")), x1, below);
         var callerCount = left.Count + Int(callers, "more") + List(callers, "tests").Count();
         var calleeCount = right.Count + common.Count + Int(callees, "more");
-        Summary = unlinked ? "只有代码，没有调用关系" : $"被 {callerCount} 处调用 · 调用 {calleeCount} 个 · 由代码推断";
+        Summary = unlinked ? Tr.T("drill-code-only-no-calls") : Tr.T("drill-called-from-calls-worked", ("callerCount", callerCount), ("calleeCount", calleeCount));
         height = Math.Max(height, Math.Max(leftBottom, y) + Pad);
     }
 
@@ -552,19 +554,19 @@ public sealed partial class DrillView : UserControl
         var tests = List(side, "tests").ToList();
         if (tests.Count > 0)
         {
-            Place(Folded($"测试 · {tests.Count} 处", $"{verb}的测试 {tests.Count} 处，收起来了。打开选一个进入", tests), x, y);
+            Place(Folded(Tr.T("drill-tests", ("count", tests.Count)), Tr.T("drill-folded-open-pick-one", ("verb", verb), ("count", tests.Count)), tests), x, y);
             y += CardH / 1.5 + GapY;
         }
         foreach (var maybe in List(side, "maybe"))
         {
             var options = maybe.EnumerateArray().ToList();
-            var names = string.Join(" 或 ", options.Take(2).Select(f => Str(f, "short")));
-            Place(Folded($"可能是 {names}", $"{verb}的函数可能是 {names}，代码里有同名的几个，选一个进入", options), x, y);
+            var names = string.Join(Tr.T("drill-or"), options.Take(2).Select(f => Str(f, "short")));
+            Place(Folded(Tr.T("drill-maybe", ("names", names)), Tr.T("drill-function-may-be-code", ("verb", verb), ("names", names)), options), x, y);
             y += CardH / 1.5 + GapY;
         }
         if (Int(side, "more") is var more and > 0)
         {
-            Place(Kit.Hint($"还有 {more} 个没画出来。"), x, y);
+            Place(Kit.Hint(Tr.T("drill-more-not-drawn-2", ("more", more))), x, y);
             y += GroupH;
         }
         return y;

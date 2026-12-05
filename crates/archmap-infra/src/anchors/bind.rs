@@ -1,4 +1,5 @@
 use super::*;
+use crate::i18n::say;
 use archmap_core::Direction;
 use sha2::{Digest, Sha256};
 fn relationship_digest(index: &Index, s: &Value) -> Option<String> {
@@ -58,7 +59,7 @@ pub(crate) fn bind_code_in_snapshot(
     let (file, name) = archmap_core::anchor_text::split_anchor(&code);
     let path = safe_file(&ws.source, file)?;
     if !path.is_file() {
-        return Err(format!("找不到文件 {file}"));
+        return Err(say("module-edit-file-not-found", &[("file", &file)]));
     }
     let file = path
         .strip_prefix(&ws.repo)
@@ -68,7 +69,7 @@ pub(crate) fn bind_code_in_snapshot(
     let mut a = json!({"id":id,"kind":"file","file":file});
     if code.contains(':') {
         if name.replace("::", ".").split('.').any(str::is_empty) {
-            return Err("请填写完整的符号名".into());
+            return Err(say("anchors-bind-enter-full-symbol-name", &[]));
         }
         a["kind"] = match path
             .extension()

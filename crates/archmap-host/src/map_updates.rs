@@ -5,6 +5,7 @@
 //! written here too, so it names the right files.
 use crate::project::Project;
 use archmap_core::MapDocument;
+use archmap_infra::i18n::say;
 use archmap_infra::{check, map_edit, map_update};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -36,7 +37,7 @@ pub struct Updates {
 fn problems(map: &Value, p: &Project) -> Result<BTreeSet<String>, String> {
     let doc: MapDocument = serde_json::from_value(map.clone()).map_err(|e| {
         eprintln!("map update: {e}");
-        "Agent 交来的地图更新里有 Coevon 认不出的写法。让 Agent 运行核对、改到通过再交。".to_owned()
+        say("map-updates-map-update-agent-handed", &[]).to_owned()
     })?;
     Ok(check::problems(&doc, &p.repo, &p.source)?
         .into_iter()
@@ -110,7 +111,10 @@ impl Updates {
 
     /// Takes these items (with none named, all of them) into the map. Says which the check refused.
     pub fn take(&mut self, p: &Project, keys: &[String]) -> Result<(), String> {
-        let proposed = self.proposed.clone().ok_or("没有等着审的地图更新")?;
+        let proposed = self
+            .proposed
+            .clone()
+            .ok_or(say("map-updates-no-map-update-waiting", &[]))?;
         let keys: Vec<String> = if keys.is_empty() {
             self.items
                 .iter()
@@ -145,7 +149,10 @@ impl Updates {
                         problems(next, p)?.difference(&before).cloned().collect();
                     match new.first() {
                         None => Ok(()),
-                        Some(first) => Err(format!("接受以后地图核对不过：{first}")),
+                        Some(first) => Err(say(
+                            "map-updates-after-accepting-map-check",
+                            &[("first", &first)],
+                        )),
                     }
                 };
                 refused = map_update::take_all(doc, &proposed, &keys, &allowed);
@@ -197,21 +204,19 @@ impl Updates {
 fn read(raw: &[u8], p: &Project) -> Result<Value, String> {
     let map: Value = serde_json::from_slice(raw).map_err(|e| {
         eprintln!("map update: {e}");
-        format!(
-            "Agent 交来的地图更新不是完整的 JSON，第 {} 行附近有错。让 Agent 改好再交。",
-            e.line()
+        say(
+            "map-updates-map-update-agent-handed-2",
+            &[("line", &e.line())],
         )
     })?;
     if !map.get("stages").is_some_and(Value::is_array) {
-        return Err(
-            "Agent 交来的不是一张地图：里面没有段的列表。让 Agent 按单子复制地图再改。".into(),
-        );
+        return Err(say("map-updates-what-agent-handed-in", &[]));
     }
     let found = problems(&map, p)?;
     if let Some(first) = found.iter().next() {
-        return Err(format!(
-            "Agent 交来的地图更新没有通过核对（{} 处），例如：{first}。让 Agent 运行核对、改到通过再交。",
-            found.len()
+        return Err(say(
+            "map-updates-map-update-agent-handed-3",
+            &[("found_count", &found.len()), ("first", &first)],
         ));
     }
     Ok(map)
@@ -251,5 +256,5 @@ pub fn order(p: &Project) -> Result<String, String> {
         map = p.path.display(),
         update = update.display(),
         repo = p.repo.display(),
-    ))
+    ) + &archmap_infra::i18n::reply_line())
 }

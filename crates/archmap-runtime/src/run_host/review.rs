@@ -1,6 +1,7 @@
 mod required;
 use super::*;
 use crate::{acceptance::ItemVerdict, StageReview, TestResult};
+use archmap_infra::i18n::say;
 pub(super) use required::test_readbacks;
 pub use required::{RequiredTest, TestCommand};
 
@@ -156,10 +157,7 @@ impl TaskHost {
                 self.work
                     .diff_scope(&self.work.base, &tree, Some(&stage.files), 96 * 1024)?;
             if cut {
-                return Err(
-                    "材料审阅的本阶段差异超过 96 KiB，请拆分阶段或选择可以实际查看工作树的验收方式"
-                        .into(),
-                );
+                return Err(say("review-phase-s-changes-for", &[]));
             }
             let map: Value =
                 serde_json::from_slice(&fs::read(&self.work.map).map_err(|e| e.to_string())?)
@@ -178,7 +176,7 @@ impl TaskHost {
                 None
             };
             if external.as_ref().is_some_and(|e| e.truncated) {
-                return Err("外置地图差异超出材料上限，请人工审阅或拆分阶段".into());
+                return Err(say("review-external-map-s-differences", &[]));
             }
             Some(
                 json!({"external_map_diff":external.as_ref().map(|e|&e.diff),"kind":"material_only","files":stage.files,"business_objects":objects,"diff":String::from_utf8_lossy(&bytes),"tree":tree,"instructions":"Only the supplied evidence is available. Return a failed verdict when it is insufficient."}),
@@ -249,7 +247,7 @@ impl TaskHost {
                 Vec::new()
             } else {
                 let items = serde_json::from_value::<Vec<ItemVerdict>>(response["items"].clone())
-                    .map_err(|_| "请为本阶段的每条验收条件给出有效的结论和理由。")?;
+                    .map_err(|_| say("review-give-valid-verdict-reason", &[]))?;
                 acceptance::check_items(frozen, &items)?;
                 items
             };

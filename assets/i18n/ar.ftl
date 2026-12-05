@@ -1,0 +1,3968 @@
+# Coevon's interface in Arabic. The same ids as zh-CN.ftl, which is the original; the window and the
+# background service read the same file. Translated from the English, with the original beside it.
+
+app-name = ArchMap
+
+## Navigation
+nav-explore = استكشاف
+nav-work = العمل مع الوكلاء
+nav-graph = الخريطة
+nav-flow = التدفق
+nav-modules = الواجهات
+nav-todo = قائمة المهام
+nav-changes = التغييرات
+nav-tasks = المهام
+
+## Title bar
+title-decisions = بانتظارك
+title-decisions-count = { $count ->
+    [0] بانتظارك: لا شيء
+    [one] بانتظارك: عنصر واحد
+    [two] بانتظارك: عنصران
+    [few] بانتظارك: { $count } عناصر
+    [many] بانتظارك: { $count } عنصرًا
+   *[other] بانتظارك: { $count } عنصر
+}
+title-business = متطلب جديد
+title-open-project = فتح مشروع
+title-switch-project = تبديل المشروع: { $name }
+
+## More
+menu-more = المزيد
+menu-open-project = فتح مشروع…
+menu-open-map = فتح ملف خريطة…
+menu-reload = إعادة القراءة
+menu-choose-repo = اختيار مستودع الكود…
+menu-reveal = إظهار في مستكشف الملفات
+menu-roles = الأدوار والنماذج
+menu-agents = وكلاء مساحة العمل
+menu-activity = الأسئلة واقتراحات الخريطة والدوال
+menu-extensions = الإضافات
+menu-strict = سير العمل الصارم: المتطلبات والإسناد والمراجعة بندًا بندًا
+menu-appearance = المظهر
+menu-theme-system = حسب إعداد النظام
+menu-theme-light = فاتح
+menu-theme-dark = داكن
+menu-motion = الحركة
+menu-motion-system = حسب إعداد الحركة في النظام
+menu-motion-on = الحركة مفعّلة
+menu-motion-reduced = تقليل الحركة
+menu-language = اللغة
+menu-language-system = حسب إعداد النظام
+menu-keys = اختصارات لوحة المفاتيح
+
+## Changes
+changes-files = { $count ->
+    [zero] لم يتغير أي ملف
+    [one] تغيّر ملف واحد
+    [two] تغيّر ملفان
+    [few] تغيّرت { $count } ملفات
+    [many] تغيّر { $count } ملفًا
+   *[other] تغيّر { $count } ملف
+}
+
+## Background service
+host-strict-off = سير العمل الصارم متوقف. شغّله من المزيد › الإضافات، ثم حاول مرة أخرى.
+host-language-unknown = هذه اللغة غير متاحة، لذا تبقى الواجهة كما كانت.
+
+## Tips
+nav-graph-tip = الخريطة (Ctrl+1)
+nav-flow-tip = التدفق (Ctrl+2)
+nav-modules-tip = الواجهات (Ctrl+3)
+nav-todo-tip = قائمة المهام (Ctrl+4)
+nav-changes-tip = التغييرات التي لم تُودَع بعد، أيًّا كان صاحبها (Ctrl+5)
+nav-tasks-tip = المهام (Ctrl+6)
+title-decisions-tip = ما ينتظرك؛ اختر عنصرًا للانتقال إلى حيث يُعالَج (Ctrl+J)
+title-business-tip = قل ما تحتاجه بلغة العمل واحصل أولًا على خطة لمراجعتها (Ctrl+N)
+title-open-project-tip = فتح مشروع
+title-project-tip = { $name }: الانتقال إلى مشروع آخر أو فتحه
+title-pane = اللوحة الجانبية: التفاصيل والمحادثة
+title-pane-tip = اللوحة الجانبية: التفاصيل والمحادثة (Ctrl+I)
+title-search = البحث في الخطوات أو الواجهات أو الملفات أو الدوال
+menu-open-project-tip = اختر مجلد الكود: تُفتح خريطته، أو يرسم وكيل خريطة له
+menu-open-map-tip = عندما تُحفظ الخريطة بعيدًا عن الكود
+menu-choose-repo-tip = عندما لا تكون الخريطة في مستودع الكود، اختر المستودع الذي تنتمي إليه
+menu-strict-tip = يضيف المهام والمتطلب الجديد؛ وتبقى الخريطة وقائمة المهام والتغييرات كما هي
+menu-language-tip = لغة الواجهة؛ كلمات الخريطة ملك للمشروع وتبقى كما كُتبت
+
+## Changes page
+list-sep = ،{" "}
+changes-title = التغييرات
+changes-reading = قراءة الكود
+changes-reading-said = بعد القراءة تظهر هنا تغييرات هذا المستودع غير المودَعة مرتبةً حسب الخطوات. المستودع الكبير يستغرق بضع عشرات من الثواني.
+changes-unseen = لا يمكن عرض التغييرات الآن
+changes-none = لا تغييرات بعد
+changes-none-said = عندما تغيّر أنت أو أي وكيل (Claude Code أو Codex أو Cursor…) الكود في هذا المستودع دون إيداعه، يظهر ذلك هنا خلال ثوانٍ وتُعلَّم الخطوة على الخريطة بأنها تغيّرت.
+changes-sub = { $files ->
+    [zero] لا ملفات متغيرة
+    [one] ملف واحد تغيّر
+    [two] ملفان تغيّرا
+    [few] { $files } ملفات تغيّرت
+    [many] { $files } ملفًا تغيّر
+   *[other] { $files } ملف تغيّر
+} · في { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتين
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}
+changes-sub-outside = {" "}· { $count ->
+    [zero] { $count } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $count } ملفات
+    [many] { $count } ملفًا
+   *[other] { $count } ملف
+} خارج الخريطة
+changes-pulled-said = { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+} · في { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتين
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}
+changes-pulled-outside = {" "}· { $count } خارج الخريطة
+changes-pulled = سُحب للتو
+changes-seen = فهمت
+changes-seen-tip = يزيل العلامات من الخريطة
+changes-on-map = إظهار على الخريطة
+changes-on-map-tip = تحديد هذه الخطوة على الخريطة
+changes-last-order = آخر طلب: { $label }
+changes-order-scope = يغطي { $files ->
+    [zero] { $files } ملفات
+    [one] ملفًا واحدًا
+    [two] ملفين
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}. نسخ الطلب التالي يحل محله.
+changes-out-of-scope = { $count ->
+    [zero] لم يتغير أي ملف خارج الطلب
+    [one] تغيّر ملف واحد خارج الطلب
+    [two] تغيّر ملفان خارج الطلب
+    [few] تغيّرت { $count } ملفات خارج الطلب
+    [many] تغيّر { $count } ملفًا خارج الطلب
+   *[other] تغيّر { $count } ملف خارج الطلب
+}
+changes-out-of-scope-tip = الطلب يسمح للوكيل بتغيير الملفات المذكورة فيه فقط؛ راجع التغييرات التي خارجه على حدة.
+changes-in-scope = كل التغييرات داخل الطلب
+changes-no-function = تغيير خارج أي دالة
+changes-lines = { $file } · الأسطر { $from }–{ $to }
+changes-outside-order = خارج الطلب
+changes-see-code = عرض الكود
+changes-see-code-tip = الدخول إلى هذه الدالة لرؤية كودها ومن يستدعيها
+changes-open-file = فتح الملف
+changes-off-map = تغييرات خارج الخريطة
+changes-off-map-said = تغيّرت هذه الملفات لكنها لا تنتمي إلى أي خطوة في الخريطة.
+changes-check-problems = { $count ->
+    [zero] لم يجد فحص الخريطة أي مشكلة
+    [one] وجد فحص الخريطة مشكلة واحدة
+    [two] وجد فحص الخريطة مشكلتين
+    [few] وجد فحص الخريطة { $count } مشكلات
+    [many] وجد فحص الخريطة { $count } مشكلةً
+   *[other] وجد فحص الخريطة { $count } مشكلة
+}
+changes-check-said = غالبًا أُعيدت تسمية دالة أو نُقلت، فلم يعد موضعها على الخريطة موجودًا. سلّم هذا الطلب إلى وكيل؛ وتظهر تحديثات الخريطة التي يعيدها واحدًا تلو الآخر فوق الخريطة لتختار منها.
+changes-copy-follow = نسخ طلب تحديث الخريطة
+changes-copy-follow-tip = نسخ لوكيل: جعل الخريطة مطابقة للكود
+
+## To-do
+todo-tab = قائمة المهام
+todo-history-tab = سجل التغييرات
+todo-copy-selected = نسخ المحدد
+todo-copy-selected-tip = نسخ العناصر المؤشَّر عليها (Ctrl+Shift+C)
+todo-clear = مسح
+todo-clear-tip = إزالة كل العناصر من القائمة
+todo-strict-on = تشغيل سير العمل الصارم
+todo-strict-on-tip = يُشغَّل ويُوقَف أيضًا من المزيد › الإضافات
+todo-title = قائمة المهام
+todo-strict-tasks = { $count ->
+    [zero] ليس لهذا المشروع سجلات مهام من سير العمل الصارم.
+    [one] لهذا المشروع سجل مهمة واحد من سير العمل الصارم.
+    [two] لهذا المشروع سجلا مهمتين من سير العمل الصارم.
+    [few] لهذا المشروع { $count } سجلات مهام من سير العمل الصارم.
+    [many] لهذا المشروع { $count } سجلًا للمهام من سير العمل الصارم.
+   *[other] لهذا المشروع { $count } سجل مهام من سير العمل الصارم.
+}
+todo-selected = { $selected } من { $total } محددة
+todo-empty = قائمة المهام فارغة
+todo-empty-said = حدّد خطوات على الخريطة واختر إضافة إلى قائمة المهام، أو حوّل هنا خطة من المحادثة إلى عناصر.
+todo-go-graph = اختيار خطوات على الخريطة
+todo-check-dispatch = إسناد { $item }
+todo-check-select = تحديد { $item }
+todo-place = العثور على { $item } في الخريطة
+todo-place-tip = العثور في الخريطة
+todo-not-on-map = هذا العنصر غير مرتبط بأي خطوة في الخريطة بعد.
+todo-approved-change = تغيير معتمد للخريطة
+todo-plan-item = عنصر من الخطة
+todo-up = تحريك { $item } لأعلى
+todo-down = تحريك { $item } لأسفل
+todo-remove = إزالة { $item } من القائمة
+todo-role-tip = الدور المسؤول هنا
+todo-no-role = بلا دور
+todo-no-role-tip = حدّد المسؤول قبل الإسناد
+todo-places = { $count ->
+    [zero] { $count } مواضع
+    [one] موضع واحد
+    [two] موضعان
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+}
+todo-writes-map = يحدّث الخريطة
+todo-keeps-map = لا يغيّر الخريطة
+todo-fix-map = إصلاح الخريطة
+todo-draw-map = رسم الخريطة
+todo-map-only-tip = يغيّر ملف الخريطة فقط. عند الانتهاء يعود تحديثًا للخريطة لتراجعه، ولا يسري إلا بعد المراجعة
+todo-steps = { $count ->
+    [zero] { $count } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $count } خطوات
+    [many] { $count } خطوةً
+   *[other] { $count } خطوة
+}
+todo-note-placeholder = ما الخطأ الآن، وما الذي يجب أن يصير إليه
+todo-note-name = ملاحظة التغيير لـ { $item }
+todo-approved-fixed = هذا معتمد ولا يمكن إعادة كتابته هنا. لتغييره، قدّم اقتراحًا جديدًا.
+todo-raw = عرض البيانات الخام
+todo-files = الملفات التي يجوز تغييرها (أُضيف { $count })
+todo-files-placeholder = ملفات أخرى، نسبةً إلى المستودع، ملف في كل سطر
+todo-files-name = الملفات التي يجوز لـ { $item } تغييرها
+todo-give = نسخ لوكيل
+todo-give-tip = نسخ العناصر المؤشَّر عليها طلبًا واحدًا مع نطاقه (Ctrl+Shift+C)
+todo-hand-over = تسليم إلى وكيل
+todo-hand-over-said = تصبح العناصر المؤشَّر عليها طلبًا واحدًا مع نطاقه: لا يُغيَّر إلا الملفات المذكورة فيه. الصقه لوكيلك: يصلح Claude Code وCodex وCursor.
+todo-pick-one = أشّر أولًا على عنصر واحد على الأقل.
+todo-changes-show = أثناء عمل الوكيل تظهر الخطوات التي يغيّرها في صفحة التغييرات.
+todo-dispatch = هذا الإسناد
+todo-dispatch-empty = أشّر على العناصر المراد إسنادها؛ ويظهر هنا نصيب كل دور.
+todo-review = المراجعة والإسناد
+todo-preparing = جارٍ التحقق من نطاق المهمة…
+todo-review-next = سترى بعد ذلك ملفات كل دور وما سيُرسَل. لا تُنشأ أشجار العمل (worktree) إلا بعد تأكيدك.
+todo-give-own-tip = بلا إسناد: نسخ طلب واحد مع نطاقه لوكيلك الخاص (Ctrl+Shift+C)
+todo-pick-first = أشّر أولًا في قائمة المهام على ما تريد نسخه.
+todo-order-label = قائمة المهام، { $count ->
+    [zero] { $count } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $count } عناصر
+    [many] { $count } عنصرًا
+   *[other] { $count } عنصر
+}
+todo-copied = { $count ->
+    [zero] لم يُنسخ شيء.
+    [one] نُسخ عنصر واحد.
+    [two] نُسخ عنصران.
+    [few] نُسخت { $count } عناصر.
+    [many] نُسخ { $count } عنصرًا.
+   *[other] نُسخ { $count } عنصر.
+}
+todo-copied-paste = { $count ->
+    [zero] لم يُنسخ شيء.
+    [one] نُسخ عنصر واحد؛ الصقه لوكيلك.
+    [two] نُسخ عنصران؛ الصقهما لوكيلك.
+    [few] نُسخت { $count } عناصر؛ الصقها لوكيلك.
+    [many] نُسخ { $count } عنصرًا؛ الصقها لوكيلك.
+   *[other] نُسخ { $count } عنصر؛ الصقها لوكيلك.
+}
+todo-remove-ask = إزالة { $item }؟
+todo-remove-said = تُزال معه ملاحظته ونطاقه. لا يمكن التراجع عن ذلك.
+todo-remove-do = إزالة
+todo-clear-ask = مسح قائمة المهام؟
+todo-clear-said = { $count ->
+    [zero] لا شيء لإزالته.
+    [one] سيُزال العنصر. لا يمكن التراجع عن ذلك.
+    [two] سيُزال العنصران. لا يمكن التراجع عن ذلك.
+    [few] ستُزال العناصر الـ { $count } كلها. لا يمكن التراجع عن ذلك.
+    [many] ستُزال العناصر الـ { $count } كلها. لا يمكن التراجع عن ذلك.
+   *[other] ستُزال العناصر الـ { $count } كلها. لا يمكن التراجع عن ذلك.
+}
+todo-history-empty = لا سجل تغييرات بعد
+todo-history-empty-said = تظهر هنا حسب الوقت المهام المدموجة والتغييرات المسجلة يدويًا.
+todo-more = المزيد
+todo-qa =
+    س: { $question }
+    ج: { $answer }
+todo-no-note = لا ملاحظة
+todo-locate = العثور على { $id }
+
+## Page header
+header-stages-steps = { $stages ->
+    [zero] { $stages } أقسام
+    [one] قسم واحد
+    [two] قسمان
+    [few] { $stages } أقسام
+    [many] { $stages } قسمًا
+   *[other] { $stages } قسم
+} · { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}
+header-modules = { $modules ->
+    [zero] { $modules } واجهات
+    [one] واجهة واحدة
+    [two] واجهتان
+    [few] { $modules } واجهات
+    [many] { $modules } واجهةً
+   *[other] { $modules } واجهة
+} · { $links ->
+    [zero] { $links } اتصالات
+    [one] اتصال واحد
+    [two] اتصالان
+    [few] { $links } اتصالات
+    [many] { $links } اتصالًا
+   *[other] { $links } اتصال
+}
+header-graph-tip = المسار الرئيسي يمتد من اليسار إلى اليمين؛ وتقع كل واجهة تحت القسم الذي يستخدمها أكثر
+header-flow-tip = بترتيب التنفيذ
+header-all-edges = كل الاتصالات
+header-all-edges-tip = رسم كل اتصال بين الخطوات والواجهات
+header-requirements = حالة المتطلبات
+header-requirements-tip = تعليم كل خطوة بحالة متطلبها: قيد التنفيذ، بانتظارك، لم ينجح، اكتمل
+header-add-module = إضافة واجهة
+header-add-module-name = إضافة وحدة واجهة
+
+## Assembly tray
+tray-empty = لا خطوات بعد: اختر إضافة إلى مشروع جديد… على خطوة من مستودع آخر
+tray-count = { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+} · وصل منها { $landed }
+tray-project = مشروع جديد «{ $name }»
+tray-open = فتح
+tray-open-tip = فتح خريطة المشروع الجديد
+tray-next = التالية التي لم تصل: { $id }
+tray-next-tip = الخطوة التي لم يصل كودها إلى المشروع الجديد بعد
+tray-undo = تراجع
+tray-undo-tip = التراجع عن آخر تغيير في التجميع (Ctrl+Z)
+tray-redo = إعادة
+tray-redo-tip = إعادة (Ctrl+Y)
+tray-copy = نسخ طلب التجميع
+tray-copy-tip = يذكر فقط الملفات والدوال التي تأخذها كل وحدة، لوكيلك
+tray-name = صينية التجميع
+tray-undone = تم التراجع: { $what }
+tray-redone = أُعيد: { $what }
+
+## Find in the repo group
+library-empty-group = مجموعة المستودعات فارغة. أضف مستودعات أولًا من مجموعة المستودعات في قائمة المشروع.
+library-placeholder = أسماء أو أوصاف أو أسماء دوال، بأي لغة
+library-title = البحث في مجموعة المستودعات
+library-compare = مقارنة
+library-compare-tip = اختر من خطوتين إلى أربع للمقارنة في الحجم والواجهات والاختبارات والمستدعين وآخر تغيير
+library-close = إغلاق
+library-picked = { $count ->
+    [zero] لم تُختر خطوات
+    [one] اختيرت خطوة واحدة
+    [two] اختيرت خطوتان
+    [few] اختيرت { $count } خطوات
+    [many] اختيرت { $count } خطوةً
+   *[other] اختيرت { $count } خطوة
+}
+library-picked-max = ؛ أربع على الأكثر
+library-picked-more = ؛ اختر واحدة أخرى للمقارنة
+library-none = لم يُعثر على شيء. جرّب كلمات أخرى أو اسم دالة.
+library-found = { $count ->
+    [zero] لا نتائج
+    [one] نتيجة واحدة
+    [two] نتيجتان
+    [few] { $count } نتائج
+    [many] { $count } نتيجةً
+   *[other] { $count } نتيجة
+}
+library-kind-stage = قسم
+library-kind-step = خطوة
+library-kind-module = واجهة
+library-tick = مقارنة { $repo } { $id } { $title }
+library-row-name = { $title }، { $where }
+compare-size = الحجم
+compare-size-said = { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+} · { $functions ->
+    [zero] { $functions } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $functions } دوال
+    [many] { $functions } دالةً
+   *[other] { $functions } دالة
+} · { $lines } سطرًا
+compare-interfaces = الواجهات
+compare-takes-from = تأخذ من
+compare-tests = الاختبارات
+compare-tests-said = { $count ->
+    [zero] لا ملفات اختبار تذكرها
+    [one] يذكرها ملف اختبار واحد
+    [two] يذكرها ملفا اختبار
+    [few] تذكرها { $count } ملفات اختبار
+    [many] يذكرها { $count } ملفًا للاختبار
+   *[other] يذكرها { $count } ملف اختبار
+}
+compare-no-tests = لم يُعثر على اختبارات
+compare-callers = تُستدعى من
+compare-callers-said = نحو { $count } موضع
+compare-changed = آخر تغيير
+compare-license = الترخيص
+compare-no-license = لم يُعثر على ملف ترخيص
+compare-share-alike = {" "}(يطلب مشاركة الأعمال المشتقة بالشروط نفسها)
+compare-unknown-license = يوجد ملف ترخيص، لكن نوعه غير معروف
+compare-open = فتح
+compare-open-tip = فتح خريطة هذا المستودع مع تحديد هذه الخطوة
+compare-open-name = فتح { $repo } { $id }
+compare-title = جنبًا إلى جنب
+compare-approximate = يُعثر على الاختبارات والمستدعين باسم الدالة، لذا الأعداد تقريبية؛ والأسطر تُعد في الملفات التي فيها كود الخطوة.
+
+## Repo group
+group-drop = إضافة إلى مجموعة المستودعات
+group-cloning = جارٍ الاستنساخ…
+group-checking = جارٍ البحث عن تحديثات…
+group-pulling = جارٍ السحب…
+group-not-here = غير موجود على هذا الحاسوب
+group-dirty = فيه تغييرات غير مودَعة
+group-diverged = لدى الطرفين إيداعات جديدة
+group-behind = { $count ->
+    [zero] متأخر بـ { $count } إيداعات
+    [one] متأخر بإيداع واحد
+    [two] متأخر بإيداعين
+    [few] متأخر بـ { $count } إيداعات
+    [many] متأخر بـ { $count } إيداعًا
+   *[other] متأخر بـ { $count } إيداع
+}
+group-pulled = سُحبت إيداعات جديدة للتو
+group-no-map = لا خريطة بعد
+group-latest = محدَّث
+group-system = خريطة النظام: مستودعات المجموعة معًا
+group-system-tip = كل مستودع مجموعة؛ وتُستنتج الاتصالات بينها من الكود (واجهات الشبكة، الرسائل)؛ وما عُلِّم بـ«ربما» غير مؤكد
+group-current = الحالي: { $name }
+group-find = البحث في مجموعة المستودعات…
+group-find-tip = مكتبة الوحدات: أقسام كل مستودع وخطواته وواجهاته، بالاسم أو الوصف أو اسم الدالة
+group-manage = إدارة مجموعة المستودعات…
+group-start = مجموعة المستودعات: عدة مستودعات معًا…
+group-missing-here = هذا المستودع غير موجود على هذا الحاسوب. استنسخه من عنوان Git الخاص به في مجموعة المستودعات.
+group-added = أُضيف إلى مجموعة المستودعات: { $names }.
+group-no-git = { $names }: لا يوجد مستودع Git هناك.
+group-already = هذه المستودعات موجودة في المجموعة بالفعل.
+group-add-folder = إضافة مجلد…
+group-add-folder-tip = مستودع، أو مجلد يحوي عدة مستودعات؛ ويمكنك أيضًا سحب المجلدات إلى النافذة
+group-clone = استنساخ من عنوان Git…
+group-clone-tip = يُستنسخ بـ Git الخاص بك؛ لا يحتفظ Coevon بأي حسابات أو رموز
+group-check = البحث عن تحديثات
+group-check-tip = سؤال المستودع البعيد لكل مستودع عن إيداعات جديدة؛ لا يتغير كودك
+group-pull-all = سحب الكل
+group-pull-all-tip = التقديم السريع فقط؛ تُترك المستودعات التي فيها تغييرات غير مودَعة أو إيداعات جديدة على الطرفين كما هي، مع ذكر السبب
+group-hourly = التحقق كل ساعة
+group-hourly-tip = سؤال كل مستودع بعيد في الخلفية عن إيداعات جديدة؛ لا يتغير كودك؛ ويظهر الجديد بجانب المستودع
+group-save = حفظ كملف…
+group-save-tip = الأسماء وعناوين Git فقط، بلا مسارات من هذا الحاسوب؛ ضعه في مستودع فريقك فيفتح الآخرون المجموعة نفسها
+group-load = فتح ملف مجموعة مستودعات…
+group-load-tip = مجموعة حفظها شخص آخر؛ تُذكر المستودعات الناقصة هنا لاستنساخها بنقرة واحدة
+group-title = مجموعة المستودعات
+group-close = إغلاق
+group-said = عدة مستودعات معًا: لكل منها خريطته، والتبديل من قائمة المشروع (Ctrl+Shift+1 إلى 9). إخراج مستودع من المجموعة لا يحذف مجلده.
+group-empty = مجموعة المستودعات فارغة. أضف مجلدًا أو استنسخ من عنوان Git.
+group-row = { $name } ({ $short })
+group-row-current = { $name } ({ $short }) · الحالي
+group-open = فتح
+group-open-tip = فتح خريطة هذا المستودع
+group-pull = سحب
+group-pull-tip = التقديم السريع فقط
+group-fetch = استنساخ
+group-fetch-tip = استنساخ من عنوان Git الخاص به إلى مجلد تختاره
+group-fetch-name = استنساخ { $name }
+group-remove = إزالة
+group-remove-ask = إخراج { $name } من مجموعة المستودعات؟
+group-remove-said = يُخرج من المجموعة فقط؛ ويبقى المجلد وكوده كما هما.
+group-remove-tip = إخراجه من المجموعة؛ يبقى المجلد
+group-open-name = فتح { $name }
+group-pull-name = سحب { $name }
+group-remove-name = إزالة { $name }
+group-map-only = الخريطة فقط
+group-map-only-name = { $name }: الخريطة فقط
+group-map-only-tip = للمستودعات الكبيرة جدًا: عرض الخريطة دون قراءة الكود لتوفير الذاكرة؛ وتتوقف له صفحة التغييرات والدخول تحت الخريطة والاتصالات في خريطة النظام
+group-url-placeholder = https://… أو git@…
+group-url = عنوان Git
+group-branch-placeholder = الفرع (اختياري)
+group-branch = الفرع
+group-clone-title = استنساخ من عنوان Git
+group-clone-where = اختيار المكان…
+group-cancel = إلغاء
+group-clone-said = يُستنسخ بـ Git الخاص بك. لا يحتفظ Coevon بأي حسابات أو رموز؛ ويطلب منك Git تسجيل الدخول عند الحاجة.
+group-cloning-said = جارٍ استنساخ { $name }؛ سيظهر في مجموعة المستودعات عند الانتهاء.
+group-file-name = repo-group
+group-saved = تم الحفظ. ضعه في مستودع فريقك فيفتح الآخرون المجموعة نفسها.
+group-still-missing = غير موجود على هذا الحاسوب بعد: { $names }. اختر استنساخ في القائمة.
+group-all-here = كل مستودعات المجموعة موجودة على هذا الحاسوب.
+group-drawing = جارٍ رسم خريطة النظام: قراءة خريطة كل مستودع وكوده للعثور على الاتصالات بينها…
+group-not-drawn = لم تُرسم خريطة النظام.
+group-drawn = خريطة النظام: { $repos ->
+    [zero] { $repos } مستودعات
+    [one] مستودع واحد
+    [two] مستودعان
+    [few] { $repos } مستودعات
+    [many] { $repos } مستودعًا
+   *[other] { $repos } مستودع
+}، { $links ->
+    [zero] { $links } اتصالات
+    [one] اتصال واحد
+    [two] اتصالان
+    [few] { $links } اتصالات
+    [many] { $links } اتصالًا
+   *[other] { $links } اتصال
+}
+group-drawn-maybe = ، منها { $count } «ربما» فقط
+group-drawn-lost = ؛ وتعذّر وضع { $count } على خطوة
+group-drawn-unread = ؛ { $names } للخريطة فقط، لذا لم تُستنتج اتصالاته
+group-drawn-end = .
+
+## Putting a new project together
+how-as-is = استخدام كما هو
+how-rework = إعادة صياغة
+how-reference = للمرجع فقط
+assembly-need-group = أضف هذا المستودع أولًا إلى مجموعة المستودعات (قائمة المشروع › مجموعة المستودعات)؛ بعدها يمكن أن تدخل خطواته في مشروع جديد.
+assembly-to-last = إضافة إلى آخر مشروع جديد: { $name }
+assembly-to-new = إنشاء مشروع جديد…
+assembly-name-placeholder = اسم المشروع الجديد (اختياري؛ وإلا فاسم المجلد)
+assembly-name = اسم المشروع الجديد
+assembly-add-title = إضافة { $steps } إلى مشروع جديد
+assembly-add-do = إضافة
+assembly-cancel = إلغاء
+assembly-add-said = خريطة المشروع الجديد هي خطة التجميع: كل خطوة تسجّل المستودع والإيداع اللذين جاءت منهما؛ ثم قل كيف تُستخدم وما الذي يُضاف أو يُزال.
+assembly-same-file = { $id } و{ $with } كلاهما يجلب { $file }: قبل الطلب، اختر إعادة التسمية أو الدمج أو الإبقاء على واحد
+assembly-step-warning = { $id }: { $said }
+assembly-added-warn = أُضيف إلى { $project }: { $steps }. انتبه: { $warnings }.
+assembly-added = أُضيف إلى { $project }: { $steps }. افتحه لتحدد كيف يُستخدم كلٌّ منها وتنسخ طلب التجميع.
+assembly-warning-sep = ؛{" "}
+assembly-how = طريقة الاستخدام
+assembly-add = للإضافة
+assembly-remove = للإزالة
+assembly-reading = جارٍ قراءة كود المستودع المصدر للعثور على الدوال التي يأخذها معه…
+assembly-plan-title = كيف تُستخدم { $id } { $title }
+assembly-save = حفظ
+assembly-from = من { $step } في { $source }، الإيداع { $commit }.
+assembly-functions = الدوال التي يأخذها معه
+assembly-cannot = تعذّر الحساب الآن؛ يذكرها طلب التجميع كالمعتاد.
+assembly-took = { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}، نحو { $lines } سطرًا
+assembly-took-needs = ؛ ويستدعي أيضًا دوالًا من { $steps } في المصدر
+assembly-took-end = . أزل التأشير عمّا سيُترك.
+assembly-function = { $file }  { $name } (الأسطر { $from }–{ $to })
+assembly-keep = أخذ { $name }
+assembly-writing = جارٍ كتابة طلب التجميع: قراءة كود كل مستودع مصدر لمعرفة ما تأخذه كل وحدة…
+assembly-source-files = { $name }: { $files }
+assembly-source-more = { $name }: { $files } وغيرها ({ $count } ملف)
+assembly-source-changed = تغيّر مستودع مصدر: { $said }. لا ينبغي أن تتغير المستودعات المصدر أثناء تجميع مشروع؛ تحقّق ممن غيّره.
+assembly-copied = نُسخ طلب التجميع؛ الصقه لوكيلك. يجب ألا يقرأ إلا الملفات التي يذكرها الطلب.
+assembly-order-label = طلب التجميع
+assembly-not-written = لم يُكتب طلب التجميع.
+assembly-copy = نسخ طلب التجميع
+assembly-copy-tip = يذكر فقط الملفات والدوال التي تأخذها كل وحدة، لوكيلك
+
+## Details pane
+details-what-s-wrong-now = ما الخطأ الآن وما الذي يجب أن يصير إليه (يمكن تركه فارغًا وملؤه بعد النسخ)
+details-notes = ملاحظات
+details-how-change = كيفية التغيير
+details-copy-change-order = نسخ طلب التغيير
+details-copy-change-order-paste = نسخ طلب التغيير للصقه لوكيل (Ctrl+C)
+details-add-do = إضافة إلى قائمة المهام
+details-add-do-list-hand = إضافة إلى قائمة المهام لتسليمها لاحقًا إلى وكيل معًا (Ctrl+Enter)
+details-preview-change-order = معاينة طلب التغيير
+details-goals-pick-any = الأهداف (اختر ما تشاء)
+details-write-change-order = كتابة طلب تغيير
+details-properties = الخصائص
+details-click-step-or-interface = انقر خطوة أو واجهة لترى كودها وإلى أين يصل تغييرها.
+details-how-do-i-select = كيف أحدد عدة عناصر؟
+details-shift-click-select-run = Shift مع النقر لتحديد سلسلة؛ وCtrl مع النقر لإضافة عنصر في كل مرة.
+details-text = : { $note }
+details-interface-module = وحدة واجهة · { $group } · { $kind }
+details-from = {" "}· من { $source }
+details-enter-step = الدخول إلى هذه الخطوة
+details-enter-interface = الدخول إلى هذه الواجهة
+details-see-functions-in-step = عرض دوال هذه الخطوة وكيف تستدعي بعضها (أو انقر نقرًا مزدوجًا، أو اضغط Enter)
+details-see-functions-use-or = عرض الدوال التي تستخدمها (أو انقر نقرًا مزدوجًا، أو اضغط Enter)
+details-stage-reviewed = تمت مراجعة القسم { $id }
+details-you-ve-looked-at = اطّلعت على تقسيم هذا القسم وخطواته؛ لم يعد معلَّمًا كمسودة
+details-draft-worked-out-from = { $id } { $name } مسودة مستنتجة من الكود؛ لم يراجعها أحد بعد.
+details-functions = الدوال
+details-lines = { $file } · الأسطر { $line }–{ $end }
+details-line = { $file } · السطر { $line }
+details-back-map-with-selected = العودة إلى الخريطة مع تحديد { $id }
+details-belongs = ينتمي إلى
+details-function-isn-t-in = هذه الدالة ليست في أي خطوة من الخريطة.
+details-agent-changing-function = وكيل يغيّر هذه الدالة.
+details-function-has-changes-not = في هذه الدالة تغييرات غير مودَعة.
+details-ask = سؤال
+details-ask-about-function-step = السؤال عن هذه الدالة والخطوة التي هي فيها
+details-copy-change-order-for = نسخ طلب تغيير لهذه الدالة للصقه لوكيلك
+details-add-do-list-under = إضافة إلى قائمة المهام تحت الخطوة التي تنتمي إليها
+details-open-in-vs-code = فتح في VS Code
+details-code = كود { $str }
+details-code-2 = الكود
+details-only-first-200-lines = أول 200 سطر فقط؛ والباقي في VS Code.
+details-none = لا شيء
+details-no = لا { $label }
+details-previous-step = الخطوة السابقة
+details-next-step = الخطوة التالية
+details-waiting-for-you = بانتظارك
+details-text-2 = { $asks }
+details-count = { $count ->
+    [zero] { $count } مواضع للتحقق
+    [one] موضع واحد للتحقق
+    [two] موضعان للتحقق
+    [few] { $count } مواضع للتحقق
+    [many] { $count } موضعًا للتحقق
+   *[other] { $count } موضع للتحقق
+}
+details-no-code-marked = لم يُحدَّد كود
+details-text-3 = { $count }
+details-found-automatically = عُثر عليه تلقائيًا: { $at }
+details-written-in-map = مكتوب في الخريطة
+details-conditions = الشروط
+details-facts = { $facts ->
+    [zero] { $facts } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $facts } عناصر
+    [many] { $facts } عنصرًا
+   *[other] { $facts } عنصر
+}
+details-agent-work = عمل الوكلاء
+details-working = { $working ->
+    [zero] { $working } مهام
+    [one] مهمة واحدة
+    [two] مهمتان
+    [few] { $working } مهام
+    [many] { $working } مهمةً
+   *[other] { $working } مهمة
+}
+details-none-2 = لا شيء
+details-acceptance-criteria = معايير القبول
+details-not-written-yet = لم تُكتب بعد
+details-total = { $total ->
+    [zero] لا شيء مكتوب
+    [one] مكتوب
+    [two] الاثنان مكتوبان
+    [few] الـ { $total } كلها مكتوبة
+    [many] الـ { $total } كلها مكتوبة
+   *[other] الـ { $total } كلها مكتوبة
+}
+details-written = كُتب { $written } من { $total }
+details-history = السجل
+details-count-2 = { $count ->
+    [zero] { $count } إدخالات
+    [one] إدخال واحد
+    [two] إدخالان
+    [few] { $count } إدخالات
+    [many] { $count } إدخالًا
+   *[other] { $count } إدخال
+}
+details-used-by = تستخدمها
+details-no-steps = لا خطوات
+details-settings = الإعدادات
+details-run-evidence = أدلة التشغيل
+details-evidence = { $evidence ->
+    [zero] { $evidence } سجلات
+    [one] سجل واحد
+    [two] سجلان
+    [few] { $evidence } سجلات
+    [many] { $evidence } سجلًا
+   *[other] { $evidence } سجل
+}
+details-taking-brings = أخذها يجلب معه
+details-files = { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+} · نحو { $lines ->
+    [zero] { $lines } أسطر
+    [one] سطر واحد
+    [two] سطرين
+    [few] { $lines } أسطر
+    [many] { $lines } سطرًا
+   *[other] { $lines } سطر
+}
+details-open-see = افتح لترى
+details-reach = النطاق المتأثر
+details-reaches-nothing-else = لا يصل إلى شيء آخر
+details-reach-2 = { $reach ->
+    [zero] { $reach } مواضع
+    [one] موضع واحد
+    [two] موضعان
+    [few] { $reach } مواضع
+    [many] { $reach } موضعًا
+   *[other] { $reach } موضع
+}
+details-no-code-location-recorded = لم يُسجَّل موضع كود بعد.
+details-working-out = جارٍ الحساب…
+details-can-be-worked-out = يمكن الحساب بعد قراءة الكود؛ افتحه مرة أخرى بعد قليل.
+details-files-2 = { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}، نحو { $lines ->
+    [zero] { $lines } أسطر
+    [one] سطر واحد
+    [two] سطرين
+    [few] { $lines } أسطر
+    [many] { $lines } سطرًا
+   *[other] { $lines } سطر
+}، { $t ->
+    [zero] { $t } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $t } دوال
+    [many] { $t } دالةً
+   *[other] { $t } دالة
+}
+details-uses-outside = ؛ تستخدم { $outside ->
+    [zero] { $outside } دوال مكتبة
+    [one] دالة مكتبة واحدة
+    [two] دالتي مكتبة
+    [few] { $outside } دوال مكتبة
+    [many] { $outside } دالةً من المكتبات
+   *[other] { $outside } دالة مكتبة
+}
+details-also-needs-these-steps = ؛ وتحتاج أيضًا هذه الخطوات:{" "}
+details-depends-on-no-other = ؛ لا تعتمد على أي خطوة أخرى.
+details-can-t-be-worked = تعذّر الحساب الآن.
+details-timing = التوقيت
+details-state = الحالة
+details-settings-2 = الإعدادات
+details-records = السجلات
+details-pins = الأطراف
+details-interrupts = المقاطعات
+details-priority = { $get }  الأولوية { $get2 }
+details-no-step-uses-yet = لا تستخدمها أي خطوة بعد.
+details-via = عبر
+details-attached = المرتبط بها
+details-requirements = المتطلبات ({ $count })
+details-version = الإصدار { $version }
+details-item-by-item-review = المراجعة بندًا بندًا { $passed }/{ $total }
+details-n-r = 
+    {""}{ $r ->
+    [zero] لا مزيد
+    [one] واحد آخر
+    [two] اثنان آخران
+    [few] { $r } أخرى
+    [many] { $r } أخرى
+   *[other] { $r } أخرى
+}
+details-acceptance-conditions = شروط القبول
+details-not-dispatched-yet = لم يُسند بعد.
+details-version-2 = الإصدار { $version } · { $titled }
+details-task-dispatched-from-version = مهمة أُسندت من الإصدار { $version }
+details-view-task = عرض المهمة
+details-view-task-2 = عرض المهمة: { $name }، { $state }
+details-open-questions = أسئلة مفتوحة ({ $count })
+details-answer-sent = أُرسلت الإجابة
+details-related-map-proposals-waiting = اقتراحات خريطة مرتبطة بانتظار الاعتماد ({ $count })
+details-proposal-handled = عولج الاقتراح
+details-code-changed-so-old = تغيّر الكود، فانتهت صلاحية النتيجة القديمة ولا تُحسب نجاحًا؛ أعد تشغيل الاختبارات واستوردها ليعود الأحمر أو الأخضر.
+details-some-bound-tests-failed = فشلت بعض الاختبارات المرتبطة أو انتهت بخطأ، لذا لا يُعد هذا ناجحًا.
+details-all-bound-tests-pass = كل الاختبارات المرتبطة تنجح على الكود الحالي.
+details-state-no-results-imported = الحالة: لم تُستورد نتائج للاختبارات المرتبطة بعد.
+details-review = المراجعة { $result }: { $checkLabel } · { $reason }
+details-claimed-agent-says = تولّاه (بحسب الوكيل):{" "}
+details-latest-progress-agent-says = آخر تقدّم (بحسب الوكيل):{" "}
+details-code-changed-so-old-2 = تغيّر الكود، فلا تُحسب النتيجة القديمة نجاحًا؛ أعد تشغيل الاختبارات واستوردها ليعود الأحمر أو الأخضر.
+details-no-results-imported-yet = لم تُستورد نتائج للاختبارات المرتبطة بعد.
+details-latest-review = آخر مراجعة
+details-no-agent-says-s = لا يقول أي وكيل إنه يعمل على هذه الخطوة.
+details-past-decisions = قرارات سابقة ({ $count })
+details-q = س:{" "}
+details-options = الخيارات:{" "}
+details-text-4 = ج:{" "}
+details-your-note = ملاحظتك
+details-question = سؤال
+details-asked = سأل { $provider }
+details-asked-in-task = سُئل في المهمة «{ $named }»
+details-asked-in-task-2 = سُئل في مهمة
+details-also-on = وأيضًا على { $join }
+details-how-are-these-criteria = كيف تُستخدم هذه المعايير؟
+details-they-re-written-on = تُكتب على هذه الخطوة وتُحفظ مع الخريطة. عند المراجعة يُحكم على كل معيار بأنه نجح أو لم ينجح أو تعذّر الحكم؛ والخطوة التي بلا معايير تُراجَع وفق معيار التسليم العام.
+details-save-acceptance-criteria = حفظ معايير القبول
+details-there-are-changes-not = توجد تغييرات لم تُكتب في الخريطة بعد.
+details-map-changed-or-step = تغيّرت الخريطة أو لم تعد هذه الخطوة فيها، فلم يُحفظ شيء. ما ملأته لا يزال هنا.
+details-writing-map = جارٍ الكتابة في الخريطة…
+details-written-map-stays-after = كُتب في الخريطة؛ ويبقى بعد إعادة الفتح.
+details-not-saved-what-you = لم يُحفظ؛ ما ملأته لا يزال هنا:{" "}
+details-reload-press-save =
+    {""}
+    أعد قراءة الخريطة (F5) واضغط حفظ مرة أخرى.
+details-no-tests-bound-yet = لا اختبارات مرتبطة بعد. اربط حالات اختبار من تقرير JUnit لتظهر النتائج المستوردة على كل خطوة بالأحمر أو الأخضر أو كمنتهية الصلاحية.
+details-count-3 = { $count ->
+    [zero] لا حالات اختبار مرتبطة
+    [one] حالة اختبار واحدة مرتبطة
+    [two] حالتا اختبار مرتبطتان
+    [few] { $count } حالات اختبار مرتبطة
+    [many] { $count } حالةَ اختبار مرتبطة
+   *[other] { $count } حالة اختبار مرتبطة
+}: أحمر إن فشلت أي حالة، وأخضر إن نجحت كلها؛ وبعد تغيّر الكود تُعلَّم النتائج القديمة منتهية الصلاحية ولا تُحسب نجاحًا.
+details-bound-tests-one-per = الاختبارات المرتبطة (واحد في كل سطر، بصيغة classname::name من JUnit)
+details-save-bindings = حفظ الروابط
+details-import-test-results = استيراد نتائج الاختبارات
+details-junit-xml-file-in = ملف JUnit XML في مساحة العمل، مثل build/test-results.xml
+details-import = استيراد
+details-written-map = كُتب في الخريطة.
+details-importing = جارٍ الاستيراد…
+details-imported-refreshing-red-green = تم الاستيراد؛ جارٍ تحديث الأحمر والأخضر على الخريطة.
+details-not-imported = لم يُستورد:{" "}
+details-saved-with-time-was = يُحفظ بوقت إرفاقه ويُعرض كما هو.
+details-open-code = فتح الكود { $a }
+details-open = فتح { $fullPath }
+details-copy-code-location = نسخ موضع الكود { $a }
+details-code-location-copied = نُسخ موضع الكود
+details-copy-code-location-2 = نسخ موضع الكود
+details-anchors = { $anchors ->
+    [zero] لا مزيد
+    [one] واحد آخر
+    [two] اثنان آخران
+    [few] { $anchors } أخرى
+    [many] { $anchors } أخرى
+   *[other] { $anchors } أخرى
+}
+details-count-4 = { $count ->
+    [zero] { $count } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $count } عناصر
+    [many] { $count } عنصرًا
+   *[other] { $count } عنصر
+} · { $join }
+details-one-continuous-run = {" "}· سلسلة متصلة
+details-code-count = الكود ({ $count ->
+    [zero] { $count } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $count } ملفات
+    [many] { $count } ملفًا
+   *[other] { $count } ملف
+})
+details-trace-along-data-control = التتبع على طول البيانات وتدفق التحكم
+details-text-5 = { $text } { $n }
+details-trace-n = تتبع { $text }، { $n ->
+    [zero] { $n } مواضع
+    [one] موضع واحد
+    [two] موضعان
+    [few] { $n } مواضع
+    [many] { $n } موضعًا
+   *[other] { $n } موضع
+}
+details-what-changing-would-reach = إلى أين يصل تغيير هذا (D)
+details-what-depends-on-u = على ماذا يعتمد هذا (U)
+details-downstream = باتجاه المصب
+details-upstream = باتجاه المنبع
+details-level = المستوى { $key }: { $join }{ $ids }
+details-in-all = ، { $count } إجمالًا
+
+## Map data
+mapdata-model = ، النموذج { $modelText }.
+mapdata-claude-code-sends-list = يرسل Claude Code القائمة ومحتوى المشروع الذي يحتاجه إلى Anthropic عبر Proxy Guard
+mapdata-gemini-agy-sends-list = يرسل Gemini (agy) القائمة ومحتوى المشروع الذي يحتاجه إلى Google (دون المرور بـ Claude Proxy Guard)
+mapdata-codex-sends-list-project = يرسل Codex القائمة ومحتوى المشروع الذي يحتاجه إلى OpenAI
+mapdata-runs-list = ينفّذ { $displayName } القائمة
+mapdata-claude-code-sends-plan = يرسل Claude Code الخطة ومحتوى المشروع الذي يحتاجه إلى Anthropic عبر Proxy Guard
+mapdata-gemini-agy-sends-plan = يرسل Gemini (agy) الخطة ومحتوى المشروع الذي يحتاجه إلى Google (دون المرور بـ Claude Proxy Guard)
+mapdata-codex-sends-plan-project = يرسل Codex الخطة ومحتوى المشروع الذي يحتاجه إلى OpenAI
+mapdata-carries-out-plan = ينفّذ { $displayName } الخطة
+mapdata-text = { $label } ({ $agentName })
+mapdata-map-empty = الخريطة فارغة
+
+## Change orders: how to change, and what for
+action-optimize = تحسين هذا الجزء
+action-change = تغيير طريقة عمله
+action-before = إضافة خطوة قبله
+action-after = إضافة خطوة بعده
+action-config = تغيير إعدادات الواجهة
+action-remove = إزالة
+action-ask = السؤال أولًا
+goal-accurate = أدق
+goal-faster = أسرع
+goal-cheaper = أرخص
+goal-steadier = أثبت
+goal-lighter = أخف على الموارد
+goal-maintainable = أسهل في الصيانة
+
+## Tasks
+tasks-read-tasks-again = إعادة قراءة المهام
+tasks-phases = المراحل
+tasks-you = أنت
+tasks-pick-task = اختر مهمة
+tasks-task-s-progress-its = يظهر هنا تقدّم المهمة وأدلتها وما عليك أن تقرره.
+tasks-no-tasks-yet = لا مهام بعد
+tasks-in-do-list-tick = في قائمة المهام، أشّر على عناصر واختر المراجعة والإسناد. بعد تأكيدك تظهر المهمة هنا.
+tasks-open-do-list = فتح قائمة المهام
+tasks-couldn-t-read-tasks = تعذّرت قراءة المهام: { $error }
+tasks-project-has-no-tasks = لا مهام لهذا المشروع بعد.
+tasks-text = { $count ->
+    [zero] { $count } مهام
+    [one] مهمة واحدة
+    [two] مهمتان
+    [few] { $count } مهام
+    [many] { $count } مهمةً
+   *[other] { $count } مهمة
+}
+tasks-waiting-for-you = بانتظارك ({ $count })
+tasks-in-progress = قيد التنفيذ
+tasks-waiting-for-you-2 = بانتظارك
+tasks-finished = منتهية
+tasks-older-task = مهمة قديمة
+tasks-record-only = للاطلاع فقط
+tasks-requirement = المتطلب: { $goal }{ $wanted }
+tasks-round = الجولة { $n }
+tasks-text-2 = { $title } ({ $more ->
+    [zero] لا مزيد
+    [one] واحدة أخرى
+    [two] اثنتان أخريان
+    [few] { $more } أخرى
+    [many] { $more } أخرى
+   *[other] { $more } أخرى
+})
+tasks-text-3 = { $id } { $card }{ $origin }
+tasks-waiting-for-you-3 = ، بانتظارك: { $title }
+tasks-text-4 = ، { $more ->
+    [zero] لا مزيد
+    [one] واحدة أخرى
+    [two] اثنتان أخريان
+    [few] { $more } أخرى
+    [many] { $more } أخرى
+   *[other] { $more } أخرى
+}
+tasks-back-task-list = العودة إلى قائمة المهام
+tasks-round-2 = الجولة { $attempt }
+tasks-open-task-worktree-in = فتح شجرة عمل المهمة (worktree) في VS Code
+tasks-open-in-file-explorer = فتح في مستكشف الملفات
+tasks-worktree-folder-no-longer = مجلد شجرة العمل لم يعد موجودًا.
+tasks-copy-worktree-path = نسخ مسار شجرة العمل
+tasks-worktree-path-copied = نُسخ مسار شجرة العمل
+tasks-task-questions-map-proposals = أسئلة المهمة واقتراحات الخريطة والدوال
+tasks-hand-over-phase = تسليم المرحلة…
+tasks-send-back-start-new = إعادة وبدء جولة جديدة…
+tasks-copy-task-summary = نسخ ملخص المهمة
+tasks-external-tracker-reference = مرجع في متتبع خارجي…
+tasks-past-task-records = سجلات المهام السابقة
+tasks-more-task-actions = إجراءات أخرى للمهمة
+tasks-from-requirement-version = من متطلب · الإصدار { $version }
+tasks-task-does = هذه المهمة تنفّذ:{" "}
+tasks-older-task-2 = هذه مهمة قديمة
+tasks-you-can-see-its = يمكنك رؤية سجلها وتغييراتها الحالية، لكن لا يمكن مواصلتها من هنا.
+tasks-now = الآن
+tasks-no-new-action-yet = لا إجراء جديد بعد
+tasks-step-quick-runs-end = هذه الخطوة سريعة وتعمل حتى النهاية؛ لا يمكن إيقافها في منتصفها.
+tasks-what-do-now = ما يجب فعله الآن
+tasks-who-s-next-which = هنا مكتوب على من الدور وأي زر يُضغط. كل خطوة تنتظر موافقتك.
+tasks-stopping = جارٍ الإيقاف…
+tasks-stop-keep-worktree = الإيقاف مع الإبقاء على شجرة العمل
+tasks-check-unfinished-runs = التحقق من عمليات التشغيل غير المكتملة
+tasks-start-new-round = بدء جولة جديدة…
+tasks-review-what-will-be = مراجعة ما سيُدمج
+tasks-revert-merge = التراجع عن هذا الدمج…
+tasks-first-prepares-revert-commit = يُعدّ أولًا إيداع تراجع لتراجعه؛ ولا يتغير الفرع الهدف إلا بعد تأكيدك
+tasks-go = الانتقال إلى { $next }
+tasks-start = بدء { $provider }
+tasks-start-independent-review = بدء المراجعة المستقلة
+tasks-review-by-hand = المراجعة يدويًا
+tasks-review-by-hand-2 = مراجعتها يدويًا
+tasks-phase-s-usage = استهلاك هذه المرحلة: { $text }
+tasks-review-you = المراجعة: أنت
+tasks-review = المراجعة: { $job } ({ $checker })
+tasks-review-2 = المراجعة: { $checker }
+tasks-phase = المرحلة { $role } { $state }، { $duty }
+tasks-text-5 = { $role }: { $duty }
+tasks-changed-files = الملفات المتغيرة
+tasks-no-changes = لا تغييرات
+tasks-text-6 = { $n ->
+    [zero] { $n } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $n } ملفات
+    [many] { $n } ملفًا
+   *[other] { $n } ملف
+}
+tasks-none-out-bounds = { $files }، لا شيء خارج النطاق
+tasks-some-out-bounds = { $files }، بعضها خارج النطاق
+tasks-running = قيد التشغيل
+tasks-not-yet = ليس بعد
+tasks-passed = ناجح
+tasks-sent-back = أُعيد
+tasks-waiting-for-your-review = بانتظار مراجعتك
+tasks-not-reviewed-yet = لم تُراجَع بعد
+tasks-progress = التقدّم
+tasks-check = التحقق
+tasks-setup = الإعداد
+tasks-activity = النشاط
+tasks-no-records-yet = لا سجلات بعد
+tasks-pages = { $pages } صفحات
+tasks-text-7 = { $log ->
+    [zero] { $log } إدخالات
+    [one] إدخال واحد
+    [two] إدخالان
+    [few] { $log } إدخالات
+    [many] { $log } إدخالًا
+   *[other] { $log } إدخال
+}
+tasks-delivery-note = مذكرة التسليم
+tasks-delivered = سُلِّم
+tasks-not-delivered-yet = لم يُسلَّم بعد
+tasks-review-evidence = أدلة المراجعة
+tasks-red-lines = الخطوط الحمراء
+tasks-text-8 = { $total ->
+    [zero] لا شيء
+    [one] ناجح
+    [two] الاثنان ناجحان
+    [few] الـ { $total } كلها ناجحة
+    [many] الـ { $total } كلها ناجحة
+   *[other] الـ { $total } كلها ناجحة
+}
+tasks-passed-2 = نجح { $passed } من { $total }
+tasks-check-failed = فشل التحقق
+tasks-checking = جارٍ التحقق
+tasks-not-checked-yet = لم يُتحقق بعد
+tasks-required-tests = الاختبارات المطلوبة
+tasks-text-9 = { $count ->
+    [zero] { $count } اختبارات
+    [one] اختبار واحد
+    [two] اختباران
+    [few] { $count } اختبارات
+    [many] { $count } اختبارًا
+   *[other] { $count } اختبار
+}
+tasks-item-by-item-review = المراجعة بندًا بندًا
+tasks-steps-compared = مقارنة الخطوات
+tasks-not-compared-yet = لم تُقارَن بعد
+tasks-comparing = جارٍ المقارنة
+tasks-outside-plan = { $count ->
+    [zero] { $count } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $count } خطوات
+    [many] { $count } خطوةً
+   *[other] { $count } خطوة
+} خارج الخطة
+tasks-all-within-plan = كلها داخل الخطة
+tasks-frozen-settings = الإعدادات المجمّدة
+tasks-set-at-dispatch-they = حُدّدت عند الإسناد؛ لا تتغير
+tasks-not-passed = لم ينجح
+tasks-not-relevant-phase = لا علاقة له بهذه المرحلة
+tasks-can-t-be-verified = يتعذّر التحقق منه
+tasks-no-verdict-yet = لا حكم بعد
+tasks-needs-reason-at-sign = يحتاج سببًا عند الاعتماد
+tasks-reason-written = كُتب السبب
+tasks-verdict-missing = الحكم ناقص
+tasks-text-10 = { $count ->
+    [zero] لا شيء
+    [one] تم التحقق
+    [two] تم التحقق من الاثنين
+    [few] تم التحقق من الـ { $count } كلها
+    [many] تم التحقق من الـ { $count } كلها
+   *[other] تم التحقق من الـ { $count } كلها
+}
+tasks-checked = تم التحقق من { $done } من { $count }
+tasks-task-has-no-item = لا مراجعة بندًا بندًا لهذه المهمة: جاءت من عنصر مهام كُتب يدويًا، أو من خطة تقنية، أو من إصدار سابق للتحديث. الاعتماد ينظر فقط إلى حكم المراجعة في كل مرحلة.
+tasks-when-does-item-pass = متى ينجح البند؟
+tasks-item-passes-when-at = ينجح البند عندما تحكم مرحلة واحدة على الأقل بنجاحه ولا تحكم أي مرحلة بعدم نجاحه. إذا حكمت كل المراحل بأنه لا علاقة له بها أو تعذّر عليها التحقق منه، فالاعتماد يحتاج سببًا مكتوبًا.
+tasks-item = البند { $key }
+tasks-no-phase-has-given = لم تُصدر أي مرحلة حكمًا بعد.
+tasks-text-11 = { $role }: { $verdictLabel }{ $v }
+tasks-after-delivery-compares-steps = بعد التسليم يقارن هذا بين الخطوات التي نوت الخطة تغييرها والخطوات التي تغيّرت فعلًا.
+tasks-comparing-steps-actually-changed = جارٍ مقارنة الخطوات التي تغيّرت فعلًا…
+tasks-find-step-on-map = العثور على هذه الخطوة في الخريطة
+tasks-none = لا شيء.
+tasks-clear-marks-on-map = مسح العلامات من الخريطة
+tasks-see-these-steps-on = رؤية هذه الخطوات على الخريطة
+tasks-what-if-steps-outside = ماذا لو تغيّرت خطوات خارج الخطة؟
+tasks-steps-changed-outside-plan = الخطوات التي تغيّرت خارج الخطة مجرد تنبيه ولا توقف الاعتماد؛ أما تغيير ملفات لا ينبغي تغييرها فيظل يُحسب على الخطوط الحمراء.
+tasks-item-2 = البند { $key }: { $text }
+tasks-why-item-can-be = لماذا يمكن اعتماد هذا البند دون تحقق
+tasks-these-items-weren-t = لم يُتحقق من هذه البنود؛ والاعتماد يحتاج سببًا
+tasks-write-reason-sign-off = كتابة السبب والاعتماد
+tasks-every-phase-judged-not = حكمت كل المراحل بأنه لا علاقة له بها أو تعذّر عليها التحقق منه. الاعتماد يحتاج سببًا مكتوبًا يُسجَّل في سجل المهمة.
+tasks-latest = الأحدث
+tasks-newer = أحدث
+tasks-older = أقدم
+tasks-earliest = الأقدم
+tasks-page = الصفحة { $page } من { $pages }
+tasks-waiting-for-first-action = بانتظار أول سجل إجراء
+tasks-text-12 = 
+    {""}{ $moreFiles ->
+    [zero] لا ملفات أخرى
+    [one] ملف آخر
+    [two] ملفان آخران
+    [few] { $moreFiles } ملفات أخرى
+    [many] { $moreFiles } ملفًا آخر
+   *[other] { $moreFiles } ملف آخر
+}
+tasks-see-raw-data = عرض البيانات الخام { $facts }
+tasks-only-first-2-000 = تُعرض أول 2000 حرف فقط.
+tasks-read-worktree-changes = قراءة تغييرات شجرة العمل
+tasks-see-phase-s-changes = عرض تغييرات المرحلة
+tasks-files-phase-delivered = الملفات التي سلّمتها هذه المرحلة
+tasks-changes-are-read-once = تُقرأ التغييرات بعد انتهاء التشغيل.
+tasks-reading-actual-changes-since = جارٍ قراءة التغييرات الفعلية منذ الإسناد…
+tasks-no-changes-2 = لا تغييرات.
+tasks-text-13 = { $changes ->
+    [zero] لا ملفات أخرى
+    [one] ملف آخر
+    [two] ملفان آخران
+    [few] { $changes } ملفات أخرى
+    [many] { $changes } ملفًا آخر
+   *[other] { $changes } ملف آخر
+}
+tasks-phase-hasn-t-delivered = لم تسلّم هذه المرحلة بعد.
+tasks-text-14 = { $count ->
+    [zero] { $count } ملفات متغيرة
+    [one] ملف متغير واحد
+    [two] ملفان متغيران
+    [few] { $count } ملفات متغيرة
+    [many] { $count } ملفًا متغيرًا
+   *[other] { $count } ملف متغير
+}
+tasks-passed-3 = ناجحة
+tasks-sent-back-2 = أُعيدت
+tasks-round-3 = { $who } · الجولة { $attempt }
+tasks-phase-hasn-t-been = لم تُراجَع هذه المرحلة بعد.
+tasks-reason-for-passing-or = سبب القبول أو الإعادة
+tasks-say-what-you-checked = قل ما الذي تحققت منه، أو ما الذي يجب أن يتغير
+tasks-i-ve-checked-under = تحققت من { $t ->
+    [zero] الملفات
+    [one] الملف
+    [two] الملفين
+    [few] الملفات الـ { $t }
+    [many] الملفات الـ { $t }
+   *[other] الملفات الـ { $t }
+} في الملفات المتغيرة
+tasks-choose-verdict = اختر حكمًا
+tasks-verdict-for-item = الحكم على البند { $key }
+tasks-basis-what-you-looked = الأساس: ما الذي نظرت إليه وكيف حكمت
+tasks-basis-for-item = أساس الحكم على البند { $key }
+tasks-mark-rest-as-passed = تعليم البقية ناجحة بالسبب أعلاه
+tasks-pass-by-hand = القبول يدويًا
+tasks-send-back-by-hand = الإعادة يدويًا
+tasks-read-worktree-changes-first = اقرأ تغييرات شجرة العمل أولًا. المراجعة اليدوية لا تُحسب إلا لما رأيته.
+tasks-check-changes-first-then = تحقق من التغييرات أولًا، ثم أشّر على المربع أعلاه.
+tasks-every-acceptance-condition-needs = كل شرط قبول يحتاج حكمًا وأساسًا.
+tasks-fill-in-reason-first = املأ السبب أولًا.
+tasks-one-item-was-judged = حُكم على بند بأنه لم ينجح، لذا لا يمكن إلا إعادة هذه المرحلة.
+tasks-checking-task-s-evidence = جارٍ التحقق من أدلة المهمة…
+tasks-red-lines-are-checked = تُفحص الخطوط الحمراء بعد انتهاء هذه الخطوة.
+tasks-no-required-tests-were = لم تُحدَّد اختبارات مطلوبة عند الإسناد.
+tasks-tests-can-be-seen = يمكن رؤية الاختبارات وتشغيلها بعد انتهاء هذه الخطوة.
+tasks-couldn-t-read-test = تعذّرت قراءة نتائج الاختبارات.
+tasks-reading-test-results = جارٍ قراءة نتائج الاختبارات…
+tasks-exit-code = رمز الخروج { $code }
+tasks-report = التقرير { $getFileName }
+tasks-archmap-s-own-map = هذا فحص الخريطة الخاص بـ ArchMap؛ يعمل تلقائيًا عند المراجعة دون أمر يُملأ.
+tasks-saved-command-contains-credentials = الأمر المحفوظ يتضمن بيانات اعتماد، لذا لا يُعرض هنا. يمكنك تشغيل الأمر الأصلي، أو كتابة أمر جديد كامل ليحل محله.
+tasks-program = البرنامج
+tasks-for-example-python = مثلًا: python
+tasks-arguments = الوسائط
+tasks-for-example-m-pytest = مثلًا: -m pytest -q
+tasks-time-limit-in-seconds = المدة القصوى بالثواني
+tasks-program-2 = البرنامج ({ $name })
+tasks-arguments-2 = الوسائط ({ $name })
+tasks-time-limit-in-seconds-2 = المدة القصوى بالثواني ({ $name })
+tasks-save-run = حفظ وتشغيل
+tasks-enter-program-s-name = أدخل اسم البرنامج أو مساره الكامل.
+tasks-can-t-find-program = تعذّر العثور على البرنامج «{ $name }». اكتب مساره الكامل، أو ثبّته أولًا.
+tasks-arguments-have-unmatched-quote = في الوسائط علامة اقتباس غير مغلقة؛ راجعها.
+tasks-at-most-512-arguments = 512 وسيطًا على الأكثر، دون وسيط طويل جدًا أو فيه حرف فارغ.
+tasks-run-again = التشغيل مرة أخرى
+tasks-tests-can-only-run = لا تشغّل الاختبارات مباشرةً إلا برامج ‎.exe. لسكربت ‎.cmd مثل npm، اكتب node برنامجًا والسكربت الذي يشغّله وسيطًا.
+tasks-program-must-be-inside = يجب أن يكون البرنامج داخل مجلد المشروع، أو أن يُكتب بمساره الكامل.
+tasks-text-15 = { $provider } · { $reviewModel } · { $s }
+tasks-role = الدور
+tasks-implementation = التنفيذ
+tasks-text-16 = { $provider } · { $model } · { $s }
+tasks-review-3 = المراجعة
+tasks-delivered-first = يُسلَّم أولًا
+tasks-allowed-files = الملفات المسموح بها
+tasks-frozen-at-dispatch-they = جُمّدت عند الإسناد؛ ولا تتغير أثناء التشغيل.
+tasks-see-frozen-prompt-settings = عرض الموجّه والإعدادات المجمّدة
+tasks-update-note = ملاحظة التحديث
+tasks-commit-message = رسالة الإيداع
+tasks-apply-map-update = تطبيق تحديث الخريطة
+tasks-apply-confirmed-map-update = تطبيق تحديث الخريطة المؤكَّد
+tasks-commit-merge-update-external = إيداع الدمج وتحديث الخريطة الخارجية
+tasks-commit-fast-forward-merge = الإيداع والدمج بالتقديم السريع
+tasks-confirm-commit-fast-forward = تأكيد الإيداع والدمج بالتقديم السريع
+tasks-fill-in-message-first = املأ الرسالة أولًا.
+tasks-target-branch = الفرع الهدف { $target }
+tasks-merges-only-what-was = يدمج ما رُوجع فقط
+tasks-applies-only-confirmed-map = يطبّق تحديث الخريطة المؤكَّد فقط
+tasks-text-17 = { $count ->
+    [zero] { $count } ملفات متغيرة
+    [one] ملف متغير واحد
+    [two] ملفان متغيران
+    [few] { $count } ملفات متغيرة
+    [many] { $count } ملفًا متغيرًا
+   *[other] { $count } ملف متغير
+}
+tasks-external-map-updated-too = تُحدَّث الخريطة الخارجية أيضًا
+tasks-external-map = الخريطة الخارجية
+tasks-original-backed-up-task = يُحفظ الأصل أولًا نسخةً احتياطية في مجلد المهمة.
+tasks-see-map-changes = عرض تغييرات الخريطة
+tasks-cancel-merge = إلغاء الدمج
+tasks-revert-merge-2 = التراجع عن هذا الدمج
+tasks-can-t-revert-now = لا يمكن التراجع الآن
+tasks-text-18 = { $when }  { $subject }
+tasks-these-files-were-changed = تغيّرت هذه الملفات مرة أخرى بعد الدمج. عالج تلك التغييرات أولًا، ثم تراجع.
+tasks-changes-target-branch = يغيّر الفرع الهدف
+tasks-revert-commit-added-on = يُضاف إيداع تراجع على الفرع الهدف يعيد الملفات أدناه إلى ما كانت عليه قبل الدمج. لا تُمس التغييرات غير المودَعة في مساحة العمل.
+tasks-merge-put-back-before = يُعاد الدمج إلى ما قبل حدوثه. لا تُمس التغييرات غير المودَعة في مساحة العمل.
+tasks-put-back = { $count ->
+    [zero] لا ملفات تُعاد
+    [one] يُعاد ملف واحد
+    [two] يُعاد ملفان
+    [few] تُعاد { $count } ملفات
+    [many] يُعاد { $count } ملفًا
+   *[other] يُعاد { $count } ملف
+}
+tasks-external-map-also-goes = تعود الخريطة الخارجية أيضًا إلى نسختها قبل الدمج؛ ويُحفظ الملف الحالي جانبًا أولًا.
+tasks-revert-commit-will-say = سيقول إيداع التراجع:{" "}
+tasks-revert-commit-ordinary-commit = إيداع التراجع إيداع عادي. وإن احتجت لاحقًا، يمكن لـ Git التراجع عنه بدوره.
+tasks-why-you-re-reverting = سبب التراجع (يُسجَّل في سجل المهمة)
+tasks-for-example-after-release = مثلًا: بعد الإصدار، كانت صفحة الاسترداد تعرض شيئًا خاطئًا
+tasks-why-you-re-reverting-2 = سبب التراجع
+tasks-confirm-reverting-merge = تأكيد التراجع عن هذا الدمج
+tasks-merge-was-reverted = تم التراجع عن هذا الدمج
+tasks-write-why-you-re = اكتب سبب التراجع أولًا.
+tasks-usage = الاستهلاك: { $line }
+tasks-why-start-new-round = لماذا تبدأ جولة جديدة
+tasks-say-what-needs-change = قل ما الذي يجب أن يتغير. يذهب هذا إلى وكيل الجولة التالية.
+tasks-send-back-start-new-2 = الإعادة وبدء جولة جديدة
+tasks-new-round = جولة جديدة
+tasks-worktree-its-changes-are = تُحفظ شجرة العمل وتغييراتها. يبقى تسليم الجولة السابقة ومراجعتها سجلًا فقط؛ ويجب التسليم والمراجعة من جديد.
+tasks-limits-for-new-round = حدود الجولة الجديدة: اتركها لإبقائها، وغيّرها لوضع حدود جديدة، وامسحها لإلغاء الحد.
+tasks-no-limit = بلا حد
+tasks-leave-empty-for-no = اتركه فارغًا لإلغاء الحد
+tasks-most-actions = أقصى عدد من الإجراءات
+tasks-most-minutes = أقصى عدد من الدقائق
+tasks-agent-hand-over = الوكيل الذي يتسلّم
+tasks-model-hand-over = النموذج الذي يتسلّم
+tasks-reasoning-effort = جهد الاستدلال
+tasks-model-default = افتراضي النموذج
+tasks-why-hand-over = سبب التسليم
+tasks-hand-over-phase-2 = تسليم المرحلة · { $role }
+tasks-confirm-hand-over = تأكيد التسليم
+tasks-pass-phase-another-agent = سلّم هذه المرحلة إلى وكيل آخر ليتابعها. يُسجَّل السبب وما سُلِّم في سجل المهمة؛ وتبقى المراجعة كما هي.
+tasks-tracker-name = اسم المتتبع
+tasks-task-number-or-link = رقم المهمة أو رابطها
+tasks-or-paste-reference-json = أو الصق JSON المرجع
+tasks-external-tracker-reference-2 = مرجع في متتبع خارجي
+tasks-save-reference = حفظ المرجع
+tasks-import-json = استيراد JSON
+tasks-reference-kept-only-on = يُحفظ المرجع على هذا الحاسوب فقط ولا يُزامَن عبر الإنترنت. سجلات ArchMap هي التي تقرر حكم المراجعة دائمًا.
+tasks-task-record = سجل المهمة
+tasks-copy = نسخ
+tasks-copied-what-s-shown = نُسخ المعروض
+tasks-reading = جارٍ القراءة…
+tasks-text-19 = {" "}و{ $count ->
+    [zero] لا مزيد
+    [one] واحد آخر
+    [two] اثنان آخران
+    [few] { $count } أخرى
+    [many] { $count } أخرى
+   *[other] { $count } أخرى
+}
+tasks-default-effort = الجهد الافتراضي
+
+## Kit
+kit-working = جارٍ العمل
+kit-by-hand = يدويًا
+effort-minimal = أدنى
+effort-low = منخفض
+effort-medium = متوسط
+effort-high = مرتفع
+effort-xhigh = مرتفع جدًا
+effort-max = أقصى
+kit-you-implement = أنت تنفّذ
+kit-implements = { $who } ينفّذ
+kit-you-review = أنت تراجع
+kit-reviews = { $who } يراجع
+kit-job-reviews = { $job } ({ $checker }) يراجع
+kit-duty-sep = ،{" "}
+# Words a role's name holds, to pick its icon: the back end, design or the front end, the user.
+role-word-backend = الخلفية
+role-word-design = التصميم
+role-word-user = المستخدم
+# The built-in roles (assets/team.json), shown in the person's language; a project that renames one keeps its words.
+team-role-backend = الواجهة الخلفية
+team-role-design = التصميم العام، الواجهة الأمامية
+team-duty-backend = الواجهة الخلفية والتنفيذ: كود العمل والاختبارات والبناء، ثم النشر وسجله بعد اجتياز المراجعة. لا يغيّر الواجهة الأمامية ولا يتخذ قرارات المنتج نيابةً عن المستخدم. الصرامة في الأدلة والإصلاحات والسجلات: المشكلة التي يجدها الفحص تُصلَح افتراضيًّا أو تُمرَّر مع علامة؛ ولا يُوقَف العمل إلا حيث لا يمكن استرجاع ما أُرسل، ولا تُضاف حواجز «احتياطًا». بعد التغيير يسجّله على الخريطة بالأمرين touched وrecord؛ وإذا لزم تقسيم الأقسام أو الخطوات أو الواجهات بشكل مختلف، يذكر ذلك في مذكرة التسليم، ويغيّر التصميم العام بنية الخريطة.
+team-duty-design = البنية العامة وتقسيم الخطوات (خريطة البنية)، والواجهة الأمامية، ومستندات التسليم للواجهة الخلفية؛ يراجع كل تسليم من الواجهة الخلفية، ونتيجته واحدة من اثنتين فقط: «ناجح» أو «أُعيد مع طلب تغيير». لا يغيّر كود الواجهة الخلفية مباشرة: ما يجب أن تغيّره الواجهة الخلفية يُكتب لها طلب تغيير.
+
+## Run overlay
+run-workspace = مساحة العمل هذه
+run-task = المهمة «{ $named }»
+run-task-2 = مهمة
+run-text = { $join }: { $text }
+run-in-plan-changed = ضمن الخطة، تغيّرت
+run-in-plan-not-changed = ضمن الخطة، لم تتغير
+run-changed-outside-plan = تغيّرت خارج الخطة
+run-workspace-2 = { $agent } · مساحة العمل هذه
+run-task-3 = { $agent } · المهمة «{ $of }»
+run-reading = جارٍ القراءة
+run-waiting-for-review = بانتظار المراجعة
+run-not-passed = لم ينجح
+run-can-t-tell = يتعذّر الحكم
+run-tests-pass = الاختبارات تنجح
+run-tests-fail = الاختبارات تفشل
+run-tests-expired = انتهت صلاحية الاختبارات
+run-running = قيد التشغيل
+run-waiting = بالانتظار
+run-sent-back-redo = أُعيد للتعديل
+run-passed-review = نجح في المراجعة
+run-done = اكتمل
+run-ran-end-no-verdict = عمل حتى النهاية دون حكم
+run-stopped = متوقف
+run-failed = فشل
+run-merged = مدموج
+run-running-2 = قيد التشغيل
+run-done-2 = اكتمل
+run-waiting-2 = بالانتظار
+run-created = أُنشئ
+run-inputs-outputs = المدخلات والمخرجات
+run-what-takes-in-hands = ما يأخذه وما يسلّمه، والصيغ والحدود
+run-invariants = الثوابت
+run-conditions-must-hold-at = شروط يجب أن تتحقق دائمًا
+run-performance-budget = ميزانية الأداء
+run-limits-on-time-memory = حدود الوقت والذاكرة وعدد الاستدعاءات
+run-things-must-never-do = أمور يجب ألا يفعلها أبدًا
+run-approved-difference = فرق معتمد{" "}
+run-general-delivery-standard = { $key } · معيار التسليم العام
+run-new-step-stage = خطوة جديدة { $id } (القسم { $field }): { $field2 }
+run-new-interface-module = وحدة واجهة جديدة { $id }: { $field }
+run-retire-step-moved = إيقاف الخطوة { $id }، نُقلت إلى { $field }
+run-stage-s-handoff-becomes = يصبح تسليم القسم { $field }: { $field2 }
+run-text-2 = { $flag }{ $field } { $field2 } → { $field3 }
+run-text-3 = : { $label }
+run-kind = النوع { $kind }
+run-group = المجموعة { $group }
+run-code = الكود{" "}
+run-modules = الوحدات{" "}
+run-via = عبر{" "}
+run-depends-on = يعتمد على{" "}
+run-proposal-needs-at-least = يحتاج الاقتراح إلى فرق واحد على الأقل
+run-difference-has-no-key = فرق بلا مفتاح
+run-difference-key-has-spaces = مفتاح الفرق { $key } فيه مسافات في أوله أو آخره
+run-difference-key-used-twice = مفتاح الفرق { $key } مستخدم مرتين
+run-operation-in-change-isn = العملية «{ $op }» في التغيير { $key } غير معروفة
+run-change-has-content-isn = في التغيير { $key } محتوى غير معروف: { $join }
+run-difference-has-no-id = الفرق { $key } بلا id
+run-difference-s-id-has = id الفرق { $key } فيه مسافات في أوله أو آخره
+run-difference-in-use-or = الفرق { $key }: { $id } مستخدم أو موقوف
+run-difference-isn-t-valid = الفرق { $key }: { $id } ليس id قسم أو خطوة صالحًا
+run-difference-has-no-title = الفرق { $key } بلا عنوان (title)
+run-difference-has-no-what = الفرق { $key } بلا وصف (what)
+run-difference-new-step-needs = الفرق { $key }: الخطوة الجديدة تحتاج موضع كود
+run-difference-isn-t-valid-2 = الفرق { $key }: { $id } ليس id وحدة صالحًا
+run-difference-has-no-name = الفرق { $key } بلا اسم (name)
+run-difference-code-location-can = الفرق { $key }: لا يمكن أن يكون موضع الكود فارغًا
+run-difference-code-location-must = الفرق { $key }: يجب أن يكون موضع الكود داخل جذر المصدر ({ $reference })
+run-difference-doesn-t-say = الفرق { $key } لا يذكر أي خطوة تُوقَف (id)
+run-difference-step-can-t = الفرق { $key }: لا يمكن إيقاف الخطوة { $id }
+run-difference-handoff-refers-stage = الفرق { $key }: التسليم يشير إلى قسم غير موجود
+run-difference-has-no-handoff = الفرق { $key } بلا تسمية للتسليم
+run-difference-needs-both-ends = الفرق { $key } يحتاج طرفي التدفق، from وto
+run-difference-remove-must-be = الفرق { $key }: يجب أن يكون remove نعم أو لا
+run-difference-unknown-kind-flow = الفرق { $key }: نوع تدفق غير معروف { $group }
+run-difference-several-differences-change = الفرق { $key }: عدة فروق تغيّر التدفق نفسه
+run-difference-depends-on-must = الفرق { $key }: يجب أن يكون depends_on قائمة نصوص غير فارغة
+run-difference-refers-difference-doesn = الفرق { $key } يشير إلى فرق غير موجود
+run-difference-retirement-destination-doesn = الفرق { $key }: وجهة الإيقاف غير موجودة أو موقوفة
+run-difference-via-must-be = الفرق { $key }: يجب أن يكون via قائمة نصوص غير فارغة
+run-difference-modules-must-be = الفرق { $key }: يجب أن يكون modules قائمة نصوص غير فارغة
+run-difference-refers-interface-module = الفرق { $key } يشير إلى وحدة واجهة غير موجودة
+run-difference-flow-refers-something = الفرق { $key }: التدفق يشير إلى شيء غير موجود أو موقوف
+run-difference-flow-remove-doesn = الفرق { $key }: التدفق المراد إزالته غير موجود
+run-remove = إزالة{" "}
+run-add = إضافة{" "}
+run-loop = حلقة
+run-jump = قفزة
+
+panels-step-by-step-review = المراجعة خطوة خطوة
+
+## Run panels
+panels-agent-says = { $agent } (بحسب الوكيل)
+panels-asked = سأل { $who } · { $join }
+panels-task = {" "}· المهمة «{ $of }»
+panels-or-write-your-own = أو اكتب إجابتك الخاصة
+panels-write-answer = اكتب إجابة
+panels-answer-write-into-map = الإجابة وكتابتها في سجل الخريطة
+panels-you-picked-option-also = اخترت خيارًا وكتبت إجابة أيضًا؛ تُستخدم إجابتك. امسح المربع لاستخدام الخيار.
+panels-pick-option-first-or = اختر خيارًا أولًا، أو اكتب إجابتك الخاصة.
+panels-open-map-first = افتح خريطة أولًا.
+panels-writing-map-history = جارٍ الكتابة في سجل الخريطة…
+panels-map-history = سجل الخريطة
+panels-map-history-task = سجل خريطة المهمة «{ $of }»
+panels-written-from-now-on =
+    كُتب في { $where }: { $answer }
+    من الآن يظهر هذا القرار عند البحث عن { $join } بـ where، وعند أي إعادة.
+panels-not-written-map = لم يُكتب في الخريطة:{" "}
+panels-edit-as-form = التحرير كنموذج
+panels-edit-json = تحرير JSON
+panels-difference-key-key = مفتاح الفرق (key)
+panels-keys-differences-depends-on = مفاتيح الفروق التي يعتمد عليها (اختياري، مفتاح في كل سطر)
+panels-stage-stage = القسم (stage)
+panels-step-id-id = id الخطوة (id)
+panels-title-title = العنوان (title)
+panels-what-does-what = ما تفعله (what)
+panels-code-locations-one-per = مواضع الكود (موضع في كل سطر)
+panels-modules-involved-optional-one = الوحدات المعنية (اختياري، وحدة في كل سطر)
+panels-module-id-id = id الوحدة (id)
+panels-name-name = الاسم (name)
+panels-kind-optional-kind = النوع (اختياري، kind)
+panels-group-optional-group = المجموعة (اختياري، group)
+panels-what-does-optional-what = ما تفعله (اختياري، what)
+panels-code-locations-optional-one = مواضع الكود (اختياري، موضع في كل سطر)
+panels-via-modules-optional-one = الوحدات الوسيطة (اختياري، وحدة في كل سطر)
+panels-step-id-retire-id = id الخطوة المراد إيقافها (id)
+panels-moved-destination = نُقلت إلى (destination)
+panels-kind-flow-group = نوع التدفق (group)
+panels-from-from = من (from)
+panels-text = إلى (to)
+panels-label-label = التسمية (label)
+panels-remove-existing-flow-remove = إزالة التدفق الحالي (remove)
+panels-entry-empty = هذا الإدخال فارغ
+panels-entry-has-undefined-operation = في هذا الإدخال عملية غير معرّفة أو حقول خاصة؛ تابع تحريره كـ JSON.
+panels-json-can-t-be = تعذّرت قراءة JSON؛ أصلحه قبل العودة إلى النموذج: { $message }
+panels-use-entry = استخدام هذا الإدخال
+panels-entry-can-t-be = تعذّرت قراءة هذا الإدخال، فلم يتغير شيء: { $message }
+panels-map-difference-proposal = اقتراح فروق للخريطة { $name }
+panels-version = {" "}· الإصدار { $version }
+panels-submitted-on = أرسله { $who } · على { $join }
+panels-approve = اعتماد
+panels-reject = رفض
+panels-restore-original-proposal = استعادة الاقتراح الأصلي
+panels-reading-map-proposal-s = جارٍ قراءة خريطة مهمة الاقتراح…
+panels-can-t-approve = لا يمكن الاعتماد:{" "}
+panels-every-difference-has-been = حُذفت كل الفروق؛ اختر استعادة الاقتراح الأصلي أو رفض.
+panels-text-2 = { $key }  { $describe }
+panels-edit = تحرير
+panels-delete = حذف
+panels-edit-entry = تحرير هذا الإدخال
+panels-take-entry-out-proposal = إخراج هذا الإدخال من الاقتراح
+panels-entry-edited-dashed-lines = حُرّر الإدخال { $index } وحُدّثت الخطوط المتقطعة على الخريطة؛ ويعتمد الاعتماد المحتوى المحرَّر.
+panels-entry = الإدخال { $index }: { $err }
+panels-one-entry-taken-out = أُخرج إدخال واحد وحُدّثت الخطوط المتقطعة على الخريطة؛ ولا يشمله الاعتماد.
+panels-approving = جارٍ الاعتماد…
+panels-rejecting = جارٍ الرفض…
+panels-sent-waiting-for-result = أُرسل؛ بانتظار النتيجة…
+panels-not-sent-what-you = لم يُرسل؛ ما ملأته لا يزال هنا.
+panels-approved-proposal-added-do = اعتُمد الاقتراح { $name } ({ $count ->
+    [zero] { $count } إدخالات
+    [one] إدخال واحد
+    [two] إدخالان
+    [few] { $count } إدخالات
+    [many] { $count } إدخالًا
+   *[other] { $count } إدخال
+}) وأُضيف إلى قائمة المهام؛ وتتحقق المراجعة من تنفيذ كل إدخال.
+panels-rejected-proposal-version-won = رُفض الاقتراح { $name }؛ لن يدخل هذا الإصدار قائمة المهام.
+panels-not-approved = لم يُعتمد:{" "}
+panels-not-rejected = لم يُرفض:{" "}
+panels-can-t-read-map = تعذّرت قراءة خريطة مهمة الاقتراح:{" "}
+panels-proposal-s-original-content = استُعيد المحتوى الأصلي للاقتراح، واستُعيدت معه الخطوط المتقطعة على الخريطة.
+panels-log = سجل
+panels-call-trace = تتبع الاستدعاءات
+panels-serial = منفذ تسلسلي
+panels-can-capture = التقاط CAN
+panels-write-file-path-first = اكتب مسار الملف أولًا.
+panels-file-must-be-in = يجب أن يكون الملف في مساحة العمل { $repo }.
+panels-path-can-t-contain = لا يمكن أن يحتوي المسار على «..».
+panels-no-evidence-attached-yet = لا أدلة مرفقة بعد.
+panels-from = من { $who }
+panels-not-known-which-commit = {" "}· لا يُعرف الإيداع الذي يتبعه
+panels-attach-evidence-file = إرفاق ملف دليل
+panels-file-in-workspace-such = ملف في مساحة العمل، مثل logs/run.log
+panels-kind = النوع
+panels-attach = إرفاق
+panels-map-no-longer-has = لم تعد الوحدة { $module } في الخريطة.
+panels-attaching = جارٍ الإرفاق…
+panels-attached-refreshing-evidence-list = أُرفق بـ { $module }؛ جارٍ تحديث قائمة الأدلة.
+panels-not-attached = لم يُرفق:{" "}
+panels-text-3 = { $count ->
+    [zero] لا بنود.
+    [one] نجح بند واحد.
+    [two] نجح البندان.
+    [few] نجحت البنود الـ { $count } كلها.
+    [many] نجحت البنود الـ { $count } كلها.
+   *[other] نجحت البنود الـ { $count } كلها.
+}
+panels-items-didn-t-pass = { $failed } من { $count } بنود لم تنجح أو تعذّر الحكم عليها، لذا لم ينجح هذا التسليم بالكامل
+panels-steps-didn-t-pass = ؛ والخطوات التي لم تنجح معلَّمة بالأحمر على الخريطة وفي التدفق.
+panels-content-changed = تغيّر المحتوى
+panels-moved = نُقل
+panels-can-t-be-found = يتعذّر العثور عليه
+panels-ambiguous-needs-confirming = ملتبس، يحتاج تأكيدًا
+panels-needs-another-check = يحتاج تحققًا آخر
+panels-out-scope = خارج النطاق
+panels-map-changes = تغييرات الخريطة
+panels-check-again = التحقق مرة أخرى
+panels-work-out-again-from = إعادة الحساب من الكود الحالي لشجرة عمل المهمة
+panels-task-s-map-compared = خريطة هذه المهمة مقارنةً بالإسناد
+panels-code-locations-all-still = لا تزال كل مواضع الكود مطابقة.
+panels-changed-code-locations = مواضع الكود المتغيرة ({ $count })
+panels-implementation-changed = تغيّر التنفيذ
+panels-signature-changed = تغيّر التوقيع
+panels-calls-changed = تغيّرت الاستدعاءات
+panels-moved-2 = نُقل
+panels-text-4 = { $ownerId }{ $anchorId }  { $anchorStatus }
+panels-steps-modules-changed = الخطوات والوحدات المتغيرة:{" "}
+panels-out-scope-these-files = خارج النطاق: هذه الملفات خارج المجموعة المسموح بها — { $join }
+panels-no-new-functions-off = لا دوال جديدة خارج الخريطة.
+panels-new-functions-off-map = دوال جديدة خارج الخريطة ({ $count })
+panels-into-step = إلى خطوة…
+panels-write-function-into-chosen = كتابة هذه الدالة في مواضع كود الخطوة المختارة (في خريطة المهمة، وتُدمج مع التسليم)
+panels-not-part-flow = ليست جزءًا من التدفق
+panels-mark-as-not-part = التعليم كجزء خارج التدفق: لن تذكرها تغييرات الخريطة اللاحقة ولا touched بعد الآن
+panels-marking-as-not-part = جارٍ تعليم { $code } كجزء خارج التدفق…
+panels-adding = جارٍ إضافة { $code } إلى { $step }…
+panels-marked-as-not-part = عُلِّم كجزء خارج التدفق: { $code }. لن تذكره تغييرات الخريطة اللاحقة ولا touched بعد الآن.
+panels-added-s-in-task = أُضيف إلى { $step }: { $code }. هو في خريطة المهمة ويُدمج مع التسليم.
+panels-not-written-task-s = لم يُكتب في خريطة المهمة:{" "}
+panels-checking-task-worktree = جارٍ التحقق من شجرة عمل المهمة…
+panels-couldn-t-read-map = تعذّرت قراءة تغييرات الخريطة:{" "}
+
+## Chat
+chat-ask = سؤال
+chat-technical-plan = خطة تقنية
+chat-requirement = متطلب
+chat-show-every-conversation-in = إظهار كل محادثات هذا المشروع
+chat-new-conversation = محادثة جديدة
+chat-message-draft = مسودة الرسالة
+chat-add-project-file-or = إضافة ملف من المشروع (أو اكتب ‎@المسار)
+chat-open-commands-or-type = فتح الأوامر (أو اكتب / في مسودة فارغة)
+chat-see-what-will-be = رؤية ما سيُرسل
+chat-what-agent-gets-time = ما يتلقاه الوكيل هذه المرة
+chat-send = إرسال
+chat-send-read-only-ctrl = إرسال للقراءة فقط (Ctrl+Enter)
+chat-stop = إيقاف
+chat-conversation = المحادثة
+chat-say-how-plan-should = قل كيف يجب أن تتغير الخطة
+chat-ask-about-project-answers = اسأل عن هذا المشروع؛ الإجابات للقراءة فقط ولا تغيّر أي ملف
+chat-say-how-you-d = قل كيف تريد تغييره، واحصل على خطة تقنية
+chat-in-your-own-words = بكلماتك: من يحتاج إلى إنجاز ماذا
+chat-text = { $providerName } · { $c } · { $effortName }
+chat-choose-model = { $providerName } اختر نموذجًا · { $effortName }
+chat-model-settings = إعدادات النموذج: { $full }
+chat-choose-read-only-agent = اختيار وكيل القراءة فقط والنموذج وجهد الاستدلال
+chat-neighbors = الجيران
+chat-past-decisions = قرارات سابقة
+chat-file = ملف
+chat-other = أخرى
+chat-what-agent-gets-time-2 = ما يتلقاه الوكيل هذه المرة: { $count ->
+    [zero] { $count } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $count } عناصر
+    [many] { $count } عنصرًا
+   *[other] { $count } عنصر
+}، { $size }
+chat-gets-what-s-listed = يتلقى { $who } ما هو مذكور أدناه وهذه المحادثة. ويمكنه أيضًا قراءة ملفات هذا المستودع دون تغييرها.
+chat-gets-only-what-s = يتلقى { $who } ما هو مذكور أدناه وهذه المحادثة فقط؛ ولا يمكنه قراءة الملفات ولا تشغيل الأوامر.
+chat-once-you-pick-steps = بعد اختيار خطوات أو ملفات، يُذكر كل منها هنا مع حجمه.
+chat-looks-like-secret = يبدو سرًّا
+chat-no-steps-or-files = لم تُحدَّد خطوات أو ملفات.
+chat-in-all-limit-over = { $size } إجمالًا، والحد { $size2 }. ما يتجاوز الحد لا يُقتطع منه شيء؛ بل لا يُرسل.
+chat-message-body-draft-last = متن الرسالة هو المسودة وآخر أربع جولات من هذه المحادثة؛ وعند تعديل خطة تُضاف النسخة السابقة؛ ويُضاف إلى المتطلب الأدوار المتاحة ومعرّفات الخريطة وأسماؤها.
+chat-attachment-looks-like-holds = يبدو أن مرفقًا يحوي سرًّا
+chat-has-what-looks-like = في { $join } ما يشبه مفتاحًا أو كلمة مرور. بعد إرساله إلى وكيل لا يمكن استعادته. الإرسال على أي حال؟
+chat-send-anyway = الإرسال على أي حال
+chat-start-new-conversation = بدء محادثة جديدة؟
+chat-reply-being-written-will = سيتوقف الرد الجاري كتابته. وتُحفظ المحادثة القديمة وأي مسودة لم تُرسل.
+chat-stop-start = الإيقاف والبدء
+chat-remove-from-context = إزالة { $step } من السياق
+chat-remove-file = إزالة الملف { $file }
+chat-add-selected-steps-context = إضافة الخطوات المحددة إلى السياق
+chat-revising-current-plan-write = جارٍ تعديل الخطة الحالية؛ اكتب ملاحظاتك.
+chat-cancel-feedback = إلغاء الملاحظات
+chat-path-within-project = المسار داخل المشروع
+chat-project-file = ملف المشروع
+chat-pick-file-map-knows = اختر ملفًا تعرفه الخريطة، أو اكتب مسارًا آخر في المشروع.
+chat-read-only-agent = وكيل للقراءة فقط
+chat-model = النموذج
+chat-refresh-models = تحديث النماذج
+chat-waiting-for-reply = بانتظار رد
+chat-ask-about-project = اسأل عن هذا المشروع
+chat-answers-look-only-at = الإجابات لا تنظر إلا فيما تعطيه ولا تغيّر أي ملف.
+chat-see-plan-first-then = اطّلع على الخطة أولًا، ثم قرّر هل تغيّر
+chat-pick-steps-add-them = اختر خطوات وأضفها إلى السياق؛ ويمكن أن تذهب الخطة مباشرة إلى قائمة المهام.
+chat-start-from-business-goal = ابدأ من هدف العمل
+chat-you-ll-see-goal = سترى أولًا الهدف والتدفق وشروط القبول. لا يُسند شيء قبل تأكيدك.
+chat-earlier = الأقدم
+chat-later = الأحدث
+chat-asked-for = المطلوب { $requested }
+chat-dispatched = أُسند
+chat-text-2 = { $name } { $state }{ $task }
+chat-model-service-says-round = تقول خدمة النموذج إن هذه الجولة استخدمت هذا النموذج
+chat-chose = المختار { $requested }
+chat-model-service-didn-t = لم تذكر خدمة النموذج أي نموذج استخدمت؛ هذا هو الذي اخترته
+chat-not-finished = لم يكتمل
+chat-version = { $t } · الإصدار { $version }
+chat-copy-original-text = نسخ النص الأصلي
+chat-original-text-copied = نُسخ النص الأصلي
+chat-business-goal = هدف العمل
+chat-how-people-will-use = كيف سيستخدمه الناس
+chat-what-counts-as-done = ما الذي يُعد منجزًا
+chat-past-versions-are-for = الإصدارات السابقة للاطلاع فقط.
+chat-round-s-usage = استهلاك هذه الجولة: { $line }
+chat-give-feedback = إبداء ملاحظات
+chat-move-do = نقل إلى قائمة المهام
+chat-plan-has-no-work = لا عناصر عمل في هذه الخطة مسندة إلى أدوار، فلا شيء يُنقل إلى قائمة المهام.
+chat-technical-breakdown = التفصيل التقني
+chat-alternatives = البدائل
+chat-differences-between-versions = الفروق بين الإصدارات
+chat-what-was-sent = ما أُرسل
+chat-requested-model = النموذج المطلوب { $requested } · { $t }
+chat-selected-steps = الخطوات المختارة{"  "}
+chat-attachments = المرفقات{"  "}
+chat-run-evidence = أدلة التشغيل
+chat-records-looked-at = السجلات التي رُوجعت
+chat-find-on-map = العثور على { $id } في الخريطة
+chat-item-isn-t-tied = هذا العنصر غير مرتبط بأي خطوة في الخريطة بعد.
+chat-after-adding-do-list = بعد إضافته إلى قائمة المهام، املأ الملفات التي يجوز له تغييرها.
+chat-add-only-item-do = إضافة هذا العنصر وحده إلى قائمة المهام
+chat-version-same = هذا الإصدار مطابق.
+chat-choose-model-2 = اختر نموذجًا
+chat-default-reasoning-effort = جهد الاستدلال الافتراضي
+chat-current-plan = الخطة الحالية
+chat-past-plan = خطة سابقة
+chat-effort = الجهد { $name }
+
+## Map layout
+layout-main-path = المسار الرئيسي
+layout-off-main-path = خارج المسار الرئيسي
+layout-interface-modules = وحدات الواجهات
+layout-used-by-no-step = لا تستخدمها أي خطوة
+
+## Map
+graph-exit = مخرج
+graph-text = { $kind }: { $label }
+graph-used-by = { $name } ({ $kind })
+    {""}{ $what }
+    تستخدمها { $count ->
+    [zero] { $count } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $count } خطوات
+    [many] { $count } خطوةً
+   *[other] { $count } خطوة
+}
+graph-run-evidence-attached-see = 
+    أُرفق { $evidenceCount ->
+    [zero] { $evidenceCount } أدلة تشغيل
+    [one] دليل تشغيل واحد
+    [two] دليلا تشغيل
+    [few] { $evidenceCount } أدلة تشغيل
+    [many] { $evidenceCount } دليلًا للتشغيل
+   *[other] { $evidenceCount } دليل تشغيل
+}؛ اطّلع عليها في لوحة الخصائص أو صفحة الواجهات
+graph-draft-worked-out-from =
+    {""}
+    مسودة: مستنتجة من الكود، لم تُراجَع بعد
+graph-click-select-whole-stage =
+    {""}
+    انقر لتحديد القسم كله
+graph-state = الحالة:{" "}
+graph-review = المراجعة { $resultLabel }: { $checkLabel } · { $reason }
+graph-not-passed-in-all = {" "}({ $failedCount } لم تنجح إجمالًا)
+graph-code-changed-so-old = : تغيّر الكود، فلا تُحسب النتائج القديمة نجاحًا
+graph-click-question-mark-answer = { $count ->
+    [zero] { $count } أسئلة مفتوحة
+    [one] سؤال مفتوح واحد
+    [two] سؤالان مفتوحان
+    [few] { $count } أسئلة مفتوحة
+    [many] { $count } سؤالًا مفتوحًا
+   *[other] { $count } سؤال مفتوح
+}؛ انقر علامة الاستفهام للإجابة
+graph-link = رابط
+graph-text-2 = { $laneLabel } · { $count ->
+    [zero] { $count } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $count } خطوات
+    [many] { $count } خطوةً
+   *[other] { $count } خطوة
+}
+graph-parallel = {" "}· متوازية
+graph-draft-not-reviewed-yet = {" "}· مسودة، لم تُراجَع بعد
+graph-progress = التقدّم:{" "}
+graph-progress-agent-says = التقدّم (بحسب الوكيل):{" "}
+graph-step-has-uncommitted-changes = في هذه الخطوة تغييرات غير مودَعة في مساحة العمل؛ انقر لرؤية الدوال التي تغيّرت
+graph-changed = تغيّر
+graph-click-answer = { $id } · { $count ->
+    [zero] { $count } أسئلة مفتوحة
+    [one] سؤال مفتوح واحد
+    [two] سؤالان مفتوحان
+    [few] { $count } أسئلة مفتوحة
+    [many] { $count } سؤالًا مفتوحًا
+   *[other] { $count } سؤال مفتوح
+}؛ انقر للإجابة
+graph-expired = منتهي الصلاحية
+graph-open-questions = { $id } { $title } · أسئلة مفتوحة
+graph-map-difference-proposal-waiting = اقتراح فروق للخريطة بانتظار الاعتماد { $name }
+graph-version = {" "}· الإصدار { $ver }
+graph-with-unapproved-edits = {" "}(مع تعديلات غير معتمدة)
+graph-submitted-by = أرسله { $who }
+graph-fix-before-can-be = { $issues ->
+    [zero] لا مشكلات
+    [one] مشكلة واحدة
+    [two] مشكلتان
+    [few] { $issues } مشكلات
+    [many] { $issues } مشكلةً
+   *[other] { $issues } مشكلة
+} يجب إصلاحها قبل الاعتماد؛ انقر لمعرفة السبب
+graph-click-edit-approve-or = انقر للتحرير أو الاعتماد أو الرفض
+graph-new-step-invalid-stage = خطوة جديدة (قسم غير صالح)
+graph-new-interface = واجهة جديدة { $id }
+graph-retired-moved = موقوفة، نُقلت إلى { $field }
+graph-handoff-becomes = يصبح التسليم: { $field }
+graph-new-loop = حلقة جديدة
+graph-new-jump = قفزة جديدة
+graph-text-3 = :{" "}
+graph-via = {" "}· عبر { $short }
+graph-shared = {" "}· مشتركة، { $used ->
+    [zero] { $used } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $used } خطوات
+    [many] { $used } خطوةً
+   *[other] { $used } خطوة
+}
+graph-text-4 = {" "}· { $used ->
+    [zero] { $used } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $used } خطوات
+    [many] { $used } خطوةً
+   *[other] { $used } خطوة
+}
+graph-receive-read = تستقبل / تقرأ
+graph-write = تكتب
+graph-call = تستدعي
+graph-configure = تهيّئ
+graph-changed-2 = تغيّر
+graph-not-passed = لم ينجح
+graph-waiting-for-you = بانتظارك
+graph-not-dispatched-yet = لم يُسند بعد
+graph-not-finished = لم يكتمل
+graph-reverted = تم التراجع
+graph-state-unknown = الحالة غير معروفة
+graph-requirement = المتطلب: { $goal }
+graph-version-2 = الإصدار { $version }
+graph-step-also-part = هذه الخطوة جزء أيضًا من { $more ->
+    [zero] لا متطلبات أخرى
+    [one] متطلب آخر
+    [two] متطلبين آخرين
+    [few] { $more } متطلبات أخرى
+    [many] { $more } متطلبًا آخر
+   *[other] { $more } متطلب آخر
+}
+graph-click-see-step-s =
+    {""}
+    انقر لرؤية سجل هذه الخطوة
+graph-open-questions-2 = أسئلة مفتوحة
+graph-claimed-agent-says = تولّاه (بحسب الوكيل)
+graph-proposals-waiting-for-approval = اقتراحات بانتظار الاعتماد
+graph-preview-reach = معاينة النطاق المتأثر
+graph-only-outside-agents-in = الوكلاء الخارجيون في مساحة العمل هذه فقط
+graph-only-task = المهمة «{ $named }» فقط
+graph-only-one-task = مهمة واحدة فقط
+graph-requirement-2 = المتطلب:{" "}
+
+## Main window
+main-search = بحث
+main-clear-search-trace-selection = مسح البحث والتتبع والتحديد
+main-map-flow-interfaces-do = الخريطة والتدفق والواجهات وقائمة المهام والتغييرات؛ ومع سير العمل الصارم المهام أيضًا
+main-repo-group-s-repositories = مستودعات المجموعة حسب الرقم
+main-find-in-repo-group = البحث في مجموعة المستودعات: أقسام كل المستودعات وخطواتها وواجهاتها
+main-back-previous-or-next = العودة إلى الخريطة المفتوحة السابقة أو التالية، حتى بين المستودعات؛ وعند الدخول إلى العمق، الصعود مستوى واحدًا
+main-move-between-steps = التنقل بين الخطوات
+main-open-or-close-current = فتح علامات تبويب الصفحة الحالية أو إغلاقها
+main-shift-arrow-keys-shift = Shift+الأسهم / Shift+النقر
+main-select-run-flow = تحديد سلسلة من التدفق
+main-ctrl-click-ctrl-space = Ctrl+النقر / Ctrl+المسافة
+main-add-selection-one-at = الإضافة إلى التحديد واحدًا تلو الآخر
+main-select-whole-stage = تحديد القسم كله
+main-trace-downstream-upstream = التتبع باتجاه المصب / المنبع
+main-add-do-list-in = الإضافة إلى قائمة المهام؛ وفي المحادثة: الإرسال
+main-copy-ticked-do-items = نسخ عناصر المهام المؤشَّر عليها
+main-show-or-hide-right = إظهار اللوحة اليمنى أو إخفاؤها
+main-open-another-map = فتح خريطة أخرى
+main-read-map-again = إعادة قراءة الخريطة
+main-move-between-search-content = التنقل بين البحث والمحتوى واللوحة اليمنى
+main-shift-f10-menu-key = Shift+F10 / مفتاح القائمة
+main-context-menu = القائمة المختصرة
+main-map-drag-wheel = الخريطة: سحب / عجلة
+main-pan-shift-wheel-sideways = التحريك (Shift+العجلة أفقيًا)
+main-map-ctrl-wheel-0 = الخريطة: Ctrl+العجلة، + / -، 0
+main-zoom-fit-window = التكبير، الملاءمة للنافذة
+main-map-double-click-empty = الخريطة: نقر مزدوج على مساحة فارغة
+main-fit-window = الملاءمة للنافذة
+main-zoom-fit-window-2 = التكبير { $text }، الملاءمة للنافذة
+main-reading-again-failed-so = فشلت إعادة القراءة، فما يظهر هو المعروض سابقًا: { $message }
+main-map-updated = حُدّثت الخريطة في { $version }
+main-map-version = إصدار الخريطة { $version }
+main-match-code = ⚠ { $count ->
+    [zero] { $count } مواضع لا تطابق
+    [one] موضع واحد لا يطابق
+    [two] موضعان لا يطابقان
+    [few] { $count } مواضع لا تطابق
+    [many] { $count } موضعًا لا يطابق
+   *[other] { $count } موضع لا يطابق
+} الكود
+main-map-file-changed-was = تغيّر ملف الخريطة وأُعيدت قراءته.
+main-pick-folder-with-code = اختر مجلد الكود
+main-see-sample-project = عرض المشروع النموذجي
+main-open-map-file-kept = فتح ملف خريطة محفوظ بعيدًا…
+main-start-from-project = ابدأ بمشروع
+main-pick-folder-with-code-2 = اختر مجلد الكود: تُفتح خريطته إن كانت له؛ وإلا يرسم وكيل خريطة تسري بعد مراجعتك.
+main-map-can-t-be = لا يمكن فتح هذه الخريطة
+main-file-wasn-t-changed = لم يُغيَّر الملف. أصلحه واختر إعادة القراءة، أو افتح مشروعًا آخر.
+main-open-another-project = فتح مشروع آخر…
+main-project = المشروع: { $folderName }
+main-copy-map-file-s = نسخ موقع ملف الخريطة
+main-map-file-location-copied = نُسخ موقع ملف الخريطة
+main-reason = السبب: { $problem }
+main-text = { $traceName } { $count }
+main-no = لا { $traceName }
+main-text-2 = { $count ->
+    [zero] لا نتائج
+    [one] نتيجة واحدة
+    [two] نتيجتان
+    [few] { $count } نتائج
+    [many] { $count } نتيجةً
+   *[other] { $count } نتيجة
+}
+main-no-2 = { $join }{ $sel }: لا { $traceName }.
+main-copied-change-order-for = نُسخ طلب التغيير لـ { $label }؛ الصقه لوكيلك.
+main-file-not-found = الملف غير موجود: { $path }
+main-can-t-open = تعذّر الفتح: { $message }
+main-trace-downstream = التتبع باتجاه المصب
+main-trace-upstream = التتبع باتجاه المنبع
+main-add-do-list = إضافة إلى قائمة المهام
+main-copy-ids = نسخ المعرّفات
+main-copied = نُسخ: { $label }
+main-how-use = طريقة الاستخدام…
+main-add-new-project = إضافة إلى مشروع جديد…
+main-open-code = فتح الكود
+main-show-in-flow = إظهار في التدفق
+main-show-on-map = إظهار على الخريطة
+main-show-in-interfaces = إظهار في الواجهات
+main-select-use = تحديد { $count ->
+    [zero] الخطوات التي تستخدمها
+    [one] الخطوة التي تستخدمها
+    [two] الخطوتين اللتين تستخدمانها
+    [few] الخطوات الـ { $count } التي تستخدمها
+    [many] الخطوات الـ { $count } التي تستخدمها
+   *[other] الخطوات الـ { $count } التي تستخدمها
+}
+main-code-repository =
+    { $label }
+    مستودع الكود { $repo }
+main-others = {" "}وغيرها
+
+## Interfaces
+modules-text = { $name }، { $kind }
+modules-run-evidence-latest = أدلة التشغيل: { $count } · الأحدث { $formatLabel } { $time }
+modules-run-evidence = { $title } ({ $id }) · أدلة التشغيل ({ $count })
+modules-pick-module-in-list = اختر وحدة من القائمة أولًا، ثم اطّلع على الأدلة أو أرفقها.
+modules-run-evidence-kept-by = أدلة تشغيل { $title } ({ $id }): محفوظة حسب الوقت والإيداع الذي تتبعه؛ افتح أحدها لترى نصه.
+modules-module-run-evidence = أدلة تشغيل الوحدة
+modules-text-2 = { $count ->
+    [zero] { $count } أطراف
+    [one] طرف واحد
+    [two] طرفان
+    [few] { $count } أطراف
+    [many] { $count } طرفًا
+   *[other] { $count } طرف
+}
+modules-interrupts = المقاطعات { $join }
+modules-dma = DMA { $join }
+modules-via = عبر { $join }
+modules-text-3 = { $count ->
+    [zero] { $count } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $count } خطوات
+    [many] { $count } خطوةً
+   *[other] { $count } خطوة
+}: { $join }{ $users }
+modules-id-required = المعرّف (مطلوب)
+modules-for-example-uart-debug = مثلًا: uart-debug، payment-api
+modules-module-id-required = معرّف الوحدة، مطلوب
+modules-name-required = الاسم (مطلوب)
+modules-for-example-debug-serial = مثلًا: منفذ التصحيح التسلسلي، واجهة الدفع
+modules-module-name-required = اسم الوحدة، مطلوب
+modules-kind-optional = النوع (اختياري)
+modules-for-example-serial-port = مثلًا: منفذ تسلسلي، خدمة API، قاعدة بيانات
+modules-module-kind-optional = نوع الوحدة، اختياري
+modules-group-optional = المجموعة (اختياري)
+modules-for-example-leave-empty = مثلًا: { $join }؛ اتركه فارغًا لـ«أخرى»
+modules-leave-empty-for-other = اتركه فارغًا لـ«أخرى»
+modules-module-group-optional = مجموعة الوحدة، اختياري
+modules-what-does-optional = ما تفعله (اختياري)
+modules-what-module-offers-who = ما تقدّمه هذه الوحدة ومن يستخدمها
+modules-module-description-optional = وصف الوحدة، اختياري
+modules-code-locations-optional-one = مواضع الكود، اختياري: مسار في كل سطر، نسبةً إلى جذر مصدر الخريطة، أو ملف:رمز
+modules-paths-relative-map-s = مسارات نسبةً إلى جذر مصدر الخريطة (لهذه الخريطة: جذر المستودع)، تُكتب ملف أو ملف:رمز.
+modules-paths-relative-map-s-2 = مسارات نسبةً إلى جذر مصدر الخريطة { $root }/، تُكتب ملف أو ملف:رمز؛ ويعني drivers/uart.c المسار { $root }/drivers/uart.c.
+modules-related-steps-optional = خطوات مرتبطة (اختياري)
+modules-related-steps-pick-any = خطوات مرتبطة؛ اختر ما تشاء
+modules-related-steps-optional-picked = خطوات مرتبطة (اختياري، اختير { $count })
+modules-map-has-no-steps = لا خطوات في الخريطة بعد.
+modules-add-module = إضافة وحدة
+modules-add = إضافة
+modules-adding = جارٍ الإضافة…
+modules-map-s-open-has = تغيّرت الخريطة المفتوحة، فلن يكتب هذا النموذج شيئًا بعد الآن. أغلقه وأضف من جديد في الخريطة الجديدة.
+modules-enter-module-id = أدخل معرّف الوحدة.
+modules-module-id-can-t = لا يمكن أن يحتوي معرّف الوحدة على مسافات.
+modules-map-already-has-module = في الخريطة وحدة أو خطوة بالمعرّف { $id } بالفعل؛ اختر غيره.
+modules-enter-module-name = أدخل اسم الوحدة.
+modules-code-locations-must-be = يجب أن تكون مواضع الكود مسارات نسبةً إلى جذر مصدر الخريطة، لا مطلقة ولا تحوي ..: { $trim }
+modules-not-added = لم تُضف: { $message }
+
+## Drill
+drill-lines-are-calls-worked = الخطوط استدعاءات مستنتجة من الكود؛ لم يراجعها أحد.
+drill-where-you-are = أين أنت
+drill-reading-code-again = {" "}· جارٍ إعادة قراءة الكود
+drill-couldn-t-read-level = تعذّرت قراءة هذا المستوى
+drill-try-again = المحاولة مرة أخرى
+drill-reading-code = جارٍ قراءة الكود…
+drill-first-time-takes-few = تستغرق المرة الأولى بضع ثوانٍ؛ وبعدها يكون التنقل بين المستويات فوريًا.
+drill-text = { $join } · { $at }
+drill-agent-changing = وكيل يغيّرها
+drill-function = الدالة { $shortName }، { $where }
+drill-text-2 = ، { $changed }
+drill-enter-see-what-calls = . ادخل لترى ما تستدعيه
+drill-lines =
+    { $str }
+    { $str2 } الأسطر { $int }–{ $int2 }
+drill-uses-interfaces =
+    {""}
+    تستخدم الواجهات: { $modules }
+drill-text-3 = { $str }  { $where }
+drill-enter = الدخول إلى { $str }
+drill-lines-are-calls-worked-2 = الخطوط استدعاءات مستنتجة من الكود؛ لم يراجعها أحد
+drill-glow-agent-changing = الهالة: وكيل يغيّرها
+drill-green-frame-uncommitted-changes = الإطار الأخضر: تغييرات غير مودَعة
+drill-no-functions-found = لم يُعثر على دوال
+drill-worked-out-from-code = { $n ->
+    [zero] { $n } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $n } دوال
+    [many] { $n } دالةً
+   *[other] { $n } دالة
+} · مستنتج من الكود
+drill-from = من { $id }
+drill-previous-step-enter = الخطوة السابقة { $id } { $title }؛ ادخلها
+drill-text-4 = إلى { $id }
+drill-next-step-enter = الخطوة التالية { $id } { $title }؛ ادخلها
+drill-whole-file = الملف كاملًا · { $int ->
+    [zero] { $int } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $int } دوال
+    [many] { $int } دالةً
+   *[other] { $int } دالة
+}
+drill-file-enter = الملف { $fileName }، { $int ->
+    [zero] { $int } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $int } دوال
+    [many] { $int } دالةً
+   *[other] { $int } دالة
+}؛ ادخله
+drill-function-can-t-be = تعذّر العثور على هذه الدالة في الكود
+drill-function-can-t-be-2 = { $title }: تعذّر العثور على هذه الدالة في الكود؛ يجب تحديث هذا الموضع على الخريطة
+drill-with-name = { $title }: { $count } بهذا الاسم
+drill-functions-are-named-pick = { $count } دوال باسم { $title }؛ اختر واحدة للدخول
+drill-text-5 = { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+}
+drill-text-6 = { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}
+drill-step-has-no-code = لا موضع كود لهذه الخطوة
+drill-worked-out-from-code-2 = {" "}· مستنتج من الكود
+drill-more-not-drawn = ؛ { $more } أخرى لم تُرسم
+drill-stage-has-not-drawn = في هذا القسم { $more ->
+    [zero] لا دوال أخرى
+    [one] دالة أخرى لم تُرسم
+    [two] دالتان أخريان لم تُرسما
+    [few] { $more } دوال أخرى لم تُرسم
+    [many] { $more } دالةً أخرى لم تُرسم
+   *[other] { $more } دالة أخرى لم تُرسم
+}؛ ادخل إحدى خطواته لترى كل دوالها.
+drill-file-has-not-drawn = في هذا الملف { $more ->
+    [zero] لا دوال أخرى
+    [one] دالة أخرى لم تُرسم
+    [two] دالتان أخريان لم تُرسما
+    [few] { $more } دوال أخرى لم تُرسم
+    [many] { $more } دالةً أخرى لم تُرسم
+   *[other] { $more } دالة أخرى لم تُرسم
+}؛ يمكنك الوصول إليها من الدوال التي تستدعيها.
+drill-step-has-no-code-2 = لا موضع كود لهذه الخطوة على مستوى الدالة.
+drill-no-step-uses-yet = لا تستخدمها أي خطوة بعد
+drill-used-by-worked-out = تستخدمها { $list ->
+    [zero] { $list } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $list } خطوات
+    [many] { $list } خطوةً
+   *[other] { $list } خطوة
+} · { $total ->
+    [zero] { $total } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $total } دوال
+    [many] { $total } دالةً
+   *[other] { $total } دالة
+} · مستنتج من الكود
+drill-calls = تستدعيها
+drill-common = الشائعة: { $names }{ $common }
+drill-called-from-many-places = { $count ->
+    [zero] لا دوال شائعة تستدعيها
+    [one] دالة شائعة واحدة تستدعيها
+    [two] دالتان شائعتان تستدعيهما
+    [few] { $count } دوال شائعة تستدعيها
+    [many] { $count } دالةً شائعة تستدعيها
+   *[other] { $count } دالة شائعة تستدعيها
+}: تُستدعى من مواضع كثيرة فطُويت. افتحها لتختار واحدة وتدخلها
+drill-calls-2 = تستدعي
+drill-library-functions-or-code = { $outside ->
+    [zero] لا استدعاءات أخرى
+    [one] استدعاء آخر يذهب
+    [two] استدعاءان آخران يذهبان
+    [few] { $outside } استدعاءات أخرى تذهب
+    [many] { $outside } استدعاءً آخر يذهب
+   *[other] { $outside } استدعاء آخر يذهب
+} إلى دوال مكتبات أو كود خارج هذا المشروع، ولم تُرسم.
+drill-who-calls = من يستدعيها
+drill-nobody-found-calling = لم يُعثر على من يستدعيها
+drill-what-calls = ما تستدعيه
+drill-calls-no-function-in = لا تستدعي أي دالة في هذا المشروع
+drill-uses = تستخدم { $name }
+drill-enter-interface-see-functions = الدخول إلى الواجهة { $name } لرؤية الدوال التي تستخدمها
+drill-function-has-no-recorded = لا استدعاءات مسجلة لهذه الدالة؛ لا يُرى إلا كودها.
+drill-code-only-no-calls = كود فقط، بلا استدعاءات
+drill-called-from-calls-worked = تُستدعى من { $callerCount ->
+    [zero] { $callerCount } مواضع
+    [one] موضع واحد
+    [two] موضعين
+    [few] { $callerCount } مواضع
+    [many] { $callerCount } موضعًا
+   *[other] { $callerCount } موضع
+} · تستدعي { $calleeCount } · مستنتج من الكود
+drill-tests = الاختبارات · { $count }
+drill-folded-open-pick-one = { $count ->
+    [zero] { $count } اختبارات
+    [one] اختبار واحد
+    [two] اختباران
+    [few] { $count } اختبارات
+    [many] { $count } اختبارًا
+   *[other] { $count } اختبار
+} ({ $verb })، مطوية. افتحها لتختار واحدًا وتدخله
+drill-or = {" "}أو{" "}
+drill-maybe = ربما { $names }
+drill-function-may-be-code = قد تكون الدالة ({ $verb }) هي { $names }؛ في الكود عدة دوال بهذا الاسم، اختر واحدة للدخول
+drill-more-not-drawn-2 = { $more } أخرى لم تُرسم.
+drill-more = {" "}و{ $count } أخرى
+
+## Dispatch review
+review-back-do = العودة إلى قائمة المهام
+review-dispatch-review-sheet = ورقة مراجعة الإسناد
+review-branch = { $count ->
+    [zero] { $count } عناصر مهام
+    [one] عنصر مهام واحد
+    [two] عنصرا مهام
+    [few] { $count } عناصر مهام
+    [many] { $count } عنصرًا من المهام
+   *[other] { $count } عنصر مهام
+} · { $count2 ->
+    [zero] { $count2 } أدوار
+    [one] دور واحد
+    [two] دوران
+    [few] { $count2 } أدوار
+    [many] { $count2 } دورًا
+   *[other] { $count2 } دور
+} · الفرع { $branch }
+review-checking-permissions-on-computer = جارٍ التحقق من الأذونات على هذا الحاسوب…
+review-check-again = التحقق مرة أخرى
+review-confirm-create-tasks = التأكيد وإنشاء المهام
+review-limits-for-each-round = حدود كل جولة
+review-what-happens-at-limit = ماذا يحدث عند بلوغ حد؟
+review-when-one-reached-round = عند بلوغ أحدها تتوقف الجولة وتعود إليك: امنح جولة أخرى، أو راجعها كما هي، أو أوقفها. اتركه فارغًا لإلغاء الحد. كل وكيل يحسب الإجراءات والدقائق.
+review-deal-with-first = { $count ->
+    [zero] لا مشكلات
+    [one] مشكلة واحدة
+    [two] مشكلتان
+    [few] { $count } مشكلات
+    [many] { $count } مشكلةً
+   *[other] { $count } مشكلة
+} يجب معالجتها أولًا
+review-checking-permissions-on-computer-2 = جارٍ التحقق من الأذونات على هذا الحاسوب
+review-step-sends-no-model = لا ترسل هذه الخطوة أي طلب إلى نموذج.
+review-permission-check-passed-on = نجح التحقق من الأذونات على هذا الحاسوب
+review-freezing-only-creates-separate = التجميد ينشئ أشجار عمل منفصلة فقط ولا يشغّل أي نموذج. أنت من يبدأ التنفيذ والمراجعة من المهام.
+review-scope-complete = النطاق مكتمل
+review-checking-permissions-on-computer-3 = سيُتحقق بعد ذلك من الأذونات على هذا الحاسوب؛ لا ترسل هذه الخطوة أي طلب إلى نموذج.
+review-items-picked = العناصر المختارة
+review-agent-can-t-implement = لا يمكن لهذا الوكيل التنفيذ
+review-how-review-works = كيف تعمل المراجعة
+review-implementing-agent = وكيل التنفيذ
+review-how-s-reviewed = طريقة المراجعة
+review-review-model = نموذج المراجعة
+review-review-effort = جهد المراجعة
+review-who-reviews = من يراجع
+review-you = أنت
+review-reviewing-role = { $name }: الدور المراجِع
+review-choose-or-type-model = اختر نموذجًا أو اكتبه
+review-order = الترتيب
+review-what-s-sent = ما يُرسل
+review-role-may-change-only = لا يجوز لهذا الدور تغيير غير الملفات المؤشَّر عليها؛ والخروج عنها توقفه الخطوط الحمراء.
+review-no-files-pick-go = لا ملفات للاختيار. عُد إلى قائمة المهام وأضف الملفات التي يجوز لهذا العنصر تغييرها.
+review-no-required-tests-add = لا اختبارات مطلوبة. أضفها هنا عند الحاجة؛ وتُضبط الأوامر في المهام.
+review-test-name-for-example = اسم الاختبار، مثلًا billing-check
+review-add-required-test = { $name }: إضافة اختبار مطلوب
+review-only-one-role-so = دور واحد فقط، فلا ترتيب يُضبط.
+review-once-ticked-role-starts = بعد التأشير، لا يبدأ هذا الدور إلا بعد أن يسلّم ذلك الدور.
+review-implementation = التنفيذ · { $provider } · { $model }
+review-at-start-gets-work = يتلقى عند البدء: العمل المطلوب، والملفات التي يجوز تغييرها، ودوره، والخطوات، ومذكرة تسليم المرحلة السابقة. ولا يغيّر شيئًا إلا داخل شجرة العمل الخاصة بهذه المهمة.
+review-see-implementation-prompt-will = عرض موجّه التنفيذ الذي سيُجمَّد
+review-copy-prompt = نسخ الموجّه
+review-prompt-copied = نُسخ الموجّه
+review-review-by-hand = المراجعة · يدويًا
+review-you-look-at-delivery = أنت تطّلع على مذكرة التسليم والتغييرات ونتائج الاختبارات المطلوبة على هذا الحاسوب. لا يُرسل شيء إلى نموذج.
+review-review = المراجعة · { $provider } · { $reviewModel }
+review-at-review-gets-phase = يتلقى عند المراجعة: هدف المرحلة، والخطوات، والكود، ومذكرة التسليم، ونتائج الاختبارات المطلوبة.
+review-looks-at-code-directly = ينظر في الكود مباشرة: يقرأ Codex الكود الحالي؛ وقبل بدئه تأكدت الخدمة الخلفية من أنه لا يستطيع تغيير شيء.
+review-sees-only-what-s = لا يرى إلا ما يُرسل: إضافةً إلى هدف العمل والملفات التي يجوز تغييرها والتغييرات الفعلية (بما فيها تغييرات الخريطة المختارة)؛ ولا يستطيع فتح مجلد الكود.
+
+## Map entry
+entry-repository-already-has-map = لهذا المستودع خريطة بالفعل؛ وهي مفتوحة.
+entry-read-code-draft-map = قراءة الكود ورسم مسودة خريطة
+entry-open-map = فتح الخريطة
+entry-make-map-for-repository = إنشاء خريطة للمستودع
+entry-repository-reads-code-only = المستودع: { $repo }. يقرأ الكود فقط ولا يستدعي أي نموذج؛ وتُحفظ الخريطة في مجلد بيانات ArchMap ولا يُكتب شيء في المستودع.
+entry-another-dialog-still-open = لا يزال مربع حوار آخر مفتوحًا؛ أغلقه ثم أنشئ الخريطة.
+entry-text = { $names }…
+entry-something-unexpected-happened-didn = حدث أمر غير متوقع ولم يكتمل. السبب مسجل في السجل.
+entry-background-service-isn-t = الخدمة الخلفية غير متصلة، فلا يمكن إنشاء خريطة الآن. حاول مرة أخرى بعد إعادة الاتصال.
+entry-stopped-no-map-was = توقف؛ لم تُنشأ خريطة.
+entry-reading-code-took-too = استغرقت قراءة الكود وقتًا طويلًا فتوقفت. يمكنك المحاولة لاحقًا.
+entry-background-service-disconnected-map = انقطع اتصال الخدمة الخلفية ولم تُنشأ الخريطة. حاول مرة أخرى بعد إعادة الاتصال.
+entry-map-wasn-t-made = لم تُنشأ الخريطة.
+entry-map-wasn-t-made-2 = لم تُنشأ الخريطة؛ السبب في الرسائل.
+entry-map-was-made-but = أُنشئت الخريطة لكن تعذّر فتحها. يمكنك فتحها من فتح الخريطة.
+entry-from-map-you-can = ؛ ومن الخريطة يمكن الوصول إلى { $covered } من { $files } ملفات مصدر
+entry-draft-made-was-worked = أُنشئت مسودة: { $stages ->
+    [zero] { $stages } أقسام
+    [one] قسم واحد
+    [two] قسمان
+    [few] { $stages } أقسام
+    [many] { $stages } قسمًا
+   *[other] { $stages } قسم
+}، { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}{ $share }. استُنتجت من الكود ولم يراجعها أحد بعد.
+entry-no-function-in-code = تعذّر رسم أي دالة من الكود في الخريطة.
+entry-map-with-no-steps = { $why } أُنشئت خريطة بلا خطوات بعد؛ ويمكن لوكيل رسمها.
+entry-not-made-reason-in = لم تُنشأ. السبب في الرسائل أسفل النافذة.
+entry-didn-t-succeed = لم ينجح
+entry-text-2 = { $name }  { $word }
+entry-draw-architecture-map-was = أُضيفت «رسم خريطة البنية» إلى قائمة المهام.
+entry-have-agent-draw-map = جعل وكيل يرسم الخريطة
+entry-map-has-no-steps = لا خطوات في هذه الخريطة بعد
+entry-agent-reads-code-architecture = يقرأ وكيل الكود بطريقة خريطة البنية ويرسم الأقسام والخطوات والواجهات. عند الانتهاء يعود تحديثًا للخريطة لتراجعه، ويسري بعد مراجعتك.
+entry-map-drawing-work-in = عمل رسم الخريطة في قائمة المهام
+entry-once-you-review-dispatch = بعد أن تراجعه وتسنده يبدأ وكيل الرسم. عند الانتهاء يعود تحديثًا للخريطة لتراجعه، وتظهر الأقسام والخطوات هنا.
+entry-map-being-drawn = الخريطة قيد الرسم
+entry-once-agent-finishes-you = بعد أن ينتهي الوكيل وتراجع أنت، تظهر الأقسام والخطوات هنا.
+entry-see-progress = عرض التقدّم
+entry-background-service-isn-t-2 = الخدمة الخلفية غير متصلة، فلا يمكن إسناد شيء الآن. حاول مرة أخرى بعد إعادة الاتصال.
+entry-nothing-fix-yet-have = لا شيء يُصلح بعد. اجعل وكيلًا يرسم الخريطة أولًا.
+entry-map-drawing-work-already = عمل رسم الخريطة جارٍ بالفعل؛ عرض التقدّم
+entry-map-fixing-work-already = عمل إصلاح الخريطة جارٍ بالفعل؛ عرض التقدّم
+entry-have-agent-fix-map = جعل وكيل يصلح الخريطة
+entry-update-map-was-added = أُضيفت «تحديث الخريطة» إلى قائمة المهام؛ وهي لا تغيّر إلا هذه الخطوات التي لا تطابق الكود.
+entry-more =
+    {""}
+    …و{ $shown } أخرى
+entry-see-which-ones = عرض أيها
+entry-match-code = { $count ->
+    [zero] { $count } مواضع في الخريطة لا تطابق
+    [one] موضع واحد في الخريطة لا يطابق
+    [two] موضعان في الخريطة لا يطابقان
+    [few] { $count } مواضع في الخريطة لا تطابق
+    [many] { $count } موضعًا في الخريطة لا يطابق
+   *[other] { $count } موضع في الخريطة لا يطابق
+} الكود
+entry-usually-function-was-renamed = غالبًا أُعيدت تسمية دالة أو نُقلت إلى ملف آخر أو حُذفت. اجعل وكيلًا يغيّر هذه الخطوات فقط؛ وعند الانتهاء يعود تحديثًا للخريطة لتراجعه.
+
+## Sample project
+sample-sample-project-click-try = هذا مشروع نموذجي؛ انقر وجرّب ما تشاء. سيُفتح كما كان في المرة القادمة.
+sample-sample-project-couldn-t = تعذّر فتح المشروع النموذجي: { $message }
+
+## Activity
+activity-can-t-read-task = تعذّرت قراءة خريطة المهمة: { $message }
+activity-window-has-closed-open = أُغلقت هذه النافذة؛ افتحها مرة أخرى.
+activity-changed-functions-not-on = دوال متغيرة ليست على الخريطة
+activity-no-changed-functions-are = لا دوال متغيرة خارج الخريطة الآن.
+activity-put-each-function-into = ضع كل دالة في خطوة، أو قل إنها لا تنتمي إلى أي خطوة. تُكتب النتيجة في خريطة المهمة وتُدمج مع التسليم.
+activity-no-open-questions-map = لا أسئلة مفتوحة ولا اقتراحات خريطة ولا دوال تُوضع.
+activity-task-s-own-map = خريطة هذه المهمة الخاصة
+activity-current-project-s-map = خريطة المشروع الحالي
+activity-checking-current-content = جارٍ التحقق من المحتوى الحالي…
+activity-read-only = للقراءة فقط
+activity-waiting-for-your-answer = بانتظار إجابتك
+activity-asked = سأل { $agent } · { $join }
+activity-write-your-own-answer = اكتب إجابتك الخاصة
+activity-waiting-for-approval = بانتظار الاعتماد
+activity-reading-map-proposal = جارٍ قراءة خريطة الاقتراح…
+activity-for-now-can-only = يمكن الآن رؤيته فقط، لا اعتماده.
+activity-approved = معتمد
+activity-rejected = مرفوض
+activity-state = الحالة { $kind }
+activity-s-in-do-list = هو في قائمة المهام.
+activity-add-do-list-again = إضافته إلى قائمة المهام مرة أخرى
+activity-choose-where-belongs = اختر أين تنتمي…
+activity-belongs-no-step = لا تنتمي إلى أي خطوة
+activity-where-belongs = أين تنتمي { $code }
+activity-confirm = تأكيد
+activity-confirm-where-belongs = تأكيد أين تنتمي { $code }
+activity-confirm-belongs-no-step = تأكيد أنها لا تنتمي إلى أي خطوة؟
+activity-once-confirmed-map-stops = بعد التأكيد لن تطلب الخريطة وضع هذه الدالة بعد الآن.
+activity-worth-look = يستحق النظر
+
+## Roles and agents
+team-new-dispatches-use-these = تستخدم الإسنادات الجديدة هذه الإعدادات أولًا. يمكنك تغييرها لاحقًا في مراجعة الإسناد؛ ولا تتأثر المهام المجمّدة بالفعل.
+team-restore-default = استعادة الافتراضي
+team-go-back-map-s = العودة إلى إعدادات الخريطة
+team-restore-default-2 = { $name }: استعادة الافتراضي
+team-couldn-t-read-activity = تعذّرت قراءة النشاط: { $message }
+team-refresh = تحديث
+team-workspace-has-no-agent = لا نشاط للوكلاء في مساحة العمل هذه بعد.
+team-task = المهمة «{ $of }»
+team-steps = الخطوات{"  "}
+team-actual-model-can-t = النموذج الفعلي  يتعذّر التحقق منه
+team-model-agent-reports = النموذج الذي يذكره الوكيل  { $reportedModel }
+team-model-configured = النموذج المضبوط  { $configuredModel }
+team-unverified = لم يُتحقق منه
+
+## Activity
+activity-unknown-source = مصدر غير معروف
+
+## Map updates
+mapupdate-copied-order-for-agent = نُسخ الطلب للوكيل. عندما يسلّم الوكيل تغييراته، تظهر واحدًا تلو الآخر فوق الخريطة، وتقرر أنت ما تُبقيه.
+mapupdate-map-update-agent-handed = تحديث الخريطة الذي سلّمه الوكيل لم ينجح في الفحص
+mapupdate-drop = تجاهله
+mapupdate-delete-map-update-map = حذف تحديث الخريطة هذا؛ تبقى الخريطة كما هي
+mapupdate-agent-handed-in-map = سلّم الوكيل تحديثًا للخريطة: { $count ->
+    [zero] { $count } تغييرات
+    [one] تغيير واحد
+    [two] تغييران
+    [few] { $count } تغييرات
+    [many] { $count } تغييرًا
+   *[other] { $count } تغيير
+}
+mapupdate-look-before-deciding-which = اطّلع قبل أن تقرر ما تُبقيه؛ وما لا تقبله لن يمس الخريطة. وبعد القبول يجب أن تنجح الخريطة في الفحص.
+mapupdate-be-accepted = لا يمكن قبول { $count }: { $refused }
+mapupdate-go-through-them = المرور عليها واحدًا واحدًا
+mapupdate-accept-all = قبول الكل
+mapupdate-accept-every-change = قبول كل التغييرات
+mapupdate-drop-all = تجاهل الكل
+mapupdate-keep-none-them-map = عدم إبقاء أي منها؛ تبقى الخريطة كما هي
+mapupdate-map-update = تحديث الخريطة
+mapupdate-all-map-updates-are = عولجت كل تحديثات الخريطة.
+mapupdate-agent-withdrew-map-update = سحب الوكيل تحديث الخريطة هذا.
+mapupdate-none = (لا شيء)
+mapupdate-before = قبل
+mapupdate-after = بعد
+mapupdate-accept = قبول
+mapupdate-accept-2 = قبول: { $title }
+mapupdate-drop-2 = تجاهل
+mapupdate-drop-3 = تجاهل: { $title }
+
+## Drilling in
+drillin-lines = الأسطر { $int }–{ $int2 }
+drillin-line = السطر { $int }
+drillin-reply-being-written-ask = يُكتب رد الآن. اسأل عن هذه الدالة بعد انتهائه أو إيقافه.
+drillin-about-function = عن الدالة { $str } ({ $str2 } { $lines }):{" "}
+drillin-copied-change-order-for = نُسخ طلب التغيير لـ { $str }؛ الصقه لوكيلك.
+drillin-function-isn-t-in = هذه الدالة ليست في أي خطوة من الخريطة، فلا يمكن إدخالها في قائمة المهام؛ انسخ طلب التغيير وسلّمه إلى وكيل مباشرة.
+drillin-function = الدالة { $str } ({ $str2 } { $lines }): { $note }
+drillin-added-do-list = أُضيف إلى قائمة المهام.
+drillin-path-too-long-click = هذا المسار طويل جدًا. انقر شريط المسار للعودة إلى مستوى سابق، ثم انزل من جديد.
+drillin-file-can-t-be = تعذّر العثور على هذا الملف؛ ربما نُقل.
+
+## Drafts
+draft-whole-map-marked-as = عُلِّمت الخريطة كلها بأنها رُوجعت ولم تعد معلَّمة كمسودة.
+draft-stages-marked-as-reviewed = عُلِّمت الأقسام { $join } بأنها رُوجعت.
+draft-map-s-steps-reach = تصل خطوات الخريطة إلى { $covered } من { $files } ملفات مصدر ({ $files2 }%).
+draft-not-reviewed-yet = { $count ->
+    [zero] لا أقسام بلا مراجعة.
+    [one] قسم واحد لم يُراجَع بعد.
+    [two] قسمان لم يُراجعا بعد.
+    [few] { $count } أقسام لم تُراجَع بعد.
+    [many] { $count } قسمًا لم يُراجَع بعد.
+   *[other] { $count } قسم لم يُراجَع بعد.
+}{" "}
+draft-draft-worked-out-from = مسودة: مستنتجة من الكود، لم تُراجَع بعد
+draft-open-step-see-its = { $left }{ $reach }افتح خطوة لترى دوالها ومصدرها.
+draft-where-doesn-t-reach = ما لا تصل إليه
+draft-see-which-code-map = رؤية الكود الذي لا تصل إليه الخريطة، وما تُرك خارجها كاختبارات وأمثلة
+draft-have-agent-improve = جعل وكيل يحسّنها
+draft-copy-order-for-your = نسخ طلب لوكيلك: تسمية الأشياء وكتابة الأوصاف وضبط الأقسام؛ وكل تغيير يعود إليك لتراجعه
+draft-all-reviewed = رُوجعت كلها
+draft-mark-whole-map-as = تعليم الخريطة كلها بأنها رُوجعت؛ ولم تعد معلَّمة كمسودة
+draft-about-draft = عن المسودة
+draft-map-s-steps-reach-2 = تصل خطوات الخريطة إلى كل ملفات المصدر.
+draft-files-calls-don-t = ملفات لا تصل إليها الاستدعاءات
+draft-text = { $dir } · { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}
+draft-not-listed = { $count } مجلدات أخرى غير مذكورة.
+draft-not-drawn-into-map = لم يُرسم في الخريطة
+draft-text-2 = { $why } { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}
+draft-draw-them-in-add = لرسمها، أضف خطوات إلى الخريطة، أو اجعل وكيلًا يحسّن الخريطة.
+
+## Background service
+hostui-copied = نُسخ
+hostui-checked = تم التحقق { $fromUnixTimeMilliseconds }
+hostui-not-checked-yet = لم يُتحقق بعد
+hostui-click-check-again = انقر للتحقق مرة أخرى
+hostui-check-again = { $text }، التحقق مرة أخرى
+hostui-can-t-watch-agent = تعذّرت مراقبة نشاط الوكلاء؛ لكنه يُحدَّث عند عودتك إلى النافذة: { $message }
+hostui-added-do-list-in = أُضيف إلى قائمة المهام ({ $host ->
+    [zero] { $host } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $host } عناصر
+    [many] { $host } عنصرًا
+   *[other] { $host } عنصر
+} إجمالًا).
+hostui-reply-being-written-ask = يُكتب رد الآن. اسأل عن المحدد أو قدّم متطلبًا بعد انتهائه أو إيقافه.
+hostui-nothing-waiting-for-you = لا شيء بانتظارك
+hostui-when-something-needs-your = عندما يحتاج شيء إلى قرارك، يظهر هنا.
+hostui-still-running = { $count ->
+    [zero] لا مهام قيد التشغيل
+    [one] مهمة واحدة لا تزال قيد التشغيل
+    [two] مهمتان لا تزالان قيد التشغيل
+    [few] { $count } مهام لا تزال قيد التشغيل
+    [many] { $count } مهمةً لا تزال قيد التشغيل
+   *[other] { $count } مهمة لا تزال قيد التشغيل
+}
+hostui-reply-still-being-written = لا يزال رد قيد الكتابة
+hostui-close-anyway = { $what }؛ الإغلاق على أي حال؟
+hostui-closing-stops-agents-first = الإغلاق يوقف الوكلاء أولًا. تُحفظ ملفات المهام والتغييرات التي جرت؛ ويمكنك بدء جولة جديدة لاحقًا للمتابعة.
+hostui-stop-close = الإيقاف والإغلاق
+
+## Flow
+flow-requirement = { $id } { $title }، المتطلب: { $reqText }
+flow-text = { $count ->
+    [zero] { $count } أسئلة
+    [one] سؤال واحد
+    [two] سؤالان
+    [few] { $count } أسئلة
+    [many] { $count } سؤالًا
+   *[other] { $count } سؤال
+}
+flow-tests-expired-code-changed = انتهت صلاحية الاختبارات: تغيّر الكود، فلا تُحسب النتائج القديمة نجاحًا
+flow-tests-failed-some-bound = فشلت الاختبارات: فشلت بعض الاختبارات المرتبطة أو انتهت بخطأ
+flow-tests-passed-all-bound = نجحت الاختبارات: كل الاختبارات المرتبطة تنجح على الكود الحالي
+flow-parallel = متوازية
+flow-hands-out = تسلّم { $handoff }
+flow-off-main-path = {" "}(خارج المسار الرئيسي)
+
+## Selection
+selection-ask-about-selection-read = السؤال عن المحدد؛ للقراءة فقط، ولا تُنشأ مهمة
+selection-raise-requirement = تقديم متطلب
+selection-raise-requirement-about-selection = تقديم متطلب عن المحدد؛ ويعود الوكيل بخطة يمكنك إسنادها
+selection-add-do-list-ctrl = إضافة إلى قائمة المهام (Ctrl+Enter)
+selection-copy-change-order-ctrl = نسخ طلب التغيير (Ctrl+C)
+selection-clear-selection = مسح التحديد
+selection-actions-on-selection = إجراءات على المحدد
+selection-trace = تتبع { $text }
+
+## Activity strip
+strip-task-activity = نشاط المهام
+strip-background-service-disconnected = انقطع اتصال الخدمة الخلفية
+strip-reconnect = إعادة الاتصال
+strip-reconnect-then-check-tasks = إعادة الاتصال ثم التحقق من حالة المهام
+strip-stop-keep = الإيقاف مع الإبقاء
+strip-stop-round-changes-so = إيقاف هذه الجولة؛ تُحفظ التغييرات التي جرت
+strip-running = { $count ->
+    [zero] لا مهام قيد التشغيل
+    [one] مهمة واحدة قيد التشغيل
+    [two] مهمتان قيد التشغيل
+    [few] { $count } مهام قيد التشغيل
+    [many] { $count } مهمةً قيد التشغيل
+   *[other] { $count } مهمة قيد التشغيل
+}
+strip-waiting-for-you = { $count ->
+    [zero] لا مهام بانتظارك
+    [one] مهمة واحدة بانتظارك
+    [two] مهمتان بانتظارك
+    [few] { $count } مهام بانتظارك
+    [many] { $count } مهمةً بانتظارك
+   *[other] { $count } مهمة بانتظارك
+}
+strip-switch-task = { $text }، تبديل المهمة
+
+## Engine
+engine-installation-incomplete-archmap-exe = التثبيت ناقص: archmap.exe غير موجود. أعد التثبيت.
+engine-reading-map-failed-engine = فشلت قراءة الخريطة: لم يُرجع المحرك شيئًا.
+engine-map-data-can-t = تعذّرت قراءة بيانات الخريطة: { $message }
+engine-map-switched = بُدّلت الخريطة؛ افتحها مرة أخرى.
+engine-unknown-map-edit = تعديل خريطة غير معروف
+engine-open-map-workspace-question = افتح أولًا خريطة مساحة العمل التي فيها السؤال.
+engine-open-map-workspace-proposal = افتح أولًا خريطة مساحة العمل التي فيها الاقتراح.
+engine-map-file-not-found = ملف الخريطة غير موجود: { $mapPath }
+engine-map-engine-can-t = لا يمكن تشغيل محرك الخريطة.
+engine-map-operation-failed-exit = فشلت عملية الخريطة (رمز الخروج { $exitCode })
+
+## Background service link
+host-installation-incomplete-archmap-host = التثبيت ناقص: archmap-host.exe غير موجود. أعد التثبيت.
+host-background-service-can-t = لا يمكن تشغيل الخدمة الخلفية. أغلق النافذة وافتحها مرة أخرى؛ وإن لم يُجدِ ذلك فأعد التثبيت.
+host-background-service-isn-t = الخدمة الخلفية لا تستجيب. أغلق النافذة وافتحها مرة أخرى.
+host-window-background-service-are = إصدار النافذة يختلف عن إصدار الخدمة الخلفية. أعد التثبيت.
+host-background-service-quit-as = توقفت الخدمة الخلفية فور بدئها. أغلق النافذة وافتحها مرة أخرى؛ وإن لم يُجدِ ذلك فأعد التثبيت.
+host-background-service-disconnected-s = انقطع اتصال الخدمة الخلفية؛ لا يُعرف هل تمت هذه الخطوة. أعد الاتصال ثم تحقق من حالة المهمة.
+host-background-service-quit = توقفت الخدمة الخلفية: { $detail }
+host-background-service-quit-2 = توقفت الخدمة الخلفية.
+host-background-service-isn-t-2 = الخدمة الخلفية غير متصلة؛ أعد الاتصال.
+host-background-service-disconnected-so = انقطع اتصال الخدمة الخلفية، فلم تُرسل هذه الخطوة. أعد الاتصال وحاول مرة أخرى.
+
+## Changes view
+diff-previous-page-changes = صفحة التغييرات السابقة
+diff-next-page-changes = صفحة التغييرات التالية
+diff-only-first-48-kib = لا يُعرض إلا أول 48 كيلوبايت من التغييرات. اطّلع على الكل في VS Code.
+diff-from-line = من السطر { $value }
+diff-new-file = {" "}(ملف جديد)
+diff-deleted = {" "}(محذوف)
+diff-was = {" "}(كان { $line })
+diff-binary-file-content-not = ملف ثنائي، لا يُعرض محتواه
+
+## Rich text
+markdown-long-so-only-first = المحتوى طويل، فلا يُعرض إلا أول { $maxLines } سطرًا. انسخ الأصل لرؤيته كله.
+markdown-image-not-loaded = [صورة: { $alt }، لم تُحمَّل]
+markdown-text = { $text } ({ $target })
+markdown-open-link-in-browser = فتح هذا الرابط في المتصفح؟
+markdown-copy-code = نسخ الكود
+markdown-code-copied = نُسخ الكود
+
+## Waiting for you
+decisions-task = مهمة
+decisions-agent-question = سؤال من وكيل
+decisions-map-proposal = اقتراح للخريطة
+decisions-plan = خطة
+decisions-limit-reached = بُلغ الحد
+decisions-deal-with = بحاجة إلى معالجة
+decisions-involves = يشمل{" "}
+decisions-more = {" "}و{ $count } أخرى
+
+## Tags
+tags-pinned = مثبّت
+tags-open = مفتوح
+tags-closed = مطوي
+tags-alt = { $open } (Alt+{ $index })
+tags-close = طي
+tags-open-2 = فتح
+tags-unpin = إلغاء تثبيت { $name }
+tags-pin-so-stays-open = تثبيت { $name } ليبقى مفتوحًا عند فتح علامات تبويب أخرى
+
+## Notifications
+notify-waiting-for-you-new = بانتظارك: { $count } جديدة، و{ $count2 } إجمالًا
+notify-waiting-for-you = بانتظارك: { $count ->
+    [zero] { $count } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $count } عناصر
+    [many] { $count } عنصرًا
+   *[other] { $count } عنصر
+}
+notify-waiting-for-you-nothing = بانتظارك: لا شيء
+notify-something-new-waiting-for = شيء جديد ينتظر قرارك ({ $count } إجمالًا)
+notify-new-things-are-waiting = { $count } أشياء جديدة تنتظر قرارك ({ $count2 } إجمالًا)
+notify-open-archmap-see = افتح ArchMap لتراه
+
+## Tips
+tips-click-step-try = انقر خطوة لتجرّب
+tips-right-pane-says-what = تقول اللوحة اليمنى ما تفعله، وأين كودها، وإلى أين يصل تغييرها.
+tips-once-selected = بعد التحديد
+tips-you-can-ask-what = يمكنك أن تسأل عمّا تفعله، أو أن تقدّم متطلب عمل لها.
+
+## App
+app-something-went-wrong-in = حدث خطأ في النافذة؛ المهام لم تتأثر. السبب مسجل في السجل ويمكنك المتابعة؛ وإن تكرر فأعد تشغيل ArchMap
+
+## Pane splitter
+splitter-resize-right-pane = تغيير عرض اللوحة اليمنى
+
+## Rich text
+markdown-no-description = بلا وصف
+
+## Words named in XAML
+pane-chat = المحادثة والخطط
+pane-close = إغلاق اللوحة اليمنى
+pane-close-tip = إغلاق اللوحة اليمنى (Ctrl+I)
+zoom-out = تصغير
+zoom-out-tip = تصغير (-)
+zoom-fit-tip = الملاءمة للنافذة (0)
+zoom-in = تكبير
+zoom-in-tip = تكبير (+)
+flow-answer-tip = افتح للإجابة
+flow-changed-tip = في هذه الخطوة تغييرات غير مودَعة في مساحة العمل
+modules-tab = الوحدات
+modules-pins-tab = جدول الأطراف
+modules-attach-evidence = إرفاق دليل
+modules-attach-evidence-tip = إرفاق سجل أو تتبع استدعاءات أو التقاط تسلسلي أو CAN بالوحدة المحددة
+modules-add-module-tip = كتابة وحدة واجهة في الخريطة يدويًا
+modules-evidence-tip = حدّد وحدة لترى أدلتها أدناه وفي لوحة الخصائص
+modules-pin = الطرف
+modules-signal = الإشارة
+modules-mode = الوضع
+modules-module = الوحدة
+modules-none-yet = لا وحدات واجهات بعد
+modules-none-said = تُذكر هنا الأجهزة الطرفية والخدمات الخارجية وقواعد البيانات التي يتعامل معها البرنامج. يمكنك إضافة واحدة يدويًا أولًا.
+
+## How a step relates to a module (the map's own words)
+how-receive = تستقبل
+how-read = تقرأ
+how-write = تكتب
+how-configure = تهيّئ
+how-use = تستخدم
+how-interrupt = مقاطعة
+
+## Next steps
+guide-stopping-waiting-for-wrap = جارٍ الإيقاف؛ بانتظار الانتهاء
+guide-wait-for-finish-you = انتظر حتى ينتهي؛ ويمكنك إيقافه عند الحاجة
+guide-wait-for-step-finish = انتظر حتى تنتهي هذه الخطوة
+guide-activity-log-follows-every = سجل النشاط يتابع كل إجراء. لا يمكن تغيير المهمة أثناء تشغيلها.
+guide-first-check-run-didn = تحقق أولًا من عملية التشغيل التي لم تنتهِ بشكل طبيعي
+guide-program-running-has-quit = توقف البرنامج الذي كان يشغّلها، فقد تحوي شجرة العمل عملًا غير مكتمل. بعد التحقق، قرّر هل تبدأ جولة جديدة.
+guide-you-can-start = يمكنك بدء { $after }
+guide-once-started-agent-can = بعد البدء لا يمكن للوكيل تغيير غير الملفات المجمّدة. يمكنك إيقافه متى شئت؛ وتُحفظ التغييرات.
+guide-next-start = التالي: بدء { $after }
+guide-choose-phase-then-start = اختر هذه المرحلة، ثم ابدأ التنفيذ.
+guide-review = مراجعة { $after }
+guide-look-at-red-lines = انظر أولًا إلى الخطوط الحمراء ومذكرة التسليم والتغييرات، ثم راجع.
+guide-next-review = التالي: مراجعة { $after }
+guide-choose-phase-then-review = اختر هذه المرحلة، ثم راجع.
+guide-write-reason-start-new = كتابة السبب وبدء جولة جديدة
+guide-after-stopping-round-can = بعد الإيقاف لا يمكن متابعة الجولة من حيث كانت؛ وتُحفظ تغييرات شجرة العمل.
+guide-see-why-was-sent = معرفة سبب الإعادة وبدء جولة جديدة
+guide-review-evidence-says-what = تذكر أدلة المراجعة ما الذي لم ينجح. قل ما الذي يجب تغييره، ثم ابدأ جولة جديدة.
+guide-review-what-will-be = مراجعة ما سيُدمج
+guide-every-phase-passed-review = نجحت كل المراحل في المراجعة. تتحقق المراجعة أولًا من الإيصال مرة واحدة؛ ولا يُودَع شيء قبل تأكيدك.
+guide-nothing-committed-target-branch = لا يُودَع شيء ولا يتغير الفرع الهدف قبل تأكيدك.
+guide-deal-with-reason-then = معالجة السبب ثم المراجعة مرة أخرى
+guide-not-merged-into-target = لم يُدمج في الفرع الهدف بعد. بعد معالجة الأسباب أدناه يمكنك مراجعة المحتوى نفسه وتأكيده مرة أخرى.
+guide-see-what-was-found = رؤية ما وُجد خاطئًا بعد الدمج
+guide-code-already-on-target = الكود موجود في الفرع الهدف بالفعل. اطّلع على السبب وعالجه قريبًا.
+guide-nothing-for-you-do = لا شيء عليك فعله
+guide-revert-has-been-checked = تم التحقق من التراجع؛ ويمكنك مراجعته في سجل النشاط.
+guide-records-evidence-are-kept = تُحفظ السجلات والأدلة؛ ويمكنك مراجعتها في أي وقت.
+
+## Activity log
+tl-service = الخدمة
+tl-action-background-service-recorded = إجراء سجّلته الخدمة الخلفية
+tl-actual-changes-background-service = التغييرات الفعلية التي تحققت منها الخدمة الخلفية بـ Git
+tl-compiler = المترجم
+tl-what-compiler-reported = ما أفاد به المترجم
+tl-action-you-confirmed = إجراء أكدته أنت
+tl-agent-says = بحسب الوكيل
+tl-what-agent-said-about = ما قاله الوكيل عن نفسه؛ لم تتحقق منه الخدمة الخلفية
+tl-unnamed-action = إجراء بلا اسم
+tl-running-command = جارٍ تنفيذ أمر
+tl-ran-command = نُفّذ أمر
+tl-changing-files = جارٍ تغيير ملفات
+tl-calling-tool = جارٍ استدعاء أداة
+tl-called-tool = استُدعيت أداة
+tl-used-tool = استُخدمت أداة
+tl-searching-web = جارٍ البحث في الويب
+tl-searched-web = تم البحث في الويب
+tl-model-working = النموذج يعمل
+tl-tool-request-blocked = حُظر طلب أداة
+tl-refused = مرفوض
+tl-succeeded = نجح
+tl-failed-exit-code = فشل · رمز الخروج { $code }
+tl-run-s-usage = استهلاك هذا التشغيل
+tl-limit-reached-round-stopped = بُلغ الحد؛ توقفت هذه الجولة
+tl-round-s-phase-limits = حُدّثت حدود مراحل هذه الجولة
+tl-dispatch-confirmed-scope-prompts = تأكد الإسناد؛ وجُمّد النطاق والموجّهات
+tl-required-test-command-saved = حُفظ أمر الاختبار المطلوب
+tl-implementation-started = بدأ التنفيذ
+tl-checked-changed = تم التحقق: تغيّر { $files_count ->
+    [zero] { $files_count } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files_count } ملفات
+    [many] { $files_count } ملفًا
+   *[other] { $files_count } ملف
+}
+tl-phase-delivered = سُلّمت المرحلة
+tl-review-done = انتهت المراجعة
+tl-review-interrupted = انقطعت المراجعة
+tl-required-test-started = بدأ الاختبار المطلوب
+tl-required-test-finished = انتهى الاختبار المطلوب
+tl-didn-t-pass-exit = لم ينجح · رمز الخروج { $code }
+tl-no-result = لا نتيجة
+tl-required-test-expired = انتهت صلاحية الاختبار المطلوب
+tl-required-test-interrupted = انقطع الاختبار المطلوب
+tl-review-results-confirmed = تأكدت نتائج المراجعة
+tl-ready-merge = جاهز للدمج
+tl-item = البند { $as_str }: { $as_str2 }
+tl-per-item-sign-off = سُجّلت أسباب الاعتماد بندًا بندًا
+tl-task-stopped-worktree-kept = توقفت المهمة؛ وحُفظت شجرة العمل
+tl-last-run-didn-t = لم ينتهِ آخر تشغيل بشكل طبيعي
+tl-phase-handed-over = سُلّمت المرحلة إلى { $to }
+tl-external-tracker-references-updated = حُدّثت مراجع المتتبع الخارجي
+tl-actual-model = النموذج الفعلي
+tl-claimed-steps = تولّى خطوات
+tl-reported-progress = أبلغ عن تقدّم
+tl-asked-question = طرح سؤالًا
+tl-proposed-map-change = اقترح تغييرًا في الخريطة
+tl-sent-report = أرسل تقريرًا
+tl-checkpoint-recorded = سُجّلت نقطة تحقق
+tl-merge-confirmed = تأكد الدمج
+tl-reverting-merge-confirmed = تأكد التراجع عن الدمج
+tl-merge-reverted = تم التراجع عن الدمج
+tl-revert-refused = رُفض التراجع
+tl-revert-record-not-verified = سجل تراجع لم يُتحقق منه
+tl-merged-into-target-branch = دُمج في الفرع الهدف
+tl-merged-check-afterwards-found = دُمج؛ ووجد التحقق اللاحق مشكلة
+tl-needs-attention = يحتاج اهتمامًا
+tl-external-map-updated = حُدّثت الخريطة الخارجية
+tl-applied = طُبّق
+tl-task-committed-not-merged = أُودعت المهمة؛ ولم تُدمج في الفرع الهدف بعد
+tl-waiting-merge = بانتظار الدمج
+tl-merge-refused = رُفض الدمج
+tl-s = { $ms }.{ $ms2 } ث
+tl-min-s = { $minutes } د { $ms } ث
+
+## Service calls
+calls-do-item-has-changed = تغيّر عنصر المهام هذا؛ تحقق منه قبل المتابعة.
+calls-map-was-switched-refresh = بُدّلت الخريطة؛ حدّث النشاط.
+calls-map-s-activity-list = قائمة نشاط الخريطة ناقصة؛ أعد قراءتها.
+calls-map-being-made-for = تُنشأ خريطة لمستودع الآن؛ انتظر حتى تكتمل قبل إنشاء التالية.
+calls-repository-isn-t-in = هذا المستودع ليس في مجموعة المستودعات، أو ليس على هذا الحاسوب
+calls-added-from = أُضيفت { $step } من { $repo }
+calls-changed-how-used = تغيّرت طريقة استخدام { $step }
+calls-repository-isn-t-in-2 = هذا المستودع ليس في مجموعة المستودعات، أو ليس على هذا الحاسوب.
+calls-path-too-long-go = هذا المسار طويل جدًا؛ عُد إلى الخريطة وادخل من جديد.
+calls-record-has-no-source = لا موضع مصدر يمكن فتحه لهذا السجل.
+calls-only-items-business-plan = لا تُضاف الملفات إلا إلى عناصر خطة عمل.
+calls-dispatch-review-sheet-has = أُغلقت ورقة مراجعة الإسناد.
+calls-role-can-t-be = تعذّر العثور على هذا الدور.
+calls-role-s-settings-can = تعذّر العثور على إعدادات هذا الدور.
+calls-phase-depends-on-isn = المرحلة التي يعتمد عليها غير صالحة.
+calls-enter-test-name = أدخل اسم الاختبار.
+calls-review-sheet-changed-before = تغيّرت ورقة المراجعة قبل تأكيدك؛ تحقق منها مرة أخرى.
+calls-project-s-roles-are = حُفظت أدوار المشروع.
+calls-choose-codex-claude-or = اختر Codex أو Claude أو Gemini.
+calls-step-no-longer-on = لم تعد هذه الخطوة على الخريطة.
+calls-choose-task-first = اختر مهمة أولًا.
+calls-task-or-round-has = تغيّرت المهمة أو الجولة؛ تحقق قبل المتابعة.
+calls-enter-review-reason = أدخل سبب المراجعة.
+calls-what-will-be-merged = تغيّر ما سيُدمج؛ راجعه مرة أخرى.
+calls-enter-message = أدخل الرسالة.
+calls-confirm-external-map-s = أكّد تحديث الخريطة الخارجية أولًا.
+
+## Chat (service)
+hchat-looking-up-client-s = جارٍ البحث في قائمة نماذج العميل…
+hchat-model-list-connection-closed = أُغلق الاتصال بقائمة النماذج
+hchat-model-list = قائمة نماذج { $provider }: { $e }
+hchat-model-connection-closed = أُغلق الاتصال بالنموذج
+hchat-plan-can-t-go =
+    {""}
+    {""}
+    لا يمكن نقل الخطة إلى الإسناد: { $e }
+hchat-file-must-be-inside = يجب أن يكون @ملف داخل المشروع.
+hchat-file-can-t-be = تعذّر العثور على الملف أو قراءته.
+hchat-project-folder-can-t = تعذّرت قراءة مجلد المشروع.
+hchat-file-isn-t-in = الملف ليس ضمن المشروع.
+hchat-no-permission-read = لا إذن بقراءته.
+hchat-attachment-s-size-can = تعذّرت معرفة حجم المرفق.
+hchat-attachment-bytes-over-64 = حجم المرفق { $size } بايت، وهو يتجاوز حد 64 كيلوبايت.
+hchat-attachment-must-be-utf = يجب أن يكون المرفق نصًّا بترميز UTF-8 لا يتجاوز 64 كيلوبايت.
+hchat-conversation-already-running = هناك محادثة جارية بالفعل.
+hchat-open-map = فتح خريطة
+hchat-enter-question-actual-model = أدخل السؤال والمعرّف الفعلي للنموذج.
+hchat-unknown-agent = وكيل غير معروف
+hchat-read-only-access-hasn = لم يُتحقَّق من الوصول للقراءة فقط لهذا النموذج على هذا النظام.
+hchat-version-plan-doesn-t = هذا الإصدار من الخطة غير موجود.
+hchat-there-s-newer-version = يوجد إصدار أحدث من الخطة؛ أبدِ رأيك فيه.
+hchat-there-s-newer-version-2 = يوجد إصدار أحدث من الخطة؛ استخدمه.
+hchat-version-has-no-business = لا توجد خطة عمل في هذا الإصدار.
+hchat-plan-has-no-such = لا يوجد هذا البند في الخطة.
+hchat-plan-s-record-has = تغيّر سجل الخطة؛ احذف البند القديم من قائمة المهام ثم أضفه من جديد.
+hchat-linked-existing-do-item = رُبط بالبند الموجود في قائمة المهام · { $title }
+hchat-already-in-do-list = «{ $title }» موجود بالفعل في قائمة المهام.
+hchat-added-do-list = أُضيف إلى قائمة المهام · { $step }
+hchat-for-business-plan-add = في خطة العمل، أضف كل بند إلى قائمة المهام من «التفصيل التقني».
+hchat-round-was-question-there = كانت هذه الجولة سؤالًا؛ لا توجد خطة لنقلها إلى قائمة المهام.
+hchat-plan-isn-t-tied = هذه الخطة غير مرتبطة بأي خطوة. أضف خطوات إلى السياق وأعد إعدادها.
+hchat-plan-in-do-list = الخطة في قائمة المهام.
+hchat-plan-in-do-list-2 = الخطة في قائمة المهام؛ احتُفظ بطلبات التغيير التي كتبتها: { $join }
+hchat-chosen-can-t-be = { $status }. لا يمكن استخدام النموذج المختار { $model } الآن؛ اختر نموذجًا آخر
+hchat-claude-s-official-list = تضم قائمة Claude الرسمية { $usable_count ->
+    [zero] { $usable_count } نماذج
+    [one] نموذجًا واحدًا
+    [two] نموذجين
+    [few] { $usable_count } نماذج
+    [many] { $usable_count } نموذجًا
+   *[other] { $usable_count } نموذج
+} للاختيار
+hchat-these-can-t-confirm = . لا تستطيع هذه النماذج تأكيد أي نموذج أجاب فعلًا، لذا لا تُعرض بعد: { $join }
+hchat-returned = أعاد { $provider } { $live_count ->
+    [zero] { $live_count } نماذج
+    [one] نموذجًا واحدًا
+    [two] نموذجين
+    [few] { $live_count } نماذج
+    [many] { $live_count } نموذجًا
+   *[other] { $live_count } نموذج
+}
+hchat-read = قُرئ · { $display } · { $bytes }
+hchat-read-2 = قُرئ · { $display }
+
+## Service views
+view-workspace-clean = مساحة العمل نظيفة
+view-text = { $dirty ->
+    [zero] { $dirty } تغييرات غير مودَعة
+    [one] تغيير واحد غير مودَع
+    [two] تغييران غير مودَعين
+    [few] { $dirty } تغييرات غير مودَعة
+    [many] { $dirty } تغييرًا غير مودَع
+   *[other] { $dirty } تغيير غير مودَع
+}
+view-nothing-committed-yet = لم يُودَع شيء بعد
+view-not-on-branch = ليس على فرع { $hint }
+view-not-in-git = ليس في Git
+view-can-t-check-workspace = تعذّر فحص مساحة العمل
+view-checking-workspace = جارٍ فحص مساحة العمل…
+view-text-2 = { $text } ({ $detail })
+view-text-3 = { $a }، { $b }
+view-more = { $a }، { $b } و{ $titles_count } أخرى
+view-task = هذه المهمة
+view-text-4 = «{ $title }»
+view-can-be-checked-once = يمكن فحصها بعد اجتياز كل المراحل المراجعة
+view-interrupted = مُقاطَع
+view-expired = منتهي الصلاحية
+view-not-run-yet = لم يُشغَّل بعد
+view-no-command-set-yet = لم يُحدَّد أمر بعد
+view-stopped-as-asked-didn = أُوقف كما طلبت، ولم يكتمل
+view-over-time-limit-stopped = تجاوز الحد الزمني، فأُوقف
+view-round-command-or-files = تغيّرت الجولة أو الأمر أو الملفات بعد التشغيل؛ شغّله مرة أخرى
+view-merged-check-found-problem = دُمج؛ وجد الفحص مشكلة
+view-external-map-applied-code = طُبّقت الخريطة الخارجية؛ لم يتغيّر فرع الكود
+view-merge-refused = رُفض الدمج
+view-task-committed-not-merged = أُودعت المهمة؛ لم تُدمج في الفرع الهدف بعد
+view-workspace-integrity = سلامة مساحة العمل
+view-role-scope = الدور / النطاق
+view-read-only-review = مراجعة للقراءة فقط
+view-code-locations = مواضع الكود
+view-business-review = مراجعة العمل
+view-not-verified = لم يُتحقَّق منه
+view-not-applicable = لا ينطبق
+view-took = استغرق { $took }
+
+## Activity work
+aw-task-folder-missing = مجلد المهمة مفقود
+aw-task-doesn-t-belong = المهمة لا تنتمي إلى worktree هذا المشروع.
+aw-map-has-no-file = ليس للخريطة اسم ملف
+aw-task-map-isn-t = خريطة المهمة ليست في المجلد الخاص بهذا المشروع.
+aw-task-s-git-worktree = تغيّر worktree الخاص بـ Git أو فرع المهمة.
+aw-changed-files = الملفات المتغيّرة
+aw-places-reached = المواضع التي وصل إليها
+aw-functions-not-confirmed = دوال غير مؤكَّدة
+aw-place-not-on-map = موضع ليس على الخريطة
+aw-code-location-needs-checking = موضع الكود يحتاج إلى فحص
+aw-task-has-passed-review = اجتازت المهمة المراجعة؛ هذه الصفحة للقراءة فقط.
+aw-original-task-has-passed = اجتازت المهمة الأصلية المراجعة أو دُمجت؛ هذه الصفحة للقراءة فقط.
+aw-map-or-task-changed = تغيّرت الخريطة أو المهمة أثناء قراءتها؛ افحص مرة أخرى.
+aw-map-changed-after-was = تغيّرت الخريطة بعد عرضها؛ افحص مرة أخرى.
+aw-question-doesn-t-match = السؤال لا يطابق هذا الفحص
+aw-answer-was-written-into = كُتبت الإجابة في سجل الخريطة المعروض.
+aw-proposal-doesn-t-match = الاقتراح لا يطابق هذا الفحص
+aw-proposal-approved-its-differences = تمت الموافقة على الاقتراح وسُجّلت فروقه.
+aw-proposal-rejected = رُفض الاقتراح.
+aw-changed-functions-can-only = لا يمكن وضع الدوال المتغيّرة إلا داخل worktree مهمة
+aw-function-no-longer-waiting = لم تعد هذه الدالة بانتظار الوضع؛ افحص مرة أخرى.
+aw-task-s-content-changed = تغيّر محتوى المهمة؛ افحص مرة أخرى.
+aw-placed-in-task-map = وُضع { $code } في خريطة المهمة
+aw-refresh-isn-t-write = التحديث ليس كتابة
+aw-older-task-s-content = تغيّر محتوى المهمة الأقدم أو حالتها؛ افحص مرة أخرى.
+aw-check-current-content-first = افحص المحتوى الحالي أولًا
+aw-checking-please-wait = جارٍ الفحص؛ يُرجى الانتظار.
+aw-window-has-closed = أُغلقت هذه النافذة.
+aw-approved-proposal-can-t = تعذّر العثور على ذلك الاقتراح الموافَق عليه؛ افحص مرة أخرى.
+aw-checking-thread-has-ended = انتهى خيط الفحص
+aw-checking-current-state-failed = { $note } فشل فحص الحالة الراهنة: { $e }
+aw-map-change = تغيير الخريطة
+
+## Task actions
+ha-implementing = جارٍ التنفيذ
+ha-independent-review-running = مراجعة مستقلة جارية
+ha-submitting-your-review = جارٍ إرسال مراجعتك
+ha-checking-review-results = جارٍ فحص نتائج المراجعة
+ha-starting-new-round = جارٍ بدء جولة جديدة
+ha-preparing-merge-review = جارٍ تحضير مراجعة الدمج
+ha-merging = جارٍ الدمج
+ha-preparing-revert-review = جارٍ تحضير مراجعة التراجع
+ha-reverting-merge = جارٍ التراجع عن الدمج
+ha-reading-test-results = جارٍ قراءة نتائج الاختبارات
+ha-saving-test-command = جارٍ حفظ أمر الاختبار
+ha-running-required-tests = جارٍ تشغيل الاختبارات المطلوبة
+ha-handing-over-next-phase = جارٍ تسليم المهمة إلى المرحلة التالية
+ha-exporting-summary = جارٍ تصدير الملخص
+ha-updating-external-tracker = جارٍ تحديث المتتبع الخارجي
+ha-wait-for-current-action = انتظر حتى ينتهي الإجراء الحالي
+ha-task-has-nothing-running = لا شيء قيد التشغيل في هذه المهمة.
+ha-task-doing-another-step = هذه المهمة تنفّذ خطوة أخرى؛ حاول مرة أخرى بعد انتهائها.
+ha-reference-material-over-64 = المادة المرجعية تتجاوز 64 كيلوبايت
+ha-external-reference-json-isn = ملف JSON المرجعي الخارجي غير صالح: { $e }
+ha-test = { $name }: اختبار { $known }
+ha-stopped-as-asked = أُوقف { $name } كما طلبت · { $e }
+ha-step-was-interrupted-unexpectedly = انقطعت هذه الخطوة على نحو غير متوقع؛ يُرجى المحاولة مرة أخرى.
+ha-copied-s-summary-references = نُسخ ملخص { $name } ومراجعه
+ha-added = { $name }: { $count ->
+    [zero] أُضيفت { $count } مراجع للمتتبع الخارجي
+    [one] أُضيف مرجع واحد للمتتبع الخارجي
+    [two] أُضيف مرجعان للمتتبع الخارجي
+    [few] أُضيفت { $count } مراجع للمتتبع الخارجي
+    [many] أُضيف { $count } مرجعًا للمتتبع الخارجي
+   *[other] أُضيف { $count } مرجع للمتتبع الخارجي
+}
+ha-updated = حُدّث { $name }
+ha-reverted-s-merge = تم التراجع عن دمج { $name }
+ha-committed-but-not-merged = أُودع { $name } لكنه لم يُدمج في الفرع الهدف بعد · { $reason }
+ha-s-external-map-updated = حُدّثت الخريطة الخارجية لـ { $name }؛ { $if }. الأصل محفوظ نسخةً احتياطية في مجلد المهمة
+ha-code-merged-into-target = الكود مدموج في الفرع الهدف
+ha-target-branch-didn-t = لم يتغيّر الفرع الهدف
+ha-merged-into-target-branch = دُمج { $name } في الفرع الهدف
+ha-merged-into-target-branch-2 = دُمج { $name } في الفرع الهدف · { $reason }
+
+## Task view
+tv-task-s-worktree-moved = نُقل worktree المهمة؛ حدّث المهام قبل فتحه.
+tv-worktree-can-t-be = لا يمكن فتح هذا الـ worktree في VS Code.
+tv-worktree-path-can-t = { $id }: تعذّر التحقق من مسار الـ worktree
+tv-git-baseline-isn-t = { $id }: خط أساس Git غير صالح
+tv-external-map-applied = طُبّقت الخريطة الخارجية
+tv-review-passed = اجتازت المراجعة
+tv-delivered-waiting-for-review = سُلّمت، بانتظار المراجعة
+tv-run-didn-t-finish = لم يكتمل أحد التشغيلات؛ يحتاج إلى فحص
+tv-assigned = أُسندت
+tv-committed-waiting-merge = أُودعت، بانتظار الدمج
+tv-review-confirmed-waiting-merge = تأكدت المراجعة، بانتظار الدمج
+tv-waiting-for-review-be = بانتظار تأكيد المراجعة
+tv-waiting-run = بانتظار التشغيل
+tv-some-phases-delivered = سُلّمت بعض المراحل
+tv-red-line-checking-thread = انتهى خيط فحص الخطوط الحمراء
+tv-phase-has-no-delivery = لا تسليم لهذه المرحلة
+tv-past-delivery-has-no = لا يحتوي هذا التسليم السابق على سجل لتغييرات المرحلة
+tv-changes-when-phase-delivered =
+    التغييرات عند تسليم هذه المرحلة
+    { $body }
+tv-every-change-since-dispatch =
+    كل التغييرات منذ الإسناد
+    { $from_utf8_lossy }
+tv-candidate-changes-external-map =
+    {""}
+    التغييرات المرشّحة للخريطة الخارجية
+    {""}
+tv-worktree-changed-while-reading = تغيّر الـ worktree أثناء القراءة؛ انظر إلى التغييرات مرة أخرى.
+
+## Task actions
+ha-code-merged = الكود مدموج في الفرع الهدف
+ha-target-unchanged = لم يتغيّر الفرع الهدف
+
+## Chat (service)
+
+## Assembly (service)
+asm-new-project-s-map = تعذّرت قراءة خريطة المشروع الجديد: { $e }
+asm-new-project-s-map-2 = خريطة المشروع الجديد ليست بالتنسيق الصحيح: { $e }
+asm-map-has-be-in = يجب أن تكون الخريطة داخل مجلد
+asm-new-project-s-folder = تعذّر إنشاء مجلد المشروع الجديد: { $e }
+asm-folder-already-has-map = هذا المجلد فيه خريطة بالفعل. لإضافة وحدات إليه، افتحه فحسب.
+asm-new-project = مشروع جديد
+asm-new-project-put-together = مشروع جديد مُجمَّع من وحدات موجودة. كل خطوة تذكر المستودع الذي جاءت منه وكيف تُستخدم؛ وحين يدخل كودها تكون قد استقرّت.
+asm-has-no-map-yet = ليس لـ { $source } خريطة بعد. افتحه وارسم خريطة أولًا.
+asm-s-map-has-no = خريطة { $source } لا تحتوي على { $step }
+asm-there-s-no-assembly = لا يوجد تغيير تجميع للتراجع عنه أو إعادته.
+asm-map-couldn-t-be = تعذّرت إعادة كتابة الخريطة: { $e }
+asm-step-other-steps-in = هذه الخطوة مكتوبة بـ { $iter }، وباقي خطوات المشروع الجديد مكتوبة بـ { $iter2 }: لغتان مختلفتان. اختر «للمرجع فقط»، أو اربطها عبر واجهة.
+asm-new-project-s-map-3 = خريطة المشروع الجديد ليست في مجلد docs.
+asm-repository-has-no-map = ليس لهذا المستودع خريطة بعد.
+asm-code-reading-thread-ended = انتهى خيط قراءة الكود على نحو غير متوقع
+asm-assembly-order-thread-ended = انتهى خيط ترتيب التجميع على نحو غير متوقع
+asm-new-project-s-map-4 = لا توجد بعد في خريطة المشروع الجديد خطوات مضافة من مستودعات أخرى.
+asm-source-isn-t-in = المصدر { $name } ليس في مجموعة المستودعات؛ أعد إضافته أولًا.
+asm-has-no-map = ليس لـ { $name } خريطة
+
+## Project maps
+pmaps-interface-modules-couldn-t = تعذّرت قراءة وحدات الواجهة من إعدادات المشروع؛ سيضيفها الوكيل عند رسم الخريطة
+pmaps-choose-repository-folder = اختر مجلد مستودع
+pmaps-repository-folder-has-no = مجلد المستودع بلا اسم
+pmaps-repository-already-has-map = لهذا المستودع خريطة بالفعل؛ افتحها مباشرة
+pmaps-can-t-check-whether = تعذّر التحقق مما إذا كان للمستودع خريطة بالفعل
+pmaps-can-t-find-archmap = تعذّر العثور على مجلد بيانات ArchMap
+pmaps-can-t-read-repository = تعذّرت قراءة اسم مجلد المستودع
+pmaps-there-s-already-file = يوجد ملف هناك بالفعل؛ اختر مكانًا آخر
+pmaps-choose-where-map-file = اختر مكان ملف الخريطة
+pmaps-can-t-find-map = تعذّر العثور على مجلد الخريطة
+pmaps-choose-place-in-archmap = اختر مكانًا في مجلد بيانات ArchMap، خارج المستودع
+pmaps-can-t-find-project = تعذّر العثور على تفضيلات المشروع
+pmaps-place-keeps-project-preferences = هذا المكان يحفظ تفضيلات المشروع؛ اختر مكانًا آخر
+pmaps-can-t-make-map = تعذّر إنشاء مجلد الخريطة
+pmaps-can-t-make-map-2 = تعذّر إنشاء مسودة الخريطة
+pmaps-can-t-write-map = تعذّرت كتابة مسودة الخريطة
+pmaps-can-t-save-map = تعذّر حفظ مسودة الخريطة
+
+## Repo group (service)
+rgroup-repository-set-map-only = هذا المستودع مضبوط على «الخريطة فقط»: لا يُقرأ كوده، لذا لا يمكن رؤيته هنا. ألغِ تحديد «الخريطة فقط» في مجموعة المستودعات.
+rgroup-repo-group-couldn-t = تعذّر حفظ مجموعة المستودعات: { $e }
+rgroup-repo-group-file-couldn = تعذّر حفظ ملف مجموعة المستودعات: { $e }
+rgroup-repo-group-file-can = تعذّرت قراءة ملف مجموعة المستودعات هذا: { $e }
+rgroup-repository-isn-t-in = ذلك المستودع ليس في مجموعة المستودعات
+rgroup-repository-has-no-git = لا يوجد عنوان Git مسجّل لهذا المستودع؛ ابحث عنه بنفسك وأضف المجلد.
+rgroup-folder-already-has-folder = في ذلك المكان مجلد بالاسم نفسه؛ اختر مكانًا آخر.
+rgroup-doesn-t-look-like = لا يبدو هذا عنوان Git.
+rgroup-choose-two-four-steps = اختر من خطوتين إلى أربع خطوات للمقارنة.
+rgroup-repository-isn-t-in-2 = ذلك المستودع ليس في مجموعة المستودعات.
+rgroup-isn-t-on-computer = { $name } ليس على هذا الحاسوب؛ استنسخه أولًا.
+rgroup-has-no-map-yet = ليس لـ { $name } خريطة بعد.
+rgroup-s-map-can-t = تعذّرت قراءة خريطة { $name }.
+rgroup-system-map-needs-at = تحتاج خريطة النظام إلى مستودعين على الأقل لكل منهما خريطة. أضف مستودعات إلى المجموعة أولًا؛ وافتح ما ليس له خريطة وارسمها.
+rgroup-system-map-thread-ended = انتهى خيط خريطة النظام على نحو غير متوقع
+rgroup-s-map-can-t-2 = تعذّرت قراءة خريطة { $name }: { $e }
+rgroup-s-map-isn-t = خريطة { $name } ليست بالتنسيق الصحيح: { $e }
+rgroup-system-map-couldn-t = تعذّر حفظ خريطة النظام: { $e }
+
+## Usage
+usage-min-s = { $minutes } د { $seconds } ث
+usage-s = { $seconds } ث
+usage-took = استغرق { $time }
+usage-text = { $actions ->
+    [zero] { $actions } إجراءات
+    [one] إجراء واحد
+    [two] إجراءان
+    [few] { $actions } إجراءات
+    [many] { $actions } إجراءً
+   *[other] { $actions } إجراء
+}
+usage-text-2 = { $calls ->
+    [zero] { $calls } استدعاءات
+    [one] استدعاء واحد
+    [two] استدعاءان
+    [few] { $calls } استدعاءات
+    [many] { $calls } استدعاءً
+   *[other] { $calls } استدعاء
+}
+usage-tokens-in-from-cache = رموز الإدخال: { $token_count } (من الذاكرة المؤقتة: { $token_count2 })
+usage-tokens-in = رموز الإدخال: { $token_count }
+usage-tokens-from-cache = رموز من الذاكرة المؤقتة: { $token_count }
+usage-tokens-out = رموز الإخراج: { $token_count }
+usage-min = { $minutes } د
+usage-h = { $hours } س
+usage-h-min = { $hours } س { $minutes } د
+usage-about-tokens = نحو { $about } من الرموز
+
+## Source links
+srcl-source-file-can-t = تعذّر العثور على الملف المصدر { $file }
+srcl-line-number-too-large = رقم السطر كبير جدًّا
+srcl-line-number-outside-current = رقم السطر خارج الملف الحالي.
+srcl-setting-defined-in-several = الإعداد معرَّف في عدة أماكن، لذا يتعذّر تحديد سطره المصدر.
+srcl-setting-can-t-be = تعذّر العثور على الإعداد في الملف الحالي.
+srcl-file-outside-worktree = الملف خارج الـ worktree
+srcl-symbol-matches-in-current = يطابق الرمز { $symbol } { $rows_count ->
+    [zero] { $rows_count } مواضع
+    [one] موضعًا واحدًا
+    [two] موضعين
+    [few] { $rows_count } مواضع
+    [many] { $rows_count } موضعًا
+   *[other] { $rows_count } موضع
+} في الملف الحالي.
+srcl-function-s-place-in = تعذّر العثور على موضع هذه الدالة في الكود.
+srcl-code-changed-while-finding = تغيّر الكود أثناء البحث؛ يُرجى المحاولة مرة أخرى.
+srcl-vs-code-can-t = تعذّر العثور على VS Code. ثبّت VS Code وحاول مرة أخرى.
+srcl-finding-current-source = جارٍ البحث عن المصدر الحالي…
+srcl-source-finding-thread-has = أُغلق خيط البحث عن المصدر
+srcl-source-file-has-been = حُذف الملف المصدر
+srcl-copied = نُسخ { $location }
+srcl-opened = فُتح { $location }
+
+## Pre checks
+hchecks-agent = هذا الوكيل
+hchecks-can-t-change-code = لا يستطيع { $name } تغيير الكود على هذا الحاسوب بعد: لم يُتحقَّق من عزل ملفاته، لذا سيوقفه الفحص. استخدم Codex للتنفيذ.
+hchecks-claude-code-looks-only = لا ينظر Claude Code إلا إلى مذكرة التسليم والتغييرات ونتائج الاختبارات المرسلة إليه، ولا يفتح مجلد الكود. يجب أن يكون هذا الحاسوب مسجّل الدخول إلى Claude ويشغّل وكيل أمان Claude (Claude Proxy Guard).
+hchecks-gemini-looks-only-at = لا ينظر Gemini إلا إلى مذكرة التسليم والتغييرات ونتائج الاختبارات المرسلة إليه؛ لا يستطيع استخدام أي أداة ولا يفتح مجلد الكود.
+hchecks-checking-permissions-on-computer = جارٍ فحص الأذونات على هذا الحاسوب.
+hchecks-check-permissions-on-computer = افحص الأذونات على هذا الحاسوب أولًا.
+hchecks-treview-by-person = { $role }	مراجعة · بيد شخص
+hchecks-t-no-agent-set = { $role }	{ $part } · لم يُحدَّد وكيل
+hchecks-tsees-only-what-s = { $role }	يرى ما يُرسل إليه فقط · { $actual } · لا يُرسل إلا مذكرة التسليم والخطوات المختارة وتغييرات هذا الدور ونتائج الاختبارات المطلوبة؛ ولا يستطيع استخدام الأدوات
+hchecks-tthis-kind-review-can = { $role }	لا يمكن استخدام هذا النوع من المراجعة الآن: { $e }
+hchecks-version-unknown = الإصدار غير معروف
+hchecks-t-usable-t = { $role }	{ $part } · { $name } { $model } · قابل للاستخدام	{ $version } · { $detail }
+hchecks-t-blocked-t = { $role }	{ $part } · { $name } { $model } · محظور: { $detail }	{ $version }
+hchecks-preview-thread-was-interrupted = انقطع خيط المعاينة
+hchecks-pre-check-thread-has = أُغلق خيط الفحص المسبق.
+
+## Session
+hsession-older-project-preferences-couldn = تعذّرت قراءة تفضيلات المشروع القديمة: { $e }
+hsession-project-preferences-couldn-t = تعذّرت قراءة تفضيلات المشروع: { $e }
+hsession-map-activity-waiting-for = تعذّرت قراءة نشاط الخريطة الذي ينتظر المراجعة: { $e }
+hsession-recent-projects-couldn-t = تعذّر حفظ المشاريع الأخيرة: { $e }
+hsession-project-preferences-couldn-t-2 = تعذّر حفظ تفضيلات المشروع: { $e }
+hsession-task-can-t-be = تعذّر العثور على هذه المهمة؛ حدّث قائمة المهام.
+hsession-project-s-tasks-couldn = تعذّرت قراءة مهام المشروع؛ حدّث وحاول مرة أخرى
+hsession-current-map-couldn-t = تعذّرت قراءة الخريطة الحالية
+hsession-map-has-changed-open = تغيّرت الخريطة؛ افتحها مرة أخرى قبل إصلاحها
+hsession-map-do-item-couldn = تعذّر حفظ بند قائمة المهام الخاص بالخريطة؛ يُرجى المحاولة مرة أخرى
+hsession-what-you-selected-no = ما حدّدته لم يعد على الخريطة؛ حدّد مرة أخرى.
+hsession-frozen-waiting-for-you = { $task_name } مجمّدة وتنتظر أن تبدأها.
+
+## Workspace agents
+hagents-what-agent-said-about = ما قاله الوكيل عن نفسه، دون تحقق
+hagents-submitted-map-proposal = قدّم اقتراحًا للخريطة
+hagents-reported-interface-evidence = أبلغ عن أدلة الواجهات
+hagents-reported-test-results = أبلغ عن نتائج الاختبارات
+hagents-earlier-record-not-checked = سجل سابق، لم يُفحص الآن
+hagents-round = الجولة { $round }
+
+## Service: task_info
+task-info-task-root-folder-can = تعذّر العثور على المجلد الجذر للمهام
+task-info-older-task-isn-t = المهمة الأقدم ليست في المشروع الحالي
+task-info-task-reading-thread-has = انتهى خيط قراءة المهام.
+task-info-frozen-prompt-settings = { $stage_name } · الموجّه والإعدادات المجمّدة
+task-info-task-s-round-has = تغيّرت جولة المهمة؛ افتحها مرة أخرى.
+task-info-phase-can-t-be = تعذّر العثور على هذه المرحلة؛ حدّث المهام.
+
+## Service: dispatch/review
+dispatch-review-file-isn-t-among = هذا الملف ليس من الملفات التي يمكن اختيارها.
+dispatch-review-several-phases-picked-map = اختارت عدة مراحل هذه الخريطة؛ أزلها من المراحل الأخرى، أو أسندها كلًّا على حدة
+dispatch-review-project-has-uncommitted-changes = في المشروع تغييرات غير مودَعة. أودِعها أو تراجع عنها أولًا، ثم أسند.
+dispatch-review-choose-agent-implements = { $role }: اختر الوكيل المنفّذ.
+dispatch-review-choose-how-s-reviewed = { $role }: اختر طريقة المراجعة.
+dispatch-review-enter-review-model-or = { $role }: أدخل نموذج المراجعة، أو غيّرها إلى المراجعة اليدوية.
+dispatch-review-review-implementation-use-same = { $role }: تستخدم المراجعة والتنفيذ النموذج نفسه، فلا تكون المراجعة مستقلة. اختر نموذج مراجعة آخر، أو راجع يدويًّا.
+dispatch-review-tick-at-least-one = { $name }: حدّد ملفًا واحدًا على الأقل يُسمح له بتغييره.
+
+## Service: next
+next-round-has-already-passed = اجتازت هذه الجولة المراجعة بالفعل
+next-phase-has-already-delivered = سلّمت هذه المرحلة بالفعل
+next-run-didn-t-end = لم ينتهِ أحد التشغيلات على نحو طبيعي؛ اختر «فحص التشغيلات غير المكتملة» أولًا
+next-task-has-stopped-start = توقفت المهمة؛ ابدأ جولة جديدة للمتابعة
+next-finish-phase-depends-on = أنهِ المرحلة التي تعتمد عليها أولًا
+next-can-be-reviewed-once = يمكن مراجعتها بعد أن تسلّم كل المراحل
+
+## Service: map_updates
+map-updates-map-update-agent-handed = تحديث الخريطة الذي سلّمه الوكيل فيه ما لا يستطيع Coevon قراءته. اطلب من الوكيل تشغيل الفحص والإصلاح حتى ينجح، ثم تسليمه.
+map-updates-no-map-update-waiting = لا يوجد تحديث للخريطة بانتظار المراجعة
+map-updates-after-accepting-map-check = بعد القبول يفشل فحص الخريطة: { $first }
+map-updates-map-update-agent-handed-2 = تحديث الخريطة الذي سلّمه الوكيل ليس JSON كاملًا؛ يوجد خطأ قرب السطر { $line }. اطلب من الوكيل إصلاحه ثم تسليمه.
+map-updates-what-agent-handed-in = ما سلّمه الوكيل ليس خريطة: لا توجد فيه قائمة أقسام. اطلب من الوكيل نسخ الخريطة كما يقول الطلب، ثم تغييرها.
+map-updates-map-update-agent-handed-3 = تحديث الخريطة الذي سلّمه الوكيل لم يجتز الفحص ({ $found_count ->
+    [zero] { $found_count } مواضع
+    [one] موضع واحد
+    [two] موضعان
+    [few] { $found_count } مواضع
+    [many] { $found_count } موضعًا
+   *[other] { $found_count } موضع
+})، مثلًا: { $first }. اطلب من الوكيل تشغيل الفحص والإصلاح حتى ينجح، ثم تسليمه.
+
+## Service: dispatch/scope
+dispatch-scope-file-scope-must-be = يجب أن يتكون نطاق الملفات من ملفات نسبية إلى المستودع، دون مسارات أصل.
+dispatch-scope-parent-folder-missing = المجلد الأصل مفقود
+dispatch-scope-new-file-s-parent = يجب أن يكون المجلد الأصل للملف الجديد موجودًا وقابلًا للتحقق
+dispatch-scope-new-file-s-parent-2 = المجلد الأصل للملف الجديد خارج المستودع.
+dispatch-scope-work-can-t-be = لا يمكن إسناد العمل إلى هذا المجلد.
+dispatch-scope-file-name-missing = اسم الملف مفقود
+dispatch-scope-code-scope-has-absolute = في نطاق الكود مسار مطلق أو مسار أصل.
+dispatch-scope-code-location-outside-repository = موضع الكود خارج المستودع
+dispatch-scope-code-location-can-t = لا يمكن إسناد موضع الكود { $name }
+
+## Service: dispatch/freeze
+dispatch-freeze-scope-map-covers-has = تغيّر النطاق الذي تغطيه الخريطة؛ راجع مرة أخرى.
+dispatch-freeze-roles-have-changed-review = تغيّرت الأدوار؛ راجع مرة أخرى.
+dispatch-freeze-some-files-weren-t = لم تُعرض عليك بعض الملفات في ورقة المراجعة؛ راجع مرة أخرى.
+dispatch-freeze-required-tests-set-by = لا يمكن إزالة الاختبارات المطلوبة التي حددتها الخريطة. لتغييرها، غيّر الخريطة أولًا.
+dispatch-freeze-do-items-roles-branch = تغيّرت بنود قائمة المهام أو الأدوار أو الفرع أو الخريطة؛ راجع مرة أخرى.
+dispatch-freeze-review-sheet-doesn-t = ورقة المراجعة لا تطابق الوضع الحالي؛ راجع مرة أخرى قبل الإسناد.
+dispatch-freeze-worktree-kept-at = { $e }. الـ worktree محفوظ في { $folder }
+
+## Service: decisions
+decisions-phase = هذه المرحلة
+decisions-question-waiting-for-your = سؤال بانتظار إجابتك
+decisions-agent-asked-question-needs = طرح وكيل سؤالًا ويحتاج إلى مزيد من المعلومات منك.
+decisions-map-differences-waiting-for = فروق الخريطة بانتظار المراجعة
+decisions-check-proposal-s-changes = افحص تغييرات الاقتراح، ثم قرّر ما إذا كنت توافق عليه.
+decisions-version-plan-has-work = في الإصدار { $version } من الخطة بنود عمل في قائمة المهام، تنتظر مراجعتك وإسنادها
+decisions-version-plan-isn-t = الإصدار { $version } من الخطة ليس في قائمة المهام بعد
+
+## Service: drill/layers
+drill-layers-step-no-longer-on = لم تعد تلك الخطوة على الخريطة. عُد إلى الخريطة وانظر.
+drill-layers-stage-no-longer-on = لم يعد ذلك القسم على الخريطة. عُد إلى الخريطة وانظر.
+drill-layers-interface-no-longer-on = لم تعد تلك الواجهة على الخريطة. عُد إلى الخريطة وانظر.
+drill-layers-not-on-map = ليس على الخريطة
+drill-layers-function-can-t-be = لم يعد العثور على هذه الدالة في الكود ممكنًا؛ ربما أُعيدت تسميتها أو نُقلت. اصعد مستوى واحدًا وانظر.
+drill-layers-level-isn-t-recognized = هذا المستوى غير معروف. عُد إلى الخريطة وحاول مرة أخرى.
+
+## Service: code_facts
+code-facts-code-reading-component-installed = تعذّر العثور على مكوّن قراءة الكود المثبّت مع ArchMap. أعد التثبيت، ثم حاول مرة أخرى.
+code-facts-project-s-code-folder = تعذّرت قراءة مجلد كود هذا المشروع: يجب أن يكون جذر مستودع Git، أو ألّا يكون في أي مستودع Git.
+code-facts-code-folder-has-index = في مجلد الكود فهرس تركته أداة أخرى؛ احذفه، ثم حاول مرة أخرى.
+code-facts-reading-code-was-cancelled = أُلغيت قراءة الكود.
+code-facts-reading-code-timed-out = انتهت مهلة قراءة الكود. يحدث هذا مع المشاريع الكبيرة جدًّا؛ حاول لاحقًا.
+code-facts-code-couldn-t-be = تعذّرت قراءة الكود كاملًا؛ حاول لاحقًا.
+
+## Service: chat/proposals
+chat-proposals-version-plan-doesn-t = هذا الإصدار من الخطة غير موجود
+chat-proposals-there-s-newer-version = يوجد إصدار أحدث من الخطة؛ راجعه مرة أخرى.
+chat-proposals-business-plan-missing = خطة العمل مفقودة
+chat-proposals-add-steps-context-make = أضف خطوات إلى السياق وأعدّ خطة تقنية جديدة، ثم راجعها وأسندها.
+chat-proposals-question-doesn-t-lead = السؤال لا يؤدي إلى إسناد.
+
+## Service: map_watch
+map-watch-outside-change-can-t = تعذّرت قراءة التغيير الخارجي مرة أخرى، لذا تبقى الخريطة المقروءة آخر مرة معروضة. { $e }
+map-watch-outside-change-switched-map = بدّل تغيير خارجي مساحة عمل الخريطة؛ افتح المشروع مرة أخرى للتأكيد.
+map-watch-loaded-map-changed-outside = حُمّلت الخريطة التي تغيّرت من الخارج.
+map-watch-map-activity-waiting-for = {" "}تعذّر تحديث نشاط الخريطة الذي ينتظر المراجعة في الوقت الحالي.
+
+## Service: project/legacy
+project-legacy-older-map-difference = فرق سابق في الخريطة { $d }
+project-legacy-older-do-item = بند سابق في قائمة المهام
+
+## Service: extensions
+extensions-no-such-extension = لا توجد إضافة كهذه
+extensions-extension-settings-couldn-t = تعذّر حفظ إعدادات الإضافة: { $e }
+
+## Service: task_view/compare
+task-view-compare-step-comparison-was-interrupted = انقطعت مقارنة الخطوات.
+task-view-compare-steps-actually-changed-can = يتعذّر الآن فحص الخطوات التي تغيّرت فعلًا؛ حدّث المهمة وحاول مرة أخرى.
+
+## Service: roles
+roles-project-has-no-role = ليس في المشروع دور { $id }.
+roles-roles-were-updated-from = حُدّثت الأدوار من نافذة أخرى؛ ألغِ وافتحها مرة أخرى.
+
+## Service: dispatch/roles
+dispatch-roles-no-team-roles = لا توجد أدوار للفريق
+dispatch-roles-role-has-no-id = دور بلا معرّف
+
+## Service: repo_status
+repo-status-git-status-thread-has = انتهى خيط حالة Git
+
+## Service: main
+main-unrecognized-request = طلب غير معروف: { $e }
+
+## Service: creating
+creating-code-reading-thread-ended = انتهى خيط قراءة الكود على نحو غير متوقع.
+
+## Service: dispatch/prepare
+dispatch-prepare-steps = الخطوات
+dispatch-prepare-files = الملفات
+dispatch-prepare-another-task = مهمة أخرى
+dispatch-prepare-task-still-holds-finish = لا تزال المهمة { $task } تشغل { $join }. أنهِها أو أوقفها أولًا، أو أزل التداخل.
+dispatch-prepare-and = {" "}و{" "}
+dispatch-prepare-map-has-changed-open = تغيّرت الخريطة؛ افتحها مرة أخرى قبل المراجعة.
+dispatch-prepare-choose-at-least-one = اختر بندًا واحدًا على الأقل من قائمة المهام.
+dispatch-prepare-plan-s-record-has = تغيّر سجل الخطة؛ أضفها إلى قائمة المهام مرة أخرى.
+dispatch-prepare-original-approval-record-missing = سجل الموافقة الأصلي مفقود
+dispatch-prepare-difference-has-no-approval = لا موافقة على هذا الفرق
+dispatch-prepare-plan-s-history-doesn = سجل الخطة غير موجود
+dispatch-prepare-refers-older-plan-review = { $step } يشير إلى خطة أقدم؛ راجع الإصدار الأحدث مرة أخرى.
+dispatch-prepare-drawing-map-fixing-map = رسم الخريطة وإصلاح الخريطة يغيّران أشياء مختلفة؛ أسندهما كلًّا على حدة
+dispatch-prepare-source-root-outside-worktree = جذر المصدر خارج الـ worktree
+dispatch-prepare-reviewed-business-plan-missing = خطة العمل التي رُوجعت مفقودة
+dispatch-prepare-roles-goal-or-map = تغيّرت الأدوار أو الهدف أو الإجراء على الخريطة؛ راجع خطة العمل مرة أخرى.
+dispatch-prepare-work-item-isn-t = لا يُسمح لبند العمل هذا بتغيير الخريطة.
+dispatch-prepare-can-t-be-found = تعذّر العثور على { $id } في الخريطة
+dispatch-prepare-has-no-code-scope = ليس لـ { $step } نطاق كود لتجميده؛ اربط موضع كود على الخريطة أولًا.
+dispatch-prepare-couldn-t-be-confirmed = تعذّر التأكد مما إذا كان هذا سيغيّر الموضع نفسه الذي تغيّره مهمة أخرى: { $join }. حاول لاحقًا.
+dispatch-prepare-chosen-steps-or-files = الخطوات أو الملفات المختارة تشغلها مهمة أخرى؛ انتظر حتى تنتهي قبل الإسناد
+
+## Round limits
+limits-reached-actions = بلغت الحد الذي وضعته: { $limit ->
+    [zero] { $limit } إجراءات
+    [one] إجراء واحد
+    [two] إجراءان
+    [few] { $limit } إجراءات
+    [many] { $limit } إجراءً
+   *[other] { $limit } إجراء
+}
+limits-reached-minutes = بلغت الحد الذي وضعته: { $limit ->
+    [zero] { $limit } دقائق
+    [one] دقيقة واحدة
+    [two] دقيقتان
+    [few] { $limit } دقائق
+    [many] { $limit } دقيقةً
+   *[other] { $limit } دقيقة
+}
+
+## Runtime: run_host/redlines
+redlines-checked-task-worktree-target = فُحص worktree المهمة والفرع الهدف والخريطة الأصلية
+redlines-worktree-changed-during-read = تغيّر الـ worktree أثناء المراجعة للقراءة فقط
+redlines-waiting-for-independent-review = بانتظار المراجعة المستقلة
+redlines-review-snapshot-doesn-t = لقطة المراجعة لا تطابق المحتوى الحالي
+redlines-worktree-snapshots-before-after = لقطتا الـ worktree قبل المراجعة وبعدها متطابقتان
+redlines-waiting-for-business-verdict = بانتظار حكم العمل
+redlines-business-verdict-for-earlier = حكم العمل يخص لقطة سابقة
+redlines-independent-review-passed = اجتازت المراجعة المستقلة
+redlines-independent-review-sent-back = أعادته المراجعة المستقلة
+redlines-phase-has-no-frozen = ليس لهذه المرحلة اختبارات مطلوبة مجمّدة
+redlines-checked-host-s-report = فُحص تقرير الخدمة الخلفية ورمز الخروج
+redlines-required-test-ended-with = انتهى اختبار مطلوب برمز خروج غير صفري
+redlines-test-report-command-round = تغيّر تقرير الاختبار أو الأمر أو الجولة أو لقطة الـ worktree
+redlines-test-running = الاختبار قيد التشغيل
+redlines-test-was-interrupted-without = انقطع الاختبار دون نتيجة كاملة
+redlines-candidate-map-will-be = ستُفحص الخريطة المرشّحة عند المراجعة
+redlines-command-saved-waiting-run = حُفظ الأمر، بانتظار التشغيل
+redlines-checked-host-test-report = فُحص تقرير اختبار الخدمة الخلفية المرتبط بالمراجعة
+redlines-snapshot-or-test-report = تغيّرت اللقطة أو تقرير الاختبار المرتبط بالمراجعة
+redlines-existing-test-evidence-has = انتهت صلاحية أدلة الاختبار الموجودة
+redlines-host-test-evidence-missing = أدلة اختبار الخدمة الخلفية مفقودة
+redlines-task-s-content-changed = تغيّر محتوى المهمة أثناء الفحص؛ حدّث «المهام».
+redlines-review-verdict-for-earlier = حكم المراجعة يخص لقطة سابقة
+redlines-phase-didn-t-pass = لم تجتز إحدى المراحل
+redlines-waiting-for-phases-review = بانتظار أحكام مراجعة المراحل
+redlines-waiting-for-sign-off = بانتظار سبب اعتماد يُكتب يدويًّا
+redlines-signed-off-with-reason = اعتُمد بسبب كُتب يدويًّا
+redlines-item = البند { $key }: { $text }. { $detail }
+redlines-checked-frozen-role-scope = فُحص نطاق الدور المجمّد و{ $changes_count ->
+    [zero] { $changes_count } تغييرات صافية
+    [one] تغيير صافٍ واحد
+    [two] تغييران صافيان
+    [few] { $changes_count } تغييرات صافية
+    [many] { $changes_count } تغييرًا صافيًا
+   *[other] { $changes_count } تغيير صافٍ
+}
+redlines-outside-frozen-scope = خارج النطاق المجمّد: { $into_iter }
+redlines-problem-found-in-check = وُجدت مشكلة في الفحص بعد الدمج
+redlines-checked-at-final-review = فُحص عند المراجعة النهائية والدمج
+redlines-checked-at-final-review-2 = فُحص عند المراجعة النهائية
+
+## Runtime: run_host/mod
+mod-frozen-phase-missing = المرحلة المجمّدة مفقودة
+mod-scope-drawing-or-fixing = تغيّر نطاق رسم الخريطة أو إصلاحها؛ راجع مرة أخرى
+mod-acceptance-conditions-numbers-or = أرقام شروط القبول أو محتواها غير متطابقة؛ راجع مرة أخرى.
+mod-task-root-folder-missing = المجلد الجذر للمهام مفقود
+mod-task-worktree-s-record = سجل worktree المهمة لا يطابق تأكيد الإسناد
+mod-task-s-round-has = تغيّرت جولة المهمة؛ افحصها قبل المتابعة.
+mod-not-valid-task-folder = ليس مجلد مهمة صالحًا
+mod-task-was-reverted = تم التراجع عن المهمة
+mod-external-map-was-applied = طُبّقت الخريطة الخارجية وانتهت المهمة
+mod-task-merged = دُمجت المهمة { $as_str }
+mod-original-map-changed-after = تغيّرت الخريطة الأصلية بعد التأكيد؛ راجع مرة أخرى: { $original }
+mod-phase-isn-t-in = المرحلة { $id } ليست في الخطة المجمّدة
+mod-task-has-passed-review = اجتازت المهمة المراجعة؛ لا يمكن تغيير ما اجتاز المراجعة.
+mod-task-worktree-changed-since = تغيّر worktree المهمة منذ عرضه؛ افحص مرة أخرى.
+mod-material-review-session = جلسة المراجعة بالمواد { $session_id }
+mod-round-has-already-passed = اجتازت هذه الجولة المراجعة بالفعل. راجع ما سيُدمج مرة أخرى؛ لا حاجة إلى بدء التنفيذ من جديد
+mod-task-has-stopped-current = توقفت المهمة؛ الـ worktree الحالي محفوظ
+mod-worktree-changed-while-recording = تغيّر الـ worktree أثناء تسجيل تغييرات المرحلة
+mod-task-map-isn-t = خريطة المهمة غير صالحة: { $e }
+mod-map-from-before-fix = تعذّرت قراءة الخريطة السابقة للإصلاح
+mod-original-map-isn-t = الخريطة الأصلية غير صالحة
+mod-candidate-map-isn-t = الخريطة المرشّحة غير صالحة
+mod-not-every-approved-map = لم تُنفَّذ كل فروق الخريطة الموافَق عليها: { $json }
+mod-item-content-changed-review = البند { $key }: تغيّر المحتوى؛ راجعه مرة أخرى.
+mod-frozen-phase-input-missing = مدخلات المرحلة المجمّدة مفقودة
+mod-content-differs-from-proof = المحتوى يختلف عن الدليل الذي راجعه المستخدم
+mod-worktree-changed-during-review = تغيّر الـ worktree أثناء المراجعة
+mod-review-receipt-missing = إيصال المراجعة مفقود
+
+## Runtime: run_host/revert
+revert-revert-form-changed-prepare = تغيّر نموذج التراجع؛ حضّره مرة أخرى
+revert-revert-content-in-temporary = يتعذّر فحص محتوى التراجع في الـ worktree المؤقت
+revert-target-branch-couldn-t = تعذّر التقديم السريع للفرع الهدف؛ افحص نسخة العمل وحضّر مرة أخرى
+revert-revert-content-in-target = يحتاج محتوى التراجع في نسخة العمل الهدف إلى فحص جديد
+revert-revert-commit-has-landed = وصل إيداع التراجع إلى الفرع الهدف؛ لا يزال التراجع يحتاج إلى فحص. { $reason }
+revert-task-s-merge-record = تعذّرت قراءة سجل دمج المهمة
+revert-task-s-commit-record = يتعذّر فحص سجل إيداعات المهمة
+revert-merge-didn-t-land = لم يصل هذا الدمج إلى الفرع الهدف، فلا حاجة إلى التراجع عنه
+revert-task-has-no-merge = ليس لهذه المهمة سجل دمج بعد
+revert-merge-has-already-been = تم التراجع عن هذا الدمج بالفعل
+revert-checkable-merge-commit-missing = إيداع دمج قابل للفحص مفقود
+revert-merge-record-doesn-t = سجل الدمج لا يطابق هدف الإسناد
+revert-external-map-s-merge = تعذّرت قراءة سجل تأكيد دمج الخريطة الخارجية
+revert-map-check-record-applied = سجل فحص الخريطة المطبَّق آنذاك مفقود
+revert-external-map-doesn-t = الخريطة الخارجية لا تطابق سجل تأكيد الدمج
+revert-map-backup-from-before = النسخة الاحتياطية للخريطة من قبل الدمج مفقودة
+revert-target-branch-s-current = لا يحتوي السجل الحالي للفرع الهدف على إيداع الدمج هذا
+revert-earlier-revert-confirmation-can = يتعذّر فحص تأكيد التراجع السابق
+revert-task-has-another-action = لهذه المهمة إجراء آخر جارٍ؛ حضّر التراجع لاحقًا
+revert-landed-revert-commit-s = تعذّرت قراءة رسالة إيداع التراجع الذي وصل
+revert-revert-commit-has-landed-2 = وصل إيداع التراجع إلى الفرع الهدف؛ تحتاج الملفات في نسخة العمل الهدف إلى فحص جديد
+revert-task-has-another-action-2 = لهذه المهمة إجراء آخر جارٍ؛ أكّد التراجع لاحقًا
+revert-revert-confirmation-couldn-t = تعذّرت كتابة تأكيد التراجع في سجل المهمة
+revert-revert-has-landed-but = وصل التراجع، لكن تعذّرت كتابة النتيجة في سجل المهمة. حضّره مرة أخرى وافحصه
+revert-reason-for-refusing-couldn = { $reason }. تعذّرت كتابة سبب الرفض في سجل المهمة
+
+## Runtime: integration
+integration-target-branch-or-head = تغيّر الفرع الهدف أو HEAD. المتوقع { $target } @ { $expected }، والموجود { $branch } @ { $head }
+integration-target-workspace-has = في مساحة العمل الهدف { $paths_count ->
+    [zero] { $paths_count } مسارات غير مودَعة
+    [one] مسار واحد غير مودَع
+    [two] مساران غير مودَعين
+    [few] { $paths_count } مسارات غير مودَعة
+    [many] { $paths_count } مسارًا غير مودَع
+   *[other] { $paths_count } مسار غير مودَع
+}. { $names }
+integration-path-outside-scope = مسار خارج النطاق
+integration-file-type-or-content = يتعذّر فحص نوع الملف أو محتواه داخل الـ worktree
+integration-current-review-receipt-missing = إيصال المراجعة الحالي مفقود
+integration-task-target-branch-or = المهمة أو الفرع الهدف أو جولة المراجعة غير متطابقة
+integration-review-receipt-has-expired = انتهت صلاحية إيصال المراجعة
+integration-external-map-has-no = ليس للخريطة الخارجية إذن مجمّد، أو تغيّر أصلها
+integration-task-folder-missing = مجلد المهمة مفقود
+integration-another-merge-under-way = دمج آخر جارٍ
+integration-review-sheet-changed-or = تغيّرت ورقة المراجعة، أو رسالة الإيداع مفقودة
+integration-task-branch-changed = تغيّر فرع المهمة
+integration-review-tick-confirm-external = راجع وحدّد للتأكيد على فروق الخريطة الخارجية كلًّا على حدة
+integration-there-are-no-changes = لا توجد تغييرات للدمج
+integration-external-map-s-review = انتهت صلاحية مراجعة الخريطة الخارجية
+integration-task-branch-has-moved = ابتعد فرع المهمة عن خط الأساس المجمّد
+integration-worktree-changed-before-committing = تغيّر الـ worktree قبل الإيداع
+integration-files-changed-after-staging = تغيّرت ملفات بعد التجهيز؛ راجع مرة أخرى
+integration-commit-hook-changed-content = غيّر خطاف إيداع المحتوى؛ يحتاج إلى مراجعة جديدة
+integration-committed-but-task-worktree = أُودع، لكن worktree المهمة لا يزال فيه تغييرات
+integration-git-checkout-filter-would = سيغيّر مرشّح سحب في Git المحتوى الذي رُوجع لـ { $file }؛ راجعه مرة أخرى بصيغة نسخة العمل الهدف
+integration-target-workspace-s-file = يحتاج محتوى ملفات مساحة العمل الهدف إلى فحص جديد. { $path }
+integration-code-merged-external-map = الكود مدموج؛ الخريطة الخارجية لم تُحدَّث بعد. { $reason }
+
+## Runtime: run_host/revert/checkout
+revert-checkout-commit-history-can-t = يتعذّر فحص سجل الإيداعات
+revert-checkout-commit-history-in-repository = يتعذّر فحص سجل الإيداعات في المستودع
+revert-checkout-current-checkout-isn-t = نسخة العمل الحالية ليست على الفرع الهدف لهذا الدمج
+revert-checkout-target-workspace-can-t = يتعذّر فحص مساحة العمل الهدف
+revert-checkout-target-workspace-has = في مساحة العمل الهدف { $dirty_count ->
+    [zero] { $dirty_count } ملفات غير مودَعة
+    [one] ملف واحد غير مودَع
+    [two] ملفان غير مودَعين
+    [few] { $dirty_count } ملفات غير مودَعة
+    [many] { $dirty_count } ملفًا غير مودَع
+   *[other] { $dirty_count } ملف غير مودَع
+}
+revert-checkout-target-branch-s-current = يتعذّر فحص الإيداع الحالي للفرع الهدف
+revert-checkout-files-revert-touches-can = تعذّرت قراءة الملفات التي يمسّها التراجع
+revert-checkout-file-name-can-t = يتعذّر عرض اسم ملف، لذا لا يمكن تأكيد التراجع
+revert-checkout-revert-s-temporary-folder = تعذّر إنشاء المجلد المؤقت للتراجع
+revert-checkout-temporary-worktree-s-path = تعذّرت قراءة مسار الـ worktree المؤقت
+revert-checkout-revert-s-temporary-worktree = تعذّر إنشاء الـ worktree المؤقت للتراجع
+revert-checkout-merge-commit-doesn-t = إيداع الدمج لا يطابق خط أساس الإسناد
+revert-checkout-external-map-s-merge = يتعذّر فحص أساس دمج الخريطة الخارجية
+revert-checkout-merge-commit-can-t = يتعذّر فحص إيداع الدمج
+revert-checkout-merge-s-range-can = يتعذّر فحص نطاق الدمج
+revert-checkout-merge-s-linear-commit = يتعذّر فحص النطاق الخطي لإيداعات هذا الدمج
+revert-checkout-revert-commit-couldn-t = تعذّر إنشاء إيداع التراجع؛ افحص محتوى التراجع وإعدادات الإيداع على هذا الحاسوب
+revert-checkout-files-revert-touches-can-2 = يتعذّر فحص الملفات التي يمسّها التراجع
+revert-checkout-revert-conflicts-with-later = يتعارض التراجع مع تغييرات لاحقة؛ افحص الملفات المتعارضة
+revert-checkout-revert-commit-can-t = يتعذّر فحص إيداع التراجع
+revert-checkout-later-commits-conflicting-files = يتعذّر فحص الإيداعات اللاحقة للملفات المتعارضة
+revert-checkout-conflicting-files-commit-record = سجل إيداعات الملفات المتعارضة غير مكتمل
+
+## Runtime: lib
+lib-task-baseline-or-implementing = المهمة أو خط الأساس أو الدور المنفّذ مفقود
+lib-phase-or-role-settings = إعدادات المرحلة أو الدور مفقودة
+lib-implementing-role-can-t = لا يستطيع الدور المنفّذ أن يراجع نفسه مراجعة مستقلة
+lib-dispatch-scope-must-use = يجب أن يستخدم نطاق الإسناد أسماء ملفات نسبية إلى المستودع
+lib-phase-dependencies-have-cycle = في تبعيات المراحل حلقة، أو تشير إلى مرحلة غير معروفة
+lib-unknown-phase = مرحلة غير معروفة
+lib-task-isn-t-ready = المهمة غير جاهزة، أو للـ worktree كاتب بالفعل
+lib-dependency-hasn-t-delivered = لم تسلّم إحدى التبعيات بعد
+lib-no-matching-active-phase = لا توجد مرحلة نشطة أو دليل تسليم مطابق
+lib-what-was-actually-written = ما كُتب فعلًا يتجاوز نطاق هذه المرحلة
+lib-stop-current-writer-first = أوقف الكاتب الحالي أولًا
+lib-all-implementation-handovers-must = يجب أن ينتهي كل التنفيذ وكل عمليات تسليم المهمة أولًا
+lib-review-identity-read-only = هوية المراجعة أو اللقطة للقراءة فقط أو الأدلة غير متطابقة
+lib-reviews-aren-t-all = لم تصل كل المراجعات بعد
+lib-net-changes-go-outside = التغييرات الصافية تتجاوز النطاق
+lib-review-didn-t-pass = لم تجتز المراجعة، أو انتهت صلاحيتها، أو تنقصها اختبارات مطلوبة
+
+## Runtime: run_host/map_work
+map-work-there-s-already-map = توجد مهمة رسم خريطة بالفعل
+map-work-there-s-already-map-2 = توجد مهمة إصلاح خريطة بالفعل
+map-work-draw-architecture-map = ارسم خريطة البنية
+map-work-update-map-match-code = تحديث الخريطة: { $steps_count ->
+    [zero] { $steps_count } خطوات لا تطابق
+    [one] خطوة واحدة لا تطابق
+    [two] خطوتان لا تطابقان
+    [few] { $steps_count } خطوات لا تطابق
+    [many] { $steps_count } خطوةً لا تطابق
+   *[other] { $steps_count } خطوة لا تطابق
+} الكود
+map-work-delivery-includes-steps-outside = يتضمن التسليم خطوات خارج نطاق هذا الإصلاح
+map-work-map-has-no-stages = ليس في الخريطة أقسام
+map-work-step-has-no-id = خطوة بلا معرّف
+map-work-fixing-map-must-keep = يجب أن يحافظ إصلاح الخريطة على معرّفات الخطوات؛ والخطوة المحذوفة يجب أن تذكر إلى أين ذهبت
+map-work-step-change-no-longer = خطوة يجب تغييرها لم تعد على الخريطة المرشّحة
+map-work-map-s-retirement-record = سجل الخطوات المتقاعدة في الخريطة غير صالح
+map-work-deleted-step-must-move = يجب أن تنتقل الخطوة المحذوفة إلى سجل الخطوات المتقاعدة وتذكر إلى أين ذهبت
+map-work-map-fix-goes-beyond = يتجاوز إصلاح الخريطة الخطوات المدرجة
+
+## Runtime: run_host/worktask
+worktask-not-valid-checkpoint-number = رقم نقطة حفظ غير صالح
+worktask-task-round-has-no = لا توجد نقطة الحفظ هذه في جولة المهمة هذه
+worktask-checkpoint-file-missing = ملف نقطة الحفظ مفقود
+worktask-checkpoint-file-changed = تغيّر ملف نقطة الحفظ
+worktask-worktree-changed-while-taking = تغيّر الـ worktree أثناء أخذ نقطة الحفظ
+worktask-not-valid-checkpoint-file = ليس ملف نقطة حفظ صالحًا
+worktask-checkpoint-numbers-are-used = نفدت أرقام نقاط الحفظ
+worktask-unknown-watch-state = حالة مراقبة غير معروفة
+worktask-read-path-outside-task = مسار القراءة خارج worktree المهمة
+worktask-worktree-changed-while-watching = تغيّر الـ worktree أثناء المراقبة
+worktask-worktree-changed-while-checking = تغيّر الـ worktree أثناء فحص المراجعة
+
+## Runtime: run_host/handoff
+handoff-hand-over-needs-new = يحتاج تسليم المهمة إلى نموذج جديد ومذكرة تسليم
+handoff-only-stopped-task-or = لا يمكن تسليم إلا مهمة متوقفة، أو مهمة أُعيدت مرحلتها
+handoff-unknown-implementation-phase = مرحلة تنفيذ غير معروفة
+handoff-model-effort-haven-t = لم يتغيّر النموذج ولا الجهد؛ استخدم «متابعة» بدلًا من ذلك
+handoff-hand-over-runner-same = منفّذ التسليم هو نفسه نموذج المراجعة المستقلة المجمّد
+handoff-no-delivery-yet = لا تسليم بعد
+handoff-frozen-task-missing = المهمة المجمّدة مفقودة
+handoff-hand-over-file-name = اسم ملف التسليم غير صالح
+handoff-hand-over-settings-path = مسار إعدادات التسليم غير صالح
+handoff-hand-over-settings-don = إعدادات التسليم لا تطابق الإيصال المجمّد
+
+## Runtime: acceptance
+acceptance-review-verdict-includes-items = يتضمن حكم المراجعة بنودًا خارج نطاق هذه المرحلة.
+acceptance-item-verdict-given-twice = البند { $key }: أُعطي الحكم مرتين.
+acceptance-item-enter-review-reason = البند { $key }: أدخل سبب المراجعة.
+acceptance-item-review-verdict-missing = البند { $key }: حكم المراجعة مفقود.
+acceptance-each-acceptance-condition-can = لا يمكن أن يكون لكل شرط قبول إلا سبب اعتماد واحد.
+acceptance-phase-judged-not-passed = حكمت إحدى المراحل بأنه لم يجتز.
+acceptance-phase-still-has-no = لا تزال إحدى المراحل بلا حكم مراجعة.
+acceptance-every-phase-judged-not = حكمت كل المراحل بأنه لا ينطبق أو تعذّر عليها التحقق منه؛ أدخل سبب اعتماد.
+acceptance-passed-no-sign-off = اجتاز؛ لا حاجة إلى سبب اعتماد.
+acceptance-signed-off-reason-recorded = اعتُمد؛ السبب مسجّل.
+acceptance-item = البند { $key }: { $problem }
+acceptance-sign-off-reasons-include = تتضمن أسباب الاعتماد بنودًا خارج هذه المهمة.
+
+## Runtime: run_host/external
+external-external-map-mark-doesn = علامة الخريطة الخارجية هذه لا تخص المشروع الحالي
+external-external-map-over-material = الخريطة الخارجية تتجاوز حد هذه المادة؛ قسّمها، أو عدّل نسخة المهمة يدويًّا
+external-external-map-delivery-over = تسليم الخريطة الخارجية يتجاوز حد الحجم
+external-external-map-delivery-s = ملف JSON لتسليم الخريطة الخارجية غير صالح. { $e }
+external-external-map-delivery-s-2 = مذكرة تسليم الخريطة الخارجية مفقودة
+external-external-map-delivery-missing = ينقص تسليم الخريطة الخارجية كائن الرقعة المتفق عليه
+external-external-map-patch-can = لا يمكن لرقعة الخريطة الخارجية تغيير مساحة العمل أو إصدار التنسيق
+external-external-map-copy-changed = تغيّرت نسخة الخريطة الخارجية
+
+## Runtime: run_host/exchange
+exchange-external-system-s-name = اسم النظام الخارجي غير صالح
+exchange-enter-external-task-number = أدخل رقم المهمة الخارجية أو رابطها على الويب
+exchange-external-link-isn-t = الرابط الخارجي ليس بالتنسيق الصحيح
+exchange-external-link-must-be = يجب أن يكون الرابط الخارجي عنوان صفحة مهمة دون بيانات اعتماد أو معلمات استعلام
+exchange-external-number-has-characters = في الرقم الخارجي أحرف غير صالحة
+exchange-external-reference-isn-t = المرجع الخارجي غير مرتبط بمهمة من هذا المشروع، أو هناك عدد كبير جدًّا منها
+exchange-each-task-keeps-at = تحتفظ كل مهمة بـ 64 مرجعًا خارجيًّا على الأكثر
+
+## Runtime: limits
+limits-enter-whole-number-from = أدخل عددًا صحيحًا من 1 إلى 4294967295 للحد؛ اتركه فارغًا لعدم وضع حد.
+limits-enter-whole-number-above = أدخل عددًا صحيحًا أكبر من الصفر للحد؛ اتركه فارغًا لعدم وضع حد.
+
+## Runtime: run_host/diff
+diff-not-valid-phase-file = ليس ملف مرحلة صالحًا
+diff-not-valid-phase-changes = ليس ملف تغييرات مرحلة صالحًا
+diff-phase-s-changes-don = تغييرات المرحلة لا تطابق إيصال الخدمة الخلفية
+
+## Runtime: run_host/review/required
+review-required-map-check-run-by = تشغّل الخدمة الخلفية فحص الخريطة؛ لا حاجة إلى تحديد أمر
+review-required-result-required-test-has = انتهت صلاحية نتيجة الاختبار المطلوب { $name }: تغيّر الـ worktree بعد تشغيله. شغّل الاختبار مرة أخرى، ثم ابدأ المراجعة.
+review-required-required-test-has-no = ليس للاختبار المطلوب { $name } نتيجة قابلة للاستخدام بعد. شغّل الاختبار أولًا، ثم ابدأ المراجعة.
+
+## Runtime: run_host/review
+review-phase-s-changes-for = تغييرات هذه المرحلة للمراجعة بالمواد تتجاوز 96 كيلوبايت؛ قسّم المرحلة، أو اختر مراجعة يمكنها النظر في الـ worktree نفسه
+review-external-map-s-differences = فروق الخريطة الخارجية تتجاوز حد المواد؛ راجع يدويًّا أو قسّم المرحلة
+review-give-valid-verdict-reason = أعطِ حكمًا وسببًا صالحين لكل شرط قبول في هذه المرحلة.
+
+## Runtime: run_host/integrate
+integrate-writing-task-log-failed = { $err }؛ فشلت كتابة سجل المهمة: { $store }
+integrate-git-operation-done-but = { $reason }؛ تمت عملية Git، لكن فشلت كتابة سجل المهمة: { $error }
+integrate-external-map-updated-backup = حُدّثت الخريطة الخارجية، والنسخة الاحتياطية { $backup }؛ فشلت كتابة السجل: { $error }
+
+## Runtime: integration/proof
+integration-proof-file-path-isn-t = مسار الملف ليس بترميز UTF-8
+
+## Map check
+check-needs-list-text = يحتاج { $k } إلى قائمة نصوص
+check-needs-non-empty-text = يحتاج { $k } إلى نص غير فارغ
+check-outside-source-root = { $id }: خارج جذر المصدر { $file }
+check-file-not-found = { $id }: الملف غير موجود { $file }
+check-can-t-be-found = { $id }: تعذّر العثور على { $join } في { $file } ({ $anchor })
+check-criteria-accepts-only-io = لا يقبل criteria إلا io وinvariants وbudget وred_lines
+check-needs-file-symbol = يحتاج إلى ملف:رمز · { $r }
+check-function-both-belongs-flow = دالة تنتمي إلى التدفق وفي الوقت نفسه معلَّمة بأنها خارجه: { $r }
+check-decision-needs-valid-step = يحتاج القرار إلى معرّف خطوة صالح
+check-map-has-no-steps = ليس في الخريطة خطوات بعد
+check-role-agent-can-only = الدور { $id }: لا يمكن أن يكون الوكيل إلا codex أو claude أو gemini
+check-role-hand-over-document = الدور { $id }: مستند التسليم { $brief } غير موجود
+check-project-project-name-missing = project (اسم المشروع) مفقود
+check-code-root-doesn-t = جذر الكود غير موجود: { $root }
+check-module-id-can-use = لا يمكن أن يحتوي معرّف الوحدة «{ $id }» إلا على أحرف صغيرة وأرقام وشرطات
+check-module-id-used-twice = معرّف الوحدة { $id } مستخدم مرتين
+check-module-has-no-name = الوحدة { $id } بلا اسم
+check-stage-id-must-be = يجب أن يكون معرّف القسم «{ $sid }» حرفًا كبيرًا واحدًا أو حرفين
+check-stage-id-used-twice = معرّف القسم { $sid } مستخدم مرتين
+check-stage-has-no-name = القسم { $sid } بلا اسم
+check-stage-s-isn-t = { $k } { $shown } للقسم { $sid } ليس في { $group }
+check-step-id-must-start = يجب أن يبدأ معرّف الخطوة «{ $id }» بحرف قسمها { $sid } يليه رقم
+check-step-id-used-twice = معرّف الخطوة { $id } مستخدم مرتين
+check-step-id-retired-can = معرّف الخطوة { $id } متقاعد ولا يمكن استخدامه مرة أخرى
+check-has-no = ليس لـ { $id } قيمة { $k }
+check-has-no-code-location = ليس لـ { $id } موضع كود (code)
+check-module-which-refers-isn = الوحدة { $mid } التي يشير إليها { $id } ليست في modules
+check-in-isn-t-stage = { $end } «{ $id }» في { $k } ليس معرّف قسم أو خطوة أو وحدة
+check-module-s-via-isn = قيمة via «{ $v }» للوحدة { $id } ليست معرّف وحدة
+check-history-entry-needs-object = يحتاج إدخال السجل إلى كائن وقائمة معرّفات
+check-in-change-record-isn = { $id } الوارد في سجل التغيير { $txt } ليس على الخريطة
+check-module = الوحدة { $id }
+check-settings-source-outside-source = settings_source خارج جذر المصدر: { $file }
+check-file-in-settings-source = ملف في settings_source غير موجود: { $file }
+check-setting-can-t-be = { $id }: تعذّر العثور على الإعداد { $k } في { $files }
+check-structure-check-passed-older =
+    اجتاز فحص البنية. تستخدم مواضع الكود القديمة الفحص المتوافق؛ اطّلع على المراسي غير المتحقق منها بالأمر anchors status.
+    {""}
+check-map-code-don-t =
+    الخريطة والكود غير متطابقين:
+    {""}
+
+## Map updates (service)
+update-text = { $label }: { $shown }
+update-cleared = { $label }: (مُسح)
+update-name = الاسم
+update-where = المكان
+update-handoff = التسليم
+update-handoff-note = ملاحظة التسليم
+update-tag = الوسم
+update-what-does-now = ما تفعله الآن
+update-subheading = عنوان فرعي
+update-what-does = ما تفعله
+update-group = المجموعة
+update-project-name = اسم المشروع
+update-one-line-summary = ملخص في سطر واحد
+update-text-2 = { $text } { $text2 }: { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}{ $as_bool }
+update-main-path = {" "}(المسار الرئيسي)
+update-text-3 = { $count ->
+    [zero] { $count } روابط
+    [one] رابط واحد
+    [two] رابطان
+    [few] { $count } روابط
+    [many] { $count } رابطًا
+   *[other] { $count } رابط
+}، { $count2 ->
+    [zero] { $count2 } حلقات
+    [one] حلقة واحدة
+    [two] حلقتان
+    [few] { $count2 } حلقات
+    [many] { $count2 } حلقةً
+   *[other] { $count2 } حلقة
+}، { $count3 ->
+    [zero] { $count3 } مخارج
+    [one] مخرج واحد
+    [two] مخرجان
+    [few] { $count3 } مخارج
+    [many] { $count3 } مخرجًا
+   *[other] { $count3 } مخرج
+}؛ { $modules ->
+    [zero] { $modules } واجهات
+    [one] واجهة واحدة
+    [two] واجهتان
+    [few] { $modules } واجهات
+    [many] { $modules } واجهةً
+   *[other] { $modules } واجهة
+}
+update-new-stage = قسم جديد { $text } «{ $text2 }»
+update-stage-renumbered-as = أُعيد ترقيم القسم { $text } «{ $text2 }» إلى { $text3 }
+update-order-steps-in-stage = تغيّر ترتيب الخطوات في القسم { $text } «{ $text2 }»
+update-stage-changed = القسم { $text } «{ $text2 }»: تغيّر { $k }
+update-stage-removed = حُذف القسم { $text } «{ $text2 }»
+update-new-step-in-stage = خطوة جديدة «{ $text }» في القسم { $sid }، الكود { $key }
+update-step-moved-from-stage = نُقلت الخطوة «{ $text }» من القسم { $was_sid } «{ $stage_name }» إلى القسم { $sid } «{ $stage_name2 }»
+update-step-code-locations-changed = الخطوة «{ $text }»: تغيّرت مواضع الكود
+update-step-interfaces-used-changed = الخطوة «{ $text }»: تغيّرت الواجهات المستخدمة
+update-step-removed-was-in = حُذفت الخطوة «{ $text }» (كانت في القسم { $sid })
+update-new-interface = واجهة جديدة «{ $text }»
+update-interface-how-s-recognized = الواجهة «{ $text }»: تغيّرت طريقة التعرّف عليها أو ما تمرّ عبره
+update-interface-removed = حُذفت الواجهة «{ $text }»
+update-links = الروابط
+update-loops = الحلقات
+update-exits = المخارج
+update-lanes = مسارات التنفيذ
+update-systems = الأنظمة
+update-start = البداية
+update-changed = تغيّر { $label }
+update-text-4 = { $more ->
+    [zero] { $more } أخرى
+    [one] واحد آخر
+    [two] اثنان آخران
+    [few] { $more } أخرى
+    [many] { $more } أخرى
+   *[other] { $more } أخرى
+}
+update-how-stages-steps-are = كيف تُرتَّب الأقسام والخطوات
+update-map-s-name-summary = اسم الخريطة وملخصها
+update-stage-name-description = القسم { $text } «{ $text2 }»: الاسم والوصف
+update-step-name-description = الخطوة { $text } «{ $text2 }»: الاسم والوصف
+update-interface-name-description = الواجهة «{ $text }»: الاسم والوصف
+update-map-update-isn-t = تحديث الخريطة ليس خريطة
+update-stage-no-longer-on = لم يعد ذلك القسم على الخريطة
+update-stage-no-longer-in = لم يعد ذلك القسم في تحديث الخريطة
+update-step-no-longer-in = لم تعد تلك الخطوة في تحديث الخريطة
+update-step-no-longer-on = لم تعد تلك الخطوة على الخريطة
+update-interface-no-longer-in = لم تعد تلك الواجهة في تحديث الخريطة
+update-interface-no-longer-on = لم تعد تلك الواجهة على الخريطة
+update-map-update-entry-isn = إدخال تحديث الخريطة هذا غير معروف
+
+## Library: proposal
+proposal-each-difference-needs-object = يحتاج كل فرق إلى كائن
+proposal-difference-key-has-spaces = في مفتاح فرق مسافات في البداية أو النهاية
+proposal-map-change-has-operation = في تغيير الخريطة { $key } عملية أو محتوى غير معروف
+proposal-id-has-spaces-at = في معرّف مسافات في البداية أو النهاية
+proposal-in-use-or-retired = { $id } مستخدم أو متقاعد
+proposal-isn-t-valid-stage = { $id } ليس معرّف قسم أو خطوة صالحًا
+proposal-new-step-needs-code = تحتاج الخطوة الجديدة إلى موضع كود
+proposal-not-valid-module-id = معرّف وحدة غير صالح
+proposal-code-location-must-be = يجب أن يكون موضع الكود داخل جذر المصدر
+proposal-step-can-t-be = لا يمكن إحالة الخطوة { $id } إلى التقاعد
+proposal-handoff-refers-stage-doesn = يشير handoff إلى قسم غير موجود
+proposal-remove-needs-true-or = يحتاج remove إلى true أو false
+proposal-unknown-kind-flow = نوع تدفق غير معروف
+proposal-several-differences-change-same = عدة فروق تغيّر التدفق نفسه { $slot }
+proposal-difference-refers-doesn-t = الفرق الذي يشير إليه غير موجود
+proposal-retirement-destination-doesn-t = وجهة التقاعد غير موجودة أو متقاعدة
+proposal-interface-module-refers-doesn = وحدة الواجهة التي يشير إليها غير موجودة
+proposal-flow-refers-something-doesn = يشير التدفق إلى شيء غير موجود أو متقاعد
+proposal-flow-remove-doesn-t = التدفق المراد حذفه غير موجود
+proposal-proposal-key-missing = مفتاح الاقتراح مفقود
+proposal-workspace-path-must-be = يجب أن يكون مسار مساحة العمل بترميز UTF-8
+proposal-needs-approve-or-reject = يحتاج إلى approve أو reject
+proposal-map-changed-after-review = تغيّرت الخريطة بعد المراجعة؛ افحص مرة أخرى
+proposal-proposal-s-version-changed = تغيّر إصدار الاقتراح، أو عولج بالفعل
+proposal-proposal-doesn-t-belong = الاقتراح لا يخص المشروع ومساحة العمل اللذين رُوجعا
+
+## Library: module_edit
+module-edit-file-not-found = الملف { $file } غير موجود
+module-edit-outside-source-folder = خارج مجلد المصدر
+module-edit-enter-full-symbol-name = أدخل الاسم الكامل للرمز: { $raw }
+module-edit-outside-worktree = خارج الـ worktree
+module-edit-repo-only-for-checking = الخيار ‎--repo للفحص والاطلاع فقط. لإضافة وحدة، اختر الخريطة التي تُكتب بـ ‎--map.
+module-edit-module-added = أُضيفت الوحدة { $trim }
+module-edit-module-id-must-start = يجب أن يبدأ معرّف الوحدة بحرف صغير أو رقم، وألّا يحتوي إلا على أحرف صغيرة وأرقام وشرطات.
+module-edit-map-already-has-id = في الخريطة المعرّف { $id } بالفعل؛ اختر معرّف وحدة آخر.
+module-edit-module-id-retired-use = معرّف الوحدة { $id } متقاعد؛ استخدم معرّفًا جديدًا.
+module-edit-related-step-can-t = تعذّر العثور على الخطوة المرتبطة { $step }؛ حدّث الخريطة واختر مرة أخرى.
+module-edit-modules-needs-list = يحتاج modules إلى قائمة
+module-edit-stages-missing = stages مفقود
+module-edit-nodes-missing = nodes مفقود
+module-edit-step-not-found = الخطوة غير موجودة
+module-edit-code-needs-non-empty = يحتاج code إلى نص غير فارغ
+module-edit-file-not-found-2 = الملف { $f } غير موجود
+module-edit-choose-function = اختر دالة
+module-edit-outside-source-root = خارج جذر المصدر
+module-edit-function-already-on-map = الدالة موجودة على الخريطة بالفعل
+module-edit-code-reference-missing = مرجع الكود مفقود
+module-edit-function-can-t-be = الدالة: تعذّر العثور على { $join } في { $file } ({ $projection })
+module-edit-anchors-needs-list = يحتاج anchors إلى قائمة
+module-edit-new-style-symbol-anchor = يحتاج مرسى الرمز بالأسلوب الجديد إلى فحص المصدر
+module-edit-code-needs-list = يحتاج code إلى قائمة
+module-edit-excluded-functions-needs-list = يحتاج excluded_functions إلى قائمة
+
+## Library: worktree/external
+worktree-external-map-was-changed-again = غُيّرت الخريطة مرة أخرى بعد الدمج
+worktree-external-map-backup-from-before = يتعذّر فحص النسخة الاحتياطية للخريطة من قبل الدمج
+worktree-external-map-backup-from-before-2 = تعذّرت قراءة النسخة الاحتياطية للخريطة من قبل الدمج
+worktree-external-original-map-s-binding = يتعذّر فحص ربط الخريطة الأصلية
+worktree-external-map-backup-from-before-3 = النسخة الاحتياطية للخريطة من قبل الدمج لا تطابق سجل الإسناد
+worktree-external-external-map-can-t = تعذّر قفل الخريطة الخارجية
+worktree-external-map-from-before-revert = تعذّر وضع الخريطة السابقة للتراجع جانبًا
+worktree-external-restoring-map-backup-can = تعذّر تحضير استعادة النسخة الاحتياطية للخريطة
+worktree-external-map-backup-can-t = تعذّرت استعادة النسخة الاحتياطية للخريطة
+worktree-external-restored-map-can-t = يتعذّر فحص الخريطة المستعادة
+worktree-external-restored-map-s-content = يحتاج محتوى الخريطة المستعادة إلى فحص جديد
+worktree-external-map-folder-missing = مجلد الخريطة مفقود
+worktree-external-external-map-changed-during = تغيّرت الخريطة الخارجية أثناء المقارنة
+worktree-external-map-difference-output-missing = مخرجات فروق الخريطة مفقودة
+worktree-external-external-map-comparison-failed = فشلت مقارنة الخريطة الخارجية، أو تغيّر محتواها
+worktree-external-map-name-missing = اسم الخريطة مفقود
+worktree-external-external-map-s-binding = تغيّر ربط الخريطة الخارجية
+worktree-external-external-map-s-review = انتهت صلاحية ورقة مراجعة الخريطة الخارجية؛ راجع مرة أخرى
+worktree-external-external-map-s-content = محتوى الخريطة الخارجية لا يطابق التأكيد
+worktree-external-original-map-changed-before = تغيّرت الخريطة الأصلية قبل الحفظ
+
+## Library: board
+board-archmap-task-root-must = يجب أن يكون ARCHMAP_TASK_ROOT مسارًا مطلقًا
+board-task-folder-can-t = لا يمكن استخدام مجلد المهمة
+board-task-folder-must-be = يجب أن يكون مجلد المهمة خارج مساحة العمل الأصلية
+board-dispatch-lock-path-out = مسار قفل الإسناد خارج الحدود
+board-another-dispatch-review-being = يجري تأكيد مراجعة إسناد أخرى؛ حاول مرة أخرى: { $e }
+board-waiting-for-phase-start = بانتظار بدء المرحلة
+board-run-state-recorded-current = سُجّلت حالة التشغيل؛ لم تتحقق منها العملية الحالية
+board-self-reported-activity-current = نشاط أبلغ عنه الوكيل؛ لم تتحقق منه العملية الحالية
+board-task-map-missing = خريطة المهمة مفقودة
+board-task-workspace-missing = مساحة عمل المهمة مفقودة
+board-task-folder-can-t-2 = تعذّرت قراءة مجلد المهمة: { $e }
+board-task-folder-can-t-3 = تعذّر الوصول إلى مجلد المهمة: { $e }
+board-task-entry-can-t = تعذّرت قراءة إدخال مهمة: { $e }
+board-text = { $id }: { $e }
+board-task-folder-s-link = رابط مجلد المهمة خارج الحدود
+board-task-metadata-out-bounds = البيانات الوصفية للمهمة خارج الحدود
+board-task-map-isn-t = خريطة المهمة ليست في الـ worktree المسجّل
+board-task-round-file-out = ملف جولة المهمة خارج الحدود
+
+## Library: context
+context-bytes = { $label } { $bytes } بايت
+context-what-would-be-sent = ما سيُرسل حجمه { $total } بايت، وهو يتجاوز حد { $LIMIT } بايت ({ $breakdown }). اختر خطوات أو ملفات أقل وحاول مرة أخرى.
+context-attachment-looks-like-holds = يبدو أن المرفق «{ $join }» يحتوي على سر؛ أكّد قبل الإرسال.
+context-text = »، «
+context-untitled = بلا عنوان
+context-selected-map-steps-are = خطوات الخريطة المحددة لم تعد صالحة
+context-text-2 = { $direction } من { $from } · { $id } { $title }
+context-attachment = { $label } (المرفق { $index })
+context-attachment-can-t-be = تعذّرت قراءة المرفق «{ $label }»: { $error }
+
+## Library: map_edit
+map-edit-path-can-t-be = لا يمكن كتابة المسار بترميز UTF-8
+map-edit-user-data-folder-can = تعذّر العثور على مجلد بيانات المستخدم
+map-edit-workspace-mismatch-task-bound = WORKSPACE_MISMATCH: المهمة مرتبطة بالـ worktree الخاص بها فقط
+map-edit-workspace-mismatch-edit-commands = WORKSPACE_MISMATCH: أوامر التحرير مرتبطة بخريطة المهمة الحالية فقط
+map-edit-workspace-mismatch-only-task = WORKSPACE_MISMATCH: لا يمكن كتابة إلا خريطة المهمة
+map-edit-needs-non-empty-text = يحتاج { $label } إلى نص غير فارغ
+map-edit-needs-list-text = يحتاج { $label } إلى قائمة نصوص
+map-edit-map-needs-object = تحتاج الخريطة إلى كائن
+map-edit-history-needs-list = يحتاج history إلى قائمة
+map-edit-question-already-has-another = للسؤال إجابة أخرى بالفعل
+map-edit-map-was-switched-or = بُدّلت الخريطة أو تغيّرت؛ افتحها مرة أخرى
+map-edit-map-path-has-no = ليس لمسار الخريطة مجلد أصل
+map-edit-map-changed-while-editing = تغيّرت الخريطة أثناء التحرير
+
+## Library: proposal/approval
+proposal-approval-task-map-missing = خريطة المهمة مفقودة
+proposal-approval-task-worktree-missing = worktree المهمة مفقود
+proposal-approval-approval-record-from-current = تعذّر العثور على سجل الموافقة من مساحة العمل الحالية
+proposal-approval-proposal-has-newer-version = للاقتراح إصدار أحدث أو سُحب؛ راجعه مرة أخرى
+proposal-approval-do-difference-doesn-t = فرق بند قائمة المهام لا يطابق البند الأصلي الموافَق عليه
+proposal-approval-do-target-doesn-t = هدف بند قائمة المهام لا يطابق النطاق الموافَق عليه
+proposal-approval-map-has-no-stages = ليس في الخريطة أقسام
+proposal-approval-object-or-its-stage = الكائن أو قسمه غير مطابق
+proposal-approval-differs-from-what-was = { $field } يختلف عمّا وُوفق عليه
+proposal-approval-approved-relation-missing = علاقة { $field } الموافَق عليها { $text } مفقودة
+proposal-approval-step-still-in-use = الخطوة لا تزال مستخدمة، أو وجهة التقاعد غير مطابقة
+proposal-approval-stage-handoff-doesn-t = تسليم القسم غير مطابق
+proposal-approval-flow-differs-from-what = التدفق يختلف عمّا وُوفق عليه
+proposal-approval-unknown-approval-operation = عملية موافقة غير معروفة
+proposal-approval-checked = تم الفحص
+
+## Library: anchors
+anchors-source-check-didn-t = لم يجد فحص المصدر الملف
+anchors-settings-format-has-no = لا يوجد محوّل لتنسيق الإعدادات
+anchors-setting-repeated-or-doesn = الإعداد مكرر أو غير موجود
+anchors-checked-file-location-or = فُحص موقع الملف أو مفتاح الإعداد
+anchors-not-enough-coverage-confirm = التغطية غير كافية لتأكيد التعريف
+anchors-several-definitions-match = تتطابق عدة تعريفات
+anchors-candidate-has-no-separate = ليس للمرشّح دليل مستقل على النقل أو إعادة التسمية
+anchors-original-signature-gone-overload = اختفى التوقيع الأصلي؛ تحتاج هوية التحميل الزائد إلى تأكيد
+anchors-language-or-fingerprint-version = اللغة أو إصدار البصمة غير مطابق
+anchors-fingerprint-baseline-used-missing = البصمة التي استخدمها خط الأساس مفقودة
+anchors-only-definition-was-found = عُثر على التعريف فقط؛ لم يتأكد تطابق التنفيذ
+anchors-checked-against-definition-available = فُحص مقابل التعريف والبصمات المتاحة
+anchors-older-code-location-not = { $c } · موضع كود قديم لم يُرحَّل بعد
+anchors-anchors-must-be-array = يجب أن يكون anchors مصفوفة
+anchors-repeated-anchor-or-code = مرسى مكرر، أو code يتعارض مع إسقاط المراسي
+
+## Library: evidence
+evidence-workspace-file-can-t = تعذّر العثور على ملف مساحة العمل
+evidence-needs-non-empty-text = يحتاج { $key } إلى نص غير فارغ
+evidence-junit-xml-isn-t = ملف JUnit XML غير سليم البنية: { $e }
+evidence-needs-junit-testsuite-testsuites = يحتاج إلى testsuite/testsuites من JUnit
+evidence-testcase-name-needs-non = يحتاج testcase.name إلى نص غير فارغ
+evidence-evidence-file-doesn-t = ملف الدليل غير موجود
+evidence-interface-module-doesn-t = وحدة الواجهة غير موجودة
+evidence-not-valid-kind-evidence = نوع دليل غير صالح
+evidence-source-changed-while-reading = تغيّر المصدر أثناء قراءة الدليل
+evidence-map-changed-check-module = تغيّرت الخريطة؛ افحص الوحدة مرة أخرى.
+evidence-question-isn-t-in = السؤال ليس في مساحة العمل هذه
+evidence-decision-record-can-t = تعذّر العثور على سجل القرار
+
+## Library: worktree
+worktree-dispatch-needs-clean-git = يحتاج الإسناد إلى مساحة عمل Git نظيفة؛ أودِع التغييرات أو ضعها في stash أولًا.
+worktree-git-merge-or-rebase = لا يزال دمج أو rebase في Git جاريًا
+worktree-needs-root-folder-git = يحتاج إلى المجلد الجذر لمساحة عمل Git
+worktree-map-isn-t-committed = الخريطة غير مودَعة
+worktree-task-folder-must-be = يجب أن يكون مجلد المهمة خارج مساحة العمل
+worktree-map-path-has-no = ليس لمسار الخريطة اسم ملف
+worktree-original-branch-changed-during = تغيّر الفرع الأصلي أثناء الإسناد؛ الـ worktree محفوظ في { $folder }
+worktree-git-snapshot-failed = فشلت لقطة Git: { $from_utf8_lossy }
+worktree-task-folder-path-isn = مسار مجلد المهمة ليس بترميز UTF-8
+worktree-not-valid-git-object = معرّف كائن Git غير صالح
+
+## Library: preview
+preview-proposal-s-target-stage = القسم الهدف للاقتراح غير موجود
+preview-nodes-needs-list = يحتاج nodes إلى قائمة
+preview-flow-needs-list = يحتاج التدفق إلى قائمة
+preview-unknown-proposal-operation = عملية اقتراح غير معروفة
+preview-task-map-path-missing = مسار خريطة المهمة مفقود
+preview-approved-proposal-version-can = تعذّر العثور على إصدار الاقتراح الموافَق عليه
+preview-file-has-no-function = ليس في هذا الملف تعريف دالة يمكن التحقق منه
+preview-static-call-graph-covers = مخطط الاستدعاءات الثابت محدود التغطية؛ قد ينقصه الإرسال أثناء التشغيل والتعريفات الخارجية
+preview-preview-includes-unknown-id = تتضمن المعاينة معرّفًا غير معروف
+
+## Library: repo_group/git
+repo-group-git-already-exists-choose-another = { $into } موجود بالفعل؛ اختر مجلدًا آخر.
+repo-group-git-branch-name-isn-t = اسم الفرع غير صحيح.
+repo-group-git-git-can-t-be = تعذّر العثور على Git: { $e }
+repo-group-git-cloning-didn-t-succeed = لم ينجح الاستنساخ: { $from_utf8_lossy }
+repo-group-git-checking-for-updates-didn = لم ينجح البحث عن التحديثات: { $from_utf8_lossy }
+repo-group-git-git-s-answer-can = تعذّرت قراءة رد Git: { $counts }
+repo-group-git-you-have-uncommitted-changes = لديك تغييرات غير مودَعة؛ أودِعها قبل السحب.
+repo-group-git-branch-has-no-remote = ليس لهذا الفرع فرع بعيد، فلا يوجد مكان للسحب منه.
+repo-group-git-both-sides-have-new = لدى الطرفين إيداعات جديدة؛ ادمجها في Git. لا يدمج Coevon نيابةً عنك.
+
+## Library: board/native
+board-native-task-record-out-bounds = سجل المهمة خارج الحدود
+board-native-original-map-path-missing = مسار الخريطة الأصلية مفقود
+board-native-worktree-path-missing = مسار الـ worktree مفقود
+board-native-task-worktree-or-map = worktree المهمة أو خريطتها خارج الحدود
+board-native-not-valid-task-number = رقم مهمة غير صالح
+board-native-dispatch-number-or-role = رقم الإسناد أو سجل الدور غير صالح
+
+## Library: overlay
+overlay-outside-agent = وكيل خارجي
+overlay-works-in-workspace-as = يعمل في مساحة العمل هذه (حسب قول الوكيل)
+overlay-active-in-workspace = نشط في مساحة العمل هذه
+overlay-has-open-question-waiting = لديه سؤال مفتوح، بانتظار التأكيد
+
+## Library: repo_group/system
+repo-group-system-maybe = ربما: { $kind } { $key }
+repo-group-system-system-map = خريطة النظام
+repo-group-system-system-map-links-between = خريطة نظام من { $parts_count ->
+    [zero] { $parts_count } مستودعات
+    [one] مستودع واحد
+    [two] مستودعين
+    [few] { $parts_count } مستودعات
+    [many] { $parts_count } مستودعًا
+   *[other] { $parts_count } مستودع
+}: { $join }. تُستنتج الروابط بين المستودعات من الكود؛ وما عُلّم بـ «ربما» غير مؤكد.
+
+## Library: agents/catalog
+agents-catalog-model-list-too-large = قائمة النماذج كبيرة جدًّا
+agents-catalog-looking-up-model-list = فشل البحث في قائمة النماذج { $status }
+agents-catalog-claude-didn-t-answer = لم يجب Claude عن طلب التحكم بالنموذج
+agents-catalog-model-list-isn-t = قائمة النماذج ليست بالتنسيق الصحيح
+agents-catalog-client-returned-no-models = لم يُعِد العميل أي نموذج للاختيار
+
+## Library: app_state
+app-state-older-version-s-data = يجب أن يكون مجلد بيانات الإصدار القديم مسارًا مطلقًا
+app-state-older-version-s-local = تعذّر العثور على مجلد البيانات المحلي للإصدار القديم
+app-state-older-project-preferences-need = تحتاج تفضيلات المشروع القديمة إلى كائن JSON
+app-state-older-recent-projects-list = قائمة المشاريع الأخيرة القديمة غير صالحة
+
+## Library: lib
+lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: مجلد المصدر خارج الـ worktree المرتبط
+
+## Library: agents/mod
+agents-mod-role-uses-read-only = يستخدم هذا الدور وصولًا للقراءة فقط إلى الـ worktree
+agents-mod-external-task-map-must = يجب أن تكون خريطة المهمة الخارجية نسخة الخدمة الخلفية في مجلد مهمة خاص بها
+
+## Library: change_diff/batch
+change-diff-batch-git-path-incomplete = مسار Git غير مكتمل
+change-diff-batch-new-path-rename-missing = المسار الجديد لإعادة التسمية مفقود
+
+## Library: anchors/confirm
+anchors-confirm-chosen-anchor-couldn-t = تعذّر التحقق من المرسى المختار
+
+## Library: anchors/bind
+anchors-bind-enter-full-symbol-name = أدخل الاسم الكامل للرمز
+
+## Library: redact
+redact-credentials-hidden = [بيانات الاعتماد مخفية]
+
+## Library: repo_group/file
+repo-group-file-repository = المستودع
+
+## Library: repo_group/compare
+repo-group-compare-step-no-longer-on = لم تعد هذه الخطوة على الخريطة.
+
+## Library: change_diff
+change-diff-parsing-was-cancelled = أُلغي التحليل
+
+## Library: assembly/take
+assembly-take-isn-t-on-map = { $id } ليس على الخريطة
+
+## Library: assembly/plan
+assembly-plan-new-project-s-map = خريطة المشروع الجديد ليست بالتنسيق الصحيح
+assembly-plan-there-s-no-such = لا يوجد قسم كهذا
+assembly-plan-only-ways-use-are = الطرق الوحيدة لاستخدامه هي: كما هو، أو بعد إعادة الصياغة، أو للمرجع فقط
+assembly-plan-new-project-s-map-2 = خريطة المشروع الجديد لا تحتوي على { $step }
+assembly-plan-wasn-t-added-from = لم يُضف { $step } من مستودع آخر

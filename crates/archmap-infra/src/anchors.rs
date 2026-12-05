@@ -1,6 +1,7 @@
 //! Resolve durable anchor identities without editing the map. Diagnostics are bound to one live index.
 mod bind;
 mod confirm;
+use crate::i18n::say;
 use crate::{
     facts::{safe_file, Index},
     git, Workspace,
@@ -128,7 +129,7 @@ fn diagnose(
                 } else {
                     "unverified"
                 },
-                "源码复核未找到文件",
+                &say("anchors-source-check-didn-t", &[]),
                 Value::Null,
                 &[],
             ));
@@ -143,7 +144,14 @@ fn diagnose(
             {
                 "ioc" => "=",
                 "asm" | "dts" | "dtsi" | "overlay" | "s" | "ld" => "[:=]",
-                _ => return Ok(r("unverified", "配置格式缺少适配器", Value::Null, &[])),
+                _ => {
+                    return Ok(r(
+                        "unverified",
+                        &say("anchors-settings-format-has-no", &[]),
+                        Value::Null,
+                        &[],
+                    ))
+                }
             };
             let re = regex::Regex::new(&format!(r"(?m)^\s*{}\s*{}", regex::escape(key), ending))
                 .map_err(|e| e.to_string())?;
@@ -153,7 +161,7 @@ fn diagnose(
             if count != 1 {
                 return Ok(r(
                     if count == 0 { "missing" } else { "ambiguous" },
-                    "配置项重复或不存在",
+                    &say("anchors-setting-repeated-or-doesn", &[]),
                     Value::Null,
                     &[],
                 ));
@@ -167,7 +175,7 @@ fn diagnose(
             } else {
                 "verified"
             },
-            "已核对文件位置或配置键",
+            &say("anchors-checked-file-location-or", &[]),
             candidate,
             if new.is_some() {
                 &["moved"]
@@ -215,8 +223,22 @@ fn diagnose(
     }
     let s = match candidates.as_slice() {
         [s] => *s,
-        [] => return Ok(r("unverified", "覆盖不足，未能确认定义", Value::Null, &[])),
-        _ => return Ok(r("ambiguous", "多个定义符合条件", json!(candidates), &[])),
+        [] => {
+            return Ok(r(
+                "unverified",
+                &say("anchors-not-enough-coverage-confirm", &[]),
+                Value::Null,
+                &[],
+            ))
+        }
+        _ => {
+            return Ok(r(
+                "ambiguous",
+                &say("anchors-several-definitions-match", &[]),
+                json!(candidates),
+                &[],
+            ))
+        }
     };
     let proof = ["signature_hash", "body_hash"]
         .iter()
@@ -228,7 +250,7 @@ fn diagnose(
     {
         return Ok(r(
             "ambiguous",
-            "候选缺少独立移动或重命名证据",
+            &say("anchors-candidate-has-no-separate", &[]),
             json!(candidates),
             &[],
         ));
@@ -240,7 +262,7 @@ fn diagnose(
     {
         return Ok(r(
             "ambiguous",
-            "原签名已消失，需要确认重载身份",
+            &say("anchors-original-signature-gone-overload", &[]),
             json!(candidates),
             &[],
         ));
@@ -272,7 +294,12 @@ fn diagnose(
         || (!a["hash_version"].is_null() && s["hash_version"] != a["hash_version"])
     {
         flags.push("fingerprint_unavailable");
-        return Ok(r("unverified", "语言或指纹版本不一致", candidate, &flags));
+        return Ok(r(
+            "unverified",
+            &say("anchors-language-or-fingerprint-version", &[]),
+            candidate,
+            &flags,
+        ));
     }
     for (k, flag) in [
         ("body_hash", "body_changed"),
@@ -282,7 +309,12 @@ fn diagnose(
         if !a[k].is_null() {
             if candidate[k].is_null() {
                 flags.push("fingerprint_unavailable");
-                return Ok(r("unverified", "缺少基线使用的指纹", candidate, &flags));
+                return Ok(r(
+                    "unverified",
+                    &say("anchors-fingerprint-baseline-used-missing", &[]),
+                    candidate,
+                    &flags,
+                ));
             }
             if a[k] != candidate[k] {
                 flags.push(flag)
@@ -300,10 +332,10 @@ fn diagnose(
         } else {
             "verified"
         },
-        if a["body_hash"].is_null() {
-            "仅定位定义，未确认实现一致"
+        &if a["body_hash"].is_null() {
+            say("anchors-only-definition-was-found", &[])
         } else {
-            "已按定义和可用指纹核对"
+            say("anchors-checked-against-definition-available", &[])
         },
         candidate,
         &flags,
@@ -334,7 +366,7 @@ pub fn with_diagnostics<T>(
                     id,
                     &Value::Null,
                     "unverified",
-                    &format!("{c} · 旧版代码位置，尚未迁移"),
+                    &say("anchors-older-code-location-not", &[("c", &c)]),
                     Value::Null,
                     &["legacy"],
                     None,
@@ -343,14 +375,16 @@ pub fn with_diagnostics<T>(
             continue;
         };
         let checked = (|| -> Result<&Vec<Value>, String> {
-            let list = aa.as_array().ok_or("anchors 必须是数组")?;
+            let list = aa
+                .as_array()
+                .ok_or(say("anchors-anchors-must-be-array", &[]))?;
             let projection = list
                 .iter()
                 .map(|a| projection(ws, a))
                 .collect::<Result<Vec<_>, _>>()?;
             let ids: BTreeSet<_> = list.iter().map(|a| a["id"].as_str()).collect();
             if ids.len() != list.len() || &projection != code {
-                return Err("重复锚点或 code 与 anchors 投影冲突".into());
+                return Err(say("anchors-repeated-anchor-or-code", &[]));
             }
             Ok(list)
         })();

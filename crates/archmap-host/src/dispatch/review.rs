@@ -2,6 +2,7 @@
 //! edited (a file on or off, a test added), says when it is ready, and gives each role's stage its input.
 use super::RoleSetting;
 use crate::project::Todo;
+use archmap_infra::i18n::say;
 use archmap_infra::proposal::approval::Change;
 use archmap_runtime::{
     Assignment, Plan,
@@ -44,7 +45,10 @@ pub struct Review {
 
 impl Review {
     pub fn require_test(&mut self, role: &str, name: &str) -> Result<(), String> {
-        let a = self.assignments.get_mut(role).ok_or("找不到这个角色。")?;
+        let a = self
+            .assignments
+            .get_mut(role)
+            .ok_or(say("calls-role-can-t-be", &[]))?;
         if name == MAP_CHECK {
             self.explicit_map_tests.insert(role.into());
         }
@@ -58,9 +62,12 @@ impl Review {
             .get(role)
             .is_some_and(|files| files.contains(&file))
         {
-            return Err("这个文件不在可选范围内。".into());
+            return Err(say("dispatch-review-file-isn-t-among", &[]));
         }
-        let a = self.assignments.get_mut(role).ok_or("找不到这个角色。")?;
+        let a = self
+            .assignments
+            .get_mut(role)
+            .ok_or(say("calls-role-can-t-be", &[]))?;
         if file == self.map_file {
             if on {
                 a.required_tests.insert(MAP_CHECK.into());
@@ -94,10 +101,10 @@ impl Review {
                 .count()
                 > 1
         {
-            return Err("多个阶段都选中了这张地图，请从其他阶段移除地图或分别派工".into());
+            return Err(say("dispatch-review-several-phases-picked-map", &[]));
         }
         if self.dirty {
-            return Err("项目里有未提交的改动。请先提交或撤销，再派工。".into());
+            return Err(say("dispatch-review-project-has-uncommitted-changes", &[]));
         }
         if !self.blockers.is_empty() {
             return Err(self.blockers.join("\n"));
@@ -107,27 +114,40 @@ impl Review {
         for (role, c) in &self.choices {
             let role = name(role);
             if !known(&c.provider) {
-                return Err(format!("{role}：请选择实施用的 Agent。"));
+                return Err(say(
+                    "dispatch-review-choose-agent-implements",
+                    &[("role", &role)],
+                ));
             }
             if c.review_agent == "manual" {
                 continue;
             }
             if !known(&c.review_agent) {
-                return Err(format!("{role}：请选择验收方式。"));
+                return Err(say(
+                    "dispatch-review-choose-how-s-reviewed",
+                    &[("role", &role)],
+                ));
             }
             if c.review_model.trim().is_empty() {
-                return Err(format!("{role}：请填写验收模型，或改成人工验收。"));
+                return Err(say(
+                    "dispatch-review-enter-review-model-or",
+                    &[("role", &role)],
+                ));
             }
             if c.review_agent.trim() == c.provider.trim()
                 && c.review_model.trim().eq_ignore_ascii_case(c.model.trim())
             {
-                return Err(format!(
-                    "{role}：验收和实施用了同一个模型，不算独立验收。请换一个验收模型，或改成人工验收。"
+                return Err(say(
+                    "dispatch-review-review-implementation-use-same",
+                    &[("role", &role)],
                 ));
             }
         }
         if let Some((role, _)) = self.assignments.iter().find(|(_, a)| a.files.is_empty()) {
-            return Err(format!("{}：请至少勾选一个允许修改的文件。", name(role)));
+            return Err(say(
+                "dispatch-review-tick-at-least-one",
+                &[("name", &name(role))],
+            ));
         }
         self.plan("review").validate()
     }

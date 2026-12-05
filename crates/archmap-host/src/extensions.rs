@@ -5,6 +5,7 @@
 //!
 //! One extension so far: "strict", the strict workflow (business requirements and plans, review and dispatch, frozen
 //! parameters, task worktrees, checks, item-by-item acceptance, merge and revert, usage limits, roles and models).
+use archmap_infra::i18n::say;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{fs, io, path::PathBuf};
@@ -59,9 +60,10 @@ impl Extensions {
     pub fn set(&mut self, name: &str, on: bool) -> Result<(), String> {
         match name {
             "strict" => self.strict = on,
-            _ => return Err("没有这个扩展".into()),
+            _ => return Err(say("extensions-no-such-extension", &[])),
         }
-        self.save().map_err(|e| format!("扩展的设置没能保存：{e}"))
+        self.save()
+            .map_err(|e| say("extensions-extension-settings-couldn-t", &[("e", &e)]))
     }
 
     fn save(&mut self) -> io::Result<()> {

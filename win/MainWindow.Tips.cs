@@ -1,3 +1,4 @@
+using ArchMap.Ui;
 using System.Text.Json;
 using ArchMap.Model;
 using Microsoft.UI.Xaml;
@@ -110,7 +111,7 @@ public sealed partial class MainWindow
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => App.Guard(() =>
         {
             if (view == "graph" && EmptyHost.Visibility != Visibility.Visible && Data is { Nodes.Count: > 0 })
-                Tip("map", PageTitle, "点一个步骤看看", "右边会写出它做什么、代码在哪、改了会波及哪里。");
+                Tip("map", PageTitle, Tr.T("tips-click-step-try"), Tr.T("tips-right-pane-says-what"));
         }));
     }
 
@@ -147,7 +148,7 @@ public sealed partial class MainWindow
             }
             // Still closing: the selection's tip is already waiting for it.
             if (afterClose != null) return;
-            Tip("selection", selection, "选中以后", "可以问一问它在做什么，或者为它提一个业务需求。");
+            Tip("selection", selection, Tr.T("tips-once-selected"), Tr.T("tips-you-can-ask-what"));
         }));
     }
 }

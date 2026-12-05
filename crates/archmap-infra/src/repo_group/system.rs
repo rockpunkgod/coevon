@@ -3,6 +3,7 @@
 //! repository's short name. Code locations are left to each repository's own map, where going below a step happens.
 //! The connections between repositories become links between the steps that own the files at either end.
 use super::links::Link;
+use crate::i18n::say;
 use crate::map_code::in_repo;
 use archmap_core::anchor_text::split_anchor;
 use serde_json::{json, Value};
@@ -60,7 +61,10 @@ pub fn compose(group: &str, parts: &[Part], links: &[Link]) -> (Value, usize) {
         let label = if link.sure {
             format!("{} {}", link.kind, link.key)
         } else {
-            format!("可能是：{} {}", link.kind, link.key)
+            say(
+                "repo-group-system-maybe",
+                &[("kind", &link.kind), ("key", &link.key)],
+            )
         };
         let entry = json!({"from": from, "to": to, "label": label});
         if !drawn.contains(&entry) {
@@ -70,9 +74,9 @@ pub fn compose(group: &str, parts: &[Part], links: &[Link]) -> (Value, usize) {
     let names: Vec<&str> = parts.iter().map(|p| p.name).collect();
     let map = json!({
         "schema": 2,
-        "project": if group.is_empty() { "系统图" } else { group },
-        "summary": format!("{} 个仓库的系统图：{}。仓库之间的连接由代码推断，写着“可能是”的不确定。", parts.len(), names.join("、")),
-        "version": "系统图",
+        "project": if group.is_empty() { say("repo-group-system-system-map", &[]) } else { group.to_owned() },
+        "summary": say("repo-group-system-system-map-links-between", &[("parts_count", &parts.len()), ("join", &names.join(&say("list-sep", &[])))]),
+        "version": say("repo-group-system-system-map", &[]),
         "root": ".",
         // Each repository keeps its own main path; only the connections join them.
         "main_per_system": true,

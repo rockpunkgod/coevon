@@ -1,5 +1,6 @@
 //! Follow atomic file replacements as well as ordinary saves, retaining the user's view and drafts.
 use crate::{Session, project::Project, wake::Wake};
+use archmap_infra::i18n::say;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -118,11 +119,11 @@ pub fn poll(s: &mut Session) {
         return;
     }
     match update {
-        Err(e) => s.notice = format!("无法重新读取外部更改，仍显示上次读取的地图。{e}"),
+        Err(e) => s.notice = say("map-watch-outside-change-can-t", &[("e", &e)]),
         Ok(next) => {
             if next.key != current.key || next.repo != current.repo || next.source != current.source
             {
-                s.error = "外部更改切换了地图的工作区绑定，请重新打开项目确认。".into();
+                s.error = say("map-watch-outside-change-switched-map", &[]);
                 return;
             }
             if next.revision == current.revision {
@@ -131,9 +132,10 @@ pub fn poll(s: &mut Session) {
             let evidence = s.decision_evidence.load_main(&next);
             s.project = Some(next);
             crate::chat::refresh_context(s);
-            s.notice = "已载入外部修改的地图。".into();
+            s.notice = say("map-watch-loaded-map-changed-outside", &[]);
             if evidence.is_err() {
-                s.notice.push_str("待审地图活动暂时未能刷新。");
+                s.notice
+                    .push_str(&say("map-watch-map-activity-waiting-for", &[]));
             }
         }
     }

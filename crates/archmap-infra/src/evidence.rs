@@ -3,6 +3,7 @@ use super::{
     activity::{Assignment, Journal},
     Workspace,
 };
+use crate::i18n::say;
 use archmap_core::MapDocument;
 use serde::{Serialize, Serializer};
 use serde_json::{json, Map, Value};
@@ -240,7 +241,7 @@ pub(crate) fn source_identity(
             full.ancestors()
                 .skip(1)
                 .find(|p| p.exists())
-                .ok_or("无法定位工作区文件")?
+                .ok_or(say("evidence-workspace-file-can-t", &[]))?
         };
         if !dunce::canonicalize(ancestor).is_ok_and(|real| real == ancestor)
             || metadata.as_ref().is_some_and(fs::Metadata::is_dir)
@@ -273,17 +274,18 @@ fn required<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
         .as_str()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| format!("{key} 需要非空文字"))
+        .ok_or_else(|| say("evidence-needs-non-empty-text", &[("key", &key)]))
 }
 fn xml(content: &[u8]) -> Result<Value, String> {
     let text = std::str::from_utf8(content.strip_prefix(&[239, 187, 191]).unwrap_or(content))
         .map_err(err)?;
-    let xml = roxmltree::Document::parse(text).map_err(|e| format!("JUnit XML 格式错误：{e}"))?;
+    let xml = roxmltree::Document::parse(text)
+        .map_err(|e| say("evidence-junit-xml-isn-t", &[("e", &e)]))?;
     if !matches!(
         xml.root_element().tag_name().name(),
         "testsuite" | "testsuites"
     ) {
-        return Err("需要 JUnit testsuite/testsuites".into());
+        return Err(say("evidence-needs-junit-testsuite-testsuites", &[]));
     }
     let mut results = Map::new();
     for node in xml
@@ -294,7 +296,7 @@ fn xml(content: &[u8]) -> Result<Value, String> {
             .attribute("name")
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or("testcase.name 需要非空文字")?;
+            .ok_or(say("evidence-testcase-name-needs-non", &[]))?;
         let key = node
             .attribute("classname")
             .filter(|s| !s.is_empty())
@@ -328,7 +330,7 @@ impl Journal {
         let file = required(args, "file")?;
         let src = safe_file(&self.repo, file)?;
         if !src.is_file() {
-            return Err("证据文件不存在".into());
+            return Err(say("evidence-evidence-file-doesn-t", &[]));
         }
         let identity_before = identity(&ws.repo, &ws.source)?;
         let mtime = || {
@@ -350,7 +352,7 @@ impl Journal {
             "module_evidence" => {
                 let m = required(args, "module")?;
                 if !doc.modules.iter().any(|s| s.id == m) {
-                    return Err("接口模块不存在".into());
+                    return Err(say("evidence-interface-module-doesn-t", &[]));
                 }
                 data["module"] = m.into();
                 data["format"] = required(args, "format")?.into();
@@ -359,10 +361,10 @@ impl Journal {
                         .into_owned()
                         .into();
             }
-            _ => return Err("无效证据类型".into()),
+            _ => return Err(say("evidence-not-valid-kind-evidence", &[])),
         }
         if ns != mtime()? || identity_before != identity(&ws.repo, &ws.source)? {
-            return Err("读取证据时源码已变化".into());
+            return Err(say("evidence-source-changed-while-reading", &[]));
         }
         Ok(data)
     }
@@ -378,7 +380,7 @@ impl Journal {
         let _lock = super::map_edit::guard(&self.map)?;
         let bytes = fs::read(&self.map).map_err(err)?;
         if super::map_edit::revision(&self.map, &bytes)? != expected_revision {
-            return Err("地图已变更，请重新核对模块。".into());
+            return Err(say("evidence-map-changed-check-module", &[]));
         }
         self.evidence(
             actor,
@@ -407,7 +409,7 @@ impl Journal {
             if kind!="test_result"{return Ok(())}
             let query=format!("SELECT body FROM events WHERE json_extract(body,'$.kind')='test_result' AND {} ORDER BY seq DESC",crate::activity::WORKSPACE_MATCH);
             let mut sql=tx.prepare(&query).map_err(err)?;
-            let mut rows=sql.query([self.repo.to_str().ok_or("工作区路径需要 UTF-8")?]).map_err(err)?;while let Some(row)=rows.next().map_err(err)?{let raw:String=row.get(0).map_err(err)?;let old:Value=serde_json::from_str(&raw).map_err(err)?;
+            let mut rows=sql.query([self.repo.to_str().ok_or(say("proposal-workspace-path-must-be", &[]))?]).map_err(err)?;while let Some(row)=rows.next().map_err(err)?{let raw:String=row.get(0).map_err(err)?;let old:Value=serde_json::from_str(&raw).map_err(err)?;
                 if ["file","file_hash","mtime_ns"].iter().all(|k|old["data"][*k]==new[*k]){
                     for k in ["commit","snapshot","workspace_snapshot","gaps"]{new[k]=old["data"][k].clone();}break;
                 }
@@ -425,7 +427,7 @@ impl Journal {
                         .as_str()
                         .is_some_and(|p| Path::new(p) == self.repo)
             })
-            .ok_or("问题不在此工作区")?;
+            .ok_or(say("evidence-question-isn-t-in", &[]))?;
         let d = &row["data"];
         let args = json!({"ids":d["steps"],"question":d["question"],"options":d["options"],"agent":row["agent"],"answer":answer,"question_id":question});
         super::map_edit::write_checked(
@@ -438,7 +440,7 @@ impl Journal {
                 let entry = doc["history"]
                     .as_array()
                     .and_then(|a| a.iter().find(|e| e["question_id"] == question))
-                    .ok_or("找不到决策记录")?;
+                    .ok_or(say("evidence-decision-record-can-t", &[]))?;
                 self.record(
                     &Assignment::external("ArchMap"),
                     "answer_receipt",

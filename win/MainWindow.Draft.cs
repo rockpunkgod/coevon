@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     public async Task ReviewDraft(params string[] stages)
     {
         if (!await Ask("reviewDraft", new { stages })) return;
-        ShowMessage(stages.Length == 0 ? "整张地图标为看过了，不再标草图。" : $"{string.Join("、", stages)} 段标为看过了。");
+        ShowMessage(stages.Length == 0 ? Tr.T("draft-whole-map-marked-as") : Tr.T("draft-stages-marked-as-reviewed", ("join", string.Join(Tr.T("list-sep"), stages))));
     }
 
     void InitDraft()
@@ -58,17 +58,17 @@ public sealed partial class MainWindow
         if (key == draftKey && draftBar.Child != null) return;
         draftKey = key;
         var reach = c is { Files: > 0 }
-            ? $"从地图上的步骤能走到 {c.Files} 个源文件中的 {c.Covered} 个（{c.Covered * 100 / c.Files}%）。"
+            ? Tr.T("draft-map-s-steps-reach", ("files", c.Files), ("covered", c.Covered), ("files2", c.Covered * 100 / c.Files))
             : "";
-        var left = unreviewed.Count > 0 ? $"还有 {unreviewed.Count} 段没看过。" : "";
+        var left = unreviewed.Count > 0 ? Tr.T("draft-not-reviewed-yet", ("count", unreviewed.Count)) : "";
         var text = Kit.Column(2,
-            Kit.Strong("草图：由代码推出，还没有人审过"),
-            Kit.Hint($"{left}{reach}点进步骤能看到它的函数和源码。"));
+            Kit.Strong(Tr.T("draft-draft-worked-out-from")),
+            Kit.Hint(Tr.T("draft-open-step-see-its", ("left", left), ("reach", reach))));
         Button? outside = null;
-        outside = Kit.Ghost("\uE946", "没走到的地方", () => ShowLeftOut(outside!, Draft?.Coverage), "看哪些代码地图没走到，哪些作为测试和示例放在了地图外");
-        var improve = Kit.Secondary("\uE70F", "让 Agent 改好", CopyImproveOrder, "复制一张单子给你的 Agent：起中文名、写说明、调整分段；改完一条条给你审");
+        outside = Kit.Ghost("\uE946", Tr.T("draft-where-doesn-t-reach"), () => ShowLeftOut(outside!, Draft?.Coverage), Tr.T("draft-see-which-code-map"));
+        var improve = Kit.Secondary("\uE70F", Tr.T("draft-have-agent-improve"), CopyImproveOrder, Tr.T("draft-copy-order-for-your"));
         improve.IsEnabled = Host.Connected;
-        var all = Kit.Secondary("\uE73E", "全部看过了", () => _ = ReviewDraft(), "整张地图标为看过了，不再标草图");
+        var all = Kit.Secondary("\uE73E", Tr.T("draft-all-reviewed"), () => _ = ReviewDraft(), Tr.T("draft-mark-whole-map-as"));
         all.IsEnabled = Host.Connected;
         // The words wrap on a narrow window; the icon stays by the first line and the buttons at the right.
         var words = new Grid { ColumnSpacing = 12 };
@@ -82,7 +82,7 @@ public sealed partial class MainWindow
         words.Children.Add(text);
         var row = Kit.Split(words, Kit.Row(8, outside, improve, all));
         draftBar.Child = Kit.Card(row);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(draftBar, "草图说明");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(draftBar, Tr.T("draft-about-draft"));
     }
 
     /// <summary>Folders the map does not reach yet, most files first, and what was set aside on purpose.</summary>
@@ -90,21 +90,21 @@ public sealed partial class MainWindow
     {
         var list = new StackPanel { Spacing = 6 };
         var left = c?.Left ?? [];
-        if (left.Count == 0) list.Children.Add(Kit.Hint("地图上的步骤能走到全部源文件。"));
+        if (left.Count == 0) list.Children.Add(Kit.Hint(Tr.T("draft-map-s-steps-reach-2")));
         else
         {
-            list.Children.Add(Kit.Strong("顺着调用走不到的文件"));
-            foreach (var l in left) list.Children.Add(Kit.Hint($"{l.Dir} · {l.Files} 个文件"));
-            if (c!.LeftDirs > left.Count) list.Children.Add(Kit.Hint($"还有 {c.LeftDirs - left.Count} 个文件夹没列出。"));
+            list.Children.Add(Kit.Strong(Tr.T("draft-files-calls-don-t")));
+            foreach (var l in left) list.Children.Add(Kit.Hint(Tr.T("draft-text", ("dir", l.Dir), ("files", l.Files))));
+            if (c!.LeftDirs > left.Count) list.Children.Add(Kit.Hint(Tr.T("draft-not-listed", ("count", c.LeftDirs - left.Count))));
         }
         if (c?.Aside is { Count: > 0 } aside)
         {
             list.Children.Add(new Border { Height = 4 });
-            list.Children.Add(Kit.Strong("没画进地图的"));
-            list.Children.Add(Kit.Hint(string.Join("，", aside.Select(a => $"{a.Why} {a.Files} 个文件")) + "。"));
+            list.Children.Add(Kit.Strong(Tr.T("draft-not-drawn-into-map")));
+            list.Children.Add(Kit.Hint(string.Join(Tr.T("kit-duty-sep"), aside.Select(a => Tr.T("draft-text-2", ("why", a.Why), ("files", a.Files)))) + Tr.T("group-drawn-end")));
         }
         list.Children.Add(new Border { Height = 4 });
-        list.Children.Add(Kit.Hint("要把它们画进来，可以在地图上加步骤，或者让 Agent 改好这张图。"));
+        list.Children.Add(Kit.Hint(Tr.T("draft-draw-them-in-add")));
         var flyout = new Flyout { Content = new Border { Width = 360, Child = list }, Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         flyout.ShowAt(anchor);
     }

@@ -62,7 +62,7 @@ public sealed class DetailsPane : UserControl
         scroll = new ScrollViewer { Content = stack, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Content = scroll;
 
-        actionBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = MapData.Actions.Select(a => a.Label).ToList() };
+        actionBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         actionBox.SelectionChanged += (_, _) =>
         {
             if (syncingComposer || actionBox.SelectedIndex < 0) return;
@@ -73,7 +73,7 @@ public sealed class DetailsPane : UserControl
         goalsPanel = new WrapPanel { HorizontalSpacing = 8, VerticalSpacing = 8 };
         foreach (var g in MapData.Goals)
         {
-            var t = new ToggleButton { Content = g, Padding = new Thickness(12, 4, 12, 4) };
+            var t = new ToggleButton { Tag = g, Padding = new Thickness(12, 4, 12, 4) };
             t.Click += (_, _) =>
             {
                 if (t.IsChecked == true) { if (!host.State.Goals.Contains(g)) host.State.Goals.Add(g); }
@@ -87,7 +87,6 @@ public sealed class DetailsPane : UserControl
         noteBox = new TextBox
         {
             AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 92, MaxHeight = 220,
-            PlaceholderText = "现在哪里不好、要改成什么（可以留空，复制后再补）",
         };
         ScrollViewer.SetVerticalScrollBarVisibility(noteBox, ScrollBarVisibility.Auto);
         noteBox.TextChanged += (_, _) =>
@@ -97,16 +96,10 @@ public sealed class DetailsPane : UserControl
             host.SaveStateLater();
             UpdatePreview();
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(noteBox, "说明");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(actionBox, "怎么改");
-        copyButton = new Button { Content = Row(Symbol.Copy, "复制改动单") };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(copyButton, "复制改动单");
+        copyButton = new Button();
         copyButton.Click += (_, _) => host.CopyBrief();
-        ToolTipService.SetToolTip(copyButton, "复制改动单，粘贴给 Agent（Ctrl+C）");
-        addButton = new Button { Content = Row(Symbol.Add, "加入待办") };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(addButton, "加入待办");
+        addButton = new Button();
         addButton.Click += (_, _) => _ = host.AddToTodo();
-        ToolTipService.SetToolTip(addButton, "加入待办清单，之后一起交给 Agent（Ctrl+Enter）");
         preview = new TextBlock
         {
             FontFamily = (FontFamily)Application.Current.Resources["MonoFont"], FontSize = 12, TextWrapping = TextWrapping.Wrap,
@@ -114,18 +107,18 @@ public sealed class DetailsPane : UserControl
         };
         previewExpander = new Expander
         {
-            Header = "预览改动单", HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Content = new ScrollViewer { Content = preview, MaxHeight = 360, HorizontalScrollMode = ScrollMode.Disabled },
         };
         previewExpander.Expanding += (_, _) => UpdatePreview(force: true);
 
         var composer = new StackPanel { Spacing = 8 };
         TextBlock Keep(TextBlock t) { composerLabels.Add(t); return t; }
-        composer.Children.Add(Keep(Label("怎么改")));
+        composer.Children.Add(Keep(Label("")));
         composer.Children.Add(actionBox);
-        composer.Children.Add(Keep(Label("目标（可多选）")));
+        composer.Children.Add(Keep(Label("")));
         composer.Children.Add(goalsPanel);
-        composer.Children.Add(Keep(Label("说明")));
+        composer.Children.Add(Keep(Label("")));
         composer.Children.Add(noteBox);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
         buttons.Children.Add(addButton);
@@ -134,13 +127,41 @@ public sealed class DetailsPane : UserControl
         composer.Children.Add(previewExpander);
         composerExpander = new Expander
         {
-            Header = "写改动单", Content = composer, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = composer, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
         // The expander draws its own frame; a card around it would be a second one.
         composerCard = new Border { Child = composerExpander, Margin = new Thickness(0, 4, 0, 0) };
 
+        SayComposer();
         ActualThemeChanged += (_, _) => { Restyle(); Rebuild(); };
         Loaded += (_, _) => Restyle();
+        Tr.Changed += () => { SayComposer(); Rebuild(); };
+    }
+
+    /// <summary>The change-order composer's words, in the interface language; said again when it changes.</summary>
+    void SayComposer()
+    {
+        syncingComposer = true;
+        try
+        {
+            actionBox.ItemsSource = MapData.Actions.Select(a => a.Shown).ToList();
+            actionBox.SelectedIndex = Math.Max(0, Array.FindIndex(MapData.Actions, a => a.Key == host.State.Action));
+        }
+        finally { syncingComposer = false; }
+        foreach (var t in goalsPanel.Children.OfType<ToggleButton>()) t.Content = MapData.GoalShown((string)t.Tag);
+        noteBox.PlaceholderText = Tr.T("details-what-s-wrong-now");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(noteBox, Tr.T("details-notes"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(actionBox, Tr.T("details-how-change"));
+        copyButton.Content = Row(Symbol.Copy, Tr.T("details-copy-change-order"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(copyButton, Tr.T("details-copy-change-order"));
+        ToolTipService.SetToolTip(copyButton, Tr.T("details-copy-change-order-paste"));
+        addButton.Content = Row(Symbol.Add, Tr.T("details-add-do"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(addButton, Tr.T("details-add-do"));
+        ToolTipService.SetToolTip(addButton, Tr.T("details-add-do-list-hand"));
+        previewExpander.Header = Tr.T("details-preview-change-order");
+        composerExpander.Header = Tr.T("details-write-change-order");
+        string[] labels = ["details-how-change", "details-goals-pick-any", "details-notes"];
+        for (var i = 0; i < composerLabels.Count && i < labels.Length; i++) composerLabels[i].Text = Tr.T(labels[i]);
     }
 
     public bool ToggleTag(int index) => tags.Parent != null && tags.Toggle(index);
@@ -246,11 +267,11 @@ public sealed class DetailsPane : UserControl
         var sel = host.Sel;
         if (sel.Count == 0)
         {
-            stack.Children.Add(Res.Text("属性", "AppSubtitleTextBlockStyle"));
-            var hint = Caption("点一个步骤或接口，看它的代码和改它会波及哪里。");
+            stack.Children.Add(Res.Text(Tr.T("details-properties"), "AppSubtitleTextBlockStyle"));
+            var hint = Caption(Tr.T("details-click-step-or-interface"));
             hint.Margin = new Thickness(0, 8, 0, 0);
             stack.Children.Add(hint);
-            stack.Children.Add(Kit.Explain("怎么选多个？", "按住 Shift 再点，选中一段；按住 Ctrl 再点，逐个加选。"));
+            stack.Children.Add(Kit.Explain(Tr.T("details-how-do-i-select"), Tr.T("details-shift-click-select-run")));
             stack.Children.Add(Overview(d));
             return;
         }
@@ -271,7 +292,7 @@ public sealed class DetailsPane : UserControl
         if (!string.IsNullOrEmpty(d.Doc.Summary)) p.Children.Add(Caption(d.Doc.Summary!));
         // How many sections, steps and interfaces the map has is the page's subtitle; the card does not repeat it.
         foreach (var l in d.Lanes)
-            p.Children.Add(Caption($"● {l.Label}" + (string.IsNullOrEmpty(l.Note) ? "" : $"：{l.Note}")));
+            p.Children.Add(Caption($"● {l.Label}" + (string.IsNullOrEmpty(l.Note) ? "" : Tr.T("details-text", ("note", l.Note)))));
         return Card(p);
     }
 
@@ -312,12 +333,12 @@ public sealed class DetailsPane : UserControl
             var m = d.ModById[id];
             Header(GraphLayout.ShortName(m), Res.Brush("SystemFillColorAttentionBackgroundBrush", ActualTheme),
                 Res.Brush("AccentTextFillColorPrimaryBrush", ActualTheme), m.Name,
-                $"接口模块 · {m.Group} · {m.Kind}" + (string.IsNullOrEmpty(m.Source) ? "" : $" · 来自 {m.Source}"));
+                Tr.T("details-interface-module", ("group", m.Group), ("kind", m.Kind)) + (string.IsNullOrEmpty(m.Source) ? "" : Tr.T("details-from", ("source", m.Source))));
             what = m.What;
         }
         if (d.Team.Owners.TryGetValue(id, out var owners) && owners.Count > 0)
         {
-            var roles = Kit.Wrap(owners.Select(role => Kit.Role(d.RoleById(role)?.Label ?? role, "负责这里的角色")).ToArray());
+            var roles = Kit.Wrap(owners.Select(role => Kit.Role(d.RoleById(role)?.Label ?? role, Tr.T("todo-role-tip"))).ToArray());
             roles.Margin = new Thickness(0, 12, 0, 0);
             stack.Children.Add(roles);
         }
@@ -329,16 +350,16 @@ public sealed class DetailsPane : UserControl
             stack.Children.Add(text);
         }
         // Below the map: the functions this step or interface stands for, and what they call.
-        var enter = Kit.Secondary("\uE8A7", d.IsStep(id) ? "进入这一步" : "进入这个接口", () => host.Enter(id),
-            d.IsStep(id) ? "看这一步里的函数和它们之间的调用（也可以双击它，或按回车）" : "看用到它的函数（也可以双击它，或按回车）");
+        var enter = Kit.Secondary("\uE8A7", d.IsStep(id) ? Tr.T("details-enter-step") : Tr.T("details-enter-interface"), () => host.Enter(id),
+            d.IsStep(id) ? Tr.T("details-see-functions-in-step") : Tr.T("details-see-functions-use-or"));
         enter.Margin = new Thickness(0, 12, 0, 0);
         // Already inside it, the way in would only open the same page again.
         if (!host.Inside(id)) stack.Children.Add(enter);
         // A first map's stage says so until someone has looked at it; looking at it is one click here.
         if (d.StageOf.TryGetValue(id, out var stageOf) && host.Unreviewed.Contains(stageOf.Id))
         {
-            var looked = Kit.Ghost("\uE73E", $"{stageOf.Id} 段看过了", () => _ = host.ReviewDraft(stageOf.Id), "这一段的分法和步骤你看过了，不再标草图");
-            var note = Kit.Column(4, Kit.Hint($"{stageOf.Id} {stageOf.Name} 是由代码推出的草图，还没有人审过。"), looked);
+            var looked = Kit.Ghost("\uE73E", Tr.T("details-stage-reviewed", ("id", stageOf.Id)), () => _ = host.ReviewDraft(stageOf.Id), Tr.T("details-you-ve-looked-at"));
+            var note = Kit.Column(4, Kit.Hint(Tr.T("details-draft-worked-out-from", ("id", stageOf.Id), ("name", stageOf.Name))), looked);
             note.Margin = new Thickness(0, 12, 0, 0);
             stack.Children.Add(note);
         }
@@ -364,24 +385,24 @@ public sealed class DetailsPane : UserControl
             e.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetInt32() : 0;
         var file = Str(f, "file");
         var (line, end) = (Int(f, "line"), Int(f, "endLine"));
-        Header("函数", Res.Brush("SystemFillColorNeutralBackgroundBrush", ActualTheme), Res.Brush("TextFillColorSecondaryBrush", ActualTheme),
-            Str(f, "short"), end > line ? $"{file} · 第 {line}–{end} 行" : $"{file} · 第 {line} 行");
+        Header(Tr.T("details-functions"), Res.Brush("SystemFillColorNeutralBackgroundBrush", ActualTheme), Res.Brush("TextFillColorSecondaryBrush", ActualTheme),
+            Str(f, "short"), end > line ? Tr.T("details-lines", ("file", file), ("line", line), ("end", end)) : Tr.T("details-line", ("file", file), ("line", line)));
         var d = host.Data;
         var steps = f.TryGetProperty("steps", out var s) ? s.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToList() : [];
         if (steps.Count > 0 && d != null)
         {
-            var row = Kit.Wrap(steps.Select(id => (UIElement)Kit.Ghost("\uE707", $"{id} {d.Title(id)}", () => host.Reveal(id, "graph"), $"回到全图，选中 {id}")).ToArray());
-            var owned = Kit.Column(4, Caption("属于"), row);
+            var row = Kit.Wrap(steps.Select(id => (UIElement)Kit.Ghost("\uE707", $"{id} {d.Title(id)}", () => host.Reveal(id, "graph"), Tr.T("details-back-map-with-selected", ("id", id)))).ToArray());
+            var owned = Kit.Column(4, Caption(Tr.T("details-belongs")), row);
             owned.Margin = new Thickness(0, 12, 0, 0);
             stack.Children.Add(owned);
         }
         else
         {
-            var none = Kit.Hint("这个函数不在地图的任何一步里。");
+            var none = Kit.Hint(Tr.T("details-function-isn-t-in"));
             none.Margin = new Thickness(0, 12, 0, 0);
             stack.Children.Add(none);
         }
-        var changed = Str(f, "changed") switch { "task" => "Agent 正在改这个函数。", "work" => "这个函数有还没提交的改动。", _ => "" };
+        var changed = Str(f, "changed") switch { "task" => Tr.T("details-agent-changing-function"), "work" => Tr.T("details-function-has-changes-not"), _ => "" };
         if (changed.Length > 0)
         {
             var note = Kit.Tone(Str(f, "changed") == "task" ? "accent" : "success", changed);
@@ -390,10 +411,10 @@ public sealed class DetailsPane : UserControl
         }
         // What can be done with it: ask, hand it to any agent, or put it on the to-do list for the strict flow.
         var actions = Kit.Wrap(
-            Kit.Primary("\uE8BD", "问一问", () => _ = host.AskAboutFunction(f), "带着这个函数和它所在的步骤去问"),
-            Kit.Secondary("\uE8C8", "复制改动单", () => host.CopyFunctionBrief(layer), "复制一份写到这个函数的改动单，粘贴给你的 Agent"),
-            Kit.Secondary("\uE710", "加入待办", () => _ = host.AddFunctionTodo(f), "加到待办清单，挂在它所属的步骤上"),
-            Kit.Ghost("\uE8A7", "在 VS Code 中打开", () => host.OpenCodeAt(file, line)));
+            Kit.Primary("\uE8BD", Tr.T("details-ask"), () => _ = host.AskAboutFunction(f), Tr.T("details-ask-about-function-step")),
+            Kit.Secondary("\uE8C8", Tr.T("details-copy-change-order"), () => host.CopyFunctionBrief(layer), Tr.T("details-copy-change-order-for")),
+            Kit.Secondary("\uE710", Tr.T("details-add-do"), () => _ = host.AddFunctionTodo(f), Tr.T("details-add-do-list-under")),
+            Kit.Ghost("\uE8A7", Tr.T("details-open-in-vs-code"), () => host.OpenCodeAt(file, line)));
         actions.Margin = new Thickness(0, 12, 0, 0);
         stack.Children.Add(actions);
         if (!layer.TryGetProperty("source", out var source) || source.ValueKind != System.Text.Json.JsonValueKind.Object) return;
@@ -405,10 +426,10 @@ public sealed class DetailsPane : UserControl
             Content = code, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 0, 12),
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(scroller, $"{Str(f, "short")} 的代码");
-        var block = Kit.Column(8, Caption("代码"), Kit.Inset(scroller));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(scroller, Tr.T("details-code", ("str", Str(f, "short"))));
+        var block = Kit.Column(8, Caption(Tr.T("details-code-2")), Kit.Inset(scroller));
         if (source.TryGetProperty("cut", out var cut) && cut.ValueKind == System.Text.Json.JsonValueKind.True)
-            block.Children.Add(Kit.Hint("只显示前 200 行；完整的在 VS Code 里看。"));
+            block.Children.Add(Kit.Hint(Tr.T("details-only-first-200-lines")));
         block.Margin = new Thickness(0, 16, 0, 0);
         stack.Children.Add(block);
     }
@@ -423,14 +444,14 @@ public sealed class DetailsPane : UserControl
         Button Nav(Step? s, string label, int col)
         {
             var b = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = s != null, Padding = new Thickness(12, 8, 12, 8) };
-            b.Content = Kit.Column(0, Caption(label), new TextBlock { Text = s != null ? $"{s.Id} {s.Title}" : "无", TextTrimming = TextTrimming.CharacterEllipsis });
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, s != null ? $"{label} {s.Id} {s.Title}" : $"没有{label}");
+            b.Content = Kit.Column(0, Caption(label), new TextBlock { Text = s != null ? $"{s.Id} {s.Title}" : Tr.T("details-none"), TextTrimming = TextTrimming.CharacterEllipsis });
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, s != null ? $"{label} {s.Id} {s.Title}" : Tr.T("details-no", ("label", label)));
             if (s != null) b.Click += (_, _) => { host.Select(new[] { s.Id }); host.Reveal(s.Id); };
             Grid.SetColumn(b, col);
             return b;
         }
-        g.Children.Add(Nav(prev, "上一步", 0));
-        g.Children.Add(Nav(next, "下一步", 1));
+        g.Children.Add(Nav(prev, Tr.T("details-previous-step"), 0));
+        g.Children.Add(Nav(next, Tr.T("details-next-step"), 1));
         return g;
     }
 
@@ -452,7 +473,7 @@ public sealed class DetailsPane : UserControl
         var code = d.CodeOf(id);
         // A location in the older form is checked by name only; when the map check found nothing wrong with this step it
         // needs nothing from the person either (a first map is written this way), so only the others are counted.
-        var stepProblem = d.Problems.Any(p => p.StartsWith(id + "：", StringComparison.Ordinal) || p.StartsWith(id + " ·", StringComparison.Ordinal));
+        var stepProblem = d.Problems.Any(p => p.StartsWith(id + "：", StringComparison.Ordinal) || p.StartsWith(id + ": ", StringComparison.Ordinal) || p.StartsWith(id + " ·", StringComparison.Ordinal));
         var anchors = d.Doc.Resolved.Anchors
             .Where(a => a.OwnerId == id && a.Status != "verified" && !(a.Flags.Contains("legacy") && !stepProblem)).ToList();
         var proposals = RunOverlay.Proposals(d, all: true).Count(x => RunOverlay.ProposalTouches(x.Proposal, id));
@@ -460,52 +481,52 @@ public sealed class DetailsPane : UserControl
         StepRun? run = null;
         if (n != null) RunOverlay.Steps(d).TryGetValue(id, out run);
         var asks = proposals + (run?.Questions.Count ?? 0);
-        if (asks > 0) Add("asks", "\uE9CE", "待你处理", $"{asks} 件", Asks, "warn", problem: true);
+        if (asks > 0) Add("asks", "\uE9CE", Tr.T("details-waiting-for-you"), Tr.T("details-text-2", ("asks", asks)), Asks, "warn", problem: true);
         // Verified anchors need nothing from the user, so only the others are counted.
-        Add("code", "\uE943", "代码", anchors.Count > 0 ? $"{anchors.Count} 处待核对" : code.Count == 0 ? "没标代码" : $"{code.Count} 处",
+        Add("code", "\uE943", Tr.T("details-code-2"), anchors.Count > 0 ? Tr.T("details-count", ("count", anchors.Count)) : code.Count == 0 ? Tr.T("details-no-code-marked") : Tr.T("todo-places", ("count", code.Count)),
             () => CodeTag(d, code, anchors), anchors.Count > 0 ? "warn" : "neutral");
         if (n != null)
         {
             var links = d.LinksOf(id).OrderBy(kv => Array.IndexOf(MapData.HowOrder, kv.Value.How)).ToList();
-            if (links.Count > 0) Add("links", "\uE950", "接口", $"{links.Count} 个", () => Kit.Fill(new WrapPanel(), links.Select(kv =>
-                LinkChip($"{d.Title(kv.Key)} · {kv.Value.How}", () => { host.Select(new[] { kv.Key }); host.Reveal(kv.Key); },
-                    kv.Value.Auto ? $"自动找到：{kv.Value.At}" : "地图里写明的")).ToArray()));
+            if (links.Count > 0) Add("links", "\uE950", Tr.T("nav-modules"), Tr.T("details-text-3", ("count", links.Count)), () => Kit.Fill(new WrapPanel(), links.Select(kv =>
+                LinkChip($"{d.Title(kv.Key)} · {MapData.HowShown(kv.Value.How)}", () => { host.Select(new[] { kv.Key }); host.Reveal(kv.Key); },
+                    kv.Value.Auto ? Tr.T("details-found-automatically", ("at", kv.Value.At)) : Tr.T("details-written-in-map"))).ToArray()));
             var facts = new[] { n.Timing, n.State, n.Records }.Count(x => !string.IsNullOrEmpty(x)) + (n.Settings.Count > 0 ? 1 : 0);
-            if (facts > 0) Add("facts", "\uE946", "运行条件", $"{facts} 项", () => StepFacts(n));
+            if (facts > 0) Add("facts", "\uE946", Tr.T("details-conditions"), Tr.T("details-facts", ("facts", facts)), () => StepFacts(n));
             var kind = run?.Kind;
             var working = host.Host.Get<TasksState>("tasks")?.Steps?.GetValueOrDefault(id)?.Count ?? 0;
-            Add("work", "\uE99A", "Agent 工作", kind != null ? RunOverlay.Label(kind) : working > 0 ? $"{working} 个任务" : "没有", () => Work(n),
+            Add("work", "\uE99A", Tr.T("details-agent-work"), kind != null ? RunOverlay.Label(kind) : working > 0 ? Tr.T("details-working", ("working", working)) : Tr.T("details-none-2"), () => Work(n),
                 kind is "failed" or "undetermined" or "returned" ? "danger" : kind != null ? "accent" : "neutral",
                 problem: kind is "failed" or "undetermined" or "returned");
             var written = RunOverlay.Criteria.Count(c => !string.IsNullOrWhiteSpace(n.Criteria.GetValueOrDefault(c.Key)));
             var total = RunOverlay.Criteria.Length;
-            Add("criteria", "\uE9D5", "验收标准", written == 0 ? "还没写" : written == total ? $"{total} 项都写了" : $"写了 {written} 项，共 {total} 项", () => CriteriaCard(d, n));
-            Add("tests", "\uE9F9", "测试", run?.Test is { } test ? RunOverlay.TestLabel(test) : n.Tests.Count == 0 ? "没有" : $"{n.Tests.Count} 个", () => TestsCard(n),
+            Add("criteria", "\uE9D5", Tr.T("details-acceptance-criteria"), written == 0 ? Tr.T("details-not-written-yet") : written == total ? Tr.T("details-total", ("total", total)) : Tr.T("details-written", ("written", written), ("total", total)), () => CriteriaCard(d, n));
+            Add("tests", "\uE9F9", Tr.T("compare-tests"), run?.Test is { } test ? RunOverlay.TestLabel(test) : n.Tests.Count == 0 ? Tr.T("details-none-2") : Tr.T("details-text-3", ("count", n.Tests.Count)), () => TestsCard(n),
                 run?.Test switch { "green" => "success", "red" => "danger", "stale" => "warn", _ => "neutral" }, problem: run?.Test is "red" or "stale");
             var changes = d.Doc.History.Count(h => h.Kind != "decision" && h.Ids.Contains(id));
             var decisions = RunOverlay.Decisions(d, id).Count;
             var requirements = requirementCount = RequirementsOf(id).Count;
-            if (changes + decisions + requirements > 0) Add("history", "\uE81C", "历史", $"{changes + decisions + requirements} 条", () => HistoryTag(d, id));
+            if (changes + decisions + requirements > 0) Add("history", "\uE81C", Tr.T("details-history"), Tr.T("details-count-2", ("count", changes + decisions + requirements)), () => HistoryTag(d, id));
         }
         else
         {
             var m = d.ModById[id];
             var users = d.Users[id];
-            Add("users", "\uE950", "用到它", users.Count == 0 ? "没有步骤" : $"{users.Count} 步", () => UsersTag(d, id, users));
+            Add("users", "\uE950", Tr.T("details-used-by"), users.Count == 0 ? Tr.T("details-no-steps") : Tr.T("todo-steps", ("count", users.Count)), () => UsersTag(d, id, users));
             var facts = m.Config.Count + m.Pins.Count + m.Irq.Count + m.Dma.Count;
-            if (facts > 0) Add("facts", "\uE946", "配置", $"{facts} 项", () => ModuleFacts(m));
+            if (facts > 0) Add("facts", "\uE946", Tr.T("details-settings"), Tr.T("details-facts", ("facts", facts)), () => ModuleFacts(m));
             var evidence = RunOverlay.Evidence(d, id).Count;
-            Add("evidence", "\uE9D9", "运行证据", evidence == 0 ? "没有" : $"{evidence} 条", () => EvidenceCard(id));
+            Add("evidence", "\uE9D9", Tr.T("details-run-evidence"), evidence == 0 ? Tr.T("details-none-2") : Tr.T("details-evidence", ("evidence", evidence)), () => EvidenceCard(id));
         }
         if (n != null && host.ShowsTakeAlong)
         {
             // Before adding it to a new project: what taking it along means, worked out when asked.
             var known = takeAlong.GetValueOrDefault(TakeKey(d, id));
-            Add("take", "\uE8B7", "拿走它要带", known is { State: "ready" } t ? $"{t.Files} 个文件 · 约 {t.Lines} 行" : "点开看", () => TakeAlongCard(d, id));
+            Add("take", "\uE8B7", Tr.T("details-taking-brings"), known is { State: "ready" } t ? Tr.T("details-files", ("files", t.Files), ("lines", t.Lines)) : Tr.T("details-open-see"), () => TakeAlongCard(d, id));
         }
         var ids = new[] { id };
         var reach = d.Reach(ids, "down").Count + d.Reach(ids, "up").Count;
-        Add("reach", "\uE81E", "影响范围", reach == 0 ? "不波及别处" : $"{reach} 处", () => Reach(d, ids));
+        Add("reach", "\uE81E", Tr.T("details-reach"), reach == 0 ? Tr.T("details-reaches-nothing-else") : Tr.T("details-reach-2", ("reach", reach)), () => Reach(d, ids));
         return list;
     }
 
@@ -518,7 +539,7 @@ public sealed class DetailsPane : UserControl
             why.IsTextSelectionEnabled = true;
             panel.Children.Add(Kit.Column(4, Kit.Wrap(Kit.Pill("warn", RunPanels.AnchorStatus(a.Status))), why));
         }
-        panel.Children.Add(code.Count > 0 ? CodeList(d, code) : Caption("还没有登记代码位置。"));
+        panel.Children.Add(code.Count > 0 ? CodeList(d, code) : Caption(Tr.T("details-no-code-location-recorded")));
         return panel;
     }
 
@@ -529,14 +550,14 @@ public sealed class DetailsPane : UserControl
     /// <summary>What a step would take along to a new project: files, lines, the steps it needs.</summary>
     UIElement TakeAlongCard(MapData d, string id)
     {
-        var said = Caption("正在算…");
+        var said = Caption(Tr.T("details-working-out"));
         var needs = new WrapPanel();
         var panel = Kit.Column(6, said, needs);
         void Show(TakePreviewState t)
         {
-            if (t.State != "ready") { said.Text = t.Problem ?? "代码读完以后才能算，稍后再点开。"; return; }
-            said.Text = $"{t.Files} 个文件、约 {t.Lines} 行、{t.Functions?.Count ?? 0} 个函数" + (t.Outside > 0 ? $"；用到 {t.Outside} 个库函数" : "")
-                + ((t.Needs?.Count ?? 0) > 0 ? "；还要用到这几步：" : "；不依赖别的步骤。");
+            if (t.State != "ready") { said.Text = t.Problem ?? Tr.T("details-can-be-worked-out"); return; }
+            said.Text = Tr.T("details-files-2", ("files", t.Files), ("lines", t.Lines), ("t", t.Functions?.Count ?? 0)) + (t.Outside > 0 ? Tr.T("details-uses-outside", ("outside", t.Outside)) : "")
+                + ((t.Needs?.Count ?? 0) > 0 ? Tr.T("details-also-needs-these-steps") : Tr.T("details-depends-on-no-other"));
             Kit.Fill(needs, (t.Needs ?? []).Select(s => LinkChip($"{s} {d.Title(s)}", () => { host.Select(new[] { s }); host.Reveal(s); }, null)).ToArray());
         }
         if (takeAlong.TryGetValue(TakeKey(d, id), out var known)) Show(known);
@@ -544,7 +565,7 @@ public sealed class DetailsPane : UserControl
         async Task Fill()
         {
             var t = await host.TakeAlong(null, id);
-            if (t == null) { said.Text = "现在算不出来。"; return; }
+            if (t == null) { said.Text = Tr.T("details-can-t-be-worked"); return; }
             if (t.State == "ready") takeAlong[TakeKey(d, id)] = t;
             Show(t);
         }
@@ -554,10 +575,10 @@ public sealed class DetailsPane : UserControl
     UIElement StepFacts(Step n)
     {
         var props = Facts();
-        if (!string.IsNullOrEmpty(n.Timing)) Prop(props, "时序", Res.Text(n.Timing!));
-        if (!string.IsNullOrEmpty(n.State)) Prop(props, "状态", Res.Text(n.State!));
-        if (n.Settings.Count > 0) Prop(props, "设置", Kit.Fill(new WrapPanel(), n.Settings.Select(s => Chip(s)).ToArray()));
-        if (!string.IsNullOrEmpty(n.Records)) Prop(props, "记录", Res.Text(n.Records!));
+        if (!string.IsNullOrEmpty(n.Timing)) Prop(props, Tr.T("details-timing"), Res.Text(n.Timing!));
+        if (!string.IsNullOrEmpty(n.State)) Prop(props, Tr.T("details-state"), Res.Text(n.State!));
+        if (n.Settings.Count > 0) Prop(props, Tr.T("details-settings-2"), Kit.Fill(new WrapPanel(), n.Settings.Select(s => Chip(s)).ToArray()));
+        if (!string.IsNullOrEmpty(n.Records)) Prop(props, Tr.T("details-records"), Res.Text(n.Records!));
         return props;
     }
 
@@ -565,10 +586,10 @@ public sealed class DetailsPane : UserControl
     {
         var props = Facts();
         if (m.Config.Count > 0)
-            Prop(props, "配置", Kit.Fill(new StackPanel { Spacing = 4 }, m.Config.Take(24).Select(kv => Kit.Selectable(Res.Text($"{kv.Key} = {MapData.Str(kv.Value)}"))).ToArray()));
+            Prop(props, Tr.T("details-settings"), Kit.Fill(new StackPanel { Spacing = 4 }, m.Config.Take(24).Select(kv => Kit.Selectable(Res.Text($"{kv.Key} = {MapData.Str(kv.Value)}"))).ToArray()));
         if (m.Pins.Count > 0)
-            Prop(props, "引脚", Kit.Fill(new WrapPanel(), m.Pins.Select(p => Chip($"{MapData.Get(p, "pin")} {MapData.Get(p, "signal")}")).ToArray()));
-        if (m.Irq.Count > 0) Prop(props, "中断", Res.Text(string.Join("\n", m.Irq.Select(q => $"{MapData.Get(q, "name")}  优先级 {MapData.Get(q, "priority")}"))));
+            Prop(props, Tr.T("details-pins"), Kit.Fill(new WrapPanel(), m.Pins.Select(p => Chip($"{MapData.Get(p, "pin")} {MapData.Get(p, "signal")}")).ToArray()));
+        if (m.Irq.Count > 0) Prop(props, Tr.T("details-interrupts"), Res.Text(string.Join("\n", m.Irq.Select(q => Tr.T("details-priority", ("get", MapData.Get(q, "name")), ("get2", MapData.Get(q, "priority")))))));
         if (m.Dma.Count > 0) Prop(props, "DMA", Res.Text(string.Join("\n", m.Dma.Select(x => string.Join(" · ", x.Values.Select(MapData.Str))))));
         return props;
     }
@@ -579,11 +600,11 @@ public sealed class DetailsPane : UserControl
         var props = Facts();
         WrapPanel Chips(IEnumerable<(string Id, string Text, string? Tip)> rows) => Kit.Fill(new WrapPanel(), rows.Select(r =>
             LinkChip(r.Text, () => { host.Select(new[] { r.Id }); host.Reveal(r.Id); }, r.Tip)).ToArray());
-        var steps = users.OrderBy(u => d.Rank.GetValueOrDefault(u.Step)).Select(u => (u.Step, $"{u.Step} · {u.Info.How}", (string?)d.Title(u.Step))).ToList();
-        Prop(props, "步骤", steps.Count > 0 ? Chips(steps) : Caption("还没有步骤用到它。"));
-        if (m.Via.Count > 0) Prop(props, "经由", Chips(m.Via.Select(v => (v, d.Title(v), (string?)null))));
+        var steps = users.OrderBy(u => d.Rank.GetValueOrDefault(u.Step)).Select(u => (u.Step, $"{u.Step} · {MapData.HowShown(u.Info.How)}", (string?)d.Title(u.Step))).ToList();
+        Prop(props, Tr.T("library-kind-step"), steps.Count > 0 ? Chips(steps) : Caption(Tr.T("details-no-step-uses-yet")));
+        if (m.Via.Count > 0) Prop(props, Tr.T("details-via"), Chips(m.Via.Select(v => (v, d.Title(v), (string?)null))));
         var devices = d.Modules.Where(x => x.Via.Contains(id)).ToList();
-        if (devices.Count > 0) Prop(props, "挂着", Chips(devices.Select(x => (x.Id, x.Name, (string?)null))));
+        if (devices.Count > 0) Prop(props, Tr.T("details-attached"), Chips(devices.Select(x => (x.Id, x.Name, (string?)null))));
         return props;
     }
 
@@ -635,36 +656,36 @@ public sealed class DetailsPane : UserControl
         requirementsKey = key;
         if (rows.Count == 0) { requirementsHost.Child = null; return; }
         var p = new StackPanel { Spacing = 16 };
-        p.Children.Add(Res.Text($"需求（{rows.Count}）", "AppBodyStrongTextBlockStyle"));
+        p.Children.Add(Res.Text(Tr.T("details-requirements", ("count", rows.Count)), "AppBodyStrongTextBlockStyle"));
         foreach (var r in rows)
         {
             var item = new StackPanel { Spacing = 8 };
             var card = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(4), Margin = new Thickness(-4), Child = item };
             // A requirement that is new on this step, or that moved on, lights up once.
             if (before != null && (!before.TryGetValue(r.Id, out var was) || was != requirementsSaid[r.Id])) Moves.WhenShown(card, () => Moves.Changed(card));
-            item.Children.Add(Kit.Wrap(Kit.Selectable(Kit.Strong(r.Goal)), Kit.Hint($"第 {r.Version} 版")));
+            item.Children.Add(Kit.Wrap(Kit.Selectable(Kit.Strong(r.Goal)), Kit.Hint(Tr.T("details-version", ("version", r.Version)))));
             if (r.Status is { } status)
             {
                 var state = Kit.Wrap(Kit.Pill(status.Tone, status.Text),
-                    status.Passed is { } passed && status.Total > 0 ? Kit.Hint($"逐条验收 {passed}/{status.Total}") : null);
+                    status.Passed is { } passed && status.Total > 0 ? Kit.Hint(Tr.T("details-item-by-item-review", ("passed", passed), ("total", status.Total))) : null);
                 foreach (var child in state.Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Center;
                 item.Children.Add(state);
             }
             if (r.Acceptance.Count > 0)
             {
                 var shown = r.Acceptance.Take(5).Select((text, i) => $"{i + 1}. {text}");
-                var more = r.Acceptance.Count > 5 ? $"\n另有 {r.Acceptance.Count - 5} 条" : "";
-                item.Children.Add(Kit.Column(4, Caption("验收条件"), Kit.Selectable(Kit.Hint(string.Join("\n", shown) + more))));
+                var more = r.Acceptance.Count > 5 ? Tr.T("details-n-r", ("r", r.Acceptance.Count - 5)) : "";
+                item.Children.Add(Kit.Column(4, Caption(Tr.T("details-acceptance-conditions")), Kit.Selectable(Kit.Hint(string.Join("\n", shown) + more))));
             }
-            if (r.Tasks.Count == 0) item.Children.Add(Caption("还没有派工。"));
+            if (r.Tasks.Count == 0) item.Children.Add(Caption(Tr.T("details-not-dispatched-yet")));
             foreach (var t in r.Tasks)
             {
                 // A task goes by what it is about. One the window cannot name yet is described by its version, never by its id.
-                var name = TaskNames.Of(t.Task) is var titled && titled != t.Task ? $"第 {t.Version} 版 · {titled}" : $"按第 {t.Version} 版派出的任务";
+                var name = TaskNames.Of(t.Task) is var titled && titled != t.Task ? Tr.T("details-version-2", ("version", t.Version), ("titled", titled)) : Tr.T("details-task-dispatched-from-version", ("version", t.Version));
                 var line = Kit.Hint(name, wrap: false);
                 line.TextTrimming = TextTrimming.CharacterEllipsis;
-                var open = Kit.Ghost("\uE8A7", "查看任务", () => host.OpenTask(t.Task));
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, $"查看任务：{name}，{t.State}");
+                var open = Kit.Ghost("\uE8A7", Tr.T("details-view-task"), () => host.OpenTask(t.Task));
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, Tr.T("details-view-task-2", ("name", name), ("state", t.State)));
                 item.Children.Add(Kit.Split(Kit.Wrap(Kit.Pill(t.Tone, t.State), line), open));
             }
             p.Children.Add(card);
@@ -694,7 +715,7 @@ public sealed class DetailsPane : UserControl
         if (tasksHost == null || runFor is not { } id) return;
         var rows = host.Host.Get<TasksState>("tasks")?.Steps?.GetValueOrDefault(id) ?? [];
         tasksHost.Child = rows.Count == 0 ? null : Kit.Fill(new StackPanel { Spacing = 4 }, rows.Select(row =>
-            Kit.Split(Kit.Wrap(Kit.Pill(row.Tone, row.State), Kit.Hint(TaskNames.Of(row.Task), wrap: false)), Kit.Ghost("\uE8A7", "查看任务", () => host.OpenTask(row.Task)))).ToArray());
+            Kit.Split(Kit.Wrap(Kit.Pill(row.Tone, row.State), Kit.Hint(TaskNames.Of(row.Task), wrap: false)), Kit.Ghost("\uE8A7", Tr.T("details-view-task"), () => host.OpenTask(row.Task)))).ToArray());
     }
 
     // ------------------------------------------------------------------ the agents' work on the selected item
@@ -751,7 +772,7 @@ public sealed class DetailsPane : UserControl
                 else
                 {
                     var p = new StackPanel { Spacing = 24 };
-                    p.Children.Add(Res.Text($"待答问题（{asked.Count}）", "AppBodyStrongTextBlockStyle"));
+                    p.Children.Add(Res.Text(Tr.T("details-open-questions", ("count", asked.Count)), "AppBodyStrongTextBlockStyle"));
                     foreach (var (q, task) in asked) p.Children.Add(RunPanels.Question(() => host.Data, q, task, ActualTheme));
                     questionHost.Child = p;
                 }
@@ -765,7 +786,7 @@ public sealed class DetailsPane : UserControl
                     {
                         var info = new InfoBar
                         {
-                            Severity = InfoBarSeverity.Success, Title = "已提交回答", Message = notice,
+                            Severity = InfoBarSeverity.Success, Title = Tr.T("details-answer-sent"), Message = notice,
                             IsOpen = true, IsClosable = true, Margin = new Thickness(0, 12, 0, 0),
                         };
                         info.Closed += (_, _) =>
@@ -811,7 +832,7 @@ public sealed class DetailsPane : UserControl
                 else
                 {
                     var p = new StackPanel { Spacing = 24 };
-                    p.Children.Add(Res.Text($"相关待批地图差异提案（{pending.Count}）", "AppBodyStrongTextBlockStyle"));
+                    p.Children.Add(Res.Text(Tr.T("details-related-map-proposals-waiting", ("count", pending.Count)), "AppBodyStrongTextBlockStyle"));
                     foreach (var (proposal, task) in pending)
                         p.Children.Add(RunPanels.Proposal(() => host.Data, proposal, task, ActualTheme, items =>
                         {
@@ -830,7 +851,7 @@ public sealed class DetailsPane : UserControl
                 {
                     var info = new InfoBar
                     {
-                        Severity = InfoBarSeverity.Success, Title = "提案已处理", Message = notice,
+                        Severity = InfoBarSeverity.Success, Title = Tr.T("details-proposal-handled"), Message = notice,
                         IsOpen = true, IsClosable = true, Margin = new Thickness(0, 12, 0, 0),
                     };
                     info.Closed += (_, _) =>
@@ -852,11 +873,11 @@ public sealed class DetailsPane : UserControl
         if (run?.Test is { } test)
         {
             p.Children.Add(Badge(RunOverlay.TestGlyph(test), RunOverlay.TestLabel(test), test));
-            if (test == "stale") p.Children.Add(Caption("代码改过，旧结果已过期，不算通过；重新跑测试并导入后才会变回红或绿。"));
-            else if (test == "red") p.Children.Add(Caption("绑定的测试中有失败或错误，本次不通过。"));
-            else if (test == "green") p.Children.Add(Caption("绑定的测试在当前代码下全部通过。"));
+            if (test == "stale") p.Children.Add(Caption(Tr.T("details-code-changed-so-old")));
+            else if (test == "red") p.Children.Add(Caption(Tr.T("details-some-bound-tests-failed")));
+            else if (test == "green") p.Children.Add(Caption(Tr.T("details-all-bound-tests-pass")));
         }
-        else if (n.Tests.Count > 0) p.Children.Add(Caption("状态：绑定的测试尚未导入结果。"));
+        else if (n.Tests.Count > 0) p.Children.Add(Caption(Tr.T("details-state-no-results-imported")));
         return p;
     }
 
@@ -887,29 +908,29 @@ public sealed class DetailsPane : UserControl
         if (run?.Kind is { } kind)
         {
             p.Children.Add(Badge(RunOverlay.Glyph(kind), RunOverlay.Label(kind), kind));
-            if (run.Failed is { } f) p.Children.Add(Caption($"验收{f.Result}：{RunOverlay.CheckLabel(f.Key)} · {f.Reason}"));
+            if (run.Failed is { } f) p.Children.Add(Caption(Tr.T("details-review", ("result", RunOverlay.ResultLabel(f.Result)), ("checkLabel", RunOverlay.CheckLabel(f.Key)), ("reason", f.Reason))));
         }
         if (run is { Claims.Count: > 0 })
         {
-            var claimLine = Caption("认领（Agent 说）：" + string.Join("、", run.Claims.Distinct()));
+            var claimLine = Caption(Tr.T("details-claimed-agent-says") + string.Join(Tr.T("list-sep"), run.Claims.Distinct()));
             claimLine.IsTextSelectionEnabled = true;
             p.Children.Add(claimLine);
         }
         if (!string.IsNullOrEmpty(run?.Progress))
         {
-            var progressLine = Caption("最新进度（Agent 说）：" + run.Progress);
+            var progressLine = Caption(Tr.T("details-latest-progress-agent-says") + run.Progress);
             progressLine.IsTextSelectionEnabled = true;
             p.Children.Add(progressLine);
         }
         if (run?.Test is { } test)
         {
             p.Children.Add(Badge(RunOverlay.TestGlyph(test), RunOverlay.TestLabel(test), test));
-            if (test == "stale") p.Children.Add(Caption("代码改过，旧结果不算通过；重新跑测试并导入后才会变回红或绿。"));
+            if (test == "stale") p.Children.Add(Caption(Tr.T("details-code-changed-so-old-2")));
         }
-        else if (n.Tests.Count > 0) p.Children.Add(Caption("绑定的测试还没有导入结果。"));
+        else if (n.Tests.Count > 0) p.Children.Add(Caption(Tr.T("details-no-results-imported-yet")));
         var checks = (run?.Checks ?? new()).GroupBy(c => c.Key).Select(g => g.Last()).ToList();
-        if (checks.Count > 0) p.Children.Add(RunPanels.Checks(checks, ActualTheme, "最近一次验收"));
-        if (p.Children.Count == 0) p.Children.Add(Caption("没有 Agent 说它在做这一步。"));
+        if (checks.Count > 0) p.Children.Add(RunPanels.Checks(checks, ActualTheme, Tr.T("details-latest-review")));
+        if (p.Children.Count == 0) p.Children.Add(Caption(Tr.T("details-no-agent-says-s")));
         return p;
     }
 
@@ -917,24 +938,24 @@ public sealed class DetailsPane : UserControl
     UIElement DecisionsCard(string id, IReadOnlyList<StepDecision> decisions)
     {
         var p = new StackPanel { Spacing = 12 };
-        p.Children.Add(Res.Text($"历史决策（{decisions.Count}）", "AppBodyStrongTextBlockStyle"));
+        p.Children.Add(Res.Text(Tr.T("details-past-decisions", ("count", decisions.Count)), "AppBodyStrongTextBlockStyle"));
         foreach (var h in decisions)
         {
             var item = new StackPanel { Spacing = 4 };
-            item.Children.Add(new TextBlock { Text = "问：" + h.Question, TextWrapping = TextWrapping.Wrap, FontSize = 14, IsTextSelectionEnabled = true });
-            if (h.Options.Count > 0) item.Children.Add(Caption("选项：" + string.Join(" / ", h.Options)));
+            item.Children.Add(new TextBlock { Text = Tr.T("details-q") + h.Question, TextWrapping = TextWrapping.Wrap, FontSize = 14, IsTextSelectionEnabled = true });
+            if (h.Options.Count > 0) item.Children.Add(Caption(Tr.T("details-options") + string.Join(" / ", h.Options)));
             item.Children.Add(new TextBlock
             {
-                Text = "答：" + h.Answer, TextWrapping = TextWrapping.Wrap, FontSize = 14, FontWeight = FontWeights.SemiBold, IsTextSelectionEnabled = true,
+                Text = Tr.T("details-text-4") + h.Answer, TextWrapping = TextWrapping.Wrap, FontSize = 14, FontWeight = FontWeights.SemiBold, IsTextSelectionEnabled = true,
             });
             var others = h.Ids.Where(x => x != id).ToList();
-            var who = h.Agent == "human" ? "你的记录" : string.IsNullOrEmpty(h.Agent) ? "提问" : $"{Kit.Provider(h.Agent)} 提问";
+            var who = h.Agent == "human" ? Tr.T("details-your-note") : string.IsNullOrEmpty(h.Agent) ? Tr.T("details-question") : Tr.T("details-asked", ("provider", Kit.Provider(h.Agent)));
             var bits = new List<string> { who };
             var time = RunPanels.Time(h.At);
             if (time.Length > 0) bits.Add(time);
             // A task goes by what it is about; one the window cannot name is just "一个任务", never its id.
-            if (!string.IsNullOrEmpty(h.TaskId)) bits.Add(TaskNames.Of(h.TaskId) is var named && named != h.TaskId ? $"在任务「{named}」里问的" : "在一个任务里问的");
-            if (others.Count > 0) bits.Add($"也挂在 {string.Join("、", others)}");
+            if (!string.IsNullOrEmpty(h.TaskId)) bits.Add(TaskNames.Of(h.TaskId) is var named && named != h.TaskId ? Tr.T("details-asked-in-task", ("named", named)) : Tr.T("details-asked-in-task-2"));
+            if (others.Count > 0) bits.Add(Tr.T("details-also-on", ("join", string.Join(Tr.T("list-sep"), others))));
             item.Children.Add(Caption(string.Join(" · ", bits)));
             p.Children.Add(item);
         }
@@ -962,7 +983,7 @@ public sealed class DetailsPane : UserControl
         var draft = criteriaDrafts.GetValueOrDefault(key);
         var lastError = criteriaErrors.GetValueOrDefault(key);
         var p = new StackPanel { Spacing = 8 };
-        p.Children.Add(Kit.Explain("怎么用这些标准？", "写在这一步上，随地图保存。验收时逐条判定通过、不通过或无法判定；没写标准的步骤按通用的交付标准验收。"));
+        p.Children.Add(Kit.Explain(Tr.T("details-how-are-these-criteria"), Tr.T("details-they-re-written-on")));
         var boxes = new Dictionary<string, TextBox>();
         foreach (var (k, label, hint) in RunOverlay.Criteria)
         {
@@ -987,17 +1008,17 @@ public sealed class DetailsPane : UserControl
             boxes[k] = box;
             p.Children.Add(box);
         }
-        var save = new Button { Content = "保存验收标准" };
+        var save = new Button { Content = Tr.T("details-save-acceptance-criteria") };
         var note = Caption("");
         if (lastError != null) Say(note, lastError, true);
-        else if (draft != null) Say(note, "有没写进地图的修改。", false);
+        else if (draft != null) Say(note, Tr.T("details-there-are-changes-not"), false);
         save.Click += async (_, _) =>
         {
             var typed = boxes.ToDictionary(kv => kv.Key, kv => Lines(kv.Value.Text));
             if (host.Data is not { } map || !map.IsStep(n.Id) ||
                 !string.Equals(Path.GetFullPath(map.MapPath), Path.GetFullPath(d.MapPath), StringComparison.OrdinalIgnoreCase))
             {
-                var msg = "地图已经换了，或者这一步已不在地图里，没有保存。已填的内容还在。";
+                var msg = Tr.T("details-map-changed-or-step");
                 criteriaDrafts[key] = typed;
                 criteriaErrors[key] = msg;
                 Say(note, msg, true);
@@ -1007,7 +1028,7 @@ public sealed class DetailsPane : UserControl
             save.IsEnabled = false;
             foreach (var b in boxes.Values) b.IsEnabled = false;
             criteriaErrors.Remove(key);
-            Say(note, "正在写进地图…", false);
+            Say(note, Tr.T("details-writing-map"), false);
             try
             {
                 var rev = await Engine.EditAsync(d, map.MapPath, "set-criteria", new { step = n.Id, criteria });
@@ -1018,12 +1039,12 @@ public sealed class DetailsPane : UserControl
                     currentStep.Criteria = new Dictionary<string, string>(criteria);
                 criteriaDrafts.Remove(key);
                 criteriaErrors.Remove(key);
-                Say(note, "已写进地图，重新打开后仍在。", false);
+                Say(note, Tr.T("details-written-map-stays-after"), false);
             }
             catch (Exception e)
             {
-                var msg = "没有保存，已填的内容还在：" + e.Message +
-                    (e.Message.Contains("变更") || e.Message.Contains("切换") ? "\n地图重新读取（可按 F5）后再按一次保存。" : "");
+                var msg = Tr.T("details-not-saved-what-you") + e.Message +
+                    (e.Message.Contains("变更") || e.Message.Contains(Tr.T("engine-map-switched")) ? Tr.T("details-reload-press-save") : "");
                 criteriaDrafts[key] = typed;
                 criteriaErrors[key] = msg;
                 Say(note, msg, true);
@@ -1053,8 +1074,8 @@ public sealed class DetailsPane : UserControl
         void RenderBound()
         {
             boundList.Children.Clear();
-            boundList.Children.Add(Caption(n.Tests.Count == 0 ? "还没绑定测试。绑定 JUnit 报告里的用例后，导入的结果按步骤显示红、绿或过期。"
-                : $"绑定了 {n.Tests.Count} 个用例：任一失败为红，全部通过为绿；代码改过后旧结果标成过期，不算通过。"));
+            boundList.Children.Add(Caption(n.Tests.Count == 0 ? Tr.T("details-no-tests-bound-yet")
+                : Tr.T("details-count-3", ("count", n.Tests.Count))));
             foreach (var t in n.Tests)
                 boundList.Children.Add(new TextBlock
                 {
@@ -1066,7 +1087,7 @@ public sealed class DetailsPane : UserControl
         p.Children.Add(boundList);
         var bind = new TextBox
         {
-            Header = "绑定的测试（每行一个，写 JUnit 里的 classname::name）", AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap,
+            Header = Tr.T("details-bound-tests-one-per"), AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap,
             MinHeight = 52, MaxHeight = 140, FontFamily = (FontFamily)Application.Current.Resources["MonoFont"], FontSize = 12,
             Text = testDrafts.GetValueOrDefault(key) ?? string.Join("\n", n.Tests),
         };
@@ -1075,20 +1096,20 @@ public sealed class DetailsPane : UserControl
             if (Lines(bind.Text) == string.Join("\n", n.Tests)) testDrafts.Remove(key);
             else testDrafts[key] = bind.Text;
         };
-        var save = new Button { Content = "保存绑定" };
-        var report = new TextBox { Header = "导入测试结果", PlaceholderText = "工作区里的 JUnit XML，如 build/test-results.xml" };
-        var import = new Button { Content = "导入" };
+        var save = new Button { Content = Tr.T("details-save-bindings") };
+        var report = new TextBox { Header = Tr.T("details-import-test-results"), PlaceholderText = Tr.T("details-junit-xml-file-in") };
+        var import = new Button { Content = Tr.T("details-import") };
         var note = Caption("");
         save.Click += async (_, _) =>
         {
             if (host.Data is not { } map || !map.IsStep(n.Id) || map.MapPath != mapPath)
             {
-                Say(note, "地图已经换了，或者这一步已不在地图里，没有保存。已填的内容还在。", true);
+                Say(note, Tr.T("details-map-changed-or-step"), true);
                 return;
             }
             var tests = bind.Text.Split('\r', '\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct().ToList();
             save.IsEnabled = false;
-            Say(note, "正在写进地图…", false);
+            Say(note, Tr.T("details-writing-map"), false);
             try
             {
                 var rev = await Engine.EditAsync(map, map.MapPath, "bind-tests", new { step = n.Id, tests });
@@ -1097,9 +1118,9 @@ public sealed class DetailsPane : UserControl
                 testDrafts.Remove(key);
                 RenderBound();
                 ShowRun();
-                Say(note, "已写进地图。", false);
+                Say(note, Tr.T("details-written-map"), false);
             }
-            catch (Exception e) { Say(note, "没有保存，已填的内容还在：" + e.Message, true); }
+            catch (Exception e) { Say(note, Tr.T("details-not-saved-what-you") + e.Message, true); }
             finally { save.IsEnabled = true; }
         };
         import.Click += async (_, _) =>
@@ -1107,15 +1128,15 @@ public sealed class DetailsPane : UserControl
             if (host.Data is not { } map) return;
             if (RunPanels.Relative(map, report.Text, out var why) is not { } file) { Say(note, why, true); return; }
             import.IsEnabled = false;
-            Say(note, "正在导入…", false);
+            Say(note, Tr.T("details-importing"), false);
             try
             {
                 await Engine.QueryAsync(map.MapPath, ["--repo", map.Repo, "import-junit", "--file", file]);
                 report.Text = "";
-                Say(note, "已导入，正在刷新图上红绿状态。", false);
+                Say(note, Tr.T("details-imported-refreshing-red-green"), false);
                 _ = RunOverlay.RefreshAsync(map);
             }
-            catch (Exception e) { Say(note, "没有导入：" + e.Message, true); }
+            catch (Exception e) { Say(note, Tr.T("details-not-imported") + e.Message, true); }
             finally { import.IsEnabled = true; }
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -1140,7 +1161,7 @@ public sealed class DetailsPane : UserControl
     {
         var p = new StackPanel { Spacing = 8 };
         evidenceKey = "";
-        p.Children.Add(Caption("按挂上的时间保存，原样显示。"));
+        p.Children.Add(Caption(Tr.T("details-saved-with-time-was")));
         p.Children.Add(evidenceHost = new Border());
         p.Children.Add(RunPanels.AttachEvidence(() => host.Data, id, ActualTheme));
         FillRun();
@@ -1161,31 +1182,31 @@ public sealed class DetailsPane : UserControl
             lp.Children.Add(new TextBlock { Text = name.Length > 0 ? name : Path.GetFileName(file), FontFamily = (FontFamily)Application.Current.Resources["MonoFont"], FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis });
             lp.Children.Add(new TextBlock { Text = file, FontSize = 12, Foreground = Res.Brush("TextFillColorSecondaryBrush", ActualTheme), TextTrimming = TextTrimming.CharacterEllipsis });
             link.Content = lp;
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(link, $"打开代码 {a}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(link, Tr.T("details-open-code", ("a", a)));
             link.Click += (_, _) => host.OpenCode(a);
-            ToolTipService.SetToolTip(link, $"打开 {d.FullPath(file)}");
+            ToolTipService.SetToolTip(link, Tr.T("details-open", ("fullPath", d.FullPath(file))));
             var copy = new Button
             {
                 Content = new FontIcon { Glyph = "\uE8C8", FontSize = 14 }, Padding = new Thickness(8), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                 BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(copy, $"复制代码位置 {a}");
-            copy.Click += (_, _) => host.CopyText(d.FullPath(file) + (name.Length > 0 ? "  " + name : ""), "已复制代码位置");
-            ToolTipService.SetToolTip(copy, "复制代码位置");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(copy, Tr.T("details-copy-code-location", ("a", a)));
+            copy.Click += (_, _) => host.CopyText(d.FullPath(file) + (name.Length > 0 ? "  " + name : ""), Tr.T("details-code-location-copied"));
+            ToolTipService.SetToolTip(copy, Tr.T("details-copy-code-location-2"));
             Grid.SetColumn(copy, 1);
             g.Children.Add(link);
             g.Children.Add(copy);
             p.Children.Add(g);
         }
-        if (anchors.Count > 16) p.Children.Add(Caption($"还有 {anchors.Count - 16} 处"));
+        if (anchors.Count > 16) p.Children.Add(Caption(Tr.T("details-anchors", ("anchors", anchors.Count - 16))));
         return p;
     }
 
     void Multiple(MapData d, IReadOnlyList<string> sel)
     {
-        var where = sel.Select(i => d.IsStep(i) ? $"{d.StageOf[i].Id} {d.StageOf[i].Name}" : "接口").Distinct();
+        var where = sel.Select(i => d.IsStep(i) ? $"{d.StageOf[i].Id} {d.StageOf[i].Name}" : Tr.T("nav-modules")).Distinct();
         Header(sel.Count.ToString(), Res.Brush("AccentFillColorDefaultBrush", ActualTheme), Res.Brush("TextOnAccentFillColorPrimaryBrush", ActualTheme),
-            d.Label(sel), $"{sel.Count} 项 · {string.Join("、", where)}" + (d.Contiguous(sel) ? " · 连续的一段" : ""));
+            d.Label(sel), Tr.T("details-count-4", ("count", sel.Count), ("join", string.Join(Tr.T("list-sep"), where))) + (d.Contiguous(sel) ? Tr.T("details-one-continuous-run") : ""));
         var list = new StackPanel { Spacing = 4, Margin = new Thickness(0, 16, 0, 0) };
         foreach (var i in sel.Take(30))
         {
@@ -1197,24 +1218,24 @@ public sealed class DetailsPane : UserControl
         // The stages of a first map among the selection that nobody has looked at yet, one click each.
         foreach (var st in sel.Where(d.IsStep).Select(i => d.StageOf[i]).DistinctBy(s => s.Id).Where(s => host.Unreviewed.Contains(s.Id)))
         {
-            var looked = Kit.Ghost("\uE73E", $"{st.Id} 段看过了", () => _ = host.ReviewDraft(st.Id), "这一段的分法和步骤你看过了，不再标草图");
-            var note = Kit.Column(4, Kit.Hint($"{st.Id} {st.Name} 是由代码推出的草图，还没有人审过。"), looked);
+            var looked = Kit.Ghost("\uE73E", Tr.T("details-stage-reviewed", ("id", st.Id)), () => _ = host.ReviewDraft(st.Id), Tr.T("details-you-ve-looked-at"));
+            var note = Kit.Column(4, Kit.Hint(Tr.T("details-draft-worked-out-from", ("id", st.Id), ("name", st.Name))), looked);
             note.Margin = new Thickness(0, 12, 0, 0);
             stack.Children.Add(note);
         }
         var groups = d.CodeGroups(sel);
         if (groups.Count > 0)
         {
-            var l = Label($"代码（{groups.Count} 个文件）");
+            var l = Label(Tr.T("details-code-count", ("count", groups.Count)));
             stack.Children.Add(l);
-            stack.Children.Add(CodeList(d, groups.Select(kv => kv.Value.Count > 0 ? $"{kv.Key}:{string.Join("、", kv.Value)}" : kv.Key).ToList()));
+            stack.Children.Add(CodeList(d, groups.Select(kv => kv.Value.Count > 0 ? $"{kv.Key}:{string.Join(Tr.T("list-sep"), kv.Value)}" : kv.Key).ToList()));
         }
     }
 
     UIElement Reach(MapData d, IReadOnlyList<string> sel)
     {
         var p = new StackPanel { Spacing = 8 };
-        p.Children.Add(Caption("沿数据和控制流追踪"));
+        p.Children.Add(Caption(Tr.T("details-trace-along-data-control")));
         var down = d.Reach(sel, "down").Count;
         var up = d.Reach(sel, "up").Count;
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -1223,15 +1244,15 @@ public sealed class DetailsPane : UserControl
             var t = new ToggleButton { IsChecked = host.TraceDir == dir, IsEnabled = n > 0 || host.TraceDir == dir };
             var c = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             c.Children.Add(new FontIcon { Glyph = glyph, FontSize = 14 });
-            c.Children.Add(new TextBlock { Text = $"{text} {n} 处" });
+            c.Children.Add(new TextBlock { Text = Tr.T("details-text-5", ("text", text), ("n", n)) });
             t.Content = c;
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(t, $"追踪{text}，{n} 处");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(t, Tr.T("details-trace-n", ("text", text), ("n", n)));
             t.Click += (_, _) => host.SetTrace(dir);
-            ToolTipService.SetToolTip(t, dir == "down" ? "改这里会波及哪里（D）" : "这里依赖什么（U）");
+            ToolTipService.SetToolTip(t, dir == "down" ? Tr.T("details-what-changing-would-reach") : Tr.T("details-what-depends-on-u"));
             return t;
         }
-        row.Children.Add(T("\uE74B", "下游", "down", down));
-        row.Children.Add(T("\uE74A", "上游", "up", up));
+        row.Children.Add(T("\uE74B", Tr.T("details-downstream"), "down", down));
+        row.Children.Add(T("\uE74A", Tr.T("details-upstream"), "up", up));
         p.Children.Add(row);
         if (host.TraceDir != null && host.Traced.Count > 0)
         {
@@ -1239,7 +1260,7 @@ public sealed class DetailsPane : UserControl
             foreach (var g in byHop)
             {
                 var ids = g.Select(kv => kv.Key).OrderBy(i => d.Rank.GetValueOrDefault(i)).ToList();
-                p.Children.Add(Caption($"第 {g.Key} 层：{string.Join("、", ids.Take(12))}{(ids.Count > 12 ? $" 等 {ids.Count} 处" : "")}"));
+                p.Children.Add(Caption(Tr.T("details-level", ("key", g.Key), ("join", string.Join(Tr.T("list-sep"), ids.Take(12))), ("ids", (ids.Count > 12 ? Tr.T("details-in-all", ("count", ids.Count)) : "")))));
             }
         }
         return p;
@@ -1254,7 +1275,7 @@ public sealed class DetailsPane : UserControl
         {
             var st = host.State;
             actionBox.SelectedIndex = Math.Max(0, Array.FindIndex(MapData.Actions, a => a.Key == st.Action));
-            foreach (var t in goalsPanel.Children.OfType<ToggleButton>()) t.IsChecked = st.Goals.Contains((string)t.Content);
+            foreach (var t in goalsPanel.Children.OfType<ToggleButton>()) t.IsChecked = st.Goals.Contains((string)t.Tag);
             if (noteBox.Text != st.Note) noteBox.Text = st.Note;
             // Anything already chosen for the change sheet opens it, not only a written note.
             if (st.Note.Length > 0 || st.Goals.Count > 0 || actionBox.SelectedIndex > 0) composerExpander.IsExpanded = true;

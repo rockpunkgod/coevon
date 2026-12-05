@@ -2,6 +2,7 @@
 //! A supplied read path is a human claim, never evidence a process actually opened it.
 use super::*;
 use archmap_core::{anchor_text::split_anchor, MapDocument};
+use archmap_infra::i18n::say;
 use std::io::Write;
 
 impl TaskHost {
@@ -26,8 +27,10 @@ impl TaskHost {
                             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
                 })
                 .and_then(|s| u64::from_str_radix(&s[16..], 16).ok())
-                .ok_or("无效检查点编号")?;
-            let before = seq.checked_add(1).ok_or("无效检查点编号")?;
+                .ok_or(say("worktask-not-valid-checkpoint-number", &[]))?;
+            let before = seq
+                .checked_add(1)
+                .ok_or(say("worktask-not-valid-checkpoint-number", &[]))?;
             let old = session
                 .journal
                 .events(&session.state.plan().task, Some(before), 1)?
@@ -40,15 +43,17 @@ impl TaskHost {
                         && e.event.payload["token"] == token
                         && matches!(e.event.source, Source::Git)
                 })
-                .ok_or("当前任务轮次没有这个检查点")?;
-            let name = old.event.payload["file"].as_str().ok_or("缺少检查点文件")?;
+                .ok_or(say("worktask-task-round-has-no", &[]))?;
+            let name = old.event.payload["file"]
+                .as_str()
+                .ok_or(say("worktask-checkpoint-file-missing", &[]))?;
             let path = dunce::canonicalize(self.folder.join(name)).map_err(|e| e.to_string())?;
             if !name.starts_with("v31-checkpoint-")
                 || path.parent() != Some(&self.folder)
                 || path.file_name().and_then(|n| n.to_str()) != Some(name)
                 || git::digest_file(&path)? != old.event.payload["hash"]
             {
-                return Err("检查点文件已变化".into());
+                return Err(say("worktask-checkpoint-file-changed", &[]));
             }
             let files = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?;
@@ -65,7 +70,7 @@ impl TaskHost {
             .collect();
         let outside: Vec<_> = changed.iter().filter(|f| !scope.contains(*f)).collect();
         if self.work.snapshot()? != before {
-            return Err("检查点采集期间工作树变化".into());
+            return Err(say("worktask-worktree-changed-while-taking", &[]));
         }
         let mut file = tempfile::Builder::new()
             .prefix("v31-checkpoint-")
@@ -79,10 +84,13 @@ impl TaskHost {
         let name = retained
             .file_name()
             .and_then(|n| n.to_str())
-            .ok_or("无效检查点文件")?
+            .ok_or(say("worktask-not-valid-checkpoint-file", &[]))?
             .to_owned();
         let hash = git::digest_file(&retained)?;
-        let seq = session.seq.checked_add(1).ok_or("检查点序号耗尽")?;
+        let seq = session
+            .seq
+            .checked_add(1)
+            .ok_or(say("worktask-checkpoint-numbers-are-used", &[]))?;
         use sha2::{Digest, Sha256};
         let identity = format!(
             "{:x}",
@@ -146,14 +154,14 @@ impl TaskHost {
             )
         } else {
             if !matches!(status, "reading" | "idle" | "running") {
-                return Err("未知观察状态".into());
+                return Err(say("worktask-unknown-watch-state", &[]));
             }
             let mut paths = BTreeSet::new();
             for file in read_paths {
                 let path = std::path::absolute(ws.repo.join(file)).map_err(|e| e.to_string())?;
                 let path = dunce::canonicalize(path).map_err(|e| e.to_string())?;
                 if !path.starts_with(&ws.repo) {
-                    return Err("读取路径超出任务工作树".into());
+                    return Err(say("worktask-read-path-outside-task", &[]));
                 }
                 paths.insert(path);
             }
@@ -182,7 +190,7 @@ impl TaskHost {
             )
         };
         if self.work.snapshot()? != before {
-            return Err("观察期间工作树变化".into());
+            return Err(say("worktask-worktree-changed-while-watching", &[]));
         }
         response["snapshot"] = before.into();
         s.log(
@@ -233,7 +241,7 @@ impl TaskHost {
             Sha256::digest(serde_json::to_vec(&tree).map_err(|e| e.to_string())?)
         );
         if self.work.snapshot()? != before {
-            return Err("验收核查期间工作树变化".into());
+            return Err(say("worktask-worktree-changed-while-checking", &[]));
         }
         Ok(
             json!({"snapshot":{"engine":"git","commit":self.work.base,"content":before},

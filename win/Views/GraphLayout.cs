@@ -1,3 +1,4 @@
+using ArchMap.Ui;
 using ArchMap.Model;
 using Windows.Foundation;
 
@@ -106,7 +107,7 @@ public sealed class GraphLayout
         MainIndex = main.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i);
         var channel = jumps.Count(x => !NextStage(d, x.l));
         double y = Margin;
-        Bands.Add(new BandBox { Title = "主路", At = new Point(Margin, y) });
+        Bands.Add(new BandBox { Title = Tr.T("layout-main-path"), At = new Point(Margin, y) });
         y += BandTitleH + (channel > 0 ? 22 + channel * 16 : 0);
         double mainTop = y, mainBottom = y;
         for (int c = 0; c < main.Count; c++)
@@ -117,7 +118,7 @@ public sealed class GraphLayout
         if (other.Count > 0)
         {
             var top = mainBottom + 64;
-            Bands.Add(new BandBox { Title = "主路之外", At = new Point(ColLeft(0), top) });
+            Bands.Add(new BandBox { Title = Tr.T("layout-off-main-path"), At = new Point(ColLeft(0), top) });
             for (int c = 0; c < other.Count; c++)
                 bottom = Math.Max(bottom, PlaceStage(d, other[c], c, 1, top + BandTitleH).R.Bottom);
         }
@@ -234,7 +235,7 @@ public sealed class GraphLayout
         // modules nothing uses: the first column with no dock, else one more column
         foreach (var m in unlinked) dock[m.Id] = UnlinkedDock;
 
-        Bands.Add(new BandBox { Title = "接口模块", At = new Point(Margin, top) });
+        Bands.Add(new BandBox { Title = Tr.T("layout-interface-modules"), At = new Point(Margin, top) });
         double y0 = top + BandTitleH + ChannelH, bottom = y0;
         for (int c = 0; c < Cols; c++)
         {
@@ -273,7 +274,7 @@ public sealed class GraphLayout
         }
         if (unlinked.Count > 0)
         {
-            DockTitles.Add("没有步骤用到");
+            DockTitles.Add(Tr.T("layout-used-by-no-step"));
             double top2 = bottom + 64, x0 = ColLeft(0);
             int perRow = Math.Max(2, (int)((ColLeft(Cols - 1) + CardW - x0 + ModGapX) / (ModW + ModGapX)));
             for (int i = 0; i < unlinked.Count; i++)
@@ -453,7 +454,7 @@ public sealed class GraphLayout
                 }
                 Uses[(step, mid)] = new Route
                 {
-                    Kind = "uses", Source = step, Target = mid, How = info.How, Label = info.How,
+                    Kind = "uses", Source = step, Target = mid, How = info.How, Label = MapData.HowShown(info.How),
                     Pts = pts, LabelAt = new Point(descent, cy), ArrowEnd = !inbound, ArrowStart = inbound,
                 };
             }
@@ -488,7 +489,7 @@ public sealed class GraphLayout
                     pts = Ortho(new Point(mb.Cx, mb.R.Bottom), new Point(mb.Cx, y), new Point(b.Cx, y), new Point(b.Cx, b.R.Bottom));
                     label = new Point((mb.Cx + b.Cx) / 2, y);
                 }
-                Flow.Add(new Route { Kind = "via", Source = mb.M.Id, Target = bus, Label = "经由", Pts = pts, LabelAt = label, Dashed = true, ArrowEnd = true, Far = mb.Dock != b.Dock });
+                Flow.Add(new Route { Kind = "via", Source = mb.M.Id, Target = bus, Label = Tr.T("details-via"), Pts = pts, LabelAt = label, Dashed = true, ArrowEnd = true, Far = mb.Dock != b.Dock });
             }
     }
 }

@@ -15,12 +15,12 @@ public static class DecisionsList
 {
     public static string KindLabel(string kind) => kind switch
     {
-        "task" => "任务",
-        "question" => "Agent 提问",
-        "proposal" => "地图提案",
-        "requirement" => "方案",
-        "limit" => "到了上限",
-        _ => "待处理",
+        "task" => Tr.T("decisions-task"),
+        "question" => Tr.T("decisions-agent-question"),
+        "proposal" => Tr.T("decisions-map-proposal"),
+        "requirement" => Tr.T("decisions-plan"),
+        "limit" => Tr.T("decisions-limit-reached"),
+        _ => Tr.T("decisions-deal-with"),
     };
 
     /// <summary>The steps a decision concerns, by number and title, for reading and for the screen reader.</summary>
@@ -29,7 +29,7 @@ public static class DecisionsList
         if (item.Steps.Count == 0) return "";
         var data = shell.Data;
         var names = item.Steps.Take(4).Select(id => data != null && data.Has(id) ? $"{id} {data.Title(id)}" : id);
-        return "涉及 " + string.Join("、", names) + (item.Steps.Count > 4 ? $" 等 {item.Steps.Count} 步" : "");
+        return Tr.T("decisions-involves") + string.Join(Tr.T("list-sep"), names) + (item.Steps.Count > 4 ? Tr.T("decisions-more", ("count", item.Steps.Count)) : "");
     }
 
     /// <summary>A version of the list, so a holder rebuilds it only when what it says changed.</summary>
@@ -63,7 +63,7 @@ public static class DecisionsList
             Style = Res.Style("GhostButtonStyle"), HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 8, 12, 8),
         };
-        AutomationProperties.SetName(button, string.Join("，", new[] { KindLabel(item.Kind), item.Title, item.Why, steps }.Where(s => s.Length > 0)));
+        AutomationProperties.SetName(button, string.Join(Tr.T("kit-duty-sep"), new[] { KindLabel(item.Kind), item.Title, item.Why, steps }.Where(s => s.Length > 0)));
         button.Click += (_, _) =>
         {
             opened?.Invoke();

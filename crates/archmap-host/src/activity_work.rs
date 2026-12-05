@@ -3,6 +3,7 @@ use crate::{
     project::{Project, Todo, legacy::Basket},
     wake::Wake,
 };
+use archmap_infra::i18n::say;
 use archmap_infra::{
     activity::Journal, change_diff, evidence, git, module_edit, worktree::Worktree,
 };
@@ -77,7 +78,9 @@ struct Seen {
 }
 impl Target {
     fn folder(&self) -> Result<&Path, String> {
-        self.repo.parent().ok_or_else(|| "任务目录缺失".into())
+        self.repo
+            .parent()
+            .ok_or_else(|| say("aw-task-folder-missing", &[]))
     }
     fn bound_project(&self) -> Result<Project, String> {
         if let Some(work) = &self.task {
@@ -88,7 +91,7 @@ impl Target {
                 || canonical(&work.original_map)? != canonical(&self.origin)?
                 || canonical(&work.main)? != canonical(&self.origin_repo)?
             {
-                return Err("任务不属于当前项目工作树。".into());
+                return Err(say("aw-task-doesn-t-belong", &[]));
             }
             let project = canonical(&self.origin)?;
             let root = canonical(&self.origin_repo)?;
@@ -96,7 +99,7 @@ impl Target {
                 Ok(relative) => self.repo.join(relative),
                 Err(_) => folder
                     .join("map")
-                    .join(project.file_name().ok_or("地图没有文件名")?),
+                    .join(project.file_name().ok_or(say("aw-map-has-no-file", &[]))?),
             };
             let boundary = if project.starts_with(&root) {
                 canonical(&self.repo)?
@@ -108,7 +111,7 @@ impl Target {
                 || expected != canonical(&self.map)?
                 || expected == project
             {
-                return Err("任务地图不在该项目的隔离目录。".into());
+                return Err(say("aw-task-map-isn-t", &[]));
             }
             let common = |repo: &Path| {
                 git::text(
@@ -120,7 +123,7 @@ impl Target {
             if common(&self.repo)? != common(&root)?
                 || git::text(&self.repo, &["branch", "--show-current"])? != work.branch
             {
-                return Err("任务 Git 工作树或分支已切换。".into());
+                return Err(say("aw-task-s-git-worktree", &[]));
             }
             if folder.join("v31-worktree.json").exists() {
                 TaskHost::open(&folder)?;
@@ -141,18 +144,25 @@ impl Target {
             let diff = change_diff::difference(&p.path, &ws, &p.doc, Some(&w.base))?;
             functions = strings(&diff["new_functions"]);
             for (key, label) in [
-                ("files", "变动文件"),
-                ("touched", "波及位置"),
-                ("out_of_scope", "超出范围"),
-                ("unverified_symbol_files", "没能确认函数"),
+                ("files", say("aw-changed-files", &[])),
+                ("touched", say("aw-places-reached", &[])),
+                ("out_of_scope", say("panels-out-scope", &[])),
+                (
+                    "unverified_symbol_files",
+                    say("aw-functions-not-confirmed", &[]),
+                ),
             ] {
                 for entry in strings(&diff[key]) {
                     diagnostics.push((format!("{label} · {entry}"), None));
                 }
             }
             for anchor in diff["anchors"].as_array().into_iter().flatten() {
-                let owner = anchor["owner_id"].as_str().unwrap_or("不在地图上的位置");
-                let reason = anchor["reason"].as_str().unwrap_or("需要核对代码位置");
+                let (not_on_map, check) = (
+                    say("aw-place-not-on-map", &[]),
+                    say("aw-code-location-needs-checking", &[]),
+                );
+                let owner = anchor["owner_id"].as_str().unwrap_or(&not_on_map);
+                let reason = anchor["reason"].as_str().unwrap_or(&check);
                 diagnostics.push((
                     format!("{owner} · {reason}"),
                     Some(serde_json::to_string_pretty(anchor).map_err(|e| e.to_string())?),
@@ -160,10 +170,10 @@ impl Target {
             }
             if self.folder()?.join("v31-host.json").is_file() {
                 if TaskHost::open(self.folder()?)?.state()?.receipt().is_some() {
-                    read_only = Some("任务已经验收，此页只读。".into());
+                    read_only = Some(say("aw-task-has-passed-review", &[]));
                 }
             } else if legacy_closed(&j)? {
-                read_only = Some("原版任务已验收或合入，此页只读。".into());
+                read_only = Some(say("aw-original-task-has-passed", &[]));
             }
         }
         if before != self.task.as_ref().map(Worktree::snapshot).transpose()?
@@ -172,7 +182,7 @@ impl Target {
                 &fs::read(&p.path).map_err(|e| e.to_string())?,
             )? != p.revision
         {
-            return Err("读取期间地图或任务内容已变化，请重新核对。".into());
+            return Err(say("aw-map-or-task-changed", &[]));
         }
         let rows = |key: &str| {
             overlay[key]
@@ -216,16 +226,16 @@ impl Target {
         }
         let p = self.bound_project()?;
         if p.revision != reviewed.revision {
-            return Err("地图自展示后已变化，请重新核对。".into());
+            return Err(say("aw-map-changed-after-was", &[]));
         }
         let journal = Journal::open(&p.path, &p.repo, None)?;
         let apply = || match action {
             Action::Answer { id, text } => {
                 if !reviewed.panel.questions.iter().any(|row| row["id"] == id) {
-                    return Err("问题与本次核对不符".into());
+                    return Err(say("aw-question-doesn-t-match", &[]));
                 }
                 journal.answer(&id, &text, &reviewed.revision)?;
-                Ok(("已将回答写入所示地图历史。".into(), None))
+                Ok((say("aw-answer-was-written-into", &[]), None))
             }
             Action::Review {
                 proposal,
@@ -238,26 +248,28 @@ impl Target {
                         && row["id"] == expected
                         && row["data"]["proposal"] == proposal
                 }) {
-                    return Err("提案与本次核对不符".into());
+                    return Err(say("aw-proposal-doesn-t-match", &[]));
                 }
                 let row=journal.review_bound(&json!({"action":if approve{"approve"}else{"reject"},"expected":expected,"proposal":proposal,"items":items}),Some(&reviewed.revision))?;
                 Ok((
                     if approve {
-                        "已批准提案并登记差异。"
+                        say("aw-proposal-approved-its-differences", &[])
                     } else {
-                        "已驳回提案。"
-                    }
-                    .into(),
+                        say("aw-proposal-rejected", &[])
+                    },
                     approve.then_some(row),
                 ))
             }
             Action::Classify { code, step } => {
-                let w = self.task.as_ref().ok_or("只能在任务工作树内归类变动函数")?;
+                let w = self
+                    .task
+                    .as_ref()
+                    .ok_or(say("aw-changed-functions-can-only", &[]))?;
                 if !reviewed.panel.functions.contains(&code) {
-                    return Err("这个函数已经不在待归类的列表里了，请重新核对。".into());
+                    return Err(say("aw-function-no-longer-waiting", &[]));
                 }
                 if reviewed.tree.as_deref() != Some(&w.snapshot()?) {
-                    return Err("任务内容已变化，请重新核对。".into());
+                    return Err(say("aw-task-s-content-changed", &[]));
                 }
                 module_edit::classify(
                     &p.path,
@@ -266,16 +278,16 @@ impl Target {
                     step.as_deref(),
                     &code,
                 )?;
-                Ok((format!("已在任务地图归类 {code}"), None))
+                Ok((say("aw-placed-in-task-map", &[("code", &code)]), None))
             }
-            Action::Refresh => Err("刷新不是写操作".into()),
+            Action::Refresh => Err(say("aw-refresh-isn-t-write", &[])),
         };
         if let (Some(w), Some(tree)) = (&self.task, &reviewed.tree) {
             if self.folder()?.join("v31-host.json").is_file() {
                 return TaskHost::open(self.folder()?)?.with_reviewed_map(tree, apply);
             }
             if &w.snapshot()? != tree || legacy_closed(&journal)? {
-                return Err("旧版任务内容或状态已变化，请重新核对。".into());
+                return Err(say("aw-older-task-s-content", &[]));
             }
         }
         apply()
@@ -312,7 +324,10 @@ impl Panel {
                 let (note, row) = if matches!(action, Action::Refresh) {
                     (String::new(), None)
                 } else {
-                    target.apply(&old.ok_or("请先核对当前内容")?, action)?
+                    target.apply(
+                        &old.ok_or(say("aw-check-current-content-first", &[]))?,
+                        action,
+                    )?
                 };
                 Ok((target.load(), note, row))
             })();
@@ -322,9 +337,15 @@ impl Panel {
     }
 }
 pub(crate) fn open(s: &mut Session, task: bool) -> Result<(), String> {
-    let p = s.project.as_ref().ok_or("请先打开地图。")?;
+    let p = s
+        .project
+        .as_ref()
+        .ok_or(say("panels-open-map-first", &[]))?;
     let work = if task {
-        let d = s.opened.as_ref().ok_or("请先选择任务。")?;
+        let d = s
+            .opened
+            .as_ref()
+            .ok_or(say("calls-choose-task-first", &[]))?;
         Some(d.card.work.clone())
     } else {
         None
@@ -346,7 +367,7 @@ pub(crate) fn open(s: &mut Session, task: bool) -> Result<(), String> {
         task: work,
     };
     if s.activity.pending.is_some() {
-        return Err("正在核对，请稍候。".into());
+        return Err(say("aw-checking-please-wait", &[]));
     }
     s.activity = Panel {
         target: Some(target),
@@ -360,10 +381,10 @@ pub(crate) fn open(s: &mut Session, task: bool) -> Result<(), String> {
 /// Acts on exactly what `load` returned. The worker checks the map, task and files again.
 pub(crate) fn act(s: &mut Session, action: Action) -> Result<(), String> {
     if s.activity.target.is_none() {
-        return Err("这个窗口已经关闭。".into());
+        return Err(say("aw-window-has-closed", &[]));
     }
     if s.activity.pending.is_some() {
-        return Err("正在核对，请稍候。".into());
+        return Err(say("aw-checking-please-wait", &[]));
     }
     s.activity.request(action, &s.wake);
     Ok(())
@@ -381,7 +402,7 @@ pub(crate) fn recover(s: &mut Session, event: &str) -> Result<(), String> {
                 .find(|row| row["kind"] == "approve" && row["id"] == event)
         })
         .cloned()
-        .ok_or("找不到这条已批准的提案，请重新核对。")?;
+        .ok_or(say("aw-approved-proposal-can-t", &[]))?;
     append_approval(s, &row);
     Ok(())
 }
@@ -399,7 +420,7 @@ pub(crate) fn poll(s: &mut Session) {
     };
     let reply = match rx.try_recv() {
         Ok(reply) => reply,
-        Err(mpsc::TryRecvError::Disconnected) => Err("核对工作线程已结束".into()),
+        Err(mpsc::TryRecvError::Disconnected) => Err(say("aw-checking-thread-has-ended", &[])),
         Err(mpsc::TryRecvError::Empty) => return,
     };
     s.activity.pending = None;
@@ -437,7 +458,10 @@ pub(crate) fn poll(s: &mut Session) {
                 }
                 Err(e) => {
                     s.activity.seen = None;
-                    s.activity.note = format!("{note} 核对当前状态失败：{e}");
+                    s.activity.note = say(
+                        "aw-checking-current-state-failed",
+                        &[("note", &note), ("e", &e)],
+                    );
                 }
             }
         }
@@ -531,7 +555,10 @@ fn append_approval(s: &mut Session, row: &Value) {
         };
         s.prefs.todos.push(Todo {
             map: None,
-            step: ids.first().cloned().unwrap_or_else(|| "地图变更".into()),
+            step: ids
+                .first()
+                .cloned()
+                .unwrap_or_else(|| say("aw-map-change", &[])),
             checked: true,
             note,
             legacy_item: Some(basket),

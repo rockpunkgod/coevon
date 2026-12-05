@@ -1,4 +1,5 @@
 use crate::{Session, task_view::Card, wake::Wake};
+use archmap_infra::i18n::say;
 use archmap_runtime::{
     acceptance::{ItemVerdict, Waiver},
     integration::{Confirmation, MergeOutcome},
@@ -39,24 +40,24 @@ pub enum Operation {
     Handoff(String, String, String, String, String),
 }
 impl Operation {
-    fn label(&self) -> &'static str {
+    fn label(&self) -> String {
         match self {
-            Self::Implement(_) => "实施中",
-            Self::Review(_) => "独立验收中",
-            Self::Manual(..) => "提交你的验收",
-            Self::Accept(..) => "核对验收结果",
-            Self::Retry(..) => "新开轮次",
-            Self::Recover => "核对未结束的执行",
-            Self::PrepareIntegration => "准备合入审阅",
-            Self::Integrate(_) => "合入中",
-            Self::PrepareRevert(_) => "准备撤回审阅",
-            Self::Revert(..) => "撤回合入中",
-            Self::Tests(_) => "读取测试结果",
-            Self::Configure(..) => "保存测试命令",
-            Self::RunTest(..) | Self::ConfigureRun(..) => "执行必需测试",
-            Self::Handoff(..) => "交给下一阶段",
-            Self::ExportTask => "导出摘要",
-            Self::LinkBoard(..) | Self::ImportLinks(_) => "更新外部台账",
+            Self::Implement(_) => say("ha-implementing", &[]),
+            Self::Review(_) => say("ha-independent-review-running", &[]),
+            Self::Manual(..) => say("ha-submitting-your-review", &[]),
+            Self::Accept(..) => say("ha-checking-review-results", &[]),
+            Self::Retry(..) => say("ha-starting-new-round", &[]),
+            Self::Recover => say("tasks-check-unfinished-runs", &[]),
+            Self::PrepareIntegration => say("ha-preparing-merge-review", &[]),
+            Self::Integrate(_) => say("ha-merging", &[]),
+            Self::PrepareRevert(_) => say("ha-preparing-revert-review", &[]),
+            Self::Revert(..) => say("ha-reverting-merge", &[]),
+            Self::Tests(_) => say("ha-reading-test-results", &[]),
+            Self::Configure(..) => say("ha-saving-test-command", &[]),
+            Self::RunTest(..) | Self::ConfigureRun(..) => say("ha-running-required-tests", &[]),
+            Self::Handoff(..) => say("ha-handing-over-next-phase", &[]),
+            Self::ExportTask => say("ha-exporting-summary", &[]),
+            Self::LinkBoard(..) | Self::ImportLinks(_) => say("ha-updating-external-tracker", &[]),
         }
     }
     /// The stage whose steps are being worked on, for operations that also honour a stop.
@@ -94,7 +95,7 @@ struct Work {
     last: Instant,
     started: Instant,
     started_at: u64,
-    label: &'static str,
+    label: String,
     folder: PathBuf,
     steps: BTreeSet<String>,
     stage: Option<String>,
@@ -104,7 +105,7 @@ struct Work {
 /// What the activity bar, task page and graph need to know about live work.
 pub struct Running<'a> {
     pub id: &'a str,
-    pub label: &'static str,
+    pub label: &'a str,
     pub stage: Option<&'a str>,
     /// Milliseconds since the Unix epoch, for the window's own clock.
     pub started_at: u64,
@@ -117,7 +118,7 @@ impl Work {
     fn view<'a>(&'a self, id: &'a str) -> Running<'a> {
         Running {
             id,
-            label: self.label,
+            label: &self.label,
             stage: self.stage.as_deref(),
             started_at: self.started_at,
             elapsed: self.started.elapsed(),
@@ -155,7 +156,7 @@ impl Pool {
     pub fn cancel_revert(&self, id: &str) -> Result<(), String> {
         if let Some(work) = self.work.get(id) {
             if !work.preparing_revert {
-                return Err("请等待当前操作结束".into());
+                return Err(say("ha-wait-for-current-action", &[]));
             }
             work.stop.store(true, Ordering::Release);
         }
@@ -178,9 +179,12 @@ impl Pool {
             .collect()
     }
     pub fn stop(&self, id: &str) -> Result<(), String> {
-        let work = self.work.get(id).ok_or("这个任务没有正在执行的操作。")?;
+        let work = self
+            .work
+            .get(id)
+            .ok_or(say("ha-task-has-nothing-running", &[]))?;
         if work.stage.is_none() {
-            return Err("这一步很快，需要完整执行，不能中途停止。".into());
+            return Err(say("tasks-step-quick-runs-end", &[]));
         }
         work.stop.store(true, Ordering::Release);
         Ok(())
@@ -205,7 +209,7 @@ impl Pool {
         wake: &Wake,
     ) -> Result<(), String> {
         if self.active(&card.id) {
-            return Err("这个任务正在做另一步，等它做完再试。".into());
+            return Err(say("ha-task-doing-another-step", &[]));
         }
         let label = operation.label();
         let preparing_revert = matches!(operation, Operation::PrepareRevert(_));
@@ -285,10 +289,10 @@ impl Pool {
                 }
                 Operation::ImportLinks(raw) => {
                     if raw.len() > 65536 {
-                        Err("引用资料超过64 KiB".into())
+                        Err(say("ha-reference-material-over-64", &[]))
                     } else {
                         serde_json::from_str(&raw)
-                            .map_err(|e| format!("外部引用 JSON 无效：{e}"))
+                            .map_err(|e| say("ha-external-reference-json-isn", &[("e", &e)]))
                             .and_then(|packet| h.import_links(&packet))
                             .map(Outcome::Linked)
                     }
@@ -329,8 +333,8 @@ impl Pool {
 /// visible as a notice; anything else is an error. A test's own reasons are said in plain words either way.
 fn failure(name: &str, e: String, asked_to_stop: bool) -> Result<String, String> {
     let text = match crate::view::test_reason(&e) {
-        known if known != e => format!("{name}的测试{known}"),
-        _ if asked_to_stop => format!("{name}已按要求停止 · {e}"),
+        known if known != e => say("ha-test", &[("name", &name), ("known", &known)]),
+        _ if asked_to_stop => say("ha-stopped-as-asked", &[("name", &name), ("e", &e)]),
         _ => format!("{name} · {e}"),
     };
     if asked_to_stop { Ok(text) } else { Err(text) }
@@ -343,9 +347,10 @@ pub fn poll(s: &mut Session) {
     for (id, w) in &mut s.work.work {
         match w.rx.try_recv() {
             Ok(result) => done.push((id.clone(), result)),
-            Err(mpsc::TryRecvError::Disconnected) => {
-                done.push((id.clone(), Err("这一步意外中断了，请再试一次。".into())))
-            }
+            Err(mpsc::TryRecvError::Disconnected) => done.push((
+                id.clone(),
+                Err(say("ha-step-was-interrupted-unexpectedly", &[])),
+            )),
             Err(mpsc::TryRecvError::Empty) if w.last.elapsed() >= Duration::from_secs(1) => {
                 w.last = Instant::now();
                 w.refresh_action(id);
@@ -374,10 +379,10 @@ pub fn poll(s: &mut Session) {
                 s.events.push(
                     serde_json::json!({"event":"copy","text":crate::task_info::display(&raw)}),
                 );
-                s.notice = format!("已复制{name}的摘要及引用");
+                s.notice = say("ha-copied-s-summary-references", &[("name", &name)]);
             }
             Ok(Outcome::Linked(count)) => {
-                s.notice = format!("{name}已添加 {count} 条外部台账引用");
+                s.notice = say("ha-added", &[("name", &name), ("count", &count)]);
             }
             Ok(Outcome::Tests(stage, tests)) => {
                 if shown == Some(id.as_str()) {
@@ -395,7 +400,7 @@ pub fn poll(s: &mut Session) {
                     }
                 }
             }
-            Ok(Outcome::Updated) => s.notice = format!("{name}已更新"),
+            Ok(Outcome::Updated) => s.notice = say("ha-updated", &[("name", &name)]),
             Ok(Outcome::Prepared(form)) => {
                 if shown == Some(id.as_str()) {
                     s.merge = Some((id.clone(), form));
@@ -406,25 +411,35 @@ pub fn poll(s: &mut Session) {
                     s.revert = Some((id.clone(), prepared));
                 }
             }
-            Ok(Outcome::Reverted) => s.notice = format!("已撤回{name}的合入"),
+            Ok(Outcome::Reverted) => s.notice = say("ha-reverted-s-merge", &[("name", &name)]),
             Ok(Outcome::Integrated(outcome)) => {
                 s.notice = match outcome {
                     // The commit and the backup are kept with the task. A notice says what happened.
-                    MergeOutcome::CommittedOnly { reason, .. } => {
-                        format!("{name}已提交，但还没有合入目标分支 · {reason}")
-                    }
-                    MergeOutcome::ExternalMapApplied { code_merged, .. } => format!(
-                        "{name}的外置地图已更新，{}。原件已备份到任务目录",
-                        if code_merged {
-                            "代码已合入目标分支"
-                        } else {
-                            "目标分支没有变化"
-                        }
+                    MergeOutcome::CommittedOnly { reason, .. } => say(
+                        "ha-committed-but-not-merged",
+                        &[("name", &name), ("reason", &reason)],
                     ),
-                    MergeOutcome::Merged { .. } => format!("{name}已合入目标分支"),
-                    MergeOutcome::MergedWithWarning { reason, .. } => {
-                        format!("{name}已合入目标分支 · {reason}")
+                    MergeOutcome::ExternalMapApplied { code_merged, .. } => say(
+                        "ha-s-external-map-updated",
+                        &[
+                            ("name", &name),
+                            (
+                                "if",
+                                &(if code_merged {
+                                    say("ha-code-merged", &[])
+                                } else {
+                                    say("ha-target-unchanged", &[])
+                                }),
+                            ),
+                        ],
+                    ),
+                    MergeOutcome::Merged { .. } => {
+                        say("ha-merged-into-target-branch", &[("name", &name)])
                     }
+                    MergeOutcome::MergedWithWarning { reason, .. } => say(
+                        "ha-merged-into-target-branch-2",
+                        &[("name", &name), ("reason", &reason)],
+                    ),
                 };
             }
             Err(e) => match failure(&name, e, asked_to_stop) {

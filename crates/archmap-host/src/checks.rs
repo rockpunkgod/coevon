@@ -2,6 +2,7 @@
 //! Confirmation repeats the same checks for the exact frozen assignments.
 use crate::{Session, dispatch::Review, tone::Tone, wake::Wake};
 use archmap_infra::agents::{self, Access, Provider};
+use archmap_infra::i18n::say;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -12,30 +13,23 @@ use std::sync::{
 /// Showing it while choosing saves a check that is certain to fail.
 pub fn limits(choice: &crate::dispatch::RoleSetting) -> Vec<(Tone, String)> {
     let name = |agent: &str| match agent {
-        "claude" => "Claude Code",
-        "gemini" => "Gemini",
-        _ => "这个 Agent",
+        "claude" => "Claude Code".to_owned(),
+        "gemini" => "Gemini".to_owned(),
+        _ => say("hchecks-agent", &[]),
     };
     let mut notes = Vec::new();
     if matches!(choice.provider.as_str(), "claude" | "gemini") {
         notes.push((
             Tone::Danger,
-            format!(
-                "{} 还不能在这台电脑上改代码：它的文件隔离还没有验证通过，检查会拦下。请改用 Codex 实施。",
-                name(&choice.provider)
+            say(
+                "hchecks-can-t-change-code",
+                &[("name", &name(&choice.provider))],
             ),
         ));
     }
     match choice.review_agent.as_str() {
-        "claude" => notes.push((
-            Tone::Warn,
-            "Claude Code 只看发给它的交付单、差异和测试结果，不打开代码目录。这台电脑要已登录 Claude，并开着 Claude 安全代理（Claude Proxy Guard）。"
-                .into(),
-        )),
-        "gemini" => notes.push((
-            Tone::Accent,
-            "Gemini 只看发给它的交付单、差异和测试结果，不能用任何工具，也不打开代码目录。".into(),
-        )),
+        "claude" => notes.push((Tone::Warn, say("hchecks-claude-code-looks-only", &[]))),
+        "gemini" => notes.push((Tone::Accent, say("hchecks-gemini-looks-only-at", &[]))),
         _ => {}
     }
     notes
@@ -105,10 +99,10 @@ impl Checks {
     pub fn start(&mut self, review: &Review, confirm: bool, wake: Wake) -> Result<(), String> {
         review.readiness()?;
         if self.busy() {
-            return Err("正在核验本机权限。".into());
+            return Err(say("hchecks-checking-permissions-on-computer", &[]));
         }
         if confirm && !self.result(review).is_some_and(|r| r.passed) {
-            return Err("请先检查本机权限。".into());
+            return Err(say("hchecks-check-permissions-on-computer", &[]));
         }
         let (tx, rx) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
@@ -122,14 +116,14 @@ impl Checks {
             for (role, c) in r.choices {
                 for (part, agent, model, effort, access) in [
                     (
-                        "实施",
+                        say("tasks-implementation", &[]),
                         c.provider,
                         c.model,
                         c.effort,
                         Access::WorkspaceWrite,
                     ),
                     (
-                        "验收",
+                        say("tasks-review-3", &[]),
                         c.review_agent,
                         c.review_model,
                         c.review_effort,
@@ -140,7 +134,9 @@ impl Checks {
                         return;
                     }
                     if agent == "manual" && access == Access::ReadOnly {
-                        report.lines.push(format!("{role}\t验收 · 由人验收"));
+                        report
+                            .lines
+                            .push(say("hchecks-treview-by-person", &[("role", &role)]));
                         continue;
                     }
                     let provider = match agent.as_str() {
@@ -149,16 +145,31 @@ impl Checks {
                         "gemini" => Provider::Gemini,
                         _ => {
                             report.passed = false;
-                            report
-                                .lines
-                                .push(format!("{role}\t{part} · 没有配置 Agent"));
+                            report.lines.push(say(
+                                "hchecks-t-no-agent-set",
+                                &[("role", &role), ("part", &part)],
+                            ));
                             continue;
                         }
                     };
                     if provider.material_review() && access == Access::ReadOnly {
-                        match agents::material_preflight(provider,&model,(!effort.is_empty()).then_some(&effort), &cancel) {
-                            Ok(actual)=>report.lines.push(format!("{role}\t只看发去的内容 · {actual} · 只发交付说明、所选步骤、这个角色的改动和必需测试的结果，不能用工具")),
-                            Err(e)=>{report.passed=false;report.lines.push(format!("{role}\t这种验收现在用不了：{e}"));}
+                        match agents::material_preflight(
+                            provider,
+                            &model,
+                            (!effort.is_empty()).then_some(&effort),
+                            &cancel,
+                        ) {
+                            Ok(actual) => report.lines.push(say(
+                                "hchecks-tsees-only-what-s",
+                                &[("role", &role), ("actual", &actual)],
+                            )),
+                            Err(e) => {
+                                report.passed = false;
+                                report.lines.push(say(
+                                    "hchecks-tthis-kind-review-can",
+                                    &[("role", &role), ("e", &e)],
+                                ));
+                            }
                         }
                         continue;
                     }
@@ -170,17 +181,32 @@ impl Checks {
                         Provider::Claude => "Claude",
                         Provider::Gemini => "Gemini",
                     };
-                    let version = result.version.as_deref().unwrap_or("版本未取得");
+                    let unknown = say("hchecks-version-unknown", &[]);
+                    let version = result.version.as_deref().unwrap_or(&unknown);
                     // Why it is blocked is something to act on. How it was found available is detail.
                     report.lines.push(if result.available {
-                        format!(
-                            "{role}\t{part} · {name} {model} · 可用\t{version} · {}",
-                            result.detail
+                        say(
+                            "hchecks-t-usable-t",
+                            &[
+                                ("role", &role),
+                                ("part", &part),
+                                ("name", &name),
+                                ("model", &model),
+                                ("version", &version),
+                                ("detail", &result.detail),
+                            ],
                         )
                     } else {
-                        format!(
-                            "{role}\t{part} · {name} {model} · 受阻：{}\t{version}",
-                            result.detail
+                        say(
+                            "hchecks-t-blocked-t",
+                            &[
+                                ("role", &role),
+                                ("part", &part),
+                                ("name", &name),
+                                ("model", &model),
+                                ("detail", &result.detail),
+                                ("version", &version),
+                            ],
                         )
                     });
                 }
@@ -204,7 +230,9 @@ pub fn poll(s: &mut Session) {
         } else {
             let ready = match rx.try_recv() {
                 Ok(r) => Some(r),
-                Err(mpsc::TryRecvError::Disconnected) => Some(Err("预演线程中断".into())),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Some(Err(say("hchecks-preview-thread-was-interrupted", &[])))
+                }
                 Err(mpsc::TryRecvError::Empty) => None,
             };
             if let Some(result) = ready {
@@ -231,7 +259,7 @@ pub fn poll(s: &mut Session) {
         Err(mpsc::TryRecvError::Empty) => return,
         Err(mpsc::TryRecvError::Disconnected) => Report {
             passed: false,
-            lines: vec!["预检线程已关闭。".into()],
+            lines: vec![say("hchecks-pre-check-thread-has", &[])],
         },
     };
     let finish = pending.confirm && report.passed;
