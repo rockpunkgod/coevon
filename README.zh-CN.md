@@ -4,19 +4,19 @@
 
 [English](README.md) · **简体中文** · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
-### 把任何代码库变成「活的架构地图」—— 本地优先、架构驱动的多 Agent 软件工程工作台
+### 本地优先的代码架构导航与 AI 协同工作台
 
-**别再让 AI 在代码库里“盲人摸象”和“越界乱改”。**  
-在架构图上点选业务环节，用自然语言提需求，按角色边界在隔离 Git Worktree 中多 Agent 协同实施、只读交叉验收，由你做最终合入。
+**兼顾从 Vibe Coding 玩具项目迈向真实大项目的开发者，以及日常读陌生仓库、写代码、审 PR 的专业程序员。**  
+**2.8 秒零模型出图**，从全图一路下钻到函数与源码、实时追踪改动影响面；一键给任意 Agent（Cursor / Claude Code / Codex）复制带【范围】的改动单，或按需开启独立 Git Worktree + 只读交叉验收 + 显式快进合入。
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
-[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
+[![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/badge/Release-v1.0.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Rust%20CLI-0078D6?style=flat-square&logo=windows)](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)
+[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#快速上手)
-[![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-硬核工程护栏不靠提示词许愿)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
 
-[核心亮点](#-核心亮点) · [工作流一览](#-从一句话需求到安全合入) · [界面预览](#-界面预览) · [实测性能](#-实测性能rust-核心--winui-3-原生窗口) · [快速上手](#-快速上手) · [MCP 接入](#-原生-mcp-接入cursor--claude-code--codex)
+[60 秒快速体验](#-快速体验) · [在线/离线演示](#-演示与界面预览) · [核心亮点](#-核心亮点) · [实测性能](#-实测性能rust-核心--winui-3-原生窗口) · [MCP 接入](#-原生-mcp-接入cursor--claude-code--codex) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
 </div>
 
@@ -24,17 +24,19 @@
 
 https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 
+> **60 秒快速体验：** [下载 Windows x64 v1.0.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)（零环境依赖） · [打开 Coevon 自身交互式 HTML 演示](docs/demo/index.html)（13 段 50 步，免安装） · [直达快速上手](#-快速体验)
+
 ---
 
 ## 💡 为什么需要 Coevon？
 
-AI 写代码越来越快，但真正把多 Agent 用到中大型项目里，痛点立刻暴露：
+不管你是 **Vibe Coding 写到一定规模、从玩具项目迈向真实大项目后理不清架构**，还是**专业程序员接手陌生代码库、日常写代码或审 PR 怕漏掉影响面**，都会撞上同一批工程痛点：
 
-| 传统 AI 编码方式 | 使用 Coevon v1.0 |
+| 日常开发痛点 | 使用 Coevon v1.0 |
 | --- | --- |
 | 架构图画完就过时，文档和代码各说各话 | **Schema 2 代码锚点**：每个步骤/接口绑定真实符号与调用图，代码一变自动标出漂移 |
-| 改一处不知道波及哪，全靠人工 grep | **实时影响追踪（`impact`）**：一键高亮上下游步骤、外设、数据库、接口与负责角色 |
-| Agent 经常“顺手”改了不归它的文件，甚至自说自话宣布通过 | **角色边界 + 越界拦截 + 独立只读验收**：写入范围受 Git 实测核验，实施者绝不能验收自己 |
+| 改一个函数或审大段 PR 怕漏掉波及范围，全靠人工 grep | **无限下钻 + 实时影响追踪（`impact`）**：从业务阶段双击钻到函数与源码，一键高亮上下游步骤、外设、数据库、接口与负责角色 |
+| Agent 经常“顺手”改了范围外的文件，甚至自说自话宣布通过 | **带范围改动单 + 越界标红 + 可选严格验收**：未提交改动几秒亮回图上并区分「范围内 / 范围外」；严格模式支持独立 Worktree 与独立只读验收 |
 | 多 Agent 改同一个工作区互相覆盖，限额中断后前功尽弃 | **单任务独立 Git Worktree + 断点续做/跨模型接力**：随时停下保留成果，支持换模型接续 |
 | 担心 Agent 静默 commit / stash / rebase 搞坏主分支 | **零静默 Git 操作**：绝不偷偷提交或合入，全部 Diff、证据、测试核验后由人显式快进合入 |
 
@@ -72,7 +74,7 @@ AI 写代码越来越快，但真正把多 Agent 用到中大型项目里，痛�
 
 ## ✨ 核心亮点
 
-### 1. 🗺️ 会“呼吸”的架构地图，而不是死图表
+### 1. 🗺️ 锚定真实代码的架构导航，而不是画完就过时的图表
 - **面向业务的语义布局**：主流程从左到右排成列，旁路/看护/定时/存储自然沉降，执行线（线程、中断、RTOS 任务、后台服务、插件宿主）与接口模块（外设、DMA、NVIC、数据库、外部 API、MCP 工具）一目了然。
 - **真实代码事实驱动**：底层对接固定版本 **CBM 0.9.0** 代码图谱与 **clangd**（支持真实 `compile_commands.json` 与 ARM GCC 交叉编译驱动），对每个锚点精确判定 `verified` / `relocated` / `changed` / `ambiguous` / `missing`。
 - **一键从项目配置自动导入**：支持 **STM32CubeMX `.ioc`**（外设/引脚/DMA/NVIC/FreeRTOS）、**VS Code `package.json`**、**浏览器/Obsidian/Figma `manifest.json`**、**Claude Code 插件**（skills/hooks/MCP）、**设备树 `.dts/.overlay`**、**`pyproject.toml`** 与 **Docker Compose**。
@@ -103,7 +105,7 @@ v1.0 彻底告别笨重套壳，采用 **WinUI 3 + Win2D 原生窗口 + Rust 宿
 - **开箱即用，零环境负担**：Windows 独立发行包自带所需运行时，**用户无需预装 Python 或 .NET SDK**，附带 `archmap-install.exe` 支持独立目录试用、SHA-256 逐文件核验与一键 `rollback` 回退。
 
 ### 5. 🔌 原生 MCP 接入 & 离线可分享
-- **一行命令接入主流 AI 客户端**：通过 `archmap mcp-config` 把活的架构地图以标准 **MCP stdio** 协议暴露给 **Cursor、Claude Code、Codex**。Agent 可直接调用 `where`、`impact`、`owners`、`criteria` 查询架构语义，用 `claim` / `progress` / `question` / `proposal` 回报进度与地图提案（支持 `--read-only` 只读验收模式）。
+- **一行命令接入主流 AI 客户端**：通过 `archmap mcp-config` 把项目架构图与影响追踪以标准 **MCP stdio** 协议暴露给 **Cursor、Claude Code、Codex**。Agent 可直接调用 `where`、`impact`、`owners`、`criteria` 查询架构语义，用 `claim` / `progress` / `question` / `proposal` 回报进度与地图提案（支持 `--read-only` 只读验收模式）。
 - **一键导出离线网页**：`archmap build --html` 生成零依赖单文件 HTML 架构图，发给团队任何人用浏览器即可交互浏览与追踪影响。
 
 ---
@@ -122,7 +124,10 @@ flowchart LR
 
 ---
 
-## 📸 界面预览
+## 📸 演示与界面预览
+
+- **免安装交互式 HTML 演示**：直接在浏览器打开 [`docs/demo/index.html`](docs/demo/index.html)（已内置 Coevon 自身 13 段 50 步的完整架构图，可交互缩放与追踪上下游影响）。
+- **48 秒核心演示视频**：已内嵌在本页顶部可直接播放。
 
 | 全图与实时运行状态 | 业务方案评审与对话 |
 | :---: | :---: |
@@ -189,48 +194,62 @@ Coevon v1.0
 
 ---
 
-## 🚀 快速上手
+## 🚀 快速体验
 
-### 1. 独立目录安装（Windows x64，零环境依赖）
+按你的环境选一条最快路径：
 
-从 Release 页面下载 `Coevon-1.0.0-windows-x86_64.zip` 并核对 `.sha256` 校验值后解压：
+### 方式一：Windows 桌面版（零环境依赖，推荐）
+
+从 Release 页面下载 [`Coevon-1.0.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0) 并核对 `.sha256` 校验值后解压：
 
 ```powershell
-# 安装到独立目录（省略 --root 则使用默认独立目录，不污染旧版安装）
-.\archmap-install.exe --root D:\Program\ArchMap-Rust install
+# 1. 安装到独立目录（省略 --root 则使用默认独立目录）
+.\archmap-install.exe --root D:\Program\Coevon install
 
-# 逐文件核验安装完整性
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
+# 2. 逐文件核验安装完整性
+& 'D:\Program\Coevon\ArchMap Rust.exe' verify
 
-# 启动桌面工作台（或在任意项目目录打开已有地图）
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+# 3. 几秒给任意仓库起草架构图（零模型、纯离线）并打开桌面工作台
+archmap first-map --root . --out docs/arch-map.json
+& 'D:\Program\Coevon\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
 ```
 
-> 升级后想随时切回上一版？一行命令即可安全回退：
+> 想先拿 **Coevon 自身仓库** 体验？克隆本仓库后直接运行：
 > ```powershell
-> & 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+> & 'D:\Program\Coevon\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+> ```
+> 升级后想随时切回上一版？一行命令安全回退：
+> ```powershell
+> & 'D:\Program\Coevon\ArchMap Rust.exe' rollback
 > ```
 
-### 2. 为你的项目建立第一张架构地图
+### 方式二：源码编译 Rust CLI + 导出离线交互网页（全平台）
 
-```powershell
-# 不调模型、几秒自动起草可下钻的完整架构图
-archmap first-map --root src
+如果只需要极速 CLI（`first-map`、`where`、`impact`、`touched`、`mcp`）和可分享的交互式 HTML 架构图，用 Cargo 直接编译 `archmap-cli` 即可：
 
-# 核对并导出离线网页 / 打开工作台
-archmap build --html
-archmap open
+```bash
+git clone https://github.com/rockpunkgod/coevon.git
+cd coevon
+cargo build --release --locked -p archmap-cli
+
+# 不调模型，几秒为任意项目生成可下钻架构图并导出独立 HTML
+./target/release/archmap first-map --root /path/to/repo --out docs/arch-map.json
+./target/release/archmap --map docs/arch-map.json --repo /path/to/repo build --html
 ```
 
-### 3. 常用 CLI 速查
+用任意浏览器打开生成的 `docs/arch-map.html` 即可交互体验——也可以直接打开本仓库自带的 [`docs/demo/index.html`](docs/demo/index.html)。
+
+### 方式三：常用 CLI 速查
 
 | 命令 | 作用 |
 | --- | --- |
+| `archmap first-map --root src --out docs/arch-map.json` | 零模型、几秒起草可通过 `check` 的完整架构图 |
+| `archmap build --html` | 校验地图并导出零依赖的单文件交互式 HTML |
 | `archmap where A1 usart3` | 查看指定步骤或接口模块的职责、代码位置、状态、时序与上下游 |
 | `archmap impact A1 [--up]` | 追踪改这里会波及哪些步骤与接口（`--up` 查看上游依赖） |
 | `archmap touched [--since BASE]` | 对比 Git 改动，列出受影响步骤及新增的未归图函数 |
 | `archmap anchors status` | 通过 CBM 0.9.0 / clangd 核对全部 Schema 2 代码锚点状态 |
-| `archmap preview A1 B1` | 预览派工影响范围、角色归属与并行任务冲突 |
+| `archmap mcp-config --agent Codex --read-only` | 一键打印 Cursor / Claude Code / Codex 可直接粘贴的 MCP 配置 |
 | `archmap worktask board` | 查看当前项目的全部任务台账、阶段与验收状态 |
 | `archmap import-junit --file results.xml` | 导入 JUnit 测试报告并绑定至对应步骤 |
 | `archmap attach-evidence --module can1 --format CAN --file capture.log` | 为接口模块挂接硬件/协议实测证据 |
@@ -276,8 +295,10 @@ archmap open
 
 ---
 
-## 📚 延伸文档
+## 📚 延伸文档与社区
 
+- [中文贡献指南（CONTRIBUTING.zh-CN.md）](CONTRIBUTING.zh-CN.md) · [Contributing (EN)](CONTRIBUTING.md) · [安全策略（SECURITY.md）](SECURITY.md)
+- [交互式 HTML 演示（Coevon 自身架构图）](docs/demo/index.html)
 - [架构地图数据格式与 Agent 技能说明（SKILL.md）](SKILL.md)
 - [v1.0 Rust Edition 产品设计与架构规范](docs/v3.1-rust-edition.md)
 - [Windows 并行安装、迁移与回退指南](migration/WINDOWS-MIGRATION.md)

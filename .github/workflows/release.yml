@@ -1,0 +1,101 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  build-windows:
+    name: Build & Publish Windows x64 Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $version = $tag -replace '^v', ''
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Releasing Coevon $tag (version $version)"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build Rust binaries (static CRT)
+        shell: pwsh
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: |
+          cargo build --locked --release --target x86_64-pc-windows-msvc `
+            -p archmap-cli -p archmap-host -p archmap-install
+
+      - name: Publish self-contained WinUI 3 desktop app
+        shell: pwsh
+        run: |
+          dotnet publish win/ArchMap.csproj -c Release -r win-x64 `
+            --self-contained true -p:ContinuousIntegrationBuild=true `
+            -o dist/desktop
+
+      - name: Assemble portable ZIP and SHA-256 checksum
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          $stage = "dist/Coevon-$version-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path "$stage/desktop" | Out-Null
+
+          Copy-Item "target/x86_64-pc-windows-msvc/release/archmap.exe" "$stage/"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/archmap-host.exe" "$stage/"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/archmap-install.exe" "$stage/"
+          Copy-Item "dist/desktop/*" "$stage/desktop/" -Recurse
+          Copy-Item "LICENSE", "README.md", "README.zh-CN.md" "$stage/"
+
+          $zipPath = "dist/Coevon-$version-windows-x86_64.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zipPath -Force
+
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.ToLowerInvariant()
+          "$hash  Coevon-$version-windows-x86_64.zip" | Out-File -FilePath "$zipPath.sha256" -Encoding ascii -NoNewline
+          Write-Host "SHA256: $hash"
+
+      - name: Smoke test CLI binary
+        shell: pwsh
+        run: |
+          & "target/x86_64-pc-windows-msvc/release/archmap.exe" --version
+          & "target/x86_64-pc-windows-msvc/release/archmap.exe" --map docs/arch-map.json --repo . check
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Coevon ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/Coevon-${{ steps.meta.outputs.version }}-windows-x86_64.zip
+            dist/Coevon-${{ steps.meta.outputs.version }}-windows-x86_64.zip.sha256

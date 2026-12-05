@@ -1,0 +1,24 @@
+name: Feature Request
+description: Suggest a new importer, cross-repo extractor, language, or workflow improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or codebase challenge are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the feature, CLI command, importer, or UI behavior you'd like to see.
+    validations:
+      required: true
+  - type: input
+    id: stack
+    attributes:
+      label: Tech stack / repo type (optional)
+      placeholder: "e.g. TypeScript monorepo, Rust workspace, STM32 firmware, Python + FastAPI"
