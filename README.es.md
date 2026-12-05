@@ -22,13 +22,7 @@ Señala un paso de negocio o una interfaz de hardware/API en el mapa, describe l
 
 ---
 
-<div align="center">
-
-[![Ver demostración de Coevon v1.0 (47s con voz)](docs/assets/ArchMap-poster.png)](docs/assets/ArchMap-GitHub-README.mp4)
-
-*▶ Haz clic en la portada para ver el vídeo de demostración de 47 segundos (`docs/assets/ArchMap-GitHub-README.mp4`)*
-
-</div>
+https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 

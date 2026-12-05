@@ -22,13 +22,7 @@
 
 ---
 
-<div align="center">
-
-[![观看 Coevon v1.0 演示视频（47 秒配音版）](docs/assets/ArchMap-poster.png)](docs/assets/ArchMap-GitHub-README.mp4)
-
-*▶ 点击上方封面观看 47 秒中文配音演示视频（`docs/assets/ArchMap-GitHub-README.mp4`）*
-
-</div>
+https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 
 ---
 
@@ -199,7 +193,7 @@ Coevon v1.0
 
 ### 1. 独立目录安装（Windows x64，零环境依赖）
 
-从 Release 页面下载 `ArchMap-Rust-1.0.0-windows-x86_64.zip` 并核对 `.sha256` 校验值后解压：
+从 Release 页面下载 `Coevon-1.0.0-windows-x86_64.zip` 并核对 `.sha256` 校验值后解压：
 
 ```powershell
 # 安装到独立目录（省略 --root 则使用默认独立目录，不污染旧版安装）

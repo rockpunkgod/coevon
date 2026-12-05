@@ -22,13 +22,7 @@ Point to a business step or hardware/API interface on the map, describe what you
 
 ---
 
-<div align="center">
-
-[![Watch Coevon v1.0 Demo (47s, Voiced)](docs/assets/ArchMap-poster.png)](docs/assets/ArchMap-GitHub-README.mp4)
-
-*▶ Click the poster above to watch the 47-second voiced demo (`docs/assets/ArchMap-GitHub-README.mp4`)*
-
-</div>
+https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 
@@ -199,7 +193,7 @@ Coevon v1.0
 
 ### 1. Isolated-Folder Install (Windows x64, Zero Prerequisites)
 
-Download `ArchMap-Rust-1.0.0-windows-x86_64.zip` from Releases, verify its `.sha256`, extract, and run:
+Download `Coevon-1.0.0-windows-x86_64.zip` from Releases, verify its `.sha256`, extract, and run:
 
 ```powershell
 # Install to an isolated folder (omit --root for the default isolated directory)

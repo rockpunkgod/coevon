@@ -22,13 +22,7 @@
 
 ---
 
-<div align="center">
-
-[![Смотреть демо Coevon v1.0 (47 сек, с озвучкой)](docs/assets/ArchMap-poster.png)](docs/assets/ArchMap-GitHub-README.mp4)
-
-*▶ Нажмите на обложку выше, чтобы посмотреть 47-секундное демо-видео (`docs/assets/ArchMap-GitHub-README.mp4`)*
-
-</div>
+https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 

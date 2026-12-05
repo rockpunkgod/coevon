@@ -22,13 +22,7 @@ Pointez une étape métier ou une interface matériel/API sur la carte, décrive
 
 ---
 
-<div align="center">
-
-[![Voir la démo Coevon v1.0 (47s avec voix off)](docs/assets/ArchMap-poster.png)](docs/assets/ArchMap-GitHub-README.mp4)
-
-*▶ Cliquez sur l'affiche ci-dessus pour regarder la démo de 47 secondes (`docs/assets/ArchMap-GitHub-README.mp4`)*
-
-</div>
+https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 
