@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-29 JST",
+  "comparison": "Baseline Python build --html versus Rust archmap build --html, two real file URLs in Ego Chromium",
+  "native_exe_sha256": "6BAB806B4C609D1FC0C8AB59A6FC0FBC68D73DF2E187BB7253DB35F2AA36EEBB",
+  "legacy_html_sha256": "57A9A763E523E251D49A671F506306FF93CE1E69E3116BFF85E0D0438B384002",
+  "native_html_sha256": "05BEA40A4066014BCFC2E614F629134D91D2C741C8003E9F85BFFE9A65D8E661",
+  "observations": [
+    {
+      "file": "legacy",
+      "title": "ArchMap 离线研究 <温度> & 信号 架构地图",
+      "label": "温度 计数 & 显示来源 系统",
+      "htmlTags": [
+        "EM",
+        "SPAN"
+      ],
+      "status": "下游 5 处",
+      "highlighted": [
+        "A1",
+        "A3",
+        "B2"
+      ],
+      "externalResources": []
+    },
+    {
+      "file": "arch-map",
+      "title": "ArchMap 离线研究 <温度> & 信号 架构地图",
+      "label": "温度 <em>计数</em> & 显示来源 <small>系统</small>",
+      "htmlTags": [
+        "SPAN"
+      ],
+      "status": "下游 4 处",
+      "highlighted": [
+        "A1",
+        "A3"
+      ],
+      "externalResources": []
+    }
+  ]
+}

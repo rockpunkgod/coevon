@@ -1,0 +1,104 @@
+﻿{
+    "binary_sha256":  "E0DAABE788C79B15788A7920A4175A7929BB1C56BB3570826800032131D41C49",
+    "at":  "2026-11-29T22:39:08.6805326+09:00",
+    "fixture":  "synthetic task delivery; actual native TaskHost manual review + receipt, Git worktree and Windows GUI",
+    "checks":  [
+                   {
+                       "base":  "f0c7ccbbd997feba4aafbd34ed6838f464e676dd",
+                       "stage":  "confirmation",
+                       "files":  [
+                                     "delivery.txt"
+                                 ],
+                       "branch":  "qa-target",
+                       "snapshot":  "c2e0878e32e82b951803b3911de2404340aede3a777f50b59507c14c80ac2c11",
+                       "visible":  [
+                                       "合入验收夹具",
+                                       "+ 提业务需求",
+                                       "搜索 Ctrl+F",
+                                       "属性",
+                                       "对话与方案",
+                                       "深色",
+                                       "任务态势",
+                                       "run-6kgz4z · 无活动阶段记录",
+                                       "任务中心",
+                                       "1 段　1 步　0 接口",
+                                       "100%",
+                                       "",
+                                       "架构探索",
+                                       "全图",
+                                       "流程",
+                                       "接口",
+                                       "人机协作",
+                                       "待办清单",
+                                       "任务中心",
+                                       "任务中心",
+                                       "刷新",
+                                       "run-6kgz4z",
+                                       "",
+                                       "run-6kgz4z",
+                                       "E:\\AshareSystem\\from-C\\Temp\\ASUS\\archmap-merge-29c2c521-2ff7-432c-9cfb-3a99c64f3f2c\\tasks\\run-6kgz4z\\work\nf0c7ccbbd997feba4aafbd34ed6838f464e676dd",
+                                       "用 VS Code 打开任务工作树",
+                                       "提交并快进合入",
+                                       "目标分支　qa-target · 第 1 轮",
+                                       "原 HEAD　f0c7ccbbd997feba4aafbd34ed6838f464e676dd\n已验收快照　c2e0878e32e82b951803b3911de2404340aede3a777f50b59507c14c80ac2c11",
+                                       "1 个变动文件",
+                                       "delivery.txt",
+                                       "提交说明",
+                                       "提交说明",
+                                       "取消合入",
+                                       "第 1 轮",
+                                       "backend · codex / offline standard　验收 auditor",
+                                       "交付单原文",
+                                       "已通过 · auditor · 第 1 轮",
+                                       "查看验收证据",
+                                       "B2",
+                                       "活动记录",
+                                       "#5 · 2026-11-29T13:39:08.455Z · 第 1 轮 · 宿主 · accepted · host / ",
+                                       "#4 · 2026-11-29T13:39:07.707Z · 第 1 轮 · 人工 · reviewed · auditor / build",
+                                       "#3 · 2026-11-29T13:39:07.144Z · 第 1 轮 · 人工 · fixture_delivered · fixture / build",
+                                       "#2 · 2026-11-29T13:39:06.924Z · 第 1 轮 · 人工 · fixture_started · fixture / build",
+                                       "#1 · 2026-11-29T13:39:06.918Z · 第 1 轮 · 人工 · confirmed · user / ",
+                                       "查看只读 Git 差异"
+                                   ]
+                   },
+                   {
+                       "pass":  true,
+                       "unchanged_head":  "f0c7ccbbd997feba4aafbd34ed6838f464e676dd",
+                       "stage":  "cancel"
+                   },
+                   {
+                       "stage":  "merged_with_warning",
+                       "task_commit":  "5fcb59a42495e3f9a3c8389e1aebaf9de90c2556",
+                       "pass":  true,
+                       "notice":  [
+                                      "已合入，复核异常",
+                                      "#7 · 2026-11-29T13:39:25.270Z · 第 1 轮 · Git · merged_with_warning · host / "
+                                  ],
+                       "target_after":  "5fcb59a42495e3f9a3c8389e1aebaf9de90c2556",
+                       "original":  "f0c7ccbbd997feba4aafbd34ed6838f464e676dd",
+                       "target_status":  [
+                                             "?? review-after-merge.txt"
+                                         ]
+                   },
+                   {
+                       "forbidden_found":  [
+
+                                           ],
+                       "pass":  true,
+                       "actions":  [
+                                       "查看验收证据",
+                                       "查看只读 Git 差异"
+                                   ],
+                       "stage":  "allowed actions"
+                   },
+                   {
+                       "observed":  [
+                                        "run-6kgz4z 已快进合入 5fcb59a42495e3f9a3c8389e1aebaf9de90c2556 · 目标工作区有 1 个未提交路径。review-after-merge.txt",
+                                        "目标工作区有 1 个未提交路径。review-after-merge.txt"
+                                    ],
+                       "pass":  true,
+                       "stage":  "warning affected path",
+                       "git_bytes_sha256":  "6B2EA18F784F14476177C7E8A5F11A9F1391E936ECFD75CAF97C51342791C252"
+                   }
+               ]
+}

@@ -1,0 +1,98 @@
+﻿{
+    "sha256":  "270F870DD43D6B530FB5EC19F2A37BE20DEE945A666869216997B11BE44E9623",
+    "at":  "2026-11-29T22:27:27.4001618+09:00",
+    "cases":  [
+                  {
+                      "observed":  "中文方案",
+                      "pass":  true,
+                      "action":  "Chinese pinyin retention",
+                      "hkl":  "8040804"
+                  },
+                  {
+                      "pass":  true,
+                      "before":  [
+                                     "中文方案",
+                                     "备注1",
+                                     "备注2"
+                                 ],
+                      "steps":  [
+                                    "B2",
+                                    "D3",
+                                    "F2"
+                                ],
+                      "action":  "three separate notes survived restart",
+                      "after":  [
+                                    "中文方案",
+                                    "备注1",
+                                    "备注2"
+                                ]
+                  },
+                  {
+                      "pass":  true,
+                      "mainNav":  true,
+                      "detailsVisible":  true,
+                      "action":  "native resize; select D3 in flow and open details",
+                      "window":  [
+                                     760,
+                                     720
+                                 ]
+                  },
+                  {
+                      "pass":  true,
+                      "mainNav":  true,
+                      "detailsVisible":  true,
+                      "action":  "native resize; select D3 in flow and open details",
+                      "window":  [
+                                     1050,
+                                     700
+                                 ]
+                  },
+                  {
+                      "pass":  true,
+                      "mainNav":  true,
+                      "detailsVisible":  true,
+                      "action":  "native resize; select D3 in flow and open details",
+                      "window":  [
+                                     1350,
+                                     850
+                                 ]
+                  }
+              ],
+    "monitor":  {
+                    "before":  {
+                                   "device":  "\\\\.\\DISPLAY2",
+                                   "monitor":  [
+                                                   0,
+                                                   0,
+                                                   2560,
+                                                   1440
+                                               ],
+                                   "window":  [
+                                                  256,
+                                                  256,
+                                                  1962,
+                                                  1303
+                                              ],
+                                   "dpi":  120,
+                                   "nominal_hz":  75
+                               },
+                    "after":  {
+                                  "device":  "\\\\.\\DISPLAY2",
+                                  "monitor":  [
+                                                  0,
+                                                  0,
+                                                  2560,
+                                                  1440
+                                              ],
+                                  "window":  [
+                                                 80,
+                                                 80,
+                                                 1440,
+                                                 950
+                                             ],
+                                  "dpi":  120,
+                                  "nominal_hz":  75
+                              }
+                },
+    "dark_mode":  true
+}

@@ -1,0 +1,143 @@
+//! The first map of a repository, made from code facts alone: no model, no network, and nothing written into the
+//! repository. The code index gives the functions and the calls between them; the scanner gives entry points, execution
+//! contexts, hand-offs and interfaces; the project's configuration gives more interfaces. From these the repository is cut
+//! into a few stages by folder, the stages are put in the order the calls take from the entry point, and each stage gets a
+//! few steps named after real functions. Names are the code's own and descriptions say only facts: better words are an
+//! agent's job, reviewed by the person. Every code location is checked the way the map check does, so a first map always
+//! passes the check.
+//!
+//! How it is put together, one responsibility to a module:
+//! - `input`: what a first map is made of, the contract between reading the repository and composing the map;
+//! - `facts`: reading that from the repository, through the code index, the scanner and the project's configuration;
+//! - `aside`: what is not the program's own code (tests, examples, other people's code, generated code, build scripts);
+//! - `code`: the functions that can become steps, the calls between them and what the scanner recognised on them;
+//! - `parts`: cutting the repository into stages by folder;
+//! - `order`: putting the stages in the order the calls take from the entry point;
+//! - `steps`: picking each stage's steps by what their calls reach;
+//! - `names`: how stages, steps and interfaces are named;
+//! - `between`: interfaces on the steps that use them, and hand-offs between stages;
+//! - `coverage`: how much of the code the steps reach, and what was left out;
+//! - `settle`: checking every code location the way the map check does, and taking out what it refuses.
+mod aside;
+mod between;
+mod code;
+mod coverage;
+mod facts;
+mod input;
+mod names;
+mod order;
+mod parts;
+mod settle;
+mod steps;
+
+pub use aside::set_aside;
+pub use input::{At, Found, Handoff, Input};
+pub use names::short;
+
+use crate::{facts::Index, Workspace};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeSet,
+    path::Path,
+    sync::{atomic::AtomicBool, Arc},
+};
+
+/// A first map has at least this many stages when the code allows it, and at most this many.
+pub const MIN_STAGES: usize = 3;
+pub const MAX_STAGES: usize = 12;
+/// Steps in a stage, and code locations in a step, at most.
+pub const MAX_STEPS: usize = 9;
+pub const MAX_CODE: usize = 9;
+
+/// Builds the map from the facts. `valid` says whether a code location passes the map check; only those go on the map.
+pub fn compose(input: &Input, valid: &mut dyn FnMut(&str) -> bool) -> Value {
+    let code = code::Code::new(input);
+    let parts = parts::Parts::new(&code, &input.project);
+    let order = order::Order::new(&code, &parts);
+
+    let mut taken = steps::Taken::new(code.len());
+    let mut stages = Vec::new();
+    let mut lanes_used: BTreeSet<&str> = BTreeSet::new();
+    let letters: Vec<char> = ('A'..='Z').collect();
+    for (rank, &p) in order.stages.iter().enumerate() {
+        let sid = letters[stages.len()].to_string();
+        let Some(stage) = steps::stage(&code, &parts, p, &sid, &mut taken, valid) else {
+            continue;
+        };
+        lanes_used.insert(stage.lane);
+        let mut json = json!({
+            "id": sid, "name": parts.names[p], "lane": stage.lane, "main": order.main.contains(&p) && rank < order.main.len(),
+            "nodes": stage.nodes,
+        });
+        if let Some(wheres) = parts.where_of(p) {
+            json["where"] = wheres.into();
+        }
+        stages.push(json);
+    }
+
+    let between = between::Between::new(input, &code, &taken.assigned);
+    names::distinct_titles(&mut stages);
+    between.attach(&mut stages);
+    let coverage = coverage::of(input, &code, &stages, &taken.assigned);
+    let steps: usize = stages
+        .iter()
+        .map(|s| s["nodes"].as_array().map_or(0, Vec::len))
+        .sum();
+    let mut map = json!({
+        "schema": 2, "project": input.project, "repo": input.repo, "root": ".",
+        "summary": format!("由代码推出的草图：{} 段、{} 步，还没有人审过。", stages.len(), steps),
+        "version": "草图",
+        "lanes": code::lanes(&lanes_used), "stages": stages, "modules": between.modules, "links": between.links, "history": [],
+        "draft": {
+            "by": "code",
+            "unreviewed": [],
+            "coverage": coverage,
+        },
+    });
+    let ids: Vec<Value> = map["stages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| s["id"].clone())
+        .collect();
+    map["draft"]["unreviewed"] = ids.into();
+    if let Some(first) = map["stages"][0]["nodes"][0]["id"]
+        .as_str()
+        .map(str::to_owned)
+    {
+        map["start"] = first.into();
+    }
+    map
+}
+
+/// The first map from facts already read: the index, and the repository on disk for the scanner and the check.
+pub fn from_index(repo: &Path, project: &str, index: &Index) -> Result<Value, String> {
+    let repo = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
+    let input = facts::read(&repo, project, index)?;
+    let mut valid = settle::validator(&repo)?;
+    let map = compose(&input, &mut valid);
+    if map["stages"].as_array().is_none_or(Vec::is_empty) {
+        return Err("代码里没有找到能放进地图的函数：可能都是测试、示例或者不支持的语言。".into());
+    }
+    settle::settle(map, &repo)
+}
+
+/// The first map of a repository: reads its code (the slow part, seconds), then composes and checks the map.
+pub fn build(
+    repo: &Path,
+    project: &str,
+    cancel: Arc<AtomicBool>,
+) -> Result<(Value, Index), String> {
+    let repo = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
+    let ws = Workspace {
+        repo: repo.clone(),
+        source: repo.clone(),
+    };
+    let index = Index::refresh_controlled(&Index::installed(), &ws, None, cancel)?;
+    index.warm()?;
+    let map = from_index(&repo, project, &index)?;
+    Ok((map, index))
+}
+
+#[cfg(test)]
+mod tests;

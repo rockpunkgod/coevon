@@ -1,0 +1,58 @@
+{
+  "board": {
+    "modules": 6,
+    "sha256_sorted_json": "77d1f58f028127d06f1056f4023734509d925378516bc8c6019c61d6d25db175"
+  },
+  "browser": {
+    "modules": 10,
+    "sha256_sorted_json": "9c951b209b968f1f6e9667f25080500cf42a39349a0d89480f5c57faa291e1dd"
+  },
+  "vscode": {
+    "modules": 7,
+    "sha256_sorted_json": "c5ee131fb6c5e40017752eb3d5c17782b82602788e4c76c384160de4cf28a472"
+  },
+  "figma": {
+    "modules": 2,
+    "sha256_sorted_json": "dc39bd08140189adbbd580b6b24bda517be5e340fc1392598d3c060ba74cf551"
+  },
+  "obsidian": {
+    "modules": 1,
+    "sha256_sorted_json": "13b75d2b72a084ea55c03f782c17aad21f139ed82b631a4251df9f978061fad6"
+  },
+  "package": {
+    "modules": 5,
+    "sha256_sorted_json": "8b1e0b094bb947ddb2e2128f6ba01b7ce84d10ce4a371de0370a95924657260a"
+  },
+  "python": {
+    "modules": 4,
+    "sha256_sorted_json": "1b1d1a485cb986f01986b01fbc44aee876270a183e12ab16f9c87ba5b64f9527"
+  },
+  "tree": {
+    "modules": 2,
+    "sha256_sorted_json": "66df78d421e0dc1147e3c11d8814691f35990cb156f0b036b8be403d9992fd4c"
+  },
+  "compose": {
+    "modules": 2,
+    "sha256_sorted_json": "0efa0cf32f9d6c64ceaa1356f3d5dbc8298c953d4b617e91075bc174d924c1ee"
+  },
+  "plugin": {
+    "modules": 6,
+    "sha256_sorted_json": "ddbbd1bd2fabd27d081c580bbe0d99a14445d73ca08fe7d54efb214ae2885e33"
+  },
+  ".": {
+    "modules": 39,
+    "sha256_sorted_json": "d88ebff559ff3cefde33d349062f52f2efcd396a14053cb7964623a8416982cd"
+  },
+  "merge": {
+    "new_and_repeat": "equal",
+    "hand_edits_preserved": true
+  },
+  "retired": {
+    "native_status": "declined",
+    "unchanged_map": true
+  },
+  "bound": {
+    "native_status": "declined",
+    "unchanged_map": true
+  }
+}

@@ -1,0 +1,307 @@
+<div align="center">
+
+# 🗺️ Coevon v1.0
+
+[English](README.md) · **简体中文** · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+
+### 把任何代码库变成「活的架构地图」—— 本地优先、架构驱动的多 Agent 软件工程工作台
+
+**别再让 AI 在代码库里“盲人摸象”和“越界乱改”。**  
+在架构图上点选业务环节，用自然语言提需求，按角色边界在隔离 Git Worktree 中多 Agent 协同实施、只读交叉验收，由你做最终合入。
+
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
+[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
+[![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
+[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#快速上手)
+[![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-硬核工程护栏不靠提示词许愿)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
+
+[核心亮点](#-核心亮点) · [工作流一览](#-从一句话需求到安全合入) · [界面预览](#-界面预览) · [实测性能](#-实测性能rust-核心--winui-3-原生窗口) · [快速上手](#-快速上手) · [MCP 接入](#-原生-mcp-接入cursor--claude-code--codex)
+
+</div>
+
+---
+
+<div align="center">
+
+[![观看 Coevon v1.0 演示视频（47 秒配音版）](docs/assets/ArchMap-poster.png)](docs/assets/ArchMap-GitHub-README.mp4)
+
+*▶ 点击上方封面观看 47 秒中文配音演示视频（`docs/assets/ArchMap-GitHub-README.mp4`）*
+
+</div>
+
+---
+
+## 💡 为什么需要 Coevon？
+
+AI 写代码越来越快，但真正把多 Agent 用到中大型项目里，痛点立刻暴露：
+
+| 传统 AI 编码方式 | 使用 Coevon v1.0 |
+| --- | --- |
+| 架构图画完就过时，文档和代码各说各话 | **Schema 2 代码锚点**：每个步骤/接口绑定真实符号与调用图，代码一变自动标出漂移 |
+| 改一处不知道波及哪，全靠人工 grep | **实时影响追踪（`impact`）**：一键高亮上下游步骤、外设、数据库、接口与负责角色 |
+| Agent 经常“顺手”改了不归它的文件，甚至自说自话宣布通过 | **角色边界 + 越界拦截 + 独立只读验收**：写入范围受 Git 实测核验，实施者绝不能验收自己 |
+| 多 Agent 改同一个工作区互相覆盖，限额中断后前功尽弃 | **单任务独立 Git Worktree + 断点续做/跨模型接力**：随时停下保留成果，支持换模型接续 |
+| 担心 Agent 静默 commit / stash / rebase 搞坏主分支 | **零静默 Git 操作**：绝不偷偷提交或合入，全部 Diff、证据、测试核验后由人显式快进合入 |
+
+> **Coevon 甚至用自己来开发自己**：本仓库内置 [`docs/arch-map.json`](docs/arch-map.json)，Coevon 自身的新功能、前端重构与回归验证，正是通过 Coevon 派发多 Agent 在隔离工作树中完成、验收并合入的。
+
+---
+
+## 🚀 v1.0 核心亮点
+
+- **🪶 默认轻量核心 + 适配任何 Agent**：打开项目 → 几秒出图 → 下钻到函数 → 一键「**复制给 Agent**」，自动附带精确【范围】（只读/只改哪些文件与函数），交给任意 Agent（Claude Code、Codex、Cursor）。无论谁改了代码，未提交改动几秒内直接亮在全图与单个函数上，全新「**改动**」页自动区分**单子范围内 / 范围外**。需要高确定性时，在「更多 › 扩展」一键开启**严格流程**（独立工作树、冻结终审、逐条只读验收）。
+- **🌐 多仓库系统图、跨仓库影响与模块库**：将多个仓库（本机目录或 Git 地址，可存为团队共享工作区文件）合入同一张**系统图**；从代码自动推断 **6 类跨仓库连接**（HTTP 路由与调用方、消息主题/队列、IPC 通道、`.proto`/共享头文件、包依赖、CAN/串口帧编号），支持**跨仓库影响追踪**与离线「**模块库**」搜索及并排对比。
+- **🧩 多仓库模块组装与改造**：从多个已有仓库挑选现成模块放入**组装托盘**，逐项标记「原样用 / 改造（增删什么）/ 只参考」，生成只列必需代码范围的**组装单**，大幅减少 Agent 瞎读与人工审阅成本，并记录每个模块的来源提交。
+- **🌍 界面多语言架构落地**：基于 Mozilla Fluent（Rust `fluent-bundle` + C# `Linguini` 共用同一份 `.ftl` 文字表，支持 CLDR 单复数），现已支持「更多 › 语言」**中文 / 英文实时热切换（免重启）**，其余 4 种联合国语言界面持续补全中。
+
+- **⚡ 零模型几秒出首张好地图（`archmap first-map`）**：打开任意陌生代码库，**不调模型、不联网、零费用**，Rust 引擎基于真实代码索引、目录与调用图聚类以及配置导入，**2.8–8.2 秒**自动起草完整可下钻、通过 `archmap check` 的架构草图。
+- **🔬 无限逐层下钻（全图 → 段 / 步骤 / 接口 → 函数 → 源码）**：双击全图上的任意段、步骤或接口直接进入函数调用层，并在函数之间无限追踪调用者与被调用者；顶部路径条随时返回（`Esc` / `Alt+←` 不丢选区和视野）。高频工具函数与测试自动折叠防图炸开；呼吸光环与绿框实时精确落到**正在被修改的单个函数**（不论来自 Coevon 任务还是外部 Agent）。
+- **✍️ 「让 Agent 改好」逐条审阅地图更新**：点击草图上的「让 Agent 改好」，让任意 Agent 在副本 `arch-map.update.json` 中补全中文业务名与说明，回到窗口逐条接受或拒绝，每条自动过 `archmap check` 校验。
+- **🧭 更顺手的人机协作体验**：逐条验收裁决、计划与实际改动步骤对照、「待你决定」统一收件箱、一键撤销合入、用量与限额监控，以及全界面去除机器哈希/内部编号的自然人话表达。
+
+### 零模型首图实测基准（7 个真实代码库，不调模型）
+
+| 仓库 | 语言 | 源文件 | 起草耗时 | 段 / 步 | 可下钻覆盖率 | `archmap check` |
+| --- | --- | ---: | ---: | ---: | ---: | :---: |
+| **rustls** | Rust 库 | 110 | **2.8 秒** | 10 / 86 | 82% | ✅ |
+| **pip** | Python CLI | 405 | **5.0 秒** | 12 / 106 | 78% | ✅ |
+| **tokio** | Rust 库 | 573 | **5.1 秒** | 10 / 90 | 58% | ✅ |
+| **libjpeg-turbo** | C 库 | 231 | **5.5 秒** | 12 / 94 | 57% | ✅ |
+| **networkx** | Python 库 | 580 | **6.8 秒** | 12 / 106 | 44% | ✅ |
+| **mitmproxy** | Python 应用 | 255 | **8.2 秒** | 8 / 72 | 55% | ✅ |
+| **Coevon 自身** | Rust / C# / Python | 267 | **4.8 秒** | 8 / 72 | 86% | ✅ |
+
+> 下钻后台建索引：本仓库仅需 **2.0 秒**，**2,611 个文件**的大型 Rust 工作区仅需 **7.9 秒**；建好后进入任意一层即时渲染。
+
+---
+
+## ✨ 核心亮点
+
+### 1. 🗺️ 会“呼吸”的架构地图，而不是死图表
+- **面向业务的语义布局**：主流程从左到右排成列，旁路/看护/定时/存储自然沉降，执行线（线程、中断、RTOS 任务、后台服务、插件宿主）与接口模块（外设、DMA、NVIC、数据库、外部 API、MCP 工具）一目了然。
+- **真实代码事实驱动**：底层对接固定版本 **CBM 0.9.0** 代码图谱与 **clangd**（支持真实 `compile_commands.json` 与 ARM GCC 交叉编译驱动），对每个锚点精确判定 `verified` / `relocated` / `changed` / `ambiguous` / `missing`。
+- **一键从项目配置自动导入**：支持 **STM32CubeMX `.ioc`**（外设/引脚/DMA/NVIC/FreeRTOS）、**VS Code `package.json`**、**浏览器/Obsidian/Figma `manifest.json`**、**Claude Code 插件**（skills/hooks/MCP）、**设备树 `.dts/.overlay`**、**`pyproject.toml`** 与 **Docker Compose**。
+- **未归图函数治理**：Git 改了新函数却没进架构图？工作台直接列出未归图函数，支持一键归入对应步骤或显式标记为流程外，杜绝“架构腐化”。
+
+### 2. 🎯 业务需求 → 终审冻结 → 多 Agent 协同闭环
+- **说人话就能提需求**：在全图点击 **「+ 提业务需求」**（可先选定相关步骤，也可从空地图开始），用业务语言描述目标。右栏生成带**业务目标、使用流程、验收条件**的方案，技术分解默认折叠；支持多轮反馈迭代（旧版本自动折叠并禁用确认，保留版本差异）。
+- **统一待办篮与派工终审单**：手工勾选的步骤与业务方案共用同一张**派工终审单**——确认前完整展示角色阵容、文件归属、模型与推理强度、依赖关系、数据发送边界及实时 Git/引擎/Guard 预检。**点确认即冻结**（任务 ID、地图版本、提示词、模型、范围全部锁定，执行期不静默漂移）。
+- **多 Agent 自由编排，角色与模型解耦**：
+  - 默认支持 **Codex**（工程/后端/固件/测试）、**Claude Code**（总设计/前端/架构地图/独立只读验收）、**Gemini 4 Neon**（通过 Antigravity CLI 按需调研、复核或接力）。
+  - 角色模板按项目自由配置——不管是前后端分离、嵌入式固件还是内容/视频管线，人永远掌握指派权。
+- **断点续做 & 跨模型接力**：中途手动停止或碰到模型限额？工作树和阶段检查点完整保留；可原配置从中断阶段续做，也可以把中断阶段**一键交给另一模型接力**，无缝衔接原方案与已有交付单。
+
+### 3. 🛡️ 硬核工程护栏（不靠“提示词许愿”）
+- **独立 Git Worktree 隔离**：每个任务从干净的 Git HEAD 开出独立工作树；单工作树同时只允许一名写入者，无冲突的独立任务支持多工作树并行，确认前自动做精确冲突检查。
+- **文件越界实时拦截**：宿主对比每阶段真实 Git 改动（含增删改、重命名、未跟踪文件）与角色归属规则；任何越界改动直接标红拦截，交由验收裁决。
+- **独立只读验收 & 真实证据绑定**：
+  - 实施角色绝不能自动验收自己的交付；只读验收进程只能查询、不能写入，且核验工作区未被篡改。
+  - 支持导入 **JUnit XML** 测试报告（绑定 `classname::name`）以及 **CAN / 串口 / 日志抓包** 作为接口证据；红灯、缺失或过期证据无法被口头“放行”。
+- **Claude Proxy Guard & 环境强隔离**：启动 Claude Code 前强制校验本机代理监听与 Windows 防火墙规则；自动清除外部 `ANTHROPIC_*` / `CLAUDE_CODE_USE_*` 环境变量且不读取被其他工具改写的配置，别名映射为官方精确型号并在收发两端双重核验。
+- **Gemini CLI 零配置发现与哈希校验**：自动定位本机 `agy.exe`（支持跨盘目录链接），调用时自动关闭其后台自更新并避免读列表阻塞；审阅前核对可执行文件 SHA-256，版本变动必须重新验证权限。
+- **显式提交与快进合入**：绝不静默 `commit` / `stash` / `reset` / `rebase`。在宽屏任务中心审阅逐阶段 Diff（也支持一键 **用 VS Code 打开该任务 Worktree**），核对通过后由你填写提交说明并显式确认快进合入；外置地图单独确认并自动留存备份。
+
+### 4. 🖥️ 原生 Windows 11 质感 × Rust 硬核内核
+v1.0 彻底告别笨重套壳，采用 **WinUI 3 + Win2D 原生窗口 + Rust 宿主 + Rust CLI** 三层解耦架构：
+- **真·原生桌面体验**：原生 Mica / Acrylic 材质、深浅色自适应、三层按钮主次、**L0 摘要 / L1 折叠标签 / L2 详情**渐进披露、对话阅读区高达 **73%**、完整遵守系统「减少动效」与高 DPI 缩放。
+- **零规则重复，单页异常不崩窗**：所有派工、任务状态机、SQLite 活动台账、凭据脱敏过滤全部收敛在 Rust 宿主（`archmap-host.exe`）中；窗口只负责渲染与交互，单页错误会被安全捕获而不关闭窗口。
+- **开箱即用，零环境负担**：Windows 独立发行包自带所需运行时，**用户无需预装 Python 或 .NET SDK**，附带 `archmap-install.exe` 支持独立目录试用、SHA-256 逐文件核验与一键 `rollback` 回退。
+
+### 5. 🔌 原生 MCP 接入 & 离线可分享
+- **一行命令接入主流 AI 客户端**：通过 `archmap mcp-config` 把活的架构地图以标准 **MCP stdio** 协议暴露给 **Cursor、Claude Code、Codex**。Agent 可直接调用 `where`、`impact`、`owners`、`criteria` 查询架构语义，用 `claim` / `progress` / `question` / `proposal` 回报进度与地图提案（支持 `--read-only` 只读验收模式）。
+- **一键导出离线网页**：`archmap build --html` 生成零依赖单文件 HTML 架构图，发给团队任何人用浏览器即可交互浏览与追踪影响。
+
+---
+
+## 🔄 从一句话需求到安全合入
+
+```mermaid
+flowchart LR
+    A["🗺️ 全图选点 / 提业务需求"] --> B["📋 方案评审与多轮反馈"]
+    B --> C["🔒 派工终审单\n冻结范围 · 角色 · 模型 · 预检"]
+    C --> D["🌿 独立 Git Worktree\nCodex / Claude / Gemini 按分工实施"]
+    D --> E["🔍 宿主核验 + 独立只读验收\nGit Diff · 越界检查 · JUnit/CAN 证据 · 锚点"]
+    E -->|退回附改动单| D
+    E -->|通过签发回执| F["✅ 人工审阅 & 显式快进合入"]
+```
+
+---
+
+## 📸 界面预览
+
+| 全图与实时运行状态 | 业务方案评审与对话 |
+| :---: | :---: |
+| ![全图运行状态](docs/assets/run-map-wide.png) | ![业务方案](docs/assets/plan.png) |
+| **派工终审单（角色 · 范围 · 预检）** | **宽屏任务中心（深色模式）** |
+| ![派工终审](docs/assets/review-checked.png) | ![任务中心-深色](docs/assets/accepted.png) |
+| **越界拦截与证据核验** | **未归图函数归类 & 显式合入** |
+| ![越界拦截](docs/assets/violation.png) | ![显式合入](docs/assets/merge-ready.png) |
+
+---
+
+## ⚡ 实测性能：Rust 核心 + WinUI 3 原生窗口
+
+所有数据均来自 Windows 11 x64 同机实测（不虚报、不画饼，明确区分测量范围）：
+
+### CLI 查询延迟（Rust Release vs 原 Python 实现）
+
+| 测试数据集 | 命令 | 原 Python（中位数） | **Coevon v1.0 Rust（中位数）** | 提升 |
+| --- | --- | ---: | ---: | ---: |
+| 本仓库地图（19 节点 / 6 段） | `where` | 2,356.7 ms | **29.4 ms** | **~80×** |
+| 本仓库地图（19 节点 / 6 段） | `impact` | 2,271.5 ms | **23.8 ms** | **~95×** |
+| 合成大图（100 节点） | `impact` | 270.1 ms | **38.1 ms** | **~7.1×** |
+| 合成超大图（1,000 节点 / 50 段） | `where` | 963.9 ms | **117.9 ms** | **~8.2×** |
+| 合成超大图（1,000 节点 / 50 段） | `impact` | 609.5 ms | **48.6 ms** | **~12.5×** |
+
+### 桌面画布帧时间与资源占用（真实窗口交替实测）
+
+| 场景（节点数 / 显示器） | p95（新版 / 原版） | p99（新版 / 原版） | >25 ms 停顿次数（新版 / 原版） |
+| --- | ---: | ---: | ---: |
+| 19 节点（240 Hz 屏） | **8.33 ms** / 8.34 ms | **12.5 ms** / 16.7 ms | **0** / 0–2 |
+| 100 节点（75 Hz 屏） | **8.35 ms** / 8.35 ms | **8.4 ms** / 12.5 ms | **0–2** / 0 |
+| 1,000 节点（240 Hz 屏） | **8.33 ms** / 12.50 ms | **8.3 ms** / 20.8 ms | **0–2** / 14 |
+| 1,000 节点（75 Hz 屏） | **8.34 ms** / 8.40 ms | **8.4 ms** / 16.7 ms | **0–1** / 14–16 |
+
+- **千级节点同样丝滑**：支持 **15%–250%** 全幅缩放（118 个缩放级别逐像素核对且具备绘制异常自恢复），1,000 节点合成大图 p95/p99 稳定在 **8.3–8.4 ms**，停顿次数较原版下降一个量级。
+- **后台 Git 零抢焦点**：应用外置地图时内部 Git 子进程全面采用 `CREATE_NO_WINDOW`，完成耗时从 **35.26 s 降至 2.40–2.49 s（~14× 提速）**，全程不再弹控制台抢夺窗口焦点。
+- **极致空闲省电**：无干扰静止时，全图窗口自身线程 10 秒占用 **0 Mcycles、0 重绘**；Rust 宿主每 0.65 s 增量检查地图文件，仅占单核约 **0.04%**；运行态节点光环也已优化至单核 ~4%，切走页面或开启减少动效即刻停绘；关闭窗口 ~155 ms 退出并完整清理宿主进程。
+
+---
+
+## 🧩 适用哪些项目？
+
+- **Web / 后端 / 微服务**：梳理 API 路由、消息队列、数据库表、外部服务与前后端分工。
+- **桌面应用 / IDE & 浏览器插件**：自动识别 VS Code `package.json`、浏览器/Figma/Obsidian `manifest.json`、Claude Code 插件与 MCP 工具扩展点。
+- **嵌入式固件（裸机 / RTOS / 嵌入式 Linux）**：导入 CubeMX `.ioc` 与设备树 `.dts/.overlay`，追踪引脚 → 外设 → DMA/中断 → 控制任务 → 总线输出（CAN/UART/SPI），并支持关联 `clangd` 真实交叉编译数据库与 CAN/串口抓包证据。
+
+---
+
+## 🏗️ 技术架构
+
+```text
+Coevon v1.0
+├── archmap-desktop.exe   # WinUI 3 + Win2D 原生界面（画布、材质、深浅色、动效、交互）
+├── archmap-host.exe      # Rust 宿主（JSONL stdio 通信、待办、终审、任务状态机、脱敏、持久化）
+├── archmap.exe           # Rust CLI + MCP stdio 服务器（地图解析、where/impact、锚点、facts）
+└── crates/
+    ├── archmap-core      # Schema 2 语义图、稳定 ID、锚点漂移、TeamRun 规则与文件归属
+    ├── archmap-infra     # FactProvider (CBM 0.9.0 / clangd)、Git、SQLite 事件库、Agent 适配器
+    ├── archmap-runtime   # RunCoordinator 任务编排、隔离工作树、验收回执与显式合入
+    ├── archmap-cli       # 兼容原命令/JSON 错误/退出码 + MCP stdio
+    ├── archmap-host      # 桌面宿主状态机与协议层
+    └── archmap-install   # 独立目录安装器、SHA-256 核验与一键版本回滚
+```
+
+---
+
+## 🚀 快速上手
+
+### 1. 独立目录安装（Windows x64，零环境依赖）
+
+从 Release 页面下载 `ArchMap-Rust-1.0.0-windows-x86_64.zip` 并核对 `.sha256` 校验值后解压：
+
+```powershell
+# 安装到独立目录（省略 --root 则使用默认独立目录，不污染旧版安装）
+.\archmap-install.exe --root D:\Program\ArchMap-Rust install
+
+# 逐文件核验安装完整性
+& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
+
+# 启动桌面工作台（或在任意项目目录打开已有地图）
+& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+```
+
+> 升级后想随时切回上一版？一行命令即可安全回退：
+> ```powershell
+> & 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+> ```
+
+### 2. 为你的项目建立第一张架构地图
+
+```powershell
+# 不调模型、几秒自动起草可下钻的完整架构图
+archmap first-map --root src
+
+# 核对并导出离线网页 / 打开工作台
+archmap build --html
+archmap open
+```
+
+### 3. 常用 CLI 速查
+
+| 命令 | 作用 |
+| --- | --- |
+| `archmap where A1 usart3` | 查看指定步骤或接口模块的职责、代码位置、状态、时序与上下游 |
+| `archmap impact A1 [--up]` | 追踪改这里会波及哪些步骤与接口（`--up` 查看上游依赖） |
+| `archmap touched [--since BASE]` | 对比 Git 改动，列出受影响步骤及新增的未归图函数 |
+| `archmap anchors status` | 通过 CBM 0.9.0 / clangd 核对全部 Schema 2 代码锚点状态 |
+| `archmap preview A1 B1` | 预览派工影响范围、角色归属与并行任务冲突 |
+| `archmap worktask board` | 查看当前项目的全部任务台账、阶段与验收状态 |
+| `archmap import-junit --file results.xml` | 导入 JUnit 测试报告并绑定至对应步骤 |
+| `archmap attach-evidence --module can1 --format CAN --file capture.log` | 为接口模块挂接硬件/协议实测证据 |
+
+---
+
+## 🔌 原生 MCP 接入（Cursor / Claude Code / Codex）
+
+```json
+{
+  "mcpServers": {
+    "archmap": {
+      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
+      "args": [
+        "--map", "D:/Projects/my-app/docs/arch-map.json",
+        "--repo", "D:/Projects/my-app",
+        "mcp",
+        "--agent", "Codex",
+        "--read-only"
+      ]
+    }
+  }
+}
+```
+
+- **只读模式（`--read-only`）**：暴露 `where`、`impact`、`owners`、`criteria` 四个查询工具，适合独立评审与代码探索。
+- **协作模式**：额外支持 `claim`、`progress`、`question`、`proposal`，所有事件带工作区与角色签名写入本地 SQLite 台账，并在桌面全图实时叠加显示。
+
+---
+
+## 🧪 质量验收与已知边界
+
+我们坚持**用可复现的真实证据说话**，不虚报通过率，也明确列出当前版本的已知边界：
+
+- **自动化与真实窗口验收**：
+  - **14 项代码与旧版对照门禁全部通过**：Rust 工作区通过 `cargo fmt` / `clippy -D warnings` / **79 项**单元测试，原有 Python **50 项**契约测试全部通过，覆盖真实 Git 工作树、CBM 0.9.0 事实层、无 Git 源码定位、`agy.exe` 自动发现与校验及 Claude 断网隔离。
+  - **27 组（240+ 项）真实 Windows 窗口 UI 自动化测试全部通过**：覆盖任务运行、越界拦截、显式合入、未归图函数归类、15%–250% 缩放、动效与减少动效、运行光环、Claude / Gemini 型号列表、空闲占用与宿主断连恢复。
+  - **安装、升级与回退演练通过**：独立目录安装、逐文件校验、防损坏拒绝与一键回退均已实测通过。
+- **当前版本已知边界**：
+  - 推荐先在**独立目录**安装并在项目副本上试用；真实模型端到端（派工 → 实施 → 验收 → 合入）与 Claude 在线回复仍在持续联调完善中（Codex 真实业务需求方案已实测跑通）。
+  - 界面动效默认跟随 Windows 系统设置，可在窗口「更多 → 动效」中单独为 Coevon 开启或减少。
+  - 对外分发的便携安装包尚未加代码签名，暂未覆盖 Windows 高对比度主题与 100% 缩放以外的极端路径场景。
+
+---
+
+## 📚 延伸文档
+
+- [架构地图数据格式与 Agent 技能说明（SKILL.md）](SKILL.md)
+- [v1.0 Rust Edition 产品设计与架构规范](docs/v3.1-rust-edition.md)
+- [Windows 并行安装、迁移与回退指南](migration/WINDOWS-MIGRATION.md)
+- [Schema 2 代码锚点规范](docs/schema2-anchors.md) · [事实层规范](docs/fact-layer.md)
+- [Claude Proxy Guard 安全代理配置](guard/README.md)
+
+---
+
+## 📄 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源，可自由使用、修改与分发。发行包中附带的第三方组件与运行时遵循其各自的开源或分发许可。
+
+---
+
+<div align="center">
+
+### ⭐ 觉得有意思？点个 Star 支持一下！
+
+如果你也受够了 AI 编码时的“架构失忆”和“越界乱改”，欢迎 **Star** 关注 Coevon 的后续演进，也欢迎提交 Issue 分享你的项目类型（Web / 嵌入式 / 插件）和多 Agent 协作场景。
+
+</div>

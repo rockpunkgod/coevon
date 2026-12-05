@@ -1,0 +1,8 @@
+<Project>
+  <!-- Build output stays out of the skill folder (Skills Manager copies the whole folder). -->
+  <PropertyGroup>
+    <ArchMapBuildRoot Condition="'$(ArchMapBuildRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..\arch-map-build\</ArchMapBuildRoot>
+    <BaseOutputPath>$(ArchMapBuildRoot)bin\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(ArchMapBuildRoot)obj\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

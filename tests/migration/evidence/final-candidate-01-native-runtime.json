@@ -1,0 +1,49 @@
+{
+  "archive_sha256": "62b7ee8db1fddf15d5527c9075ba22de8fb6864cb39ec3a649c5ba6fae7414fc",
+  "actual_image_observation": "Windows DEBUG_PROCESS creation events on process and descendants, image names only",
+  "system32_only_cli_criteria": "A1",
+  "system32_only_desktop_open_close": true,
+  "additional_program_for_facts": "Git",
+  "isolated_localappdata": true,
+  "archmap_cbm_override_present": false,
+  "debug_process_image_paths_matched_exact_installed_files": true,
+  "actual_cbm_image_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680",
+  "bundled_cbm_first_party_entry_verified": true,
+  "index_status": "ok",
+  "engine": "cbm",
+  "engine_version": "0.9.0",
+  "symbol": "archmap_sample_add",
+  "file": "sample.c",
+  "processes_observed": {
+    "system32_cli": {
+      "archmap rust.exe": 1,
+      "conhost.exe": 1,
+      "archmap.exe": 1
+    },
+    "system32_desktop": {
+      "archmap-desktop.exe": 1
+    },
+    "git_and_system32_index": {
+      "archmap rust.exe": 1,
+      "conhost.exe": 1,
+      "archmap.exe": 1,
+      "git.exe": 50,
+      "codebase-memory-mcp.exe": 2,
+      "cmd.exe": 15
+    },
+    "git_and_system32_lookup": {
+      "archmap rust.exe": 1,
+      "conhost.exe": 1,
+      "archmap.exe": 1,
+      "git.exe": 74,
+      "codebase-memory-mcp.exe": 3,
+      "cmd.exe": 15
+    }
+  },
+  "first_party_legacy_runtime_processes": 0,
+  "evidence_harness_sha256": {
+    "trace.py": "f561c3cd305a91d8e641fbc7200450dbe76e633d573abe935fc38d06b48bc815",
+    "verify_payload.py": "eae48af52d36aebef5e7ce94f50a5648f2d62c1dda1b2830e4becc0ecd6eaa6d"
+  },
+  "fallback_scope": "Installed CLI criteria and desktop open/close with System32-only PATH; installed facts refresh and locate with System32 and Git on PATH. Count covers observed process trees."
+}

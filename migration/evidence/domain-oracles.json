@@ -1,0 +1,71 @@
+{
+  "native_sha256": "e2d46e8f4f2c7a1e807a2deb8b301ca9ec3e1d139f7ac5d6b20649fc7be073e1",
+  "domains": [
+    {
+      "name": "activity_evidence",
+      "exit": 0,
+      "seconds": 3.726,
+      "stdout_sha256": "fc3d3d104a6d54b8d4e89c7e87cd994ad7ecc3a9da8f94d645763063841a4f5c"
+    },
+    {
+      "name": "activity_mcp",
+      "exit": 0,
+      "seconds": 2.029,
+      "stdout_sha256": "4083d58e336b91ea0777954b72036c0e7b50c360430a5be98890f166c081f54a"
+    },
+    {
+      "name": "map_edits",
+      "exit": 0,
+      "seconds": 3.847,
+      "stdout_sha256": "bd33d11ce3be0833491f1a00f60126e2e6f6c17c323ef4ba931a1a6cd978acf7"
+    },
+    {
+      "name": "export_inference",
+      "exit": 0,
+      "seconds": 0.802,
+      "stdout_sha256": "67e51e328a27123c91d90ebcea132032a958d9f54b25137674d1c91e155d1418"
+    },
+    {
+      "name": "fact_worktrees",
+      "exit": 0,
+      "seconds": 9.291,
+      "stdout_sha256": "e70b1da5d32de65541178b1074dd8b02ce83ca4d854a4e261bb901e2736ad493"
+    },
+    {
+      "name": "workbench_cli",
+      "exit": 0,
+      "seconds": 6.884,
+      "stdout_sha256": "c57e30fdd0489fc8d8a7f1571d97282d7c6f5d07ad4568951d7594dea3f134ec"
+    },
+    {
+      "name": "config_import",
+      "exit": 0,
+      "seconds": 3.137,
+      "stdout_sha256": "41d4c286456f1f2f1466431a99cc9b2ac9f655bdedfed00e335dac0f4adc97d1"
+    },
+    {
+      "name": "publishing",
+      "exit": 0,
+      "seconds": 2.083,
+      "stdout_sha256": "db7309445406a444b80b69f5a557c3e3c41496fb7166c75570bcacdd7635002c"
+    },
+    {
+      "name": "discovery",
+      "exit": 0,
+      "seconds": 1.101,
+      "stdout_sha256": "2bda09a97e94cf3afbe88dd8f85058fce6de9f7345d65c7fdb851e2c62434278"
+    },
+    {
+      "name": "anchor_lifecycle",
+      "exit": 0,
+      "seconds": 30.908,
+      "stdout_sha256": "69cb27a5f44b55f33c10f66df09e7b1302449a8410f4d2b321d8feabfac3c646"
+    },
+    {
+      "name": "semantic_cli",
+      "exit": 0,
+      "seconds": 0.527,
+      "stdout_sha256": "94756002812945e5daecd427d550607c56e31f6b070f51cdf921d1a602731a6b"
+    }
+  ]
+}

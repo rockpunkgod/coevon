@@ -1,0 +1,174 @@
+{
+  "native_sha256": "e2d46e8f4f2c7a1e807a2deb8b301ca9ec3e1d139f7ac5d6b20649fc7be073e1",
+  "input": "synthetic billing.py; isolated named branch and one permitted output",
+  "entry": "release CLI worktask create followed by the same TaskHost implementation/review methods invoked by the Windows task center",
+  "task": "run-hCQxW9",
+  "attempt": 1,
+  "codex_requested": "gpt-6.2-astra",
+  "codex_effort": "xhigh",
+  "codex_model_reported": null,
+  "gemini_model_observed": [
+    "gemini-4-neon-xhigh"
+  ],
+  "receipt_snapshot": "9b71dc68306a1254738838e8e2e05aeaf3a1bbe61f1e6d497b630a1c4f28d6a6",
+  "actual_files": [
+    "symbol-receipt.json"
+  ],
+  "verified_symbol": {
+    "file": "billing.py",
+    "qualified_name": "quote_total",
+    "signature_hash": "sha256:4c5d4578d8b7dabc6bd0b9875644b112e220591945d33b22360e770e08850ce5",
+    "body_hash": "sha256:4b10cbbeefd9ae7039b19db8b9a163cbc4218e55891969303971ac893d6ae21e"
+  },
+  "ground_truth_sha256": "1bdca37c3b3d259ca87fa73ea9fc4a5c0ec6ac5186c4a0e192a8abba119a12e5",
+  "signed_test_results": {
+    "symbol-projection": {
+      "status": "passed",
+      "exit": 0,
+      "report_sha256": "28a9df5d0f161a0e9c7d57ec664739a24e70dc070ae64583c1c596cfad498eb7"
+    }
+  },
+  "review_passed": true,
+  "review_before": "9b71dc68306a1254738838e8e2e05aeaf3a1bbe61f1e6d497b630a1c4f28d6a6",
+  "review_after": "9b71dc68306a1254738838e8e2e05aeaf3a1bbe61f1e6d497b630a1c4f28d6a6",
+  "review_reason": "{\n  \"passed\": true,\n  \"reason\": \"Build stage passed: only the authorized new file symbol-receipt.json was added with no changes to original source files, the receipt is a valid JSON object containing file, qualified_name, signature_hash, and body_hash for billing.py:quote_total, the delivery note states the exact Windows ArchMap command, symbol (quote_total), and observed fingerprint version (rustpython-ast-v1 with CBM 0.9.0), and all required host tests (symbol-projection) passed.\",\n  \"steps\": [\n    {\n      \"id\": \"A1\",\n      \"passed\": true,\n      \"reason\": \"Step A1 (Quote total, billing.py:quote_total) passed: the supplied diff creates only symbol-receipt.json with valid UTF-8 JSON keys file ('billing.py'), qualified_name ('quote_total'), signature_hash, and body_hash (distinct sha256 hashes), the delivery note records running the required archmap.exe 'facts locate --symbol quote_total' command against CBM 0.9.0 with fingerprint version 'rustpython-ast-v1', and the required host test 'symbol-projection' passed.\"\n    }\n  ]\n}\n",
+  "events": [
+    {
+      "source": "manual",
+      "kind": "confirmed",
+      "role_id": "user",
+      "agent": "manual",
+      "stage_id": ""
+    },
+    {
+      "source": "manual",
+      "kind": "test_command",
+      "role_id": "user",
+      "agent": "manual",
+      "stage_id": "build"
+    },
+    {
+      "source": "runner",
+      "kind": "launch_requested",
+      "role_id": "implementation",
+      "agent": "codex",
+      "stage_id": "build"
+    },
+    {
+      "source": "runner",
+      "kind": "cli_activity",
+      "role_id": "implementation",
+      "agent": "codex",
+      "stage_id": "build",
+      "event": "command_execution"
+    },
+    {
+      "source": "runner",
+      "kind": "cli_activity",
+      "role_id": "implementation",
+      "agent": "codex",
+      "stage_id": "build",
+      "event": "command_execution"
+    },
+    {
+      "source": "runner",
+      "kind": "cli_activity",
+      "role_id": "implementation",
+      "agent": "codex",
+      "stage_id": "build",
+      "event": "command_execution"
+    },
+    {
+      "source": "runner",
+      "kind": "cli_activity",
+      "role_id": "implementation",
+      "agent": "codex",
+      "stage_id": "build",
+      "event": "command_execution"
+    },
+    {
+      "source": "runner",
+      "kind": "cli_activity",
+      "role_id": "implementation",
+      "agent": "codex",
+      "stage_id": "build",
+      "event": "command_execution"
+    },
+    {
+      "source": "git",
+      "kind": "stage_changes",
+      "role_id": "implementation",
+      "agent": "codex",
+      "stage_id": "build"
+    },
+    {
+      "source": "runner",
+      "kind": "delivered",
+      "role_id": "implementation",
+      "agent": "codex",
+      "stage_id": "build"
+    },
+    {
+      "source": "runner",
+      "kind": "test_started",
+      "role_id": "host",
+      "agent": "mxc",
+      "stage_id": "build"
+    },
+    {
+      "source": "runner",
+      "kind": "test_finished",
+      "role_id": "host",
+      "agent": "mxc",
+      "stage_id": "build"
+    },
+    {
+      "source": "runner",
+      "kind": "review_requested",
+      "role_id": "audit",
+      "agent": "gemini",
+      "stage_id": "build"
+    },
+    {
+      "source": "self_report",
+      "kind": "model",
+      "role_id": "audit",
+      "agent": "gemini",
+      "stage_id": "build",
+      "model": "gemini-4-neon-xhigh"
+    },
+    {
+      "source": "runner",
+      "kind": "cli_activity",
+      "role_id": "audit",
+      "agent": "gemini",
+      "stage_id": "build",
+      "event": "Denied tool: run_command"
+    },
+    {
+      "source": "runner",
+      "kind": "cli_activity",
+      "role_id": "audit",
+      "agent": "gemini",
+      "stage_id": "build",
+      "event": "材料审阅会话 a9b27cc7-f00d-4574-9890-2b63c4fe7ca1"
+    },
+    {
+      "source": "runner",
+      "kind": "reviewed",
+      "role_id": "audit",
+      "agent": "gemini",
+      "stage_id": "build"
+    },
+    {
+      "source": "runner",
+      "kind": "accepted",
+      "role_id": "host",
+      "agent": "runner",
+      "stage_id": ""
+    }
+  ],
+  "original_head": "706f251bfa2b546569198897bdd05a1793108803",
+  "original_clean": true,
+  "model_task_merged": false
+}

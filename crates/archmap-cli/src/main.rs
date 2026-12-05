@@ -1,0 +1,713 @@
+mod across;
+mod check;
+mod facts;
+mod lookup;
+mod mcp;
+mod offline_viewer;
+mod publishing;
+mod scan;
+mod task;
+mod windows_entry;
+use archmap_core::{
+    graph::BusinessGraph, lookup::IdIndex, team::Ownership, Direction, MapDocument,
+};
+use clap::{Parser, Subcommand};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt::Write as _,
+    ops::Range,
+    path::{Path, PathBuf},
+};
+#[derive(Parser)]
+#[command(name = "archmap", version, about = "ArchMap 原生架构地图查询")]
+struct Args {
+    #[arg(long, global = true)]
+    map: Option<PathBuf>,
+    #[arg(long, global = true)]
+    repo: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+#[derive(clap::Args)]
+struct EditArgs {
+    #[arg(long)]
+    expected: String,
+    #[arg(long)]
+    data: String,
+}
+#[derive(Subcommand)]
+enum Command {
+    #[command(alias = "task")]
+    Worktask(task::Request),
+    /// Query the client model catalog without starting a model turn.
+    Models {
+        provider: String,
+    },
+    InstallApp(windows_entry::InstallApp),
+    Shortcut(windows_entry::Shortcut),
+    Import {
+        path: PathBuf,
+        #[arg(long)]
+        root: Option<PathBuf>,
+        #[arg(long)]
+        merge: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    ClangdCheck {
+        #[arg(long)]
+        database: PathBuf,
+        #[arg(long)]
+        driver: PathBuf,
+        #[arg(long)]
+        clangd: PathBuf,
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        line: Option<u32>,
+        #[arg(long, default_value_t = 1)]
+        column: u32,
+    },
+    Scan {
+        #[arg(long)]
+        root: Option<PathBuf>,
+        #[arg(long)]
+        all: bool,
+        #[arg(long, hide = true)]
+        legacy_output: bool,
+    },
+    Draft {
+        #[arg(long)]
+        root: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// 不调模型，用代码事实给仓库起一张草图地图；只写到 --out 或标准输出，不往仓库里写
+    FirstMap {
+        #[arg(long)]
+        root: Option<PathBuf>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    Init {
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long)]
+        root: Option<String>,
+    },
+    Build {
+        #[arg(long)]
+        html: bool,
+    },
+    Export {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    Open {
+        #[arg(long)]
+        select: Option<String>,
+        #[arg(long)]
+        web: bool,
+    },
+    Record {
+        #[arg(long)]
+        ids: String,
+        #[arg(long)]
+        note: String,
+        #[arg(long)]
+        rev: Option<String>,
+        #[arg(long)]
+        by: Option<String>,
+    },
+    Touched {
+        #[arg(long)]
+        since: Option<String>,
+        #[arg(long)]
+        ids_only: bool,
+    },
+    Preview {
+        ids: Vec<String>,
+        #[arg(long)]
+        approval: Vec<String>,
+    },
+    MapDiff {
+        #[arg(long)]
+        since: Option<String>,
+    },
+    IncludeFunction(EditArgs),
+    ExcludeFunction(EditArgs),
+    AddModule {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value = "")]
+        kind: String,
+        #[arg(long, default_value = "")]
+        group: String,
+        #[arg(long, default_value = "")]
+        what: String,
+        #[arg(long)]
+        code: Vec<String>,
+        #[arg(long)]
+        step: Vec<String>,
+    },
+    ReviewProposal {
+        #[arg(long)]
+        data: String,
+    },
+    ImportJunit {
+        #[arg(long)]
+        file: String,
+        #[arg(long, default_value = "human")]
+        source: String,
+    },
+    AttachEvidence {
+        #[arg(long)]
+        file: String,
+        #[arg(long)]
+        module: String,
+        #[arg(long)]
+        format: String,
+        #[arg(long, default_value = "human")]
+        source: String,
+    },
+    Answer {
+        #[arg(long)]
+        question: String,
+        #[arg(long)]
+        answer: String,
+        #[arg(long)]
+        expected: String,
+    },
+    Anchors {
+        action: String,
+        #[arg(long)]
+        owner: Option<String>,
+        #[arg(long)]
+        choices: Option<String>,
+    },
+    SetCriteria(EditArgs),
+    BindTests(EditArgs),
+    Decision(EditArgs),
+    Check,
+    Where {
+        #[arg(num_args=1..)]
+        query: Vec<String>,
+    },
+    Facts(facts::Request),
+    Overlay,
+    /// Print the stdio configuration for an external MCP client without installing it.
+    McpConfig {
+        #[arg(long, default_value = "external")]
+        agent: String,
+        #[arg(long)]
+        read_only: bool,
+    },
+    Mcp {
+        #[arg(long)]
+        host_events: bool,
+        #[arg(long)]
+        activity_root: Option<PathBuf>,
+        #[arg(long, default_value = "external")]
+        agent: String,
+        #[arg(long)]
+        read_only: bool,
+    },
+    Impact {
+        #[arg(num_args=1..)]
+        ids: Vec<String>,
+        #[arg(long)]
+        up: bool,
+        #[arg(long)]
+        both: bool,
+    },
+    Owners {
+        #[arg(num_args=1..)]
+        ids: Vec<String>,
+    },
+    Criteria {
+        #[arg(num_args=1..)]
+        ids: Vec<String>,
+    },
+}
+fn find_map(path: Option<PathBuf>) -> Result<PathBuf, String> {
+    let rel = Path::new("docs/arch-map.json");
+    if let Some(p) = path {
+        return Ok(if p.is_dir() { p.join(rel) } else { p });
+    }
+    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    cwd.ancestors()
+        .map(|a| a.join(rel))
+        .find(|p| p.is_file())
+        .ok_or_else(|| {
+            "找不到 docs/arch-map.json：在项目目录里运行，或用 --map 指定，或先运行 init".into()
+        })
+}
+fn impact(
+    doc: &MapDocument,
+    ws: &archmap_infra::Workspace,
+    ids: Vec<String>,
+    dir: Direction,
+) -> Result<String, String> {
+    let index = IdIndex::new(doc);
+    let words = match dir {
+        Direction::Both => "上下游一共连到",
+        Direction::Down => "往下会影响到",
+        Direction::Up => "数据和条件来自",
+    };
+    let resolved = archmap_infra::module_links::project(doc, ws)?;
+    let edges = archmap_infra::module_links::edges(doc, &resolved);
+    let graph = BusinessGraph::new(&edges);
+    let mut output = String::new();
+    let mut rendered = HashMap::<&str, Range<usize>>::new();
+    for token in &ids {
+        let token = token.as_str();
+        if let Some(previous) = rendered.get(token) {
+            output.extend_from_within(previous.clone());
+            continue;
+        }
+        let begin = output.len();
+        render_impact(&index, &graph, token, dir, words, &mut output);
+        rendered.insert(token, begin..output.len());
+    }
+    // In a repo group, a change can reach the other repositories too.
+    if let Some(more) = across::impact_across(&ws.repo, doc, &ids, dir) {
+        output.push_str(&more);
+    }
+    Ok(output)
+}
+
+fn render_impact(
+    index: &IdIndex<'_>,
+    graph: &BusinessGraph<'_>,
+    token: &str,
+    dir: Direction,
+    words: &str,
+    output: &mut String,
+) {
+    let mut starts = index.expand(token);
+    if starts.is_empty() && index.order(token).is_some() {
+        starts.push(token);
+    }
+    if starts.is_empty() {
+        writeln!(output, "没有找到 {token}").unwrap();
+        return;
+    }
+    let start_ids = (starts.len() > 1).then(|| starts.iter().copied().collect::<HashSet<_>>());
+    let mut traced = HashSet::new();
+    let mut seen = HashSet::new();
+    let mut reached = Vec::new();
+    for start in starts {
+        if start_ids.is_some() && !traced.insert(start) {
+            continue;
+        }
+        for (id, _) in graph.trace(start, dir) {
+            let selected_start = match &start_ids {
+                Some(ids) => ids.contains(id.as_str()),
+                None => id == start,
+            };
+            if !selected_start && seen.insert(id.clone()) {
+                reached.push(id);
+            }
+        }
+    }
+    writeln!(output, "{token} {words} {} 处：", reached.len()).unwrap();
+    reached.sort_by_key(|id| index.order(id).unwrap_or(usize::MAX));
+    for id in reached {
+        if let Some((_, node)) = index.node(&id) {
+            writeln!(output, "  {id} {}", node.title).unwrap();
+        } else if let Some(module) = index.module(&id) {
+            writeln!(output, "  {id} 接口模块 {}", module.name).unwrap();
+        } else {
+            writeln!(output, "  {id} ").unwrap();
+        }
+    }
+    output.push('\n');
+}
+fn run(args: Args) -> Result<(), String> {
+    if let Command::Worktask(req) = args.command {
+        return task::run(req, args.map.as_deref(), args.repo.as_deref());
+    }
+    if let Command::Facts(request) = args.command {
+        let ok = facts::run(request, args.repo.as_deref().unwrap_or(Path::new(".")))?;
+        if !ok {
+            std::process::exit(1)
+        }
+        return Ok(());
+    }
+    if let Command::Init { project, root } = args.command {
+        return publishing::init(args.map.as_deref(), project, root, args.repo.as_deref());
+    }
+    match args.command {
+        Command::Models { ref provider } => {
+            use archmap_infra::agents::{models, Provider};
+            let route = match provider.as_str() {
+                "codex" => Provider::Codex,
+                "claude" => Provider::Claude,
+                "gemini" | "antigravity" => Provider::Gemini,
+                _ => return Err("需要 codex、claude 或 gemini".into()),
+            };
+            let result = models(route, &std::sync::atomic::AtomicBool::new(false))?;
+            println!(
+                "{}",
+                serde_json::to_string(&result).map_err(|e| e.to_string())?
+            );
+            return Ok(());
+        }
+        Command::InstallApp(cmd) => return cmd.run(),
+        Command::Shortcut(cmd) => return cmd.run(),
+        Command::Import {
+            path,
+            root,
+            merge,
+            json,
+        } => {
+            if merge && args.repo.is_some() {
+                return Err("--repo 只用于核对和查看，请用 --map 选择要写入的地图。".into());
+            }
+            let map = if merge {
+                Some(find_map(args.map)?)
+            } else {
+                None
+            };
+            println!(
+                "{}",
+                archmap_infra::importer::command(map.as_deref(), &path, root.as_deref(), json)?
+            );
+            return Ok(());
+        }
+        Command::ClangdCheck {
+            database,
+            driver,
+            clangd,
+            file,
+            line,
+            column,
+        } => {
+            let requested = args.repo.as_deref().unwrap_or(Path::new("."));
+            let repo = dunce::canonicalize(requested).map_err(|e| e.to_string())?;
+            if let Some(task) = std::env::var_os("ARCHMAP_TASK_REPO") {
+                if repo != dunce::canonicalize(task).map_err(|e| e.to_string())? {
+                    return Err("WORKSPACE_MISMATCH".into());
+                }
+            }
+            let reply = archmap_infra::clangd::check(
+                &repo,
+                &database,
+                &driver,
+                &clangd,
+                &file,
+                line.map(|l| (l, column)),
+            );
+            println!("{}", archmap_infra::python_json(&reply));
+            if reply["status"] != "ok" {
+                std::process::exit(1)
+            }
+            return Ok(());
+        }
+        Command::Scan {
+            root,
+            all,
+            legacy_output,
+        } => return scan::run(args.map, args.repo, root, all, false, None, legacy_output),
+        Command::Draft { root, out } => {
+            return scan::run(args.map, args.repo, root, false, true, out, false)
+        }
+        Command::FirstMap { root, out } => return scan::first_map(root, out),
+        _ => {}
+    }
+    let path = find_map(args.map)?;
+    let full = std::path::absolute(&path).map_err(|e| e.to_string())?;
+    use archmap_infra::map_edit::{self, Edit};
+    let edit = match &args.command {
+        Command::SetCriteria(a) => Some((Edit::SetCriteria, a)),
+        Command::BindTests(a) => Some((Edit::BindTests, a)),
+        Command::Decision(a) => Some((Edit::Decision, a)),
+        _ => None,
+    };
+    if let Some((kind, req)) = edit {
+        let input = serde_json::from_str(&req.data).map_err(|e| e.to_string())?;
+        println!(
+            "{}",
+            map_edit::write(&full, args.repo.as_deref(), &req.expected, kind, &input)?
+        );
+        return Ok(());
+    }
+    let bytes = std::fs::read(&full).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            format!("没有地图文件：{}", full.display())
+        } else {
+            e.to_string()
+        }
+    })?;
+    let doc: MapDocument =
+        serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", full.display()))?;
+    let result = match args.command {
+        Command::Worktask(_)
+        | Command::InstallApp(_)
+        | Command::Shortcut(_)
+        | Command::Models { .. } => unreachable!(),
+        Command::ClangdCheck { .. }
+        | Command::Import { .. }
+        | Command::Scan { .. }
+        | Command::Draft { .. }
+        | Command::FirstMap { .. }
+        | Command::Init { .. }
+        | Command::Facts(_)
+        | Command::SetCriteria(_)
+        | Command::BindTests(_)
+        | Command::Decision(_) => unreachable!(),
+        Command::McpConfig { agent, read_only } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            println!(
+                "{}",
+                mcp::configuration(&full, &ws.repo, &agent, read_only)?
+            );
+            return Ok(());
+        }
+        Command::Mcp {
+            agent,
+            read_only,
+            host_events,
+            activity_root,
+        } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            return mcp::serve_with(
+                &full,
+                &ws.repo,
+                &mcp::McpAccess {
+                    actor: archmap_infra::activity::Assignment::external(&agent),
+                    read_only,
+                    host_events,
+                    activity_root: activity_root.as_deref(),
+                },
+                std::io::stdin().lock(),
+                std::io::stdout().lock(),
+            );
+        }
+        Command::Build { html } => {
+            return publishing::build(&full, &doc, &bytes, args.repo.as_deref(), html)
+        }
+        Command::Export { out } => {
+            return publishing::export(&full, &doc, &bytes, args.repo.as_deref(), out.as_deref())
+        }
+        Command::Open { select, web } => {
+            return publishing::open(
+                &full,
+                &doc,
+                &bytes,
+                args.repo.as_deref(),
+                select.as_deref(),
+                web,
+            )
+        }
+        Command::Record { ids, note, rev, by } => {
+            return publishing::record(
+                &full,
+                &doc,
+                &bytes,
+                args.repo.as_deref(),
+                &ids,
+                &note,
+                rev,
+                by,
+            )
+        }
+        Command::AddModule {
+            id,
+            name,
+            kind,
+            group,
+            what,
+            code,
+            step,
+        } => {
+            let options = archmap_infra::module_edit::ModuleOptions {
+                id,
+                name,
+                kind,
+                group,
+                what,
+                code,
+                steps: step,
+            };
+            println!(
+                "{}",
+                archmap_infra::module_edit::add_module(&full, args.repo.as_deref(), &options)?
+            );
+            return Ok(());
+        }
+        Command::Preview { ids, approval } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::preview::preview(&full, &ws, &ids, &approval)?
+        }
+        Command::MapDiff { since } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::change_diff::difference(&full, &ws, &doc, since.as_deref())?
+        }
+        Command::Touched { since, ids_only } => {
+            return publishing::touched(
+                &full,
+                &doc,
+                args.repo.as_deref(),
+                since.as_deref(),
+                ids_only,
+            )
+        }
+        Command::IncludeFunction(ref req) | Command::ExcludeFunction(ref req) => {
+            let data: serde_json::Value =
+                serde_json::from_str(&req.data).map_err(|e| e.to_string())?;
+            let step = if matches!(args.command, Command::IncludeFunction(_)) {
+                Some(data["step"].as_str().ok_or("找不到步骤")?)
+            } else {
+                None
+            };
+            println!(
+                "{}",
+                archmap_infra::module_edit::classify(
+                    &full,
+                    args.repo.as_deref(),
+                    &req.expected,
+                    step,
+                    data["code"].as_str().ok_or("缺少 code")?
+                )?
+            );
+            return Ok(());
+        }
+        Command::Answer {
+            question,
+            answer,
+            expected,
+        } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::activity::Journal::open(&full, &ws.repo, None)?
+                .answer(&question, &answer, &expected)?
+                .into()
+        }
+        Command::ReviewProposal { data } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::activity::Journal::open(&full, &ws.repo, None)?
+                .review(&serde_json::from_str(&data).map_err(|e| e.to_string())?)?
+        }
+        Command::ImportJunit { file, source } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::activity::Journal::open(&full, &ws.repo, None)?.evidence(
+                &archmap_infra::activity::Assignment::external(&source),
+                "test_result",
+                &serde_json::json!({"file":file}),
+                false,
+            )?
+        }
+        Command::AttachEvidence {
+            file,
+            module,
+            format,
+            source,
+        } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::activity::Journal::open(&full, &ws.repo, None)?.evidence(
+                &archmap_infra::activity::Assignment::external(&source),
+                "module_evidence",
+                &serde_json::json!({"file":file,"module":module,"format":format}),
+                false,
+            )?
+        }
+        Command::Overlay => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            let mut view = archmap_infra::evidence::view(
+                &archmap_infra::activity::Journal::open(&full, &ws.repo, None)?,
+                &ws,
+                &doc,
+            )?;
+            let mut scan = archmap_infra::board::scan_project(
+                &full,
+                &ws.repo,
+                None,
+                &archmap_infra::board::task_root()?,
+            )?;
+            // Native task state and map activity are separate. Include the map's
+            // pending questions/proposals in the same overlay the window already reads.
+            for task in scan.tasks.iter_mut().filter(|t| t["overlay"].is_null()) {
+                if let Err(error) = archmap_infra::board::include_map_activity(task) {
+                    scan.warnings.push(error);
+                }
+            }
+            view["tasks"] = scan.tasks.into();
+            if !scan.warnings.is_empty() {
+                view["task_warnings"] = scan.warnings.into();
+            }
+            view
+        }
+        Command::Anchors {
+            action,
+            owner,
+            choices,
+        } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            if action != "status" {
+                let opt = choices
+                    .map(|s| serde_json::from_str(&s))
+                    .transpose()
+                    .map_err(|e| e.to_string())?
+                    .unwrap_or_else(|| serde_json::json!({}));
+                archmap_infra::anchors::confirm(
+                    &full,
+                    &ws,
+                    owner.as_deref().ok_or("Specify --owner")?,
+                    &action,
+                    &opt,
+                    &bytes,
+                )?;
+                return Ok(());
+            }
+            serde_json::json!(archmap_infra::anchors::diagnostics(&doc, &ws)?)
+        }
+        Command::Check => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            let (ok, msg) = check::run(&doc, &ws.repo, &ws.source)?;
+            print!("{msg}");
+            if !ok {
+                std::process::exit(1)
+            }
+            return Ok(());
+        }
+        Command::Where { query } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            print!("{}", lookup::render(&doc, &ws.repo, &ws.source, &query)?);
+            return Ok(());
+        }
+        Command::Impact { ids, up, both } => {
+            print!(
+                "{}",
+                impact(
+                    &doc,
+                    &archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?,
+                    ids,
+                    if both {
+                        Direction::Both
+                    } else if up {
+                        Direction::Up
+                    } else {
+                        Direction::Down
+                    }
+                )?
+            );
+            return Ok(());
+        }
+        Command::Criteria { ids } => doc.criteria(&ids),
+        Command::Owners { ids } => {
+            let bound = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            Ownership::from_map(&doc)?.owners(&doc, &bound.repo, &bound.source, &ids)
+        }
+    };
+    println!("{}", archmap_infra::python_json(&result));
+    Ok(())
+}
+fn main() {
+    if let Err(e) = run(Args::parse()) {
+        eprintln!("{e}");
+        std::process::exit(1)
+    }
+}

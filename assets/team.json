@@ -1,0 +1,29 @@
+{
+  "name": "通用分工",
+  "set": "预置分工，可按项目覆盖",
+  "roles": [
+    {
+      "id": "backend",
+      "label": "后端",
+      "agent": "codex",
+      "owns": ["**"],
+      "except": ["**/ui/**", "ui/**", "**/frontend/**", "frontend/**", "**/web/**", "web/**", "**/static/**", "**/templates/**",
+                 "**/*.html", "**/*.css", "**/*.vue", "**/*.svelte", "**/*.tsx", "**/*.jsx",
+                 "docs/arch-map.json", "docs/*handoff*.md", "docs/*交接*.md"],
+      "duty": "后端和实现：业务代码、测试、构建，验收通过后的部署和部署记录。不改前端，不替用户做产品取舍。严谨用在证明、修复、留记录上：检查发现问题默认修好或带标记放行，只在发出去收不回的地方拦，不为“万一”加关卡。改完用 touched、record 记到地图；段、步骤、接口的划分要变时在交付单里提，由总设计改地图结构。"
+    },
+    {
+      "id": "design",
+      "label": "总设计、前端",
+      "agent": "claude",
+      "owns": ["**/ui/**", "ui/**", "**/frontend/**", "frontend/**", "**/web/**", "web/**", "**/static/**", "**/templates/**",
+               "**/*.html", "**/*.css", "**/*.vue", "**/*.svelte", "**/*.tsx", "**/*.jsx",
+               "docs/arch-map.json", "docs/*handoff*.md", "docs/*交接*.md"],
+      "except": [],
+      "accepts": "backend",
+      "duty": "整体结构和步骤划分（架构地图）、前端界面、给后端的交接文档，验收后端的每次交付，结果只有“通过”或“退回，附改动单”。不直接改后端代码：发现后端要改的，写成改动单交给后端。"
+    }
+  ],
+  "user": "产品取舍；要花钱的测试；影响真实用户的开关。",
+  "briefs": ["docs/*handoff*.md", "docs/*交接*.md", "HANDOFF.md", "docs/HANDOFF.md"]
+}

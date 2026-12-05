@@ -1,0 +1,281 @@
+use super::{Project, Todo};
+use archmap_infra::{
+    activity::{inside, resolved},
+    check,
+    context::Material,
+    importer,
+    scanner::Scan,
+};
+use archmap_runtime::run_host::{MapKind, MapWork};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+pub const IMPORT_NOTICE: &str = "没能从项目配置里读出接口模块，Agent 画地图时会补";
+const SKILL: &str = include_str!("../../../../SKILL.md");
+
+/// Where a new map of a repository goes: the repository, its name, and a free place in the program's data folder (never
+/// inside the repository). Nothing is written yet.
+use archmap_infra::repo_group::file::{data_dir, kept_map as kept_for};
+
+pub fn place(
+    repo: &Path,
+    requested: Option<&Path>,
+    settings: &Path,
+) -> Result<(PathBuf, String, PathBuf), String> {
+    let repo = resolved(repo)
+        .ok()
+        .filter(|p| p.is_dir())
+        .ok_or("请选择一个仓库目录")?;
+    let name = repo
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("仓库目录缺少名称")?;
+    let internal = repo.join("docs/arch-map.json");
+    let check_internal = || match fs::symlink_metadata(&internal) {
+        Ok(_) => Err("这个仓库已经有地图，请直接打开它"),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err("无法核实仓库里是否已有地图"),
+    };
+    check_internal()?;
+    let state = std::path::absolute(settings).map_err(|_| "无法定位程序数据目录")?;
+    let data = data_dir(settings).ok_or("无法定位程序数据目录")?;
+    repo.to_str().ok_or("无法读取仓库目录名")?;
+    let target = match requested {
+        Some(path) => data.join(path),
+        None => kept_for(&repo, settings).ok_or("无法定位程序数据目录")?,
+    };
+    let exists = "目标位置已有文件，请选择其他位置";
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err(exists.into());
+    }
+    let parent =
+        resolved(target.parent().ok_or("请选择地图文件的位置")?).map_err(|_| "无法定位地图目录")?;
+    if !inside(&parent, &data) || inside(&parent, &repo) {
+        return Err("请选择程序数据目录中、仓库以外的位置".into());
+    }
+    let target = parent.join(target.file_name().ok_or("请选择地图文件的位置")?);
+    if inside(
+        &target,
+        &data.join(state.file_name().ok_or("无法定位项目偏好")?),
+    ) {
+        return Err("这个位置用于保存项目偏好，请选择其他位置".into());
+    }
+    Ok((repo.clone(), name.to_owned(), target))
+}
+
+/// A map with no steps yet, only the interfaces the project's configuration names. Whether the import failed is said too.
+pub fn empty_draft(repo: &Path, name: &str) -> (Value, bool) {
+    let imported = importer::draft_modules(repo);
+    let notify = imported.is_err();
+    let draft = json!({"schema":2, "project":name, "repo":repo.to_string_lossy(), "root":".", "stages":[],
+        "modules":imported.unwrap_or_else(|_| json!([])), "history":[]});
+    (draft, notify)
+}
+
+/// Writes a new map at a place `place` chose, unless someone took the place or gave the repository a map meanwhile.
+pub fn save(repo: &Path, target: &Path, draft: &Value) -> Result<(), String> {
+    let internal = repo.join("docs/arch-map.json");
+    let check_internal = || match fs::symlink_metadata(&internal) {
+        Ok(_) => Err("这个仓库已经有地图，请直接打开它"),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err("无法核实仓库里是否已有地图"),
+    };
+    check_internal()?;
+    let exists = "目标位置已有文件，请选择其他位置";
+    let parent = target.parent().ok_or("请选择地图文件的位置")?;
+    fs::create_dir_all(parent).map_err(|_| "无法创建地图目录")?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(|_| "无法创建地图草稿")?;
+    serde_json::to_writer_pretty(&mut tmp, &draft).map_err(|_| "无法写入地图草稿")?;
+    tmp.write_all(b"\n")
+        .and_then(|_| tmp.as_file().sync_all())
+        .map_err(|_| "无法写入地图草稿")?;
+    check_internal()?;
+    tmp.persist_noclobber(target).map_err(|e| {
+        // A creation that got there first may still be finishing its move, so the name is taken but cannot be read yet:
+        // anything but "not found" means the place is taken.
+        let free = matches!(fs::symlink_metadata(target), Err(ref m) if m.kind() == io::ErrorKind::NotFound);
+        if e.error.kind() == io::ErrorKind::AlreadyExists || !free {
+            exists
+        } else {
+            "无法保存地图草稿"
+        }
+    })?;
+    Ok(())
+}
+
+/// The old way, all at once: a map with no steps, for an agent to draw. The dispatch tests use it.
+#[cfg(test)]
+pub fn create(
+    repo: &Path,
+    requested: Option<&Path>,
+    settings: &Path,
+) -> Result<(PathBuf, bool), String> {
+    let (repo, name, target) = place(repo, requested, settings)?;
+    let (draft, notify) = empty_draft(&repo, &name);
+    save(&repo, &target, &draft)?;
+    Ok((target, notify))
+}
+
+impl Project {
+    pub fn refresh_problems(&mut self) {
+        self.problems = check::problems(&self.doc, &self.repo, &self.source);
+    }
+
+    pub fn map_todo(&self, kind: MapKind) -> Result<Todo, String> {
+        let steps = match kind {
+            MapKind::Draft => Vec::new(),
+            MapKind::Fix => {
+                let problems = self
+                    .problems
+                    .as_ref()
+                    .map_err(|_| "未能完成地图核对，请重新核对后再补地图")?;
+                if problems.is_empty() {
+                    return Err("地图和代码是一致的，没有要补的".into());
+                }
+                let mut ids: BTreeSet<_> =
+                    problems.iter().filter_map(|p| p.step.as_deref()).collect();
+                if ids.is_empty() {
+                    return Err("核对问题没有对应的步骤，可以用画架构地图处理".into());
+                }
+                self.doc
+                    .nodes()
+                    .filter(|node| ids.remove(node.id.as_str()))
+                    .map(|node| node.id.clone())
+                    .collect()
+            }
+        };
+        let map = MapWork { kind, steps };
+        Ok(Todo {
+            step: map.title(),
+            map: Some(map),
+            checked: true,
+            ..Todo::default()
+        })
+    }
+}
+
+pub(crate) fn section(heading: &str) -> Result<&'static str, String> {
+    let start = SKILL
+        .find(&format!("\n## {heading}\n"))
+        .or_else(|| SKILL.find(&format!("\n## {heading}\r\n")))
+        .ok_or("未能读取内置建图方法")?;
+    let body = &SKILL[start + 1..];
+    Ok(body
+        .split_once("\n## ")
+        .map_or(body, |(section, _)| section)
+        .trim_end())
+}
+
+pub fn criteria(kind: MapKind) -> &'static [&'static str] {
+    match kind {
+        MapKind::Draft => &[
+            "地图核对通过",
+            "主路的段按执行顺序排列，每段 2 到 17 步",
+            "每一步至少有一个代码位置",
+            "程序和外界之间的每个接口都有接口模块，或者在交付单里说明为什么没有",
+        ],
+        MapKind::Fix => &[
+            "地图核对通过",
+            "只改了列出的步骤（编号不变，删掉的步骤移到 retired）",
+        ],
+    }
+}
+
+pub fn material(p: &Project, work: &MapWork, raw: &[u8]) -> Result<String, String> {
+    match work.kind {
+        MapKind::Draft => {
+            let rules = [
+                section("为一个项目建立地图")?,
+                section("维护规则")?,
+                section("json 结构")?,
+            ]
+            .join("\n\n");
+            let scan = Scan::run(&p.repo, false).map_err(|_| "未能完成仓库扫描")?;
+            let mut clues = scan.draft(&p.repo);
+            clues["handoffs"] = json!(scan.handoffs);
+            clues["files"] = json!(scan.files);
+            clues["sizes"] = json!(scan.sizes);
+            clues["skipped"] = json!(scan.skipped);
+            let map = std::str::from_utf8(raw).map_err(|_| "未能读取当前地图全文")?;
+            Material::sections([
+                ("建图方法", rules),
+                ("本机扫描", clues.to_string()),
+                ("当前地图全文", map.to_owned()),
+            ])
+        }
+        MapKind::Fix => {
+            let problems =
+                check::problems(&p.doc, &p.repo, &p.source).map_err(|_| "未能完成地图核对")?;
+            let mut grouped = BTreeMap::<&str, Vec<&str>>::new();
+            for problem in &problems {
+                if let Some(step) = &problem.step {
+                    grouped.entry(step).or_default().push(&problem.text);
+                }
+            }
+            let selected: BTreeSet<_> = work.steps.iter().map(String::as_str).collect();
+            if selected.is_empty() || grouped.keys().copied().ne(selected.iter().copied()) {
+                return Err("要补的步骤已变化，请移除这条待办后重新补地图".into());
+            }
+            let diagnostics = work
+                .steps
+                .iter()
+                .map(|id| format!("{id}\n{}", grouped[id.as_str()].join("\n")))
+                .collect::<Vec<_>>()
+                .join("\n\n");
+            let map: Value = serde_json::from_slice(raw).map_err(|_| "未能读取要补的步骤")?;
+            let nodes: Vec<_> = map["stages"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|stage| stage["nodes"].as_array().into_iter().flatten())
+                .filter(|node| node["id"].as_str().is_some_and(|id| selected.contains(id)))
+                .collect();
+            Material::sections([
+                ("步骤核对问题", diagnostics),
+                ("维护规则", section("维护规则")?.into()),
+                ("待补步骤", json!(nodes).to_string()),
+            ])
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simultaneous_creates_publish_one_complete_external_map() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        fs::create_dir(&repo).unwrap();
+        let state = tmp.path().join("data/workspace.json");
+        let gate = std::sync::Barrier::new(2);
+        let results = std::thread::scope(|threads| {
+            let create_one = || {
+                gate.wait();
+                create(&repo, None, &state)
+            };
+            let other = threads.spawn(create_one);
+            [create_one(), other.join().unwrap()]
+        });
+        let (path, error) = match &results {
+            [Ok((path, _)), Err(error)] | [Err(error), Ok((path, _))] => (path, error),
+            outcomes => panic!("expected exactly one map: {outcomes:?}"),
+        };
+        assert!(error.contains("已有文件"), "{error}");
+        assert_eq!(Project::open(path).unwrap().doc.project, "repo");
+        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+        for target in [
+            repo.join("nested/map.json"),
+            tmp.path().join("elsewhere/map.json"),
+        ] {
+            assert!(create(&repo, Some(&target), &state).is_err());
+            assert!(!target.parent().unwrap().exists());
+        }
+    }
+}

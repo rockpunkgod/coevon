@@ -1,0 +1,173 @@
+[
+  {
+    "name": "check",
+    "args": [
+      "check"
+    ],
+    "status": 0,
+    "stdout": "结构检查通过。旧版 code 采用兼容检查，未验证的锚点可用 anchors status 查看。\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "lookup",
+    "args": [
+      "where",
+      "A1"
+    ],
+    "status": 0,
+    "stdout": "[A 采集 ·  · 归 后端（Codex）]\n## A1 读取\n\n采集信号\n\n- 代码：`app.py` `read`\n- 前后：无 → A2 整形\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "range",
+    "args": [
+      "where",
+      "A1-A2"
+    ],
+    "status": 0,
+    "stdout": "[A 采集 ·  · 归 后端（Codex）]\n## A1 读取\n\n采集信号\n\n- 代码：`app.py` `read`\n- 前后：无 → A2 整形\n\n[A 采集 ·  · 归 后端（Codex）]\n## A2 整形\n\n转换单位\n\n- 代码：`app.py` `convert`\n- 输入输出：产生温度值\n- 接口模块：传感器（`sensor`，读）\n- 前后：A1 读取 → B1 输出\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "retired",
+    "args": [
+      "where",
+      "A3"
+    ],
+    "status": 0,
+    "stdout": "A3 已退役：A2\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "unknown",
+    "args": [
+      "where",
+      "X7"
+    ],
+    "status": 0,
+    "stdout": "没有找到 X7\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "module",
+    "args": [
+      "where",
+      "sensor"
+    ],
+    "status": 0,
+    "stdout": "## 传感器（`sensor`，硬件）\n\n读取温度\n\n- 用到它的步骤：A2 整形（读）\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "search",
+    "args": [
+      "where",
+      "读取"
+    ],
+    "status": 0,
+    "stdout": "## 传感器（`sensor`，硬件）\n\n读取温度\n\n- 用到它的步骤：A2 整形（读）\n\n[A 采集 ·  · 归 后端（Codex）]\n## A1 读取\n\n采集信号\n\n- 代码：`app.py` `read`\n- 前后：无 → A2 整形\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "multi",
+    "args": [
+      "where",
+      "A2",
+      "A2",
+      "B1"
+    ],
+    "status": 0,
+    "stdout": "[A 采集 ·  · 归 后端（Codex）]\n## A2 整形\n\n转换单位\n\n- 代码：`app.py` `convert`\n- 输入输出：产生温度值\n- 接口模块：传感器（`sensor`，读）\n- 前后：A1 读取 → B1 输出\n\n[B 显示 ·  · 归 后端（Codex）]\n## B1 输出\n\n显示温度\n\n- 代码：`app.py` `show`\n- 前后：A2 整形 → 无\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "up",
+    "args": [
+      "impact",
+      "--up",
+      "B1"
+    ],
+    "status": 0,
+    "stdout": "B1 数据和条件来自 3 处：\n  A1 读取\n  A2 整形\n  sensor 接口模块 传感器\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "down",
+    "args": [
+      "impact",
+      "A1"
+    ],
+    "status": 0,
+    "stdout": "A1 往下会影响到 2 处：\n  A2 整形\n  B1 输出\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "both",
+    "args": [
+      "impact",
+      "--both",
+      "sensor"
+    ],
+    "status": 0,
+    "stdout": "sensor 上下游一共连到 3 处：\n  A1 读取\n  A2 整形\n  B1 输出\n\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "absent",
+    "args": [
+      "impact",
+      "X7"
+    ],
+    "status": 0,
+    "stdout": "没有找到 X7\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "criteria",
+    "args": [
+      "criteria",
+      "A2"
+    ],
+    "status": 0,
+    "stdout": "{\"A2\": {\"criteria\": {\"io\": \"产生温度值\"}, \"decisions\": []}}\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  },
+  {
+    "name": "owners",
+    "args": [
+      "owners",
+      "A1"
+    ],
+    "status": 0,
+    "stdout": "{\"A1\": [\"backend\"]}\n",
+    "stderr": "",
+    "changes": {},
+    "removed": []
+  }
+]

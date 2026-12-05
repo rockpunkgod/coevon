@@ -1,0 +1,279 @@
+{
+  "comparison": "Experiment → official RC5 → experiment, same Windows installation, separately seeded isolated native TaskHost and same real external-map confirmation flow. Only experimental product change is noninteractive Windows Git launch flag.",
+  "scope": "All Git args, submissions, hashes, and worktree final states were checked. Distinct time-varying machine load possible. Signed Gemini review is not claimed for this test.",
+  "sequence": [
+    {
+      "run": "experimental-1",
+      "desktop": "7b03c942bf0dc3ac5554b8a9e23ffbe06cf6cb7c37487bbddc7f1e61bac2f923",
+      "checks": [
+        "frozen diff visible",
+        "description alone cannot submit",
+        "checkbox exposes explicit submit",
+        "cancel keeps original",
+        "description alone cannot submit",
+        "checkbox exposes explicit submit",
+        "map applied with verified original backup",
+        "map-only end state read-only",
+        "both Git refs and worktrees preserved"
+      ],
+      "click_to_terminal_sec": 2.397,
+      "git_traces": 19,
+      "kernel_lifetimes_sampled": 19,
+      "cumulative_git_internal_sec": 1.2032,
+      "cumulative_launch_to_trace_ms": 899.7,
+      "cumulative_trace_exit_to_launch_exit_ms": 134.237,
+      "foreground_seconds": {
+        "fixture": 2.397
+      },
+      "largest_or_equal_launch_spans": [
+        {
+          "name": [
+            "rev-parse"
+          ],
+          "offset_start_s": 0.1786,
+          "wall_ms": 121.936,
+          "pre_trace_ms": 50.615,
+          "post_trace_ms": 7.938,
+          "cpu_ms": 15.625,
+          "nested_names": [
+            "conhost.exe",
+            "git.exe"
+          ]
+        },
+        {
+          "name": [
+            "rev-parse"
+          ],
+          "offset_start_s": 0.0586,
+          "wall_ms": 117.106,
+          "pre_trace_ms": 52.439,
+          "post_trace_ms": 6.085,
+          "cpu_ms": 15.625,
+          "nested_names": [
+            "conhost.exe",
+            "git.exe"
+          ]
+        },
+        {
+          "name": [
+            "status"
+          ],
+          "offset_start_s": 1.5299,
+          "wall_ms": 115.397,
+          "pre_trace_ms": 44.647,
+          "post_trace_ms": 7.504,
+          "cpu_ms": 15.625,
+          "nested_names": [
+            "conhost.exe",
+            "git.exe"
+          ]
+        }
+      ],
+      "raw": {
+        "confirmation.png": "435cf349c29f9b77ec8e2d7d3acfac0a063463db88a3e6b8c21d543038af4f28",
+        "direct-children.json": "0acf58111c8bfd2ad940994347fb9443322e93dda3425d347eaad934892c64b8",
+        "gui-git-trace.jsonl": "b8e5cf24ab42a862deaa8ac4c9db766ede34877f9c53cdb3b50bcdb8a61d7615",
+        "process-span.json": "4474b7bc070bd7d870d126266f4e5c4b90644f2e199fa9c5ddb8882e10527da2",
+        "result.png": "3f0f2b2d7dcc5d14b098ac851f5fa2b4183641592ab9885c5e2d95c4f09804da",
+        "run.json": "03ddfd3274293ef6270f7166f9c832d9b54eb37946a6a2b8c0b3debb6d0994b8",
+        "timings.json": "5d1c19b8b4c944a9481bb938f73e498fcd147f1039a1f8055596ae145eb00244"
+      }
+    },
+    {
+      "run": "rc5-control",
+      "desktop": "ca00efd3bc457fe8f48da4ca88676e3e8d87925e487ce7f444b2675a425b8f75",
+      "checks": [
+        "frozen diff visible",
+        "description alone cannot submit",
+        "checkbox exposes explicit submit",
+        "cancel keeps original",
+        "description alone cannot submit",
+        "checkbox exposes explicit submit",
+        "map applied with verified original backup",
+        "map-only end state read-only",
+        "both Git refs and worktrees preserved"
+      ],
+      "click_to_terminal_sec": 35.264,
+      "git_traces": 19,
+      "kernel_lifetimes_sampled": 19,
+      "cumulative_git_internal_sec": 1.2942,
+      "cumulative_launch_to_trace_ms": 33451.317,
+      "cumulative_trace_exit_to_launch_exit_ms": 178.999,
+      "foreground_seconds": {
+        "fixture": 4.943,
+        "console-class": 26.816,
+        "other-unattributed": 3.504
+      },
+      "largest_or_equal_launch_spans": [
+        {
+          "name": [
+            "symbolic-ref"
+          ],
+          "offset_start_s": 10.274,
+          "wall_ms": 15988.402,
+          "pre_trace_ms": 15922.193,
+          "post_trace_ms": 8.157,
+          "cpu_ms": 46.875,
+          "nested_names": [
+            "conhost.exe",
+            "git.exe"
+          ]
+        },
+        {
+          "name": [
+            "rev-parse"
+          ],
+          "offset_start_s": 0.0599,
+          "wall_ms": 5060.503,
+          "pre_trace_ms": 5002.259,
+          "post_trace_ms": 7.194,
+          "cpu_ms": 15.625,
+          "nested_names": [
+            "conhost.exe",
+            "git.exe"
+          ]
+        },
+        {
+          "name": [
+            "status"
+          ],
+          "offset_start_s": 29.0619,
+          "wall_ms": 2591.649,
+          "pre_trace_ms": 2497.982,
+          "post_trace_ms": 24.191,
+          "cpu_ms": 15.625,
+          "nested_names": [
+            "conhost.exe",
+            "git.exe"
+          ]
+        }
+      ],
+      "raw": {
+        "confirmation.png": "4c15972477f34cbf6ffcafe06c9843a88573a9b1075e7ddc703d76794e972f75",
+        "direct-children.json": "8824387311c5e342588eef64ec60144747a243b7444d461becd03cec27dcaff2",
+        "gui-git-trace.jsonl": "185490c8376f258ab80b2d25a20aefc107a3b454703bdeeb133fe5806ced6c3c",
+        "process-span.json": "460dfe863f15d1e8b2ac47baeba850e546048769476fce40382f9b300abadaaa",
+        "result.png": "e172e0a6dfcd36c2bdb61ccd47368ba06a4e2d7f810f99883fc18df8824818dd",
+        "run.json": "cff0afe87ab56e8da65e9ed1e80d6d495431a17dd33cc2580982650d8aa4b4d8",
+        "timings.json": "26e2900ccb1a5a5c8a3462860d45fd84fa3c43b268a2e8aa2e3723f34381cbd1"
+      }
+    },
+    {
+      "run": "experimental-2",
+      "desktop": "7b03c942bf0dc3ac5554b8a9e23ffbe06cf6cb7c37487bbddc7f1e61bac2f923",
+      "checks": [
+        "frozen diff visible",
+        "description alone cannot submit",
+        "checkbox exposes explicit submit",
+        "cancel keeps original",
+        "description alone cannot submit",
+        "checkbox exposes explicit submit",
+        "map applied with verified original backup",
+        "map-only end state read-only",
+        "both Git refs and worktrees preserved"
+      ],
+      "click_to_terminal_sec": 2.492,
+      "git_traces": 19,
+      "kernel_lifetimes_sampled": 19,
+      "cumulative_git_internal_sec": 1.2781,
+      "cumulative_launch_to_trace_ms": 960.433,
+      "cumulative_trace_exit_to_launch_exit_ms": 144.611,
+      "foreground_seconds": {
+        "fixture": 2.492
+      },
+      "largest_or_equal_launch_spans": [
+        {
+          "name": [
+            "symbolic-ref"
+          ],
+          "offset_start_s": 1.4135,
+          "wall_ms": 135.105,
+          "pre_trace_ms": 56.131,
+          "post_trace_ms": 5.922,
+          "cpu_ms": 0.0,
+          "nested_names": [
+            "conhost.exe",
+            "git.exe"
+          ]
+        },
+        {
+          "name": [
+            "symbolic-ref"
+          ],
+          "offset_start_s": 0.5672,
+          "wall_ms": 132.494,
+          "pre_trace_ms": 53.73,
+          "post_trace_ms": 8.667,
+          "cpu_ms": 31.25,
+          "nested_names": [
+            "conhost.exe",
+            "git.exe"
+          ]
+        },
+        {
+          "name": [
+            "diff"
+          ],
+          "offset_start_s": 2.2169,
+          "wall_ms": 130.174,
+          "pre_trace_ms": 48.171,
+          "post_trace_ms": 7.634,
+          "cpu_ms": 0.0,
+          "nested_names": [
+            "conhost.exe",
+            "git.exe"
+          ]
+        }
+      ],
+      "raw": {
+        "confirmation.png": "478f6420711839ce10ceb5ab70757c57e133cc3eee35e4ec3c7bb8a4c5a42862",
+        "direct-children.json": "804d81f2cace3372c814d4dd783e0d4652d603087216d1fee551c4e4713aa056",
+        "gui-git-trace.jsonl": "3e23313c7f57e78308030ddb4aa1443fb93e7ef33fa32d56909db930125ef642",
+        "process-span.json": "c02c56afdf0dffac5cc5019de8aa8058164811c0afaa1b1d8bca6fc578328d67",
+        "result.png": "81243ee6fff41f08766f7371fa1ec6aa27c4e3a8df59a8cdab6c6867b902c041",
+        "run.json": "ae6493703c40361080f6aefb9813acb13aaad8a5e6475f41f71faf8aac6262f4",
+        "timings.json": "8072ceae79cc6426404ed596e0ebaf1222e75e73b85e8c875222868b63f6085e"
+      }
+    }
+  ],
+  "measurement_code": {
+    "rc5_gui_external_trace_kernel.py": "233299a8ceea8aa1227dce58b1fcb33a08300b77e2f1e6eef2e8ac533e92c1e6",
+    "rc5_gui_external_summary.py": "dd9d52f051ccc20ea50c408c2eb88f7fb93c18e209427538d23a6d960cfec354",
+    "rc5_handoff_process_times.py": "3175aba63c323ebbbf2bd4eb8cc7b38706f22d0ddb4c368c46cb0b563075c2c4",
+    "rc5_overlap_launchers.py": "1ad864f9605919e6949c189f03d684a57fd03b9f6a65bf8c4261071d0ee31577"
+  },
+  "local_controls": {
+    "rc5-external-latency-01": {
+      "sha256": "9f50ea3cacb67595f10ff239ce738d451c666cd919f6a363b97f4984bd6b550c",
+      "cli_sha256": "c37c70b3a86acf2668d9cfb014f3f803809739ca91da91a5841416922ec3e2d9",
+      "prepare_ms": [
+        1213.913,
+        948.793
+      ],
+      "merge_ms": [
+        3039.152,
+        2626.326
+      ],
+      "git_processes_in_cli_merge": [
+        29,
+        29
+      ]
+    },
+    "rc5-external-latency-same-volume-02": {
+      "sha256": "9ac089beba5eca6065bd65ae9c6fb50e964475656bcc7e51d8ede2b8e3faae47",
+      "cli_sha256": "c37c70b3a86acf2668d9cfb014f3f803809739ca91da91a5841416922ec3e2d9",
+      "prepare_ms": [
+        2391.903,
+        2019.17
+      ],
+      "merge_ms": [
+        5486.353,
+        5280.743
+      ],
+      "git_processes_in_cli_merge": [
+        29,
+        29
+      ]
+    }
+  }
+}

@@ -1,0 +1,16 @@
+[package]
+name = "archmap-host"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+archmap-core = { path = "../archmap-core" }
+archmap-infra = { path = "../archmap-infra" }
+archmap-runtime = { path = "../archmap-runtime" }
+chrono = {version="0.4",default-features=false,features=["clock"]}
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+url = "2"

@@ -1,0 +1,49 @@
+{
+  "purpose": "Historical pre-clarification Guard compatibility probe",
+  "client": "Antigravity CLI",
+  "version": "1.5.20",
+  "client_sha256": "60c16388d756f661f0286eef2a1911bda8d6e4ed82e810eee528803b2fed709d",
+  "dedicated_copy_same_sha256": true,
+  "verifier_sha256": "5f28a5696efcf4b6264fbf2c5ead96aebc59aed76ca5b5200595ab5ca6d94ef5",
+  "guard_listener_and_firewall_profiles_precheck": true,
+  "live_client_guard_check": "missing or invalid TCP-Low application rule",
+  "dedicated_copy_official_registration": "Expected a Claude Code executable",
+  "dedicated_copy_guard_check": "missing or invalid TCP-Low application rule",
+  "admin_token": false,
+  "registration_constraint": "Guard installer accepts only claude.exe with ProductName Claude Code; existing rule identity hashes the executable path, not its contents",
+  "other_local_client_processes": [
+    "Antigravity.exe",
+    "language_server.exe"
+  ],
+  "model_choice": {
+    "local_display_label": "Claude Opus 5.5 (High)",
+    "candidate_local_tag": "claude-opus-5-5-high",
+    "runtime_catalog_and_entitlement_confirmed": false,
+    "live_catalog_confirmed": true,
+    "catalog_command": "agy models",
+    "catalog_returned_label": "Claude Opus 5.5 (High)",
+    "actual_model_reply_verified": false
+  },
+  "tool_boundary": {
+    "help_lists_print": true,
+    "help_lists_plan": true,
+    "help_lists_terminal_sandbox": true,
+    "disable_all_tools_demonstrated": false,
+    "reason": "Plan/terminal restrictions and disabling slash commands do not establish a tool-free review; shared daemon, built-ins and plugins remain unverified.",
+    "subsequent_evidence": "Pinned 1.5.20 material-only adapter verified for actual Gemini High and XHigh. See gemini-materials-{high,xhigh}.json. Opus final run deferred."
+  },
+  "verified_fail_closed_network_on_guard_loss": false,
+  "opus_prompts_sent": 0,
+  "user_decision": {
+    "applies_to": "Antigravity client only",
+    "guard_required": false,
+    "claude_code_guard_required": true,
+    "date": "2026-11-29",
+    "remaining_checks": [
+      "Actual requested model and effort on the final run",
+      "Independent review receipt",
+      "Worktree and access scope"
+    ]
+  },
+  "eligible_for_review_with_guard": false
+}

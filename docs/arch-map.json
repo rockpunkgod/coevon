@@ -1,0 +1,2541 @@
+{
+  "schema": 2,
+  "project": "ArchMap",
+  "summary": "原生 WinUI 3 窗口和 Rust 宿主。核心：不调模型从代码起草第一张地图，下钻到函数和调用，待办合成带范围的单子交给任何 Agent，谁改的改动都实时落到图上，Agent 交来的地图更新逐条审，Agent 通过 MCP 查地图。扩展“严格流程”（默认关）：业务需求和方案、终审派工、冻结到独立工作树、核对红线和测试、逐条验收、合入和撤回。",
+  "root": ".",
+  "start": "H1",
+  "team": {
+    "roles": [
+      {
+        "id": "backend",
+        "owns": [
+          "**"
+        ],
+        "except": [
+          "win/Views/**",
+          "docs/arch-map.json",
+          "win/Ui/**",
+          "win/MainWindow*",
+          "win/App.xaml*",
+          "assets/viewer-v31.html",
+          "docs/*handoff*.md",
+          "docs/coevon-*.md"
+        ]
+      },
+      {
+        "id": "design",
+        "owns": [
+          "win/Views/**",
+          "docs/arch-map.json",
+          "win/Ui/**",
+          "win/MainWindow*",
+          "win/App.xaml*",
+          "assets/viewer-v31.html",
+          "docs/*handoff*.md",
+          "docs/coevon-*.md"
+        ]
+      },
+      {
+        "id": "frontend-review",
+        "label": "前端独立复核",
+        "agent": "gemini",
+        "model": "gemini-4-neon-xhigh",
+        "effort": "xhigh",
+        "accepts": "design",
+        "owns": [],
+        "duty": "复核本项目桌面与离线全图的规格、交互和 Windows 实测证据，记录退回项，按候选版本重新核对。"
+      }
+    ]
+  },
+  "stages": [
+    {
+      "id": "H",
+      "name": "第一张地图",
+      "main": true,
+      "tag": "核心",
+      "nodes": [
+        {
+          "id": "H1",
+          "title": "读仓库的事实",
+          "what": "代码索引给函数和调用，扫描给入口、执行上下文、接口和交接物，项目配置给更多接口；源文件里写成测试的函数单独认出来。读到的东西是一份数据契约，起草本身不碰磁盘。",
+          "code": [
+            "crates/archmap-infra/src/first_map/facts.rs",
+            "crates/archmap-infra/src/first_map/input.rs",
+            "crates/archmap-infra/src/facts/functions.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/facts.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/input.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts/functions.rs"
+            }
+          ]
+        },
+        {
+          "id": "H2",
+          "title": "认出不是自己的代码",
+          "what": "测试、示例、第三方、生成的代码、文档和构建脚本按位置和写法放到一边，只计数不画。",
+          "code": [
+            "crates/archmap-infra/src/first_map/aside.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/aside.rs"
+            }
+          ]
+        },
+        {
+          "id": "H3",
+          "title": "按文件夹切段、按调用排序",
+          "what": "大的文件夹先打开、小的按调用合并，3 到 12 段；从入口顺着调用排主路，被三处以上调用的放旁边。",
+          "code": [
+            "crates/archmap-infra/src/first_map/code.rs",
+            "crates/archmap-infra/src/first_map/parts.rs",
+            "crates/archmap-infra/src/first_map/order.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/code.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/parts.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/order.rs"
+            }
+          ]
+        },
+        {
+          "id": "H4",
+          "title": "挑步骤、起名字",
+          "what": "每段挑几个函数，让它们的调用合起来覆盖这一段的大部分；名字用代码自己的，重名时说出在哪个文件。",
+          "code": [
+            "crates/archmap-infra/src/first_map/steps.rs",
+            "crates/archmap-infra/src/first_map/names.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/steps.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/names.rs"
+            }
+          ]
+        },
+        {
+          "id": "H5",
+          "title": "接口、交接和覆盖",
+          "what": "接口挂到用它的步骤上，一段写、另一段读的交接物画成连线；算出地图走得到多少代码、哪些没走到。",
+          "code": [
+            "crates/archmap-infra/src/first_map/between.rs",
+            "crates/archmap-infra/src/first_map/coverage.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/between.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/coverage.rs"
+            }
+          ]
+        },
+        {
+          "id": "H6",
+          "title": "按地图核对的办法核对",
+          "what": "每个代码位置上图前核对一次，整张图再核对，核对不过的步骤连同指向它的东西一起拿掉。",
+          "code": [
+            "crates/archmap-infra/src/first_map/settle.rs",
+            "crates/archmap-infra/src/first_map/mod.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/settle.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/mod.rs"
+            }
+          ]
+        },
+        {
+          "id": "H7",
+          "title": "在窗口里起草",
+          "what": "打开没有地图的仓库，后台起草，几秒后显示草图和说明条，可以停止。",
+          "code": [
+            "crates/archmap-host/src/creating.rs",
+            "win/MainWindow.MapEntry.cs",
+            "win/MainWindow.Draft.cs",
+            "crates/archmap-cli/src/scan.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/creating.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/MainWindow.MapEntry.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.Draft.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/scan.rs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "name": "读代码与下钻",
+      "main": true,
+      "tag": "核心",
+      "nodes": [
+        {
+          "id": "G1",
+          "title": "读代码",
+          "what": "项目一打开就在后台读代码，读好的索引留在内存里，代码变了再读。",
+          "code": [
+            "crates/archmap-host/src/code_facts.rs",
+            "crates/archmap-infra/src/facts.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/code_facts.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts.rs"
+            }
+          ]
+        },
+        {
+          "id": "G2",
+          "title": "地图和代码相接",
+          "what": "代码索引的接口、地图写法和仓库写法的路径、哪一步拥有哪个函数，下钻、改动页和 MCP 共用这一份。",
+          "code": [
+            "crates/archmap-infra/src/map_code.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/map_code.rs"
+            }
+          ]
+        },
+        {
+          "id": "G3",
+          "title": "各层怎么算",
+          "what": "一步、一段、一个文件、一个接口里有哪些函数，一个函数被谁调用、调用了谁，公共函数和测试折起来。",
+          "code": [
+            "crates/archmap-host/src/drill/layers.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/drill/layers.rs"
+            }
+          ]
+        },
+        {
+          "id": "G4",
+          "title": "下钻的页面",
+          "what": "窗口记住走过的路径，宿主算出最后一层并缓存，改动标在函数上。",
+          "code": [
+            "crates/archmap-host/src/drill/mod.rs",
+            "crates/archmap-host/src/drill/marks.rs",
+            "win/Views/DrillView.cs",
+            "win/MainWindow.Drill.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/drill/mod.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-host/src/drill/marks.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Views/DrillView.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/MainWindow.Drill.cs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "J",
+      "name": "单子和改动",
+      "main": true,
+      "tag": "核心",
+      "nodes": [
+        {
+          "id": "J1",
+          "title": "合成带范围的单子",
+          "what": "待办清单合成一张单子交给任何 Agent，写明【范围】：只改列出的文件；复制时记下范围。",
+          "code": [
+            "win/Model/MapData.cs",
+            "win/Views/TodoPage.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/Model/MapData.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Views/TodoPage.cs"
+            }
+          ]
+        },
+        {
+          "id": "J2",
+          "title": "看着工作区",
+          "what": "文件夹一有变化，系统就通知（最多三秒看一次 Git，没变化时不问）；谁改的都算：还没提交的改动和新文件。",
+          "code": [
+            "crates/archmap-host/src/drill/watch.rs",
+            "crates/archmap-infra/src/tree_watch.rs",
+            "crates/archmap-infra/src/changes.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/drill/watch.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/tree_watch.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/changes.rs"
+            }
+          ]
+        },
+        {
+          "id": "J3",
+          "title": "改动落到步骤上",
+          "what": "每处改动归到它所在的最里层函数和拥有它的步骤，不属于任何一步的文件列在地图外，按上一张单子分范围内外。",
+          "code": [
+            "crates/archmap-infra/src/changes.rs",
+            "crates/archmap-host/src/session.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/changes.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-host/src/session.rs"
+            }
+          ]
+        },
+        {
+          "id": "J4",
+          "title": "改动页和图上的标记",
+          "what": "改动页按步骤列出函数，图和流程上标“有改动”，地图对不上时给更新地图的单子。",
+          "code": [
+            "win/Views/ChangesPage.cs",
+            "win/Views/GraphView.cs",
+            "win/Views/FlowView.xaml.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/Views/ChangesPage.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Views/GraphView.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Views/FlowView.xaml.cs"
+            }
+          ]
+        },
+        {
+          "id": "J5",
+          "title": "Agent 用的 MCP 工具",
+          "what": "Agent 自己查一步里的函数、谁调用谁、工作区改到了哪些步骤，或者起一张草图。",
+          "code": [
+            "crates/archmap-cli/src/mcp.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/mcp.rs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "name": "地图更新",
+      "main": false,
+      "tag": "核心",
+      "nodes": [
+        {
+          "id": "I1",
+          "title": "Agent 交来的更新",
+          "what": "Agent 把地图复制到旁边改，交回的更新拆成安排和每处的名字、说明。",
+          "code": [
+            "crates/archmap-infra/src/map_update.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/map_update.rs"
+            }
+          ]
+        },
+        {
+          "id": "I2",
+          "title": "一条条审",
+          "what": "地图上方显示有几处改动，逐条接受或不要，整份不过核对就整份不收。",
+          "code": [
+            "crates/archmap-host/src/map_updates.rs",
+            "crates/archmap-host/src/map_watch.rs",
+            "win/MainWindow.MapUpdate.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/map_updates.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-host/src/map_watch.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.MapUpdate.cs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "项目对话",
+      "main": false,
+      "nodes": [
+        {
+          "id": "C1",
+          "title": "在右栏提问",
+          "what": "右栏可以问答或写技术计划，支持 Codex、Gemini 和受 Proxy Guard 保护的 Claude Code。会带上所选步骤、文件和最近对话，并说明发送内容。回复只读，逐段显示，分别标明请求型号和服务端报告的实际型号。Markdown 使用原生控件显示，不加载远程图片，打开网页链接前要确认。未发送的草稿会保留。",
+          "code": [
+            "win/Views/ChatPane.cs",
+            "win/Ui/Markdown.cs",
+            "crates/archmap-host/src/chat.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/Views/ChatPane.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Ui/Markdown.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-host/src/chat.rs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "name": "地图维护",
+      "main": false,
+      "nodes": [
+        {
+          "id": "E1",
+          "title": "手动添加接口模块与地图写入命令",
+          "what": "接口页的“添加模块”或全图页的“添加接口”会打开可滚动的表单，填写 ID、名称、类型、分组、说明、代码位置和相关步骤，写入前逐项核验并生成锚点；同时提供带锁和地图版本核对（expected revision）的五个原子写入命令（set-criteria、bind-tests、decision、include-function、exclude-function），维护 schema 2 可选字段（步骤 criteria/tests、地图 excluded_functions、长期保留的 decision 历史）并过滤流程外函数。地图在编辑期间变了或已换地图时不写入，失败时保留表单输入并说明原因。",
+          "code": [
+            "win/Views/ModulesView.xaml.cs",
+            "win/Views/ModulesView.xaml",
+            "win/Model/Engine.cs",
+            "scripts/archmap.py",
+            "scripts/map_edit.py",
+            "win/Model/MapData.cs",
+            "crates/archmap-infra/src/module_edit.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/Views/ModulesView.xaml.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Views/ModulesView.xaml"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Model/Engine.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "scripts/archmap.py"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "scripts/map_edit.py"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Model/MapData.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/module_edit.rs"
+            }
+          ]
+        },
+        {
+          "id": "E2",
+          "title": "步骤验收标准",
+          "what": "在属性窗格（DetailsPane）的步骤详情里编辑输入输出、不变量、性能预算和红线四类验收标准，经 Engine.EditAsync 调用 set-criteria 按地图版本号写回地图；写入后重新打开仍在，冲突或写入失败时保留已填内容并说明原因，派工与验收时按步骤带出。",
+          "code": [
+            "scripts/map_edit.py",
+            "win/Model/Engine.cs",
+            "win/Model/MapData.cs",
+            "win/Views/DetailsPane.cs",
+            "win/Views/RunOverlay.cs",
+            "crates/archmap-infra/src/map_edit.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/map_edit.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Model/Engine.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Model/MapData.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Views/DetailsPane.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/RunOverlay.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/map_edit.rs"
+            }
+          ]
+        },
+        {
+          "id": "E3",
+          "title": "地图差异提案",
+          "what": "Agent 提交带版本的地图差异后，全图（GraphView）用虚线绘制新步骤卡片、新接口模块、改动流向连线与退役步骤框及删除线；人在全图弹窗、属性窗格或提案窗口可按表单或 JSON 删改单条差异并实时同步虚线，校验重复编号、复用退役编号或引用不存在的差异时禁用批准按钮并说明原因。批准后进入待办清单，验收时逐条核对是否落实；驳回则不进入待办清单。",
+          "code": [
+            "scripts/map_proposal.py",
+            "win/Model/Engine.cs",
+            "win/Model/MapOverlay.cs",
+            "win/Views/RunOverlay.cs",
+            "win/Views/RunPanels.cs",
+            "win/Views/GraphView.cs",
+            "win/Views/DetailsPane.cs",
+            "win/Views/ActivityPanel.cs",
+            "win/Views/TodoPage.cs",
+            "crates/archmap-infra/src/proposal.rs",
+            "crates/archmap-infra/src/proposal/approval.rs",
+            "crates/archmap-host/src/activity_work.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/map_proposal.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Model/Engine.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Model/MapOverlay.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Views/RunOverlay.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/RunPanels.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Views/GraphView.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "win/Views/DetailsPane.cs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "win/Views/ActivityPanel.cs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "win/Views/TodoPage.cs"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/proposal.rs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/proposal/approval.rs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "crates/archmap-host/src/activity_work.rs"
+            }
+          ]
+        },
+        {
+          "id": "E4",
+          "title": "在窗口里建地图、补地图",
+          "what": "没有地图的仓库可以在窗口里建：宿主在程序数据目录里起一份草稿（项目名、仓库、从配置导入的接口模块），不往仓库里写文件，再把“画架构地图”加入待办；Agent 按建图方法和本机扫描线索画完，作为外置地图更新给人审。核对报出地图和代码对不上时，“补地图”只派这些步骤。改了地图的任务都自动带地图核对。",
+          "code": [
+            "crates/archmap-host/src/project/maps.rs",
+            "crates/archmap-runtime/src/run_host/map_work.rs",
+            "win/MainWindow.MapEntry.cs",
+            "win/Views/TodoPage.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/project/maps.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/map_work.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.MapEntry.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Views/TodoPage.cs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "name": "MCP 协同与并行看板",
+      "main": false,
+      "parallel": true,
+      "nodes": [
+        {
+          "id": "F1",
+          "title": "ArchMap MCP 服务",
+          "what": "Rust CLI 用 stdio JSON-RPC 提供 ArchMap MCP 服务与外部客户端接入配置（mcp-config），支持 Claude Code、Codex 和 Cursor 读写同一张地图。只读模式（验收阶段）仅开放 where、impact、owners、criteria；读写模式额外开放 claim、progress、question、proposal、test_result、module_evidence，事件按地图隔离存入工作区外事件库（ARCHMAP_ACTIVITY_ROOT），Codex 沙箱回合由桌面宿主转发持久化。",
+          "code": [
+            "scripts/map_mcp.py",
+            "scripts/map_activity.py",
+            "scripts/archmap.py",
+            "crates/archmap-cli/src/mcp.rs",
+            "crates/archmap-host/src/activity_work.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/map_mcp.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "scripts/map_activity.py"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "scripts/archmap.py"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/mcp.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-host/src/activity_work.rs"
+            }
+          ],
+          "settings": [
+            "ARCHMAP_ACTIVITY_ROOT"
+          ]
+        },
+        {
+          "id": "F2",
+          "title": "步骤提问与历史决策",
+          "what": "Agent 遇到取舍时把问题挂到相关步骤并继续独立工作；全图、流程图与属性窗格显示待答问题标记，人点开后可选选项或自写回答，提交后带回执原子写回提问所在工作区的地图历史（kind=decision，裁剪历史时不挤掉，阶段快照识别程序写入的回答不计入超范围）。活动写入后，窗口会自行更新。属性窗格展示该步骤的历史决策（含活跃任务地图中未合入的决策），重做与后续 where 查询均可见。",
+          "code": [
+            "scripts/map_activity.py",
+            "scripts/map_edit.py",
+            "scripts/worktask.py",
+            "win/Model/Engine.cs",
+            "win/Views/RunOverlay.cs",
+            "win/Views/RunPanels.cs",
+            "win/Views/DetailsPane.cs",
+            "win/Views/GraphView.cs",
+            "win/Views/FlowView.xaml.cs",
+            "win/Views/ActivityPanel.cs",
+            "win/Views/TodoPage.cs",
+            "crates/archmap-infra/src/activity.rs",
+            "crates/archmap-runtime/src/journal/read.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/map_activity.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "scripts/map_edit.py"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "scripts/worktask.py"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Model/Engine.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/RunOverlay.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Views/RunPanels.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "win/Views/DetailsPane.cs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "win/Views/GraphView.cs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "win/Views/FlowView.xaml.cs"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "win/Views/ActivityPanel.cs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "win/Views/TodoPage.cs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/activity.rs"
+            },
+            {
+              "id": "a13",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/journal/read.rs"
+            }
+          ]
+        },
+        {
+          "id": "F3",
+          "title": "并行任务看板",
+          "what": "窗口上方的动态条显示运行中的任务、用时、当前动作和停止按钮，没有需要处理的任务时自动收起。任务中心按进行中、等你处理和已结束分组。活动流显示命令、文件、工具、结果和用时，并标明来自宿主、Git、编译器、人工还是 Agent 自报；原始数据需要点开才显示。工作区 Agent 页列出包括外部 Agent 在内的活动，不会把自报当作已核实的信息。下方显示核对过的 Git 状态，核对失败时不会显示为干净。",
+          "code": [
+            "scripts/worktask.py",
+            "win/Model/MapOverlay.cs",
+            "win/Views/ActivityStrip.cs",
+            "win/Views/TasksPage.cs",
+            "win/Views/TeamDialogs.cs",
+            "win/Views/RunOverlay.cs",
+            "crates/archmap-infra/src/board.rs",
+            "crates/archmap-host/src/task_view.rs",
+            "crates/archmap-host/src/timeline.rs",
+            "crates/archmap-host/src/agents.rs",
+            "crates/archmap-host/src/task_info.rs",
+            "crates/archmap-host/src/repo_status.rs",
+            "crates/archmap-runtime/src/run_host/worktask.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/worktask.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Model/MapOverlay.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Views/ActivityStrip.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Views/TasksPage.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/TeamDialogs.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Views/RunOverlay.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/board.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-host/src/task_view.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-host/src/timeline.rs"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "crates/archmap-host/src/agents.rs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "crates/archmap-host/src/task_info.rs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "crates/archmap-host/src/repo_status.rs"
+            },
+            {
+              "id": "a13",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/worktask.rs"
+            }
+          ]
+        },
+        {
+          "id": "F4",
+          "title": "窗口连接任务宿主",
+          "what": "窗口启动 archmap-host，双方通过标准输入输出逐行交换 JSON。待办、终审、任务、合入、对话和归类的规则与保存都由宿主负责，窗口只显示状态、转达操作。宿主只在内容变化时发送状态。任务操作带任务和轮次，其他重要确认带内容摘要、快照或差异标记，内容变化后会拒绝旧的确认。窗口关闭或崩溃时，宿主先停止正在运行的工作再退出。宿主断开时，窗口会说明并提供重新连接；某一页出错时，窗口会记录并提示，不会退出。",
+          "code": [
+            "win/Model/HostClient.cs",
+            "win/Model/HostTypes.cs",
+            "win/MainWindow.Host.cs",
+            "win/App.xaml.cs",
+            "crates/archmap-host/src/main.rs",
+            "crates/archmap-host/src/wake.rs",
+            "crates/archmap-host/src/session.rs",
+            "crates/archmap-host/src/calls.rs",
+            "crates/archmap-host/src/view.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/Model/HostClient.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Model/HostTypes.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.Host.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/App.xaml.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-host/src/main.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-host/src/wake.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-host/src/session.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-host/src/calls.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-host/src/view.rs"
+            }
+          ],
+          "settings": [
+            "ARCHMAP_DESKTOP_STATE",
+            "ARCHMAP_HOST",
+            "ARCHMAP_CLI"
+          ]
+        },
+        {
+          "id": "F5",
+          "title": "待你决定与提醒",
+          "what": "标题栏“待你决定”和任务中心顶部是同一份列表，只由宿主规则生成，点一项只跳到处理它的地方。有新事项时徽标跳一下、讲述人报出新的数量；窗口在后台时发一条系统通知，同一件事只通知一次，点通知会把窗口还原并打开列表。所有动效跟随“减少动效”。",
+          "code": [
+            "crates/archmap-host/src/decisions.rs",
+            "win/MainWindow.Notify.cs",
+            "win/MainWindow.Host.cs",
+            "win/Views/DecisionsList.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/decisions.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/MainWindow.Notify.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.Host.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Views/DecisionsList.cs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "K",
+      "name": "扩展",
+      "main": false,
+      "tag": "核心",
+      "nodes": [
+        {
+          "id": "K1",
+          "title": "扩展的开关和边界",
+          "what": "严格流程是可选的扩展，整个程序一个开关；关着时窗口不显示它的页面，宿主不接它开始新工作的调用。",
+          "code": [
+            "crates/archmap-host/src/extensions.rs",
+            "crates/archmap-host/src/calls.rs",
+            "win/MainWindow.xaml.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/extensions.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-host/src/calls.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.xaml.cs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "A",
+      "name": "确认清单与任务准备",
+      "main": false,
+      "nodes": [
+        {
+          "id": "A1",
+          "title": "确认改动与分工",
+          "what": "待办清单是唯一的派工入口，只有勾选的条目会进入派工。终审单逐项列出角色、步骤、允许文件、实施与验收方式、模型、必需测试、先后顺序和发送内容，可以当场调整。项目的默认角色与模型单独保存；其他窗口先保存时会拒绝覆盖。选择不能实施的 Agent，或者让同一个模型自己验收，会立即说明并阻止。",
+          "code": [
+            "win/Views/TodoPage.cs",
+            "win/Views/ReviewView.cs",
+            "win/Views/TeamDialogs.cs",
+            "crates/archmap-host/src/session.rs",
+            "crates/archmap-host/src/dispatch/review.rs",
+            "crates/archmap-host/src/dispatch/roles.rs",
+            "crates/archmap-host/src/roles.rs",
+            "crates/archmap-host/src/checks.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/Views/TodoPage.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Views/ReviewView.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Views/TeamDialogs.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-host/src/session.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-host/src/dispatch/review.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-host/src/dispatch/roles.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-host/src/roles.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-host/src/checks.rs"
+            }
+          ]
+        },
+        {
+          "id": "A3",
+          "title": "派工前预演与圈定范围",
+          "what": "生成终审单时，核对条目涉及的步骤、文件和角色、已批准的地图差异，以及其他任务占用的范围。有冲突时，写明是哪个任务占用了哪些步骤或文件，并阻止派工。确认前会再次核对。完整的影响分析由 CLI 的 preview 提供。",
+          "code": [
+            "scripts/map_runtime.py",
+            "scripts/worktask.py",
+            "win/Views/ReviewView.cs",
+            "crates/archmap-host/src/dispatch/prepare.rs",
+            "crates/archmap-host/src/dispatch/scope.rs",
+            "crates/archmap-infra/src/preview.rs",
+            "crates/archmap-cli/src/task.rs",
+            "crates/archmap-infra/src/proposal/approval.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/map_runtime.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "scripts/worktask.py"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Views/ReviewView.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-host/src/dispatch/prepare.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-host/src/dispatch/scope.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/preview.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/task.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/proposal/approval.rs"
+            }
+          ]
+        },
+        {
+          "id": "A2",
+          "title": "创建任务工作树",
+          "what": "先在本机检查权限，不请求模型，通过后才能冻结。确认时核对终审单的内容摘要，有变化就拒绝。随后检查工作区，加锁校验地图和范围，从当前提交创建独立任务工作树。冻结不会启动模型，创建失败会说明原因。",
+          "code": [
+            "scripts/worktask.py",
+            "crates/archmap-host/src/checks.rs",
+            "crates/archmap-infra/src/worktree.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/worktask.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-host/src/checks.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/worktree.rs"
+            }
+          ]
+        }
+      ],
+      "tag": "扩展：严格流程"
+    },
+    {
+      "id": "B",
+      "name": "执行与验收",
+      "main": false,
+      "nodes": [
+        {
+          "id": "B1",
+          "title": "按角色生成任务和验收说明",
+          "what": "按冻结的角色、步骤、允许文件和必需测试生成每个阶段的提示词，带上业务待办、已批准差异、验收标准、上游交付和历史决策。业务方案按指定角色派工，并核对写入边界。提示词在终审时可以查看，冻结后不再变化。",
+          "code": [
+            "crates/archmap-core/src/business.rs",
+            "crates/archmap-host/src/dispatch/freeze.rs",
+            "crates/archmap-host/src/dispatch/review.rs",
+            "crates/archmap-runtime/src/run_host/mod.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-core/src/business.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-host/src/dispatch/freeze.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-host/src/dispatch/review.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/mod.rs"
+            }
+          ]
+        },
+        {
+          "id": "B2",
+          "title": "启动执行器",
+          "what": "用户在任务中心启动后，在任务工作树里按冻结参数运行。这台 Windows 电脑上只有 Codex 通过了实施隔离验证；Claude Code 需要 Proxy Guard，并和 Gemini 一样只审阅材料。宿主记录每次命令、文件改动、工具调用、退出码和用时，不保存输出正文，写入前过滤凭据。可以停止整个进程树，已有改动会保留。",
+          "code": [
+            "scripts/worktask.py",
+            "crates/archmap-host/src/host_actions.rs",
+            "crates/archmap-infra/src/agents/mod.rs",
+            "crates/archmap-infra/src/agents/protocol.rs",
+            "crates/archmap-infra/src/agents/action.rs",
+            "crates/archmap-infra/src/redact.rs",
+            "crates/archmap-runtime/src/run_host/handoff.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/worktask.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-host/src/host_actions.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/agents/mod.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/agents/protocol.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/agents/action.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/redact.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/handoff.rs"
+            }
+          ]
+        },
+        {
+          "id": "B3",
+          "title": "核对本次交付",
+          "what": "任务中心先说明现在的状态和下一步，再显示红线、差异、交付单、测试和验收证据。下一步规则由宿主按任务状态机给出。人工验收要勾选已核对差异并写明理由，只对看到的那份内容有效。全部通过并核验回执后，用户审阅合入内容、填写说明并确认，才会提交和快进合入；外置地图要单独确认。",
+          "code": [
+            "win/Views/TasksPage.cs",
+            "win/Ui/DiffView.cs",
+            "scripts/worktask.py",
+            "crates/archmap-host/src/next.rs",
+            "crates/archmap-host/src/guidance.rs",
+            "crates/archmap-runtime/src/run_host/review.rs",
+            "crates/archmap-runtime/src/integration.rs",
+            "crates/archmap-runtime/src/run_host/integrate.rs",
+            "crates/archmap-infra/src/worktree/external.rs",
+            "crates/archmap-runtime/src/run_host/worktask.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/Views/TasksPage.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Ui/DiffView.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "scripts/worktask.py"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-host/src/next.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-host/src/guidance.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/review.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/integration.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/integrate.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/worktree/external.rs"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/worktask.rs"
+            }
+          ]
+        },
+        {
+          "id": "B4",
+          "title": "运行态与地图差异",
+          "what": "活动文件变化、窗口回到前台或地图重新读取时，更新各步骤的状态、认领和进度，不定时轮询。正在执行的步骤会显示呼吸光环，系统关闭动画时保持静止。任务完成后，列出变化的锚点、范围外的文件和不在图上的新函数。每个函数只列一次，要选择归属或明确“不属于任何步骤”，后者还要再次确认，结果写入任务地图。",
+          "code": [
+            "scripts/map_activity.py",
+            "scripts/map_runtime.py",
+            "win/Model/MapOverlay.cs",
+            "win/Model/Engine.cs",
+            "win/MainWindow.Host.cs",
+            "win/Ui/Halo.cs",
+            "win/Views/RunOverlay.cs",
+            "win/Views/RunPanels.cs",
+            "win/Views/ActivityPanel.cs",
+            "win/Views/GraphView.cs",
+            "win/Views/FlowView.xaml",
+            "win/Views/FlowView.xaml.cs",
+            "crates/archmap-infra/src/change_diff.rs",
+            "crates/archmap-host/src/activity_work.rs",
+            "crates/archmap-host/src/map_watch.rs",
+            "crates/archmap-host/src/source_links.rs",
+            "crates/archmap-host/src/project/recent.rs",
+            "crates/archmap-infra/src/facts.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/map_activity.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "scripts/map_runtime.py"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Model/MapOverlay.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Model/Engine.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/MainWindow.Host.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Ui/Halo.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "win/Views/RunOverlay.cs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "win/Views/RunPanels.cs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "win/Views/ActivityPanel.cs"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "win/Views/GraphView.cs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "win/Views/FlowView.xaml"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "win/Views/FlowView.xaml.cs"
+            },
+            {
+              "id": "a13",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/change_diff.rs"
+            },
+            {
+              "id": "a14",
+              "kind": "file",
+              "file": "crates/archmap-host/src/activity_work.rs"
+            },
+            {
+              "id": "a15",
+              "kind": "file",
+              "file": "crates/archmap-host/src/map_watch.rs"
+            },
+            {
+              "id": "a16",
+              "kind": "file",
+              "file": "crates/archmap-host/src/source_links.rs"
+            },
+            {
+              "id": "a17",
+              "kind": "file",
+              "file": "crates/archmap-host/src/project/recent.rs"
+            },
+            {
+              "id": "a18",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts.rs"
+            }
+          ],
+          "settings": [
+            "ARCHMAP_ACTIVITY_ROOT"
+          ]
+        },
+        {
+          "id": "B5",
+          "title": "运行证据与测试状态",
+          "what": "支持给步骤绑定 JUnit 测试用例并导入测试报告，在全图、流程图和属性窗格上显示测试通过（绿）、失败（红）或过期标记（过期单独标出，不当作绿）；代码改动后旧结果自动标成过期，重导原报告仍保持过期并作为验收依据。支持把日志、调用链路、串口和 CAN 抓包按来源、时间和对应提交挂到接口模块上，在属性窗格与接口页展开查看原始文本并挂上新证据文件。接口页的证据面板始终跟着当前选中的模块，选中多个时不显示，证据只会挂到面板写明的模块上。",
+          "code": [
+            "scripts/map_activity.py",
+            "scripts/map_runtime.py",
+            "win/Model/MapOverlay.cs",
+            "win/Views/DetailsPane.cs",
+            "win/Views/ModulesView.xaml",
+            "win/Views/ModulesView.xaml.cs",
+            "win/Views/RunPanels.cs",
+            "win/Views/GraphView.cs",
+            "win/Views/FlowView.xaml",
+            "win/Views/FlowView.xaml.cs",
+            "crates/archmap-infra/src/evidence.rs",
+            "crates/archmap-runtime/src/run_host/redlines.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "scripts/map_activity.py"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "scripts/map_runtime.py"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Model/MapOverlay.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Views/DetailsPane.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/ModulesView.xaml"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Views/ModulesView.xaml.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "win/Views/RunPanels.cs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "win/Views/GraphView.cs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "win/Views/FlowView.xaml"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "win/Views/FlowView.xaml.cs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/evidence.rs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/redlines.rs"
+            }
+          ]
+        },
+        {
+          "id": "B6",
+          "title": "撤回合入",
+          "what": "已合入的任务可以在任务页撤回。宿主先在任务目录的临时工作树里从目标分支最新提交做还原提交，列出会恢复的文件；后来的提交改过同样的文件时拒绝并说明是哪些提交。人看过表单、写下原因后才确认，目标分支只快进，不重置、不强推、不碰未提交的改动；外置地图未再改动时恢复合入前的备份。撤回写进任务日志，任务和需求都显示“已撤回”。",
+          "code": [
+            "crates/archmap-runtime/src/run_host/revert.rs",
+            "crates/archmap-runtime/src/run_host/revert/checkout.rs",
+            "crates/archmap-infra/src/worktree/external.rs",
+            "crates/archmap-host/src/host_actions.rs",
+            "win/Views/TasksPage.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/revert.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/revert/checkout.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/worktree/external.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-host/src/host_actions.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/TasksPage.cs"
+            }
+          ]
+        },
+        {
+          "id": "B7",
+          "title": "用量与上限",
+          "what": "每次运行 Agent 记下用时、动作数，拿得到时记调用次数和 token 数，任务、阶段和每轮对话都能看到；拿不到的数不显示。终审单上可以设每一轮最多多少个动作、多少分钟，冻结进阶段输入（不进任务计划）。用到上限时宿主照停止的方式停下这一轮，任务进入“待你决定”，重做时可以沿用、改动或清除上限。",
+          "code": [
+            "crates/archmap-infra/src/agents/usage.rs",
+            "crates/archmap-runtime/src/run_host/metering.rs",
+            "crates/archmap-runtime/src/limits.rs",
+            "crates/archmap-host/src/usage.rs",
+            "win/Views/ReviewView.cs"
+          ],
+          "timing": "动作数和分钟数在运行中实时计数；Codex 的 token 数在一次运行结束时才有",
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/agents/usage.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/metering.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/limits.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-host/src/usage.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/ReviewView.cs"
+            }
+          ]
+        }
+      ],
+      "tag": "扩展：严格流程"
+    },
+    {
+      "id": "D",
+      "name": "业务需求到执行",
+      "main": false,
+      "nodes": [
+        {
+          "id": "D1",
+          "title": "提出业务需求",
+          "what": "点标题栏的“提业务需求”或按 Ctrl+N，直接打开业务需求对话并定位到输入框，不需要先选步骤。用户用业务语言写想要的结果。",
+          "code": [
+            "win/MainWindow.xaml",
+            "win/MainWindow.Host.cs",
+            "win/Views/ChatPane.cs",
+            "crates/archmap-host/src/chat.rs",
+            "crates/archmap-host/src/chat/commands.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/MainWindow.xaml"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/MainWindow.Host.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Views/ChatPane.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-host/src/chat.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-host/src/chat/commands.rs"
+            }
+          ]
+        },
+        {
+          "id": "D2",
+          "title": "生成业务方案",
+          "what": "宿主用所选模型和只读材料生成业务目标、使用流程、验收条件、技术分解和备选方案。缺项、未知角色或不存在的地图编号会使整版方案失效。停止、失败或换地图时不会派工。",
+          "code": [
+            "crates/archmap-host/src/chat.rs",
+            "crates/archmap-core/src/business.rs",
+            "crates/archmap-infra/src/agents/materials.rs",
+            "crates/archmap-infra/src/agents/claude_materials.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/chat.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-core/src/business.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/agents/materials.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/agents/claude_materials.rs"
+            }
+          ]
+        },
+        {
+          "id": "D3",
+          "title": "审核方案与反馈",
+          "what": "方案先显示目标、流程和验收条件。技术分解、备选方案、版本差异、发送范围和执行证据收在标签里。反馈会生成新版方案，旧版只能查看，不能派工。",
+          "code": [
+            "win/Views/ChatPane.cs",
+            "crates/archmap-host/src/chat.rs",
+            "crates/archmap-infra/src/proposal.rs",
+            "crates/archmap-host/src/chat/proposals.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/Views/ChatPane.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-host/src/chat.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/proposal.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-host/src/chat/proposals.rs"
+            }
+          ]
+        },
+        {
+          "id": "D4",
+          "title": "确认并执行方案",
+          "what": "最新一版方案可以直接审阅并派工、全部转入待办，或者只加入其中一项。派工使用同一张终审单，同样要检查权限、核对范围和确认冻结。旧版方案和失效的编号会被拒绝。",
+          "code": [
+            "win/Views/ChatPane.cs",
+            "win/Views/ReviewView.cs",
+            "crates/archmap-host/src/dispatch/prepare.rs",
+            "crates/archmap-host/src/checks.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/Views/ChatPane.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Views/ReviewView.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-host/src/dispatch/prepare.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-host/src/checks.rs"
+            }
+          ]
+        },
+        {
+          "id": "D5",
+          "title": "需求状态回到图上",
+          "what": "宿主按规则算出每条需求的状态和一句话：还没派工、有几条没通过、等你决定、进行中、已撤回、已完成、没有做完，以及逐条验收通过几条。全图和流程页在步骤上标出它所属需求的状态（一步涉及多条时取最要紧的），可以在地图顶部关掉；对话里当前方案下面显示派出去的任务各在哪一步。",
+          "code": [
+            "crates/archmap-host/src/view/requirements.rs",
+            "win/Views/GraphView.cs",
+            "win/Views/FlowView.xaml.cs",
+            "win/Views/ChatPane.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-host/src/view/requirements.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Views/GraphView.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Views/FlowView.xaml.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Views/ChatPane.cs"
+            }
+          ]
+        }
+      ],
+      "tag": "扩展：严格流程"
+    },
+    {
+      "id": "L",
+      "name": "多仓库",
+      "main": false,
+      "tag": "核心",
+      "nodes": [
+        {
+          "id": "L1",
+          "title": "仓库组",
+          "what": "把几个仓库编成一组：加文件夹或克隆；组的清单可以导出给别人，导入时缺的仓库照清单克隆；Ctrl+Shift+数字在组里切换。很大的仓库可以设成只看地图、不读代码。",
+          "code": [
+            "crates/archmap-infra/src/repo_group/file.rs",
+            "crates/archmap-host/src/repo_group.rs",
+            "win/MainWindow.RepoGroup.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/repo_group/file.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-host/src/repo_group.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.RepoGroup.cs"
+            }
+          ]
+        },
+        {
+          "id": "L2",
+          "title": "查更新和拉取",
+          "what": "查各仓库比远端落后多少（可以每小时自己查一次）；拉取只做快进，有本地改动或分叉的仓库不动，说明原因；拉来的改动标在图上，看过就去掉。",
+          "code": [
+            "crates/archmap-infra/src/repo_group/git.rs",
+            "crates/archmap-infra/src/changes.rs",
+            "crates/archmap-host/src/repo_group.rs",
+            "win/Views/ChangesPage.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/repo_group/git.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/changes.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-host/src/repo_group.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Views/ChangesPage.cs"
+            }
+          ]
+        },
+        {
+          "id": "L3",
+          "title": "系统图和跨仓库影响",
+          "what": "从各仓库的 HTTP 路由和消息话题找出谁调谁，把组里各仓库的地图拼成一张系统图，每个仓库走自己的主路；影响范围沿仓库之间的连接继续走（命令行和 MCP 的 impact）。",
+          "code": [
+            "crates/archmap-infra/src/repo_group/links.rs",
+            "crates/archmap-infra/src/repo_group/system.rs",
+            "crates/archmap-core/src/graph.rs",
+            "crates/archmap-cli/src/across.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/repo_group/links.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/repo_group/system.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-core/src/graph.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/across.rs"
+            }
+          ]
+        },
+        {
+          "id": "L4",
+          "title": "模块库和并排比较",
+          "what": "在组里所有地图的步骤里模糊搜索（Ctrl+Shift+F，Agent 用 MCP 的 library）；勾两到四步并排比大小、接口、依赖、测试、被调用、最近改动和许可证。",
+          "code": [
+            "crates/archmap-infra/src/repo_group/library.rs",
+            "crates/archmap-infra/src/repo_group/compare.rs",
+            "win/MainWindow.Library.cs",
+            "crates/archmap-cli/src/mcp.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/repo_group/library.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/repo_group/compare.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.Library.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/mcp.rs"
+            }
+          ]
+        },
+        {
+          "id": "L5",
+          "title": "组装新项目",
+          "what": "从别的仓库挑步骤放进新项目，加之前就看到它要带走什么，写明怎么用、去掉哪些函数；组装单只列要带走的代码、依赖和许可证；托盘上看进度、撤销重做；单子之外的改动和来源仓库被改都会提醒。",
+          "code": [
+            "crates/archmap-infra/src/assembly/take.rs",
+            "crates/archmap-infra/src/assembly/license.rs",
+            "crates/archmap-infra/src/assembly/plan.rs",
+            "crates/archmap-infra/src/assembly/order.rs",
+            "crates/archmap-host/src/assembly.rs",
+            "win/MainWindow.Assembly.cs",
+            "win/MainWindow.Tray.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/assembly/take.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/assembly/license.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/assembly/plan.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/assembly/order.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-host/src/assembly.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/MainWindow.Assembly.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "win/MainWindow.Tray.cs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M",
+      "name": "界面语言",
+      "main": false,
+      "tag": "核心",
+      "nodes": [
+        {
+          "id": "M1",
+          "title": "界面文字和语言",
+          "what": "窗口和后台服务读同一份 Fluent 文字表，中文是原文；在“更多 › 语言”里切换，马上生效，下次照旧；地图本身的文字不翻译。",
+          "code": [
+            "crates/archmap-infra/src/i18n.rs",
+            "win/Ui/Tr.cs",
+            "win/MainWindow.Language.cs",
+            "assets/i18n/zh-CN.ftl"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/i18n.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/Ui/Tr.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.Language.cs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "assets/i18n/zh-CN.ftl"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "modules": [],
+  "links": [
+    {
+      "from": "A2",
+      "to": "B1",
+      "label": "任务工作树"
+    },
+    {
+      "from": "A3",
+      "to": "F3",
+      "label": "检查进行中任务冲突"
+    },
+    {
+      "from": "A2",
+      "to": "F3",
+      "label": "登记并行任务工作树"
+    },
+    {
+      "from": "C1",
+      "to": "B2",
+      "label": "受保护的只读对话"
+    },
+    {
+      "from": "D2",
+      "to": "B2",
+      "label": "受保护的只读方案生成"
+    },
+    {
+      "from": "D4",
+      "to": "A3",
+      "label": "业务方案预演与范围圈定"
+    },
+    {
+      "from": "D4",
+      "to": "A2",
+      "label": "这一版方案的临时清单"
+    },
+    {
+      "from": "E2",
+      "to": "B1",
+      "label": "步骤验收标准进入验收提示"
+    },
+    {
+      "from": "E3",
+      "to": "A1",
+      "label": "批准的地图差异加入改动清单"
+    },
+    {
+      "from": "E3",
+      "to": "B3",
+      "label": "验收逐条核对已批准差异"
+    },
+    {
+      "from": "B2",
+      "to": "F1",
+      "label": "按角色挂载只读或读写 MCP"
+    },
+    {
+      "from": "B2",
+      "to": "B4",
+      "label": "轮询读写与改动更新步骤状态"
+    },
+    {
+      "from": "F1",
+      "to": "B4",
+      "label": "Agent 认领、进度与事件写入叠加层"
+    },
+    {
+      "from": "F1",
+      "to": "F2",
+      "label": "挂起步骤待答问题"
+    },
+    {
+      "from": "F1",
+      "to": "E3",
+      "label": "提交地图差异提案新版本"
+    },
+    {
+      "from": "F1",
+      "to": "B5",
+      "label": "登记 JUnit 结果与模块证据"
+    },
+    {
+      "from": "F2",
+      "to": "B1",
+      "label": "历史决策带入重做提示与 where"
+    },
+    {
+      "from": "F2",
+      "to": "E1",
+      "label": "回答写入地图历史（decision）"
+    },
+    {
+      "from": "F3",
+      "to": "B4",
+      "label": "按任务筛选图上运行态与证据"
+    },
+    {
+      "from": "B4",
+      "to": "E1",
+      "label": "新函数收进步骤或标为流程外"
+    },
+    {
+      "from": "B5",
+      "to": "B3",
+      "label": "测试状态与过期判定进入验收"
+    },
+    {
+      "from": "F4",
+      "to": "A1",
+      "label": "待办和终审操作交给宿主"
+    },
+    {
+      "from": "F4",
+      "to": "C1",
+      "label": "对话由宿主执行"
+    },
+    {
+      "from": "F4",
+      "to": "F3",
+      "label": "任务状态和动作显示在窗口"
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-11-27 00:39",
+      "ids": [
+        "A1",
+        "A2",
+        "B3"
+      ],
+      "note": "Codex 将地图和源码目录校验前移，Claude 更新右栏状态与地图说明，并只读验收后端交付。",
+      "rev": "723a079",
+      "by": "Codex、Claude Code"
+    },
+    {
+      "at": "2026-11-27 18:03",
+      "ids": [
+        "A2",
+        "B1",
+        "B2",
+        "D1",
+        "D2",
+        "D4",
+        "E1"
+      ],
+      "note": "交付清单 1–9 的后端实现：步骤标准与决策、工作态和差异、范围预演和逐项验收、MCP、提案、并行任务及运行证据。WinUI 构建通过；视图接线交总设计，真实 Codex MCP 客户端在当前嵌套沙箱启动遇到系统错误 5，待宿主复核。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-11-29 17:44",
+      "ids": [
+        "A1",
+        "A2",
+        "A3",
+        "B1",
+        "B2",
+        "B3",
+        "B4",
+        "B5",
+        "C1",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "E1",
+        "E2",
+        "E3",
+        "F1",
+        "F2",
+        "F3"
+      ],
+      "note": "完成后端 1–9 与前端 10–17 整合验收：修复 Engine.cs 联接路径比对、map_activity.py overlay 重做轮次隔离与 codex_mcp_smoke.py SQLite 句柄关闭。复验通过 Python 单测 47/47、C# DispatchParameters 与 BusinessPlan、Codex MCP 离线探针（退出码 0）、C#↔Python 端到端集成探针 6/6、WinUI Release x64 构建（0 警告 0 错误）及地图 check/build/anchors status（6 段 19 步、94 锚点）。WinUI 交互式 GUI、Cursor/Claude 真实外部客户端与在线模型回合未实测。",
+      "rev": "f044a84",
+      "by": "Gemini 整合验收"
+    },
+    {
+      "at": "2026-11-29 18:30",
+      "ids": [
+        "A1",
+        "A3",
+        "B1",
+        "B2",
+        "B4",
+        "C1",
+        "D1",
+        "D2",
+        "D4",
+        "F3"
+      ],
+      "note": "完成角色与执行 Agent 映射、Gemini 接替 Claude 与按 Agent 四态任务看板改造：右栏可直观调整并保存各角色对应的执行 Agent（Gemini/Codex/Claude），派工确认前预演并冻结角色分工与模型；AgentRunner 接入真实 Gemini（agy）流式执行与模型列举，Codex 保留可选，Claude 始终受 Proxy Guard 保护；任务看板与 worktask.py board 整合既有历史任务记录与全图步骤定位，按 Agent 展示职责、模型、当前步骤、最近真实进展与时间并区分运行/等待/失败/完成，无进度时如实展示。已补充 C# 与 Python 针对性测试，待宿主执行构建与测试验证。",
+      "by": "Gemini 4 Neon"
+    },
+    {
+      "at": "2026-11-29",
+      "ids": [
+        "A1",
+        "A3",
+        "A2",
+        "B1",
+        "B2",
+        "B3",
+        "B4",
+        "B5",
+        "C1",
+        "E1",
+        "E2",
+        "E3",
+        "F1",
+        "F2",
+        "F3"
+      ],
+      "note": "v3.1 Rust 工程对照。现有业务编号同时列出对应的新旧源码。前端独立复核由 Gemini 负责，本轮 Windows 候选已退回。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-11-29",
+      "ids": [
+        "A3",
+        "B2",
+        "B3",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "F2",
+        "F3"
+      ],
+      "note": "Rust 工作树增加业务对话、模型材料审阅、独立任务 CLI、接力、外置地图确认和十万条活动分页的实现位置。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-11-29",
+      "ids": [
+        "A1",
+        "A3",
+        "B3",
+        "B4",
+        "B5",
+        "E1",
+        "E2",
+        "E3",
+        "F3"
+      ],
+      "note": "补回桌面手工接口和属性编辑、全图搜索与源码定位、引脚和运行证据、外部改图重载及项目分工入口。提案从人工批准的事件冻结本次勾选差异，宿主按隔离工作树中的实际代码和地图逐条核验。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-11-30",
+      "ids": [
+        "B4",
+        "B5",
+        "D3",
+        "D4",
+        "F3"
+      ],
+      "note": "Rust 工作台补齐全图归属与追踪、方案反馈和版本终审、六类红线与多任务台账。Windows 主题与画布同步，项目可选择减少动效。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-11-30",
+      "ids": [
+        "B4"
+      ],
+      "note": "从地图解析源码和符号时，事实引擎把每次 CBM 调用及其 Git 子进程作为一组运行，可在取消或超时时一并终止。 属性输入框保留焦点，Alt+1 至 Alt+6 不再写入多余数字。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-11-30",
+      "ids": [
+        "F3"
+      ],
+      "note": "从任务中心打开 VS Code 时，先核对隔离工作树，再传入标准文件 URI，保留带空格、中文及特殊字符的路径。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-01 00:20",
+      "ids": [
+        "A1",
+        "A2",
+        "A3",
+        "B1",
+        "B2",
+        "B3",
+        "B4",
+        "B5",
+        "C1",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "E1",
+        "E2",
+        "E3",
+        "F1",
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "note": "按用户要求，桌面改用 WinUI 3 原生窗口。派工、任务、合入、对话和归类的规则集中到 Rust 宿主 archmap-host，窗口只显示状态、转达操作，原 WinUI 里的重复逻辑已删除。宿主记录 Agent 的具体动作、来源和用时；每个新函数只列一次，归类时要明确选择。活动写入后窗口自动更新，不再定时轮询。窗口数据单独存放，不写旧版目录。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-01 02:00",
+      "ids": [
+        "B4"
+      ],
+      "note": "减少动效时，全图的悬停光效直接到位，不再渐变。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-01 03:14",
+      "ids": [
+        "B4",
+        "C1",
+        "D2"
+      ],
+      "note": "光环改为每秒刷新 30 次，全图隐藏或任务停止时也停止。Claude 对话只能选官方目录里的精确型号；当前型号不在目录里时会提示改选，不会自动更换。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-01 14:17",
+      "ids": [
+        "B2",
+        "C1",
+        "D2"
+      ],
+      "note": "Claude 型号列表改用每个别名实际对应的精确型号，默认的 claude-opus-5-5 可以用于对话和验收。读取列表、断网预检和正式发送都不再带入其他工具的 Claude 服务、密钥和型号设置。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-01 15:32",
+      "ids": [
+        "B4"
+      ],
+      "note": "全图缩到最小时，不再因为算出负的宽度而出错；即使某次绘制失败，后面也能继续画，界面用中文提示。画面外的连线不再创建绘图对象，直线直接画，所有箭头共用一个图形，拖动大地图时不再反复暂停。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-01 18:33",
+      "ids": [
+        "B4"
+      ],
+      "note": "要看的步骤会留在画面里，直到用户自己移动地图或选中别的内容。打开地图、从别的页面定位或窗口大小变化时，结果不再取决于画布和数据谁先准备好。流程页等列表准备好后再滚动，并检查整行是否显示完整；在列表里选步骤时，追踪标记会一起更新。--select 只用于打开的第一张地图。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-01 18:33",
+      "ids": [
+        "B5"
+      ],
+      "note": "在接口页的列表里选模块时，证据面板和它的读屏名称会一起换到新模块，不会把证据挂到之前的模块上。面板让列表变矮时，选中的行仍然完整显示。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-01 21:24",
+      "ids": [
+        "B2",
+        "C1",
+        "D2"
+      ],
+      "note": "能从 Antigravity 的图标路径找到 agy.exe，安装文件夹是链接时也可以。由 ArchMap 启动 agy 时会关闭它的自动更新。读取型号列表和版本时，主程序结束就返回，并停止它留下的后台进程；实施和审阅仍等所有进程结束。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-01 22:05",
+      "ids": [
+        "C1",
+        "D2"
+      ],
+      "note": "Claude Code 自己生成的提示（例如用量上限、没有登录或请求出错）不再显示成“型号不符”，会隐去凭据后显示原因，仍算失败。型号真的不符时，会写明选择的和收到的型号。拒绝条件没有放宽。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-02 00:43",
+      "ids": [
+        "A1",
+        "A3",
+        "B3",
+        "B4",
+        "B5",
+        "F3",
+        "F4"
+      ],
+      "note": "界面默认只显示人读得懂的内容：任务用所做步骤的名称，阶段用角色名，状态栏显示分支，差异按文件名和行号分段。任务编号、提交号、内容快照、工作树路径、动作序号和本机检查的技术细节不再显示在页面上，保留在原始数据、复制操作和悬停提示里。宿主的提示改用任务名称。验收角色改成按名称选择。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-02 02:14",
+      "ids": [
+        "A1",
+        "B3",
+        "B5",
+        "F3",
+        "F4"
+      ],
+      "note": "补上第一轮漏掉的同类内容：活动流的合入记录不再显示提交号，Agent 用通常的名称；单个阶段交付的改动不再用快照做标题；必需测试的状态和停止原因改用中文说明；派工检查和宿主提示里的任务、角色改用名称。",
+      "rev": "449b251",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-02 23:24",
+      "ids": [
+        "B6",
+        "B7",
+        "D5",
+        "E4",
+        "F5",
+        "B3",
+        "D4",
+        "F3"
+      ],
+      "note": "v3.3 接得上：在窗口里建地图、补地图；需求状态回到图上；合入后能撤回；用量与上限；对话里看派出去的进度；待你决定的提醒；按钮、列表、地图标记的交互和动效打磨",
+      "rev": "085cb35",
+      "by": "Claude Code"
+    },
+    {
+      "at": "2026-12-04 21:14",
+      "ids": [
+        "H1",
+        "H3",
+        "H4",
+        "G2",
+        "G3",
+        "J2",
+        "J3",
+        "J5",
+        "I1",
+        "K1",
+        "A1",
+        "A3",
+        "B1",
+        "D4"
+      ],
+      "note": "按职责拆核心模块（第一张地图、下钻、派工），地图和代码相接的部分合成一处；补上核心的五段，严格流程标成扩展、移出主路",
+      "rev": "d865a23",
+      "by": "Claude Code（claude-opus-5-5）"
+    }
+  ]
+}

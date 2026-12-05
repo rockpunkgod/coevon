@@ -1,0 +1,92 @@
+{
+  "exclude": {
+    "status": 0,
+    "same_map_and_note": true
+  },
+  "include": {
+    "status": 0,
+    "same_map_and_note": true
+  },
+  "duplicate": {
+    "status": 0,
+    "same_map_and_note": true
+  },
+  "already-mapped": {
+    "status": 1,
+    "same_map_and_note": true
+  },
+  "unknown": {
+    "status": 1,
+    "same_map_and_note": true
+  },
+  "add-module": {
+    "status": 0,
+    "same_map_and_note": true
+  },
+  "preview-partial": {
+    "matching_semantic_fields": [
+      "selected",
+      "up",
+      "down",
+      "files",
+      "map_files",
+      "fact_files",
+      "file_owners",
+      "owners",
+      "roles",
+      "modules",
+      "conflicts"
+    ],
+    "fact_states": [
+      "error"
+    ]
+  },
+  "preview-cbm": {
+    "matching_semantic_fields": [
+      "selected",
+      "up",
+      "down",
+      "files",
+      "map_files",
+      "fact_files",
+      "file_owners",
+      "owners",
+      "roles",
+      "modules",
+      "conflicts"
+    ],
+    "fact_states": [
+      "ok",
+      "partial"
+    ]
+  },
+  "map-diff": {
+    "files": [
+      "app.py",
+      "bridge.go",
+      "fresh.py"
+    ],
+    "touched": [
+      "A1"
+    ],
+    "out_of_scope": [],
+    "new_functions": [
+      "app.py:new_fn",
+      "bridge.go:relay",
+      "fresh.py:helper"
+    ]
+  },
+  "touched": {
+    "names": {
+      "A1": [
+        "sample"
+      ]
+    },
+    "unmapped": [
+      "app.py: idle",
+      "app.py: new_fn",
+      "bridge.go: relay",
+      "fresh.py: helper"
+    ]
+  }
+}

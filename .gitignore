@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+[Bb]in/
+[Oo]bj/
+.vs/
+# ArchMap renders this view with the current checkout and engine paths.
+/docs/arch-map.md
+
+/target/

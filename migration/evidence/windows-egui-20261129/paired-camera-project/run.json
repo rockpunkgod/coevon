@@ -1,0 +1,226 @@
+{
+  "nodes": 19,
+  "stages": 6,
+  "modules": 0,
+  "map_sha256": "ece59aad846d71557ec66a62a257d92766c9464477d9b5bb07bfcf2f944f6034",
+  "case": "existing project opened read-only",
+  "runs": [
+    {
+      "order": 1,
+      "version": "baseline",
+      "sha": "270f870dd43d6b530fb5ec19f2a37be20dee945a666869216997b11be44e9623",
+      "monitor": {
+        "device": "\\\\.\\DISPLAY1",
+        "monitor": [
+          2560,
+          886,
+          5120,
+          2486
+        ],
+        "window": [
+          2640,
+          966,
+          4272,
+          2010
+        ],
+        "dpi": 144,
+        "nominal_hz": 240
+      },
+      "measured_seconds": 8.00024169921875,
+      "input_count": 2040,
+      "captured": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 1662,
+        "consecutive_distinct_canvas_frames": 1406,
+        "capture_intervals_ms": {
+          "p50": 4.167,
+          "p95": 8.333,
+          "p99": 8.336
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 4.167,
+          "p95": 12.5,
+          "p99": 16.666
+        },
+        "observed_distinct_per_second": 175.74,
+        "long_distinct_intervals_above_25ms": 4,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      },
+      "app_update_interval_ms": {
+        "p50": 4.175,
+        "p95": 5.478,
+        "p99": 6.491
+      },
+      "app_cpu_ms": {
+        "p50": 0.69,
+        "p95": 1.833,
+        "p99": 2.596
+      }
+    },
+    {
+      "order": 2,
+      "version": "candidate",
+      "sha": "83e31e9d692a5305fefb48c16bd6d0bd31b5d608a63bbb5e7aeff8cb6447502f",
+      "monitor": {
+        "device": "\\\\.\\DISPLAY1",
+        "monitor": [
+          2560,
+          886,
+          5120,
+          2486
+        ],
+        "window": [
+          2640,
+          966,
+          4272,
+          2010
+        ],
+        "dpi": 144,
+        "nominal_hz": 240
+      },
+      "measured_seconds": 8.00044970703125,
+      "input_count": 2040,
+      "captured": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 1345,
+        "consecutive_distinct_canvas_frames": 1244,
+        "capture_intervals_ms": {
+          "p50": 4.167,
+          "p95": 8.336,
+          "p99": 12.501
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 4.167,
+          "p95": 12.5,
+          "p99": 16.667
+        },
+        "observed_distinct_per_second": 155.49,
+        "long_distinct_intervals_above_25ms": 4,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      },
+      "app_update_interval_ms": {
+        "p50": 4.179,
+        "p95": 5.551,
+        "p99": 6.853
+      },
+      "app_cpu_ms": {
+        "p50": 0.754,
+        "p95": 1.979,
+        "p99": 2.84
+      }
+    },
+    {
+      "order": 3,
+      "version": "candidate",
+      "sha": "83e31e9d692a5305fefb48c16bd6d0bd31b5d608a63bbb5e7aeff8cb6447502f",
+      "monitor": {
+        "device": "\\\\.\\DISPLAY1",
+        "monitor": [
+          2560,
+          886,
+          5120,
+          2486
+        ],
+        "window": [
+          2640,
+          966,
+          4272,
+          2010
+        ],
+        "dpi": 144,
+        "nominal_hz": 240
+      },
+      "measured_seconds": 8.00041650390625,
+      "input_count": 2040,
+      "captured": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 1426,
+        "consecutive_distinct_canvas_frames": 1271,
+        "capture_intervals_ms": {
+          "p50": 4.167,
+          "p95": 8.334,
+          "p99": 16.666
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 4.167,
+          "p95": 12.5,
+          "p99": 20.832
+        },
+        "observed_distinct_per_second": 158.87,
+        "long_distinct_intervals_above_25ms": 6,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      },
+      "app_update_interval_ms": {
+        "p50": 4.194,
+        "p95": 5.908,
+        "p99": 9.64
+      },
+      "app_cpu_ms": {
+        "p50": 0.733,
+        "p95": 2.287,
+        "p99": 3.937
+      }
+    },
+    {
+      "order": 4,
+      "version": "baseline",
+      "sha": "270f870dd43d6b530fb5ec19f2a37be20dee945a666869216997b11be44e9623",
+      "monitor": {
+        "device": "\\\\.\\DISPLAY1",
+        "monitor": [
+          2560,
+          886,
+          5120,
+          2486
+        ],
+        "window": [
+          2640,
+          966,
+          4272,
+          2010
+        ],
+        "dpi": 144,
+        "nominal_hz": 240
+      },
+      "measured_seconds": 8.000255615234375,
+      "input_count": 2040,
+      "captured": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 895,
+        "consecutive_distinct_canvas_frames": 753,
+        "capture_intervals_ms": {
+          "p50": 8.331,
+          "p95": 16.666,
+          "p99": 34.31
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 8.334,
+          "p95": 20.829,
+          "p99": 39.2
+        },
+        "observed_distinct_per_second": 94.12,
+        "long_distinct_intervals_above_25ms": 21,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      },
+      "app_update_interval_ms": {
+        "p50": 4.183,
+        "p95": 6.24,
+        "p99": 14.822
+      },
+      "app_cpu_ms": {
+        "p50": 0.696,
+        "p95": 2.13,
+        "p99": 3.445
+      }
+    }
+  ],
+  "system_client_area_animations": false
+}

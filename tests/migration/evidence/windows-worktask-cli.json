@@ -1,0 +1,40 @@
+{
+  "task": "run-1VdEoy",
+  "branch": "test-target",
+  "baseline": "96aa67d33208c877c96ab1f06c272b81e74b0bf3",
+  "commands": [
+    "baseline",
+    "create",
+    "board",
+    "inspect",
+    "conflicts",
+    "checkpoint",
+    "observe",
+    "verify",
+    "accept",
+    "prepare",
+    "merge",
+    "link",
+    "export",
+    "import"
+  ],
+  "attempt": 1,
+  "snapshot": "60eabaff736906057264e9db6fd2ef81b2c883011bc1f5b887130600c702c677",
+  "commit": "b8f13d6d057f2839bccae8e8d8f19d32dce855cb",
+  "target_bytes_checked": true,
+  "rejected": [
+    "forged event",
+    "scope conflict",
+    "missing review",
+    "stale proof",
+    "changed target",
+    "restart accepted/committed",
+    "legacy write"
+  ],
+  "external_map_explicit_flag_required": true,
+  "external_map_backup_verified": true,
+  "external_map_keeps_target_head": true,
+  "committed_only_retried": true,
+  "providers": "deterministic implementation and manual review in test-only API",
+  "model_calls": 0
+}

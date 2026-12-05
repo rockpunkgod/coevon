@@ -1,0 +1,40 @@
+[package]
+name="archmap-infra"
+version="1.0.0"
+edition="2021"
+[dependencies]
+url="2.5"
+toml={version="0.8",features=["preserve_order"]}
+serde_yaml="0.9.34"
+rustpython-parser={version="=0.4.0",default-features=false,features=["num-bigint","full-lexer"]}
+rustpython-ast={version="=0.4.0",default-features=false,features=["num-bigint","fold","visitor"]}
+tree-sitter-python="=0.25.0"
+tree-sitter-c-sharp="0.23"
+tree-sitter-rust="=0.24.2"
+tree-sitter-javascript="=0.25.0"
+tree-sitter-typescript="=0.23.2"
+roxmltree="0.21"
+tree-sitter='=0.25.2'
+tree-sitter-c='=0.24.1'
+tree-sitter-cpp='=0.23.4'
+regex='1'
+nucleo-matcher = "0.3"
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+spdx = { version = "0.13", default-features = false, features = ["detection", "text"] }
+archmap-core={path="../archmap-core"}
+serde_json={version="1",features=["preserve_order"]}
+sha2="0.10"
+sha1="=0.10.6"
+tempfile="3"
+chrono={version="0.4",default-features=false,features=["clock"]}
+dunce="1"
+serde={version="1",features=["derive"]}
+process-wrap={version="11",features=["std"]}
+rusqlite={version="0.37",features=["bundled"]}
+[target.'cfg(windows)'.dependencies]
+known-folders="1.4"
+winreg="0.55"
+windows-sys={version="0.61",features=["Win32_UI_Shell","Win32_Foundation","Win32_System_Threading","Win32_Storage_FileSystem","Win32_System_IO","Win32_Security"]}
+[target.'cfg(not(windows))'.dependencies]
+shlex="2"

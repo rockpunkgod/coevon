@@ -1,0 +1,86 @@
+{
+  "legacy_sha256": "36044d9019fca039aa10f432838e2166a94a483a10e61e485b4c9c897cbc8eee",
+  "native_sha256": "96cb1574e52789011cb2de7e447e657fe6c846765ac2221c88833a6e07a40a4d",
+  "cbm_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680",
+  "same_detached_head_equal_scoped_identity": true,
+  "unrelated_log_and_out_of_scope_file_stable": true,
+  "dirty_detached_source_changes_only_its_fingerprint": true,
+  "coverage_details_match": true,
+  "source_changed_after_engine_request_refused_by_both": true,
+  "workspace_local_temp_redirected_to_outside_cache": true,
+  "queries": [
+    {
+      "command": "locate",
+      "args": [
+        "--symbol",
+        "common"
+      ],
+      "status": "partial",
+      "error": "AMBIGUOUS"
+    },
+    {
+      "command": "impact",
+      "args": [
+        "--symbol",
+        "common"
+      ],
+      "status": "partial",
+      "error": "AMBIGUOUS"
+    },
+    {
+      "command": "callees",
+      "args": [
+        "--symbol",
+        "absent"
+      ],
+      "status": "partial",
+      "error": "INCOMPLETE_COVERAGE"
+    },
+    {
+      "command": "locate",
+      "args": [
+        "--symbol",
+        "absent",
+        "--file",
+        "src/alpha.py"
+      ],
+      "status": "error",
+      "error": "NOT_FOUND"
+    },
+    {
+      "command": "symbols",
+      "args": [
+        "--file",
+        "../outside"
+      ],
+      "status": "error",
+      "error": "INVALID_ARGUMENT"
+    },
+    {
+      "command": "locate",
+      "args": [
+        "--symbol",
+        "common",
+        "--file",
+        "./src/alpha.py"
+      ],
+      "status": "ok",
+      "error": null
+    },
+    {
+      "command": "impact",
+      "args": [
+        "--symbol",
+        "main",
+        "--direction",
+        "down",
+        "--depth",
+        "3",
+        "--limit",
+        "1"
+      ],
+      "status": "ok",
+      "error": null
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "release": "3.1.0",
+  "candidate": 1,
+  "sha256": "62b7ee8db1fddf15d5527c9075ba22de8fb6864cb39ec3a649c5ba6fae7414fc",
+  "zip_bytes": 52884436,
+  "manifest_sha256": "cb0473860ed2677c94fa58d414721466c91eca217e0ab12db19793d4940395e2",
+  "lock_file_sha256": "474a40410d403c852bcee5f26c01173d0988649dd3fe244ecc62bccc89c28cc0",
+  "format": 1,
+  "freeze_utc": "2026-11-29T13:56:21.446224+00:00",
+  "branch": "feat/v3.1-rust-edition",
+  "git_base_head": "b18fd981d5b47a020278aa76faea88d86f025dfa",
+  "uncommitted_source_at_freeze": true,
+  "source_manifest_sha256": "67e45bcfc824d61edaa0c1821f86bb926f8bff438b525cb4415d17b552a34756",
+  "source_file_count": 368,
+  "build_inputs_sha256": "c109b1e00df0c6f265253837b026e7ed7e68d202713be95ce9ad30b4242289fa",
+  "build_input_count": 148,
+  "cargo_lock_sha256": "4d1728ebc3b46f78690abeea8138b3fbe7a80112c0e3a632c4eb911b9dfd1505",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "target": "x86_64-pc-windows-msvc",
+  "products": {
+    "archmap.exe": {
+      "sha256": "e2d46e8f4f2c7a1e807a2deb8b301ca9ec3e1d139f7ac5d6b20649fc7be073e1",
+      "bytes": 28997120
+    },
+    "archmap-desktop.exe": {
+      "sha256": "d84628d1908a41e4beaafc48b27d21540512802e32f4ab14e7f6fcdd7ec40fe9",
+      "bytes": 32419840
+    },
+    "archmap-install.exe": {
+      "sha256": "b6a3d8dd9bcfd4dc8a6d3a3d13eaa33003d17ee76e26ec190c2685fd1a3920c3",
+      "bytes": 1113600
+    }
+  },
+  "cbm_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680",
+  "payload_files_verified": 177,
+  "dependencies_with_notices": 277,
+  "third_party_inventory_sha256": "e28259bdbedc33a954ffdee3f971ea3d76e262209bde638b4e670730d75471db",
+  "static_crt": true,
+  "pe_imports": {
+    "archmap.exe": [
+      "advapi32.dll",
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "bcryptprimitives.dll",
+      "kernel32.dll",
+      "ntdll.dll",
+      "ole32.dll",
+      "oleaut32.dll",
+      "shell32.dll"
+    ],
+    "archmap-desktop.exe": [
+      "advapi32.dll",
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "bcryptprimitives.dll",
+      "dwmapi.dll",
+      "gdi32.dll",
+      "imm32.dll",
+      "KERNEL32.dll",
+      "ntdll.dll",
+      "ole32.dll",
+      "oleaut32.dll",
+      "opengl32.dll",
+      "shell32.dll",
+      "shlwapi.dll",
+      "uiautomationcore.dll",
+      "user32.dll",
+      "uxtheme.dll"
+    ],
+    "archmap-install.exe": [
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "bcryptprimitives.dll",
+      "KERNEL32.dll",
+      "ntdll.dll"
+    ],
+    "codebase-memory-mcp.exe": [
+      "ADVAPI32.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll",
+      "api-ms-win-crt-environment-l1-1-0.dll",
+      "api-ms-win-crt-filesystem-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-locale-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-multibyte-l1-1-0.dll",
+      "api-ms-win-crt-private-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-time-l1-1-0.dll",
+      "api-ms-win-crt-utility-l1-1-0.dll",
+      "KERNEL32.dll",
+      "SHELL32.dll",
+      "WS2_32.dll"
+    ]
+  }
+}

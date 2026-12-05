@@ -1,0 +1,9 @@
+{
+  "wgl_dc": true,
+  "wgl_oml_advertised": false,
+  "wgl_oml_callable": false,
+  "vendor": "NVIDIA Corporation",
+  "renderer": "NVIDIA GeForce RTX 5070 Laptop GPU/PCIe/SSE2",
+  "gl": "3.3.0 NVIDIA 621.14",
+  "dwm_compositor_hz": 240.003840061441
+}

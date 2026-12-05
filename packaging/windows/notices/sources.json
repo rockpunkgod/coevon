@@ -1,0 +1,388 @@
+{
+  "accesskit@0.21.1": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/0b6901a8c8e6fb1cb5a2dc7c19dc7bee1cc5ad09/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/0b6901a8c8e6fb1cb5a2dc7c19dc7bee1cc5ad09/LICENSE-MIT"
+    },
+    {
+      "name": "LICENSE.chromium",
+      "file": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/0b6901a8c8e6fb1cb5a2dc7c19dc7bee1cc5ad09/LICENSE.chromium"
+    }
+  ],
+  "accesskit_consumer@0.31.0": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3/LICENSE-MIT"
+    },
+    {
+      "name": "LICENSE.chromium",
+      "file": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3/LICENSE.chromium"
+    }
+  ],
+  "accesskit_windows@0.29.2": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3/LICENSE-MIT"
+    },
+    {
+      "name": "LICENSE.chromium",
+      "file": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3/LICENSE.chromium"
+    }
+  ],
+  "accesskit_winit@0.29.2": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3/LICENSE-MIT"
+    },
+    {
+      "name": "LICENSE.chromium",
+      "file": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308.txt",
+      "url": "https://raw.githubusercontent.com/AccessKit/accesskit/5801c4a49ff9b2c9ec3f77b3c31272d0da4c5cd3/LICENSE.chromium"
+    }
+  ],
+  "clipboard-win@5.4.3": [
+    {
+      "name": "LICENSE",
+      "file": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566.txt",
+      "url": "https://raw.githubusercontent.com/DoumanAsh/clipboard-win/ed27008ae5d1f10cfbb266de039f0fb35fd05a56/LICENSE"
+    }
+  ],
+  "ecolor@0.33.3": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-MIT"
+    }
+  ],
+  "eframe@0.33.3": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-MIT"
+    }
+  ],
+  "egui-wgpu@0.33.3": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-MIT"
+    }
+  ],
+  "egui-winit@0.33.3": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-MIT"
+    }
+  ],
+  "egui@0.33.3": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-MIT"
+    }
+  ],
+  "egui_glow@0.33.3": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-MIT"
+    }
+  ],
+  "emath@0.33.3": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-MIT"
+    }
+  ],
+  "epaint@0.33.3": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-MIT"
+    }
+  ],
+  "epaint_default_fonts@0.33.3": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "95ca92f5f8ea5231f1580b3a2a799e8260af3114b900e1def5355a7f44bcf60c.txt",
+      "url": "https://raw.githubusercontent.com/emilk/egui/44cdd653e2317d300fb8a6c9c36b03f23991e803/LICENSE-MIT"
+    }
+  ],
+  "fluent-langneg@0.13.1": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "5db2b182453ff32ed40f7da63589c9667a3f8bd8b16b1471b152caae56f77e45.txt",
+      "url": "https://docs.rs/crate/fluent-bundle/0.16.0/source/LICENSE-APACHE"
+    }
+  ],
+  "gl_generator@0.14.0": [
+    {
+      "name": "LICENSE",
+      "file": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30.txt",
+      "url": "https://raw.githubusercontent.com/brendanzab/gl-rs/ea503e8d5fb6d73c6030e6191ce738cd3bf3433e/LICENSE"
+    }
+  ],
+  "hexf-parse@0.2.1": [
+    {
+      "name": "Cargo.toml",
+      "file": "4a56dbdbc12054fd33b7a2634a45cbbe6fe12f5e6f4081002cbfa527f7220c70.txt",
+      "url": "https://raw.githubusercontent.com/lifthrasiir/hexf/4225763d744183d720f575ae96d04161b4d08ea0/parse/Cargo.toml"
+    },
+    {
+      "name": "CC0-1.0.txt",
+      "file": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499.txt",
+      "url": "https://raw.githubusercontent.com/spdx/license-list-data/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/CC0-1.0.txt"
+    }
+  ],
+  "intl_pluralrules@7.0.2": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt",
+      "url": "https://docs.rs/crate/unic-langid/0.9.6/source/LICENSE-APACHE"
+    }
+  ],
+  "khronos_api@3.1.0": [
+    {
+      "name": "LICENSE",
+      "file": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30.txt",
+      "url": "https://raw.githubusercontent.com/brendanzab/gl-rs/f150967b1c44ae888e6676f93f639ebc82771bdc/LICENSE"
+    }
+  ],
+  "profiling@1.0.18": [
+    {
+      "name": "LICENSE-APACHE",
+      "file": "10d30a673cd5e9349bdc02aeb48f14b3386d27d0da32df8f0a555d4aa16aa551.txt",
+      "url": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333.txt",
+      "url": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT"
+    }
+  ],
+  "rustpython-ast@0.4.0": [
+    {
+      "name": "LICENSE",
+      "file": "0dfeb72ba967794c4ea067b6e67798aefde4fd4cdb10f1882fe1163d2652434d.txt",
+      "url": "https://raw.githubusercontent.com/RustPython/Parser/8dd2aea26778d8d6917770f8e32bea1b9cdc0ae8/LICENSE"
+    }
+  ],
+  "rustpython-parser-core@0.4.0": [
+    {
+      "name": "LICENSE",
+      "file": "0dfeb72ba967794c4ea067b6e67798aefde4fd4cdb10f1882fe1163d2652434d.txt",
+      "url": "https://raw.githubusercontent.com/RustPython/Parser/8dd2aea26778d8d6917770f8e32bea1b9cdc0ae8/LICENSE"
+    }
+  ],
+  "rustpython-parser-vendored@0.4.0": [
+    {
+      "name": "LICENSE",
+      "file": "0dfeb72ba967794c4ea067b6e67798aefde4fd4cdb10f1882fe1163d2652434d.txt",
+      "url": "https://raw.githubusercontent.com/RustPython/Parser/8dd2aea26778d8d6917770f8e32bea1b9cdc0ae8/LICENSE"
+    }
+  ],
+  "rustpython-parser@0.4.0": [
+    {
+      "name": "LICENSE",
+      "file": "0dfeb72ba967794c4ea067b6e67798aefde4fd4cdb10f1882fe1163d2652434d.txt",
+      "url": "https://raw.githubusercontent.com/RustPython/Parser/8dd2aea26778d8d6917770f8e32bea1b9cdc0ae8/LICENSE"
+    }
+  ],
+  "tree-sitter-cpp@0.23.4": [
+    {
+      "name": "LICENSE",
+      "file": "2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1.txt",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-cpp/f41e1a044c8a84ea9fa8577fdd2eab92ec96de02/LICENSE"
+    }
+  ],
+  "tree-sitter-typescript@0.23.2": [
+    {
+      "name": "LICENSE",
+      "file": "49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559.txt",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter-typescript/f975a621f4e7f532fe322e13c4f79495e0a7b2e7/LICENSE"
+    }
+  ],
+  "tree-sitter@0.25.2": [
+    {
+      "name": "LICENSE",
+      "file": "5f9cf9fb6acb1972b35ae29119ce563bb60ec097656bc4b69b9bac2d04c7a147.txt",
+      "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/8b5c63bffae4c1948106eb0a8d722bf2a9141ce5/LICENSE"
+    }
+  ],
+  "unic-char-property@0.9.0": [
+    {
+      "name": "COPYRIGHT.md",
+      "file": "f5c342c49f3ac804f3e8e7bb62a8040a44c50d47bb36902b1abd13f66a1adf8b.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/COPYRIGHT.md"
+    },
+    {
+      "name": "LICENSE-APACHE",
+      "file": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT"
+    }
+  ],
+  "unic-char-range@0.9.0": [
+    {
+      "name": "COPYRIGHT.md",
+      "file": "f5c342c49f3ac804f3e8e7bb62a8040a44c50d47bb36902b1abd13f66a1adf8b.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/COPYRIGHT.md"
+    },
+    {
+      "name": "LICENSE-APACHE",
+      "file": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT"
+    }
+  ],
+  "unic-common@0.9.0": [
+    {
+      "name": "COPYRIGHT.md",
+      "file": "f5c342c49f3ac804f3e8e7bb62a8040a44c50d47bb36902b1abd13f66a1adf8b.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/COPYRIGHT.md"
+    },
+    {
+      "name": "LICENSE-APACHE",
+      "file": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT"
+    }
+  ],
+  "unic-emoji-char@0.9.0": [
+    {
+      "name": "COPYRIGHT.md",
+      "file": "f5c342c49f3ac804f3e8e7bb62a8040a44c50d47bb36902b1abd13f66a1adf8b.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/8a6ce83063d90b91ae2ce59eddb803edd393fca9/COPYRIGHT.md"
+    },
+    {
+      "name": "LICENSE-APACHE",
+      "file": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/8a6ce83063d90b91ae2ce59eddb803edd393fca9/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/8a6ce83063d90b91ae2ce59eddb803edd393fca9/LICENSE-MIT"
+    }
+  ],
+  "unic-ucd-ident@0.9.0": [
+    {
+      "name": "COPYRIGHT.md",
+      "file": "f5c342c49f3ac804f3e8e7bb62a8040a44c50d47bb36902b1abd13f66a1adf8b.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/8a6ce83063d90b91ae2ce59eddb803edd393fca9/COPYRIGHT.md"
+    },
+    {
+      "name": "LICENSE-APACHE",
+      "file": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/8a6ce83063d90b91ae2ce59eddb803edd393fca9/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/8a6ce83063d90b91ae2ce59eddb803edd393fca9/LICENSE-MIT"
+    }
+  ],
+  "unic-ucd-version@0.9.0": [
+    {
+      "name": "COPYRIGHT.md",
+      "file": "f5c342c49f3ac804f3e8e7bb62a8040a44c50d47bb36902b1abd13f66a1adf8b.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/COPYRIGHT.md"
+    },
+    {
+      "name": "LICENSE-APACHE",
+      "file": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "file": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt",
+      "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT"
+    }
+  ]
+}

@@ -1,0 +1,270 @@
+{
+  "sha256": "49ede7b6397bd7cff19a8121651fee3989de94b6dd7ba4fbddc00992d1353318",
+  "os": "Windows-11-10.0.26300-SP0",
+  "nodes": 1000,
+  "stages": 50,
+  "monitor": {
+    "before": {
+      "device": "\\\\.\\DISPLAY2",
+      "monitor": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "window": [
+        320,
+        320,
+        2026,
+        1367
+      ],
+      "dpi": 120,
+      "nominal_hz": 75
+    },
+    "after": {
+      "device": "\\\\.\\DISPLAY1",
+      "monitor": [
+        2560,
+        886,
+        5120,
+        2486
+      ],
+      "window": [
+        2640,
+        966,
+        4272,
+        2010
+      ],
+      "dpi": 144,
+      "nominal_hz": 240
+    }
+  },
+  "launch_to_accessible_window_ms": 3483,
+  "physical_window_rect": [
+    2640,
+    966,
+    4272,
+    2010
+  ],
+  "dpi": 144,
+  "workload": "synthetic Chinese business map, 50 stages by 20 steps, no live agents",
+  "scenes": [
+    {
+      "scene": "idle",
+      "start_ms": 1795957987475.3376,
+      "stop_ms": 1795957997509.883,
+      "cpu_seconds": 0.016,
+      "rss_bytes": 136237056,
+      "frames": 0,
+      "frame_intervals_ms": {},
+      "previous_cpu_ms": {},
+      "updates_per_second": 0.0
+    },
+    {
+      "scene": "pan_zoom",
+      "start_ms": 1795957999481.8525,
+      "stop_ms": 1795958009691.5588,
+      "mouse_samples": 2400,
+      "input_dispatch_interval_ms": {
+        "p50": 4.163,
+        "p95": 4.49,
+        "p99": 4.647
+      },
+      "frames": 2376,
+      "frame_intervals_ms": {
+        "p50": 4.125,
+        "p95": 5.781,
+        "p99": 7.988
+      },
+      "previous_cpu_ms": {
+        "p50": 0.817,
+        "p95": 1.63,
+        "p99": 3.946
+      },
+      "updates_per_second": 232.72
+    },
+    {
+      "scene": "fold_and_select",
+      "start_ms": 1795958014056.4673,
+      "stop_ms": 1795958025351.5347,
+      "cycles": 7,
+      "frames": 278,
+      "frame_intervals_ms": {
+        "p50": 4.103,
+        "p95": 280.084,
+        "p99": 281.712
+      },
+      "previous_cpu_ms": {
+        "p50": 0.746,
+        "p95": 4.614,
+        "p99": 5.956
+      },
+      "updates_per_second": 24.61
+    }
+  ],
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "gpu": "GameViewer Virtual Display Adapter\nIntel(R) Graphics\nNVIDIA GeForce RTX 5070 Laptop GPU",
+  "launch_to_first_verified_click_ms": 5566,
+  "selected_after_click": [
+    "S0N1　业务步骤 0/1",
+    "S0N1"
+  ],
+  "startup_cache": "fresh process, previously built executable, uncontrolled OS filesystem cache; includes UIA discovery/dispatch/confirmation",
+  "window_capture": {
+    "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+    "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+    "application_interval_boundary": "callback UTC wall time",
+    "captures": 1986,
+    "consecutive_distinct_canvas_frames": 1591,
+    "capture_intervals_ms": {
+      "p50": 4.167,
+      "p95": 8.334,
+      "p99": 12.5
+    },
+    "distinct_canvas_intervals_ms": {
+      "p50": 4.167,
+      "p95": 12.501,
+      "p99": 16.672
+    },
+    "observed_distinct_per_second": 155.83,
+    "long_distinct_intervals_above_25ms": 5,
+    "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+  },
+  "presentmon_exit": 1,
+  "presentmon_output": "",
+  "discrete_actions": {
+    "checks": [
+      {
+        "kind": "collapse",
+        "at": 1795958027250.864,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 15.462
+      },
+      {
+        "kind": "expand",
+        "at": 1795958027844.9172,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 9.046
+      },
+      {
+        "kind": "select",
+        "at": 1795958029038.478,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 10.311
+      },
+      {
+        "kind": "collapse",
+        "at": 1795958029664.276,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 15.127
+      },
+      {
+        "kind": "expand",
+        "at": 1795958030334.3936,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 10.472
+      },
+      {
+        "kind": "select",
+        "at": 1795958031527.5642,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 13.058
+      },
+      {
+        "kind": "collapse",
+        "at": 1795958032254.2043,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 10.291
+      },
+      {
+        "kind": "expand",
+        "at": 1795958032902.784,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 8.519
+      },
+      {
+        "kind": "select",
+        "at": 1795958034085.381,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 9.161
+      },
+      {
+        "kind": "collapse",
+        "at": 1795958034706.937,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 13.069
+      },
+      {
+        "kind": "expand",
+        "at": 1795958035352.827,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 6.147
+      },
+      {
+        "kind": "select",
+        "at": 1795958036560.321,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 15.531
+      },
+      {
+        "kind": "collapse",
+        "at": 1795958037229.165,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 16.197
+      },
+      {
+        "kind": "expand",
+        "at": 1795958037975.1028,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 16.764
+      },
+      {
+        "kind": "select",
+        "at": 1795958039265.8955,
+        "valid": true,
+        "canvas_change": true,
+        "first_observed_ms": 14.127
+      }
+    ],
+    "capture": {
+      "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+      "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+      "application_interval_boundary": "callback UTC wall time",
+      "captures": 133,
+      "consecutive_distinct_canvas_frames": 16,
+      "capture_intervals_ms": {
+        "p50": 4.179,
+        "p95": 341.666,
+        "p99": 783.348
+      },
+      "distinct_canvas_intervals_ms": {
+        "p50": 666.669,
+        "p95": 1216.72,
+        "p99": 1291.672
+      },
+      "observed_distinct_per_second": 1.25,
+      "long_distinct_intervals_above_25ms": 15,
+      "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+    },
+    "first_observed_ms": {
+      "p50": 13.058,
+      "p95": 16.197,
+      "p99": 16.764
+    },
+    "method": "Windows mouse event dispatch to WGC callback first differing ROI, verified via actual on-screen AccessKit state. Includes capture delivery and sampling overhead."
+  }
+}

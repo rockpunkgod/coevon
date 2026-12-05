@@ -1,0 +1,65 @@
+{
+  "cli_sha256": "ca41081ca637c521ec13c6a379b051200de98e8ba15291bac548e87e72ccd659",
+  "original_map_unchanged": true,
+  "selected_items": 1,
+  "approved_items": 2,
+  "rejected": {
+    "content": "待办差异与原批准条目不符",
+    "target": "待办目标与批准范围不符",
+    "receipt": "找不到当前工作区签发的批准记录"
+  },
+  "superseded_refused": true,
+  "cases": [
+    {
+      "case": "missing",
+      "original": [
+        {
+          "key": "step",
+          "passed": false,
+          "reason": "对象或所在段不符；title 与批准内容不同；what 与批准内容不同；缺少代码位置 model.py:read"
+        }
+      ],
+      "rust": [
+        {
+          "key": "step",
+          "passed": false,
+          "reason": "对象或所在段不符；title 与批准内容不同；what 与批准内容不同；缺少批准的 code 关系 model.py:read"
+        }
+      ]
+    },
+    {
+      "case": "wrong",
+      "original": [
+        {
+          "key": "step",
+          "passed": false,
+          "reason": "title 与批准内容不同"
+        }
+      ],
+      "rust": [
+        {
+          "key": "step",
+          "passed": false,
+          "reason": "title 与批准内容不同"
+        }
+      ]
+    },
+    {
+      "case": "exact",
+      "original": [
+        {
+          "key": "step",
+          "passed": true,
+          "reason": "已核对"
+        }
+      ],
+      "rust": [
+        {
+          "key": "step",
+          "passed": true,
+          "reason": "已核对"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,400 @@
+{
+  "version": "5.0.2",
+  "analysis": {
+    "python": {
+      "schema": "rust-anything/analyze@1",
+      "summary": {
+        "packages": 1,
+        "source_files": 24,
+        "test_files": 0,
+        "ui_files": 0,
+        "loc": 9488,
+        "units": 3,
+        "ready": 0,
+        "caution": 2,
+        "blocked": 1,
+        "keep": 0,
+        "parse_errors": 0
+      },
+      "report_sha256": "8aa5b94e161411efe4d6d523f21748e73b516f5be03f39ed4162a306df575c2f"
+    },
+    "csharp": {
+      "schema": "rust-anything/analyze@1",
+      "summary": {
+        "packages": 1,
+        "source_files": 26,
+        "test_files": 0,
+        "ui_files": 0,
+        "loc": 11264,
+        "units": 5,
+        "ready": 0,
+        "caution": 5,
+        "blocked": 0,
+        "keep": 0,
+        "parse_errors": 0
+      },
+      "report_sha256": "d501ba1b03be6372c7b205e9d190ffd6931350d230ea563a0e0b1ef28cfef13b"
+    }
+  },
+  "profile": {
+    "command": [
+      "python",
+      "scripts/archmap.py",
+      "where",
+      "A1"
+    ],
+    "language": "python",
+    "total_ms": 4289.1488,
+    "repo_pct": 4.47150259743845,
+    "hot": [
+      {
+        "name": "<module>",
+        "file": "scripts/archmap.py",
+        "line": 1,
+        "unit": "scripts/",
+        "exported": false,
+        "self_ms": 0.15510000000000002,
+        "total_ms": 3983.6348000000003,
+        "total_pct": 92.87704823856893,
+        "calls": 1,
+        "ns_per_call": 3983634800.0000005,
+        "callers": [],
+        "advice": "The file's top level: nothing calls it and there is nothing to port. See the functions it calls.",
+        "portable": false,
+        "params": []
+      },
+      {
+        "name": "main",
+        "file": "scripts/archmap.py",
+        "line": 1651,
+        "unit": "scripts/",
+        "exported": true,
+        "self_ms": 0.2005,
+        "total_ms": 3720.3694,
+        "total_pct": 86.73910776888879,
+        "calls": 1,
+        "ns_per_call": 3720369400.0,
+        "callers": [
+          {
+            "name": "<module>",
+            "file": "scripts/archmap.py",
+            "line": 1,
+            "ms": 3720.3694,
+            "calls": 1
+          }
+        ],
+        "advice": "Hot, but `scripts/` must stay in the source language (see `rust-anything analyze`).",
+        "portable": false,
+        "js_only": "a command-line entry point: it stays in Python, and `app front-door` takes the command line over when the whole app moves",
+        "params": []
+      },
+      {
+        "name": "cmd_where",
+        "file": "scripts/archmap.py",
+        "line": 1517,
+        "unit": "scripts/",
+        "exported": true,
+        "self_ms": 0.1037,
+        "total_ms": 3661.1798000000003,
+        "total_pct": 85.35912300361322,
+        "calls": 1,
+        "ns_per_call": 3661179800.0000005,
+        "callers": [
+          {
+            "name": "main",
+            "file": "scripts/archmap.py",
+            "line": 1651,
+            "ms": 3661.1798000000003,
+            "calls": 1
+          }
+        ],
+        "advice": "Hot, but `scripts/` must stay in the source language (see `rust-anything analyze`).",
+        "portable": false,
+        "params": [
+          "args"
+        ]
+      },
+      {
+        "name": "module_links",
+        "file": "scripts/archmap.py",
+        "line": 538,
+        "unit": "scripts/",
+        "exported": true,
+        "self_ms": 0.0572,
+        "total_ms": 3608.0602000000003,
+        "total_pct": 84.12065815949309,
+        "calls": 1,
+        "ns_per_call": 3608060200.0000005,
+        "callers": [
+          {
+            "name": "cmd_where",
+            "file": "scripts/archmap.py",
+            "line": 1517,
+            "ms": 3608.0602000000003,
+            "calls": 1
+          }
+        ],
+        "advice": "Hot, but `scripts/` must stay in the source language (see `rust-anything analyze`).",
+        "portable": false,
+        "params": [
+          "map_path",
+          "data",
+          "resolved_anchors"
+        ]
+      },
+      {
+        "name": "anchor_rows",
+        "file": "scripts/archmap.py",
+        "line": 128,
+        "unit": "scripts/",
+        "exported": true,
+        "self_ms": 1.0169000000000001,
+        "total_ms": 3607.472,
+        "total_pct": 84.10694448278409,
+        "calls": 1,
+        "ns_per_call": 3607472000.0,
+        "callers": [
+          {
+            "name": "module_links",
+            "file": "scripts/archmap.py",
+            "line": 538,
+            "ms": 3607.472,
+            "calls": 1
+          }
+        ],
+        "advice": "Hot, but `scripts/` must stay in the source language (see `rust-anything analyze`).",
+        "portable": false,
+        "params": [
+          "map_path",
+          "data"
+        ]
+      },
+      {
+        "name": "diagnostics",
+        "file": "scripts/anchors.py",
+        "line": 296,
+        "unit": "scripts/",
+        "exported": true,
+        "self_ms": 0.558,
+        "total_ms": 3605.4249,
+        "total_pct": 84.05921706423429,
+        "calls": 1,
+        "ns_per_call": 3605424900.0,
+        "callers": [
+          {
+            "name": "anchor_rows",
+            "file": "scripts/archmap.py",
+            "line": 128,
+            "ms": 3605.4249,
+            "calls": 1
+          }
+        ],
+        "advice": "Hot, but `scripts/` must stay in the source language (see `rust-anything analyze`).",
+        "portable": false,
+        "params": [
+          "doc",
+          "repo",
+          "root",
+          "provider"
+        ]
+      },
+      {
+        "name": "invoke",
+        "file": "scripts/facts/cbm.py",
+        "line": 47,
+        "unit": "scripts/facts/",
+        "exported": false,
+        "self_ms": 0.0285,
+        "total_ms": 3289.1689000000006,
+        "total_pct": 76.68581934019171,
+        "calls": 3,
+        "ns_per_call": 1096389633.3333335,
+        "callers": [
+          {
+            "name": "diagnostics",
+            "file": "scripts/anchors.py",
+            "line": 296,
+            "ms": 3289.1689000000006,
+            "calls": 2
+          },
+          {
+            "name": "refresh",
+            "file": "scripts/facts/cbm.py",
+            "line": 184,
+            "ms": 0.0046,
+            "calls": 1
+          }
+        ],
+        "advice": "Hot inside `scripts/facts/`: port the exported function that calls it, with it.",
+        "portable": true,
+        "params": []
+      },
+      {
+        "name": "refresh",
+        "file": "scripts/facts/cbm.py",
+        "line": 184,
+        "unit": "scripts/facts/",
+        "exported": false,
+        "self_ms": 10.009200000000002,
+        "total_ms": 3285.5251000000003,
+        "total_pct": 76.60086542112971,
+        "calls": 1,
+        "ns_per_call": 3285525100.0000005,
+        "callers": [
+          {
+            "name": "invoke",
+            "file": "scripts/facts/cbm.py",
+            "line": 47,
+            "ms": 3285.5251000000003,
+            "calls": 1
+          }
+        ],
+        "advice": "Hot inside `scripts/facts/`: port the exported function that calls it, with it.",
+        "portable": true,
+        "params": [],
+        "child_pct": 21.026495886456626
+      }
+    ]
+  },
+  "unit_fuzz": {
+    "seed": 311029,
+    "rounds": 1,
+    "cases": 223,
+    "passed": 223,
+    "failed": 0,
+    "missing": [],
+    "mismatches": [],
+    "kept": 0
+  },
+  "doctor": {
+    "exit": 1,
+    "checks": [
+      {
+        "name": "cargo",
+        "status": "ok",
+        "required": true
+      },
+      {
+        "name": "node",
+        "status": "ok",
+        "required": false
+      },
+      {
+        "name": "python3",
+        "status": "ok",
+        "required": false
+      },
+      {
+        "name": "cc",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "go",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "ruby",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "java",
+        "status": "ok",
+        "required": false
+      },
+      {
+        "name": "javac",
+        "status": "ok",
+        "required": false
+      },
+      {
+        "name": "kotlinc",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "php",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "dotnet",
+        "status": "ok",
+        "required": false
+      },
+      {
+        "name": "pwsh",
+        "status": "ok",
+        "required": false
+      },
+      {
+        "name": "wasm-bindgen",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "wasm32-unknown-unknown",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "Android NDK",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "Android Rust targets",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "Android adb",
+        "status": "missing",
+        "required": false
+      },
+      {
+        "name": "mcp server",
+        "status": "ok",
+        "required": true
+      },
+      {
+        "name": "Claude Code mcp",
+        "status": "missing",
+        "required": true
+      },
+      {
+        "name": "Claude Code skill",
+        "status": "missing",
+        "required": true
+      },
+      {
+        "name": "Codex mcp",
+        "status": "missing",
+        "required": true
+      },
+      {
+        "name": "Codex skill",
+        "status": "missing",
+        "required": true
+      },
+      {
+        "name": "Gemini CLI mcp",
+        "status": "missing",
+        "required": true
+      },
+      {
+        "name": "OpenCode mcp",
+        "status": "missing",
+        "required": true
+      },
+      {
+        "name": "OpenCode skill",
+        "status": "missing",
+        "required": true
+      }
+    ],
+    "scope": "CLI verified locally. Global agent MCP/skill registration is not part of the installed product and was not performed."
+  }
+}

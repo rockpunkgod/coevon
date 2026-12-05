@@ -1,0 +1,42 @@
+{
+  "legacy_sha256": "36044d9019fca039aa10f432838e2166a94a483a10e61e485b4c9c897cbc8eee",
+  "native_sha256": "bddfe408889b84ea8518150f3de900be3aba94588b46715680baf07b614b45b2",
+  "legacy_top_level": 34,
+  "missing_top_level": [],
+  "replaced_options": {
+    "open": [
+      "--qt"
+    ]
+  },
+  "host_authority_replaced_actions": [
+    "agent-event",
+    "event"
+  ],
+  "additional_top_level": [
+    "help",
+    "models",
+    "worktask"
+  ],
+  "isolated_results_match": {
+    "owners": {
+      "A1": [
+        "backend"
+      ]
+    },
+    "overlay_keys": [
+      "judgments",
+      "module_evidence",
+      "proposals",
+      "questions",
+      "stages",
+      "steps",
+      "tasks",
+      "tests",
+      "workspace_agents"
+    ],
+    "ioc_module_present": true,
+    "map_check_passing": true,
+    "fresh_html_contains_embedded_map": true,
+    "board_empty": true
+  }
+}

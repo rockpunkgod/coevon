@@ -1,0 +1,91 @@
+{
+  "baseline_commit": "b18fd981d5b47a020278aa76faea88d86f025dfa",
+  "implementation": "original C# WinUI/Win2D + archived Python",
+  "nodes": 19,
+  "map_sha256": "ece59aad846d71557ec66a62a257d92766c9464477d9b5bb07bfcf2f944f6034",
+  "exe_sha256": "066498b4e0c8cbb90811145edd468305d83694403fdcd571652b9c1492c4e9c2",
+  "dll_sha256": "6dd5c249b52397ba3677cd5671b44beaaf801c5501fb59f5d9e48af56a34dc4e",
+  "python_entry_sha256": "36044d9019fca039aa10f432838e2166a94a483a10e61e485b4c9c897cbc8eee",
+  "monitor": {
+    "before": {
+      "device": "\\\\.\\DISPLAY2",
+      "monitor": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "window": [
+        430,
+        146,
+        2130,
+        1233
+      ],
+      "dpi": 120,
+      "nominal_hz": 75
+    },
+    "after": {
+      "device": "\\\\.\\DISPLAY1",
+      "monitor": [
+        2560,
+        886,
+        5120,
+        2486
+      ],
+      "window": [
+        2640,
+        966,
+        4272,
+        2010
+      ],
+      "dpi": 144,
+      "nominal_hz": 240
+    }
+  },
+  "title": "ArchMap — 架构地图",
+  "isolated_data_root": true,
+  "launch_to_visible_ready_ms": 7179.865,
+  "launch_to_first_verified_click_ms": 8857.084,
+  "first_verified_action": "physical click flow from graph; verified native PageTitle. Includes 0.7s monitor move settle and UIA lookup.",
+  "idle_seconds": 10,
+  "idle_cpu_seconds": 0.062,
+  "idle_rss_bytes": 241565696,
+  "drag_button": "left",
+  "input_driver": "mouse-event",
+  "wheel_every_120": true,
+  "input_count": 2400,
+  "input_interval_ms": {
+    "p50": 4.102,
+    "p95": 4.556,
+    "p99": 4.73
+  },
+  "pan_start_wall_ms": 1795959630503.4702,
+  "pan_stop_wall_ms": 1795959640512.517,
+  "window_capture": {
+    "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+    "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+    "application_interval_boundary": "callback UTC wall time",
+    "captures": 1388,
+    "consecutive_distinct_canvas_frames": 1379,
+    "capture_intervals_ms": {
+      "p50": 8.332,
+      "p95": 12.503,
+      "p99": 20.833
+    },
+    "distinct_canvas_intervals_ms": {
+      "p50": 8.332,
+      "p95": 16.665,
+      "p99": 20.833
+    },
+    "observed_distinct_per_second": 137.78,
+    "long_distinct_intervals_above_25ms": 6,
+    "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+  },
+  "raw_sha256": {
+    "after.png": "b39df6244264a8cc0002098cd418882114b77fa7d24402eba002732d43535d34",
+    "before.png": "f3dd03731613663c105ba55214c1ee708126089049020ba428a561df50dc0db8",
+    "inputs.csv": "e607b6d9cf7b2d8bf2522e073462d5f38d1d54a2cc525f4605181c0c11136fc7",
+    "window-frames.csv": "dd6793d47e1586ef92654ce33d362bf9d0169146b3a4e327cf7d723a6b6502b7"
+  },
+  "cache": "Fresh process, uncontrolled OS file cache, existing Windows user and display configuration"
+}

@@ -1,0 +1,91 @@
+{
+  "baseline_commit": "b18fd981d5b47a020278aa76faea88d86f025dfa",
+  "implementation": "original C# WinUI/Win2D + archived Python",
+  "nodes": 100,
+  "map_sha256": "03491e857043ff2fdf6701e32e6aef5256efec36c1196ea4dadc5ef897783969",
+  "exe_sha256": "066498b4e0c8cbb90811145edd468305d83694403fdcd571652b9c1492c4e9c2",
+  "dll_sha256": "6dd5c249b52397ba3677cd5671b44beaaf801c5501fb59f5d9e48af56a34dc4e",
+  "python_entry_sha256": "36044d9019fca039aa10f432838e2166a94a483a10e61e485b4c9c897cbc8eee",
+  "monitor": {
+    "before": {
+      "device": "\\\\.\\DISPLAY2",
+      "monitor": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "window": [
+        430,
+        146,
+        2130,
+        1233
+      ],
+      "dpi": 120,
+      "nominal_hz": 75
+    },
+    "after": {
+      "device": "\\\\.\\DISPLAY2",
+      "monitor": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "window": [
+        80,
+        80,
+        1440,
+        950
+      ],
+      "dpi": 120,
+      "nominal_hz": 75
+    }
+  },
+  "title": "100 节点帧时间 — 架构地图",
+  "isolated_data_root": true,
+  "launch_to_visible_ready_ms": 5325.475,
+  "launch_to_first_verified_click_ms": 7371.096,
+  "first_verified_action": "physical click flow from graph; verified native PageTitle. Includes 0.7s monitor move settle and UIA lookup.",
+  "idle_seconds": 10,
+  "idle_cpu_seconds": 0.141,
+  "idle_rss_bytes": 239493120,
+  "drag_button": "left",
+  "input_driver": "mouse-event",
+  "wheel_every_120": true,
+  "input_count": 2400,
+  "input_interval_ms": {
+    "p50": 4.062,
+    "p95": 4.552,
+    "p99": 4.693
+  },
+  "pan_start_wall_ms": 1795959295855.9678,
+  "pan_stop_wall_ms": 1795959305868.9734,
+  "window_capture": {
+    "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+    "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+    "application_interval_boundary": "callback UTC wall time",
+    "captures": 1223,
+    "consecutive_distinct_canvas_frames": 1215,
+    "capture_intervals_ms": {
+      "p50": 8.333,
+      "p95": 12.5,
+      "p99": 20.834
+    },
+    "distinct_canvas_intervals_ms": {
+      "p50": 8.333,
+      "p95": 12.5,
+      "p99": 20.834
+    },
+    "observed_distinct_per_second": 121.34,
+    "long_distinct_intervals_above_25ms": 7,
+    "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+  },
+  "raw_sha256": {
+    "after.png": "4b4e9fdbe3daeed7670c7986e1a122f11b943988efc24555d38148acb3f2fa42",
+    "before.png": "a3a00311df4ad1c1d0278ad97c33f49939ae8d184eaa5165da3002b1ca209714",
+    "inputs.csv": "d4024e8906d2ca262c3948fff0101ad8a65ed387b84404c6a28b5f34fe40ac49",
+    "window-frames.csv": "b139d40a567c5a5087b0645bba050aab2047c7574fe4502e8b7eddce00751925"
+  },
+  "cache": "Fresh process, uncontrolled OS file cache, existing Windows user and display configuration"
+}

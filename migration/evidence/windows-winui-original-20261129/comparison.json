@@ -1,0 +1,408 @@
+{
+  "original_runs": {
+    "100-DISPLAY2": {
+      "source_sha256": "65f375d59362896c52cd626aff77788ded67001b8cd1c3091f77b6fdaf15cd6d",
+      "device": {
+        "device": "\\\\.\\DISPLAY2",
+        "monitor": [
+          0,
+          0,
+          2560,
+          1440
+        ],
+        "window": [
+          80,
+          80,
+          1440,
+          950
+        ],
+        "dpi": 120,
+        "nominal_hz": 75
+      },
+      "nodes": 100,
+      "sequence": 2400,
+      "first_verified_ms": 7371.096,
+      "idle_cpu10s": 0.141,
+      "rss_bytes": 239493120,
+      "wgc": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 1223,
+        "consecutive_distinct_canvas_frames": 1215,
+        "capture_intervals_ms": {
+          "p50": 8.333,
+          "p95": 12.5,
+          "p99": 20.834
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 8.333,
+          "p95": 12.5,
+          "p99": 20.834
+        },
+        "observed_distinct_per_second": 121.34,
+        "long_distinct_intervals_above_25ms": 7,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      },
+      "map_sha256": "03491e857043ff2fdf6701e32e6aef5256efec36c1196ea4dadc5ef897783969"
+    },
+    "1000-DISPLAY1": {
+      "source_sha256": "80aed101f38da91fa725de092eca49703458b55702e2b70068286ab04414b9af",
+      "device": {
+        "device": "\\\\.\\DISPLAY1",
+        "monitor": [
+          2560,
+          886,
+          5120,
+          2486
+        ],
+        "window": [
+          2640,
+          966,
+          4272,
+          2010
+        ],
+        "dpi": 144,
+        "nominal_hz": 240
+      },
+      "nodes": 1000,
+      "sequence": 2400,
+      "first_verified_ms": 6316.0,
+      "idle_cpu10s": 0.031,
+      "rss_bytes": 384049152,
+      "wgc": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 1100,
+        "consecutive_distinct_canvas_frames": 1090,
+        "capture_intervals_ms": {
+          "p50": 8.333,
+          "p95": 12.501,
+          "p99": 29.166
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 8.333,
+          "p95": 12.501,
+          "p99": 29.166
+        },
+        "observed_distinct_per_second": 108.94,
+        "long_distinct_intervals_above_25ms": 14,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      },
+      "map_sha256": "099b510e19f9d1ea770755888861a53859fb47ca39e6afcb2697e9811a6ac195"
+    },
+    "1000-DISPLAY2": {
+      "source_sha256": "159a51966649836f8626733c43681f7e5b3c0ab127b0de71a09195c709a596ff",
+      "device": {
+        "device": "\\\\.\\DISPLAY2",
+        "monitor": [
+          0,
+          0,
+          2560,
+          1440
+        ],
+        "window": [
+          80,
+          80,
+          1440,
+          950
+        ],
+        "dpi": 120,
+        "nominal_hz": 75
+      },
+      "nodes": 1000,
+      "sequence": 2400,
+      "first_verified_ms": 6202.017,
+      "idle_cpu10s": 0.047,
+      "rss_bytes": 385011712,
+      "wgc": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 1139,
+        "consecutive_distinct_canvas_frames": 1133,
+        "capture_intervals_ms": {
+          "p50": 8.333,
+          "p95": 12.5,
+          "p99": 29.138
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 8.333,
+          "p95": 12.5,
+          "p99": 29.138
+        },
+        "observed_distinct_per_second": 113.25,
+        "long_distinct_intervals_above_25ms": 14,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      },
+      "map_sha256": "099b510e19f9d1ea770755888861a53859fb47ca39e6afcb2697e9811a6ac195"
+    }
+  },
+  "native_r8": {
+    "100-DISPLAY2": {
+      "source_sha256": "382ea90d02710fce1f997ce8dbea7401af3ccfb784341d6d2869c9a60e754184",
+      "exe_sha256": "49ede7b6397bd7cff19a8121651fee3989de94b6dd7ba4fbddc00992d1353318",
+      "device": {
+        "device": "\\\\.\\DISPLAY2",
+        "monitor": [
+          0,
+          0,
+          2560,
+          1440
+        ],
+        "window": [
+          80,
+          80,
+          1440,
+          950
+        ],
+        "dpi": 120,
+        "nominal_hz": 75
+      },
+      "nodes": 100,
+      "first_verified_ms": 6395,
+      "idle_cpu10s": 0.0,
+      "rss_bytes": 134500352,
+      "wgc": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 758,
+        "consecutive_distinct_canvas_frames": 748,
+        "capture_intervals_ms": {
+          "p50": 12.5,
+          "p95": 16.678,
+          "p99": 16.702
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 12.5,
+          "p95": 16.679,
+          "p99": 20.834
+        },
+        "observed_distinct_per_second": 73.29,
+        "long_distinct_intervals_above_25ms": 5,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      }
+    },
+    "1000-DISPLAY1": {
+      "source_sha256": "3c2e40bae738ee4bd5556061bd7d9f3ef8cb9eb969a7e9c82e66aceacd99d1cb",
+      "exe_sha256": "49ede7b6397bd7cff19a8121651fee3989de94b6dd7ba4fbddc00992d1353318",
+      "device": {
+        "device": "\\\\.\\DISPLAY1",
+        "monitor": [
+          2560,
+          886,
+          5120,
+          2486
+        ],
+        "window": [
+          2640,
+          966,
+          4272,
+          2010
+        ],
+        "dpi": 144,
+        "nominal_hz": 240
+      },
+      "nodes": 1000,
+      "first_verified_ms": 5566,
+      "idle_cpu10s": 0.016,
+      "rss_bytes": 136237056,
+      "wgc": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 1986,
+        "consecutive_distinct_canvas_frames": 1591,
+        "capture_intervals_ms": {
+          "p50": 4.167,
+          "p95": 8.334,
+          "p99": 12.5
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 4.167,
+          "p95": 12.501,
+          "p99": 16.672
+        },
+        "observed_distinct_per_second": 155.83,
+        "long_distinct_intervals_above_25ms": 5,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      }
+    },
+    "1000-DISPLAY2": {
+      "source_sha256": "7d4e77b1701dfa39dd47cd6c5193ec2f1b6f5b65586316c7f4f9d73845473cc8",
+      "exe_sha256": "49ede7b6397bd7cff19a8121651fee3989de94b6dd7ba4fbddc00992d1353318",
+      "device": {
+        "device": "\\\\.\\DISPLAY2",
+        "monitor": [
+          0,
+          0,
+          2560,
+          1440
+        ],
+        "window": [
+          80,
+          80,
+          1440,
+          950
+        ],
+        "dpi": 120,
+        "nominal_hz": 75
+      },
+      "nodes": 1000,
+      "first_verified_ms": 4983,
+      "idle_cpu10s": 0.0,
+      "rss_bytes": 135593984,
+      "wgc": {
+        "api": "Windows.Graphics.Capture by HWND, cursor disabled, sampled center canvas pixels only",
+        "timestamps": "Direct3D11CaptureFrame.SystemRelativeTime in 100 ns",
+        "application_interval_boundary": "callback UTC wall time",
+        "captures": 759,
+        "consecutive_distinct_canvas_frames": 744,
+        "capture_intervals_ms": {
+          "p50": 12.5,
+          "p95": 16.698,
+          "p99": 20.83
+        },
+        "distinct_canvas_intervals_ms": {
+          "p50": 12.5,
+          "p95": 16.7,
+          "p99": 25.01
+        },
+        "observed_distinct_per_second": 72.86,
+        "long_distinct_intervals_above_25ms": 8,
+        "scope": "composited frames delivered by WGC; renderer present and physical scanout unobserved"
+      }
+    }
+  },
+  "camera_runs": {
+    "paired-camera-1000": {
+      "sha256": "23f6057fe56b7594cd01ae727c58095e84d6988bf015a4664b9707318103dfb3",
+      "map_sha256": "9ee3e7829799d8036c16bfe69a6a208bc254a59876bc5153fa01a0b904b9700b",
+      "nodes": 1000,
+      "runs": [
+        [
+          1,
+          "baseline",
+          "270f870dd43d6b530fb5ec19f2a37be20dee945a666869216997b11be44e9623",
+          12.502
+        ],
+        [
+          2,
+          "candidate",
+          "83e31e9d692a5305fefb48c16bd6d0bd31b5d608a63bbb5e7aeff8cb6447502f",
+          8.333
+        ],
+        [
+          3,
+          "candidate",
+          "83e31e9d692a5305fefb48c16bd6d0bd31b5d608a63bbb5e7aeff8cb6447502f",
+          8.334
+        ],
+        [
+          4,
+          "baseline",
+          "270f870dd43d6b530fb5ec19f2a37be20dee945a666869216997b11be44e9623",
+          8.334
+        ]
+      ]
+    },
+    "paired-camera-project": {
+      "sha256": "83a9818a1c84b0ad736795255a69cdb6ce1695abbf5da66c53139eff685725f4",
+      "map_sha256": "ece59aad846d71557ec66a62a257d92766c9464477d9b5bb07bfcf2f944f6034",
+      "nodes": 19,
+      "runs": [
+        [
+          1,
+          "baseline",
+          "270f870dd43d6b530fb5ec19f2a37be20dee945a666869216997b11be44e9623",
+          12.5
+        ],
+        [
+          2,
+          "candidate",
+          "83e31e9d692a5305fefb48c16bd6d0bd31b5d608a63bbb5e7aeff8cb6447502f",
+          12.5
+        ],
+        [
+          3,
+          "candidate",
+          "83e31e9d692a5305fefb48c16bd6d0bd31b5d608a63bbb5e7aeff8cb6447502f",
+          12.5
+        ],
+        [
+          4,
+          "baseline",
+          "270f870dd43d6b530fb5ec19f2a37be20dee945a666869216997b11be44e9623",
+          20.829
+        ]
+      ]
+    }
+  },
+  "drivers": {
+    "middle+SetCursorPos+wheel": {
+      "100-DISPLAY2": {
+        "changed_captures": 21,
+        "p95": 504.174,
+        "sha256": "fa83a32c0d96aa4ecf35fded43b3d3c909088fc36690b3fb412008ec5944b79f"
+      },
+      "1000-DISPLAY1": {
+        "changed_captures": 20,
+        "p95": 500.009,
+        "sha256": "bfebb772089bd003ed87d179c08d5240033230d4e4f4164b7a316070238d6e05"
+      },
+      "1000-DISPLAY2": {
+        "changed_captures": 21,
+        "p95": 500.027,
+        "sha256": "1a46eaf2f4dadec553d823c36df0cd662e1277b67fe1f6b88bb6722efd570368"
+      }
+    },
+    "left+SetCursorPos+wheel": {
+      "100-DISPLAY2": {
+        "changed_captures": 151,
+        "p95": 500.003,
+        "sha256": "34b8571ee814c9c32af75361cba19b45e1b3bd9e12185a4add16fa2347080c41"
+      },
+      "1000-DISPLAY1": {
+        "changed_captures": 20,
+        "p95": 504.171,
+        "sha256": "2e201c05ddbcd719f23cf15872c13d74d8ae4c3096d314e4a7802b2ac2db8df3"
+      },
+      "1000-DISPLAY2": {
+        "changed_captures": 21,
+        "p95": 508.321,
+        "sha256": "e8a96c02c3e1739e5b6c731e7db4518dde7a2c707b554d1ed6126534df46d8f9"
+      }
+    },
+    "left+absolute mouse-event+wheel": {
+      "100-DISPLAY2": {
+        "changed_captures": 1215,
+        "p95": 12.5,
+        "sha256": "65f375d59362896c52cd626aff77788ded67001b8cd1c3091f77b6fdaf15cd6d"
+      },
+      "1000-DISPLAY1": {
+        "changed_captures": 1090,
+        "p95": 12.501,
+        "sha256": "80aed101f38da91fa725de092eca49703458b55702e2b70068286ab04414b9af"
+      },
+      "1000-DISPLAY2": {
+        "changed_captures": 1133,
+        "p95": 12.5,
+        "sha256": "159a51966649836f8626733c43681f7e5b3c0ab127b0de71a09195c709a596ff"
+      }
+    },
+    "left+absolute mouse-event,no wheel": {
+      "1000-DISPLAY1": {
+        "changed_captures": 1120,
+        "p95": 12.5,
+        "sha256": "69fb53c9d5ae8f18c8feeba145c7c4d9b00fa4a38193cf5e0f2096bd4e0c764b"
+      }
+    }
+  },
+  "versions": {
+    "windows_capture": "2.0.1",
+    "pywinauto": "0.6.9",
+    "pywin32": "312"
+  }
+}

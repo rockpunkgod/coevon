@@ -1,0 +1,37 @@
+{
+  "exe_sha256": "22695399d1eb7f8a372f51b6d7e3268b13986e4b2d6faef3408fcf05f65e5773",
+  "initial_map": "f32029e379e33eed449b7296b6b7ec2d63fcb40fd87d9608ae6568e188cd82e4",
+  "reviewed_map": "497d7ac84f4cae42d0a592c70cd8d14831deb458930035fe09027feb2c88fa01",
+  "target_head": "282d0e4c2d44992f5ceca6a9433ffef43444e5fb",
+  "task_head": "282d0e4c2d44992f5ceca6a9433ffef43444e5fb",
+  "checks": [
+    {
+      "action": "frozen diff visible",
+      "passed": true,
+      "lines": [
+        "@@ -1 +1 @@\n-{\"schema\":2,\"project\":\"合入验收夹具\",\"stages\":[{\"id\":\"B\",\"main\":true,\"nodes\":[{\"id\":\"B2\",\"title\":\"交付\",\"code\":[\"delivery.txt:run\"]}]}]}\n\\ No newline at end of file\n+{\"schema\":2,\"project\":\"合入验收夹具\",\"stages\":[{\"id\":\"B\",\"main\":true,\"nodes\":[{\"id\":\"B2\",\"title\":\"外置交付已验收\",\"code\":[\"delivery.txt:run\"]}]}]}\n\\ No newline at end of file"
+      ]
+    },
+    {
+      "action": "description alone cannot submit",
+      "passed": true
+    },
+    {
+      "action": "checkbox exposes explicit submit",
+      "passed": true
+    },
+    {
+      "action": "cancel keeps original",
+      "passed": true
+    },
+    {
+      "action": "description alone cannot submit",
+      "passed": true
+    },
+    {
+      "action": "checkbox exposes explicit submit",
+      "passed": true
+    }
+  ],
+  "error": "('合入已拒绝', ['', '系统', '系统', '最小化', '最大化', '关闭', '合入验收夹具', '+ 提业务需求', '搜索 Ctrl+F', '属性', '对话与方案', '深色', '任务态势', 'run-EUPJeI · 无活动阶段记录', '任务中心', '1 段\\u30001 步\\u30000 接口', '100%', '', '架构探索', '全图', '流程', '接口', '人机协作', '待办清单', '任务中心', '任务中心', '刷新', 'run-EUPJeI', '', 'run-EUPJeI', 'E:\\\\AshareSystem\\\\from-C\\\\Temp\\\\ASUS\\\\archmap_maponly_ui_fkkw7yf0\\\\tasks\\\\run-EUPJeI\\\\work\\n282d0e4c2d44992f5ceca6a9433ffef43444e5fb', '用 VS Code 打开任务工作树', '审阅已验收的合入内容', '第 1 轮', 'backend · codex / offline standard\\u3000验收 auditor', '交付单原文', '已通过 · auditor · 第 1 轮', '查看验收证据', 'B2', '活动记录', '#5 · 2026-11-29T13:44:55.545Z · 第 1 轮 · 宿主 · accepted · host / ', '#4 · 2026-11-29T13:44:54.938Z · 第 1 轮 · 人工 · reviewed · auditor / build', '#3 · 2026-11-29T13:44:54.345Z · 第 1 轮 · 人工 · fixture_delivered · fixture / build', '#2 · 2026-11-29T13:44:54.210Z · 第 1 轮 · 人工 · fixture_started · fixture / build', '#1 · 2026-11-29T13:44:54.203Z · 第 1 轮 · 人工 · confirmed · user / ', '查看只读 Git 差异'])"
+}

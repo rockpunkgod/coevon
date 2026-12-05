@@ -1,0 +1,88 @@
+{
+  "runtime_probe_sha256": "6e0968a18c2a98feaa3b3b595c413f13cc636f630b4be37f41c9ede42ef81467",
+  "native_sha256": "e2d46e8f4f2c7a1e807a2deb8b301ca9ec3e1d139f7ac5d6b20649fc7be073e1",
+  "executor": "deterministic child CLI; independent lookup and Git verified, no model or physical device invoked",
+  "projects": {
+    "ArchMap": {
+      "project": "ArchMap",
+      "step": "A1",
+      "branch": "acceptance/sample",
+      "base": "e574dce776ccea4025769d00c82c04b3709930cb",
+      "task": "run-uxnLuG",
+      "attempt": 1,
+      "reviewed_snapshot": "f9722199de4c2911782bcc4543f43b1319734b55739736ade31654d9ffd0e2cd",
+      "merge": "9b8edfa2750f61e58d2e57d23fd3aedf6bc72cc4",
+      "source_projection": "sha256:f6d751b78bc26ae99cb9214d4c178a9ff5562061bfa222d5ca910c4ae0b7c8e1",
+      "required_test": "lookup",
+      "missing_test_refused": true
+    },
+    "Answer Agent": {
+      "project": "Answer Autopilot",
+      "step": "A1",
+      "branch": "acceptance/sample",
+      "base": "54a96eed2397c6974073ef30e1a97f72306c24f2",
+      "task": "run-SOsCiG",
+      "attempt": 1,
+      "reviewed_snapshot": "761b41a2eb48b081b1e5eecff1aa72e62fd3aea809831bc84e0ae5f503892e49",
+      "merge": "8e87ed4bca9dadb2865e058f1910010120b8848e",
+      "source_projection": "sha256:e4b83fc1286caaceb819cf548b4cdefad50e995d13f265fab80d4ed1071a789d",
+      "required_test": "lookup",
+      "missing_test_refused": true
+    },
+    "CubeMX": {
+      "project": "STM32/CubeMX",
+      "step": "A1",
+      "branch": "acceptance/sample",
+      "base": "c86db98842b4827ccb15ecd914a1e2bc6a064b70",
+      "task": "run-iXkrvk",
+      "attempt": 1,
+      "reviewed_snapshot": "bae6a15525d99aa6bb62b5a7d34bb77c38ebd92be52f2646d4cc80c2a21c0c0a",
+      "merge": "59c47aef73c7074091cd556314c0daf66c7ec128",
+      "source_projection": "sha256:de9f0102bb0f0a134a2e36b36f36fa6b95e85f82a2aafef28cebe4fae47127e4",
+      "required_test": "lookup",
+      "missing_test_refused": true
+    }
+  },
+  "answer_anchor_migration": {
+    "baseline": "b18fd981d5b47a020278aa76faea88d86f025dfa",
+    "repo_head": "eef2ab494133bd9a32c1b4a88c6dfb8124112840",
+    "old_map_sha256": "f703149f2025ca7c550d5ef272ef8384c57d0026ddcf29c3847b6744876ff72e",
+    "new_map_sha256": "0579bffabc6c32a1e71e1231ca61b7d21c2778a56522a294204036c1a522f7b4",
+    "native_sha256": "e2d46e8f4f2c7a1e807a2deb8b301ca9ec3e1d139f7ac5d6b20649fc7be073e1",
+    "anchors": [
+      [
+        "A1",
+        "a1"
+      ],
+      [
+        "A1",
+        "a2"
+      ],
+      [
+        "A1",
+        "a3"
+      ],
+      [
+        "A1",
+        "a4"
+      ],
+      [
+        "A1",
+        "a5"
+      ],
+      [
+        "A1",
+        "a6"
+      ]
+    ],
+    "source_files": {
+      "helpdesk/autopilot/scheduler.py": "5c5d7738470a510428172e0d5e5a46dbfb8465117c8487c3c095cc7de70e6d2d"
+    },
+    "original_unchanged": true,
+    "relationships_preserved": true,
+    "negative_cases": [
+      "existing output preserved",
+      "changed original definition refused"
+    ]
+  }
+}

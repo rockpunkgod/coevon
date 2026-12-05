@@ -1,0 +1,251 @@
+//! The code index of the open project, kept for going down from the map to functions. It is built in the background the
+//! first time someone goes below the map, reused while the code stays the same, and rebuilt when it changes. Nothing here
+//! calls a model or the network: the index is the pinned engine that ships with the program.
+use crate::wake::Wake;
+use archmap_infra::{Workspace, facts::Index};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
+};
+
+/// How often the code is checked for changes while someone is looking below the map.
+const RECHECK: Duration = Duration::from_secs(5);
+/// The longest wait before reading again code that keeps changing while it is read.
+const AGAIN_AT_MOST: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum State {
+    /// Nobody has gone below the map yet, so nothing has been read.
+    #[default]
+    Idle,
+    /// Reading the code for the first time, or again after it changed.
+    Reading,
+    Ready,
+    Failed(String),
+}
+
+/// A read in progress: its cancel flag and where its index arrives.
+type Building = (Arc<AtomicBool>, mpsc::Receiver<Result<Index, String>>);
+
+/// Indexes of repositories looked at recently are kept, so switching back between the repositories of a group is quick.
+const KEEP: usize = 3;
+
+#[derive(Default)]
+pub struct CodeFacts {
+    /// The repository and code root the index belongs to.
+    of: Option<(PathBuf, PathBuf)>,
+    /// Indexes of the repositories looked at before, most recent last; checked for freshness again when reused.
+    kept: Vec<((PathBuf, PathBuf), Arc<Index>)>,
+    pub index: Option<Arc<Index>>,
+    pub state: State,
+    building: Option<Building>,
+    checking: Option<mpsc::Receiver<bool>>,
+    /// How long to wait before reading again, after the code changed while it was being read (an agent at work);
+    /// doubles each time it happens again, so code that keeps changing is not read over and over.
+    again_after: Duration,
+    checked_at: Option<Instant>,
+}
+
+/// What failed, said so that the person knows what to do.
+pub(crate) fn plain(e: &str) -> String {
+    if e.starts_with("ENGINE_UNAVAILABLE") {
+        "找不到随程序安装的读代码组件。重新安装后再试。".into()
+    } else if e.starts_with("WORKSPACE_MISMATCH") {
+        "这个项目的代码目录读不了：它要是一个 Git 仓库的根目录，或者不在任何 Git 仓库里。".into()
+    } else if e.starts_with("INDEX_STALE") {
+        "代码目录里有别的工具留下的索引，先删掉它再试。".into()
+    } else if e == "CANCELLED" {
+        "读代码被取消了。".into()
+    } else if e.starts_with("TIMEOUT") || e.contains("TIMEOUT") {
+        "读代码超时了。项目很大时会这样，稍后再试。".into()
+    } else if !e.starts_with(|c: char| c.is_ascii()) {
+        // Already said for a person (the first map's own reasons).
+        e.to_owned()
+    } else {
+        // The engine's own words stay in the log; the page says what to do.
+        eprintln!("code index: {e}");
+        "没能读完代码，稍后再试。".into()
+    }
+}
+
+impl CodeFacts {
+    /// What is said about the index on the page.
+    pub fn status(&self) -> (&'static str, Option<&str>) {
+        match &self.state {
+            State::Idle => ("idle", None),
+            State::Reading => ("reading", None),
+            State::Ready => ("ready", None),
+            State::Failed(e) => ("failed", Some(e)),
+        }
+    }
+
+    /// Takes an index someone else just built for this workspace (a first map is made from one), so nothing is read twice.
+    pub fn adopt(&mut self, ws: &Workspace, index: Index) {
+        self.stop();
+        self.of = Some((ws.repo.clone(), ws.source.clone()));
+        self.index = Some(Arc::new(index));
+        self.state = State::Ready;
+        self.checked_at = Some(Instant::now());
+    }
+
+    /// Asks for a fresh look at the code soon, for example after the person moves to another layer.
+    pub fn recheck(&mut self) {
+        self.checked_at = None;
+    }
+
+    fn stop(&mut self) {
+        if let Some((cancel, _)) = self.building.take() {
+            cancel.store(true, Ordering::Release);
+        }
+        self.checking = None;
+    }
+
+    fn start(&mut self, ws: Workspace, wake: &Wake) {
+        self.start_after(ws, wake, Duration::ZERO);
+    }
+
+    fn start_after(&mut self, ws: Workspace, wake: &Wake, delay: Duration) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel();
+        let (flag, wake) = (cancel.clone(), wake.clone());
+        std::thread::spawn(move || {
+            let until = Instant::now() + delay;
+            while Instant::now() < until {
+                if flag.load(Ordering::Acquire) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let built =
+                Index::refresh_controlled(&Index::installed(), &ws, None, flag).and_then(|index| {
+                    index.warm()?;
+                    Ok(index)
+                });
+            let _ = tx.send(built);
+            wake.now();
+        });
+        self.building = Some((cancel, rx));
+        self.state = State::Reading;
+    }
+
+    /// Runs on every turn of the loop. `wanted` is whether someone is looking below the map.
+    pub fn poll(&mut self, ws: Option<Workspace>, wanted: bool, wake: &Wake) {
+        let of = ws.as_ref().map(|w| (w.repo.clone(), w.source.clone()));
+        if of != self.of {
+            // Another project: what was read belongs to the last one, and is kept for a while in case it comes back.
+            self.stop();
+            if let (Some(was), Some(index)) = (self.of.take(), self.index.take()) {
+                self.kept.retain(|(k, _)| *k != was);
+                self.kept.push((was, index));
+                if self.kept.len() > KEEP {
+                    self.kept.remove(0);
+                }
+            }
+            self.index = of.as_ref().and_then(|key| {
+                let at = self.kept.iter().position(|(k, _)| k == key)?;
+                Some(self.kept.remove(at).1)
+            });
+            self.state = if self.index.is_some() {
+                State::Ready
+            } else {
+                State::Idle
+            };
+            self.of = of;
+            // A reused index is looked at again soon, like any other; a stale one is replaced in the background.
+            self.checked_at = None;
+            self.again_after = Duration::ZERO;
+        }
+        let Some(ws) = ws else { return };
+        if let Some((_, rx)) = &self.building {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => {}
+                Ok(Ok(index)) => {
+                    self.building = None;
+                    self.index = Some(Arc::new(index));
+                    self.state = State::Ready;
+                    self.checked_at = Some(Instant::now());
+                    self.again_after = Duration::ZERO;
+                }
+                Ok(Err(e)) if e.starts_with("SOURCE_CHANGED") => {
+                    // The code changed while it was read: read it again once it has had a moment to settle. The
+                    // page keeps saying it is reading (and an older index, if any, stays in use).
+                    self.again_after =
+                        (self.again_after * 2).clamp(Duration::from_secs(1), AGAIN_AT_MOST);
+                    let again = Workspace {
+                        repo: ws.repo.clone(),
+                        source: ws.source.clone(),
+                    };
+                    let delay = self.again_after;
+                    self.start_after(again, wake, delay);
+                }
+                Ok(Err(e)) => {
+                    self.building = None;
+                    self.state = State::Failed(plain(&e));
+                    self.again_after = Duration::ZERO;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.building = None;
+                    self.state = State::Failed(plain("读代码的线程意外结束"));
+                }
+            }
+        }
+        if let Some(rx) = &self.checking {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => {}
+                Ok(fresh) => {
+                    self.checking = None;
+                    self.checked_at = Some(Instant::now());
+                    if !fresh && self.building.is_none() {
+                        // The old index stays on the page until the new one is ready.
+                        let again = Workspace {
+                            repo: ws.repo.clone(),
+                            source: ws.source.clone(),
+                        };
+                        self.start(again, wake);
+                    }
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.checking = None,
+            }
+        }
+        if !wanted || self.building.is_some() {
+            return;
+        }
+        match &self.index {
+            None if self.state != State::Ready && !matches!(self.state, State::Failed(_)) => {
+                self.start(ws, wake)
+            }
+            Some(index)
+                if self.checking.is_none()
+                    && self.checked_at.is_none_or(|t| t.elapsed() >= RECHECK) =>
+            {
+                let (tx, rx) = mpsc::channel();
+                let (index, wake) = (index.clone(), wake.clone());
+                std::thread::spawn(move || {
+                    let _ = tx.send(index.ensure_fresh().is_ok());
+                    wake.now();
+                });
+                self.checking = Some(rx);
+                self.checked_at = Some(Instant::now());
+            }
+            _ => {}
+        }
+    }
+
+    /// Reading failed and the person asks to try again.
+    pub fn retry(&mut self) {
+        if matches!(self.state, State::Failed(_)) {
+            self.state = State::Idle;
+        }
+    }
+}
+
+impl Drop for CodeFacts {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}

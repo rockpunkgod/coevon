@@ -1,0 +1,12 @@
+{
+  "archive_sha256": "9256751b261a2c43fb5908cd4d73c5235cc9aa42e9e576cbf8688ad119ea1d55",
+  "path_set_to_system32_only": true,
+  "cli": "archmap 3.1.0",
+  "manifest_sha256": "8f04f409dd7ca1bbde3a26ff4865361e2c6984bb4b6c0e717eb5416c630dcb50",
+  "install_app_exit": 0,
+  "shortcut_exit": 0,
+  "independent_shell_link_target_and_workdir_verified": true,
+  "repeat_keeps_link": true,
+  "legacy_shortcut_untouched": true,
+  "conflict_preserved": true
+}

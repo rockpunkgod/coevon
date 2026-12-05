@@ -1,0 +1,109 @@
+﻿{
+    "binary_sha256":  "E0DAABE788C79B15788A7920A4175A7929BB1C56BB3570826800032131D41C49",
+    "at":  "2026-11-29T22:38:37.5589240+09:00",
+    "fixture":  "synthetic task delivery; actual native TaskHost manual review + receipt, Git worktree and Windows GUI",
+    "checks":  [
+                   {
+                       "base":  "882030bea14f142129503d282315482296bd671b",
+                       "stage":  "confirmation",
+                       "files":  [
+                                     "delivery.txt"
+                                 ],
+                       "branch":  "qa-target",
+                       "snapshot":  "a2df09144d317b8513e084d4d64b635ddb4661ed8a3cd347ab560d5293eef2ff",
+                       "visible":  [
+                                       "合入验收夹具",
+                                       "+ 提业务需求",
+                                       "搜索 Ctrl+F",
+                                       "属性",
+                                       "对话与方案",
+                                       "深色",
+                                       "任务态势",
+                                       "run-0O21mL · 无活动阶段记录",
+                                       "任务中心",
+                                       "1 段　1 步　0 接口",
+                                       "100%",
+                                       "",
+                                       "架构探索",
+                                       "全图",
+                                       "流程",
+                                       "接口",
+                                       "人机协作",
+                                       "待办清单",
+                                       "任务中心",
+                                       "任务中心",
+                                       "刷新",
+                                       "run-0O21mL",
+                                       "",
+                                       "run-0O21mL",
+                                       "E:\\AshareSystem\\from-C\\Temp\\ASUS\\archmap-merge-c57df85b-f7c5-469f-91a4-1306b28d1b46\\tasks\\run-0O21mL\\work\n882030bea14f142129503d282315482296bd671b",
+                                       "用 VS Code 打开任务工作树",
+                                       "提交并快进合入",
+                                       "目标分支　qa-target · 第 1 轮",
+                                       "原 HEAD　882030bea14f142129503d282315482296bd671b\n已验收快照　a2df09144d317b8513e084d4d64b635ddb4661ed8a3cd347ab560d5293eef2ff",
+                                       "1 个变动文件",
+                                       "delivery.txt",
+                                       "提交说明",
+                                       "提交说明",
+                                       "取消合入",
+                                       "第 1 轮",
+                                       "backend · codex / offline standard　验收 auditor",
+                                       "交付单原文",
+                                       "已通过 · auditor · 第 1 轮",
+                                       "查看验收证据",
+                                       "B2",
+                                       "活动记录",
+                                       "#5 · 2026-11-29T13:38:37.318Z · 第 1 轮 · 宿主 · accepted · host / ",
+                                       "#4 · 2026-11-29T13:38:36.619Z · 第 1 轮 · 人工 · reviewed · auditor / build",
+                                       "#3 · 2026-11-29T13:38:36.064Z · 第 1 轮 · 人工 · fixture_delivered · fixture / build",
+                                       "#2 · 2026-11-29T13:38:35.874Z · 第 1 轮 · 人工 · fixture_started · fixture / build",
+                                       "#1 · 2026-11-29T13:38:35.871Z · 第 1 轮 · 人工 · confirmed · user / ",
+                                       "查看只读 Git 差异"
+                                   ]
+                   },
+                   {
+                       "pass":  true,
+                       "unchanged_head":  "882030bea14f142129503d282315482296bd671b",
+                       "stage":  "cancel"
+                   },
+                   {
+                       "stage":  "committed_only",
+                       "task_commit":  "67ee79aff2478e404e723b5168e34a060f8c5cd0",
+                       "pass":  true,
+                       "notice":  [
+                                      "run-0O21mL 已提交 67ee79aff2478e404e723b5168e34a060f8c5cd0 · 原目标未合入 · Git 签出过滤器会改变 delivery.txt 的已验收内容，请按目标签出格式重新验收",
+                                      "任务已提交，目标分支尚未合入",
+                                      "#7 · 2026-11-29T13:38:52.020Z · 第 1 轮 · Git · committed_only · host / "
+                                  ],
+                       "target_after":  "882030bea14f142129503d282315482296bd671b",
+                       "original":  "882030bea14f142129503d282315482296bd671b",
+                       "target_status":  [
+
+                                         ]
+                   },
+                   {
+                       "forbidden_found":  [
+
+                                           ],
+                       "pass":  true,
+                       "actions":  [
+                                       "run-0O21mL 已提交 67ee79aff2478e404e723b5168e34a060f8c5cd0 · 原目标未合入 · Git 签出过滤器会改变 delivery.txt 的已验收内容，请按目标签出格式重新验收",
+                                       "修正合入条件后可重新审阅并确认同一提交。如需更改已验收的内容，可从待办清单另派任务。",
+                                       "打开待办清单",
+                                       "审阅已验收的合入内容",
+                                       "查看验收证据",
+                                       "查看只读 Git 差异"
+                                   ],
+                       "stage":  "allowed actions"
+                   },
+                   {
+                       "original_bytes":  "E06EEEFC7051827052BC60FEB6030DE2C4CBFD251A5BE1A89E12B49892A5164D",
+                       "stage":  "confirmed same commit after fixing checkout",
+                       "pass":  true,
+                       "first_commit":  "67ee79aff2478e404e723b5168e34a060f8c5cd0",
+                       "target_after":  "67ee79aff2478e404e723b5168e34a060f8c5cd0",
+                       "task_head":  "67ee79aff2478e404e723b5168e34a060f8c5cd0",
+                       "task_bytes":  "E06EEEFC7051827052BC60FEB6030DE2C4CBFD251A5BE1A89E12B49892A5164D"
+                   }
+               ]
+}

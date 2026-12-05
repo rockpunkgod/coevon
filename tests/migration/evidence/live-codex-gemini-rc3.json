@@ -1,0 +1,33 @@
+{
+  "task": "run-ZnWgxg",
+  "attempt": 1,
+  "snapshot": "a47845f660c007ae376d77ac624641225e60ad09e57f4fee651cad1efd67be68",
+  "implementation_requested": "gpt-6.2-astra",
+  "implementation_effort": "xhigh",
+  "validated_symbol": {
+    "file": "billing.py",
+    "qualified_name": "quote_total",
+    "signature_hash": "sha256:4c5d4578d8b7dabc6bd0b9875644b112e220591945d33b22360e770e08850ce5",
+    "body_hash": "sha256:4b10cbbeefd9ae7039b19db8b9a163cbc4218e55891969303971ac893d6ae21e"
+  },
+  "actual_files": [
+    "symbol-receipt.json"
+  ],
+  "target_merged": false,
+  "candidate": "candidate-03",
+  "cli_sha256": "bddfe408889b84ea8518150f3de900be3aba94588b46715680baf07b614b45b2",
+  "original_clean": true,
+  "codex_model_reported": null,
+  "gemini_model_reported": "gemini-4-neon-xhigh",
+  "review_passed": true,
+  "review_before": "a47845f660c007ae376d77ac624641225e60ad09e57f4fee651cad1efd67be68",
+  "review_after": "a47845f660c007ae376d77ac624641225e60ad09e57f4fee651cad1efd67be68",
+  "required_tests": [
+    {
+      "name": "symbol-projection",
+      "status": "passed",
+      "exit_code": 0
+    }
+  ],
+  "raw_receipt_sha256": "a95f7ffb9349edeac4e5873b478f7c3c41ea47ff5f4d551a7934a4a0f2d34900"
+}

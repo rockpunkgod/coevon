@@ -1,0 +1,50 @@
+{
+  "tested_at": "2026-11-29T21:14:40.9119561+09:00",
+  "reference": "b18fd98",
+  "binary_sha256": "57F1030E917E96DBE1666F315C364FBAFC4C375855A997E9595AB6919C340B9B",
+  "framework": "eframe 0.33.3 (egui + AccessKit + glow)",
+  "system": "10.0.26300.0",
+  "checks": {
+    "iced_0_14_accessible_descendants": 0,
+    "egui_access_probe_descendants": 3,
+    "eframe_archmap_release_initial_uia_descendants": 49,
+    "real_map": "6 stages / 19 nodes",
+    "client_physical_pixels": "1688x1000",
+    "initial_logical_pixels": "1350x800",
+    "button_invoked": "A1 确认改动与分工",
+    "selected_returned_from_todo": "A1　确认改动与分工",
+    "input_keyboard_layout": "0x08040804",
+    "pinyin_keys_1": "zhongwen SPACE",
+    "pinyin_committed_1": "中文",
+    "pinyin_keys_2": "fangan SPACE",
+    "pinyin_committed_2": "中文方案",
+    "persisted_note": "中文方案",
+    "markdown_fixture": "isolated copy of docs/arch-map.json, A1.what -> Chinese heading/list/fenced rust code",
+    "markdown_uia_nodes": [
+      "中文验证标题",
+      "• 节点一",
+      "• 节点二",
+      "let result = 3 + 1;",
+      "复制代码"
+    ],
+    "clipboard_equal_to_code": true,
+    "folded_A1_visible": false,
+    "expanded_A1_visible": true,
+    "graph_role_color_action": true,
+    "mouse_wheel_zoom_from": "100%",
+    "mouse_wheel_zoom_to": "108%",
+    "small_window_physical": "760x720",
+    "small_window_global_nav_visible": true
+  },
+  "unverified": [
+    "IME candidate panel placement",
+    "full keyboard tab sequence across every panel",
+    "1000-node p95 frame time",
+    "screen reader spoken output",
+    "offline ability to execute actual provider requests"
+  ],
+  "screenshots": [
+    "graph.png",
+    "markdown.png"
+  ]
+}

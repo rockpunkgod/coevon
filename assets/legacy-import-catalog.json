@@ -1,0 +1,303 @@
+{
+  "notable": {
+    "express": [
+      "HTTP 服务",
+      "对外接口"
+    ],
+    "fastify": [
+      "HTTP 服务",
+      "对外接口"
+    ],
+    "koa": [
+      "HTTP 服务",
+      "对外接口"
+    ],
+    "hono": [
+      "HTTP 服务",
+      "对外接口"
+    ],
+    "next": [
+      "Web 框架",
+      "对外接口"
+    ],
+    "socket.io": [
+      "WebSocket",
+      "对外接口"
+    ],
+    "ws": [
+      "WebSocket",
+      "对外接口"
+    ],
+    "mqtt": [
+      "MQTT",
+      "消息"
+    ],
+    "serialport": [
+      "串口",
+      "外设"
+    ],
+    "@modelcontextprotocol/sdk": [
+      "MCP",
+      "外部服务"
+    ],
+    "openai": [
+      "模型服务",
+      "外部服务"
+    ],
+    "@anthropic-ai/sdk": [
+      "模型服务",
+      "外部服务"
+    ],
+    "prisma": [
+      "数据库",
+      "数据"
+    ],
+    "@prisma/client": [
+      "数据库",
+      "数据"
+    ],
+    "mongoose": [
+      "数据库",
+      "数据"
+    ],
+    "pg": [
+      "数据库",
+      "数据"
+    ],
+    "mysql2": [
+      "数据库",
+      "数据"
+    ],
+    "better-sqlite3": [
+      "数据库",
+      "数据"
+    ],
+    "sqlite3": [
+      "数据库",
+      "数据"
+    ],
+    "redis": [
+      "缓存",
+      "数据"
+    ],
+    "ioredis": [
+      "缓存",
+      "数据"
+    ],
+    "electron": [
+      "桌面框架",
+      "扩展上下文"
+    ],
+    "playwright": [
+      "浏览器自动化",
+      "外部服务"
+    ],
+    "puppeteer": [
+      "浏览器自动化",
+      "外部服务"
+    ],
+    "axios": [
+      "HTTP 客户端",
+      "外部服务"
+    ],
+    "fastapi": [
+      "HTTP 服务",
+      "对外接口"
+    ],
+    "flask": [
+      "HTTP 服务",
+      "对外接口"
+    ],
+    "django": [
+      "Web 框架",
+      "对外接口"
+    ],
+    "uvicorn": [
+      "HTTP 服务",
+      "对外接口"
+    ],
+    "requests": [
+      "HTTP 客户端",
+      "外部服务"
+    ],
+    "httpx": [
+      "HTTP 客户端",
+      "外部服务"
+    ],
+    "sqlalchemy": [
+      "数据库",
+      "数据"
+    ],
+    "paho-mqtt": [
+      "MQTT",
+      "消息"
+    ],
+    "pyserial": [
+      "串口",
+      "外设"
+    ],
+    "anthropic": [
+      "模型服务",
+      "外部服务"
+    ],
+    "mcp": [
+      "MCP",
+      "外部服务"
+    ],
+    "pywin32": [
+      "Windows 接口",
+      "桌面"
+    ],
+    "pywinauto": [
+      "Windows 接口",
+      "桌面"
+    ],
+    "celery": [
+      "任务队列",
+      "消息"
+    ],
+    "pika": [
+      "消息队列",
+      "消息"
+    ],
+    "kafka-python": [
+      "消息队列",
+      "消息"
+    ],
+    "rclpy": [
+      "ROS 2",
+      "消息"
+    ],
+    "pyqt5": [
+      "桌面界面",
+      "桌面"
+    ],
+    "pyside6": [
+      "桌面界面",
+      "桌面"
+    ],
+    "opencv-python": [
+      "视觉",
+      "外设"
+    ],
+    "torch": [
+      "模型推理",
+      "计算"
+    ]
+  },
+  "ioc_kinds": [
+    [
+      "^(USART|UART|LPUART)",
+      "串口",
+      "外设"
+    ],
+    [
+      "^(QUADSPI|OCTOSPI|XSPI)",
+      "外部 Flash",
+      "存储"
+    ],
+    [
+      "^SPI",
+      "SPI",
+      "外设"
+    ],
+    [
+      "^(I2C|FMPI2C)",
+      "I2C",
+      "外设"
+    ],
+    [
+      "^(CAN|FDCAN)",
+      "CAN",
+      "外设"
+    ],
+    [
+      "^(TIM|LPTIM|HRTIM)",
+      "定时器",
+      "外设"
+    ],
+    [
+      "^ADC",
+      "ADC",
+      "外设"
+    ],
+    [
+      "^DAC",
+      "DAC",
+      "外设"
+    ],
+    [
+      "^(USB|OTG)",
+      "USB",
+      "外设"
+    ],
+    [
+      "^ETH",
+      "以太网",
+      "外设"
+    ],
+    [
+      "^(SDIO|SDMMC)",
+      "存储卡",
+      "存储"
+    ],
+    [
+      "^(FMC|FSMC)",
+      "外部存储",
+      "存储"
+    ],
+    [
+      "^(I2S|SAI|SPDIF)",
+      "音频",
+      "外设"
+    ],
+    [
+      "^(LTDC|DMA2D|DSIHOST|JPEG)",
+      "显示",
+      "外设"
+    ],
+    [
+      "^DCMI",
+      "摄像头",
+      "外设"
+    ],
+    [
+      "^(IWDG|WWDG)",
+      "看门狗",
+      "系统"
+    ],
+    [
+      "^RTC",
+      "实时时钟",
+      "系统"
+    ],
+    [
+      "^(CRC|RNG|HASH|CRYP|AES|PKA|CORDIC|FMAC)",
+      "计算单元",
+      "系统"
+    ],
+    [
+      "^(FREERTOS|THREADX|AZRTOS)",
+      "RTOS",
+      "中间件"
+    ],
+    [
+      "^(FATFS|LWIP|USB_DEVICE|USB_HOST|MBEDTLS|LIBJPEG|PDM2PCM|STM32_WPAN|OPENAMP|TOUCHSENSING)",
+      "中间件",
+      "中间件"
+    ],
+    [
+      "^SYS",
+      "调试与时基",
+      "系统"
+    ]
+  ],
+  "dma": {
+    "DMA_PERIPH_TO_MEMORY": "外设→内存",
+    "DMA_MEMORY_TO_PERIPH": "内存→外设",
+    "DMA_MEMORY_TO_MEMORY": "内存→内存",
+    "DMA_CIRCULAR": "循环",
+    "DMA_NORMAL": "单次",
+    "DMA_PFCTRL": "外设流控"
+  }
+}

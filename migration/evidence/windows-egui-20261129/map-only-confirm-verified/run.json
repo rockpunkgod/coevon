@@ -1,0 +1,56 @@
+{
+  "exe_sha256": "22695399d1eb7f8a372f51b6d7e3268b13986e4b2d6faef3408fcf05f65e5773",
+  "initial_map": "f32029e379e33eed449b7296b6b7ec2d63fcb40fd87d9608ae6568e188cd82e4",
+  "reviewed_map": "497d7ac84f4cae42d0a592c70cd8d14831deb458930035fe09027feb2c88fa01",
+  "target_head": "f5a786354b1da36f17ab41a57ba8d0159b680a00",
+  "task_head": "f5a786354b1da36f17ab41a57ba8d0159b680a00",
+  "checks": [
+    {
+      "action": "frozen diff visible",
+      "passed": true,
+      "lines": [
+        "@@ -1 +1 @@\n-{\"schema\":2,\"project\":\"合入验收夹具\",\"stages\":[{\"id\":\"B\",\"main\":true,\"nodes\":[{\"id\":\"B2\",\"title\":\"交付\",\"code\":[\"delivery.txt:run\"]}]}]}\n\\ No newline at end of file\n+{\"schema\":2,\"project\":\"合入验收夹具\",\"stages\":[{\"id\":\"B\",\"main\":true,\"nodes\":[{\"id\":\"B2\",\"title\":\"外置交付已验收\",\"code\":[\"delivery.txt:run\"]}]}]}\n\\ No newline at end of file"
+      ]
+    },
+    {
+      "action": "description alone cannot submit",
+      "passed": true
+    },
+    {
+      "action": "checkbox exposes explicit submit",
+      "passed": true
+    },
+    {
+      "action": "cancel keeps original",
+      "passed": true
+    },
+    {
+      "action": "description alone cannot submit",
+      "passed": true
+    },
+    {
+      "action": "checkbox exposes explicit submit",
+      "passed": true
+    },
+    {
+      "action": "map applied with verified original backup",
+      "passed": true,
+      "written": "497d7ac84f4cae42d0a592c70cd8d14831deb458930035fe09027feb2c88fa01",
+      "backup_sha256": "f32029e379e33eed449b7296b6b7ec2d63fcb40fd87d9608ae6568e188cd82e4",
+      "event": "external_map_applied"
+    },
+    {
+      "action": "map-only end state read-only",
+      "passed": true,
+      "labels": [
+        "外置地图已应用，Git HEAD 保持原提交"
+      ]
+    },
+    {
+      "action": "both Git refs and worktrees preserved",
+      "passed": true,
+      "actual_target": "f5a786354b1da36f17ab41a57ba8d0159b680a00",
+      "actual_task": "f5a786354b1da36f17ab41a57ba8d0159b680a00"
+    }
+  ]
+}

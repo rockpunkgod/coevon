@@ -1,0 +1,575 @@
+//! Everything the window shows and changes, with no window in it.
+use crate::{
+    activity_work, chat, checks, dispatch, host_actions, map_watch,
+    project::{
+        self, Prefs, Project, Todo, legacy::Basket, load_settings, save_settings, settings_path,
+    },
+    repo_status::RepoStatus,
+    source_links, task_info,
+    task_view::{self, Detail, Listing},
+    wake::Wake,
+};
+use archmap_runtime::{
+    integration::Confirmation,
+    run_host::{MapKind, RequiredTest, RevertPreparation},
+};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+pub struct Session {
+    pub wake: Wake,
+    pub project: Option<Project>,
+    pub prefs: Prefs,
+    pub watcher: Option<map_watch::Watcher>,
+    pub source_pending: Option<source_links::Pending>,
+    pub symbols: Arc<source_links::SymbolCache>,
+    pub repo_status: RepoStatus,
+    pub tasks: Result<Listing, String>,
+    pub opened: Option<Detail>,
+    pub comparisons: task_view::compare::Comparisons,
+    pub review: Option<dispatch::Review>,
+    pub checks: checks::Checks,
+    pub chat: chat::Panel,
+    pub work: host_actions::Pool,
+    pub test_states: BTreeMap<String, Vec<RequiredTest>>,
+    pub merge: Option<(String, Confirmation)>,
+    pub revert: Option<(String, Arc<RevertPreparation>)>,
+    pub activity: activity_work::Panel,
+    pub decision_evidence: crate::decisions::Evidence,
+    pub task_info: task_info::Inspector,
+    /// The code index, read when someone goes below the map.
+    pub facts: crate::code_facts::CodeFacts,
+    /// The path the person took below the map, as the window sends it; empty while they are on the map.
+    pub drill: Vec<Value>,
+    pub drill_cache: crate::drill::Cache,
+    /// What is being changed below the map, watched in the background.
+    pub drill_changes: crate::drill::Watch,
+    /// A first map being made for a repository, in the background.
+    pub creating: crate::creating::Creating,
+    /// A map update an agent handed in beside the open map.
+    pub updates: crate::map_updates::Updates,
+    /// Where the changes in the checkout fall on the map, for the window; and what it was worked out from.
+    pub workspace: Value,
+    pub workspace_key: String,
+    /// Optional parts on top of the core, for the whole program.
+    pub extensions: crate::extensions::Extensions,
+    /// Repositories looked at together, and the Git work on them.
+    pub repos: crate::repo_group::RepoGroup,
+    /// The assembly order being written for a new project.
+    pub orders: crate::assembly::Orders,
+    /// What a step would take along, worked out before it is added.
+    pub previews: crate::assembly::Previews,
+    /// Changes made while putting a new project together, to undo and redo.
+    pub assembly_history: crate::assembly::History,
+    /// Messages for the user. The main loop delivers and clears them.
+    pub notice: String,
+    pub error: String,
+    /// One-time events such as "copy this" or "go to the task page".
+    pub events: Vec<Value>,
+    pending_save: Option<Instant>,
+}
+
+impl Session {
+    pub fn new(wake: Wake) -> Self {
+        Self {
+            wake,
+            project: None,
+            prefs: Prefs::default(),
+            watcher: None,
+            source_pending: None,
+            symbols: Default::default(),
+            repo_status: Default::default(),
+            tasks: Ok(Default::default()),
+            opened: None,
+            comparisons: Default::default(),
+            review: None,
+            checks: Default::default(),
+            chat: Default::default(),
+            work: Default::default(),
+            test_states: Default::default(),
+            merge: None,
+            revert: None,
+            activity: Default::default(),
+            decision_evidence: Default::default(),
+            task_info: Default::default(),
+            facts: Default::default(),
+            drill: Vec::new(),
+            drill_cache: Default::default(),
+            drill_changes: Default::default(),
+            creating: Default::default(),
+            updates: Default::default(),
+            workspace: Value::Null,
+            workspace_key: String::new(),
+            extensions: crate::extensions::Extensions::load(),
+            repos: crate::repo_group::RepoGroup::load(),
+            orders: Default::default(),
+            previews: Default::default(),
+            assembly_history: Default::default(),
+            notice: String::new(),
+            error: String::new(),
+            events: Vec::new(),
+            pending_save: None,
+        }
+    }
+
+    /// Where the changes in the checkout fall on the map, worked out again when the changes, the code read or the map
+    /// changed. Part of the core: whoever makes the changes, with or without the strict workflow.
+    fn see_changes(&mut self) {
+        if self.project.is_none() {
+            self.workspace = Value::Null;
+            self.workspace_key.clear();
+            return;
+        }
+        if let Some(p) = &self.project
+            && self.repos.map_only(&p.repo)
+        {
+            self.workspace = json!({"problem": crate::repo_group::MAP_ONLY});
+            self.workspace_key.clear();
+            return;
+        }
+        let Some(index) = self.facts.index.clone() else {
+            // Not read yet, or it cannot be read: the page says which, instead of waiting for ever.
+            self.workspace = match self.facts.status() {
+                ("failed", Some(e)) => json!({"problem": crate::code_facts::plain(e)}),
+                _ => Value::Null,
+            };
+            self.workspace_key.clear();
+            return;
+        };
+        let Some(p) = &self.project else { return };
+        let latest = self.drill_changes.latest();
+        let pulled = self.repos.pulled_into(&p.repo);
+        let key = format!(
+            "{}|{:p}|{:p}|{:?}|{:?}",
+            p.revision,
+            std::sync::Arc::as_ptr(&index),
+            std::sync::Arc::as_ptr(&latest),
+            self.prefs.order_scope.as_ref().map(|s| s.at),
+            pulled
+        );
+        if key == self.workspace_key {
+            return;
+        }
+        self.workspace_key = key;
+        // Only the open checkout: a Coevon task's worktree has its own views.
+        let ranges: archmap_infra::changes::Ranges = latest
+            .iter()
+            .filter_map(|(file, list)| {
+                let work: Vec<(u64, u64)> = list
+                    .iter()
+                    .filter(|(_, _, kind)| *kind == "work")
+                    .map(|(a, b, _)| (*a, *b))
+                    .collect();
+                (!work.is_empty()).then(|| (file.clone(), work))
+            })
+            .collect();
+        let root = archmap_infra::map_code::root_of(&p.binding());
+        let scope = self.prefs.order_scope.as_ref();
+        let inside = |file: &str| scope.map(|s| s.files.iter().any(|f| f == file));
+        self.workspace = match archmap_infra::changes::by_step(
+            &p.doc,
+            &root,
+            index.as_ref(),
+            &ranges,
+        ) {
+            Err(e) => json!({"problem": crate::code_facts::plain(&e)}),
+            Ok(found) => {
+                let steps: serde_json::Map<String, Value> = found
+                    .steps
+                    .iter()
+                    .map(|(id, list)| {
+                        let touched: Vec<Value> = list
+                            .iter()
+                            .map(|t| json!({
+                                "name": t.name, "file": t.file, "line": t.line, "endLine": t.end_line,
+                                "inScope": inside(&t.file),
+                            }))
+                            .collect();
+                        (id.clone(), Value::Array(touched))
+                    })
+                    .collect();
+                let outside: Vec<Value> = found
+                    .outside
+                    .iter()
+                    .map(|f| json!({"file": f, "inScope": inside(f)}))
+                    .collect();
+                let files: std::collections::BTreeSet<&String> = ranges.keys().collect();
+                let out_of_scope =
+                    scope.map(|s| files.iter().filter(|f| !s.files.contains(f)).count());
+                // What the last pull brought in, on the steps it touched, until the person has seen it.
+                let pulled = pulled.and_then(|(from, to)| {
+                    let ranges = archmap_infra::changes::between(&p.repo, &from, &to);
+                    let found =
+                        archmap_infra::changes::by_step(&p.doc, &root, index.as_ref(), &ranges)
+                            .ok()?;
+                    let steps: serde_json::Map<String, Value> = found
+                        .steps
+                        .iter()
+                        .map(|(id, list)| {
+                            let touched: Vec<Value> = list
+                                .iter()
+                                .map(|t| json!({"name": t.name, "file": t.file, "line": t.line, "endLine": t.end_line}))
+                                .collect();
+                            (id.clone(), Value::Array(touched))
+                        })
+                        .collect();
+                    let short = |c: &str| c.chars().take(7).collect::<String>();
+                    Some(json!({
+                        "from": short(&from), "to": short(&to), "files": ranges.len(),
+                        "steps": steps, "outside": found.outside.len(),
+                    }))
+                });
+                json!({
+                    "steps": steps, "outside": outside, "files": files.len(),
+                    "scope": scope.map(|s| json!({"label": s.label, "files": s.files.len(), "at": s.at})),
+                    "outOfScope": out_of_scope, "pulled": pulled,
+                })
+            }
+        };
+    }
+
+    /// Saves and opens the first map a repository was given. When the code gave nothing to draw, the map has no steps yet
+    /// and says why; the code index the map was made from goes to going below the map, so that is ready at once.
+    fn first_map_made(&mut self, done: crate::creating::Finished) {
+        let asked = self.creating.asked;
+        let (map, index, problem) = match done.made {
+            Ok((map, index)) => (map, Some(index), None),
+            Err(e) => {
+                let (draft, notify) = project::maps::empty_draft(&done.repo, &done.name);
+                if notify {
+                    self.notice = project::maps::IMPORT_NOTICE.into();
+                }
+                (draft, None, Some(crate::code_facts::plain(&e)))
+            }
+        };
+        let opened = project::maps::save(&done.repo, &done.target, &map)
+            .and_then(|()| self.open_project(&done.target, Some(&done.repo)));
+        self.creating.view = match (opened, problem) {
+            (Err(e), _) => json!({"asked": asked, "state": "failed", "problem": e}),
+            (Ok(()), Some(problem)) => {
+                json!({"asked": asked, "state": "empty", "problem": problem})
+            }
+            (Ok(()), None) => {
+                if let (Some(index), Some(p)) = (index, &self.project) {
+                    self.facts.adopt(&p.binding(), index);
+                }
+                json!({
+                    "asked": asked, "state": "done", "seconds": (done.seconds * 10.0).round() / 10.0,
+                    "summary": crate::creating::summary(&map),
+                })
+            }
+        };
+    }
+
+    pub fn open_project(&mut self, map: &Path, repo: Option<&Path>) -> Result<(), String> {
+        self.flush_prefs();
+        let project = Project::open_bound(map, repo)?;
+        let prefs = match load_settings(&settings_path()) {
+            Ok(mut all) => match all.remove(&project.key) {
+                Some(prefs) => prefs,
+                None => project::legacy::load(&project, map).unwrap_or_else(|e| {
+                    self.error = format!("旧版项目偏好读取失败：{e}");
+                    Prefs::default()
+                }),
+            },
+            // The file is left alone, so a later save also fails instead of replacing it.
+            Err(e) => {
+                self.error = format!("项目偏好读取失败：{e}");
+                Prefs::default()
+            }
+        };
+        self.watcher = None;
+        self.source_pending = None;
+        self.tasks = task_view::list(&project.path, &project.repo);
+        self.opened = None;
+        self.comparisons = Default::default();
+        self.review = None;
+        self.merge = None;
+        self.revert = None;
+        self.test_states.clear();
+        self.activity = Default::default();
+        self.decision_evidence = Default::default();
+        if let Err(e) = self.decision_evidence.load_main(&project) {
+            self.notice = format!("无法读取待审地图活动：{e}");
+        }
+        self.task_info = Default::default();
+        // A new project starts on its map; what was read belongs to the last one, and so does any map update.
+        self.drill.clear();
+        self.updates = Default::default();
+        if let Err(e) = project::recent::remember(&project) {
+            self.notice = format!("最近项目未能保存：{e}");
+        }
+        self.project = Some(project);
+        self.prefs = prefs;
+        self.repo_status.reset();
+        if self.prefs.chat.model.is_empty() {
+            let provider = match self.prefs.chat.provider.as_str() {
+                "" => "codex".to_owned(),
+                other => other.to_owned(),
+            };
+            self.prefs.chat.select_provider(&provider);
+        }
+        chat::refresh_context(self);
+        Ok(())
+    }
+
+    pub fn persist(&mut self) {
+        self.pending_save = Some(Instant::now() + Duration::from_millis(300));
+    }
+    pub fn flush_prefs(&mut self) {
+        if self.pending_save.take().is_none() {
+            return;
+        }
+        if let Some(p) = &self.project
+            && let Err(e) = save_settings(&settings_path(), &p.key, &self.prefs)
+        {
+            self.error = format!("项目偏好未能保存：{e}");
+        }
+    }
+
+    pub fn refresh_tasks(&mut self) {
+        if let Some(p) = &self.project {
+            self.tasks = task_view::list(&p.path, &p.repo);
+            self.repo_status.refresh();
+        }
+        if let Some(id) = self.opened.as_ref().map(|d| d.card.id.clone()) {
+            self.open_task(&id);
+        }
+    }
+
+    pub fn open_task(&mut self, id: &str) {
+        if self.opened.as_ref().is_none_or(|d| d.card.id != id) {
+            self.test_states.clear();
+            self.merge = None;
+            self.revert = None;
+            self.opened = None;
+        }
+        let card = self.tasks.as_ref().ok().and_then(|tasks| tasks.card(id));
+        let Some(card) = card else {
+            self.error = "找不到这个任务，请刷新任务列表。".into();
+            return;
+        };
+        match Detail::open(card) {
+            Ok(mut detail) => {
+                let overview = detail.overview();
+                self.comparisons.refresh();
+                if let Some(previous) = &mut self.opened {
+                    if previous.newer {
+                        // Historical pages never change. A refresh must not move the reader.
+                        detail.logs = std::mem::take(&mut previous.logs);
+                        detail.older = previous.older;
+                        detail.newer = true;
+                    }
+                    // Still the same content, so the diff the user is reading stays open.
+                    detail.keep_changes(previous);
+                }
+                if let Ok(listing) = &mut self.tasks {
+                    listing.update_task(&detail, overview);
+                }
+                self.opened = Some(detail);
+            }
+            Err(e) => self.error = e,
+        }
+    }
+
+    pub fn add_todos(&mut self, steps: &[String]) {
+        for id in steps {
+            let known = self
+                .project
+                .as_ref()
+                .is_some_and(|p| p.details.contains_key(id));
+            if known
+                && !self
+                    .prefs
+                    .todos
+                    .iter()
+                    .any(|todo| todo.map.is_none() && todo.includes(id))
+            {
+                self.prefs.todos.push(Todo {
+                    step: id.clone(),
+                    checked: true,
+                    ..Todo::default()
+                });
+            }
+        }
+        self.persist();
+    }
+
+    pub fn add_map_todo(&mut self, kind: MapKind) -> Result<(), String> {
+        self.flush_prefs();
+        let p = self.project.as_mut().ok_or("请先打开地图。")?;
+        self.tasks = task_view::list(&p.path, &p.repo);
+        let tasks = self
+            .tasks
+            .as_ref()
+            .map_err(|_| "未能读取项目任务，请刷新后重试")?;
+        if tasks.pending_maps().any(|pending| pending == kind) {
+            return Err(kind.duplicate().into());
+        }
+        if kind == MapKind::Fix {
+            let bytes = std::fs::read(&p.path).map_err(|_| "未能读取当前地图")?;
+            if archmap_infra::map_edit::revision(&p.path, &bytes)? != p.revision {
+                return Err("地图已变化，请重新打开后再补地图".into());
+            }
+            p.refresh_problems();
+        }
+        let todo = p.map_todo(kind);
+        let mut saved_todos = None;
+        let result = project::update_settings(&settings_path(), |all| {
+            let prefs = all
+                .entry(p.key.clone())
+                .or_insert_with(|| self.prefs.clone());
+            if prefs
+                .todos
+                .iter()
+                .any(|t| t.map.as_ref().is_some_and(|m| m.kind == kind))
+            {
+                saved_todos = Some(prefs.todos.clone());
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::AlreadyExists,
+                    kind.duplicate(),
+                ));
+            }
+            let todo =
+                todo.map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+            prefs.todos.push(todo);
+            saved_todos = Some(prefs.todos.clone());
+            Ok(())
+        });
+        if let Some(todos) = saved_todos {
+            self.prefs.todos = todos;
+        }
+        result.map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => kind.duplicate().into(),
+            std::io::ErrorKind::InvalidInput => e.to_string(),
+            _ => "地图待办保存失败，请重试".into(),
+        })
+    }
+
+    pub fn add_baskets(&mut self, items: Vec<Basket>) -> Result<(), String> {
+        let p = self.project.as_ref().ok_or("请先打开地图。")?;
+        let mut added = Vec::new();
+        for item in items {
+            // An approved difference may introduce ids the map does not have yet.
+            if item.difference.is_none()
+                && (item.ids.is_empty() || item.ids.iter().any(|id| !p.details.contains_key(id)))
+            {
+                return Err("选中的内容已不在地图里，请重新选择。".into());
+            }
+            added.push(Todo {
+                step: item
+                    .ids
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "地图变更".into()),
+                note: item.note.clone(),
+                checked: true,
+                legacy_item: Some(item),
+                ..Todo::default()
+            });
+        }
+        self.prefs.todos.extend(added);
+        self.persist();
+        Ok(())
+    }
+
+    /// Runs after a second capability check of the exact review the user confirmed.
+    pub fn freeze_confirmed(&mut self) {
+        let (Some(p), Some(r)) = (&self.project, &self.review) else {
+            return;
+        };
+        match dispatch::task_root().and_then(|root| r.freeze(p, &self.prefs, &root)) {
+            Ok(id) => {
+                self.prefs.todos.retain(|todo| !r.entries.contains(todo));
+                self.review = None;
+                self.persist();
+                self.flush_prefs();
+                self.refresh_tasks();
+                self.open_task(&id);
+                self.notice = format!("{}已冻结，等你启动。", crate::view::task_name(self, &id));
+                self.events.push(json!({"event":"navigate","page":"tasks"}));
+            }
+            Err(e) => self.error = e,
+        }
+    }
+
+    pub fn poll(&mut self) {
+        let wake = self.wake.clone();
+        chat::tick(self);
+        checks::poll(self);
+        host_actions::poll(self);
+        source_links::poll(self);
+        activity_work::poll(self);
+        map_watch::poll(self);
+        self.task_info.poll();
+        if let Some(detail) = &mut self.opened
+            && !self.work.active(&detail.card.id)
+        {
+            detail.poll_redlines(&wake);
+            if detail.plan.is_some()
+                && let Err(e) = self.comparisons.poll(&detail.card.work, &wake)
+            {
+                self.notice = e;
+            }
+        }
+        self.repo_status
+            .poll(self.project.as_ref().map(|p| p.repo.as_path()), &wake);
+        // An open project's code is read and its changes watched from the start: the changes page and the marks on the
+        // map need them, not only going below the map. A repository set to "map only" is never read.
+        let read = self
+            .project
+            .as_ref()
+            .filter(|p| !self.repos.map_only(&p.repo));
+        self.facts
+            .poll(read.map(|p| p.binding()), read.is_some(), &wake);
+        let places = read.map(|p| crate::drill::places(self, &p.repo));
+        self.drill_changes.poll(places, &wake);
+        if let Some(done) = self.creating.poll() {
+            self.first_map_made(done);
+        }
+        self.extensions.refresh();
+        self.repos.tick(&self.wake);
+        self.repos.poll();
+        self.orders.poll();
+        self.previews.poll();
+        self.orders.check_sources();
+        self.see_changes();
+        self.updates.poll(self.project.as_ref());
+        if let Some(p) = &self.project {
+            self.updates.settle(p);
+        }
+        if self.pending_save.is_some_and(|due| Instant::now() >= due) {
+            self.flush_prefs();
+        }
+    }
+
+    pub fn shutdown(&mut self) {
+        self.flush_prefs();
+        self.chat.stop();
+        self.work.shutdown(Duration::from_secs(12));
+    }
+
+    /// How long the loop may sleep. With nothing running it waits for real input, so an idle
+    /// window costs nothing.
+    pub fn next_tick(&self, last_poll: Instant) -> Option<Duration> {
+        let save = self
+            .pending_save
+            .map(|due| due.saturating_duration_since(Instant::now()));
+        let chat = self
+            .chat
+            .busy()
+            .then(|| Duration::from_secs(1).saturating_sub(last_poll.elapsed()));
+        save.into_iter()
+            .chain(chat)
+            .chain(self.work.next_tick())
+            .chain(self.drill_changes.next_tick())
+            .chain(self.repos.next_check())
+            .chain(self.orders.next_check())
+            .min()
+    }
+}

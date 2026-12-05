@@ -1,0 +1,202 @@
+//! How a first map names things: steps by their function (class and method, or the function alone), stages by their
+//! biggest folder, interfaces by an id made from their name; and when two steps would read the same, each says its file.
+use super::parts::under;
+use serde_json::Value;
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, HashMap, HashSet},
+};
+
+/// Folder names too common to name a stage by.
+const GENERIC: [&str; 8] = [
+    "src", "lib", "source", "sources", "include", "main", "java", "kotlin",
+];
+
+/// How a function is named on the map: the class and method, or the function alone.
+pub fn short(name: &str) -> String {
+    let parts: Vec<_> = name.split('.').filter(|p| !p.is_empty()).collect();
+    match parts.as_slice() {
+        [.., class, method] if class.chars().next().is_some_and(char::is_uppercase) => {
+            format!("{class}.{method}")
+        }
+        [.., last] => (*last).to_owned(),
+        [] => name.to_owned(),
+    }
+}
+
+pub(super) fn last_segment(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+pub(super) fn last_segment_dot(name: &str) -> &str {
+    name.rsplit(['.', ':']).next().unwrap_or(name)
+}
+
+/// A part's name: its biggest folder or file, and "等" when others were put with it.
+pub(super) fn part_names(
+    parts: &[Vec<String>],
+    weights: &BTreeMap<String, usize>,
+    project: &str,
+) -> Vec<String> {
+    let lead = |part: &Vec<String>| -> String {
+        part.iter()
+            .max_by_key(|p| {
+                (
+                    weights
+                        .iter()
+                        .filter(|(f, _)| under(p, f))
+                        .map(|(_, w)| w)
+                        .sum::<usize>(),
+                    Reverse((*p).clone()),
+                )
+            })
+            .cloned()
+            .unwrap_or_default()
+    };
+    let plain = |p: &str, depth: usize| -> String {
+        if p.is_empty() {
+            return project.to_owned();
+        }
+        // A folder named like every project's ("src", "lib") says nothing; the one around it does.
+        let mut segs: Vec<&str> = p.split('/').collect();
+        while segs.len() > 1
+            && GENERIC.contains(&segs[segs.len() - 1].to_ascii_lowercase().as_str())
+        {
+            segs.pop();
+        }
+        let start = segs.len().saturating_sub(depth);
+        let mut text = segs[start..].join("/");
+        if weights.contains_key(p) {
+            if let Some((stem, _)) = text.rsplit_once('.') {
+                text = stem.to_owned();
+            }
+        }
+        text
+    };
+    let leads: Vec<String> = parts.iter().map(lead).collect();
+    let short_names: Vec<String> = leads.iter().map(|p| plain(p, 1)).collect();
+    // Parts with the same last folder name all say one more folder.
+    let mut times: HashMap<&str, usize> = HashMap::new();
+    for n in &short_names {
+        *times.entry(n.as_str()).or_default() += 1;
+    }
+    let mut names: Vec<String> = short_names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            if times[n.as_str()] > 1 {
+                plain(&leads[i], 2)
+            } else {
+                n.clone()
+            }
+        })
+        .collect();
+    for (i, part) in parts.iter().enumerate() {
+        if part.len() > 1 {
+            names[i] = format!("{} 等", names[i]);
+        }
+    }
+    names
+}
+
+/// A name used by more than one step says which file it is in: "main（cli）", "main（server）".
+pub(super) fn distinct_titles(stages: &mut [Value]) {
+    let mut titles: HashMap<String, usize> = HashMap::new();
+    for node in stages
+        .iter()
+        .flat_map(|s| s["nodes"].as_array().cloned().unwrap_or_default())
+    {
+        *titles
+            .entry(node["title"].as_str().unwrap_or_default().to_owned())
+            .or_default() += 1;
+    }
+    for stage in stages.iter_mut() {
+        for node in stage["nodes"].as_array_mut().into_iter().flatten() {
+            let title = node["title"].as_str().unwrap_or_default().to_owned();
+            if titles.get(&title).is_some_and(|k| *k > 1) {
+                let file = node["code"][0]
+                    .as_str()
+                    .and_then(|c| c.split_once(':'))
+                    .map_or("", |(f, _)| f);
+                let segs: Vec<&str> = file.split('/').collect();
+                let stem = segs
+                    .last()
+                    .map_or("", |f| f.rsplit_once('.').map_or(*f, |(s, _)| s));
+                // "main" in main.rs or mod.rs says nothing more; the folder does.
+                let mut place = stem;
+                if matches!(
+                    stem,
+                    "main" | "mod" | "lib" | "index" | "__init__" | "__main__"
+                ) {
+                    // The nearest folder that is not named like every project's.
+                    place = segs[..segs.len().saturating_sub(1)]
+                        .iter()
+                        .rev()
+                        .find(|d| !GENERIC.contains(&d.to_ascii_lowercase().as_str()))
+                        .copied()
+                        .unwrap_or(stem);
+                }
+                node["title"] = format!("{title}（{place}）").into();
+            }
+        }
+    }
+}
+
+/// An interface's id: its name in lowercase letters, digits and dashes, not one already taken.
+pub(super) fn module_id(name: &str, taken: &HashSet<String>) -> String {
+    let mut id = String::new();
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            id.push(c.to_ascii_lowercase());
+        } else if !id.ends_with('-') && !id.is_empty() {
+            id.push('-');
+        }
+    }
+    let mut id: String = id.trim_matches('-').chars().take(32).collect();
+    id = id.trim_end_matches('-').to_owned();
+    if id.is_empty() {
+        id = "found".into();
+    }
+    let mut out = id.clone();
+    let mut n = 2;
+    while taken.contains(&out) {
+        out = format!("{id}-{n}");
+        n += 1;
+    }
+    out
+}
+
+/// Whether a name is one code would use as an identifier, so the map can match the interface by it.
+pub(super) fn identifier_like(name: &str) -> bool {
+    name.chars().count() >= 3
+        && name.chars().any(|c| c.is_alphabetic())
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_with_the_same_folder_name_all_say_the_folder_above() {
+        let mut weights = BTreeMap::new();
+        for f in [
+            "foo/util/a.py",
+            "bar/util/b.py",
+            "baz/util/c.py",
+            "core/d.py",
+        ] {
+            weights.insert(f.to_owned(), 3);
+        }
+        let parts: Vec<Vec<String>> = ["foo/util", "bar/util", "baz/util", "core"]
+            .iter()
+            .map(|p| vec![(*p).to_owned()])
+            .collect();
+        assert_eq!(
+            part_names(&parts, &weights, "x"),
+            ["foo/util", "bar/util", "baz/util", "core"]
+        );
+    }
+}

@@ -1,0 +1,135 @@
+{
+  "baseline": "5f7d383a3dea6e05abf92ab6fd3e59377ef1ea36",
+  "specification": "b18fd98",
+  "record_host": "Windows x86_64 MSVC, CPython 3.13.15, Rust 1.100.1",
+  "rust_anything_release": "v5.0.2",
+  "rust_anything_release_commit": "e0c1894b8c890f36701f459764cb808bfca9e534",
+  "rust_anything_windows_zip_sha256": "450d40d9dfdbeaa686b3c225084d02b1a0f4ae655025bea67f4dfedd1cf25a6c",
+  "unit_diff": {
+    "total": 219,
+    "passed": 219,
+    "failed": 0,
+    "missing": [],
+    "mismatches": [],
+    "trend": {
+      "passed": [
+        219
+      ],
+      "total": 219,
+      "stalled": false
+    }
+  },
+  "unit_gate": {
+    "passed": true,
+    "checks": [
+      {
+        "name": "fmt",
+        "passed": true,
+        "detail": "formatted"
+      },
+      {
+        "name": "clippy",
+        "passed": true,
+        "detail": "no warnings"
+      },
+      {
+        "name": "cargo test",
+        "passed": true,
+        "detail": "passed"
+      },
+      {
+        "name": "unsafe",
+        "passed": true,
+        "detail": "0 unsafe uses, each with a `// SAFETY:` comment"
+      },
+      {
+        "name": "lockfile",
+        "passed": true,
+        "detail": "Cargo.lock matches Cargo.toml"
+      },
+      {
+        "name": "ported",
+        "passed": true,
+        "detail": "nothing in port.rs is `unimplemented!`, `todo!` or only a `panic!`"
+      },
+      {
+        "name": "size",
+        "passed": true,
+        "detail": "16 lines of Rust for 5 lines of Python (3.2x)"
+      },
+      {
+        "name": "literals",
+        "passed": true,
+        "detail": "no recorded values written into the port"
+      },
+      {
+        "name": "tests",
+        "passed": true,
+        "detail": "0 tests, 0 assertions; saved as the baseline once gate passes"
+      },
+      {
+        "name": "error cases",
+        "passed": true,
+        "detail": "the original fails on purpose nowhere"
+      },
+      {
+        "name": "panics",
+        "passed": true,
+        "detail": "no unwrap, expect or panic where the original returns an error"
+      },
+      {
+        "name": "build",
+        "passed": true,
+        "detail": "built <fixture>/rust/archmap-anchor/python/archmap_anchor"
+      },
+      {
+        "name": "api",
+        "passed": true,
+        "detail": "exports split_anchor"
+      },
+      {
+        "name": "behavior",
+        "passed": true,
+        "detail": "219/219 recorded cases match"
+      }
+    ]
+  },
+  "app_record": {
+    "run": [
+      "python",
+      "-X",
+      "utf8",
+      "<baseline>/scripts/archmap.py"
+    ],
+    "cases": 6,
+    "examples": 0,
+    "inputs": 6,
+    "traps": 0,
+    "noisy": [],
+    "noise": [],
+    "unstable": [],
+    "timed_out": [],
+    "recorded": [
+      "criteria-one",
+      "criteria-multiple",
+      "criteria-unknown",
+      "impact-up",
+      "impact-down",
+      "impact-both"
+    ],
+    "stale": [],
+    "kept": []
+  },
+  "app_replay": {
+    "build": [
+      "<release>/archmap.exe"
+    ],
+    "passed": 6,
+    "total": 6,
+    "skipped": 0,
+    "failures": [],
+    "fallback": null,
+    "report": "<fixture>/rust/app-cases/replay-report.md"
+  },
+  "release_cli_sha256": "547398f05cabd42538601da817e1b21f500462e1da950ba80132972aadcefc9a"
+}

@@ -1,0 +1,1092 @@
+[
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\b(?:int|void)\\s+main\\s*\\(",
+    "action": "main"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\bvoid\\s+app_main\\s*\\(",
+    "action": "app_main（ESP-IDF 或用户入口）"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "^void\\s+(?:setup|loop)\\s*\\(",
+    "action": "Arduino setup / loop"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "^\\s*Reset_Handler\\s*:",
+    "action": "复位入口（启动文件）"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\b(?:module_init|late_initcall|subsys_initcall)\\s*\\(",
+    "action": "内核模块入口"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\bSYS_INIT\\s*\\(",
+    "action": "Zephyr 启动时初始化"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "if\\s+__name__\\s*==\\s*['\"]__main__['\"]",
+    "action": "Python 入口"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "^func\\s+main\\s*\\(",
+    "action": "Go main"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "^fn\\s+main\\s*\\(",
+    "action": "Rust main"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\.listen\\s*\\(|\\bcreateServer\\s*\\(|\\buvicorn\\.run\\s*\\(|\\bapp\\.run\\s*\\(|\\bserve_forever\\s*\\(",
+    "action": "服务启动"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "^export\\s+(?:async\\s+)?function\\s+activate\\s*\\(|^\\s*(?:async\\s+)?activate\\s*\\(\\s*context",
+    "action": "VS Code 扩展激活"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\bextends\\s+Plugin\\b",
+    "action": "Obsidian 插件类"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\bfigma\\.showUI\\s*\\(",
+    "action": "Figma 插件界面"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\bchrome\\.runtime\\.onInstalled\\b|\\bbrowser\\.runtime\\.onInstalled\\b",
+    "action": "浏览器扩展安装"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\bnew\\s+BrowserWindow\\s*\\(",
+    "action": "Electron 窗口"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "^\\s*\\*?\\s*Plugin Name:",
+    "action": "WordPress 插件头"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "==UserScript==",
+    "action": "油猴脚本"
+  },
+  {
+    "type": "entry",
+    "category": "入口",
+    "pattern": "\\bnew\\s+(?:Mcp)?Server\\s*\\(|\\bFastMCP\\s*\\(",
+    "action": "MCP 服务"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\bxTaskCreate(?:Static|PinnedToCore|RestrictedStatic)?\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\bosThreadNew\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\bK_THREAD_DEFINE\\s*\\(",
+    "target": "2"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\bk_thread_create\\s*\\(",
+    "target": "3"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\btx_thread_create\\s*\\(",
+    "target": "2"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\brt_thread_create\\s*\\(",
+    "target": "1"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\brt_thread_init\\s*\\(",
+    "target": "2"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\bpthread_create\\s*\\(",
+    "target": "2"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\bkthread_(?:run|create)\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\b(?:INIT_WORK|INIT_DELAYED_WORK|k_work_init|K_WORK_DEFINE|tasklet_init)\\s*\\(",
+    "target": "1"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\bThread::Create\\s*\\(|\\b\\w+thread\\w*\\.Create\\s*\\(",
+    "target": "1"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\bstd::(?:thread|jthread)\\s+\\w+\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\b(?:threading\\.)?Thread\\s*\\([^)]*target\\s*=\\s*([\\w.]+)",
+    "target": "g1"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\b(?:multiprocessing\\.)?Process\\s*\\([^)]*target\\s*=\\s*([\\w.]+)",
+    "target": "g1"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\.submit\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\basyncio\\.create_task\\s*\\(|\\bensure_future\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "^\\s*go\\s+(?:func\\b|([\\w.]+)\\s*\\()",
+    "target": "g1"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\bnew\\s+(?:Shared)?Worker\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\btokio::spawn\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "中断",
+    "pattern": "\\battachInterrupt\\s*\\(",
+    "target": "1"
+  },
+  {
+    "type": "context",
+    "category": "中断",
+    "pattern": "\\brequest_(?:threaded_)?irq\\s*\\(",
+    "target": "1"
+  },
+  {
+    "type": "context",
+    "category": "中断",
+    "pattern": "\\bdevm_request_(?:threaded_)?irq\\s*\\(",
+    "target": "2"
+  },
+  {
+    "type": "context",
+    "category": "中断",
+    "pattern": "\\bgpio_isr_handler_add\\s*\\(",
+    "target": "1"
+  },
+  {
+    "type": "context",
+    "category": "中断",
+    "pattern": "\\bgpio_init_callback\\s*\\(",
+    "target": "1"
+  },
+  {
+    "type": "context",
+    "category": "中断",
+    "pattern": "\\bIRQ_(?:DIRECT_)?CONNECT\\s*\\(",
+    "target": "2"
+  },
+  {
+    "type": "context",
+    "category": "中断",
+    "pattern": "\\b(?:HAL_)?NVIC_SetPriority\\s*\\(",
+    "target": "irqprio"
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\bxTimerCreate(?:Static)?\\s*\\(",
+    "target": "4"
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\bosTimerNew\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\b(?:k_timer_init|K_TIMER_DEFINE|timer_setup)\\s*\\(",
+    "target": "1"
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\besp_timer_create\\s*\\("
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\bHAL_TIM_\\w*Start_IT\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\bTimer::CreateTask\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\bsetInterval\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\b(?:add_job|schedule\\.every)\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\bchrome\\.alarms\\.create\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "帧循环",
+    "pattern": "\\bvoid\\s+(Update|FixedUpdate|LateUpdate|Start|Awake)\\s*\\(\\s*\\)",
+    "target": "g1",
+    "only": [
+      ".cs"
+    ]
+  },
+  {
+    "type": "context",
+    "category": "帧循环",
+    "pattern": "^func\\s+(_process|_physics_process|_ready|_input)\\s*\\(",
+    "target": "g1",
+    "only": [
+      ".gd"
+    ]
+  },
+  {
+    "type": "context",
+    "category": "帧循环",
+    "pattern": "\\brequestAnimationFrame\\s*\\(",
+    "target": "0"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bvscode\\.commands\\.register(?:TextEditor)?Command\\s*\\(\\s*['\"`]([^'\"`]+)",
+    "target": "g1",
+    "action": "VS Code 命令"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bvscode\\.window\\.register(\\w+)Provider\\s*\\(\\s*['\"`]?([\\w.-]+)",
+    "target": "g2",
+    "action": "VS Code 视图"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bvscode\\.window\\.createWebviewPanel\\s*\\(\\s*['\"`]([^'\"`]+)",
+    "target": "g1",
+    "action": "VS Code Webview"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bvscode\\.languages\\.register(\\w+)Provider\\s*\\(",
+    "target": "g1",
+    "action": "VS Code 语言功能"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bvscode\\.(?:workspace|window|debug|tasks)\\.(on\\w+)\\s*\\(",
+    "target": "g1",
+    "action": "VS Code 事件"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\b(?:chrome|browser)\\.(\\w+(?:\\.\\w+)?)\\.(on\\w+)\\.addListener",
+    "target": "pair",
+    "action": "浏览器扩展事件"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\b(?:chrome|browser)\\.contextMenus\\.create\\s*\\(",
+    "action": "右键菜单"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bthis\\.addCommand\\s*\\(\\s*\\{\\s*id:\\s*['\"`]([^'\"`]+)",
+    "target": "g1",
+    "action": "Obsidian 命令"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bthis\\.register(View|MarkdownPostProcessor|MarkdownCodeBlockProcessor|EditorExtension|Event|DomEvent|Interval)\\s*\\(",
+    "target": "g1",
+    "action": "Obsidian 注册"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bthis\\.add(RibbonIcon|SettingTab|StatusBarItem)\\s*\\(",
+    "target": "g1",
+    "action": "Obsidian 界面"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bfigma\\.(?:on|once)\\s*\\(\\s*['\"`]([^'\"`]+)",
+    "target": "g1",
+    "action": "Figma 事件"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\badd_(action|filter)\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g2",
+    "action": "WordPress 钩子"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\badd_shortcode\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "WordPress 短代码"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bregister_rest_route\\s*\\(\\s*['\"]([^'\"]+)['\"]\\s*,\\s*['\"]([^'\"]+)",
+    "target": "pair",
+    "action": "WordPress REST"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bapp\\.on\\s*\\(\\s*['\"]([\\w-]+)",
+    "target": "g1",
+    "action": "Electron 应用事件"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bglobalShortcut\\.register\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "全局快捷键"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bcontextBridge\\.exposeInMainWorld\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "Electron 预加载暴露"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\b(?:server|mcp)\\.(?:tool|registerTool)\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "MCP 工具"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\b(?:server|mcp)\\.(?:resource|registerResource|prompt|registerPrompt)\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "MCP 资源或提示"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "^\\s*@(?:\\w+\\.)?tool\\s*(?:\\(|$)",
+    "target": "next_def",
+    "action": "MCP 工具"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "^\\s*@(?:\\w+\\.)?(?:resource|prompt)\\s*\\(",
+    "target": "next_def",
+    "action": "MCP 资源或提示"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bsetRequestHandler\\s*\\(\\s*(\\w+)",
+    "target": "g1",
+    "action": "MCP 请求处理"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bapp\\.(?:command|event|action|message|shortcut)\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "机器人命令或事件"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "^\\s*@(?:bot|client|tree|app)\\.(?:command|event|listen)\\b",
+    "target": "next_def",
+    "action": "机器人命令或事件"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\b(?:bot|client)\\.(?:on|command|hears)\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "机器人命令或事件"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\badd_parser\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "命令行子命令"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "^\\s*@(?:\\w+\\.)?(?:command|group)\\s*\\(",
+    "target": "next_def",
+    "action": "命令行子命令"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bprogram\\.command\\s*\\(\\s*['\"]([^'\"\\s]+)",
+    "target": "g1",
+    "action": "命令行子命令"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\bUse:\\s*\"([^\"\\s]+)",
+    "target": "g1",
+    "action": "命令行子命令"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "^\\s*@(?:\\w+\\.)?(?:route|get|post|put|patch|delete|websocket|api_route)\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "HTTP 接口"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\b(?:app|router|server)\\.(?:get|post|put|patch|delete|use|all)\\s*\\(\\s*['\"`]([^'\"`]+)",
+    "target": "g1",
+    "action": "HTTP 接口"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\b(?:http\\.HandleFunc|mux\\.HandleFunc|r\\.HandleFunc)\\s*\\(\\s*\"([^\"]+)",
+    "target": "g1",
+    "action": "HTTP 接口"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "\\b(?:path|re_path|url)\\s*\\(\\s*r?['\"]([^'\"]+)['\"]\\s*,",
+    "target": "g1",
+    "action": "HTTP 接口"
+  },
+  {
+    "type": "extension",
+    "category": "宿主扩展点",
+    "pattern": "@match\\s+(\\S+)",
+    "target": "g1",
+    "action": "油猴匹配网址"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(xQueue\\w+|xSemaphore\\w+|xEventGroup\\w+|xTaskNotify\\w*|ulTaskNotify\\w+|xStreamBuffer\\w+|xMessageBuffer\\w+|osMessageQueue\\w+|osSemaphore\\w+|osMutex\\w+|osEventFlags\\w+|osThreadFlags\\w+|k_msgq_\\w+|K_MSGQ_DEFINE|k_sem_\\w+|K_SEM_DEFINE|k_mutex_\\w+|K_MUTEX_DEFINE|k_fifo_\\w+|K_FIFO_DEFINE|k_event_\\w+|k_pipe_\\w+|rt_mq_\\w+|rt_sem_\\w+|rt_mutex_\\w+|rt_event_\\w+|rt_mb_\\w+|tx_queue_\\w+|tx_semaphore_\\w+|tx_event_flags_\\w+|ring_buf_\\w+|lwrb_\\w+|kfifo_\\w+|HAL_\\w+_(?:Transmit|Receive|TransmitReceive)_(?:DMA|IT)|HAL_DMA_Start\\w*)\\s*\\(",
+    "target": "arg0",
+    "action": "call"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bTopic::Create\\s*<[^>]*>\\s*\\(\\s*\"([^\"]+)",
+    "target": "g1",
+    "action": "建"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bTopic::Find(?:OrCreate)?\\s*<?[^(]*\\(\\s*\"([^\"]+)",
+    "target": "g1",
+    "action": "用"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(?:Sync|ASync|Queued|Callback)?Subscriber\\s*<[^>]*>\\s*\\w*\\s*[({]\\s*\"([^\"]+)",
+    "target": "g1",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(\\w+)\\.Publish(?:FromCallback)?\\s*\\(",
+    "target": "g1",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bcreate_publisher\\s*(?:<[^>]*>)?\\s*\\(\\s*(?:[^,]+,\\s*)?['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\badvertise\\s*<[^>]*>\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bcreate_subscription\\s*(?:<[^>]*>)?\\s*\\(\\s*(?:[^,]+,\\s*)?['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\.subscribe\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\.publish\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bipcMain\\.(?:handle|on|once)\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bipcRenderer\\.(?:invoke|send|sendSync)\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bwebContents\\.send\\s*\\(\\s*['\"]([^'\"]+)",
+    "target": "g1",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(?:chrome|browser)\\.runtime\\.sendMessage\\s*\\(",
+    "target": "扩展消息 runtime",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(?:chrome|browser)\\.tabs\\.sendMessage\\s*\\(",
+    "target": "扩展消息 tabs",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(?:chrome|browser)\\.runtime\\.onMessage\\.addListener",
+    "target": "扩展消息 runtime",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(?:chrome|browser)\\.runtime\\.connect\\s*\\(|\\bport\\.postMessage\\s*\\(",
+    "target": "扩展长连接 port",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(?:chrome|browser)\\.runtime\\.onConnect\\.addListener|\\bport\\.onMessage\\.addListener",
+    "target": "扩展长连接 port",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(?:chrome|browser)\\.storage\\.(\\w+)\\.set\\s*\\(",
+    "target": "storage.g1",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(?:chrome|browser)\\.storage\\.(\\w+)\\.get\\s*\\(|\\b(?:chrome|browser)\\.storage\\.onChanged",
+    "target": "storage.g1",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\blocalStorage\\.setItem\\s*\\(\\s*['\"`]([^'\"`]+)",
+    "target": "g1",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\blocalStorage\\.getItem\\s*\\(\\s*['\"`]([^'\"`]+)",
+    "target": "g1",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(?:panel\\.)?webview\\.postMessage\\s*\\(|\\bvscode\\.postMessage\\s*\\(",
+    "target": "Webview 消息",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bonDidReceiveMessage\\s*\\(|addEventListener\\s*\\(\\s*['\"]message['\"]",
+    "target": "Webview / 窗口消息",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bfigma\\.ui\\.postMessage\\s*\\(|\\bparent\\.postMessage\\s*\\(",
+    "target": "Figma 界面消息",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bfigma\\.ui\\.onmessage\\b|\\bonmessage\\s*=",
+    "target": "Figma 界面消息",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bwindow\\.postMessage\\s*\\(",
+    "target": "Webview / 窗口消息",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\bnew\\s+BroadcastChannel\\s*\\(\\s*['\"`]([^'\"`]+)",
+    "target": "g1",
+    "action": "建"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\.emit\\s*\\(\\s*['\"`]([\\w:.\\-/]+)",
+    "target": "g1",
+    "action": "写"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\.(?:on|once|addListener)\\s*\\(\\s*['\"`]([\\w:.\\-/]+)['\"`]\\s*,",
+    "target": "g1",
+    "action": "读"
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(\\w+)\\s*=\\s*(?:queue\\.|asyncio\\.|multiprocessing\\.)?(?:Queue|SimpleQueue|PriorityQueue|Event|Condition|Semaphore)\\s*\\(",
+    "target": "g1",
+    "action": "建",
+    "only": [
+      ".py"
+    ]
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(\\w+)\\s*:?=\\s*make\\s*\\(\\s*chan\\b",
+    "target": "g1",
+    "action": "建",
+    "only": [
+      ".go"
+    ]
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(\\w+)\\.put(?:_nowait)?\\s*\\(",
+    "target": "g1q",
+    "action": "写",
+    "only": [
+      ".py"
+    ]
+  },
+  {
+    "type": "handoff",
+    "category": "",
+    "pattern": "\\b(\\w+)\\.get(?:_nowait)?\\s*\\(\\s*\\)",
+    "target": "g1q",
+    "action": "读",
+    "only": [
+      ".py"
+    ]
+  },
+  {
+    "type": "interface",
+    "category": "HAL 句柄",
+    "pattern": "\\b(\\w+)_HandleTypeDef\\s+(\\w+)\\s*[;=]",
+    "target": "g1:g2"
+  },
+  {
+    "type": "interface",
+    "category": "外设实例",
+    "pattern": "\\b(\\w+)\\.Instance\\s*=\\s*(\\w+)",
+    "target": "g2<g1"
+  },
+  {
+    "type": "interface",
+    "category": "LL 外设",
+    "pattern": "\\bLL_(\\w+?)_Init\\s*\\(\\s*(\\w+)",
+    "target": "g2"
+  },
+  {
+    "type": "interface",
+    "category": "设备树节点",
+    "pattern": "\\bDT_(?:NODELABEL|ALIAS|CHOSEN)\\s*\\(\\s*(\\w+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "ESP-IDF 外设",
+    "pattern": "\\b(uart|i2c|spi|twai|i2s|ledc|rmt|adc_oneshot|pcnt|mcpwm)_(?:driver_install|param_config|bus_initialize|new_\\w+|channel_config)\\s*\\(\\s*(\\w+)?",
+    "target": "g1:g2"
+  },
+  {
+    "type": "interface",
+    "category": "ESP-IDF 联网",
+    "pattern": "\\b(esp_wifi_init|esp_mqtt_client_init|httpd_start|esp_http_client_init|esp_now_init|esp_ble_\\w+)\\s*\\(",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "Arduino 串口",
+    "pattern": "\\b(Serial\\d?|Serial[A-Z]\\w*)\\.begin\\s*\\(\\s*(\\d+)?",
+    "target": "g1:g2"
+  },
+  {
+    "type": "interface",
+    "category": "Arduino 总线",
+    "pattern": "\\b(Wire\\d?|SPI\\d?|WiFi|CAN\\d?|Ethernet|BLE\\w*)\\.begin\\s*\\(",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "Arduino 引脚",
+    "pattern": "\\bpinMode\\s*\\(\\s*(\\w+)\\s*,\\s*(\\w+)",
+    "target": "g1:g2"
+  },
+  {
+    "type": "interface",
+    "category": "Linux 设备文件",
+    "pattern": "\\bopen\\s*\\(\\s*\"(/dev/[^\"]+)\"",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "Linux sysfs",
+    "pattern": "\"(/sys/class/[^\"]+)\"",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "Linux 驱动注册",
+    "pattern": "\\b(i2c_add_driver|spi_register_driver|platform_driver_register|module_platform_driver|usb_register)\\s*\\(\\s*&?(\\w+)",
+    "target": "g2"
+  },
+  {
+    "type": "interface",
+    "category": "Linux 设备匹配",
+    "pattern": "\\.compatible\\s*=\\s*\"([^\"]+)\"",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "硬件别名",
+    "pattern": "\\bFindOrExit\\s*<\\s*(?:\\w+::)*(\\w+)\\s*>\\s*\\(\\s*\\{\\s*\"([^\"]+)\"",
+    "target": "g2:g1"
+  },
+  {
+    "type": "interface",
+    "category": "外设封装",
+    "pattern": "\\b(?:\\w+::)*STM32(\\w+)\\s+(\\w+)\\s*\\(\\s*&(\\w+)",
+    "target": "g2<g3"
+  },
+  {
+    "type": "interface",
+    "category": "外部 HTTP",
+    "pattern": "\\brequests\\.(?:get|post|put|delete|patch|request)\\s*\\(\\s*f?['\"]([^'\"]+)",
+    "target": "url"
+  },
+  {
+    "type": "interface",
+    "category": "外部 HTTP",
+    "pattern": "\\bhttpx\\.(?:\\w+)\\s*\\(\\s*f?['\"]([^'\"]+)",
+    "target": "url"
+  },
+  {
+    "type": "interface",
+    "category": "外部 HTTP",
+    "pattern": "\\burlopen\\s*\\(\\s*f?['\"]([^'\"]+)",
+    "target": "url"
+  },
+  {
+    "type": "interface",
+    "category": "外部 HTTP",
+    "pattern": "\\bfetch\\s*\\(\\s*[`'\"]([^`'\"]+)",
+    "target": "url"
+  },
+  {
+    "type": "interface",
+    "category": "外部 HTTP",
+    "pattern": "\\baxios\\.\\w+\\s*\\(\\s*[`'\"]([^`'\"]+)",
+    "target": "url"
+  },
+  {
+    "type": "interface",
+    "category": "外部 HTTP",
+    "pattern": "\\bhttp\\.(?:Get|Post|NewRequest)\\s*\\(\\s*(?:\"[A-Z]+\",\\s*)?\"([^\"]+)",
+    "target": "url"
+  },
+  {
+    "type": "interface",
+    "category": "外部地址",
+    "pattern": "['\"](https?://[^'\"\\s{}]+)",
+    "target": "url"
+  },
+  {
+    "type": "interface",
+    "category": "模型服务",
+    "pattern": "\\b(OpenAI|Anthropic|AsyncOpenAI|AsyncAnthropic|genai\\.Client|Groq|Mistral)\\s*\\(",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "云服务",
+    "pattern": "\\bboto3\\.(?:client|resource)\\s*\\(\\s*['\"](\\w+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "邮件",
+    "pattern": "\\b(smtplib\\.SMTP\\w*|imaplib\\.IMAP4\\w*|nodemailer\\.createTransport)\\s*\\(",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "数据库",
+    "pattern": "\\bsqlite3\\.connect\\s*\\(\\s*f?['\"]?([^'\",)]+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "数据库",
+    "pattern": "\\bcreate_engine\\s*\\(\\s*f?['\"]([^'\":]+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "数据库",
+    "pattern": "\\b(psycopg2?|pymysql|mysql\\.connector|asyncpg|aiosqlite)\\.connect\\s*\\(",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "数据库",
+    "pattern": "\\b(MongoClient|redis\\.(?:Redis|StrictRedis)|Redis|PrismaClient|Database|DataSource)\\s*\\(",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "数据表",
+    "pattern": "\\bCREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?[\"`\\[]?(\\w+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "串口",
+    "pattern": "\\bserial\\.Serial\\s*\\(\\s*['\"]?([^'\",)]+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "串口",
+    "pattern": "\\bnew\\s+SerialPort\\s*\\(\\s*\\{?\\s*(?:path:\\s*)?['\"`]?([^'\"`,)}]+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "套接字",
+    "pattern": "\\bsocket\\.socket\\s*\\("
+  },
+  {
+    "type": "interface",
+    "category": "监听端口",
+    "pattern": "\\.bind\\s*\\(\\s*\\(\\s*['\"]?([^'\",)]*)['\"]?\\s*,\\s*(\\d+)",
+    "target": "g1:g2"
+  },
+  {
+    "type": "interface",
+    "category": "WebSocket",
+    "pattern": "\\bnew\\s+WebSocket\\s*\\(\\s*[`'\"]([^`'\"]+)",
+    "target": "url"
+  },
+  {
+    "type": "interface",
+    "category": "WebSocket",
+    "pattern": "\\bwebsockets\\.(?:serve|connect)\\s*\\("
+  },
+  {
+    "type": "interface",
+    "category": "外部程序",
+    "pattern": "\\bsubprocess\\.(?:run|Popen|call|check_call|check_output)\\s*\\(\\s*\\[?\\s*f?['\"]([^'\"\\s]+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "外部程序",
+    "pattern": "\\b(?:child_process\\.)?(?:spawn|execFile|exec)\\s*\\(\\s*['\"`]([^'\"`\\s]+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "外部程序",
+    "pattern": "\\bexec\\.Command\\s*\\(\\s*\"([^\"]+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "窗口与桌面",
+    "pattern": "\\b(win32gui|win32api|win32con|pywinauto|ctypes\\.windll\\.\\w+|FindWindow\\w*|PrintWindow|PostMessage\\w*)\\b",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "桌面界面",
+    "pattern": "\\b(tkinter\\.Tk|QApplication|QMainWindow|webview\\.create_window|wx\\.App)\\s*\\(",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "环境变量",
+    "pattern": "\\bos\\.(?:environ(?:\\.get)?\\s*[\\[(]|getenv\\s*\\()\\s*['\"]([A-Z][A-Z0-9_]+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "环境变量",
+    "pattern": "\\bprocess\\.env\\.([A-Z][A-Z0-9_]+)",
+    "target": "g1"
+  },
+  {
+    "type": "interface",
+    "category": "环境变量",
+    "pattern": "\\b(?:os\\.)?Getenv\\s*\\(\\s*\"([A-Z][A-Z0-9_]+)",
+    "target": "g1"
+  }
+]

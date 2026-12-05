@@ -1,0 +1,69 @@
+{
+  "sha256": "48ebc75943cedd18624352d80f4d1568202cea1c1caa20be1681c85f0e69faf9",
+  "at": "2026-11-29 22:50:36 +0900",
+  "cases": [
+    {
+      "action": "eight local slash commands",
+      "pass_check": true,
+      "choices": [
+        "/ask",
+        "/plan",
+        "/business",
+        "/model",
+        "/effort",
+        "/attach",
+        "/refresh",
+        "/new"
+      ]
+    },
+    {
+      "action": "attachment command instruction",
+      "pass_check": true
+    },
+    {
+      "action": "attach existing project file",
+      "pass_check": true
+    },
+    {
+      "action": "remove explicit attachment",
+      "pass_check": true
+    },
+    {
+      "action": "reject external path",
+      "pass_check": true,
+      "errors": [
+        "@文件须位于项目内。",
+        "在文件框填项目相对路径，也可在草稿中输入 @路径 或 @\"带空格的路径\"。",
+        "项目　\\\\?\\E:\\AshareSystem\\from-C\\Temp\\ASUS\\archmap_drawer_8_ecg62w\\repo\\docs\\arch-map.json",
+        "项目文件",
+        "项目文件"
+      ]
+    },
+    {
+      "action": "quoted typed reference visible",
+      "pass_check": true
+    },
+    {
+      "action": "typed slash enters local plan mode",
+      "pass_check": true,
+      "mode": [
+        [
+          "问答",
+          null
+        ],
+        [
+          "技术计划",
+          null
+        ],
+        [
+          "业务需求",
+          null
+        ]
+      ]
+    },
+    {
+      "action": "new local session cleared attachments",
+      "pass_check": true
+    }
+  ]
+}

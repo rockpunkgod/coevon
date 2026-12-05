@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ArchMap.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:ArchMap.Ui"
+    Title="架构地图">
+
+    <Grid x:Name="Root" Language="zh-CN">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TitleBar x:Name="AppTitleBar" FontFamily="{StaticResource UiFont}" IsBackButtonVisible="False" IsPaneToggleButtonVisible="True" PaneToggleRequested="OnPaneToggle">
+            <TitleBar.LeftHeader>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Image x:Name="TitleIcon" Width="18" Height="18" Margin="4,0,0,0" />
+                <DropDownButton x:Name="ProjectBtn" Background="Transparent" BorderThickness="0"
+                                MaxWidth="240" VerticalAlignment="Center" AutomationProperties.Name="打开项目" ToolTipService.ToolTip="打开一个项目">
+                    <TextBlock x:Name="ProjectName" Text="打开项目" Style="{StaticResource AppBodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="ProjectMenu" Placement="BottomEdgeAlignedLeft" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                </StackPanel>
+            </TitleBar.LeftHeader>
+            <TitleBar.Content>
+                <AutoSuggestBox x:Name="Search" PlaceholderText="搜索步骤、接口、文件或函数" QueryIcon="Find" MinWidth="160" MaxWidth="460"
+                                HorizontalAlignment="Stretch" VerticalAlignment="Center" UpdateTextOnSelect="False"
+                                TextChanged="OnSearchChanged" QuerySubmitted="OnSearchSubmitted">
+                    <AutoSuggestBox.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="OnFocusSearch" />
+                    </AutoSuggestBox.KeyboardAccelerators>
+                </AutoSuggestBox>
+            </TitleBar.Content>
+            <TitleBar.RightHeader>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,4,0">
+                    <Button x:Name="DecisionsBtn" Style="{StaticResource GhostButtonStyle}" Visibility="Collapsed" Click="OnDecisions"
+                            AutomationProperties.Name="待你决定" ToolTipService.ToolTip="等你处理的事，点一项就到处理它的地方（Ctrl+J）">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE7E7;" FontSize="14" />
+                            <TextBlock x:Name="DecisionsText" Text="待你决定" />
+                            <InfoBadge x:Name="DecisionsBadge" Visibility="Collapsed" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button.KeyboardAccelerators><KeyboardAccelerator Key="J" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    </Button>
+                    <Button x:Name="BusinessBtn" Style="{StaticResource DefaultButtonStyle}" Click="OnOpenBusiness" AutomationProperties.Name="提业务需求"
+                            ToolTipService.ToolTip="用业务语言说明要什么，先得到可以审阅的方案（Ctrl+N）">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE710;" FontSize="12" />
+                            <TextBlock x:Name="BusinessText" Text="提业务需求" />
+                        </StackPanel>
+                        <Button.KeyboardAccelerators><KeyboardAccelerator Key="N" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    </Button>
+                    <ToggleButton x:Name="PaneToggle" Click="OnTogglePane" Background="Transparent" BorderThickness="0"
+                                  Padding="8" AutomationProperties.Name="右栏：属性与对话" ToolTipService.ToolTip="右栏：属性与对话（Ctrl+I）">
+                        <FontIcon Glyph="&#xE90D;" FontSize="14" />
+                        <ToggleButton.KeyboardAccelerators><KeyboardAccelerator Key="I" Modifiers="Control" /></ToggleButton.KeyboardAccelerators>
+                    </ToggleButton>
+                    <Button x:Name="MoreBtn" Style="{StaticResource GhostButtonStyle}" AutomationProperties.Name="更多" ToolTipService.ToolTip="更多">
+                        <FontIcon Glyph="&#xE712;" FontSize="14" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <!-- The same two ways in as the start page: a project's folder, or a map kept on its own. -->
+                                <MenuFlyoutItem x:Name="OpenProjectItem" Text="打开项目…" Click="OnCreateMap" ToolTipService.ToolTip="选代码所在的文件夹：有地图就打开，没有就请 Agent 画一张">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon>
+                                    <MenuFlyoutItem.KeyboardAccelerators><KeyboardAccelerator Key="O" Modifiers="Control" /></MenuFlyoutItem.KeyboardAccelerators>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="OpenMapItem" Text="打开地图文件…" Click="OnOpen" ToolTipService.ToolTip="地图单独存放、不在代码文件夹里时">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="ReloadItem" Text="重新读取" Click="OnReload">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72C;" /></MenuFlyoutItem.Icon>
+                                    <MenuFlyoutItem.KeyboardAccelerators><KeyboardAccelerator Key="F5" /></MenuFlyoutItem.KeyboardAccelerators>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="RepoItem" Text="指定代码仓库…" Click="OnChooseRepo" ToolTipService.ToolTip="地图不在代码仓库里时，选择它对应的仓库">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="RevealItem" Text="在资源管理器中显示" Click="OnReveal">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem x:Name="RolesItem" Text="角色与模型" Click="OnRoles">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE716;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="AgentsItem" Text="工作区 Agent" Click="OnAgents">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE99A;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="ActivityItem" Text="提问、地图提案与函数归类" Click="OnActivity">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE9D5;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutSubItem x:Name="ExtensionsMenu" Text="扩展">
+                                    <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xEA86;" /></MenuFlyoutSubItem.Icon>
+                                    <ToggleMenuFlyoutItem x:Name="StrictItem" Text="严格流程：业务需求、派工、逐条验收" Click="OnStrictExtension"
+                                                          ToolTipService.ToolTip="加上任务中心和提业务需求；地图、待办和改动照旧" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutSubItem x:Name="AppearanceMenu" Text="外观">
+                                    <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE790;" /></MenuFlyoutSubItem.Icon>
+                                    <RadioMenuFlyoutItem x:Name="ThemeSystem" Text="跟随系统" GroupName="theme" Click="OnTheme" />
+                                    <RadioMenuFlyoutItem x:Name="ThemeLight" Text="浅色" GroupName="theme" Click="OnTheme" />
+                                    <RadioMenuFlyoutItem x:Name="ThemeDark" Text="深色" GroupName="theme" Click="OnTheme" />
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem x:Name="MotionMenu" Text="动效">
+                                    <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE916;" /></MenuFlyoutSubItem.Icon>
+                                    <RadioMenuFlyoutItem x:Name="MotionSystem" Text="跟随系统动画设置" GroupName="motion" Click="OnMotion" />
+                                    <RadioMenuFlyoutItem x:Name="MotionOn" Text="开启动效" GroupName="motion" Click="OnMotion" />
+                                    <RadioMenuFlyoutItem x:Name="MotionReduced" Text="减少动效" GroupName="motion" Click="OnMotion" />
+                                </MenuFlyoutSubItem>
+                                <!-- Filled in code: each language named in itself. -->
+                                <MenuFlyoutSubItem x:Name="LanguageMenu" Text="语言 · Language" ToolTipService.ToolTip="界面文字的语言；地图里的文字是项目自己的，不跟着换">
+                                    <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE774;" /></MenuFlyoutSubItem.Icon>
+                                </MenuFlyoutSubItem>
+                                <MenuFlyoutItem x:Name="KeysItem" Text="键盘快捷键" Click="OnKeys">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE765;" /></MenuFlyoutItem.Icon>
+                                    <MenuFlyoutItem.KeyboardAccelerators><KeyboardAccelerator Key="F1" /></MenuFlyoutItem.KeyboardAccelerators>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </TitleBar.RightHeader>
+        </TitleBar>
+
+        <Border x:Name="StripHost" Grid.Row="1" />
+
+        <NavigationView x:Name="Nav" FontFamily="{StaticResource UiFont}" Grid.Row="2" PaneDisplayMode="Auto" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
+                        IsSettingsVisible="False" OpenPaneLength="200" CompactModeThresholdWidth="0" ExpandedModeThresholdWidth="1200"
+                        SelectionChanged="OnNavSelection">
+            <NavigationView.MenuItems>
+                <NavigationViewItemHeader x:Name="ExploreHeader" Content="架构探索" />
+                <NavigationViewItem Content="全图" Tag="graph" ToolTipService.ToolTip="全图（Ctrl+1）">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE707;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="流程" Tag="flow" ToolTipService.ToolTip="流程（Ctrl+2）">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xEA37;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="接口" Tag="modules" ToolTipService.ToolTip="接口（Ctrl+3）">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE950;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItemHeader x:Name="WorkHeader" Content="人机协作" />
+                <NavigationViewItem Content="待办清单" Tag="todo" ToolTipService.ToolTip="待办清单（Ctrl+4）">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D5;" /></NavigationViewItem.Icon>
+                    <NavigationViewItem.InfoBadge>
+                        <InfoBadge x:Name="TodoBadge" Visibility="Collapsed" />
+                    </NavigationViewItem.InfoBadge>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="ChangesNav" Content="改动" Tag="changes" ToolTipService.ToolTip="还没提交的改动，谁改的都算（Ctrl+5）">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE70F;" /></NavigationViewItem.Icon>
+                    <NavigationViewItem.InfoBadge>
+                        <InfoBadge x:Name="ChangesBadge" Visibility="Collapsed" />
+                    </NavigationViewItem.InfoBadge>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="TasksNav" Content="任务中心" Tag="tasks" Visibility="Collapsed" ToolTipService.ToolTip="任务中心（Ctrl+6）">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE7C1;" /></NavigationViewItem.Icon>
+                    <NavigationViewItem.InfoBadge>
+                        <InfoBadge x:Name="TaskBadge" Visibility="Collapsed" />
+                    </NavigationViewItem.InfoBadge>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <Grid x:Name="ContentArea" SizeChanged="OnContentSize">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition x:Name="PaneColumn" Width="0" />
+                </Grid.ColumnDefinitions>
+
+                <Grid x:Name="Main">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid x:Name="MapHeader" Padding="24,12,12,8" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="PageTitle" Style="{StaticResource AppSubtitleTextBlockStyle}" Text="全图" />
+                            <TextBlock x:Name="PageSub" Style="{StaticResource HintTextStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        </StackPanel>
+                        <StackPanel x:Name="GraphCommands" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <ToggleButton x:Name="AllEdgesBtn" Click="OnAllEdges" Background="Transparent" BorderThickness="0" Padding="8,4,8,4"
+                                          AutomationProperties.Name="全部连线" ToolTipService.ToolTip="画出每个步骤和接口之间的连线">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE81E;" FontSize="14" />
+                                    <TextBlock x:Name="AllEdgesText" Text="全部连线" />
+                                </StackPanel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="RequirementsBtn" Click="OnRequirementMarks" IsChecked="True" Background="Transparent" BorderThickness="0" Padding="8,4,8,4"
+                                          AutomationProperties.Name="需求状态" ToolTipService.ToolTip="在步骤上标出它所属需求的状态：进行中、等你决定、没通过、已完成">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE9D5;" FontSize="14" />
+                                    <TextBlock x:Name="RequirementsText" Text="需求状态" />
+                                </StackPanel>
+                            </ToggleButton>
+                            <Button x:Name="AddModuleBtn" Style="{StaticResource GhostButtonStyle}" Click="OnAddModule" AutomationProperties.Name="添加接口模块"
+                                    ToolTipService.ToolTip="添加接口模块">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE710;" FontSize="14" />
+                                    <TextBlock x:Name="AddModuleText" Text="添加接口" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border x:Name="CanvasBack" Grid.Row="1" Background="{ThemeResource MapCanvasBrush}" CornerRadius="8" Margin="8,0,0,0"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" />
+                    <Grid x:Name="PageHost" Grid.Row="1" />
+                    <Border x:Name="MapEmptyHost" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource MapCanvasBrush}" CornerRadius="8" Margin="8,0,0,0" />
+                    <ProgressRing x:Name="Loading" Grid.Row="1" IsActive="False" Width="40" Height="40" />
+                    <Border x:Name="EmptyHost" Grid.Row="0" Grid.RowSpan="2" Visibility="Collapsed" />
+                    <Border x:Name="SelectionHost" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16" />
+                    <InfoBar x:Name="Info" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,80"
+                             MaxWidth="620" IsClosable="True" IsOpen="False" Severity="Success" AutomationProperties.LiveSetting="Polite" />
+                </Grid>
+
+                <!-- The assembly tray, while a new project is being put together (MainWindow.Tray.cs). -->
+                <Border x:Name="TrayHost" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed" />
+
+                <ui:PaneSplitter x:Name="Splitter" Grid.Column="1" Visibility="Collapsed" />
+
+                <Grid x:Name="PaneHost" Grid.Column="2" Margin="0,8,8,0" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Border x:Name="PaneBack" Grid.RowSpan="2" CornerRadius="8" BorderThickness="1"
+                            Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+                    <Grid Padding="8,4,4,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <SelectorBar x:Name="PaneTabs" SelectionChanged="OnPaneTab">
+                            <SelectorBarItem x:Name="DetailsTab" Text="属性" />
+                            <SelectorBarItem x:Name="ChatTab" Text="对话与方案" />
+                        </SelectorBar>
+                        <Button Grid.Column="1" Style="{StaticResource GhostButtonStyle}" VerticalAlignment="Center" Click="OnClosePane"
+                                AutomationProperties.Name="收起右栏" ToolTipService.ToolTip="收起右栏（Ctrl+I）">
+                            <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                        </Button>
+                    </Grid>
+                    <Grid x:Name="PaneBody" Grid.Row="1" />
+                </Grid>
+
+                <Grid x:Name="StatusBar" Grid.Row="1" Grid.ColumnSpan="3" Height="32" Padding="16,0,12,0" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <!-- The map's counts are the page's subtitle; the status bar does not say them again. -->
+                    <Button x:Name="RepoBtn" Style="{StaticResource GhostButtonStyle}" MinHeight="24" Padding="8,2,8,2" VerticalAlignment="Center" Click="OnRefreshRepo">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon x:Name="RepoIcon" Glyph="&#xE73E;" FontSize="12" />
+                            <TextBlock x:Name="RepoText" Style="{StaticResource AppCaptionTextBlockStyle}" />
+                        </StackPanel>
+                    </Button>
+                    <HyperlinkButton x:Name="StProblems" Grid.Column="1" Padding="8,2,8,2" FontSize="12" Visibility="Collapsed" Click="OnProblems" />
+                    <TextBlock x:Name="StTrace" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource HintTextStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock x:Name="StVer" Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource HintTextStyle}" />
+                    <StackPanel x:Name="ZoomBox" Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Button Style="{StaticResource GhostButtonStyle}" MinHeight="24" Padding="8,4" Click="OnZoomOut" AutomationProperties.Name="缩小" ToolTipService.ToolTip="缩小（-）">
+                            <FontIcon Glyph="&#xE738;" FontSize="12" />
+                        </Button>
+                        <Button x:Name="ZoomText" Content="100%" Style="{StaticResource GhostButtonStyle}" MinHeight="24" MinWidth="52" Padding="4,2,4,2" FontSize="12" Click="OnFit"
+                                ToolTipService.ToolTip="适应窗口（0）" />
+                        <Button Style="{StaticResource GhostButtonStyle}" MinHeight="24" Padding="8,4" Click="OnZoomIn" AutomationProperties.Name="放大" ToolTipService.ToolTip="放大（+）">
+                            <FontIcon Glyph="&#xE710;" FontSize="12" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </NavigationView>
+    </Grid>
+</Window>

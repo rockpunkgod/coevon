@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ArchMap.Views.FlowView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ArchMap.Views">
+    <UserControl.Resources>
+        <CollectionViewSource x:Name="Source" IsSourceGrouped="True" />
+    </UserControl.Resources>
+
+    <ListView x:Name="List" SelectionMode="Extended" Padding="12,0,12,96" IsMultiSelectCheckBoxEnabled="False"
+              ItemsSource="{x:Bind Source.View, Mode=OneWay}" SelectionChanged="OnSelectionChanged"
+              RightTapped="OnRightTapped" DoubleTapped="OnDoubleTapped" ShowsScrollingPlaceholders="False">
+        <ListView.ItemContainerStyle>
+            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                <Setter Property="Padding" Value="12,0,12,0" />
+                <Setter Property="Margin" Value="0,1" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            </Style>
+        </ListView.ItemContainerStyle>
+        <ListView.GroupStyle>
+            <GroupStyle HidesIfEmpty="True">
+                <GroupStyle.HeaderTemplate>
+                    <DataTemplate x:DataType="local:StageGroup">
+                        <Grid Padding="4,16,0,8" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="4" Height="30" CornerRadius="2" Background="{x:Bind LaneBrush}" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Style="{StaticResource IdChipStyle}" Background="{x:Bind LaneSoftBrush}">
+                                <TextBlock Text="{x:Bind Id}" FontWeight="SemiBold" Foreground="{x:Bind LaneBrush}" />
+                            </Border>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Name}" Style="{StaticResource AppBodyStrongTextBlockStyle}" FontSize="16" />
+                                <TextBlock Text="{x:Bind Sub}" Style="{StaticResource AppCaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </GroupStyle.HeaderTemplate>
+            </GroupStyle>
+        </ListView.GroupStyle>
+        <ListView.ItemTemplate>
+            <DataTemplate x:DataType="local:StepItem">
+                <Border Background="{x:Bind RowTint, Mode=OneWay}" BorderBrush="{x:Bind RowStroke, Mode=OneWay}" BorderThickness="{x:Bind RowStrokeThickness, Mode=OneWay}"
+                        CornerRadius="4" Padding="8,0,8,0">
+                <Grid Opacity="{x:Bind Opacity, Mode=OneWay}" Padding="0,8,0,8" ColumnSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="44" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.ColumnSpan="3" Text="{x:Bind SubGroup}" Visibility="{x:Bind SubGroupVisibility}" Margin="56,4,0,8"
+                               Style="{StaticResource AppCaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top" Margin="0,1,0,0">
+                        <Ellipse Width="7" Height="7" Fill="{x:Bind LaneBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Bind Id}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource AppBodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind What}" Visibility="{x:Bind WhatVisibility}" Style="{StaticResource AppCaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Modules}" Visibility="{x:Bind ModulesVisibility}" Style="{StaticResource AppCaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Claim, Mode=OneWay}" Visibility="{x:Bind ClaimVisibility, Mode=OneWay}" Style="{StaticResource AppCaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                        <Border Visibility="{x:Bind ReqVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2" BorderThickness="1"
+                                BorderBrush="{x:Bind ReqBrush, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ReqTip, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon Glyph="{x:Bind ReqGlyph, Mode=OneWay}" FontSize="12" Foreground="{x:Bind ReqBrush, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="{x:Bind ReqText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{x:Bind ReqBrush, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Visibility="{x:Bind PreviewVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2" BorderThickness="1"
+                                BorderBrush="{x:Bind PreviewBrush, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind PreviewText, Mode=OneWay}" FontSize="12" Foreground="{x:Bind PreviewBrush, Mode=OneWay}" />
+                        </Border>
+                        <Border Visibility="{x:Bind RunVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2" Background="{x:Bind RunBrush, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind RunTip, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon Glyph="{x:Bind RunGlyph, Mode=OneWay}" FontSize="12" Foreground="{x:Bind OnRunBrush, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind RunText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{x:Bind OnRunBrush, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Tag="question" Visibility="{x:Bind QuestionsVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2"
+                                Background="{x:Bind QuestionBrush, Mode=OneWay}" ToolTipService.ToolTip="点开回答">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon Glyph="&#xE9CE;" FontSize="12" Foreground="{x:Bind OnRunBrush, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind Questions, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{x:Bind OnRunBrush, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Visibility="{x:Bind TestVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2" BorderThickness="1" BorderBrush="{x:Bind TestBrush, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind TestTip, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon Glyph="{x:Bind TestGlyph, Mode=OneWay}" FontSize="12" Foreground="{x:Bind TestBrush, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind TestText, Mode=OneWay}" FontSize="12" Foreground="{x:Bind TestBrush, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Visibility="{x:Bind ChangedVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                                AutomationProperties.Name="有改动" ToolTipService.ToolTip="工作区里这一步有还没提交的改动">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{ThemeResource SystemFillColorSuccessBrush}" />
+                                <TextBlock Text="有改动" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Visibility="{x:Bind RecentVisibility}" CornerRadius="12" Padding="8,1,8,2" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}">
+                            <TextBlock Text="改过" FontSize="12" Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                        </Border>
+                        <Border Visibility="{x:Bind HopsVisibility, Mode=OneWay}" CornerRadius="12" Padding="8,1,8,2" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                            <TextBlock Text="{x:Bind Hops, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                        </Border>
+                    </StackPanel>
+                </Grid>
+                </Border>
+            </DataTemplate>
+        </ListView.ItemTemplate>
+    </ListView>
+</UserControl>

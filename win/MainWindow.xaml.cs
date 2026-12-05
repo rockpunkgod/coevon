@@ -1,0 +1,1156 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using ArchMap.Model;
+using ArchMap.Ui;
+using ArchMap.Views;
+using Microsoft.UI;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
+using Windows.Graphics;
+using Windows.Storage.Pickers;
+using Windows.System;
+using WinRT.Interop;
+
+namespace ArchMap;
+
+public sealed partial class MainWindow : Window, IShell
+{
+    public static readonly (string Keys, string What)[] KeyList =
+    {
+        ("Ctrl+F", "搜索"), ("Esc", "清除搜索、追踪和选择"), ("Ctrl+1 … 6", "全图、流程、接口、待办清单、改动，打开严格流程时还有任务中心"), ("Ctrl+Shift+1 … 9", "仓库组里的第几个仓库"), ("Ctrl+Shift+F", "在仓库组里找：所有仓库的段、步骤、接口"), ("Alt+← / Alt+→", "回到上一张、下一张打开过的地图，跨仓库也算；下钻时回上一层"), ("↑ ↓ ← →", "在步骤之间移动"),
+        ("Alt+1 … 6", "展开或收起当前页面的标签"), ("Ctrl+N", "提业务需求"),
+        ("Shift+方向键 / Shift+点击", "选一段流程"), ("Ctrl+点击 / Ctrl+空格", "逐个加选"), ("Ctrl+A", "选中整段"), ("D / U", "追踪下游 / 上游"),
+        ("Ctrl+C", "复制改动单"), ("Ctrl+Enter", "加入待办清单；在对话里是发送"), ("Ctrl+Shift+C", "复制勾选的待办清单"), ("Ctrl+I", "显示或收起右栏"),
+        ("Ctrl+O", "打开另一张地图"), ("F5", "重新读取地图"), ("F6", "在搜索、内容和右栏之间切换"), ("Shift+F10 / 菜单键", "右键菜单"),
+        ("全图：拖动 / 滚轮", "平移（Shift+滚轮横向）"), ("全图：Ctrl+滚轮、+ / -、0", "缩放、适应窗口"), ("全图：双击空白处", "适应窗口"),
+    };
+
+    readonly LaunchOptions options;
+    readonly GraphView graph;
+    readonly FlowView flow;
+    readonly ModulesView modules;
+    readonly DetailsPane details;
+    string? newModuleId;
+    readonly Dictionary<string, FrameworkElement> pages = new();
+    readonly DispatcherQueueTimerWrapper reloadTimer, saveTimer, infoTimer, activityTimer;
+    CancellationTokenSource? loading;
+    string? mapPath, repoPath;
+    bool firstLoad = true, navSync;
+    string view = "graph";
+
+    public MapData? Data { get; private set; }
+    public AppState State { get; private set; } = new();
+    List<string> sel = new();
+    public IReadOnlyList<string> Sel => sel;
+    public HashSet<string> SelSet { get; private set; } = new();
+    public string? FocusId { get; private set; }
+    string? anchor;
+    public string? TraceDir { get; private set; }
+    public Dictionary<string, int> Traced { get; private set; } = new();
+    public HashSet<string>? Matches { get; private set; }
+    public HashSet<string>? Highlight { get; private set; }
+
+    public MainWindow(LaunchOptions options)
+    {
+        this.options = options;
+        InitializeComponent();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        SystemBackdrop = new MicaBackdrop { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.Base };
+        var ico = Path.Combine(AppContext.BaseDirectory, "Assets", "archmap.ico");
+        if (File.Exists(ico)) AppWindow.SetIcon(ico);
+        var png = Path.Combine(AppContext.BaseDirectory, "Assets", "archmap.png");
+        if (File.Exists(png)) TitleIcon.Source = new BitmapImage(new Uri(png));
+        PlaceWindow();
+
+        Host = new HostClient(DispatcherQueue);
+        graph = new GraphView(this);
+        flow = new FlowView(this);
+        modules = new ModulesView(this);
+        todo = new TodoPage(this);
+        tasks = new TasksPage(this);
+        changes = new ChangesPage(this);
+        details = new DetailsPane(this);
+        chat = new ChatPane(this) { Visibility = Visibility.Collapsed };
+        strip = new ActivityStrip(this);
+        selection = new SelectionBar(this);
+        StripHost.Child = strip;
+        SelectionHost.Child = selection;
+        pages["graph"] = graph;
+        pages["flow"] = flow;
+        pages["modules"] = modules;
+        pages["todo"] = todo;
+        pages["tasks"] = tasks;
+        pages["changes"] = changes;
+        foreach (var p in pages.Values) { p.Visibility = Visibility.Collapsed; PageHost.Children.Add(p); }
+        graph.Margin = new Thickness(8, 0, 0, 0);
+        InitDrill();
+        InitDraft();
+        InitMapUpdate();
+        InitRepoGroup();
+        PaneBody.Children.Add(details);
+        PaneBody.Children.Add(chat);
+        Splitter.Moved += OnSplitter;
+        graph.ZoomChanged += z =>
+        {
+            var text = $"{Math.Round(z * 100)}%";
+            if (ZoomText.Content as string == text) return;
+            ZoomText.Content = text;
+            AutomationProperties.SetName(ZoomText, $"缩放 {text}，适应窗口");
+        };
+
+        var q = DispatcherQueue;
+        reloadTimer = new(q, TimeSpan.FromMilliseconds(450), () => _ = Reload(external: true));
+        saveTimer = new(q, TimeSpan.FromMilliseconds(800), SaveState);
+        infoTimer = new(q, TimeSpan.FromMilliseconds(3200), () => Info.IsOpen = false);
+        activityTimer = new(q, TimeSpan.FromMilliseconds(350), () => _ = ReadActivity());
+        Root.PreviewKeyDown += OnPreviewKeyDown;
+        Root.ActualThemeChanged += (_, _) => { graph.Refresh(); details.Rebuild(); };
+        Closed += (_, _) => { overlayRead?.Cancel(); activityWatch?.Dispose(); chat.SaveDraft(); SaveState(); SaveWindow(); Host.Dispose(); };
+        Info.Closed += (_, _) => infoTimer.Stop();
+        ProjectMenu.Opening += (_, _) => FillRecent();
+        WireHost();
+        SetUpNotifications();
+        RequirementMarks();
+
+        InitLanguage();
+        SetTheme(Environment.GetEnvironmentVariable("ARCHMAP_THEME") ?? savedTheme);
+        (Motion.Choice switch { "on" => MotionOn, "reduced" => MotionReduced, _ => MotionSystem }).IsChecked = true;
+        SetView(options.View ?? "graph", animate: false);
+        PaneTabs.SelectedItem = options.Agent ? ChatTab : DetailsTab;
+        if (options.Map != null) _ = OpenMap(options.Map, options.Repo);
+        else _ = OpenLast();
+    }
+
+    // ------------------------------------------------------------------ window placement
+
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    double Scale => GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
+
+    static string WindowFile => Path.Combine(Engine.LocalBase, "window.json");
+
+    void PlaceWindow()
+    {
+        int w = options.Width, h = options.Height;
+        bool maximized = false;
+        if (options.Shot == null)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(WindowFile));
+                w = doc.RootElement.GetProperty("w").GetInt32();
+                h = doc.RootElement.GetProperty("h").GetInt32();
+                maximized = doc.RootElement.GetProperty("max").GetBoolean();
+                if (doc.RootElement.TryGetProperty("theme", out var theme)) savedTheme = theme.GetString() ?? "";
+                if (doc.RootElement.TryGetProperty("motion", out var motion)) Motion.Choice = motion.GetString() ?? "";
+                if (doc.RootElement.TryGetProperty("requirements", out var marks)) requirementMarks = marks.GetBoolean();
+                if (doc.RootElement.TryGetProperty("assembly", out var target) && target.ValueKind == JsonValueKind.String) assemblyTarget = target.GetString();
+                if (doc.RootElement.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String) Tr.Choose(language.GetString() ?? "");
+            }
+            catch { }
+        }
+        var s = Scale;
+        AppWindow.Resize(new SizeInt32((int)(w * s), (int)(h * s)));
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        AppWindow.Move(new PointInt32(area.X + Math.Max(0, (area.Width - (int)(w * s)) / 2), area.Y + Math.Max(0, (area.Height - (int)(h * s)) / 2)));
+        if (AppWindow.Presenter is OverlappedPresenter op)
+        {
+            op.PreferredMinimumWidth = (int)(760 * s);
+            op.PreferredMinimumHeight = (int)(520 * s);
+            if (maximized) op.Maximize();
+        }
+    }
+
+    string savedTheme = "";
+
+    /// <summary>The window buttons belong to Windows and need telling, or they vanish against a different theme.</summary>
+    void SetTheme(string theme)
+    {
+        Root.RequestedTheme = theme switch { "light" => ElementTheme.Light, "dark" => ElementTheme.Dark, _ => ElementTheme.Default };
+        AppWindow.TitleBar.PreferredTheme = theme switch { "light" => TitleBarTheme.Light, "dark" => TitleBarTheme.Dark, _ => TitleBarTheme.UseDefaultAppMode };
+        (theme switch { "light" => ThemeLight, "dark" => ThemeDark, _ => ThemeSystem }).IsChecked = true;
+    }
+
+    void OnTheme(object sender, RoutedEventArgs e)
+    {
+        savedTheme = ReferenceEquals(sender, ThemeLight) ? "light" : ReferenceEquals(sender, ThemeDark) ? "dark" : "";
+        SetTheme(savedTheme);
+        SaveWindow();
+    }
+
+    void OnMotion(object sender, RoutedEventArgs e)
+    {
+        Motion.Choice = ReferenceEquals(sender, MotionOn) ? "on" : ReferenceEquals(sender, MotionReduced) ? "reduced" : "";
+        graph.RestartHalo();
+        SaveWindow();
+    }
+
+    /// <summary>Whether steps show the state of their requirements. On unless the person turned it off.</summary>
+    bool requirementMarks = true;
+
+    void OnRequirementMarks(object sender, RoutedEventArgs e)
+    {
+        requirementMarks = RequirementsBtn.IsChecked == true;
+        RequirementMarks();
+        SaveWindow();
+    }
+
+    /// <summary>Draws the requirement states again: they changed, or were turned on or off.</summary>
+    void RequirementMarks()
+    {
+        RequirementsBtn.IsChecked = requirementMarks;
+        graph.ShowRequirements = requirementMarks;
+        graph.Refresh();
+        flow.ShowRequirements(requirementMarks ? Host.Get<RequirementsState>("requirements") : null);
+    }
+
+    void SaveWindow()
+    {
+        if (options.Shot != null) return;
+        try
+        {
+            var max = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
+            var s = Scale;
+            Directory.CreateDirectory(Engine.LocalBase);
+            File.WriteAllText(WindowFile, JsonSerializer.Serialize(new { w = (int)(AppWindow.Size.Width / s), h = (int)(AppWindow.Size.Height / s), max, theme = savedTheme, motion = Motion.Choice, requirements = requirementMarks, assembly = assemblyTarget, language = Tr.Choice }));
+        }
+        catch { }
+    }
+
+    // ------------------------------------------------------------------ loading
+
+    public async Task OpenMap(string path, string? repo = null)
+    {
+        var p = path;
+        if (Directory.Exists(p)) p = Path.Combine(p, "docs", "arch-map.json");
+        p = Path.GetFullPath(p);
+        if (mapPath != null) { chat.SaveDraft(); SaveState(); }
+        overlayRead?.Cancel();
+        lastActivity = null;
+        newModuleId = null;
+        mapPath = p;
+        repoPath = string.IsNullOrWhiteSpace(repo) ? null : Path.GetFullPath(repo);
+        if (!walkingTrail) Trail(p, repoPath);
+        Data = null;
+        State = AppState.Load(p);
+        sel = new(); SelSet = new(); TraceDir = null; Traced = new(); FocusId = null; anchor = null;
+        firstLoad = true;
+        if (options.View == null) SetView(State.View, animate: false);
+        graph.AllEdges = State.AllEdges;
+        AllEdgesBtn.IsChecked = State.AllEdges;
+        if (options.Agent) State.Details = true;
+        LayoutPane();
+        var load = Reload(external: false);
+        if (Host.Connected) await OpenInHost(p);
+        else await Connect();
+        await load;
+    }
+
+    async Task Reload(bool external)
+    {
+        if (mapPath == null) return;
+        loading?.Cancel();
+        var cts = loading = new CancellationTokenSource();
+        Loading.IsActive = Data == null;
+        ShowEmpty(false);
+        MapData d;
+        try
+        {
+            var (path, repo) = (mapPath, repoPath);
+            d = await Task.Run(() => Engine.LoadAsync(path, cts.Token, repo));
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception e)
+        {
+            Loading.IsActive = false;
+            if (Data == null) ShowEmpty(true, e.Message);
+            else ShowMessage($"重新读取失败，这里还是上一次的内容：{e.Message}", error: true);
+            return;
+        }
+        if (cts.IsCancellationRequested) return;
+        Loading.IsActive = false;
+        Apply(d, external);
+    }
+
+    void Apply(MapData d, bool external)
+    {
+        var first = firstLoad;
+        firstLoad = false;
+        // The place given on the command line is for the first map. A map opened later in this window has its own saved place.
+        var (select, trace) = (options.Select, options.Trace);
+        options.Select = options.Trace = null;
+        Data = d;
+        lastActivity = null;
+        WatchActivity();
+        activityTimer.Restart();
+        // Step names in 待你决定 come from this map.
+        ShowDecisions();
+        tasks.Refresh();
+        ShowProject(d.Project);
+        var keep = (first ? State.Sel : sel).Where(d.Has).ToList();
+        if (first && select != null) keep = Expand(d, select);
+        if (first && keep.Count == 0)
+        {
+            var start = d.Doc.Start != null && d.Has(d.Doc.Start) ? d.Doc.Start : d.MainNodes.FirstOrDefault()?.Id ?? d.Nodes.FirstOrDefault()?.Id;
+            if (start != null) keep.Add(start);
+        }
+        if (first && trace is "down" or "up") TraceDir = trace;
+        graph.SetData(d, keepView: !first);
+        flow.SetData(d);
+        modules.SetData(d);
+        // The flow list was rebuilt; its rows take the requirement states again.
+        RequirementMarks();
+        sel = d.SortIds(keep);
+        State.Sel = sel;
+        SelSet = new(sel);
+        anchor = sel.FirstOrDefault();
+        FocusId = sel.FirstOrDefault();
+        Recompute();
+        RunSearch(Search.Text, quiet: true);
+        RefreshAll(rebuildDetails: true);
+        details.SyncComposer();
+        UpdateHeader();
+        ShowMapEmpty();
+        TipForMap();
+        // A map's version is usually written as "date · branch commit". People read the date: the rest shows on hover.
+        var version = d.Doc.Version ?? "";
+        var dated = version.Length >= 10 && DateOnly.TryParseExact(version[..10], "yyyy-MM-dd", out _);
+        StVer.Text = version.Length == 0 ? "" : dated ? $"地图更新于 {version[..10]}" : $"地图版本 {version}";
+        ToolTipService.SetToolTip(StVer, dated && version.Length > 10 ? version : null);
+        if (d.Problems.Count > 0)
+        {
+            StProblems.Content = $"⚠ {d.Problems.Count} 处和代码对不上";
+            ToolTipService.SetToolTip(StProblems, string.Join("\n", d.Problems.Take(15)));
+            StProblems.Visibility = Visibility.Visible;
+        }
+        else StProblems.Visibility = Visibility.Collapsed;
+        if (external) ShowMessage("地图文件有变化，已重新读取。");
+        if (first && sel.Count > 0 && select != null)
+            DispatcherQueue.TryEnqueue(() => App.Guard(() => { if (view == "graph") graph.OpenAt(sel[0]); else Reveal(sel[0]); }));
+        if (newModuleId is { } module && d.IsMod(module))
+        {
+            newModuleId = null;
+            Select(new[] { module }, focus: module);
+            Reveal(module, "modules");
+        }
+        // Saving waits for the first load, so what was just opened is saved now instead of only when the window closes.
+        if (first) SaveStateLater();
+        if (first && options.Shot != null) _ = TakeShot(options.Shot);
+    }
+
+    static List<string> Expand(MapData d, string spec)
+    {
+        var outp = new List<string>();
+        foreach (var raw in spec.Split(new[] { ',', ' ', '，', '、' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var token = raw.Trim();
+            var parts = token.Split(new[] { "--", "–", "..", "~" }, StringSplitOptions.None);
+            if (parts.Length != 2 && token.Count(c => c == '-') == 1 && !d.Has(token)) parts = token.Split('-');
+            if (parts.Length == 2 && d.Has(parts[0]) && d.Has(parts[1]) && d.IsStep(parts[0]))
+            {
+                var order = d.Nodes.Select(n => n.Id).ToList();
+                int a = order.IndexOf(parts[0]), b = order.IndexOf(parts[1]);
+                if (a > b) (a, b) = (b, a);
+                outp.AddRange(order.Skip(a).Take(b - a + 1));
+            }
+            else if (d.Has(token)) outp.Add(token);
+            else if (d.StageById.TryGetValue(token, out var s)) outp.AddRange(s.Nodes.Select(n => n.Id));
+        }
+        return outp;
+    }
+
+    /// <param name="problem">Why the chosen map could not be read, or null when none was chosen.</param>
+    void ShowEmpty(bool on, string? problem = null)
+    {
+        EmptyHost.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        PageHost.Visibility = MapHeader.Visibility = CanvasBack.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        if (!on)
+        {
+            EmptyHost.Child = null;
+            ShowPage();
+        }
+        else if (problem == null)
+        {
+            // No project: the title bar says what its button does now.
+            ShowProject(null);
+            // One way in: a code folder. One with a map opens; one without gets a draft that an Agent draws and the person reviews.
+            // The sample is for looking around first. A map kept outside its code still opens from the quiet link.
+            var project = Kit.Primary("\uE8F4", "打开项目…", StartCreateMap, "选代码所在的文件夹");
+            var sample = Kit.Secondary("\uE7BE", "看看示例项目", () => _ = OpenSample());
+            var file = new HyperlinkButton { Content = "打开单独存放的地图文件…", Style = Res.Style("QuietLinkStyle"), HorizontalAlignment = HorizontalAlignment.Center };
+            file.Click += (_, _) => OnOpen(this, new RoutedEventArgs());
+            var panel = Kit.Empty("\uE8F4", "从一个项目开始", "选代码所在的文件夹：已经有地图就直接打开，没有就请 Agent 画一张，你审过才生效。");
+            var buttons = Kit.Row(8, project, sample);
+            buttons.HorizontalAlignment = HorizontalAlignment.Center;
+            buttons.Margin = new Thickness(0, 12, 0, 0);
+            EmptyHost.Child = Kit.Fill(panel, buttons, file);
+        }
+        else
+        {
+            var panel = Kit.Empty("\uE783", "这张地图打不开", "文件没有被改动。修好后点“重新读取”，或者打开另一个项目。");
+            var open = Kit.Primary("\uE8F4", "打开另一个项目…", StartCreateMap);
+            // The title bar names the project that could not open, not the one open before it.
+            ShowProject(mapPath != null ? FolderName(mapPath, repoPath) : null);
+            var buttons = Kit.Row(8, open, Kit.Secondary("\uE72C", "重新读取", () => _ = Reload(external: false)));
+            buttons.HorizontalAlignment = HorizontalAlignment.Center;
+            buttons.Margin = new Thickness(0, 12, 0, 0);
+            // The project goes by its folder's name. Where the file is can be copied, for fixing it, by keyboard as well.
+            UIElement? which = null;
+            if (mapPath is { } path)
+            {
+                var name = Kit.Hint($"项目：{FolderName(path, repoPath)}");
+                name.VerticalAlignment = VerticalAlignment.Center;
+                var row = Kit.Row(4, name, Kit.IconButton("\uE8C8", "复制地图文件的位置", () => CopyText(path, "已复制地图文件的位置")));
+                row.HorizontalAlignment = HorizontalAlignment.Center;
+                which = row;
+            }
+            EmptyHost.Child = Kit.Fill(panel, which, Kit.Selectable(Kit.Tone("danger", $"原因：{problem}")), buttons);
+        }
+        LayoutPane();
+        UpdateCommands();
+        ShowMapEmpty();
+    }
+
+    /// <summary>Only the map pages have the canvas and its header. The work pages use the whole area.</summary>
+    void ShowPage()
+    {
+        MapHeader.Visibility = OnMap ? Visibility.Visible : Visibility.Collapsed;
+        CanvasBack.Visibility = view == "graph" ? Visibility.Visible : Visibility.Collapsed;
+        // The map's legend sits along the bottom edge, so the selection bar floats above it.
+        SelectionHost.Margin = new Thickness(16, 16, 16, view == "graph" ? 64 : 16);
+        Grid.SetRow(PageHost, OnMap ? 1 : 0);
+        Grid.SetRowSpan(PageHost, OnMap ? 1 : 2);
+    }
+
+    // ------------------------------------------------------------------ views
+
+    void SetView(string key, bool animate = true)
+    {
+        if (!pages.ContainsKey(key)) key = "graph";
+        var changed = key != view || pages[key].Visibility != Visibility.Visible;
+        // A tip belongs to the page it points into.
+        if (changed) CloseTip();
+        view = key;
+        if (changed && key == "graph") TipForMap();
+        State.View = key;
+        foreach (var (k, p) in pages) p.Visibility = k == key ? Visibility.Visible : Visibility.Collapsed;
+        PlaceDrill();
+        navSync = true;
+        Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string)i.Tag == key);
+        navSync = false;
+        if (EmptyHost.Visibility != Visibility.Visible) ShowPage();
+        if (changed && animate) Moves.Enter(pages[key], y: 20, milliseconds: 220);
+        if (key == "tasks") _ = tasks.OpenedAsync();
+        else if (key == "changes") changes.Refresh();
+        else if (key == "flow") DispatcherQueue.TryEnqueue(() => App.Guard(() => { flow.Refresh(); if (sel.Count > 0) flow.Reveal(FocusId ?? sel[0], focus: false); }));
+        else if (key == "modules") DispatcherQueue.TryEnqueue(() => App.Guard(() => { modules.Refresh(); var m = sel.FirstOrDefault(i => Data?.IsMod(i) == true); if (m != null) modules.Reveal(m, focus: false); }));
+        LayoutPane();
+        UpdateHeader();
+        UpdateCommands();
+        UpdateStatus();
+        ShowMapEmpty();
+        SaveStateLater();
+    }
+
+    void UpdateHeader()
+    {
+        ShowDraft();
+        ShowMapUpdate();
+        // Below the map the header names the layer and says what it holds.
+        if (Drilling && view == "graph")
+        {
+            PageTitle.Text = drill.Path.LastOrDefault() ?? Tr.T("nav-graph");
+            PageSub.Text = drill.Summary;
+            PageSub.Visibility = PageSub.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ToolTipService.SetToolTip(PageTitle, null);
+            return;
+        }
+        PageTitle.Text = Tr.T("nav-" + view);
+        var d = Data;
+        if (d == null)
+        {
+            PageSub.Text = "";
+            PageSub.Visibility = Visibility.Collapsed;
+            ToolTipService.SetToolTip(PageTitle, null);
+            return;
+        }
+        // The subtitle says where things stand; how the page is laid out is on the title's tooltip, not read on every visit.
+        PageSub.Text = view switch
+        {
+            "flow" or "graph" => Tr.T("header-stages-steps", ("stages", d.Stages.Count), ("steps", d.Nodes.Count)),
+            "modules" => d.Modules.Count > 0 ? Tr.T("header-modules", ("modules", d.Modules.Count), ("links", d.Doc.Resolved.Links.Sum(kv => kv.Value.Count))) : "",
+            _ => "",
+        };
+        PageSub.Visibility = PageSub.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(PageTitle, view switch
+        {
+            "graph" => Tr.T("header-graph-tip"),
+            "flow" => Tr.T("header-flow-tip"),
+            _ => null,
+        });
+    }
+
+    void UpdateCommands()
+    {
+        var open = mapPath != null;
+        StatusBar.Visibility = Data != null ? Visibility.Visible : Visibility.Collapsed;
+        var below = Drilling && view == "graph";
+        var g = view == "graph" && Data != null && !below;
+        ZoomBox.Visibility = AllEdgesBtn.Visibility = AddModuleBtn.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
+        // Requirement states show on the flow list too, so their switch stays reachable there. Below the map they do not apply.
+        GraphCommands.Visibility = Data != null && view is "graph" or "flow" && !below ? Visibility.Visible : Visibility.Collapsed;
+        ReloadItem.IsEnabled = RevealItem.IsEnabled = RepoItem.IsEnabled = open;
+        PaneToggle.IsEnabled = Data != null;
+        // Without a project there is nothing to ask for and nowhere to go: the request button goes and the pages are off.
+        // Requirements and tasks belong to the strict workflow, an extension; everything else is the core and always there.
+        var strict = Strict;
+        BusinessBtn.Visibility = Data != null && strict ? Visibility.Visible : Visibility.Collapsed;
+        TasksNav.Visibility = strict ? Visibility.Visible : Visibility.Collapsed;
+        StrictItem.IsChecked = strict;
+        ExtensionsMenu.IsEnabled = Host.Connected;
+        foreach (var item in Nav.MenuItems.OfType<NavigationViewItem>()) item.IsEnabled = Data != null;
+        RolesItem.IsEnabled = AgentsItem.IsEnabled = ActivityItem.IsEnabled = Data != null && Host.Connected;
+        selection.Refresh(OnMap && Data != null && EmptyHost.Visibility != Visibility.Visible);
+        TipForSelection();
+    }
+
+    void UpdateStatus()
+    {
+        var d = Data;
+        if (d == null) return;
+        StTrace.Visibility = OnMap ? Visibility.Visible : Visibility.Collapsed;
+        StTrace.Text = TraceDir != null && sel.Count > 0 ? (Traced.Count > 0 ? $"{TraceName} {Traced.Count} 处" : $"没有{TraceName}")
+            : Matches != null ? $"搜索到 {Matches.Count} 处" : "";
+    }
+
+    void RefreshAll(bool rebuildDetails = false)
+    {
+        graph.Refresh();
+        flow.Refresh();
+        modules.Refresh();
+        if (rebuildDetails) details.Rebuild();
+        chat.SelectionChanged();
+        UpdateCommands();
+        UpdateStatus();
+    }
+
+    // ------------------------------------------------------------------ selection, trace, search
+
+    public void ClickItem(string id, bool shift, bool ctrl)
+    {
+        var d = Data;
+        if (d == null || !d.Has(id)) return;
+        if (shift && anchor != null && d.LineOf(anchor).SequenceEqual(d.LineOf(id)))
+        {
+            var line = d.LineOf(id);
+            int a = line.IndexOf(anchor), b = line.IndexOf(id);
+            if (a > b) (a, b) = (b, a);
+            Select(line.Skip(a).Take(b - a + 1), focus: id, keepAnchor: true);
+        }
+        else if (ctrl)
+        {
+            var ids = SelSet.Contains(id) ? sel.Where(x => x != id).ToList() : sel.Append(id).ToList();
+            Select(ids, focus: id);
+            anchor = id;
+        }
+        else Select(new[] { id }, focus: id);
+    }
+
+    public void Select(IEnumerable<string> ids, string? focus = null, bool keepAnchor = false)
+    {
+        var d = Data;
+        if (d == null) return;
+        sel = d.SortIds(ids);
+        SelSet = new(sel);
+        if (!keepAnchor) anchor = sel.FirstOrDefault();
+        FocusId = focus ?? sel.FirstOrDefault();
+        Recompute();
+        RefreshAll(rebuildDetails: true);
+        State.Sel = sel;
+        SaveStateLater();
+    }
+
+    public void SetFocusId(string id)
+    {
+        FocusId = id;
+        graph.Refresh();
+    }
+
+    public void ClearSelection() => Select(Array.Empty<string>());
+
+    public void SetTrace(string direction)
+    {
+        TraceDir = TraceDir == direction ? null : direction;
+        Recompute();
+        RefreshAll(rebuildDetails: true);
+        // A trace that reaches nothing says so where the person is looking, instead of dimming the whole map.
+        if (TraceDir != null && sel.Count > 0 && Traced.Count == 0)
+            ShowMessage($"{string.Join("、", sel.Take(3))}{(sel.Count > 3 ? " 等" : "")} 没有{TraceName}。");
+    }
+
+    string TraceName => TraceDir == "down" ? "下游" : "上游";
+
+    void Recompute()
+    {
+        Traced = Data != null && TraceDir != null && sel.Count > 0 ? Data.Reach(sel, TraceDir) : new();
+        if (TraceDir != null && sel.Count > 0 && Traced.Count > 0) Highlight = new HashSet<string>(sel.Concat(Traced.Keys));
+        else Highlight = Matches;
+    }
+
+    void ClearAll()
+    {
+        if (!string.IsNullOrEmpty(Search.Text)) Search.Text = "";
+        Matches = null;
+        TraceDir = null;
+        Select(Array.Empty<string>());
+    }
+
+    void RunSearch(string text, bool quiet = false)
+    {
+        var d = Data;
+        var q = text.Trim();
+        Matches = d == null || q.Length == 0 ? null : d.Search(q);
+        Recompute();
+        if (!quiet) RefreshAll();
+        if (d != null && Matches != null)
+            Search.ItemsSource = Matches.OrderBy(i => d.Rank.GetValueOrDefault(i, int.MaxValue)).Take(10).Select(i => $"{i}  {d.Title(i)}").ToList();
+        else Search.ItemsSource = null;
+    }
+
+    void OnSearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput || sender.Text.Length == 0) RunSearch(sender.Text);
+    }
+
+    void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        var d = Data;
+        if (d == null) return;
+        string? id = (args.ChosenSuggestion as string)?.Split("  ")[0];
+        id ??= Matches?.OrderBy(i => d.Rank.GetValueOrDefault(i, int.MaxValue)).FirstOrDefault();
+        if (id != null && d.Has(id)) { Select(new[] { id }); Reveal(id); }
+    }
+
+    void OnFocusSearch(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        Search.Focus(FocusState.Keyboard);
+        args.Handled = true;
+    }
+
+    public void Reveal(string id, string? target = null)
+    {
+        var d = Data;
+        if (d == null) return;
+        // Showing something on the map leaves the layers below it.
+        if (Drilling) DrillTo(0);
+        target ??= view switch
+        {
+            "graph" => "graph",
+            _ => d.IsMod(id) ? "modules" : "flow",
+        };
+        if (target != view) SetView(target);
+        switch (target)
+        {
+            case "graph": DispatcherQueue.TryEnqueue(() => App.Guard(() => graph.Reveal(id))); break;
+            case "flow": flow.Reveal(id); break;
+            case "modules": modules.Reveal(id); break;
+        }
+    }
+
+    // ------------------------------------------------------------------ commands
+
+    public async Task ModuleAdded(string path, string id)
+    {
+        if (!string.Equals(path, mapPath, StringComparison.OrdinalIgnoreCase)) return;
+        newModuleId = id;
+        await Reload(external: false);
+    }
+
+    public void CopyText(string text, string message)
+    {
+        var pkg = new DataPackage();
+        pkg.SetText(text);
+        Clipboard.SetContent(pkg);
+        Clipboard.Flush();
+        ShowMessage(message);
+    }
+
+    public void CopyBrief()
+    {
+        if (Data == null || sel.Count == 0) return;
+        CopyOrder(Data.Brief(sel, State.Action, State.Goals, State.Note), sel, Data.Label(sel), $"已复制 {Data.Label(sel)} 的改动单，粘贴给 Agent 即可。");
+    }
+
+    /// <summary>
+    /// Copies an order and remembers what it covers, so the changes page can tell what an agent changed outside it. The
+    /// next order replaces it.
+    /// </summary>
+    public void CopyOrder(string text, IEnumerable<string> ids, string label, string message, IEnumerable<string>? files = null)
+    {
+        CopyText(text, message);
+        if (Data is not { } d || Host.Get<ProjectState>("project") == null) return;
+        var scope = d.ScopeFiles(ids).Concat(files ?? []).Where(f => f.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        if (scope.Count > 0) _ = Quietly("orderScope", new { files = scope, label });
+    }
+
+    /// <summary>Whether the strict workflow (requirements, dispatch, tasks, review) is turned on.</summary>
+    public bool Strict => Host.Get<ExtensionsState>("extensions")?.Strict == true;
+
+    /// <summary>The pages the navigation shows, in order, for Ctrl+1 … 6.</summary>
+    string[] NavViews() => Strict ? ["graph", "flow", "modules", "todo", "changes", "tasks"] : ["graph", "flow", "modules", "todo", "changes"];
+
+    public void ShowChanges(string? step)
+    {
+        SetView("changes");
+        changes.Show(step);
+    }
+
+    async void OnStrictExtension(object sender, RoutedEventArgs e)
+    {
+        if (!await Ask("setExtension", new { name = "strict", on = StrictItem.IsChecked })) UpdateCommands();
+    }
+
+    public void OpenCode(string anchor)
+    {
+        if (Data == null) return;
+        var (file, name) = MapData.SplitAnchor(anchor);
+        var path = Data.DiskPath(file);
+        if (!File.Exists(path)) { ShowMessage($"找不到文件：{path}", error: true); return; }
+        int line = 0;
+        if (name.Length > 0)
+        {
+            var last = name.Split('.', ':').Last();
+            try
+            {
+                var lines = File.ReadAllLines(path);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    var l = lines[i];
+                    if (l.Contains(last) && (l.Contains(last + "(") || l.Contains("def " + last) || l.Contains("class " + last) || l.Contains(last + " =") || l.Contains(last + "=")))
+                    {
+                        line = i + 1;
+                        if (!l.TrimEnd().EndsWith(';')) break;
+                    }
+                }
+            }
+            catch { }
+        }
+        Launch(path, line);
+    }
+
+    /// <summary>Opens a file in VS Code at a line, or with Windows when VS Code is not there.</summary>
+    void Launch(string path, int line)
+    {
+        try
+        {
+            var code = FindOnPath("code.cmd");
+            if (code != null)
+            {
+                Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"\"{code}\" -g \"{path}{(line > 0 ? ":" + line : "")}\"\"") { CreateNoWindow = true, UseShellExecute = false });
+                return;
+            }
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception e) { ShowMessage($"打不开：{e.Message}", error: true); }
+    }
+
+    static string? FindOnPath(string exe) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(dir => { try { return Path.Combine(dir.Trim(), exe); } catch { return ""; } })
+            .FirstOrDefault(File.Exists);
+
+    public void OpenMenu(string id, UIElement target, Point at)
+    {
+        var d = Data;
+        if (d == null) return;
+        var m = new MenuFlyout();
+        MenuFlyoutItem Item(string text, Symbol? icon, Action act, string? keys = null, string? glyph = null)
+        {
+            var it = new MenuFlyoutItem { Text = text };
+            if (glyph != null) it.Icon = new FontIcon { Glyph = glyph };
+            else if (icon != null) it.Icon = new SymbolIcon(icon.Value);
+            if (keys != null) it.KeyboardAcceleratorTextOverride = keys;
+            it.Click += (_, _) => act();
+            return it;
+        }
+        m.Items.Add(Item("追踪下游", null, () => { if (TraceDir != "down") SetTrace("down"); }, "D", "\uE74B"));
+        m.Items.Add(Item("追踪上游", null, () => { if (TraceDir != "up") SetTrace("up"); }, "U", "\uE74A"));
+        m.Items.Add(new MenuFlyoutSeparator());
+        m.Items.Add(Item("复制改动单", Symbol.Copy, CopyBrief, "Ctrl+C"));
+        m.Items.Add(Item("加入待办清单", Symbol.Add, () => _ = AddToTodo(), "Ctrl+Enter"));
+        m.Items.Add(Item("复制编号", null, () => CopyText(d.Label(sel), $"已复制：{d.Label(sel)}"), null, "\uE8C8"));
+        if (d.IsStep(id) && IsAssembly && d.ById[id].From != null)
+            m.Items.Add(Item("怎么用…", null, () => _ = EditPlan(id), null, "\uE70F"));
+        else if (d.IsStep(id) && !IsAssembly)
+            m.Items.Add(Item("加到新项目…", null, () => _ = AddToNewProject(sel.Count > 0 ? sel : [id]), null, "\uE710"));
+        var code = d.CodeOf(id);
+        if (code.Count > 0)
+        {
+            var anchors = string.Join("\n", code.Select(a => { var (f, n) = MapData.SplitAnchor(a); return d.FullPath(f) + (n.Length > 0 ? "  " + n : ""); }));
+            m.Items.Add(Item("复制代码位置", null, () => CopyText(anchors, "已复制代码位置"), null, "\uE8C8"));
+            var sub = new MenuFlyoutSubItem { Text = "打开代码", Icon = new FontIcon { Glyph = "\uE943" } };
+            foreach (var a in code.Take(12)) sub.Items.Add(Item(a, null, () => OpenCode(a)));
+            m.Items.Add(sub);
+        }
+        m.Items.Add(new MenuFlyoutSeparator());
+        if (d.IsStep(id))
+        {
+            if (view != "flow") m.Items.Add(Item("在流程中显示", Symbol.List, () => Reveal(id, "flow")));
+            if (view != "graph") m.Items.Add(Item("在全图中显示", Symbol.Map, () => Reveal(id, "graph")));
+            m.Items.Add(Item("选中整段", Symbol.SelectAll, () => Select(d.StageOf[id].Nodes.Select(n => n.Id), focus: id), "Ctrl+A"));
+        }
+        else
+        {
+            if (view != "modules") m.Items.Add(Item("在接口中显示", Symbol.Link, () => Reveal(id, "modules")));
+            if (view != "graph") m.Items.Add(Item("在全图中显示", Symbol.Map, () => Reveal(id, "graph")));
+            if (d.Users.TryGetValue(id, out var users) && users.Count > 0)
+                m.Items.Add(Item($"选中用到它的 {users.Count} 个步骤", Symbol.SelectAll, () => Select(users.Select(u => u.Step), focus: users[0].Step)));
+        }
+        m.ShowAt(target, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = at });
+    }
+
+    public void ShowMessage(string text, bool error = false)
+    {
+        // An InfoBar that opens is read out by itself; one already open that only changes its text is not.
+        var wasOpen = Info.IsOpen;
+        Info.Severity = error ? InfoBarSeverity.Error : InfoBarSeverity.Success;
+        Info.Message = text;
+        Info.IsOpen = true;
+        Moves.Enter(Info, y: 16, milliseconds: 220);
+        if (wasOpen) Kit.Announce(Info, text);
+        infoTimer.Interval = TimeSpan.FromMilliseconds(error ? 9000 : 3200);
+        infoTimer.Restart();
+    }
+
+    // ------------------------------------------------------------------ state
+
+    public void SaveStateLater() => saveTimer.Restart();
+
+    void SaveState()
+    {
+        // Until the map has loaded, the selection is empty, and saving that would replace what was remembered.
+        if (mapPath == null || firstLoad) return;
+        State.View = view;
+        State.Sel = sel;
+        State.AllEdges = graph.AllEdges;
+        State.Save(mapPath);
+    }
+
+    // ------------------------------------------------------------------ event handlers
+
+    void OnPaneToggle(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
+
+    void OnNavSelection(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (navSync) return;
+        if (args.SelectedItem is NavigationViewItem { Tag: string key } && pages.ContainsKey(key)) SetView(key);
+    }
+
+    void OnFit(object sender, RoutedEventArgs e) => graph.Fit();
+    async void OnAddModule(object sender, RoutedEventArgs e) => await modules.ShowAddModuleAsync();
+    void OnAllEdges(object sender, RoutedEventArgs e) { graph.AllEdges = AllEdgesBtn.IsChecked == true; State.AllEdges = graph.AllEdges; graph.Refresh(); SaveStateLater(); }
+    void OnReload(object sender, RoutedEventArgs e) => _ = Reload(external: false);
+    void OnZoomIn(object sender, RoutedEventArgs e) => graph.ZoomBy(1.25);
+    void OnZoomOut(object sender, RoutedEventArgs e) => graph.ZoomBy(0.8);
+
+    void OnProblems(object sender, RoutedEventArgs e)
+    {
+        ShowProblems();
+    }
+
+    void OnReveal(object sender, RoutedEventArgs e)
+    {
+        if (mapPath != null) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{mapPath}\"") { UseShellExecute = false });
+    }
+
+    async void OnOpen(object sender, RoutedEventArgs e)
+    {
+        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, ViewMode = PickerViewMode.List };
+        picker.FileTypeFilter.Add(".json");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        var file = await picker.PickSingleFileAsync();
+        if (file != null) await OpenMap(file.Path);
+    }
+
+    /// <summary>Continues where the user left off. The host remembers each map with the checkout it was opened with.</summary>
+    async Task OpenLast()
+    {
+        Loading.IsActive = true;
+        await Connect();
+        await ReadRecent();
+        Loading.IsActive = false;
+        // The user may already have chosen a map while the host was starting.
+        if (mapPath != null) return;
+        if (recent.FirstOrDefault() is { } last) await OpenMap(last.Map, last.Repo);
+        else ShowEmpty(true);
+    }
+
+    /// <summary>For a map kept outside its code: ties it to a checkout, and the recent list keeps the pair.</summary>
+    async void OnChooseRepo(object sender, RoutedEventArgs e)
+    {
+        if (mapPath is not { } map) return;
+        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        if (await picker.PickSingleFolderAsync() is { } folder) await OpenMap(map, folder.Path);
+    }
+
+    List<RecentMap> recent = [];
+
+    bool SameMap(string path) => mapPath != null && string.Equals(Path.GetFullPath(path), mapPath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The map is the open one and it loaded. OpenMap names the map before reading it, so the name alone says less.</summary>
+    bool Opened(string path) => SameMap(path) && Data != null;
+
+    static string Plain(string path) => path.StartsWith(@"\\?\") && !path.StartsWith(@"\\?\UNC") ? path[4..] : path;
+
+    async Task ReadRecent()
+    {
+        if (!Host.Connected) return;
+        try
+        {
+            var rows = (await Host.CallAsync("recent")).Deserialize<List<RecentMap>>(HostClient.Json) ?? [];
+            recent = rows.Select(row => row with { Map = Plain(row.Map), Repo = row.Repo == null ? null : Plain(row.Repo) }).ToList();
+        }
+        catch (Exception e) when (e is HostClient.HostError or JsonException) { }
+    }
+
+    /// <summary>
+    /// The title bar's project button. What it shows and what a screen reader hears agree: the project's name and that the
+    /// button switches projects, or, with none, that it opens one.
+    /// </summary>
+    void ShowProject(string? name)
+    {
+        // A project without a name is shown as no project, never as " — 架构地图".
+        if (string.IsNullOrWhiteSpace(name)) name = null;
+        shownProject = name;
+        ProjectName.Text = name ?? Tr.T("title-open-project");
+        // The window and the taskbar name the same project as the button.
+        Title = name != null ? $"{name} — {Tr.T("app-name")}" : Tr.T("app-name");
+        AutomationProperties.SetName(ProjectBtn, name != null ? Tr.T("title-switch-project", ("name", name)) : Tr.T("title-open-project"));
+        ToolTipService.SetToolTip(ProjectBtn, name != null ? Tr.T("title-project-tip", ("name", name)) : Tr.T("title-open-project-tip"));
+        _ = RefreshTray();
+    }
+
+    static string FolderName(string map, string? repo)
+    {
+        var folder = (repo ?? Path.GetDirectoryName(map) ?? map).TrimEnd('\\', '/');
+        // A map usually sits in the project's docs folder.
+        if (repo == null && string.Equals(Path.GetFileName(folder), "docs", StringComparison.OrdinalIgnoreCase)) folder = Path.GetDirectoryName(folder) ?? folder;
+        return Path.GetFileName(folder) is { Length: > 0 } name ? name : folder;
+    }
+
+    void FillRecent()
+    {
+        ProjectMenu.Items.Clear();
+        FillAssembly();
+        FillRepoGroup();
+        foreach (var entry in recent.Where(e => !SameMap(e.Map) || !string.Equals(e.Repo, repoPath, StringComparison.OrdinalIgnoreCase)).Take(10))
+        {
+            // A project goes by the name of its folder. Where that folder is shows on hover.
+            var it = new MenuFlyoutItem { Text = FolderName(entry.Map, entry.Repo) };
+            ToolTipService.SetToolTip(it, entry.Repo == null ? entry.Label : $"{entry.Label}\n代码仓库 {entry.Repo}");
+            it.Click += (_, _) => _ = OpenMap(entry.Map, entry.Repo);
+            ProjectMenu.Items.Add(it);
+        }
+        // The host knows which checkout each map was opened with. Its list is ready the next time this menu opens.
+        _ = ReadRecent();
+        if (ProjectMenu.Items.Count > 0) ProjectMenu.Items.Add(new MenuFlyoutSeparator());
+        var project = new MenuFlyoutItem { Text = "打开项目…", Icon = new FontIcon { Glyph = "\uE8F4" } };
+        project.Click += OnCreateMap;
+        ProjectMenu.Items.Add(project);
+        var open = new MenuFlyoutItem { Text = "打开地图文件…", Icon = new FontIcon { Glyph = "\uE8E5" } };
+        open.Click += OnOpen;
+        ProjectMenu.Items.Add(open);
+    }
+
+    async void OnKeys(object sender, RoutedEventArgs e)
+    {
+        var grid = new Grid { ColumnSpacing = 24, RowSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int i = 0; i < KeyList.Length; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var k = new Border
+            {
+                Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"], CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 2, 8, 2),
+                BorderBrush = (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"], BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left,
+                Child = new TextBlock { Text = KeyList[i].Keys, FontSize = 12 },
+            };
+            var v = new TextBlock { Text = KeyList[i].What, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetRow(k, i); Grid.SetRow(v, i); Grid.SetColumn(v, 1);
+            grid.Children.Add(k); grid.Children.Add(v);
+        }
+        var dlg = new ContentDialog
+        {
+            Title = "键盘快捷键", CloseButtonText = "关闭", DefaultButton = ContentDialogButton.Close,
+            Content = new ScrollViewer { Content = grid, MaxHeight = 520 },
+        };
+        await ShowDialog(dlg);
+    }
+
+    static bool IsTextInput(object? element) =>
+        element is TextBox or AutoSuggestBox or PasswordBox or RichEditBox or ComboBox or NumberBox ||
+        (element is FrameworkElement fe && (fe.Parent is AutoSuggestBox || fe.Name == "TextBox"));
+
+    void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var focused = FocusManager.GetFocusedElement(Root.XamlRoot);
+        var typing = IsTextInput(focused);
+        var alt = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (ctrl && !shift && !alt && !typing && TrayShown && e.Key is VirtualKey.Z or VirtualKey.Y)
+        {
+            // While the assembly tray shows, Ctrl+Z and Ctrl+Y undo and redo what was done to the new project.
+            _ = TrayUndo(e.Key == VirtualKey.Z);
+            e.Handled = true;
+            return;
+        }
+        if (alt && !typing && e.Key is VirtualKey.Left or VirtualKey.Right)
+        {
+            // Back and forward through the maps opened, across the repositories of a group; below the map, back is up.
+            if (e.Key == VirtualKey.Left && Drilling && view == "graph") { DrillUp(); e.Handled = true; return; }
+            if (WalkTrail(e.Key == VirtualKey.Left ? -1 : 1)) { e.Handled = true; return; }
+        }
+        if (ctrl && shift && e.Key == VirtualKey.F)
+        {
+            // Ctrl+Shift+F: the module library, across the repo group.
+            _ = ShowLibrary();
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && shift && e.Key is >= VirtualKey.Number1 and <= VirtualKey.Number9)
+        {
+            // Ctrl+Shift+1 … 9: the repo group's repositories, in order.
+            e.Handled = RepoShortcut(e.Key - VirtualKey.Number1);
+            return;
+        }
+        if (ctrl && e.Key is >= VirtualKey.Number1 and <= VirtualKey.Number6)
+        {
+            // Like the navigation it stands for, it goes nowhere until a project is open.
+            var keys = NavViews();
+            if (Data != null && e.Key - VirtualKey.Number1 < keys.Length) SetView(keys[e.Key - VirtualKey.Number1]);
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && e.Key == VirtualKey.Enter)
+        {
+            if (chat.OwnsFocus(focused)) return;
+            // Elsewhere the shortcut would quietly add whatever is still selected on the map.
+            if (!OnMap) return;
+            _ = AddToTodo();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == VirtualKey.F6)
+        {
+            CyclePanes(shift ? -1 : 1);
+            e.Handled = true;
+            return;
+        }
+        if (typing)
+        {
+            if (e.Key == VirtualKey.Escape && focused is FrameworkElement fe && (fe == Search || fe.Parent is AutoSuggestBox || IsInside(fe, Search)))
+            {
+                if (!string.IsNullOrEmpty(Search.Text)) { Search.Text = ""; RunSearch(""); }
+                else pages[view].Focus(FocusState.Programmatic);
+                e.Handled = true;
+            }
+            return;
+        }
+        if (ctrl && shift && e.Key == VirtualKey.C) { todo.CopySelected(); e.Handled = true; return; }
+        if (!OnMap) return;
+        if (ctrl && e.Key == VirtualKey.C && sel.Count > 0) { CopyBrief(); e.Handled = true; return; }
+        if (ctrl && e.Key == VirtualKey.A && Data != null && FocusId != null && Data.IsStep(FocusId))
+        {
+            Select(Data.StageOf[FocusId].Nodes.Select(n => n.Id), focus: FocusId);
+            e.Handled = true;
+            return;
+        }
+        if (!ctrl && e.Key == VirtualKey.D && sel.Count > 0) { SetTrace("down"); e.Handled = true; return; }
+        if (!ctrl && e.Key == VirtualKey.U && sel.Count > 0) { SetTrace("up"); e.Handled = true; return; }
+        if (e.Key == VirtualKey.Escape)
+        {
+            // Esc that closes a menu, flyout or dialog only closes it
+            if (VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count > 0) return;
+            ClearAll();
+            e.Handled = true;
+            return;
+        }
+        // the map's own keys work wherever focus is, except in the lists, menus and panes that use arrows themselves
+        if (view == "graph" && GraphKeysAllowed(focused) && graph.HandleKey(e))
+            return;
+        if ((e.Key == VirtualKey.Application || (shift && e.Key == VirtualKey.F10)) && FocusId != null)
+        {
+            if (view == "graph") OpenMenu(FocusId, graph, new Point(graph.ActualWidth / 2, graph.ActualHeight / 2));
+            e.Handled = true;
+        }
+    }
+
+    bool GraphKeysAllowed(object? focused) =>
+        focused is not DependencyObject d ||
+        (d is not NavigationViewItem && !IsInside(d, PaneHost) && !IsInside(d, MapHeader) && !IsInside(d, SelectionHost) && !IsInside(d, StripHost) && !IsInside(d, AppTitleBar) && !IsInside(d, StatusBar));
+
+    static bool IsInside(DependencyObject child, DependencyObject parent)
+    {
+        for (var p = child; p != null; p = VisualTreeHelper.GetParent(p)) if (p == parent) return true;
+        return false;
+    }
+
+    void CyclePanes(int step)
+    {
+        var zones = new List<Control> { Search };
+        if (pages[view] is Control page) zones.Add(page);
+        if (PaneHost.Visibility == Visibility.Visible) zones.Add(chat.Visibility == Visibility.Visible ? chat : details);
+        var focused = FocusManager.GetFocusedElement(Root.XamlRoot) as DependencyObject;
+        int cur = focused == null ? -1 : zones.FindIndex(z => IsInside(focused, z));
+        var next = zones[((cur + step) % zones.Count + zones.Count) % zones.Count];
+        if (next == details) details.FocusFirst();
+        else if (next == chat) chat.FocusInput();
+        else next.Focus(FocusState.Keyboard);
+    }
+
+    // ------------------------------------------------------------------ screenshot (for checking the UI)
+
+    async Task TakeShot(string path)
+    {
+        if (AppWindow.Presenter is OverlappedPresenter op) op.IsAlwaysOnTop = true;
+        var delay = int.TryParse(Environment.GetEnvironmentVariable("ARCHMAP_SHOT_DELAY"), out var ms) ? ms : 1600;
+        await Task.Delay(delay);
+        try { Shot.Capture(WindowNative.GetWindowHandle(this), path); }
+        catch (Exception e) { File.WriteAllText(path + ".error.txt", e.ToString()); }
+        Close();
+    }
+}
+
+/// <summary>A restartable one-shot timer on the UI thread.</summary>
+public sealed class DispatcherQueueTimerWrapper
+{
+    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer timer;
+    public DispatcherQueueTimerWrapper(Microsoft.UI.Dispatching.DispatcherQueue q, TimeSpan interval, Action act)
+    {
+        timer = q.CreateTimer();
+        timer.Interval = interval;
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => App.Guard(act);
+    }
+    public TimeSpan Interval { get => timer.Interval; set => timer.Interval = value; }
+    public void Restart() { timer.Stop(); timer.Start(); }
+    public void Stop() => timer.Stop();
+}

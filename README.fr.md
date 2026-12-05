@@ -1,0 +1,207 @@
+<div align="center">
+
+# 🗺️ Coevon v1.0
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · **Français** · [Русский](README.ru.md) · [العربية](README.ar.md)
+
+### Transformez n'importe quelle base de code en une *carte d'architecture vivante* — un atelier d'ingénierie multi-agents local-first piloté par l'architecture.
+
+**Ne laissez plus les agents IA coder à l'aveugle ni modifier des fichiers hors périmètre.**  
+Pointez une étape métier ou une interface matériel/API sur la carte, décrivez votre besoin en langage naturel, orchestrez plusieurs agents dans des Git worktrees isolés avec des frontières de rôles strictes, vérifiez par des preuves réelles (code/Git/tests) et validez explicitement le merge fast-forward.
+
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
+[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
+[![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
+[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#démarrage-rapide)
+[![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-garde-fous-dingénierie-réels-pas-des-voeux-de-prompt)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
+
+[Points forts](#-points-forts) · [Flux de travail](#-dune-demande-en-langage-naturel-au-merge-sécurisé) · [Aperçu](#-captures-décran) · [Performances](#-performances-mesurées) · [Démarrage rapide](#-démarrage-rapide) · [MCP](#-intégration-mcp-native-cursor--claude-code--codex)
+
+</div>
+
+---
+
+<div align="center">
+
+[![Voir la démo Coevon v1.0 (47s avec voix off)](docs/assets/ArchMap-poster.png)](docs/assets/ArchMap-GitHub-README.mp4)
+
+*▶ Cliquez sur l'affiche ci-dessus pour regarder la démo de 47 secondes (`docs/assets/ArchMap-GitHub-README.mp4`)*
+
+</div>
+
+---
+
+## 💡 Pourquoi Coevon ?
+
+Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèmes surgissent :
+
+| Codage IA traditionnel | Avec Coevon v1.0 |
+| --- | --- |
+| Les schémas d'architecture deviennent obsolètes dès le premier jour | **Ancres de code Schema 2** : chaque étape/interface est liée aux symboles réels et graphes d'appels ; toute dérive est détectée automatiquement |
+| Modifier une fonction cache son rayon d'impact réel | **Analyse d'impact en direct (`impact`)** : met en évidence étapes amont/aval, périphériques, bases de données, APIs et responsables |
+| Les agents modifient des fichiers hors périmètre ou s'auto-valident | **Propriété par rôle + Blocage hors périmètre + Revue indépendante en lecture seule** : contrôlé sur les diffs Git réels |
+| Plusieurs agents se marchent dessus ; un quota atteint détruit le travail | **Git Worktree isolé par tâche + Reprise / Relais inter-modèles** : arrêtez sans perte et passez le relais à un autre modèle |
+| Risque de `commit`, `stash` ou `rebase` silencieux | **Zéro mutation Git silencieuse** : jamais de commit ni de merge caché ; vous validez explicitement chaque merge fast-forward |
+
+> **Auto-hébergé dès le départ** : Coevon se développe *lui-même* via son propre [`docs/arch-map.json`](docs/arch-map.json), en dispatchant, révisant et fusionnant ses fonctionnalités dans des worktrees isolés.
+
+---
+
+## 🚀 Points forts de la v1.0
+
+- **🪶 Mode léger par défaut + tout Agent** : copiez des fiches de modification cadrées pour Claude Code, Codex ou Cursor ; les modifications non commitées s'allument sur la carte et dans la page **Modifications** (dans/hors périmètre). Le flux strict avec worktrees devient une extension activable.
+- **🌐 Carte système multi-dépôts & Bibliothèque de modules** : relie plusieurs dépôts via 6 types de liens inférés du code (HTTP, files/sujets, IPC, `.proto`/en-têtes, paquets, trames CAN/série), trace l'impact inter-dépôts et compare les modules côte à côte.
+- **🧩 Assemblage & adaptation multi-dépôts** : composez un nouveau projet dans le **Plateau d'assemblage** (*tel quel*, *adapter* ou *référence*) avec suivi du commit d'origine.
+- **🌍 Interface bilingue en direct via Mozilla Fluent** : bascule instantanée **Chinois / Anglais** sans redémarrage (les 4 autres langues de l'ONU sont en cours).
+
+- **⚡ Première carte en quelques secondes sans LLM (`archmap first-map`)** : génère hors ligne une carte complète, explorable et validée par `archmap check` en **2,8–8,2 s** (mesuré sur 7 dépôts réels : `rustls` 2,8 s, `pip` 5,0 s, `tokio` 5,1 s, `libjpeg-turbo` 5,5 s, `networkx` 6,8 s, `mitmproxy` 8,2 s).
+- **🔬 Exploration infinie par couches (Carte → Étape / Interface → Fonction → Code)** : double-cliquez pour descendre jusqu'à n'importe quelle fonction et ses appelants/appelés avec fil d'Ariane (`Esc` / `Alt+←`), pliage intelligent des utilitaires courants et mise en évidence en direct des fonctions modifiées.
+- **✍️ Affinage par Agent élément par élément (`arch-map.update.json`)** : acceptez ou refusez chaque renommage, description ou regroupement avec contrôle automatique.
+- **🧭 Pilotage renforcé** : verdicts critère par critère, comparaison prévu vs. modifié, boîte « En attente de décision », annulation d'un merge en un clic et suivi d'usage/limites.
+
+---
+
+## ✨ Points forts
+
+### 1. 🗺️ Une carte d'architecture vivante, pas des schémas figés
+- **Disposition sémantique métier** : flux principaux de gauche à droite, étapes auxiliaires en dessous, voies d'exécution (threads, ISR, tâches RTOS, services, hôtes d'extensions) et modules d'interface (périphériques, DMA, NVIC, bases de données, APIs, outils MCP).
+- **Fondée sur des faits de code réels** : intègre **CBM 0.9.0** et **clangd** (avec `compile_commands.json` réel et drivers ARM GCC) pour classer chaque ancre (`verified`, `relocated`, `changed`, `ambiguous`, `missing`).
+- **Import automatique depuis vos configurations** : **STM32CubeMX `.ioc`**, **VS Code `package.json`**, **`manifest.json`** (navigateur/Obsidian/Figma), **plugins Claude Code**, **DeviceTree `.dts/.overlay`**, **`pyproject.toml`** et **Docker Compose**.
+- **Triage des fonctions non cartographiées** : repère les nouvelles fonctions absentes de la carte pour les rattacher à une étape ou les exclure explicitement.
+
+### 2. 🎯 Demande métier → Spécification figée → Orchestration multi-agents
+- **Partez du langage naturel** : cliquez sur **« + Demande métier »**, examinez la proposition (objectifs, parcours, critères d'acceptation, découpage technique repliable) et itérez avec un historique versionné.
+- **Panier unifié & Revue finale avant dispatch** : affiche rôles, globs de fichiers, modèles, niveau de raisonnement, périmètre d'envoi des données et contrôles préalables Git/moteur/Guard. **La confirmation fige tout** (ID, révision de carte, prompts, modèles, périmètre).
+- **Rôles et modèles découplés** : **Codex**, **Claude Code** et **Gemini 4 Neon** (via Antigravity CLI) configurables par projet. L'humain garde toujours la main.
+- **Reprise et relais inter-modèles** : en cas d'arrêt ou de quota atteint, les checkpoints et le worktree sont conservés pour reprendre ou confier la suite à un autre modèle.
+
+### 3. 🛡️ Garde-fous d'ingénierie réels (pas des « vœux de prompt »)
+- **Git Worktree isolé par tâche** : un seul écrivain par worktree et parallélisme sans conflit entre worktrees indépendants.
+- **Détection des éditions hors périmètre** : compare les diffs Git réels aux règles de propriété de chaque rôle et signale en rouge tout débordement.
+- **Revue indépendante en lecture seule & preuves liées** : un implémenteur ne s'auto-valide jamais. Associez vos rapports **JUnit XML** (`classname::name`) et captures **CAN / série / logs** aux étapes et modules.
+- **Claude Proxy Guard & isolation stricte d'environnement** : vérifie le proxy local et le pare-feu Windows, nettoie les variables `ANTHROPIC_*` / `CLAUDE_CODE_USE_*`, résout les alias en modèles officiels exacts et vérifie l'envoi comme la réponse.
+- **Découverte zéro-config de Gemini CLI (`agy.exe`) & contrôle SHA-256** : détecte `agy.exe` (y compris via liens inter-disques), désactive sa mise à jour auto (`AGY_CLI_DISABLE_AUTO_UPDATE=true`) et vérifie son empreinte SHA-256 avant revue.
+- **Commit explicite & merge fast-forward** : examinez chaque diff dans le Centre de tâches (ou ouvrez le worktree dans VS Code en un clic) puis validez explicitement le merge.
+
+### 4. 🖥️ Finition native Windows 11 × Cœur Rust
+Architecture propre en trois processus : **`archmap-desktop.exe`** (WinUI 3 + Win2D), **`archmap-host.exe`** (règles, machine à états, SQLite et filtrage des secrets en Rust) et **`archmap.exe`** (CLI + serveur MCP en Rust).
+- Matériaux Mica/Acrylic, thèmes clair/sombre, divulgation progressive **L0 / L1 / L2**, zone de lecture chat de **73 %**, respect de la réduction d'animations et du haut DPI.
+- **Zéro prérequis** : le ZIP Windows embarque tous les runtimes (sans Python ni .NET SDK), avec `archmap-install.exe` pour installation isolée, contrôle SHA-256 et `rollback` en une commande.
+
+### 5. 🔌 Serveur MCP natif & export HTML hors ligne
+- Connectez **Cursor, Claude Code et Codex** via `archmap mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` et `--read-only`).
+- Exportez une carte HTML interactive autonome avec `archmap build --html`.
+
+---
+
+## 🔄 D'une demande en langage naturel au merge sécurisé
+
+```mermaid
+flowchart LR
+    A["🗺️ Sélection carte / Demande métier"] --> B["📋 Revue de proposition & retours"]
+    B --> C["🔒 Revue finale\nFige périmètre · Rôles · Modèles · Pré-vol"]
+    C --> D["🌿 Git Worktree isolé\nCodex / Claude / Gemini par rôle"]
+    D --> E["🔍 Audit + Revue lecture seule\nGit Diff · Propriété · JUnit/CAN · Ancres"]
+    E -->|Renvoi avec fiche de correction| D
+    E -->|Validation et reçu signé| F["✅ Revue humaine & FF-Merge explicite"]
+```
+
+---
+
+## 📸 Captures d'écran
+
+| Carte vivante et statut des tâches | Proposition métier et chat |
+| :---: | :---: |
+| ![Carte vivante](docs/assets/run-map-wide.png) | ![Proposition](docs/assets/plan.png) |
+| **Revue finale avant dispatch** | **Centre de tâches (Mode sombre)** |
+| ![Revue finale](docs/assets/review-checked.png) | ![Centre de tâches](docs/assets/accepted.png) |
+| **Blocage hors périmètre & preuves** | **Triage & merge explicite** |
+| ![Hors périmètre](docs/assets/violation.png) | ![Merge explicite](docs/assets/merge-ready.png) |
+
+---
+
+## ⚡ Performances mesurées
+
+Mesures réelles sur la même machine Windows 11 x64 :
+
+### Latence CLI (Rust Release vs Python historique)
+
+| Jeu de données | Commande | Python historique (Médiane) | **Coevon v1.0 Rust (Médiane)** | Gain |
+| --- | --- | ---: | ---: | ---: |
+| Carte du dépôt (19 nœuds) | `where` | 2 356,7 ms | **29,4 ms** | **~80×** |
+| Carte du dépôt (19 nœuds) | `impact` | 2 271,5 ms | **23,8 ms** | **~95×** |
+| Grand graphe (100 nœuds) | `impact` | 270,1 ms | **38,1 ms** | **~7,1×** |
+| Très grand graphe (1 000 nœuds) | `where` | 963,9 ms | **117,9 ms** | **~8,2×** |
+| Très grand graphe (1 000 nœuds) | `impact` | 609,5 ms | **48,6 ms** | **~12,5×** |
+
+### Temps de trame & ressources (Fenêtre réelle A/B)
+
+| Scénario (Nœuds / Écran) | p95 (v1.0 / Origine) | p99 (v1.0 / Origine) | Pics >25 ms (v1.0 / Origine) |
+| --- | ---: | ---: | ---: |
+| 19 nœuds (240 Hz) | **8,33 ms** / 8,34 ms | **12,5 ms** / 16,7 ms | **0** / 0–2 |
+| 100 nœuds (75 Hz) | **8,35 ms** / 8,35 ms | **8,4 ms** / 12,5 ms | **0–2** / 0 |
+| 1 000 nœuds (240 Hz) | **8,33 ms** / 12,50 ms | **8,3 ms** / 20,8 ms | **0–2** / 14 |
+| 1 000 nœuds (75 Hz) | **8,34 ms** / 8,40 ms | **8,4 ms** / 16,7 ms | **0–1** / 14–16 |
+
+- Zoom fluide **15 %–250 %** (118 paliers vérifiés pixel par pixel), Git en arrière-plan sans vol de focus (**35,26 s → 2,40–2,49 s**, ~14× plus rapide), **0 Mcycles / 0 redessin** au repos sur 10 s et fermeture propre en ~**155 ms**.
+
+---
+
+## 🚀 Démarrage rapide
+
+```powershell
+# Installation dans un dossier isolé (aucun Python ni .NET SDK requis)
+.\archmap-install.exe --root D:\Program\ArchMap-Rust install
+& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
+& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+
+# Retour arrière instantané
+& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+```
+
+```powershell
+# Cartographier un nouveau projet
+archmap first-map --root src
+archmap build --html
+archmap open
+```
+
+---
+
+## 🔌 Intégration MCP native (Cursor / Claude Code / Codex)
+
+```json
+{
+  "mcpServers": {
+    "archmap": {
+      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
+      "args": ["--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
+    }
+  }
+}
+```
+
+---
+
+## 🧪 Vérification et limites transparentes
+
+- **14** portes de code et de parité validées (`cargo fmt`, `clippy -D warnings`, **79** tests Rust, **50** tests de contrat Python).
+- **27 suites (240+ checks)** tests d'automatisation UI Windows réels validés + répétitions d'installation, mise à jour et retour arrière.
+- **Limites connues** : privilégiez d'abord un essai dans un dossier isolé sur une copie de projet ; la planification en direct avec Codex est validée, tandis que le cycle complet en direct avec Claude reste en cours de validation. Les archives portables ne sont pas encore signées numériquement.
+
+---
+
+## 📄 Licence
+
+Distribué sous [Licence MIT](LICENSE). Les composants tiers embarqués dans les paquets de distribution restent soumis à leurs licences respectives.
+
+---
+
+<div align="center">
+
+### ⭐ Coevon vous plaît ? Mettez une étoile !
+
+Si vous en avez assez des agents IA qui perdent le fil de l'architecture ou modifient des fichiers hors périmètre, **ajoutez une étoile au dépôt** et partagez votre stack dans une Issue !
+
+</div>

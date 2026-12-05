@@ -1,0 +1,75 @@
+{
+  "source_project": "demo",
+  "source_ioc_sha256": "2a269f6c61744b8a5eae84698906ec692b71957a9b11cd0d334edd0e9a49d5da",
+  "tu_sha256": "186e8547d05323dc898b6ac10ba57655ec560eb52f29e885a720234e528460df",
+  "generated_rule_sha256": "1ab8ebe5e9d16b39dad45c33be77ee05a542b51fba8e5ee6a4294e42649032c8",
+  "gcc_exit": 0,
+  "legacy": {
+    "status": "ok",
+    "exit": 0,
+    "symbols": 33,
+    "definitions": 1,
+    "relations": 1,
+    "missing_headers": 0,
+    "diagnostics": 0,
+    "driver": "arm-none-eabi-gcc.exe (GNU Tools for STM32 14.3.rel1.20251027-0700) 14.3.1 20250623",
+    "clangd": "clangd version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)",
+    "target": [
+      "-mcpu=cortex-m3"
+    ],
+    "coverage": "partial"
+  },
+  "rust": {
+    "status": "ok",
+    "exit": 0,
+    "symbols": 33,
+    "definitions": 1,
+    "relations": 1,
+    "missing_headers": 0,
+    "diagnostics": 0,
+    "driver": "arm-none-eabi-gcc.exe (GNU Tools for STM32 14.3.rel1.20251027-0700) 14.3.1 20250623",
+    "clangd": "clangd version 23.1.6 (https://github.com/llvm/llvm-project 5b10d2d74929eae78912771222c9855af97496f4)",
+    "target": [
+      "-mcpu=cortex-m3"
+    ],
+    "coverage": "partial"
+  },
+  "matched_snapshot_fields": [
+    "repo_path",
+    "root",
+    "commit",
+    "worktree_fingerprint",
+    "build_context_fingerprint",
+    "engine",
+    "engine_version",
+    "index_id",
+    "coverage"
+  ],
+  "matched_fields": [
+    "file",
+    "symbols",
+    "definitions",
+    "relations",
+    "diagnostics",
+    "missing_headers",
+    "exit_code",
+    "omitted_gcc_reporting_flags",
+    "driver_version",
+    "target",
+    "evidence",
+    "certainty"
+  ],
+  "target_definition": {
+    "file": "Drivers/STM32F1xx_HAL_Driver/Inc/stm32f1xx_hal.h",
+    "range": {
+      "start_line": 282,
+      "start_column": 19,
+      "end_line": 282,
+      "end_column": 26
+    },
+    "qualified_name": "HAL_Init",
+    "kind": "symbol",
+    "language": "c"
+  },
+  "scope": "One translation unit in the copied CubeIDE Debug configuration"
+}

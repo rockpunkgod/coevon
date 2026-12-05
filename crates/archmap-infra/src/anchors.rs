@@ -1,0 +1,404 @@
+//! Resolve durable anchor identities without editing the map. Diagnostics are bound to one live index.
+mod bind;
+mod confirm;
+use crate::{
+    facts::{safe_file, Index},
+    git, Workspace,
+};
+use archmap_core::{facts::SymbolQuery, MapDocument, Snapshot};
+pub use bind::bind_code;
+pub(crate) use bind::bind_code_in_snapshot;
+pub use confirm::confirm;
+use serde_json::{json, Value};
+use std::{collections::BTreeSet, path::Path};
+fn row(
+    owner: &str,
+    id: &Value,
+    status: &str,
+    reason: &str,
+    candidate: Value,
+    flags: &[&str],
+    snap: Option<&Snapshot>,
+) -> Value {
+    json!({"owner_id":owner,"anchor_id":id,"status":status,"reason":reason,"candidate":candidate,"flags":flags,"evidence":"adapter","snapshot":snap})
+}
+fn renamed(repo: &Path, file: &str, a: &Value) -> Option<String> {
+    let rev = a["last_verified_commit"].as_str()?;
+    if ![40, 64].contains(&rev.len()) || !rev.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    for cached in [false, true] {
+        let mut args = vec!["diff", "--name-status", "-z", "-M"];
+        if cached {
+            args.push("--cached")
+        }
+        args.extend([rev, "--"]);
+        let bytes = git::run(repo, &args).ok()?;
+        let mut parts = bytes.split(|b| *b == 0);
+        while let Some(code) = parts.next().filter(|v| !v.is_empty()) {
+            let old = parts.next()?;
+            if matches!(code.first(), Some(b'R' | b'C')) {
+                let new = parts.next()?;
+                if code[0] == b'R' && old == file.as_bytes() {
+                    return std::str::from_utf8(new).ok().map(String::from);
+                }
+            }
+        }
+    }
+    None
+}
+fn projection(ws: &Workspace, a: &Value) -> Result<String, String> {
+    let id = a["id"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or("Invalid anchor id or kind")?;
+    let kind = a["kind"].as_str().ok_or("Invalid anchor id or kind")?;
+    if id.is_empty() || !["file", "config", "symbol"].contains(&kind) {
+        return Err("Invalid anchor id or kind".into());
+    }
+    let path = safe_file(&ws.repo, a["file"].as_str().ok_or("Invalid anchor file")?)?;
+    let name = a["symbol"].as_str().unwrap_or("");
+    if (kind == "symbol" && name.is_empty()) || (kind == "file" && a.get("symbol").is_some()) {
+        return Err("Invalid symbol for anchor kind".into());
+    }
+    for k in [
+        "signature_hash",
+        "body_hash",
+        "relations_hash",
+        "shape_hash",
+    ] {
+        if let Some(v) = a.get(k).filter(|v| !v.is_null()) {
+            let hash = v
+                .as_str()
+                .and_then(|s| s.strip_prefix("sha256:"))
+                .ok_or("Invalid anchor digest")?;
+            if hash.len() != 64
+                || !hash
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                || a["hash_version"].as_str().is_none_or(str::is_empty)
+            {
+                return Err("Invalid anchor digest or version".into());
+            }
+        }
+    }
+    if let Some(v) = a.get("last_verified_commit").filter(|v| !v.is_null()) {
+        if !v.as_str().is_some_and(|s| {
+            [40, 64].contains(&s.len()) && s.bytes().all(|c| c.is_ascii_hexdigit())
+        }) {
+            return Err("Invalid last_verified_commit".into());
+        }
+    }
+    let mut rel = path
+        .strip_prefix(&ws.source)
+        .map_err(|_| "Anchor is outside the legacy code root")?
+        .to_string_lossy()
+        .replace('\\', "/");
+    if !name.is_empty() {
+        rel.push(':');
+        rel.push_str(name)
+    }
+    Ok(rel)
+}
+fn diagnose(
+    owner: &str,
+    a: &Value,
+    index: &Index,
+    ws: &Workspace,
+    symbols: &[Value],
+) -> Result<Value, String> {
+    let at = Some(index.snapshot());
+    let file = a["file"].as_str().unwrap();
+    let key = a["symbol"].as_str().unwrap_or("");
+    let r =
+        |status: &str, why: &str, c: Value, f: &[&str]| row(owner, &a["id"], status, why, c, f, at);
+    let source = safe_file(&ws.repo, file)?;
+    let new = if source.exists() {
+        None
+    } else {
+        renamed(&ws.repo, file, a)
+    };
+    if a["kind"] == "file" || a["kind"] == "config" {
+        let file = new.as_deref().unwrap_or(file);
+        let src = safe_file(&ws.repo, file)?;
+        if !index.includes(file) || !src.is_file() {
+            return Ok(r(
+                if index.includes(file) && !src.exists() {
+                    "missing"
+                } else {
+                    "unverified"
+                },
+                "源码复核未找到文件",
+                Value::Null,
+                &[],
+            ));
+        }
+        if a["kind"] == "config" && !key.is_empty() {
+            let ending = match src
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_lowercase()
+                .as_str()
+            {
+                "ioc" => "=",
+                "asm" | "dts" | "dtsi" | "overlay" | "s" | "ld" => "[:=]",
+                _ => return Ok(r("unverified", "配置格式缺少适配器", Value::Null, &[])),
+            };
+            let re = regex::Regex::new(&format!(r"(?m)^\s*{}\s*{}", regex::escape(key), ending))
+                .map_err(|e| e.to_string())?;
+            let contents = std::fs::read(src).map_err(|e| e.to_string())?;
+            let text = String::from_utf8_lossy(&contents);
+            let count = re.find_iter(text.trim_start_matches('\u{feff}')).count();
+            if count != 1 {
+                return Ok(r(
+                    if count == 0 { "missing" } else { "ambiguous" },
+                    "配置项重复或不存在",
+                    Value::Null,
+                    &[],
+                ));
+            }
+        }
+        let mut candidate = a.clone();
+        candidate["file"] = file.into();
+        return Ok(r(
+            if new.is_some() {
+                "relocated"
+            } else {
+                "verified"
+            },
+            "已核对文件位置或配置键",
+            candidate,
+            if new.is_some() {
+                &["moved"]
+            } else {
+                &["fingerprint_unavailable"]
+            },
+        ));
+    }
+    let key = key.replace("::", ".");
+    let mut candidates: Vec<_> = symbols
+        .iter()
+        .filter(|s| s["qualified_name"] == key && s["file"] == file)
+        .collect();
+    let moved = candidates.is_empty();
+    if moved {
+        candidates = symbols
+            .iter()
+            .filter(|s| {
+                s["qualified_name"] == key
+                    || (!a["body_hash"].is_null()
+                        && s["body_hash"] == a["body_hash"]
+                        && s["language"] == a["language"])
+            })
+            .collect();
+        if let Some(dest) = &new {
+            let same: Vec<_> = candidates
+                .iter()
+                .copied()
+                .filter(|s| s["file"] == *dest)
+                .collect();
+            if !same.is_empty() {
+                candidates = same
+            }
+        }
+    }
+    if candidates.len() > 1 && !a["signature_hash"].is_null() {
+        let same: Vec<_> = candidates
+            .iter()
+            .copied()
+            .filter(|s| s["signature_hash"] == a["signature_hash"])
+            .collect();
+        if !same.is_empty() {
+            candidates = same
+        }
+    }
+    let s = match candidates.as_slice() {
+        [s] => *s,
+        [] => return Ok(r("unverified", "覆盖不足，未能确认定义", Value::Null, &[])),
+        _ => return Ok(r("ambiguous", "多个定义符合条件", json!(candidates), &[])),
+    };
+    let proof = ["signature_hash", "body_hash"]
+        .iter()
+        .any(|k| !a[*k].is_null() && a[*k] == s[*k]);
+    if moved
+        && !(s["qualified_name"] == key
+            && (proof || new.as_ref().is_some_and(|dest| s["file"] == *dest))
+            || proof && new.as_ref().is_some_and(|dest| s["file"] == *dest))
+    {
+        return Ok(r(
+            "ambiguous",
+            "候选缺少独立移动或重命名证据",
+            json!(candidates),
+            &[],
+        ));
+    }
+    if a["language"] == "cpp"
+        && !a["signature_hash"].is_null()
+        && a["signature_hash"] != s["signature_hash"]
+        && a["overload_count"] != 1
+    {
+        return Ok(r(
+            "ambiguous",
+            "原签名已消失，需要确认重载身份",
+            json!(candidates),
+            &[],
+        ));
+    }
+    let mut candidate = a.clone();
+    for (dest, key) in [
+        ("symbol", "qualified_name"),
+        ("file", "file"),
+        ("language", "language"),
+        ("signature_hash", "signature_hash"),
+        ("body_hash", "body_hash"),
+        ("hash_version", "hash_version"),
+        ("shape_hash", "shape_hash"),
+    ] {
+        if let Some(v) = s.get(key) {
+            candidate[dest] = v.clone()
+        } else {
+            candidate.as_object_mut().unwrap().remove(dest);
+        }
+    }
+    if !a["relations_hash"].is_null() || owner.is_empty() {
+        bind::attach_relations(&mut candidate, index, s);
+    }
+    let mut flags = Vec::new();
+    if moved {
+        flags.push("moved")
+    }
+    if (!a["language"].is_null() && s["language"] != a["language"])
+        || (!a["hash_version"].is_null() && s["hash_version"] != a["hash_version"])
+    {
+        flags.push("fingerprint_unavailable");
+        return Ok(r("unverified", "语言或指纹版本不一致", candidate, &flags));
+    }
+    for (k, flag) in [
+        ("body_hash", "body_changed"),
+        ("signature_hash", "signature_changed"),
+        ("relations_hash", "relations_changed"),
+    ] {
+        if !a[k].is_null() {
+            if candidate[k].is_null() {
+                flags.push("fingerprint_unavailable");
+                return Ok(r("unverified", "缺少基线使用的指纹", candidate, &flags));
+            }
+            if a[k] != candidate[k] {
+                flags.push(flag)
+            }
+        }
+    }
+    if a["body_hash"].is_null() {
+        flags.push("fingerprint_unavailable")
+    }
+    let mut out = r(
+        if flags.iter().any(|f| f.ends_with("_changed")) {
+            "changed"
+        } else if moved {
+            "relocated"
+        } else {
+            "verified"
+        },
+        if a["body_hash"].is_null() {
+            "仅定位定义，未确认实现一致"
+        } else {
+            "已按定义和可用指纹核对"
+        },
+        candidate,
+        &flags,
+    );
+    out["evidence"] = s["evidence"].clone();
+    out["source"] = json!({"file":s["file"],"range":s["range"],"engine":index.snapshot().engine,"version":index.snapshot().engine_version});
+    Ok(out)
+}
+pub fn diagnostics(doc: &MapDocument, ws: &Workspace) -> Result<Vec<Value>, String> {
+    with_diagnostics(doc, ws, Ok)
+}
+/// Prepare a derived view, then verify that its anchor evidence still describes this checkout.
+pub fn with_diagnostics<T>(
+    doc: &MapDocument,
+    ws: &Workspace,
+    prepare: impl FnOnce(Vec<Value>) -> Result<T, String>,
+) -> Result<T, String> {
+    let owners = doc
+        .nodes()
+        .map(|n| (&n.id, &n.code, &n.extra))
+        .chain(doc.modules.iter().map(|m| (&m.id, &m.code, &m.extra)));
+    let mut pending = vec![];
+    let mut out = vec![];
+    for (id, code, extra) in owners {
+        let Some(aa) = extra.get("anchors") else {
+            for c in code {
+                out.push(row(
+                    id,
+                    &Value::Null,
+                    "unverified",
+                    &format!("{c} · 旧版代码位置，尚未迁移"),
+                    Value::Null,
+                    &["legacy"],
+                    None,
+                ))
+            }
+            continue;
+        };
+        let checked = (|| -> Result<&Vec<Value>, String> {
+            let list = aa.as_array().ok_or("anchors 必须是数组")?;
+            let projection = list
+                .iter()
+                .map(|a| projection(ws, a))
+                .collect::<Result<Vec<_>, _>>()?;
+            let ids: BTreeSet<_> = list.iter().map(|a| a["id"].as_str()).collect();
+            if ids.len() != list.len() || &projection != code {
+                return Err("重复锚点或 code 与 anchors 投影冲突".into());
+            }
+            Ok(list)
+        })();
+        match checked {
+            Ok(aa) => pending.extend(aa.iter().map(|a| (id, a))),
+            Err(e) => out.push(row(
+                id,
+                &Value::Null,
+                "unverified",
+                &e,
+                Value::Null,
+                &["conflict"],
+                None,
+            )),
+        }
+    }
+    if pending.is_empty() {
+        return prepare(out);
+    }
+    let index = Index::refresh(&Index::installed(), ws);
+    match index {
+        Err(e) => {
+            for (owner, a) in pending {
+                out.push(row(
+                    owner,
+                    &a["id"],
+                    "unverified",
+                    &e,
+                    Value::Null,
+                    &[],
+                    None,
+                ))
+            }
+            prepare(out)
+        }
+        Ok(index) => {
+            let symbols = if pending.iter().any(|(_, a)| a["kind"] == "symbol") {
+                // Refresh validated the new index; the completed view is checked below.
+                index.matching_symbols(&SymbolQuery::default())?
+            } else {
+                vec![]
+            };
+            for (owner, a) in pending {
+                out.push(diagnose(owner, a, &index, ws, &symbols)?)
+            }
+            let view = prepare(out)?;
+            index.ensure_fresh()?;
+            Ok(view)
+        }
+    }
+}

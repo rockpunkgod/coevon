@@ -1,0 +1,76 @@
+{
+  "sha256": "48ebc75943cedd18624352d80f4d1568202cea1c1caa20be1681c85f0e69faf9",
+  "at": "2026-11-29 22:50:21 +0900",
+  "cases": [
+    {
+      "action": "active properties",
+      "pass_check": true,
+      "width": 760,
+      "panel": 1,
+      "chat": 0
+    },
+    {
+      "action": "close returns focus to same flow row",
+      "pass_check": true,
+      "width": 760,
+      "focused": "B2　验证输入"
+    },
+    {
+      "action": "Enter reopens from restored row",
+      "pass_check": true,
+      "width": 760
+    },
+    {
+      "action": "Escape restores origin",
+      "pass_check": true,
+      "width": 760,
+      "focused": "B2　验证输入"
+    },
+    {
+      "action": "active chat",
+      "pass_check": true,
+      "width": 760
+    },
+    {
+      "action": "active properties",
+      "pass_check": true,
+      "width": 1050,
+      "panel": 1,
+      "chat": 0
+    },
+    {
+      "action": "close returns focus to same flow row",
+      "pass_check": true,
+      "width": 1050,
+      "focused": "B2　验证输入"
+    },
+    {
+      "action": "Enter reopens from restored row",
+      "pass_check": true,
+      "width": 1050
+    },
+    {
+      "action": "Escape restores origin",
+      "pass_check": true,
+      "width": 1050,
+      "focused": "B2　验证输入"
+    },
+    {
+      "action": "active chat",
+      "pass_check": true,
+      "width": 1050
+    },
+    {
+      "action": "active properties",
+      "pass_check": true,
+      "width": 1350,
+      "panel": 1,
+      "chat": 0
+    },
+    {
+      "action": "active chat",
+      "pass_check": true,
+      "width": 1350
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "bundle": {
+    "archive": "ArchMap-Rust-3.1.0-static.1-windows-x86_64.zip",
+    "zip_sha256": "5f3ee328a50de501bbb851e434113fa1c339958ab3b19802a112136137c620aa",
+    "manifest_sha256": "2caa841030ea0637735d238b27f90aa74dfb8e6fa061f91058e944f3948cf01a",
+    "payload_files": 176,
+    "dependencies": 274
+  },
+  "target": "x86_64-pc-windows-msvc",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-pc-windows-msvc\nrelease: 1.100.1\nLLVM version: 23.1.5",
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "cargo_lock_sha256": "5864ad9e0f4d996ee2ffdf5ee94062c028fe6d9b64f07dec14fb2dfd59037d6e",
+  "static_crt": true,
+  "pe_imports": {
+    "archmap.exe": [
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "bcryptprimitives.dll",
+      "KERNEL32.dll",
+      "ntdll.dll",
+      "ole32.dll",
+      "oleaut32.dll",
+      "shell32.dll"
+    ],
+    "archmap-desktop.exe": [
+      "advapi32.dll",
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "bcryptprimitives.dll",
+      "dwmapi.dll",
+      "GDI32.dll",
+      "imm32.dll",
+      "KERNEL32.dll",
+      "ntdll.dll",
+      "ole32.dll",
+      "oleaut32.dll",
+      "OPENGL32.dll",
+      "shell32.dll",
+      "shlwapi.dll",
+      "uiautomationcore.dll",
+      "user32.dll",
+      "uxtheme.dll"
+    ],
+    "archmap-install.exe": [
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "bcryptprimitives.dll",
+      "KERNEL32.dll",
+      "ntdll.dll"
+    ],
+    "codebase-memory-mcp.exe": [
+      "ADVAPI32.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll",
+      "api-ms-win-crt-environment-l1-1-0.dll",
+      "api-ms-win-crt-filesystem-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-locale-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-multibyte-l1-1-0.dll",
+      "api-ms-win-crt-private-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-time-l1-1-0.dll",
+      "api-ms-win-crt-utility-l1-1-0.dll",
+      "KERNEL32.dll",
+      "SHELL32.dll",
+      "WS2_32.dll"
+    ]
+  }
+}

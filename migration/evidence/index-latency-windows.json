@@ -1,0 +1,177 @@
+{
+  "python": "3.13.15",
+  "host": "Windows-11-10.0.26300-SP0",
+  "baseline_commit": "b18fd981d5b47a020278aa76faea88d86f025dfa",
+  "rust_sha256": "205fe5019d6b3e35591fe2e33af95040bdf488da7db4b81adb28671087d0b5f4",
+  "engine_version": "codebase-memory-mcp 0.9.0",
+  "engine_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680",
+  "sets": {
+    "100": {
+      "source_files": 5,
+      "functions": 100,
+      "file": "SAC.py",
+      "symbol": "sample_10",
+      "results": {
+        "refresh": {
+          "python": {
+            "first_observed_ms": 2036.066,
+            "samples_ms": [
+              1907.848,
+              1825.488,
+              1862.369,
+              1857.793,
+              1762.484
+            ],
+            "median_ms": 1857.793,
+            "nearest_rank_p95_ms": 1907.848
+          },
+          "rust_release": {
+            "first_observed_ms": 2348.751,
+            "samples_ms": [
+              1797.976,
+              1676.219,
+              1801.52,
+              1756.006,
+              1665.514
+            ],
+            "median_ms": 1756.006,
+            "nearest_rank_p95_ms": 1801.52
+          }
+        },
+        "locate": {
+          "python": {
+            "first_observed_ms": 1988.41,
+            "samples_ms": [
+              2309.056,
+              2931.728,
+              2719.047,
+              2075.681,
+              2581.51
+            ],
+            "median_ms": 2581.51,
+            "nearest_rank_p95_ms": 2931.728
+          },
+          "rust_release": {
+            "first_observed_ms": 2513.35,
+            "samples_ms": [
+              2422.513,
+              2748.193,
+              3442.223,
+              2301.597,
+              3205.39
+            ],
+            "median_ms": 2748.193,
+            "nearest_rank_p95_ms": 3442.223
+          },
+          "observed_symbols": {
+            "python": {
+              "file": "SAC.py",
+              "qualified_name": "sample_10",
+              "kind": "function",
+              "language": "python",
+              "range": {
+                "start_line": 28,
+                "end_line": 29
+              }
+            },
+            "rust_release": {
+              "file": "SAC.py",
+              "qualified_name": "sample_10",
+              "kind": "function",
+              "language": "python",
+              "range": {
+                "start_line": 28,
+                "end_line": 29
+              }
+            }
+          },
+          "public_identity_and_range_equal": true
+        }
+      }
+    },
+    "1000": {
+      "source_files": 50,
+      "functions": 1000,
+      "file": "SAZ.py",
+      "symbol": "sample_10",
+      "results": {
+        "refresh": {
+          "python": {
+            "first_observed_ms": 2551.997,
+            "samples_ms": [
+              2626.889,
+              2403.427,
+              2057.861,
+              2080.127,
+              2126.81
+            ],
+            "median_ms": 2126.81,
+            "nearest_rank_p95_ms": 2626.889
+          },
+          "rust_release": {
+            "first_observed_ms": 2094.969,
+            "samples_ms": [
+              2046.304,
+              1897.748,
+              1873.054,
+              1665.133,
+              1758.881
+            ],
+            "median_ms": 1873.054,
+            "nearest_rank_p95_ms": 2046.304
+          }
+        },
+        "locate": {
+          "python": {
+            "first_observed_ms": 2678.758,
+            "samples_ms": [
+              3353.283,
+              2809.771,
+              2392.653,
+              2288.633,
+              2162.473
+            ],
+            "median_ms": 2392.653,
+            "nearest_rank_p95_ms": 3353.283
+          },
+          "rust_release": {
+            "first_observed_ms": 2629.718,
+            "samples_ms": [
+              5144.05,
+              2727.344,
+              2385.249,
+              2260.112,
+              2127.13
+            ],
+            "median_ms": 2385.249,
+            "nearest_rank_p95_ms": 5144.05
+          },
+          "observed_symbols": {
+            "python": {
+              "file": "SAZ.py",
+              "qualified_name": "sample_10",
+              "kind": "function",
+              "language": "python",
+              "range": {
+                "start_line": 28,
+                "end_line": 29
+              }
+            },
+            "rust_release": {
+              "file": "SAZ.py",
+              "qualified_name": "sample_10",
+              "kind": "function",
+              "language": "python",
+              "range": {
+                "start_line": 28,
+                "end_line": 29
+              }
+            }
+          },
+          "public_identity_and_range_equal": true
+        }
+      }
+    }
+  },
+  "measurement": "end-to-end standalone CLI process, including repo snapshot / CBM sidecar startup, index preparation and JSON response. First-observed plus alternating repetitions on same host with OS cache retained; no resident indexed-service latency inferred."
+}

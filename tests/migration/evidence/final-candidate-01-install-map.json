@@ -1,0 +1,41 @@
+{
+  "a": {
+    "archive_sha256": "a6a7a9ba8e723fd3e409dc0094b291d0702f665bbfd7c3c118ff22dd488789e5",
+    "manifest_sha256": "8f1fed4314f141c31cd5fc14fa35c9c447c3420942d2423b615fa1d7c552249b",
+    "cli_sha256": "3803e67403a8b3c10d8489e102e8426d134c234afffee97756c12d58bbc87fb0",
+    "desktop_sha256": "57f1030e917e96dbe1666f315c364fbafc4c375855a997e9595ab6919c340b9b",
+    "installer_sha256": "df1b3c9a17e9ab389655d73b8388c529f3e72948ee6baf763a9c62abcc866b79",
+    "cbm_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680",
+    "cargo_dependencies_with_notices": 265
+  },
+  "b": {
+    "archive_sha256": "62b7ee8db1fddf15d5527c9075ba22de8fb6864cb39ec3a649c5ba6fae7414fc",
+    "manifest_sha256": "cb0473860ed2677c94fa58d414721466c91eca217e0ab12db19793d4940395e2",
+    "cli_sha256": "e2d46e8f4f2c7a1e807a2deb8b301ca9ec3e1d139f7ac5d6b20649fc7be073e1",
+    "desktop_sha256": "d84628d1908a41e4beaafc48b27d21540512802e32f4ab14e7f6fcdd7ec40fe9",
+    "installer_sha256": "b6a3d8dd9bcfd4dc8a6d3a3d13eaa33003d17ee76e26ec190c2685fd1a3920c3",
+    "cbm_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680",
+    "cargo_dependencies_with_notices": 277
+  },
+  "cli_a": "archmap 3.1.0-rehearsal.2",
+  "cli_b": "archmap 3.1.0",
+  "desktop": {
+    "responsive_window": true,
+    "executable_matched_release": true,
+    "pid_hwnd_and_readonly_uia_root_match": true,
+    "only_wm_close_posted": true,
+    "closed_cleanly": true,
+    "exit_code": 0,
+    "wm_close_ms": 110,
+    "desktop_state_written_by_app": true,
+    "persisted_view_after_exit": "graph",
+    "persisted_business_id_after_exit": "A1"
+  },
+  "old_install_sentinel_preserved": true,
+  "upgrade_verified": true,
+  "rollback_verified": true,
+  "corrupt_rollback_refused": true,
+  "desktop_harness_sha256": "535409390b76a784436ee063d5a7c738d51b1a12a988d74090e75b9d6bdebf77",
+  "original_smoke_replaced_reason": "The original MainWindowHandle heuristic preferred Winit's thread-event window; Get-Process could also lose ExitCode after exit. The external QA harness matched the new PID, installed executable, HWND and UI Automation root, then queried the retained process handle.",
+  "fixture_map_sha256": "e39aec191e7dd4c0de853c2d92afcfe554e945877e9a1aaa6688b215d0df1515"
+}

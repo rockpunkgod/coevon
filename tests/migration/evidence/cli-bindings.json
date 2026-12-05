@@ -1,0 +1,33 @@
+{
+  "legacy_cli_sha256": "36044d9019fca039aa10f432838e2166a94a483a10e61e485b4c9c897cbc8eee",
+  "native_sha256": "bddfe408889b84ea8518150f3de900be3aba94588b46715680baf07b614b45b2",
+  "cbm_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680",
+  "mcp": {
+    "presets": [
+      "external",
+      "Cursor",
+      "Claude Code",
+      "Codex"
+    ],
+    "settings_files_written": 0,
+    "recorded_actors": [
+      "external",
+      "Codex",
+      "external",
+      "Codex"
+    ],
+    "wrong_directory_rebind": false,
+    "both_direct_default_handshakes": true,
+    "readonly_write_refused": true
+  },
+  "facts": {
+    "engines": 2,
+    "same_symbol": "read_value",
+    "both_partial_inputs_refused": true,
+    "unchanged_commit": true,
+    "matched_workspace_and_build_fingerprints": 3,
+    "database_and_driver_replacements_change_identity": true,
+    "cbm_compiler_context_capability": false,
+    "standalone_project_scoped_snapshot_matches": true
+  }
+}

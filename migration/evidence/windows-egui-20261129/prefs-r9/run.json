@@ -1,0 +1,52 @@
+{
+  "exe_sha256": "270f870dd43d6b530fb5ec19f2a37be20dee945a666869216997b11be44e9623",
+  "old_files_before": {
+    "recent.json": "707bb6da0d6447f2174cb97171eae16fde33e07f3fe7e0c055aff43c3eed55b9",
+    "1de87ca866b9615c.json": "a147d7e8797bcb0d005efa85f8f7b8106f5d2ed2ee5d75802ee03c23cb71161b"
+  },
+  "cases": [
+    "grouped basket visible",
+    {
+      "select": "Gemini",
+      "model": "fixture-gemini",
+      "effort": "high",
+      "draft": "change\n旧版业务草稿",
+      "old_expected": "fixture-gemini"
+    },
+    {
+      "select": "Codex",
+      "model": "fixture-codex",
+      "effort": "medium",
+      "draft": "change\n旧版业务草稿",
+      "old_expected": "fixture-codex"
+    },
+    {
+      "select": "Claude",
+      "model": "fixture-claude",
+      "effort": "low",
+      "draft": "change\n旧版业务草稿",
+      "old_expected": "fixture-claude"
+    },
+    {
+      "select": "Gemini",
+      "model": "fixture-gemini",
+      "effort": "high",
+      "draft": "change\n旧版业务草稿",
+      "old_expected": "fixture-gemini"
+    }
+  ],
+  "legacy_basket_ui": [
+    "A1、A2",
+    "定位 A1"
+  ],
+  "after_relaunch": {
+    "模型": "fixture-gemini",
+    "推理强度": "high",
+    "": "change\n提升速度\n复核",
+    "对话草稿": "change\n旧版业务草稿"
+  },
+  "old_files_after": {
+    "recent.json": "707bb6da0d6447f2174cb97171eae16fde33e07f3fe7e0c055aff43c3eed55b9",
+    "1de87ca866b9615c.json": "a147d7e8797bcb0d005efa85f8f7b8106f5d2ed2ee5d75802ee03c23cb71161b"
+  }
+}

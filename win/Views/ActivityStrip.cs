@@ -1,0 +1,150 @@
+using ArchMap.Model;
+using ArchMap.Ui;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+
+namespace ArchMap.Views;
+
+/// <summary>
+/// The 36-pixel strip under the title bar: what is running, for how long and what it is doing, with stop and open one click
+/// away. It also says when tasks need a decision or the host is gone, and takes no space when there is nothing to say.
+/// </summary>
+public sealed partial class ActivityStrip : UserControl
+{
+    readonly IShell shell;
+    readonly Grid bar = new() { Height = 36, Padding = new Thickness(16, 0, 12, 0), ColumnSpacing = 12 };
+    readonly DispatcherTimer tick = new() { Interval = TimeSpan.FromSeconds(1) };
+    TextBlock? clock;
+    long startedAt;
+    string? picked, lost;
+    string key = "";
+
+    public event Action? Reconnect;
+
+    public ActivityStrip(IShell shell)
+    {
+        this.shell = shell;
+        Content = bar;
+        FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["UiFont"];
+        Visibility = Visibility.Collapsed;
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        AutomationProperties.SetName(this, "任务动态");
+        AutomationProperties.SetLandmarkType(this, AutomationLandmarkType.Custom);
+        AutomationProperties.SetLocalizedLandmarkType(this, "任务动态");
+        tick.Tick += (_, _) => ShowClock();
+    }
+
+    public void ShowLost(string? reason)
+    {
+        lost = reason;
+        Refresh();
+    }
+
+    void ShowClock() { if (clock != null) clock.Text = Kit.Since(startedAt); }
+
+    void Fill(FrameworkElement left, FrameworkElement middle, FrameworkElement right)
+    {
+        bar.Children.Clear();
+        Grid.SetColumn(middle, 1);
+        Grid.SetColumn(right, 2);
+        left.VerticalAlignment = middle.VerticalAlignment = right.VerticalAlignment = VerticalAlignment.Center;
+        bar.Children.Add(left);
+        bar.Children.Add(middle);
+        bar.Children.Add(right);
+        if (Visibility == Visibility.Visible) return;
+        Visibility = Visibility.Visible;
+        Moves.Enter(this, y: -12, milliseconds: 200);
+    }
+
+    public void Refresh()
+    {
+        var running = lost == null ? shell.Host.Get<RunningState>("running")?.Tasks ?? [] : [];
+        var cards = lost == null ? shell.Host.Get<TasksState>("tasks")?.Cards ?? [] : [];
+        var waiting = cards.Where(c => c.Group == "waiting").ToList();
+        // Only a real change rebuilds the strip, so an open menu or a focused button survives each update.
+        var now = KeyedStack.Version(lost, running, waiting, picked);
+        if (now == key) return;
+        key = now;
+        tick.Stop();
+        clock = null;
+        if (lost != null)
+        {
+            Fill(Kit.Pill("danger", "后台服务断开了"), Kit.Hint(lost, wrap: false),
+                Kit.Secondary("", "重新连接", () => Reconnect?.Invoke(), "重新连接后再核对任务状态"));
+            return;
+        }
+        if (running.Count > 0)
+        {
+            var task = running.FirstOrDefault(t => t.Id == picked) ?? running[0];
+            startedAt = task.StartedAt;
+            clock = Kit.Mono("", wrap: false);
+            clock.VerticalAlignment = VerticalAlignment.Center;
+            clock.IsTextSelectionEnabled = false;
+            ShowClock();
+            tick.Start();
+            // The stage goes by the name of its role, as on the task page.
+            var title = Kit.Strong(task.Stage is { Length: > 0 } stage ? $"{task.Label} · {shell.Host.Get<ProjectState>("project")?.RoleName(stage) ?? stage}" : task.Label, wrap: false);
+            title.MaxWidth = 320;
+            var what = Kit.Hint(task.Current ?? "还没有收到新的动作", wrap: false);
+            title.VerticalAlignment = what.VerticalAlignment = VerticalAlignment.Center;
+            var middle = new Grid { ColumnSpacing = 12 };
+            for (var i = 0; i < 3; i++)
+                middle.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            Grid.SetColumn(what, 1);
+            Grid.SetColumn(clock, 2);
+            Kit.Fill(middle, title, what, clock);
+            var buttons = Kit.Row(4);
+            if (task.Stoppable)
+            {
+                var stop = Kit.Ghost("", task.Stopping ? "正在停止…" : "停止并保留",
+                    () => _ = shell.Ask("stopTask", new { task = task.Id }), "停止这一轮，已有改动会保留");
+                stop.IsEnabled = !task.Stopping;
+                buttons.Children.Add(stop);
+            }
+            buttons.Children.Add(Kit.Ghost("", "查看任务", () => shell.OpenTask(task.Id)));
+            var rows = running.Select(t => (t.Id, $"{TaskNames.Of(t.Id)} · {t.Label}")).ToList();
+            Fill(Switcher("accent", $"{running.Count} 个任务运行中", rows, waiting), middle, buttons);
+            return;
+        }
+        if (waiting.Count > 0)
+        {
+            var first = waiting[0];
+            Fill(Switcher("warn", $"{waiting.Count} 个任务等你处理", [], waiting), Kit.Hint($"{first.Title ?? first.Id} · {first.Phase}", wrap: false),
+                Kit.Ghost("", "查看任务", () => shell.OpenTask(first.Id)));
+            return;
+        }
+        bar.Children.Clear();
+        Visibility = Visibility.Collapsed;
+    }
+
+    FrameworkElement Switcher(string tone, string text, List<(string Id, string Text)> running, List<TaskCard> waiting)
+    {
+        var pill = Kit.Pill(tone, text);
+        if (running.Count + waiting.Count < 2) return pill;
+        var menu = new MenuFlyout();
+        foreach (var (id, label) in running)
+        {
+            var item = new MenuFlyoutItem { Text = label, Icon = Kit.Icon("") };
+            item.Click += (_, _) => { picked = id; Refresh(); };
+            menu.Items.Add(item);
+        }
+        if (running.Count > 0 && waiting.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var card in waiting.Take(12))
+        {
+            var item = new MenuFlyoutItem { Text = $"{card.Title ?? card.Id} · {card.Phase}", Icon = Kit.Icon("") };
+            item.Click += (_, _) => shell.OpenTask(card.Id);
+            menu.Items.Add(item);
+        }
+        var button = new DropDownButton
+        {
+            Content = pill, Flyout = menu, Padding = new Thickness(4, 4, 8, 4), MinHeight = 28, BorderThickness = new Thickness(0),
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        };
+        AutomationProperties.SetName(button, $"{text}，切换任务");
+        return button;
+    }
+}

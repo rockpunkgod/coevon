@@ -1,0 +1,302 @@
+{
+  "entry": "archmap.py",
+  "entry_sha256": "36044d9019fca039aa10f432838e2166a94a483a10e61e485b4c9c897cbc8eee",
+  "top_level": [
+    "set-criteria",
+    "bind-tests",
+    "decision",
+    "include-function",
+    "exclude-function",
+    "preview",
+    "map-diff",
+    "overlay",
+    "answer",
+    "review-proposal",
+    "import-junit",
+    "attach-evidence",
+    "owners",
+    "criteria",
+    "mcp-config",
+    "mcp",
+    "facts",
+    "clangd-check",
+    "anchors",
+    "init",
+    "draft",
+    "scan",
+    "import",
+    "add-module",
+    "shortcut",
+    "open",
+    "install-app",
+    "check",
+    "build",
+    "export",
+    "where",
+    "impact",
+    "touched",
+    "record"
+  ],
+  "help": "usage: archmap [-h] [--map MAP] [--repo REPO]\n               {set-criteria,bind-tests,decision,include-function,exclude-function,preview,map-diff,overlay,answer,review-proposal,import-junit,attach-evidence,owners,criteria,mcp-config,mcp,facts,clangd-check,anchors,init,draft,scan,import,add-module,shortcut,open,install-app,check,build,export,where,impact,touched,record} ...\n\n架构地图：建立、导入、核对、查找、追踪、记录\n\npositional arguments:\n  {set-criteria,bind-tests,decision,include-function,exclude-function,preview,map-diff,overlay,answer,review-proposal,import-junit,attach-evidence,owners,criteria,mcp-config,mcp,facts,clangd-check,anchors,init,draft,scan,import,add-module,shortcut,open,install-app,check,build,export,where,impact,touched,record}\n    facts               查询代码事实和有界调用图\n    clangd-check        核对一个嵌入式翻译单元和可选的定义位置\n    anchors             查看漂移或显式确认锚点基线\n    init                建立空地图\n    draft               生成待审核的架构草稿\n    scan                找入口、执行上下文、交接物、宿主扩展点和接口，起草地图用\n    import              从 .ioc、扩展或插件清单、package.json 等导入接口模块\n    add-module          手工添加接口模块并写入地图\n    shortcut            在开始菜单放一个“架构地图”（Windows）\n    open                在桌面程序里打开地图\n    install-app         用 .NET SDK 编译并安装原生桌面程序（WinUI 3），放进开始菜单\n    check               核对地图和代码\n    build               核对后连接模块，生成给 Agent 看的 md（桌面程序会自己刷新）\n    export              输出解析好的整张地图 JSON（连线、追踪、核对结果），桌面程序用\n    where               按编号、区间、模块编号或文字查\n    impact              改这里会影响到哪（--up 看它依赖什么）\n    touched             一次改动动到了哪些步骤和模块\n    record              把一次改动记到地图上并重新生成\n\noptions:\n  -h, --help            show this help message and exit\n  --map MAP             docs/arch-map.json 的路径或项目目录\n  --repo REPO           代码换成另一个目录（如另一个分支的工作树）来核对\n",
+  "worktask": [
+    "create",
+    "checkpoint",
+    "verify",
+    "accept",
+    "merge",
+    "board",
+    "conflicts",
+    "event",
+    "observe",
+    "agent-event"
+  ],
+  "worktask_help": "usage: worktask.py [-h] [--repo REPO] [--map MAP] [--task TASK]\n                   [--previous PREVIOUS] [--proof PROOF] [--plan PLAN]\n                   [--data DATA] [--kind KIND] [--agent AGENT]\n                   {create,checkpoint,verify,accept,merge,board,conflicts,event,observe,agent-event}\n\npositional arguments:\n  {create,checkpoint,verify,accept,merge,board,conflicts,event,observe,agent-event}\n\noptions:\n  -h, --help            show this help message and exit\n  --repo REPO\n  --map MAP\n  --task TASK\n  --previous PREVIOUS\n  --proof PROOF\n  --plan PLAN\n  --data DATA\n  --kind KIND\n  --agent AGENT\n",
+  "options": {
+    "set-criteria": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "bind-tests": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "decision": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "include-function": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "exclude-function": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "preview": [
+      "--approval",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "map-diff": [
+      "--help",
+      "--map",
+      "--repo",
+      "--since"
+    ],
+    "overlay": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "answer": [
+      "--answer",
+      "--expected",
+      "--help",
+      "--map",
+      "--question",
+      "--repo"
+    ],
+    "review-proposal": [
+      "--data",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "import-junit": [
+      "--file",
+      "--help",
+      "--map",
+      "--repo",
+      "--source"
+    ],
+    "attach-evidence": [
+      "--file",
+      "--format",
+      "--help",
+      "--map",
+      "--module",
+      "--repo",
+      "--source"
+    ],
+    "owners": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "criteria": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "mcp-config": [
+      "--agent",
+      "--help",
+      "--map",
+      "--read-only",
+      "--repo"
+    ],
+    "mcp": [
+      "--activity-root",
+      "--agent",
+      "--help",
+      "--host-events",
+      "--map",
+      "--read-only",
+      "--repo"
+    ],
+    "facts": [
+      "--database",
+      "--depth",
+      "--direction",
+      "--driver",
+      "--file",
+      "--help",
+      "--kind",
+      "--language",
+      "--limit",
+      "--map",
+      "--repo",
+      "--root",
+      "--signature-hash",
+      "--symbol"
+    ],
+    "clangd-check": [
+      "--clangd",
+      "--column",
+      "--database",
+      "--driver",
+      "--file",
+      "--help",
+      "--line",
+      "--map",
+      "--repo"
+    ],
+    "anchors": [
+      "--choices",
+      "--help",
+      "--map",
+      "--owner",
+      "--repo"
+    ],
+    "init": [
+      "--help",
+      "--map",
+      "--project",
+      "--repo",
+      "--root"
+    ],
+    "draft": [
+      "--help",
+      "--map",
+      "--out",
+      "--repo",
+      "--root"
+    ],
+    "scan": [
+      "--all",
+      "--help",
+      "--map",
+      "--repo",
+      "--root"
+    ],
+    "import": [
+      "--help",
+      "--json",
+      "--map",
+      "--merge",
+      "--repo",
+      "--root"
+    ],
+    "add-module": [
+      "--code",
+      "--group",
+      "--help",
+      "--id",
+      "--kind",
+      "--map",
+      "--name",
+      "--repo",
+      "--step",
+      "--what"
+    ],
+    "shortcut": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "open": [
+      "--help",
+      "--map",
+      "--qt",
+      "--repo",
+      "--select",
+      "--web"
+    ],
+    "install-app": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "check": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "build": [
+      "--help",
+      "--html",
+      "--map",
+      "--repo"
+    ],
+    "export": [
+      "--help",
+      "--map",
+      "--out",
+      "--repo"
+    ],
+    "where": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "impact": [
+      "--both",
+      "--help",
+      "--map",
+      "--repo",
+      "--up"
+    ],
+    "touched": [
+      "--help",
+      "--ids-only",
+      "--map",
+      "--repo",
+      "--since"
+    ],
+    "record": [
+      "--by",
+      "--help",
+      "--ids",
+      "--map",
+      "--note",
+      "--repo",
+      "--rev"
+    ]
+  }
+}

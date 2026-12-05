@@ -1,0 +1,28 @@
+{
+  "archive_sha256": "62b7ee8db1fddf15d5527c9075ba22de8fb6864cb39ec3a649c5ba6fae7414fc",
+  "path_set_to_system32_only": true,
+  "desktop": {
+    "responsive_window": true,
+    "executable_matched_release": true,
+    "pid_hwnd_and_readonly_uia_root_match": true,
+    "only_wm_close_posted": true,
+    "closed_cleanly": true,
+    "exit_code": 0,
+    "wm_close_ms": 102,
+    "desktop_state_written_by_app": true,
+    "persisted_view_after_exit": "graph",
+    "persisted_business_id_after_exit": "A1"
+  },
+  "criteria_from_installed_cli": "A1",
+  "cli": "archmap 3.1.0",
+  "manifest_sha256": "cb0473860ed2677c94fa58d414721466c91eca217e0ab12db19793d4940395e2",
+  "install_app_exit": 0,
+  "shortcut_exit": 0,
+  "independent_shell_link_target_and_workdir_verified": true,
+  "repeat_keeps_link": true,
+  "legacy_shortcut_untouched": true,
+  "conflict_preserved": true,
+  "desktop_harness_sha256": "535409390b76a784436ee063d5a7c738d51b1a12a988d74090e75b9d6bdebf77",
+  "original_smoke_replaced_reason": "The original MainWindowHandle heuristic preferred Winit's thread-event window; Get-Process could also lose ExitCode after exit. The external QA harness matched the new PID, installed executable, HWND and UI Automation root, then queried the retained process handle.",
+  "fixture_map_sha256": "c813a8283bde8b37e31136f79314add9dfb83611724cd24c3a2aeea58be6a1d1"
+}

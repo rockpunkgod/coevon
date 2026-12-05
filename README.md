@@ -1,0 +1,307 @@
+<div align="center">
+
+# 🗺️ Coevon v1.0
+
+**English** · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+
+### Turn any codebase into a *living* architecture map — a local-first, architecture-driven multi-agent engineering workbench.
+
+**Stop letting AI agents code blindfolded and edit out-of-scope files.**  
+Point to a business step or hardware/API interface on the map, describe what you want in plain language, dispatch multiple AI agents across isolated Git worktrees with strict role boundaries, verify with real code/Git/test evidence, and explicitly approve the final fast-forward merge.
+
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
+[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
+[![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
+[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#quick-start)
+[![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-hard-engineering-guardrails-not-prompt-wishes)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
+
+[Highlights](#-core-highlights) · [Workflow](#-from-plain-language-request-to-safe-merge) · [Preview](#-screenshots) · [Benchmarks](#-real-world-benchmarks) · [Quick Start](#-quick-start) · [MCP](#-native-mcp-integration-cursor--claude-code--codex)
+
+</div>
+
+---
+
+<div align="center">
+
+[![Watch Coevon v1.0 Demo (47s, Voiced)](docs/assets/ArchMap-poster.png)](docs/assets/ArchMap-GitHub-README.mp4)
+
+*▶ Click the poster above to watch the 47-second voiced demo (`docs/assets/ArchMap-GitHub-README.mp4`)*
+
+</div>
+
+---
+
+## 💡 Why Coevon?
+
+AI coding agents write code fast — until a project grows past a toy repo and the real pain hits:
+
+| Traditional AI Coding | With Coevon v1.0 |
+| --- | --- |
+| Architecture diagrams go stale the day they're drawn | **Schema 2 Code Anchors**: every step & interface binds to real symbols and call graphs — code drift is flagged automatically |
+| Changing one function risks unknown blast radius | **Live Impact Analysis (`impact`)**: trace upstream/downstream steps, peripherals, databases, APIs, and owners in one click |
+| Agents silently edit out-of-scope files or rubber-stamp their own work | **Role Ownership + Out-of-Bounds Blocking + Independent Read-Only Review**: verified against real Git diffs; implementers never approve themselves |
+| Multiple agents collide in one workspace; rate limits wipe out progress | **Isolated Git Worktree per Task + Resume / Cross-Agent Handoff**: stop anytime with checkpoints preserved, resume or hand off to another model |
+| Fear of silent `commit`, `stash`, or `rebase` corrupting your branch | **Zero Silent Git Mutations**: never commits or merges behind your back — you inspect every diff & evidence and explicitly confirm ff-only merge |
+
+> **Dogfooded from day one**: Coevon builds *itself* using its own [`docs/arch-map.json`](docs/arch-map.json) — dispatching, reviewing, and merging its own features across isolated Git worktrees.
+
+---
+
+## 🚀 Highlights in v1.0
+
+- **🪶 Lightweight Core by Default + Any Coding Agent**: Open a repo, drill to any function, and click **"Copy for Agent"** to hand a **scoped change order** (`【Scope】` files & functions) to *any* agent (Claude Code, Codex, Cursor). Uncommitted edits light up on the map & exact functions within seconds, split into **In Scope** vs **Out of Scope** on the new **Changes** page. Toggle **More → Extensions → Strict Workflow** anytime for isolated Git worktrees, frozen specs, and formal read-only acceptance.
+- **🌐 Multi-Repo System Map & Module Library**: Group multiple repos (local folders or Git URLs, shareable workspace file) into one **System Map**. Automatically infers 6 cross-repo link types from code (HTTP routes ↔ callers, pub/sub topics, IPC channels, `.proto`/shared headers, package deps, CAN/serial frame IDs), traces **cross-repo impact**, and searches/compares modules side-by-side offline.
+- **🧩 Multi-Repo Assembly & Adaptation**: Pick proven modules across repos into the **Assembly Tray** (*use as-is*, *adapt*, or *reference only*) to generate a scoped **Assembly Order** — agents only read what's needed and you only review the target modules, with origin commits tracked.
+- **🌍 Live Bilingual UI via Mozilla Fluent**: Instant runtime switching between **Chinese & English** under **More → Language** (no restart, shared `.ftl` bundles across Rust host & WinUI 3 with CLDR plural rules; remaining 4 UN UI languages in progress).
+
+- **⚡ Zero-Model First Map in Seconds (`archmap first-map`)**: Open any unfamiliar codebase and get a complete, drillable, `archmap check`-passing architecture map in **2.8–8.2 seconds** — **no LLM calls, no internet, zero cost**. Powered purely by Rust code facts, directory/call-graph clustering, and real config importers.
+- **🔬 Infinite Layered Drill-Down (Map → Stage / Step / Interface → Function → Source)**: Double-click any stage, step, or interface on the map to descend into its functions and inferred call graph, then keep drilling caller/callee layers infinitely with breadcrumb navigation (`Esc` / `Alt+←` back without losing selection or viewport). Smart folding keeps hot utilities (>8 callers) and tests clean, while live halos & green frames highlight the exact function being modified — by Coevon tasks *or* any external agent.
+- **✍️ Item-by-Item Agent Map Polish**: Click **"Let Agent Polish"** on a drafted map to have any agent refine business names, descriptions, and stage grouping into `arch-map.update.json` — then accept or reject each change individually with automatic `archmap check` gating.
+- **🧭 Human-Centric Control Center**: Per-item acceptance verdicts, planned-vs-changed step comparison, a **"Waiting on You"** decision inbox, one-click **merge revert**, usage & limits tracking, and clean human-readable UI wording throughout.
+
+### Zero-Model First-Map Benchmark (7 Real Codebases, Zero LLM)
+
+| Repository | Language | Source Files | Draft Time | Stages / Steps | Reachable Files | `archmap check` |
+| --- | --- | ---: | ---: | ---: | ---: | :---: |
+| **rustls** | Rust | 110 | **2.8 s** | 10 / 86 | 82% | ✅ |
+| **pip** | Python | 405 | **5.0 s** | 12 / 106 | 78% | ✅ |
+| **tokio** | Rust | 573 | **5.1 s** | 10 / 90 | 58% | ✅ |
+| **libjpeg-turbo** | C | 231 | **5.5 s** | 12 / 94 | 57% | ✅ |
+| **networkx** | Python | 580 | **6.8 s** | 12 / 106 | 44% | ✅ |
+| **mitmproxy** | Python | 255 | **8.2 s** | 8 / 72 | 55% | ✅ |
+| **Coevon (self)** | Rust / C# / Python | 267 | **4.8 s** | 8 / 72 | 86% | ✅ |
+
+> Background code indexing for drill-down takes **2.0 s** on this repo and **7.9 s** on a **2,611-file** Rust workspace; every drill-down layer after that renders immediately.
+
+---
+
+## ✨ Core Highlights
+
+### 1. 🗺️ A Living Architecture Map, Not Static Diagrams
+- **Semantic business layout**: main flows run left-to-right in columns; side stages (watchdogs, timers, storage, hooks) sit cleanly below; execution lanes (threads, ISRs, RTOS tasks, services, plugin hosts) and interface modules (peripherals, DMA, NVIC, databases, APIs, MCP tools) stay crystal clear.
+- **Backed by real code facts**: integrates pinned **CBM 0.9.0** call graphs and **clangd** (with real `compile_commands.json` and ARM GCC cross-compiler drivers) to classify every anchor as `verified`, `relocated`, `changed`, `ambiguous`, or `missing`.
+- **Auto-import from real project configs**: **STM32CubeMX `.ioc`** (peripherals, pins, DMA, NVIC, FreeRTOS), **VS Code `package.json`**, **browser / Obsidian / Figma `manifest.json`**, **Claude Code plugins** (skills/hooks/MCP), **DeviceTree `.dts/.overlay`**, **`pyproject.toml`**, and **Docker Compose**.
+- **Unmapped function triage**: spots newly added or edited functions missing from the map and lets you assign them to a step or explicitly exclude them — preventing architecture rot.
+
+### 2. 🎯 Business Request → Frozen Spec → Multi-Agent Execution
+- **Start in plain language**: click **"+ Business Request"** on the map (from selected steps or an empty map) and describe the desired outcome. Review the structured proposal (goals, user flow, acceptance criteria, collapsible technical breakdown) and iterate with versioned feedback.
+- **Unified Todo Basket & Pre-Dispatch Final Review**: manual selections and business proposals share one final review sheet showing roles, file globs, models & reasoning effort, dependencies, data-sending boundaries, and live Git/engine/Guard preflight checks. **Confirming freezes everything** (task ID, map revision, prompts, models, scope).
+- **Decoupled roles & models**:
+  - Works out of the box with **Codex** (engineering/backend/firmware/tests), **Claude Code** (architecture/frontend/map updates/independent read-only review), and **Gemini 4 Neon** (via Antigravity CLI for research, material review, or interrupted-stage handoff).
+  - Configure role templates per project — humans always stay in charge of assignments.
+- **Stop, resume, or hand off across agents**: hit a rate limit or stop mid-run? Worktrees and stage checkpoints remain intact so you can resume from the exact stage or hand off to another model with full context and prior delivery records.
+
+### 3. 🛡️ Hard Engineering Guardrails (Not "Prompt Wishes")
+- **Isolated Git worktrees**: every task branches from a clean Git HEAD; one writer per worktree, conflict-checked parallel execution across independent worktrees.
+- **Out-of-bounds edit detection**: compares real Git diffs (adds/edits/deletes/renames/untracked files) against role ownership globs — any violation is flagged red and routed to review.
+- **Independent read-only review & bound evidence**:
+  - Implementers can never self-approve. Read-only reviewers have query-only access and verify the worktree stays untouched.
+  - Bind **JUnit XML** test results (`classname::name`) and **CAN / serial / trace logs** directly to steps and modules; missing, red, or stale evidence cannot be talked past.
+- **Claude Proxy Guard & strict env isolation**: verifies local proxy & Windows firewall rules before launching Claude Code; strips external `ANTHROPIC_*` / `CLAUDE_CODE_USE_*` env vars and ignores third-party settings overrides; resolves aliases to exact official models and verifies both request and response models.
+- **Zero-config Gemini CLI discovery & hash verification**: automatically locates `agy.exe` (including cross-drive junctions), disables auto-update during invocation (`AGY_CLI_DISABLE_AUTO_UPDATE=true`) to prevent catalog hangs, and verifies the executable SHA-256 before review.
+- **Explicit commit & fast-forward merge**: never runs silent `commit`, `stash`, `reset`, or `rebase`. Inspect stage-by-stage diffs in the widescreen Task Center (or click **Open Worktree in VS Code**), write your commit message, and explicitly confirm ff-only merge. External maps require separate confirmation with automatic backups.
+
+### 4. 🖥️ Native Windows 11 Craft × Rust Core
+v1.0 replaces heavy wrappers with a clean three-process architecture (**WinUI 3 + Win2D** UI + **Rust Host** + **Rust CLI**):
+- **Genuine native UI**: Windows 11 Mica/Acrylic materials, light/dark themes, 3-tier button hierarchy, **L0 / L1 / L2** progressive disclosure, **73%** reading-area chat pane, full reduced-motion & high-DPI support.
+- **Zero duplicated rules, fault-isolated UI**: all dispatch, state machines, SQLite activity ledgers, and credential redaction live in `archmap-host.exe`; a view error is caught and reported without crashing the window.
+- **Self-contained, zero runtime setup**: Windows portable ZIP bundles all required runtimes — **no Python or .NET SDK needed**. Includes `archmap-install.exe` for isolated-folder install, SHA-256 verification, and one-command `rollback`.
+
+### 5. 🔌 Native MCP Server & Offline HTML Export
+- **Plug into your favorite AI IDE**: `archmap mcp-config` exposes your live architecture map over standard **MCP stdio** to **Cursor, Claude Code, and Codex** (`where`, `impact`, `owners`, `criteria`, plus `claim`, `progress`, `question`, `proposal`, or `--read-only` for reviewers).
+- **One-command offline sharing**: `archmap build --html` exports a standalone, zero-dependency interactive HTML map for anyone on your team.
+
+---
+
+## 🔄 From Plain-Language Request to Safe Merge
+
+```mermaid
+flowchart LR
+    A["🗺️ Select on Map / Business Request"] --> B["📋 Proposal Review & Feedback"]
+    B --> C["🔒 Final Dispatch Review\nFreeze Scope · Roles · Models · Preflight"]
+    C --> D["🌿 Isolated Git Worktree\nCodex / Claude / Gemini by Role"]
+    D --> E["🔍 Host Audit + Read-Only Review\nGit Diff · Ownership · JUnit/CAN · Anchors"]
+    E -->|Reject with Change Order| D
+    E -->|Approve & Sign Receipt| F["✅ Human Review & Explicit FF-Merge"]
+```
+
+---
+
+## 📸 Screenshots
+
+| Living Architecture Map & Live Task Overlay | Business Proposal & Chat |
+| :---: | :---: |
+| ![Live Map](docs/assets/run-map-wide.png) | ![Business Proposal](docs/assets/plan.png) |
+| **Final Dispatch Review (Roles · Scope · Preflight)** | **Widescreen Task Center (Dark Mode)** |
+| ![Final Review](docs/assets/review-checked.png) | ![Task Center Dark](docs/assets/accepted.png) |
+| **Out-of-Bounds Detection & Evidence Audit** | **Unmapped Function Triage & Explicit Merge** |
+| ![Out of Bounds](docs/assets/violation.png) | ![Explicit Merge](docs/assets/merge-ready.png) |
+
+---
+
+## ⚡ Real-World Benchmarks
+
+All numbers measured on the same Windows 11 x64 machine (honest methodology, no cherry-picking):
+
+### CLI Query Latency (Rust Release vs Legacy Python)
+
+| Dataset | Command | Legacy Python (Median) | **Coevon v1.0 Rust (Median)** | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| Repo map (19 nodes / 6 stages) | `where` | 2,356.7 ms | **29.4 ms** | **~80×** |
+| Repo map (19 nodes / 6 stages) | `impact` | 2,271.5 ms | **23.8 ms** | **~95×** |
+| Synthetic large (100 nodes) | `impact` | 270.1 ms | **38.1 ms** | **~7.1×** |
+| Synthetic XL (1,000 nodes / 50 stages) | `where` | 963.9 ms | **117.9 ms** | **~8.2×** |
+| Synthetic XL (1,000 nodes / 50 stages) | `impact` | 609.5 ms | **48.6 ms** | **~12.5×** |
+
+### Desktop Canvas Frame Intervals & Resource Usage (Alternating Real-Window A/B)
+
+| Scenario (Nodes / Monitor) | p95 (v1.0 / Legacy) | p99 (v1.0 / Legacy) | >25 ms Spikes (v1.0 / Legacy) |
+| --- | ---: | ---: | ---: |
+| 19 nodes (240 Hz display) | **8.33 ms** / 8.34 ms | **12.5 ms** / 16.7 ms | **0** / 0–2 |
+| 100 nodes (75 Hz display) | **8.35 ms** / 8.35 ms | **8.4 ms** / 12.5 ms | **0–2** / 0 |
+| 1,000 nodes (240 Hz display) | **8.33 ms** / 12.50 ms | **8.3 ms** / 20.8 ms | **0–2** / 14 |
+| 1,000 nodes (75 Hz display) | **8.34 ms** / 8.40 ms | **8.4 ms** / 16.7 ms | **0–1** / 14–16 |
+
+- **Smooth even at 1,000 nodes**: full **15%–250%** zoom (pixel-verified across 118 zoom levels with automatic draw-error recovery), **8.3–8.4 ms** p95/p99 on 1,000-node graphs, cutting >25 ms stutters by an order of magnitude.
+- **Zero-focus-stealing background Git**: internal Git subprocesses use `CREATE_NO_WINDOW`, cutting external-map apply time from **35.26 s down to 2.40–2.49 s (~14× faster)** without ever popping console windows.
+- **True zero idle**: undisturbed graph window uses **0 Mcycles and 0 redraws** over 10 s on app threads; Rust host polls map metadata every 0.65 s (~**0.04%** of one core); clean shutdown + host teardown in ~**155 ms**.
+
+---
+
+## 🧩 Built For
+
+- **Web / Backend / Microservices**: map API routes, queues, databases, external services, and frontend/backend ownership.
+- **Desktop Apps & IDE / Browser Plugins**: auto-import VS Code `package.json`, browser/Figma/Obsidian `manifest.json`, Claude Code plugins, and MCP tools.
+- **Embedded Firmware (Bare-Metal / RTOS / Embedded Linux)**: import STM32CubeMX `.ioc` and DeviceTree `.dts/.overlay`, trace pin → peripheral → DMA/IRQ → control task → bus output (CAN/UART/SPI), bind `clangd` cross-compile databases and CAN/serial captures.
+
+---
+
+## 🏗️ Architecture
+
+```text
+Coevon v1.0
+├── archmap-desktop.exe   # WinUI 3 + Win2D native UI (canvas, Mica/Acrylic, themes, motion)
+├── archmap-host.exe      # Rust host (JSONL stdio, todos, final review, task state machine, redaction)
+├── archmap.exe           # Rust CLI + MCP stdio server (map engine, where/impact, anchors, facts)
+└── crates/
+    ├── archmap-core      # Schema 2 semantic graph, stable IDs, anchor drift, TeamRun & ownership
+    ├── archmap-infra     # FactProvider (CBM 0.9.0 / clangd), Git, SQLite ledger, agent adapters
+    ├── archmap-runtime   # RunCoordinator orchestration, isolated worktrees, receipts & explicit merge
+    ├── archmap-cli       # CLI commands, JSON errors, exit codes & MCP stdio
+    ├── archmap-host      # Desktop host protocol & state projection
+    └── archmap-install   # Isolated-folder installer, SHA-256 verification & instant rollback
+```
+
+---
+
+## 🚀 Quick Start
+
+### 1. Isolated-Folder Install (Windows x64, Zero Prerequisites)
+
+Download `ArchMap-Rust-1.0.0-windows-x86_64.zip` from Releases, verify its `.sha256`, extract, and run:
+
+```powershell
+# Install to an isolated folder (omit --root for the default isolated directory)
+.\archmap-install.exe --root D:\Program\ArchMap-Rust install
+
+# Verify every installed file
+& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
+
+# Launch the desktop workbench on an existing map
+& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+```
+
+> Need to revert after an upgrade? One command rolls back safely:
+> ```powershell
+> & 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+> ```
+
+### 2. Map Your First Project
+
+```powershell
+# Generate a complete, drillable first map in seconds (zero LLM, offline)
+archmap first-map --root src
+
+# Or build & share manually
+archmap build --html
+archmap open
+```
+
+### 3. Essential CLI Commands
+
+| Command | Description |
+| --- | --- |
+| `archmap where A1 usart3` | Show role, code bindings, state, timing, and neighbors for a step or module |
+| `archmap impact A1 [--up]` | Trace downstream blast radius (`--up` for upstream dependencies) |
+| `archmap touched [--since BASE]` | Diff against Git to list impacted steps and newly unmapped functions |
+| `archmap anchors status` | Verify all Schema 2 code anchors via CBM 0.9.0 / clangd |
+| `archmap preview A1 B1` | Preview dispatch impact, role ownership, and parallel task conflicts |
+| `archmap worktask board` | View project task ledger, stages, and acceptance status |
+| `archmap import-junit --file results.xml` | Import JUnit XML test results bound to steps |
+| `archmap attach-evidence --module can1 --format CAN --file capture.log` | Attach hardware/protocol capture evidence to an interface module |
+
+---
+
+## 🔌 Native MCP Integration (Cursor / Claude Code / Codex)
+
+```json
+{
+  "mcpServers": {
+    "archmap": {
+      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
+      "args": [
+        "--map", "D:/Projects/my-app/docs/arch-map.json",
+        "--repo", "D:/Projects/my-app",
+        "mcp",
+        "--agent", "Codex",
+        "--read-only"
+      ]
+    }
+  }
+}
+```
+
+- **Read-only (`--read-only`)**: exposes `where`, `impact`, `owners`, `criteria` for safe exploration and independent review.
+- **Collaborative mode**: adds `claim`, `progress`, `question`, `proposal`, recording signed events into the local SQLite ledger and overlaying live status on the desktop map.
+
+---
+
+## 🧪 Verification & Honest Boundaries
+
+We believe in reproducible engineering evidence over inflated claims:
+
+- **Verified gates**:
+  - **14** code & legacy parity gates passing (`cargo fmt`, `clippy -D warnings`, **79** Rust tests, **50** legacy Python contract tests, real Git worktrees, CBM 0.9.0 facts, `agy.exe` discovery/hash check, offline Claude isolation).
+  - **27 suites (240+ checks)** real Windows UI automation checks passing (task runs, out-of-bounds blocking, explicit merge, unmapped function triage, 15%–250% zoom, motion/reduced-motion, halo, Claude/Gemini catalogs, idle CPU, host reconnect).
+  - **Install, upgrade & rollback rehearsals** passing with file-by-file integrity verification.
+- **Known boundaries**:
+  - Start in an isolated folder on a project copy; Codex live business-request planning is verified end-to-end, while full live-model dispatch→merge and Claude online replies are still undergoing live integration testing.
+  - Animations follow Windows system settings by default and can be toggled specifically for Coevon under **More → Motion**.
+  - Portable release packages are not yet code-signed; Windows High Contrast themes are not yet covered.
+
+---
+
+## 📚 Documentation
+
+- [Map Schema & Agent Skill Guide (SKILL.md)](SKILL.md)
+- [v1.0 Rust Edition Architecture & Design Spec](docs/v3.1-rust-edition.md)
+- [Windows Parallel Install, Migration & Rollback Guide](migration/WINDOWS-MIGRATION.md)
+- [Schema 2 Code Anchors](docs/schema2-anchors.md) · [Fact Layer Spec](docs/fact-layer.md)
+- [Claude Proxy Guard Setup](guard/README.md)
+
+---
+
+## 📄 License
+
+Licensed under the [MIT License](LICENSE). Bundled third-party components and runtimes in release packages remain subject to their respective licenses.
+
+---
+
+<div align="center">
+
+### ⭐ Find Coevon Useful? Give It a Star!
+
+If you're tired of AI agents losing architectural context or editing out-of-scope files, **star this repo** to follow Coevon's evolution — and open an issue to share your stack (Web / Embedded / Plugins) and multi-agent workflow!
+
+</div>

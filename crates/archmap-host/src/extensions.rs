@@ -1,0 +1,87 @@
+//! Optional parts of Coevon on top of its core. The core is always there: the map, going below it, the first map, map
+//! updates, the to-do list copied to any agent, what is being changed, and the MCP tools. An extension adds a workflow of
+//! its own and stays out of sight until the person turns it on, for the whole program (it decides what the window has, so
+//! it is not a per-project choice).
+//!
+//! One extension so far: "strict", the strict workflow (business requirements and plans, review and dispatch, frozen
+//! parameters, task worktrees, checks, item-by-item acceptance, merge and revert, usage limits, roles and models).
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{fs, io, path::PathBuf};
+
+/// The extensions there are: name, and what the window calls it.
+pub const ALL: [(&str, &str); 1] = [("strict", "严格流程")];
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Extensions {
+    pub strict: bool,
+    /// When the file was last read or written here, so a choice made in another window is seen.
+    #[serde(skip)]
+    seen: Option<std::time::SystemTime>,
+}
+
+impl Extensions {
+    /// Kept beside the project settings, so a test's own settings folder has its own.
+    fn path() -> PathBuf {
+        crate::project::settings_path().with_file_name("extensions.json")
+    }
+
+    /// What the person chose; before they chose anything, `ARCHMAP_EXTENSIONS` (a comma-separated list, for tests and
+    /// managed installs), else none.
+    pub fn load() -> Self {
+        let mut out: Self = match fs::read(Self::path()) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
+            Err(_) => {
+                let named = std::env::var("ARCHMAP_EXTENSIONS").unwrap_or_default();
+                Self {
+                    strict: named.split(',').any(|n| n.trim() == "strict"),
+                    seen: None,
+                }
+            }
+        };
+        out.seen = Self::stamp();
+        out
+    }
+
+    fn stamp() -> Option<std::time::SystemTime> {
+        fs::metadata(Self::path()).and_then(|m| m.modified()).ok()
+    }
+
+    /// Reads the choice again when another window changed it.
+    pub fn refresh(&mut self) {
+        let now = Self::stamp();
+        if now.is_some() && now != self.seen {
+            *self = Self::load();
+        }
+    }
+
+    pub fn set(&mut self, name: &str, on: bool) -> Result<(), String> {
+        match name {
+            "strict" => self.strict = on,
+            _ => return Err("没有这个扩展".into()),
+        }
+        self.save().map_err(|e| format!("扩展的设置没能保存：{e}"))
+    }
+
+    fn save(&mut self) -> io::Result<()> {
+        let path = Self::path();
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            fs::create_dir_all(dir)?;
+        }
+        let mut file =
+            tempfile::NamedTempFile::new_in(path.parent().unwrap_or(std::path::Path::new(".")))?;
+        serde_json::to_writer_pretty(&mut file, self)?;
+        file.persist(path)?;
+        self.seen = Self::stamp();
+        Ok(())
+    }
+
+    /// For the window: each extension, what it is called, and whether it is on.
+    pub fn view(&self) -> Value {
+        json!({
+            "strict": self.strict,
+            "all": ALL.iter().map(|(name, title)| json!({"name": name, "title": title})).collect::<Vec<_>>(),
+        })
+    }
+}

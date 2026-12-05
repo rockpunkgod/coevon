@@ -1,0 +1,331 @@
+{
+  "entry": "archmap.exe",
+  "entry_sha256": "bddfe408889b84ea8518150f3de900be3aba94588b46715680baf07b614b45b2",
+  "top_level": [
+    "worktask",
+    "models",
+    "install-app",
+    "shortcut",
+    "import",
+    "clangd-check",
+    "scan",
+    "draft",
+    "init",
+    "build",
+    "export",
+    "open",
+    "record",
+    "touched",
+    "preview",
+    "map-diff",
+    "include-function",
+    "exclude-function",
+    "add-module",
+    "review-proposal",
+    "import-junit",
+    "attach-evidence",
+    "answer",
+    "anchors",
+    "set-criteria",
+    "bind-tests",
+    "decision",
+    "check",
+    "where",
+    "facts",
+    "overlay",
+    "mcp-config",
+    "mcp",
+    "impact",
+    "owners",
+    "criteria",
+    "help"
+  ],
+  "help": "ArchMap 原生架构地图查询\n\nUsage: archmap.exe [OPTIONS] <COMMAND>\n\nCommands:\n  worktask          \n  models            Query the client model catalog without starting a model turn\n  install-app       \n  shortcut          \n  import            \n  clangd-check      \n  scan              \n  draft             \n  init              \n  build             \n  export            \n  open              \n  record            \n  touched           \n  preview           \n  map-diff          \n  include-function  \n  exclude-function  \n  add-module        \n  review-proposal   \n  import-junit      \n  attach-evidence   \n  answer            \n  anchors           \n  set-criteria      \n  bind-tests        \n  decision          \n  check             \n  where             \n  facts             \n  overlay           \n  mcp-config        Print the stdio configuration for an external MCP client without installing it\n  mcp               \n  impact            \n  owners            \n  criteria          \n  help              Print this message or the help of the given subcommand(s)\n\nOptions:\n      --map <MAP>    \n      --repo <REPO>  \n  -h, --help         Print help\n  -V, --version      Print version\n",
+  "worktask": [
+    "baseline",
+    "board",
+    "conflicts",
+    "create",
+    "export",
+    "import",
+    "link",
+    "inspect",
+    "checkpoint",
+    "verify",
+    "observe",
+    "accept",
+    "prepare",
+    "merge",
+    "help"
+  ],
+  "worktask_help": "Usage: archmap.exe worktask [OPTIONS] <COMMAND>\n\nCommands:\n  baseline    Print the current baseline for explicitly reviewed technical dispatch\n  board       \n  conflicts   \n  create      Freeze an explicitly reviewed native technical plan; no agent is launched\n  export      Emit a portable status summary and external board references\n  import      Import only manual references from a task exchange JSON file\n  link        Attach a human-entered company board reference to this task\n  inspect     \n  checkpoint  \n  verify      \n  observe     \n  accept      \n  prepare     \n  merge       Integrate exactly the displayed target/files using a nonempty commit message\n  help        Print this message or the help of the given subcommand(s)\n\nOptions:\n      --map <MAP>    \n      --repo <REPO>  \n  -h, --help         Print help\n",
+  "options": {
+    "worktask": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "models": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "install-app": [
+      "--expected-manifest-sha256",
+      "--help",
+      "--install-root",
+      "--map",
+      "--package",
+      "--programs-dir",
+      "--repo"
+    ],
+    "shortcut": [
+      "--help",
+      "--install-root",
+      "--map",
+      "--programs-dir",
+      "--repo"
+    ],
+    "import": [
+      "--help",
+      "--json",
+      "--map",
+      "--merge",
+      "--repo",
+      "--root"
+    ],
+    "clangd-check": [
+      "--clangd",
+      "--column",
+      "--database",
+      "--driver",
+      "--file",
+      "--help",
+      "--line",
+      "--map",
+      "--repo"
+    ],
+    "scan": [
+      "--all",
+      "--help",
+      "--map",
+      "--repo",
+      "--root"
+    ],
+    "draft": [
+      "--help",
+      "--map",
+      "--out",
+      "--repo",
+      "--root"
+    ],
+    "init": [
+      "--help",
+      "--map",
+      "--project",
+      "--repo",
+      "--root"
+    ],
+    "build": [
+      "--help",
+      "--html",
+      "--map",
+      "--repo"
+    ],
+    "export": [
+      "--help",
+      "--map",
+      "--out",
+      "--repo"
+    ],
+    "open": [
+      "--help",
+      "--map",
+      "--repo",
+      "--select",
+      "--web"
+    ],
+    "record": [
+      "--by",
+      "--help",
+      "--ids",
+      "--map",
+      "--note",
+      "--repo",
+      "--rev"
+    ],
+    "touched": [
+      "--help",
+      "--ids-only",
+      "--map",
+      "--repo",
+      "--since"
+    ],
+    "preview": [
+      "--approval",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "map-diff": [
+      "--help",
+      "--map",
+      "--repo",
+      "--since"
+    ],
+    "include-function": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "exclude-function": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "add-module": [
+      "--code",
+      "--group",
+      "--help",
+      "--id",
+      "--kind",
+      "--map",
+      "--name",
+      "--repo",
+      "--step",
+      "--what"
+    ],
+    "review-proposal": [
+      "--data",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "import-junit": [
+      "--file",
+      "--help",
+      "--map",
+      "--repo",
+      "--source"
+    ],
+    "attach-evidence": [
+      "--file",
+      "--format",
+      "--help",
+      "--map",
+      "--module",
+      "--repo",
+      "--source"
+    ],
+    "answer": [
+      "--answer",
+      "--expected",
+      "--help",
+      "--map",
+      "--question",
+      "--repo"
+    ],
+    "anchors": [
+      "--choices",
+      "--help",
+      "--map",
+      "--owner",
+      "--repo"
+    ],
+    "set-criteria": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "bind-tests": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "decision": [
+      "--data",
+      "--expected",
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "check": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "where": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "facts": [
+      "--database",
+      "--depth",
+      "--direction",
+      "--driver",
+      "--file",
+      "--help",
+      "--kind",
+      "--language",
+      "--limit",
+      "--map",
+      "--repo",
+      "--root",
+      "--signature-hash",
+      "--symbol"
+    ],
+    "overlay": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "mcp-config": [
+      "--agent",
+      "--help",
+      "--map",
+      "--read-only",
+      "--repo"
+    ],
+    "mcp": [
+      "--activity-root",
+      "--agent",
+      "--help",
+      "--host-events",
+      "--map",
+      "--read-only",
+      "--repo"
+    ],
+    "impact": [
+      "--both",
+      "--help",
+      "--map",
+      "--repo",
+      "--up"
+    ],
+    "owners": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "criteria": [
+      "--help",
+      "--map",
+      "--repo"
+    ],
+    "help": [
+      "--help",
+      "--map",
+      "--repo",
+      "--version"
+    ]
+  }
+}

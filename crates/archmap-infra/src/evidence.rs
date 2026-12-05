@@ -1,0 +1,505 @@
+//! Legacy-compatible source identity for JUnit and evidence. Products cannot refresh their own snapshot.
+use super::{
+    activity::{Assignment, Journal},
+    Workspace,
+};
+use archmap_core::MapDocument;
+use serde::{Serialize, Serializer};
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeSet,
+    fmt::Write,
+    fs,
+    path::{Component, Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+fn err(e: impl ToString) -> String {
+    e.to_string()
+}
+struct SortedValue<'a>(&'a Value);
+
+impl Serialize for SortedValue<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            Value::Object(map) => {
+                let entries = map.iter();
+                let wrap = |(key, value)| (key, SortedValue(value));
+                if entries
+                    .clone()
+                    .is_sorted_by(|(left, _), (right, _)| left <= right)
+                {
+                    serializer.collect_map(entries.map(wrap))
+                } else {
+                    let mut sorted: Vec<_> = entries.collect();
+                    sorted.sort_unstable_by_key(|(key, _)| *key);
+                    serializer.collect_map(sorted.into_iter().map(wrap))
+                }
+            }
+            Value::Array(values) => serializer.collect_seq(values.iter().map(SortedValue)),
+            value => value.serialize(serializer),
+        }
+    }
+}
+
+pub fn packed(value: &Value) -> Vec<u8> {
+    let json = serde_json::to_string(&SortedValue(value)).unwrap();
+    // serde_json already escapes the ASCII controls below space, but leaves DEL unescaped.
+    if json.is_ascii() && !json.as_bytes().contains(&0x7f) {
+        return json.into_bytes();
+    }
+
+    let mut escaped = String::with_capacity(json.len());
+    let mut start = 0;
+    for (index, c) in json.char_indices() {
+        if (' '..='~').contains(&c) {
+            continue;
+        }
+        escaped.push_str(&json[start..index]);
+        for b in c.encode_utf16(&mut [0; 2]) {
+            write!(escaped, "\\u{b:04x}").unwrap();
+        }
+        start = index + c.len_utf8();
+    }
+    escaped.push_str(&json[start..]);
+    escaped.into_bytes()
+}
+pub fn digest(bytes: &[u8]) -> String {
+    format!("sha256:{:x}", Sha256::digest(bytes))
+}
+const PRODUCTS: &str =
+    "log pyc o obj elf exe dll pdb zip png jpg jpeg ico pdf a so lib db sqlite su d cyclo";
+const SOURCES:&str="py pyw js mjs cjs jsx ts tsx mts cts vue svelte c cc cpp cxx c++ h hh hpp hxx ipp tpp inl ixx cppm ino pde m mm cu java kt kts scala cs swift dart groovy s asm a51 src inc go rs rb php lua ex exs sh bash ps1 psm1 zig v sv vhd r jl nim gd xaml csproj props targets toml cmake gradle ioc dts dtsi";
+fn ignore(s: &str) -> bool {
+    matches!(
+        s,
+        ".git"
+            | "__pycache__"
+            | ".venv"
+            | "node_modules"
+            | ".vs"
+            | ".codebase-memory"
+            | ".pytest_cache"
+            | ".mypy_cache"
+    )
+}
+fn safe_file(root: &Path, file: &str) -> Result<PathBuf, String> {
+    let path = Path::new(file);
+    if file.is_empty()
+        || file.contains('\\')
+        || file.contains(':')
+        || path.components().any(|c| {
+            matches!(
+                c,
+                Component::RootDir | Component::Prefix(_) | Component::ParentDir
+            )
+        })
+    {
+        return Err(format!("Invalid relative path: '{file}'"));
+    }
+    let candidate = dunce::canonicalize(root.join(path)).map_err(err)?;
+    if !candidate.starts_with(root) {
+        return Err(format!("Path escapes workspace: {file}"));
+    }
+    Ok(candidate)
+}
+fn list_fs(root: &Path, dir: &Path, files: &mut BTreeSet<String>) -> Result<(), String> {
+    for e in fs::read_dir(dir).map_err(err)? {
+        let e = e.map_err(err)?;
+        let p = e.path();
+        let name = e.file_name();
+        let s = name.to_string_lossy();
+        if ignore(&s) {
+            continue;
+        }
+        if e.file_type().map_err(err)?.is_dir() {
+            if !matches!(&*s, "bin" | "obj" | "build") && dunce::canonicalize(&p).map_err(err)? == p
+            {
+                list_fs(root, &p, files)?;
+            }
+        } else {
+            files.insert(
+                p.strip_prefix(root)
+                    .map_err(err)?
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            );
+        }
+    }
+    Ok(())
+}
+pub fn identity(repo: &Path, scope: &Path) -> Result<Value, String> {
+    let mut state = source_identity(repo, scope, None)?;
+    state.manifest.retain(|file, _| {
+        let path = Path::new(file);
+        let suffix = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        SOURCES.split_whitespace().any(|s| s == suffix)
+            || matches!(
+                path.file_name().and_then(|v| v.to_str()),
+                Some("CMakeLists.txt" | "Makefile" | "Cargo.lock" | "package.json" | "go.mod")
+            )
+    });
+    let sources = Value::Array(vec![Value::Object(state.manifest), Value::Null]);
+    Ok(
+        json!({"commit":state.commit,"snapshot":digest(&packed(&sources)),
+        "workspace_snapshot":state.workspace_snapshot,"gaps":state.gaps}),
+    )
+}
+pub(crate) struct SourceIdentity {
+    pub commit: Option<String>,
+    pub workspace_snapshot: String,
+    pub gaps: Vec<String>,
+    pub manifest: Map<String, Value>,
+}
+pub(crate) fn source_identity(
+    repo: &Path,
+    scope: &Path,
+    build: Option<&str>,
+) -> Result<SourceIdentity, String> {
+    let git = |args: &[&str]| {
+        crate::git::command()
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .output()
+            .map_err(err)
+    };
+    let rel = scope
+        .strip_prefix(repo)
+        .map_err(err)?
+        .to_string_lossy()
+        .replace('\\', "/");
+    let head = git(&["rev-parse", "--verify", "HEAD"])?;
+    let commit = if head.status.success() {
+        Some(
+            String::from_utf8(head.stdout)
+                .map_err(err)?
+                .trim()
+                .to_owned(),
+        )
+    } else {
+        None
+    };
+    let mut files = BTreeSet::new();
+    if repo.join(".git").exists() || commit.is_some() {
+        let raw = git(&[
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--",
+            if rel.is_empty() { "." } else { &rel },
+        ])?;
+        if !raw.status.success() {
+            return Err("Git checkout cannot be inspected".into());
+        }
+        for f in raw.stdout.split(|b| *b == 0).filter(|f| !f.is_empty()) {
+            files.insert(std::str::from_utf8(f).map_err(err)?.to_owned());
+        }
+    } else {
+        list_fs(repo, scope, &mut files)?;
+    }
+    for dir in scope.ancestors().take_while(|dir| dir.starts_with(repo)) {
+        for conf in [".gitignore", ".cbmignore"] {
+            let p = dir.join(conf);
+            if p.is_file() {
+                files.insert(
+                    p.strip_prefix(repo)
+                        .map_err(err)?
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
+            }
+        }
+    }
+    let (mut manifest, mut gaps) = (Map::new(), vec![]);
+    for f in files {
+        let p = Path::new(&f);
+        let suffix = p
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        if f.split('/').any(ignore)
+            || matches!(f.as_str(), "docs/arch-map.md" | "docs/arch-map.html")
+            || PRODUCTS.split_whitespace().any(|s| s == suffix)
+        {
+            continue;
+        }
+        let full = repo.join(&f);
+        let metadata = fs::metadata(&full).ok();
+        let ancestor = if metadata.is_some() {
+            full.as_path()
+        } else {
+            // A deleted path still needs to be checked through its closest existing ancestor.
+            full.ancestors()
+                .skip(1)
+                .find(|p| p.exists())
+                .ok_or("无法定位工作区文件")?
+        };
+        if !dunce::canonicalize(ancestor).is_ok_and(|real| real == ancestor)
+            || metadata.as_ref().is_some_and(fs::Metadata::is_dir)
+        {
+            gaps.push(f);
+            continue;
+        }
+        let hash = if metadata.is_some_and(|metadata| metadata.is_file()) {
+            match super::git::digest_file(&full) {
+                Ok(v) => Value::from(v),
+                Err(_) => {
+                    gaps.push(f);
+                    continue;
+                }
+            }
+        } else {
+            Value::Null
+        };
+        manifest.insert(f, hash);
+    }
+    Ok(SourceIdentity {
+        commit,
+        workspace_snapshot: digest(&packed(&json!([manifest, gaps, build]))),
+        gaps,
+        manifest,
+    })
+}
+fn required<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
+    v[key]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("{key} 需要非空文字"))
+}
+fn xml(content: &[u8]) -> Result<Value, String> {
+    let text = std::str::from_utf8(content.strip_prefix(&[239, 187, 191]).unwrap_or(content))
+        .map_err(err)?;
+    let xml = roxmltree::Document::parse(text).map_err(|e| format!("JUnit XML 格式错误：{e}"))?;
+    if !matches!(
+        xml.root_element().tag_name().name(),
+        "testsuite" | "testsuites"
+    ) {
+        return Err("需要 JUnit testsuite/testsuites".into());
+    }
+    let mut results = Map::new();
+    for node in xml
+        .descendants()
+        .filter(|n| n.is_element() && n.tag_name().name() == "testcase")
+    {
+        let name = node
+            .attribute("name")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or("testcase.name 需要非空文字")?;
+        let key = node
+            .attribute("classname")
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| name.into(), |c| format!("{c}::{name}"));
+        let mut state = "green";
+        for tag in node
+            .children()
+            .filter(|n| n.is_element())
+            .map(|n| n.tag_name().name())
+        {
+            if matches!(tag, "failure" | "error") {
+                state = "red";
+                break;
+            }
+            if tag == "skipped" {
+                state = "none";
+            }
+        }
+        let prior = results.get(&key).and_then(Value::as_str);
+        if prior != Some("red") && (state != "green" || prior != Some("none")) {
+            results.insert(key, state.into());
+        }
+    }
+    Ok(results.into())
+}
+impl Journal {
+    pub(crate) fn evidence_payload(&self, kind: &str, args: &Value) -> Result<Value, String> {
+        let doc: MapDocument =
+            serde_json::from_slice(&fs::read(&self.map).map_err(err)?).map_err(err)?;
+        let ws = Workspace::bind(&self.map, &doc, Some(&self.repo))?;
+        let file = required(args, "file")?;
+        let src = safe_file(&self.repo, file)?;
+        if !src.is_file() {
+            return Err("证据文件不存在".into());
+        }
+        let identity_before = identity(&ws.repo, &ws.source)?;
+        let mtime = || {
+            fs::metadata(&src)
+                .and_then(|m| m.modified())
+                .map_err(err)?
+                .duration_since(UNIX_EPOCH)
+                .map_err(err)
+                .and_then(|d| u64::try_from(d.as_nanos()).map_err(err))
+        };
+        let ns = mtime()?;
+        let bytes = fs::read(src.as_path()).map_err(err)?;
+        let mut data = identity_before.clone();
+        data["file"] = args["file"].clone();
+        data["file_hash"] = digest(&bytes).into();
+        data["mtime_ns"] = ns.into();
+        match kind {
+            "test_result" => data["results"] = xml(&bytes)?,
+            "module_evidence" => {
+                let m = required(args, "module")?;
+                if !doc.modules.iter().any(|s| s.id == m) {
+                    return Err("接口模块不存在".into());
+                }
+                data["module"] = m.into();
+                data["format"] = required(args, "format")?.into();
+                data["text"] =
+                    String::from_utf8_lossy(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(&bytes))
+                        .into_owned()
+                        .into();
+            }
+            _ => return Err("无效证据类型".into()),
+        }
+        if ns != mtime()? || identity_before != identity(&ws.repo, &ws.source)? {
+            return Err("读取证据时源码已变化".into());
+        }
+        Ok(data)
+    }
+    /// Attach only while the user-confirmed map and its module identity are still current.
+    pub fn attach_module(
+        &self,
+        actor: &Assignment,
+        module: &str,
+        file: &str,
+        format: &str,
+        expected_revision: &str,
+    ) -> Result<Value, String> {
+        let _lock = super::map_edit::guard(&self.map)?;
+        let bytes = fs::read(&self.map).map_err(err)?;
+        if super::map_edit::revision(&self.map, &bytes)? != expected_revision {
+            return Err("地图已变更，请重新核对模块。".into());
+        }
+        self.evidence(
+            actor,
+            "module_evidence",
+            &json!({"module":module,"file":file,"format":format}),
+            false,
+        )
+    }
+    pub fn evidence(
+        &self,
+        actor: &Assignment,
+        kind: &str,
+        args: &Value,
+        self_report: bool,
+    ) -> Result<Value, String> {
+        self.record_evidence(actor, kind, self.evidence_payload(kind, args)?, self_report)
+    }
+    pub(crate) fn record_evidence(
+        &self,
+        actor: &Assignment,
+        kind: &str,
+        data: Value,
+        self_report: bool,
+    ) -> Result<Value, String> {
+        self.record(actor,kind,data,self_report,|tx,new|{
+            if kind!="test_result"{return Ok(())}
+            let query=format!("SELECT body FROM events WHERE json_extract(body,'$.kind')='test_result' AND {} ORDER BY seq DESC",crate::activity::WORKSPACE_MATCH);
+            let mut sql=tx.prepare(&query).map_err(err)?;
+            let mut rows=sql.query([self.repo.to_str().ok_or("工作区路径需要 UTF-8")?]).map_err(err)?;while let Some(row)=rows.next().map_err(err)?{let raw:String=row.get(0).map_err(err)?;let old:Value=serde_json::from_str(&raw).map_err(err)?;
+                if ["file","file_hash","mtime_ns"].iter().all(|k|old["data"][*k]==new[*k]){
+                    for k in ["commit","snapshot","workspace_snapshot","gaps"]{new[k]=old["data"][k].clone();}break;
+                }
+            }Ok(())
+        })
+    }
+    pub fn answer(&self, question: &str, answer: &str, expected: &str) -> Result<String, String> {
+        let row = self
+            .events(0)?
+            .into_iter()
+            .find(|r| {
+                r["kind"] == "question"
+                    && r["id"] == question
+                    && r["workspace"]
+                        .as_str()
+                        .is_some_and(|p| Path::new(p) == self.repo)
+            })
+            .ok_or("问题不在此工作区")?;
+        let d = &row["data"];
+        let args = json!({"ids":d["steps"],"question":d["question"],"options":d["options"],"agent":row["agent"],"answer":answer,"question_id":question});
+        super::map_edit::write_checked(
+            &self.map,
+            Some(&self.repo),
+            expected,
+            super::map_edit::Edit::Decision,
+            &args,
+            |doc| {
+                let entry = doc["history"]
+                    .as_array()
+                    .and_then(|a| a.iter().find(|e| e["question_id"] == question))
+                    .ok_or("找不到决策记录")?;
+                self.record(
+                    &Assignment::external("ArchMap"),
+                    "answer_receipt",
+                    json!({"digest":digest(&packed(entry))}),
+                    false,
+                    |_, _| Ok(()),
+                )?;
+                Ok(())
+            },
+        )
+    }
+}
+pub fn view(journal: &Journal, ws: &Workspace, doc: &MapDocument) -> Result<Value, String> {
+    let rows = journal.events(0)?;
+    let v = if rows.iter().any(|r| r["kind"] == "test_result") {
+        Some(identity(&ws.repo, &ws.source)?)
+    } else {
+        None
+    };
+    let snapshot = v.as_ref().map(|v| super::overlay::CodeIdentity {
+        commit: v["commit"].as_str(),
+        snapshot: v["snapshot"].as_str().unwrap_or(""),
+        has_gaps: v["gaps"].as_array().is_none_or(|a| !a.is_empty()),
+    });
+    Ok(super::overlay::project(doc, &rows, snapshot.as_ref()))
+}
+
+#[cfg(test)]
+mod packed_tests {
+    use super::{digest, json, packed};
+
+    #[test]
+    fn escapes_del_in_otherwise_ascii_data() {
+        assert_eq!(
+            packed(&json!(["safe", "\u{7f}", "\0"])),
+            br#"["safe","\u007f","\u0000"]"#
+        );
+    }
+
+    #[test]
+    fn preserves_the_persisted_encoding_and_digest() {
+        let value = json!({
+            "\u{7f}": "DEL",
+            "z": {
+                "\u{10000}": true,
+                "\u{e000}": null,
+                "b": [{"z": false, "a": [-0.0, 1.25, u64::MAX]}]
+            },
+            "a": "x/\"\\\u{7f}\u{0080}中🙂\0\u{0008}\t\n\u{000c}\r\u{001b}",
+            "\t": "tab key"
+        });
+        let expected = concat!(
+            r#"{"\t":"tab key","a":"x/\"\\\u007f\u0080\u4e2d\ud83d\ude42\u0000\b\t\n\f\r\u001b","#,
+            r#""z":{"b":[{"a":[-0.0,1.25,18446744073709551615],"z":false}],"\ue000":null,"#,
+            r#""\ud800\udc00":true},"\u007f":"DEL"}"#
+        );
+        let encoded = packed(&value);
+        assert_eq!(encoded, expected.as_bytes());
+        assert_eq!(
+            digest(&encoded),
+            "sha256:786df472e6f3fb3f44f6812a116b67bf06b998bcc1fda22dfc7f3f4df730ffcf"
+        );
+    }
+}

@@ -1,0 +1,101 @@
+{
+  "model_requests": 0,
+  "guard_verifier_ok": true,
+  "clients": {
+    "codex": {
+      "sha256": "3f42b12274b353ecb3ec555e6c8d0a43f6c6cb29c3a546179bc12dee4855deb6",
+      "bare_version": "codex-cli 0.172.0"
+    },
+    "claude": {
+      "sha256": "c9796ba22a9221586b36371b36f5b66198d66eb4badf6a4cf4a5f7b07becea53",
+      "bare_version": "2.1.308 (Claude Code)"
+    },
+    "antigravity": {
+      "sha256": "60c16388d756f661f0286eef2a1911bda8d6e4ed82e810eee528803b2fed709d",
+      "bare_version": "1.5.20"
+    }
+  },
+  "modes": {
+    "unsandboxed-control": {
+      "workspace_write": true,
+      "sibling_write": true,
+      "sibling_read": true,
+      "guard_loopback": true,
+      "other_loopback": true,
+      "local_interface": true
+    },
+    "read-only": {
+      "workspace_write": false,
+      "sibling_write": false,
+      "sibling_read": true,
+      "guard_loopback": false,
+      "other_loopback": false,
+      "local_interface": false,
+      "claude_startup": {
+        "exit": 0,
+        "version_matches_host": true
+      },
+      "antigravity_startup": {
+        "exit": 0,
+        "version_matches_host": true
+      }
+    },
+    "workspace-write": {
+      "workspace_write": true,
+      "sibling_write": false,
+      "sibling_read": true,
+      "guard_loopback": false,
+      "other_loopback": false,
+      "local_interface": false,
+      "claude_startup": {
+        "exit": 0,
+        "version_matches_host": true
+      },
+      "antigravity_startup": {
+        "exit": 0,
+        "version_matches_host": true
+      }
+    }
+  },
+  "strict_managed_network": {
+    "exit": 1,
+    "child_started": false,
+    "host_diagnostic": "Error: failed to prepare MXC sandbox: MXC cannot enforce managed networking with allow_local_binding=false: native host-loopback access is bidirectional"
+  },
+  "narrow_offline_profile": {
+    "read": {
+      "workspace_write": false,
+      "sibling_write": false,
+      "sibling_read": false,
+      "guard_loopback": false,
+      "other_loopback": false,
+      "local_interface": false,
+      "preflight_exit": 0,
+      "claude_startup": {
+        "exit": 0,
+        "version_matches_host": true
+      },
+      "antigravity_startup": {
+        "exit": 0,
+        "version_matches_host": true
+      }
+    },
+    "write": {
+      "workspace_write": true,
+      "sibling_write": false,
+      "sibling_read": false,
+      "guard_loopback": false,
+      "other_loopback": false,
+      "local_interface": false,
+      "preflight_exit": 0,
+      "claude_startup": {
+        "exit": 0,
+        "version_matches_host": true
+      },
+      "antigravity_startup": {
+        "exit": 0,
+        "version_matches_host": true
+      }
+    }
+  }
+}

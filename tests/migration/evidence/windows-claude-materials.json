@@ -1,0 +1,27 @@
+{
+  "provider": "Claude Code",
+  "model": "claude-haiku-4-5-20251001",
+  "version": "2.1.308 (Claude Code)",
+  "client_sha256": "sha256:c9796ba22a9221586b36371b36f5b66198d66eb4badf6a4cf4a5f7b07becea53",
+  "guard_verified": true,
+  "model_generation_requests": 0,
+  "provider_response_tested": false,
+  "sandbox": "MXC :minimal, only disposable workspace writable, no network, empty credential directory",
+  "guard_listener_unreachable_inside": true,
+  "observed_init": {
+    "permissionMode": "dontAsk",
+    "tools": [],
+    "mcp_servers": [],
+    "skills": []
+  },
+  "offline_result": {
+    "is_error": true,
+    "total_cost_usd": 0
+  },
+  "checks": [
+    "official directory exact ID",
+    "offline init before any real turn",
+    "empty checkout",
+    "guarded runtime"
+  ]
+}

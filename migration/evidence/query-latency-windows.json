@@ -1,0 +1,294 @@
+{
+  "baseline_commit": "b18fd981d5b47a020278aa76faea88d86f025dfa",
+  "release_exe_sha256": "205fe5019d6b3e35591fe2e33af95040bdf488da7db4b81adb28671087d0b5f4",
+  "python": "3.13.15",
+  "host": "Windows-11-10.0.26300-SP0",
+  "measurement": "wall clock from process creation to stdout+exit; fresh process each invocation; first observation and alternating warm-cache repetitions; OS disk cache was not evicted; other desktop activity possible",
+  "datasets": {
+    "repo-map": {
+      "nodes": 19,
+      "modules": 0,
+      "stages": 6,
+      "query": "D3",
+      "map_sha256": "ece59aad846d71557ec66a62a257d92766c9464477d9b5bb07bfcf2f944f6034",
+      "results": {
+        "where": {
+          "python": {
+            "first_observed_ms": 2851.768,
+            "samples_ms": [
+              2282.101,
+              2263.688,
+              2363.722,
+              2651.018,
+              2394.135,
+              2379.102,
+              2311.981,
+              2349.608,
+              2383.06,
+              2336.42
+            ],
+            "median_ms": 2356.665,
+            "nearest_rank_p95_ms": 2651.018,
+            "stdout_sha256_lf": [
+              "4751865e2885a11e5294e220cfbfcb84b2211ea6de2f4408fdedc4229dc83ea5"
+            ]
+          },
+          "rust_release": {
+            "first_observed_ms": 488.46,
+            "samples_ms": [
+              27.633,
+              29.067,
+              30.3,
+              34.453,
+              30.262,
+              29.584,
+              29.213,
+              31.465,
+              28.897,
+              26.688
+            ],
+            "median_ms": 29.398,
+            "nearest_rank_p95_ms": 34.453,
+            "stdout_sha256_lf": [
+              "4751865e2885a11e5294e220cfbfcb84b2211ea6de2f4408fdedc4229dc83ea5"
+            ]
+          },
+          "outputs_match": true
+        },
+        "impact": {
+          "python": {
+            "first_observed_ms": 2219.262,
+            "samples_ms": [
+              2232.918,
+              2289.096,
+              2454.051,
+              2235.62,
+              2178.147,
+              2366.251,
+              2223.878,
+              2253.964,
+              2705.081,
+              3041.375
+            ],
+            "median_ms": 2271.53,
+            "nearest_rank_p95_ms": 3041.375,
+            "stdout_sha256_lf": [
+              "fab4e327a6af088293f31756c9abd33a4ee951989cd01f672f69065289fb6105"
+            ]
+          },
+          "rust_release": {
+            "first_observed_ms": 23.953,
+            "samples_ms": [
+              21.59,
+              38.778,
+              25.699,
+              23.079,
+              22.46,
+              23.245,
+              22.209,
+              24.441,
+              26.63,
+              39.272
+            ],
+            "median_ms": 23.843,
+            "nearest_rank_p95_ms": 39.272,
+            "stdout_sha256_lf": [
+              "fab4e327a6af088293f31756c9abd33a4ee951989cd01f672f69065289fb6105"
+            ]
+          },
+          "outputs_match": true
+        }
+      }
+    },
+    "synthetic-100": {
+      "nodes": 100,
+      "modules": 1,
+      "stages": 5,
+      "query": "SAC10",
+      "map_sha256": "f1f4be1d3854d92bdcdfd52c8f1e3556583485c71d6422316953b23c49f01455",
+      "results": {
+        "where": {
+          "python": {
+            "first_observed_ms": 491.034,
+            "samples_ms": [
+              275.523,
+              361.695,
+              417.651,
+              400.341,
+              420.562,
+              362.065,
+              297.009,
+              281.346,
+              291.028,
+              264.915
+            ],
+            "median_ms": 329.352,
+            "nearest_rank_p95_ms": 420.562,
+            "stdout_sha256_lf": [
+              "2a3fbc8410991ddbc35df1db4167b9134f5ae1423aba8f9bd6d0aecf9ad59dc1"
+            ]
+          },
+          "rust_release": {
+            "first_observed_ms": 62.959,
+            "samples_ms": [
+              50.764,
+              88.937,
+              69.393,
+              104.408,
+              72.569,
+              59.663,
+              53.279,
+              53.182,
+              45.365,
+              46.244
+            ],
+            "median_ms": 56.471,
+            "nearest_rank_p95_ms": 104.408,
+            "stdout_sha256_lf": [
+              "2a3fbc8410991ddbc35df1db4167b9134f5ae1423aba8f9bd6d0aecf9ad59dc1"
+            ]
+          },
+          "outputs_match": true
+        },
+        "impact": {
+          "python": {
+            "first_observed_ms": 257.568,
+            "samples_ms": [
+              260.349,
+              263.421,
+              240.569,
+              268.054,
+              281.475,
+              266.946,
+              292.718,
+              320.87,
+              272.089,
+              279.418
+            ],
+            "median_ms": 270.072,
+            "nearest_rank_p95_ms": 320.87,
+            "stdout_sha256_lf": [
+              "fe71fbcdd18fd6a6626f534b5a085b56c1688d9e9b0374dfe6b41a8299e83c78"
+            ]
+          },
+          "rust_release": {
+            "first_observed_ms": 56.128,
+            "samples_ms": [
+              35.555,
+              36.421,
+              39.438,
+              38.714,
+              35.519,
+              37.605,
+              40.054,
+              43.163,
+              38.58,
+              35.167
+            ],
+            "median_ms": 38.093,
+            "nearest_rank_p95_ms": 43.163,
+            "stdout_sha256_lf": [
+              "fe71fbcdd18fd6a6626f534b5a085b56c1688d9e9b0374dfe6b41a8299e83c78"
+            ]
+          },
+          "outputs_match": true
+        }
+      }
+    },
+    "synthetic-1000": {
+      "nodes": 1000,
+      "modules": 1,
+      "stages": 50,
+      "query": "SAZ10",
+      "map_sha256": "1a1afa09da97e419c0da1c08316c1495c1a8a3a98186e0e1e0ba6f1493cda59d",
+      "results": {
+        "where": {
+          "python": {
+            "first_observed_ms": 1043.048,
+            "samples_ms": [
+              833.832,
+              969.099,
+              1049.903,
+              1127.029,
+              964.633,
+              997.041,
+              829.798,
+              963.111,
+              790.331,
+              810.913
+            ],
+            "median_ms": 963.872,
+            "nearest_rank_p95_ms": 1127.029,
+            "stdout_sha256_lf": [
+              "ddd42079c00f2ca17bc6d6c22678684a1e6e4cc4c185bf0f0f20caa8f55afed7"
+            ]
+          },
+          "rust_release": {
+            "first_observed_ms": 105.067,
+            "samples_ms": [
+              103.056,
+              138.383,
+              136.516,
+              113.601,
+              124.278,
+              122.694,
+              122.284,
+              109.348,
+              104.514,
+              100.863
+            ],
+            "median_ms": 117.942,
+            "nearest_rank_p95_ms": 138.383,
+            "stdout_sha256_lf": [
+              "ddd42079c00f2ca17bc6d6c22678684a1e6e4cc4c185bf0f0f20caa8f55afed7"
+            ]
+          },
+          "outputs_match": true
+        },
+        "impact": {
+          "python": {
+            "first_observed_ms": 585.067,
+            "samples_ms": [
+              558.659,
+              574.446,
+              609.188,
+              608.133,
+              618.263,
+              609.718,
+              642.497,
+              606.14,
+              658.32,
+              622.038
+            ],
+            "median_ms": 609.453,
+            "nearest_rank_p95_ms": 658.32,
+            "stdout_sha256_lf": [
+              "145ba95f2eb460478a65b8c02aaaf9dbc500a7606c7fbd6d9f0d01dbdb2062bc"
+            ]
+          },
+          "rust_release": {
+            "first_observed_ms": 52.113,
+            "samples_ms": [
+              47.696,
+              47.5,
+              46.675,
+              51.959,
+              47.267,
+              49.601,
+              49.795,
+              47.523,
+              50.208,
+              57.148
+            ],
+            "median_ms": 48.648,
+            "nearest_rank_p95_ms": 57.148,
+            "stdout_sha256_lf": [
+              "145ba95f2eb460478a65b8c02aaaf9dbc500a7606c7fbd6d9f0d01dbdb2062bc"
+            ]
+          },
+          "outputs_match": true
+        }
+      }
+    }
+  }
+}

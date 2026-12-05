@@ -1,0 +1,294 @@
+mod package;
+use clap::{CommandFactory, Parser, Subcommand};
+use package::{hash, load, valid_digest, verify, Manifest, R};
+use serde::{Deserialize, Serialize};
+use std::{
+    ffi::OsString,
+    fs::{self, File, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, ExitCode},
+};
+
+const MARKER: &str = "ARCHMAP-RUST-INSTALL/1\n";
+const CBM: &str = "tools/cbm-0.9.0/codebase-memory-mcp.exe";
+#[derive(Parser)]
+#[command(
+    version,
+    about = "ArchMap Rust Edition offline per-user installation manager"
+)]
+struct Args {
+    #[arg(long, global = true)]
+    root: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Option<Action>,
+}
+#[derive(Subcommand)]
+enum Action {
+    /// Verify and install the package beside this executable, or specify another package.
+    Install {
+        #[arg(long)]
+        package: Option<PathBuf>,
+        #[arg(long)]
+        expected_manifest_sha256: Option<String>,
+    },
+    Status,
+    Verify,
+    Rollback,
+    /// Forward all arguments after -- to the selected release.
+    Launch {
+        #[arg(long)]
+        cli: bool,
+        #[arg(last = true)]
+        args: Vec<OsString>,
+    },
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct Active {
+    current: String,
+    previous: Option<String>,
+}
+struct Install {
+    root: PathBuf,
+}
+
+fn atomic(path: &Path, data: &[u8]) -> R<()> {
+    let mut temp =
+        tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing destination directory")?)?;
+    temp.write_all(data)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    Ok(())
+}
+impl Install {
+    fn open(root: &Path, create: bool) -> R<Self> {
+        if !root.exists() && create {
+            fs::create_dir_all(root)?
+        }
+        let root = dunce::canonicalize(root)?;
+        let marker = root.join("archmap-rust.root");
+        if !marker.exists() && create {
+            if fs::read_dir(&root)?.next().is_some() {
+                return Err(
+                    "Install root contains other files. Select a dedicated empty directory.".into(),
+                );
+            }
+            let mut temp = tempfile::NamedTempFile::new_in(&root)?;
+            temp.write_all(MARKER.as_bytes())?;
+            temp.as_file().sync_all()?;
+            temp.persist_noclobber(&marker)?;
+        }
+        if fs::read_to_string(package::checked_file(&root, "archmap-rust.root")?)? != MARKER {
+            return Err("Directory is not an ArchMap Rust installation".into());
+        }
+        Ok(Self { root })
+    }
+    fn lock(&self) -> R<File> {
+        let lock = self.root.join("maintenance.lock");
+        if lock.exists() {
+            package::checked_file(&self.root, "maintenance.lock")?;
+        }
+        let f = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(lock)?;
+        f.try_lock()?;
+        Ok(f)
+    }
+    fn active(&self) -> R<Active> {
+        let a: Active = serde_json::from_slice(&fs::read(package::checked_file(
+            &self.root,
+            "active.json",
+        )?)?)?;
+        if !valid_digest(&a.current) || a.previous.as_ref().is_some_and(|h| !valid_digest(h)) {
+            return Err("Invalid release pointer".into());
+        }
+        Ok(a)
+    }
+    fn release(&self, id: &str) -> R<(PathBuf, Manifest)> {
+        if !valid_digest(id) {
+            return Err("Invalid release identifier".into());
+        }
+        let path = self.root.join("releases").join(id);
+        if dunce::canonicalize(&path)? != path {
+            return Err("Redirected release directory".into());
+        }
+        let (actual, m) = load(&path)?;
+        if actual != id {
+            return Err("Installed release manifest changed".into());
+        }
+        Ok((path, m))
+    }
+    fn save(&self, a: &Active) -> R<()> {
+        atomic(
+            &self.root.join("active.json"),
+            &serde_json::to_vec_pretty(a)?,
+        )?;
+        Ok(())
+    }
+    fn install(&self, source: &Path, id: &str, manifest: &Manifest) -> R<()> {
+        let _lease = self.lock()?;
+        let prev = if self.root.join("active.json").exists() {
+            Some(self.active()?)
+        } else {
+            None
+        };
+        let releases = self.root.join("releases");
+        fs::create_dir_all(&releases)?;
+        if dunce::canonicalize(&releases)? != releases {
+            return Err("Redirected releases directory".into());
+        }
+        let dest = releases.join(id);
+        if dest.exists() {
+            let (p, m) = self.release(id)?;
+            verify(&p, None, &m)?;
+        } else {
+            let stage = tempfile::Builder::new()
+                .prefix(".staging-")
+                .tempdir_in(&releases)?;
+            verify(source, Some(stage.path()), manifest)?;
+            fs::copy(
+                package::checked_file(source, "manifest.json")?,
+                stage.path().join("manifest.json"),
+            )?;
+            if load(stage.path())?.0 != id {
+                return Err("Package changed during staging".into());
+            }
+            fs::rename(stage.path(), &dest)?;
+        }
+        // The small first-install launcher remains the compatible entry point for
+        // format 1. Both product binaries and all app assets are release-local.
+        let launcher = self.root.join("ArchMap Rust.exe");
+        if !launcher.exists() {
+            let mut tmp = tempfile::NamedTempFile::new_in(&self.root)?;
+            std::io::copy(&mut File::open(std::env::current_exe()?)?, &mut tmp)?;
+            tmp.as_file().sync_all()?;
+            tmp.persist_noclobber(launcher)?;
+        }
+        if prev.as_ref().is_none_or(|a| a.current != id) {
+            self.save(&Active {
+                current: id.into(),
+                previous: prev.map(|a| a.current),
+            })?;
+        }
+        Ok(())
+    }
+    fn rollback(&self) -> R<()> {
+        let _lease = self.lock()?;
+        let a = self.active()?;
+        let prior = a.previous.ok_or("No previous release")?;
+        let (path, m) = self.release(&prior)?;
+        verify(&path, None, &m)?;
+        self.save(&Active {
+            current: prior,
+            previous: Some(a.current),
+        })
+    }
+    fn launch(&self, cli: bool, args: &[OsString]) -> R<ExitCode> {
+        let (p, m) = self.release(&self.active()?.current)?;
+        let name = if cli {
+            "archmap.exe"
+        } else {
+            "archmap-desktop.exe"
+        };
+        let path = package::checked_file(&p, name)?;
+        // The window is a small launcher. Its code, the task host and the engine are separate files, so all of them
+        // are checked. Older releases list only some of these.
+        let parts: &[&str] = if cli {
+            &["archmap.exe"]
+        } else {
+            &[
+                "archmap-desktop.exe",
+                "archmap-desktop.dll",
+                "archmap-host.exe",
+                "archmap.exe",
+            ]
+        };
+        for part in parts {
+            let Some(expected) = m.files.get(*part) else {
+                continue;
+            };
+            if &hash(&package::checked_file(&p, part)?)? != expected {
+                return Err(format!("Executable checksum mismatch: {part}").into());
+            }
+        }
+        let mut cmd = Command::new(path);
+        cmd.args(args);
+        if m.files.contains_key(CBM) {
+            cmd.env("ARCHMAP_CBM", package::checked_file(&p, CBM)?);
+        }
+        if cli {
+            let exit = cmd.status()?.code().unwrap_or(1);
+            return Ok(ExitCode::from(u8::try_from(exit).unwrap_or(1)));
+        }
+        cmd.spawn()?;
+        Ok(ExitCode::SUCCESS)
+    }
+}
+fn run() -> R<ExitCode> {
+    let args = Args::parse();
+    let exe = std::env::current_exe()?;
+    let home = exe.parent().ok_or("Invalid manager location")?;
+    let installed = home.join("archmap-rust.root").is_file();
+    let root = match args.root {
+        Some(p) => p,
+        None if installed => home.to_owned(),
+        None => PathBuf::from(
+            std::env::var_os("LOCALAPPDATA").ok_or("Pass --root or set LOCALAPPDATA")?,
+        )
+        .join("Programs/ArchMap-Rust"),
+    };
+    match args.command {
+        Some(Action::Install {
+            package,
+            expected_manifest_sha256,
+        }) => {
+            let folder = dunce::canonicalize(package.unwrap_or_else(|| home.join("payload")))?;
+            let (id, m) = load(&folder)?;
+            if expected_manifest_sha256.as_ref().is_some_and(|e| *e != id) {
+                return Err("Unexpected package manifest checksum".into());
+            }
+            let i = Install::open(&root, true)?;
+            i.install(&folder, &id, &m)?;
+            println!("Installed {} ({id}) at {}", m.release, i.root.display());
+        }
+        Some(Action::Rollback) => {
+            let i = Install::open(&root, false)?;
+            i.rollback()?;
+            println!("Active {}", i.active()?.current);
+        }
+        Some(Action::Verify) => {
+            let i = Install::open(&root, false)?;
+            let (p, m) = i.release(&i.active()?.current)?;
+            verify(&p, None, &m)?;
+            println!("Verified {} ({} files)", m.release, m.files.len());
+        }
+        Some(Action::Status) => {
+            let i = Install::open(&root, false)?;
+            let a = i.active()?;
+            let (_, m) = i.release(&a.current)?;
+            println!(
+                "{}",
+                serde_json::json!({"release":m.release,"current":a.current,"previous":a.previous,"root":i.root})
+            );
+        }
+        Some(Action::Launch { cli, args }) => {
+            return Install::open(&root, false)?.launch(cli, &args)
+        }
+        None if installed => return Install::open(&root, false)?.launch(false, &[]),
+        None => {
+            Args::command().print_help()?;
+            println!();
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+fn main() -> ExitCode {
+    run().unwrap_or_else(|e| {
+        eprintln!("ArchMap installer: {e}");
+        ExitCode::FAILURE
+    })
+}

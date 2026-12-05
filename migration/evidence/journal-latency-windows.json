@@ -1,0 +1,55 @@
+{
+  "baseline_commit": "b18fd981d5b47a020278aa76faea88d86f025dfa",
+  "rust_release_sha256": "205fe5019d6b3e35591fe2e33af95040bdf488da7db4b81adb28671087d0b5f4",
+  "host": "Windows-11-10.0.26300-SP0",
+  "rows": 10000,
+  "sqlite_bytes": 4112384,
+  "open_questions": 79,
+  "latest_progress": {
+    "A1": "第 9999 次对齐 A1",
+    "A2": "第 9997 次对齐 A2",
+    "A3": "第 9998 次对齐 A3"
+  },
+  "agents": [
+    "codex",
+    "gemini"
+  ],
+  "mismatched_fields": [],
+  "timings": {
+    "python": {
+      "first_observed_ms": 383.281,
+      "samples_ms": [
+        330.077,
+        335.879,
+        320.291,
+        341.849,
+        345.173,
+        418.93,
+        351.856,
+        405.951,
+        412.206,
+        322.664
+      ],
+      "median_ms": 343.511,
+      "nearest_rank_p95_ms": 418.93
+    },
+    "rust_release": {
+      "first_observed_ms": 555.083,
+      "samples_ms": [
+        81.388,
+        83.536,
+        76.426,
+        89.161,
+        90.063,
+        93.964,
+        94.946,
+        96.557,
+        99.466,
+        75.523
+      ],
+      "median_ms": 89.612,
+      "nearest_rank_p95_ms": 99.466
+    }
+  },
+  "scope": "CLI extraction of complete legacy-format journal, including parsing and JSON output; no graphical scrolling or display latency measurement"
+}

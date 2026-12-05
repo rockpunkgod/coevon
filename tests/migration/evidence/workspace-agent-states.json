@@ -1,0 +1,17 @@
+{
+  "cli_sha256": "ca41081ca637c521ec13c6a379b051200de98e8ba15291bac548e87e72ccd659",
+  "source": "native MCP JSON-RPC + private SQLite event readback",
+  "bound_tasks": 0,
+  "external_clients": 4,
+  "reported_states": [
+    "running",
+    "waiting",
+    "completed",
+    "failed"
+  ],
+  "events_are_self_reported": true,
+  "actual_model_spoof_rejected": true,
+  "accepted_verdict_as_status_rejected": true,
+  "readonly_mutation_rejected": true,
+  "model_requests": 0
+}

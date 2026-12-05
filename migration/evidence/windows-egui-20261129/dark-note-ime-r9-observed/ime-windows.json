@@ -1,0 +1,41 @@
+{
+  "client": [
+    89,
+    118,
+    1431,
+    941
+  ],
+  "field": [
+    310,
+    227,
+    670,
+    250
+  ],
+  "same_foreground": true,
+  "popups": [
+    {
+      "class_name": "Windows.UI.Core.CoreWindow",
+      "rect": [
+        0,
+        1,
+        577,
+        401
+      ]
+    },
+    {
+      "class_name": "Windows.UI.Core.CoreWindow",
+      "rect": [
+        0,
+        0,
+        2560,
+        1440
+      ]
+    }
+  ],
+  "physical_crop": [
+    260,
+    195,
+    1130,
+    430
+  ]
+}

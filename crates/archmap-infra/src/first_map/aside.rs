@@ -1,0 +1,244 @@
+//! What is not the program's own code, and so stays off a first map: tests, examples, other people's code, generated code,
+//! documentation and build scripts, by where they are; and tests written inside source files, by how they are marked.
+//! These are rules about names and text only; reading the files is `facts`' job.
+use crate::facts::Function;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Why a file stays out of the stages, if it does: tests, examples, other people's code or generated code.
+pub fn set_aside(file: &str) -> Option<&'static str> {
+    let parts: Vec<&str> = file.split('/').collect();
+    let (name, dirs) = parts.split_last()?;
+    let stem = name.rsplit_once('.').map_or(*name, |(s, _)| s);
+    let lower = stem.to_ascii_lowercase();
+    let dir_is = |names: &[&str]| {
+        dirs.iter()
+            .any(|d| names.contains(&d.to_ascii_lowercase().as_str()))
+    };
+    if dir_is(&[
+        "test",
+        "tests",
+        "__tests__",
+        "spec",
+        "specs",
+        "testing",
+        "testdata",
+    ]) || lower.starts_with("test_")
+        || ["_test", "_tests", ".test", ".spec", "_spec"]
+            .iter()
+            .any(|s| lower.ends_with(s))
+        || stem.ends_with("Tests")
+        || stem.ends_with("Test")
+        || lower == "tests"
+        || lower == "test"
+        || lower == "conftest"
+    {
+        Some("测试")
+    } else if dir_is(&[
+        "example",
+        "examples",
+        "sample",
+        "samples",
+        "demo",
+        "demos",
+        "bench",
+        "benches",
+        "benchmark",
+        "benchmarks",
+    ]) {
+        Some("示例")
+    } else if dir_is(&[
+        "vendor",
+        "third_party",
+        "thirdparty",
+        "third-party",
+        "node_modules",
+        "external",
+        "extern",
+        "deps",
+        "_vendor",
+        "vendored",
+        "_vendored",
+        "3rdparty",
+    ]) {
+        Some("第三方")
+    } else if dir_is(&["doc", "docs", "documentation", "javadoc", "apidoc"]) {
+        Some("文档")
+    } else if dir_is(&[
+        "build",
+        "dist",
+        "target",
+        "generated",
+        "gen",
+        "__pycache__",
+        "obj",
+    ]) || [".g", "_pb2", ".designer", ".generated"]
+        .iter()
+        .any(|s| lower.ends_with(s))
+    {
+        Some("生成的")
+    } else if matches!(lower.as_str(), "build" | "setup" | "noxfile" | "fabfile")
+        && matches!(name.rsplit_once('.').map(|(_, e)| e), Some("rs" | "py"))
+        && !dir_is(&["src", "lib", "source"])
+        || name.ends_with(".cmake")
+        || name.eq_ignore_ascii_case("CMakeLists.txt")
+    {
+        // How the code is built and packaged, not what the program does.
+        Some("构建脚本")
+    } else {
+        None
+    }
+}
+
+/// The files set aside, by why; the map's note counts them.
+pub(super) fn tally(definitions: &[Function]) -> BTreeMap<&'static str, BTreeSet<&str>> {
+    let mut aside: BTreeMap<&'static str, BTreeSet<&str>> = BTreeMap::new();
+    for f in definitions {
+        if let Some(why) = set_aside(&f.file) {
+            aside.entry(why).or_default().insert(&f.file);
+        }
+    }
+    aside
+}
+
+/// A function named like a test (`tests.…`, `test_…`) wherever it is.
+pub(super) fn is_test_function(f: &Function) -> bool {
+    f.name
+        .split('.')
+        .any(|p| p == "tests" || p == "test" || p.starts_with("test_"))
+}
+
+/// The keys of the definitions in one file that are tests by how they are written: right under a test attribute
+/// (`#[test]`, `[Fact]`, `@Test` …), or inside a Rust `#[cfg(test)]` module (where Rust's tests usually live).
+pub(super) fn tests_in(file: &str, text: &str, definitions: &[&Function]) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let modules = if file.ends_with(".rs") {
+        test_modules(&lines)
+    } else {
+        Vec::new()
+    };
+    definitions
+        .iter()
+        .filter(|f| {
+            let at = f.line as usize;
+            let in_module = modules.iter().any(|(from, to)| *from < at && at <= *to);
+            in_module || test_marked(&lines, at)
+        })
+        .map(|f| f.key.clone())
+        .collect()
+}
+
+/// The lines (1-based, first and last) of each `#[cfg(test)] mod name { … }` in a Rust file, by its braces. A module
+/// declared with `mod name;` lives in another file and is no range here.
+fn test_modules(lines: &[&str]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        if !line.trim_start().starts_with("#[cfg(test)]") {
+            continue;
+        }
+        let Some(head) = (i + 1..lines.len().min(i + 4)).find(|&k| {
+            let t = lines[k].trim_start();
+            (t.starts_with("mod ") || t.starts_with("pub mod ") || t.starts_with("pub(crate) mod "))
+                && !t.ends_with(';')
+        }) else {
+            continue;
+        };
+        let mut depth = 0i64;
+        let mut opened = false;
+        for (k, l) in lines.iter().enumerate().skip(head) {
+            for c in l.chars() {
+                match c {
+                    '{' => {
+                        depth += 1;
+                        opened = true;
+                    }
+                    '}' => depth -= 1,
+                    _ => {}
+                }
+            }
+            if opened && depth <= 0 {
+                out.push((head + 1, k + 1));
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Whether a definition is marked as a test: on its own first line, or on the lines right above it, going up only through
+/// attributes, comments and blank lines (`#[test]`, `[Fact]`, `@Test`, `@pytest.mark…`).
+fn test_marked(lines: &[&str], at: usize) -> bool {
+    const MARKS: [&str; 12] = [
+        "#[test",
+        "#[tokio::test",
+        "#[rstest",
+        "#[test_case",
+        "#[wasm_bindgen_test",
+        "#[bench",
+        "[Fact",
+        "[Theory",
+        "[Test",
+        "[TestMethod",
+        "@Test",
+        "@pytest",
+    ];
+    let marked = |l: &str| MARKS.iter().any(|m| l.trim_start().starts_with(m));
+    if at == 0 || lines.get(at - 1).is_some_and(|l| marked(l)) {
+        return at != 0;
+    }
+    for k in (0..at - 1).rev() {
+        let t = lines[k].trim();
+        if marked(t) {
+            return true;
+        }
+        let attribute_or_comment = t.is_empty()
+            || t.starts_with("#[")
+            || t.starts_with("//")
+            || t.starts_with("/*")
+            || t.starts_with('*')
+            || t.starts_with('#') && !t.starts_with("#!")
+            || (t.starts_with('[') && t.ends_with(']'))
+            || t.starts_with('@');
+        if !attribute_or_comment {
+            return false;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tests_examples_and_generated_code_stay_out() {
+        assert_eq!(set_aside("tests/test_orders.py"), Some("测试"));
+        assert_eq!(set_aside("src/orders_test.go"), Some("测试"));
+        assert_eq!(set_aside("win/Tests/MapTests.cs"), Some("测试"));
+        assert_eq!(set_aside("examples/demo.py"), Some("示例"));
+        assert_eq!(set_aside("vendor/lib/x.c"), Some("第三方"));
+        assert_eq!(set_aside("proto/orders_pb2.py"), Some("生成的"));
+        assert_eq!(set_aside("src/bin/main.rs"), None);
+        assert_eq!(set_aside("pip/_vendor/rich/console.py"), Some("第三方"));
+        assert_eq!(set_aside("crates/ring/build.rs"), Some("构建脚本"));
+        assert_eq!(set_aside("cmake/GNUInstallDirs.cmake"), Some("构建脚本"));
+        assert_eq!(set_aside("src/builder.rs"), None);
+        assert_eq!(set_aside("src/build.rs"), None);
+        assert_eq!(set_aside("doc/html/dynsections.js"), Some("文档"));
+        assert_eq!(set_aside("src/orders.py"), None);
+    }
+
+    #[test]
+    fn a_test_module_is_bounded_by_its_braces_and_a_declared_one_is_elsewhere() {
+        let text = "#[cfg(test)]\nmod tests;\n\npub fn real() {}\n\n#[test]\nfn t() {}\npub fn after() {}\n\n#[cfg(test)]\nmod inner {\n    fn helper() {}\n}\n\npub fn last() {}\n";
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(test_modules(&lines), [(11, 13)]);
+        // Line numbers of each function, 1-based.
+        assert!(!test_marked(&lines, 4), "real");
+        assert!(test_marked(&lines, 7), "t");
+        assert!(
+            !test_marked(&lines, 8),
+            "after, right below a one-line test"
+        );
+        assert!(!test_marked(&lines, 15), "last");
+    }
+}

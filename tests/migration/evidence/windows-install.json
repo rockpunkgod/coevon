@@ -1,0 +1,31 @@
+{
+  "a": {
+    "archive_sha256": "3e5913d7096aa23c48aa3dded5a274cd6e5f0d3c928a76f0d6523d5ac1f004c0",
+    "manifest_sha256": "ec941fad666ac579ba21303b92ce8c9041ff3af766f8a9cbdc78ee184a0752d8",
+    "cli_sha256": "997805b15707857a3471c2fee0feeddb9aa2d55f27796771386136427e3dfbec",
+    "desktop_sha256": "57f1030e917e96dbe1666f315c364fbafc4c375855a997e9595ab6919c340b9b",
+    "installer_sha256": "df1b3c9a17e9ab389655d73b8388c529f3e72948ee6baf763a9c62abcc866b79",
+    "cbm_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680",
+    "cargo_dependencies_with_notices": 265
+  },
+  "b": {
+    "archive_sha256": "a6a7a9ba8e723fd3e409dc0094b291d0702f665bbfd7c3c118ff22dd488789e5",
+    "manifest_sha256": "8f1fed4314f141c31cd5fc14fa35c9c447c3420942d2423b615fa1d7c552249b",
+    "cli_sha256": "3803e67403a8b3c10d8489e102e8426d134c234afffee97756c12d58bbc87fb0",
+    "desktop_sha256": "57f1030e917e96dbe1666f315c364fbafc4c375855a997e9595ab6919c340b9b",
+    "installer_sha256": "df1b3c9a17e9ab389655d73b8388c529f3e72948ee6baf763a9c62abcc866b79",
+    "cbm_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680",
+    "cargo_dependencies_with_notices": 265
+  },
+  "cli_a": "archmap 3.1.0",
+  "cli_b": "archmap 3.1.0-rehearsal.2",
+  "desktop": {
+    "responsive_window": true,
+    "executable_matched_release": true,
+    "closed_cleanly": true
+  },
+  "old_install_sentinel_preserved": true,
+  "upgrade_verified": true,
+  "rollback_verified": true,
+  "corrupt_rollback_refused": true
+}

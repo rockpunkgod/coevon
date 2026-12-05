@@ -1,0 +1,2124 @@
+//! Drives the real executable the way the window does. No model, provider or network is used.
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    fs,
+    io::{BufRead, BufReader, Write},
+    path::Path,
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::mpsc::{Receiver, channel},
+    time::{Duration, Instant},
+};
+
+struct Host {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    rx: Receiver<Value>,
+    state: HashMap<String, Value>,
+    events: Vec<Value>,
+    next: u64,
+}
+
+impl Host {
+    fn start(root: &Path) -> Self {
+        Self::start_with(root, &[])
+    }
+
+    fn start_with(root: &Path, extra: &[(&str, &Path)]) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_archmap-host"));
+        // Most of these tests drive the strict workflow, an extension; a test of the core turns it off.
+        command
+            .env("ARCHMAP_EXTENSIONS", "strict")
+            .env("ARCHMAP_DESKTOP_STATE", root.join("state/workspace.json"))
+            .env("ARCHMAP_TASK_ROOT", root.join("tasks"))
+            .env("ARCHMAP_ACTIVITY_ROOT", root.join("activity"))
+            .env("ARCHMAP_DATA_DIR", root.join("data"))
+            .env("ARCHMAP_LEGACY_DATA_DIR", root.join("legacy"));
+        // A test's own settings come last, so they win.
+        for (key, value) in extra {
+            command.env(key, value);
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                // Every line must be one JSON message.
+                if tx.send(serde_json::from_str(&line).unwrap()).is_err() {
+                    break;
+                }
+            }
+        });
+        let stdin = child.stdin.take();
+        let host = Self {
+            child,
+            stdin,
+            rx,
+            state: HashMap::new(),
+            events: Vec::new(),
+            next: 0,
+        };
+        let ready = host.rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(ready, json!({"event": "ready", "protocol": 1}));
+        host
+    }
+
+    fn take(&mut self, message: Value) -> Option<Value> {
+        match message["event"].as_str() {
+            Some("state") => {
+                let scope = message["scope"].as_str().unwrap().to_owned();
+                self.state.insert(scope, message["data"].clone());
+            }
+            Some(_) => self.events.push(message),
+            None => return Some(message),
+        }
+        None
+    }
+
+    fn raw(&mut self, line: &str) -> Value {
+        writeln!(self.stdin.as_mut().unwrap(), "{line}").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(90);
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let message = self.rx.recv_timeout(left).expect("reply");
+            if let Some(reply) = self.take(message) {
+                return reply;
+            }
+        }
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.next += 1;
+        let request = json!({"id": self.next, "method": method, "params": params});
+        let reply = self.raw(&request.to_string());
+        assert_eq!(reply["id"], self.next);
+        match reply["error"].as_str() {
+            Some(error) => Err(error.to_owned()),
+            None => Ok(reply["result"].clone()),
+        }
+    }
+
+    fn until(&mut self, what: &str, ready: impl Fn(&Self) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(90);
+        while !ready(self) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let message = self
+                .rx
+                .recv_timeout(left)
+                .unwrap_or_else(|_| panic!("timed out: {what}"));
+            assert!(self.take(message).is_none(), "unexpected reply");
+        }
+    }
+}
+impl Drop for Host {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn git(repo: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["-c", "user.name=Fixture"])
+        .args(["-c", "user.email=fixture@example.invalid"])
+        .args(args)
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{error}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+fn project(root: &Path) -> std::path::PathBuf {
+    let repo = root.join("repo");
+    fs::create_dir_all(repo.join("docs")).unwrap();
+    fs::create_dir_all(repo.join("src")).unwrap();
+    for name in ["a", "b"] {
+        fs::write(
+            repo.join(format!("src/{name}.py")),
+            format!("def {name}():\n    return 1\n"),
+        )
+        .unwrap();
+    }
+    let map = repo.join("docs/arch-map.json");
+    let body = json!({"schema": 2, "project": "协议测试", "stages": [
+        {"id": "A", "main": true, "name": "订单", "nodes": [
+            {"id": "A1", "title": "创建", "what": "创建订单", "code": ["src/a.py:a"]},
+            {"id": "A2", "title": "核对", "what": "核对订单", "code": ["src/b.py:b"]},
+        ]},
+    ]});
+    fs::write(&map, body.to_string()).unwrap();
+    git(&repo, &["init", "-q", "-b", "work"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "base"]);
+    map
+}
+
+#[test]
+fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = map.parent().unwrap().parent().unwrap().to_owned();
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    let mut host = Host::start(&root);
+
+    // Malformed and unknown requests answer instead of hanging or ending the process.
+    assert!(host.raw("not json")["error"].is_string());
+    let unknown = host.raw(r#"{"id": 900, "method": "deleteEverything", "params": {}}"#);
+    assert_eq!(unknown["id"], 900);
+    assert!(unknown["error"].is_string());
+    assert!(host.call("copyTodos", json!({})).is_ok());
+    assert!(host.call("prepareReview", json!({})).is_err());
+
+    host.call("openProject", json!({"map": map})).unwrap();
+    assert_eq!(host.state["project"]["name"], "协议测试");
+    assert_eq!(
+        host.state["project"]["activityRoot"]
+            .as_str()
+            .map(Path::new),
+        Some(root.join("activity").as_path()),
+        "the window must watch the folder agents write to"
+    );
+    host.until("repository check", |h| {
+        h.state["repo"]["text"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("工作区干净"))
+    });
+
+    // A to-do is addressed by identity, so reordering cannot redirect an edit.
+    host.call("addTodos", json!({"steps": ["A1", "A2", "missing"]}))
+        .unwrap();
+    let keys: Vec<String> = host.state["todos"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["key"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(keys.len(), 2);
+    host.call("moveTodo", json!({"key": keys[0], "up": false}))
+        .unwrap();
+    host.call("editTodo", json!({"key": keys[0], "note": "改 A1"}))
+        .unwrap();
+    let items = &host.state["todos"]["items"];
+    assert_eq!(
+        (&items[1]["step"], &items[1]["note"]),
+        (&json!("A1"), &json!("改 A1"))
+    );
+    assert!(
+        host.call("removeTodo", json!({"key": "gone-1"})).is_err(),
+        "an entry that no longer exists must not resolve to another one"
+    );
+    host.call("checkTodo", json!({"key": keys[1], "on": false}))
+        .unwrap();
+
+    host.call("prepareReview", json!({"proposal": null}))
+        .unwrap();
+    host.until("review", |h| h.state["review"].is_object());
+    let review = host.state["review"].clone();
+    let entries = review["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1, "only checked entries are reviewed");
+    assert_eq!(entries[0]["step"], "A1");
+    // Each agent's known models come with the form, so a model is picked rather than typed.
+    for (agent, model) in [("codex", "gpt-6.2-astra"), ("gemini", "gemini-4-neon")] {
+        assert!(
+            review["models"][agent]
+                .as_array()
+                .is_some_and(|models| models.contains(&json!(model))),
+            "{agent}: {}",
+            review["models"]
+        );
+    }
+    let role = review["roles"][0]["id"].as_str().unwrap().to_owned();
+
+    // Freezing without a passed check is refused, as is confirming an outdated review.
+    let revision = review["revision"].clone();
+    assert!(review.get("limits").is_none());
+    host.call("setLimits", json!({"actions":40,"minutes":30}))
+        .unwrap();
+    assert_eq!(
+        host.state["review"]["limits"],
+        json!({"actions":40,"minutes":30})
+    );
+    assert!(
+        host.call("freezeReview", json!({"revision":revision}))
+            .unwrap_err()
+            .contains("变化")
+    );
+    assert!(host.call("setLimits", json!({"actions":0})).is_err());
+    assert!(
+        host.call("setLimits", json!({"minutes":-1}))
+            .unwrap_err()
+            .contains("上限请填写")
+    );
+    assert_eq!(host.state["review"]["limits"]["actions"], 40);
+    host.call("setLimits", json!({"minutes":1})).unwrap();
+    assert_eq!(host.state["review"]["limits"], json!({"minutes":1}));
+    host.call("setLimits", json!({})).unwrap();
+    assert!(host.state["review"].get("limits").is_none());
+    assert_eq!(host.state["review"]["revision"], revision);
+    assert!(
+        host.call("freezeReview", json!({"revision": revision}))
+            .is_err()
+    );
+    host.call(
+        "requireTest",
+        json!({"role": role, "name": "billing-check"}),
+    )
+    .unwrap();
+    assert_ne!(host.state["review"]["revision"], revision);
+    let stale = host
+        .call("freezeReview", json!({"revision": revision}))
+        .unwrap_err();
+    assert!(stale.contains("变化"), "{stale}");
+
+    // Choosing an agent that cannot be contained here explains itself at once.
+    host.call(
+        "setRole",
+        json!({"role": role, "field": "provider", "value": "claude"}),
+    )
+    .unwrap();
+    assert!(
+        host.state["review"]["roles"][0]["limits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|limit| limit["tone"] == "danger")
+    );
+    assert!(
+        host.call(
+            "setScope",
+            json!({"role": role, "file": "../outside.py", "on": true})
+        )
+        .is_err()
+    );
+
+    // Task actions need an open task of the same round.
+    let refused = host
+        .call(
+            "runTask",
+            json!({"seen": {"task": "run-none", "attempt": 1}, "run": {"action": "accept"}}),
+        )
+        .unwrap_err();
+    assert!(refused.contains("变化"), "{refused}");
+    assert!(host.call("stopTask", json!({"task": "run-none"})).is_err());
+
+    // Nothing above touched the repository or created a task.
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+    let tasks = fs::read_dir(root.join("tasks")).map_or(0, |rows| rows.count());
+    assert_eq!(tasks, 0);
+
+    // A dirty checkout is reported after a refresh, never as clean.
+    fs::write(repo.join("src/a.py"), "def a():\n    return 2\n").unwrap();
+    host.call("refreshRepo", json!({})).unwrap();
+    host.until("dirty checkout", |h| h.state["repo"]["tone"] == "warn");
+
+    // An outside edit reloads the map and tells the window.
+    let revision = host.state["project"]["revision"].clone();
+    let edited = fs::read_to_string(&map).unwrap().replace("创建", "新建");
+    fs::write(&map, edited).unwrap();
+    host.until("map reload", |h| h.state["project"]["revision"] != revision);
+
+    // Repeated chat-only requests must still let the preference-save deadline fire.
+    host.call("chatDraft", json!({"text": "save while paging"}))
+        .unwrap();
+    assert_eq!(host.state["chat"]["draft"], "save while paging");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let settings = root.join("state/workspace.json");
+    loop {
+        host.call("chatPage", json!({"page": 0})).unwrap();
+        if fs::read_to_string(&settings).is_ok_and(|data| data.contains("save while paging")) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "draft was not saved while paging"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    // Closing the window ends the process promptly and keeps the user's work.
+    drop(host.stdin.take());
+    let started = Instant::now();
+    while host.child.try_wait().unwrap().is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "host kept running"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(host.child.wait().unwrap().success());
+    let mut again = Host::start(&root);
+    again.call("openProject", json!({"map": map})).unwrap();
+    let items = &again.state["todos"]["items"];
+    assert_eq!(
+        (&items[1]["note"], &items[0]["checked"]),
+        (&json!("改 A1"), &json!(false))
+    );
+}
+
+/// Windows temp paths can arrive in their short form, which would not match Git's answer.
+fn dunce(path: &Path) -> std::path::PathBuf {
+    let full = fs::canonicalize(path).unwrap();
+    let text = full.to_string_lossy();
+    text.strip_prefix(r"\\?\")
+        .map_or_else(|| full.clone(), Into::into)
+}
+
+#[test]
+fn create_map_opens_an_external_draft_and_keeps_existing_files() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let repo = root.join("仓库");
+    fs::create_dir(&repo).unwrap();
+    let mut host = Host::start(&root);
+    let params = json!({"repo":repo});
+    assert!(
+        host.call("createMap", json!({"repo":repo.join("missing")}))
+            .unwrap_err()
+            .contains("目录")
+    );
+    // A malformed configuration and no code leave an open, usable map with no steps yet, made in the background.
+    fs::write(repo.join("package.json"), b"{").unwrap();
+    assert_eq!(
+        host.call("createMap", params.clone()).unwrap(),
+        json!({"asked": 1})
+    );
+    assert!(
+        host.call("createMap", params.clone())
+            .unwrap_err()
+            .contains("正在")
+    );
+    host.until("the map with no steps and the notice", |h| {
+        h.state
+            .get("creating")
+            .is_some_and(|c| c["asked"] == 1 && c["state"] != "reading")
+            && h.events
+                .iter()
+                .any(|m| m["text"] == "没能从项目配置里读出接口模块，Agent 画地图时会补")
+    });
+    assert_eq!(host.state["creating"]["state"], "empty");
+    assert!(
+        !host.state["creating"]["problem"]
+            .as_str()
+            .unwrap()
+            .is_empty()
+    );
+    let hash = format!("{:x}", Sha256::digest(repo.to_str().unwrap().as_bytes()));
+    let path = root
+        .join("state/maps")
+        .join(format!("仓库-{}", &hash[..8]))
+        .join("arch-map.json");
+    assert_eq!(
+        dunce(Path::new(host.state["project"]["map"].as_str().unwrap())),
+        path
+    );
+    assert_eq!(
+        host.state["project"]["mapState"],
+        json!({"steps":0,"empty":true,"problems":1})
+    );
+    let raw = fs::read(&path).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&raw).unwrap(),
+        json!({"schema":2,"project":"仓库","repo":repo,"root":".","modules":[],"stages":[],"history":[]})
+    );
+    assert_eq!(
+        host.call("openProject", json!({"repo":repo, "map":path}))
+            .unwrap(),
+        Value::Null
+    );
+    assert!(
+        host.call("createMap", params.clone())
+            .unwrap_err()
+            .contains("已有文件")
+    );
+    assert_eq!(fs::read(&path).unwrap(), raw);
+    let mut second = Host::start(&root);
+    second
+        .call("openProject", json!({"repo":repo, "map":path}))
+        .unwrap();
+    host.call("draftMap", json!({})).unwrap();
+    assert_eq!(
+        second.call("draftMap", json!({})).unwrap_err(),
+        "已经有一项画地图的工作"
+    );
+    assert_eq!(
+        host.state["todos"]["items"][0]["map"],
+        json!({"kind":"draft","title":"画架构地图","steps":[]})
+    );
+    assert_eq!(host.state["project"]["mapState"]["pending"], "draft");
+    assert_eq!(
+        host.call("draftMap", json!({})).unwrap_err(),
+        "已经有一项画地图的工作"
+    );
+    assert!(
+        host.call("fixMap", json!({}))
+            .unwrap_err()
+            .contains("没有对应的步骤")
+    );
+    let key = host.state["todos"]["items"][0]["key"].clone();
+    host.call("removeTodo", json!({"key":key})).unwrap();
+    assert!(host.state["project"]["mapState"].get("pending").is_none());
+    host.call("openProject", json!({"repo":repo,"map":path}))
+        .unwrap();
+    second.call("draftMap", json!({})).unwrap();
+    assert_eq!(second.state["todos"]["items"].as_array().unwrap().len(), 1);
+    assert_eq!(fs::read_dir(&repo).unwrap().count(), 1);
+    fs::write(
+        repo.join("manifest.json"),
+        r#"{"manifest_version":3,"permissions":["storage","storage"]}"#,
+    )
+    .unwrap();
+    let custom = root.join("state/chosen/custom.json");
+    host.call("createMap", json!({"repo":repo, "map":custom}))
+        .unwrap();
+    host.until("the second map", |h| {
+        h.state["creating"]["asked"] == 2 && h.state["creating"]["state"] != "reading"
+    });
+    let imported: Value = serde_json::from_slice(&fs::read(custom).unwrap()).unwrap();
+    assert_eq!(imported["modules"].as_array().unwrap().len(), 1);
+    assert_eq!(imported["modules"][0]["id"], "perm-storage");
+    fs::create_dir(repo.join("docs")).unwrap();
+    fs::write(repo.join("docs/arch-map.json"), b"original").unwrap();
+    assert_eq!(
+        host.call("createMap", params).unwrap_err(),
+        "这个仓库已经有地图，请直接打开它"
+    );
+    assert_eq!(
+        fs::read(repo.join("docs/arch-map.json")).unwrap(),
+        b"original"
+    );
+}
+
+#[test]
+fn fix_map_uses_current_code_and_keeps_its_step_scope_across_reopen() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let map = project(&root);
+    let mut host = Host::start(&root);
+    let params = json!({"map":map});
+    host.call("openProject", params.clone()).unwrap();
+    assert_eq!(host.state["project"]["mapState"]["problems"], 0);
+    assert_eq!(
+        host.call("fixMap", json!({})).unwrap_err(),
+        "地图和代码是一致的，没有要补的"
+    );
+    fs::write(root.join("repo/src/b.py"), "def renamed(): pass").unwrap();
+    host.call("fixMap", json!({})).unwrap();
+    assert_eq!(
+        host.state["project"]["mapState"],
+        json!({"steps":2,"empty":false,"problems":1,"pending":"fix"})
+    );
+    host.call("openProject", params).unwrap();
+    let item = &host.state["todos"]["items"][0];
+    assert_eq!(
+        item["map"],
+        json!({"kind":"fix","title":"更新地图：1 步和代码对不上","steps":["A2"]})
+    );
+    assert_eq!(item["targets"], json!(["A2"]));
+    assert_eq!(item["roles"], json!(["总设计、前端"]));
+    assert_eq!(
+        host.call("fixMap", json!({})).unwrap_err(),
+        "已经有一项补地图的工作"
+    );
+}
+
+#[test]
+fn usage_and_limit_decision_survive_log_paging_restart_and_retry() {
+    use archmap_infra::{map_edit, worktree::Worktree};
+    use archmap_runtime::{
+        journal::{Event, Journal, Source},
+        run_host::TaskHost,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let tasks = root.join("tasks");
+    fs::create_dir(&tasks).unwrap();
+    let work = Worktree::create(&root.join("repo"), &map, &tasks).unwrap();
+    let folder = work.repo.parent().unwrap();
+    let id = folder.file_name().unwrap().to_str().unwrap();
+    let assignment = |step, file| json!({"role":"backend","provider":"codex","model":"offline","effort":"","steps":[step],"files":[file],"depends_on":[],"reviewer":"audit","required_tests":[]});
+    let input = json!({"prompt":"测试","reviewer":{"provider":"manual","model":"","effort":""},"limits":{"actions":40}});
+    TaskHost::initialize(work.clone(), serde_json::from_value(json!({"task":id,"map_revision":map_edit::revision(&map,&fs::read(&map).unwrap()).unwrap(),"base":work.base,"branch":work.target,
+        "assignments":{"first":assignment("A1","src/a.py"),"second":assignment("A2","src/b.py")}})).unwrap(),
+        serde_json::from_value(json!({"first":input,"second":input})).unwrap()).unwrap();
+    let mut journal = Journal::open(&folder.join("v31.sqlite")).unwrap();
+    let (mut seq, mut state) = journal.load(id).unwrap().unwrap();
+    state.stop();
+    let mut log = |stage: &str, source, kind: &str, payload: Value| {
+        seq = journal
+            .save(
+                seq,
+                &state,
+                &Event {
+                    stage_id: stage.into(),
+                    role_id: "backend".into(),
+                    agent: "fixture".into(),
+                    steps: vec![],
+                    source,
+                    kind: kind.into(),
+                    payload,
+                },
+            )
+            .unwrap();
+    };
+    log(
+        "first",
+        Source::Runner,
+        "usage",
+        json!({"stage":"first","attempt":1,"actions":1,"seconds":2,"calls":1,"input_tokens":20000,"output_tokens":400}),
+    );
+    log(
+        "second",
+        Source::SelfReport,
+        "usage",
+        json!({"actions":9000,"seconds":9000}),
+    );
+    for _ in 0..24 {
+        log(
+            "second",
+            Source::Runner,
+            "cli_activity",
+            json!({"kind":"command_execution"}),
+        );
+    }
+    log(
+        "second",
+        Source::Runner,
+        "usage",
+        json!({"stage":"second","attempt":1,"actions":40,"seconds":190,"calls":11,"input_tokens":100000,"output_tokens":3000}),
+    );
+    log(
+        "second",
+        Source::Runner,
+        "limit_reached",
+        json!({"stage":"second","attempt":1,"kind":"actions","limit":40}),
+    );
+    log(
+        "second",
+        Source::Runner,
+        "stopped",
+        json!({"reason":"用到了你设的上限：40 个动作"}),
+    );
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map":map})).unwrap();
+    host.call("openTask", json!({"id":id})).unwrap();
+    let usage = json!({"actions":41,"seconds":192,"calls":12,"inputTokens":120000,"outputTokens":3400,
+        "text":"用时 3 分 12 秒 · 41 个动作 · 12 次调用 · 输入 12 万 token · 输出 3,400 token",
+        "short":"3 分钟 · 41 个动作 · 约 12 万 token"});
+    assert_eq!(host.state["task"]["usage"], usage);
+    assert_eq!(host.state["task"]["stages"][0]["usage"]["actions"], 1);
+    assert_eq!(host.state["task"]["stages"][1]["usage"]["actions"], 40);
+    assert_eq!(
+        host.state["task"]["stages"][1]["limits"],
+        json!({"actions":40})
+    );
+    assert_eq!(host.state["task"]["next"], "rework");
+    assert_eq!(host.state["task"]["suggested"], "second");
+    let decisions = host.state["decisions"]["items"].clone();
+    assert_eq!(decisions.as_array().unwrap().len(), 1);
+    assert_eq!(decisions[0]["kind"], "limit");
+    assert_eq!(decisions[0]["title"], "创建、核对");
+    assert_eq!(decisions[0]["why"], "用到了你设的上限：40 个动作");
+    assert_eq!(
+        decisions[0]["target"],
+        json!({"page":"tasks","task":id,"stage":"second"})
+    );
+    // A page says which it is of how many: the latest is the first page, the earliest the last.
+    let pages = host.state["task"]["log"]["pages"].as_u64().unwrap();
+    assert!(pages >= 1);
+    assert_eq!(host.state["task"]["log"]["page"], 1);
+    host.call("taskLog", json!({"page":"earliest"})).unwrap();
+    assert_eq!(host.state["task"]["log"]["page"], pages);
+    assert_eq!(host.state["task"]["usage"], usage);
+    drop(host);
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map":map})).unwrap();
+    assert_eq!(host.state["decisions"]["items"], decisions);
+    host.call("openTask", json!({"id":id})).unwrap();
+    host.call("runTask",json!({"seen":{"task":id,"attempt":1},"run":{"action":"retry","reason":"提高上限","limits":{"actions":50}}})).unwrap();
+    host.until("retry ready to start", |h| {
+        h.state["task"]["attempt"] == 2 && h.state["task"]["next"] == "start"
+    });
+    assert_eq!(host.state["task"]["usage"], usage);
+    assert_eq!(host.state["task"]["next"], "start");
+    assert_eq!(
+        host.state["task"]["stages"][1]["limits"],
+        json!({"actions":50})
+    );
+    assert!(
+        host.state["decisions"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["kind"] != "limit")
+    );
+    let reopened = TaskHost::open(folder).unwrap();
+    for stage in ["first", "second"] {
+        assert_eq!(
+            json!(reopened.frozen_stage(stage).unwrap().limits),
+            json!({"actions":50})
+        );
+    }
+}
+
+#[test]
+fn task_cards_and_step_rows_follow_the_open_project_and_incremental_updates() {
+    use archmap_runtime::{
+        Coordinator,
+        journal::{Event, Journal, Source},
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let other_map = project(&root.join("other"));
+    let repo = root.join("repo");
+    let base = git(&repo, &["rev-parse", "HEAD"]);
+    let write_task = |id: &str, modern: bool| {
+        let folder = root.join("tasks").join(id);
+        let work = folder.join("work");
+        fs::create_dir_all(&work).unwrap();
+        let metadata = json!({"main":repo,"original_map":map,"repo":work,"map":work.join("map.json"),
+            "base":base,"branch":"fixture","target":"work"});
+        let file = if modern {
+            "v31-worktree.json"
+        } else {
+            "task.json"
+        };
+        fs::write(folder.join(file), metadata.to_string()).unwrap();
+        folder
+    };
+    let assignment = |steps: &[&str]| {
+        json!({"role":"backend","provider":"codex","model":"fixture","effort":"",
+            "steps":steps,"files":[],"depends_on":[],"reviewer":"design","required_tests":[]})
+    };
+    let state = |id: &str, assignments: Value| {
+        Coordinator::new(
+            serde_json::from_value(json!({"task":id,"map_revision":"fixture","base":base,
+                "branch":"fixture","assignments":assignments}))
+            .unwrap(),
+        )
+        .unwrap()
+    };
+    let event = |kind: &str| Event {
+        stage_id: "one".into(),
+        role_id: "backend".into(),
+        agent: String::new(),
+        steps: Vec::new(),
+        source: Source::Git,
+        kind: kind.into(),
+        payload: Value::Null,
+    };
+    let current = write_task("run-current", true);
+    fs::write(
+        current.join("v31-host.json"),
+        json!({"requirements":[
+            {"requirement":"feature","version":1,"goal":"测试派工","items":[]}
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let mut journal = Journal::open(&current.join("v31.sqlite")).unwrap();
+    let start = state(
+        "run-current",
+        json!({
+            "one":assignment(&["A2","A1","MISSING"]),"two":assignment(&["A1"])
+        }),
+    );
+    let revision = journal.save(0, &start, &event("created")).unwrap();
+    let closed = write_task("run-closed", true);
+    Journal::open(&closed.join("v31.sqlite"))
+        .unwrap()
+        .save(
+            0,
+            &state("run-closed", json!({"one":assignment(&["A2"])})),
+            &event("merged"),
+        )
+        .unwrap();
+    write_task("run-legacy", false);
+
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map":map})).unwrap();
+    let cards = host.state["tasks"]["cards"].as_array().unwrap();
+    let listed = cards
+        .iter()
+        .map(|card| json!([card["id"], card["title"], card["group"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        json!(listed),
+        json!([
+            ["run-current", "创建、核对", "waiting"],
+            ["run-closed", "核对", "closed"],
+            ["run-legacy", null, "legacy"]
+        ])
+    );
+    let row = |id: &str, state: &str, tone: &str| json!({"task":id,"state":state,"tone":tone});
+    assert_eq!(
+        host.state["tasks"]["steps"]["A1"],
+        json!([row("run-current", "已指派", "neutral")])
+    );
+    assert_eq!(
+        host.state["tasks"]["steps"]["A2"],
+        json!([
+            row("run-closed", "已合入", "success"),
+            row("run-current", "已指派", "neutral")
+        ])
+    );
+    assert_eq!(
+        host.state["requirements"]["items"][0]["steps"],
+        json!(["A1", "A2", "MISSING"])
+    );
+
+    let mut updated = state("run-current", json!({"one":assignment(&["A2"])}));
+    updated.stop();
+    journal.save(revision, &updated, &event("stopped")).unwrap();
+    host.call("openTask", json!({"id":"run-current"})).unwrap();
+    assert_eq!(host.state["tasks"]["cards"][0]["title"], "核对");
+    assert_eq!(host.state["tasks"]["cards"][0]["group"], "waiting");
+    assert_eq!(
+        host.state["tasks"]["steps"],
+        json!({"A2":[
+            row("run-closed","已合入","success"), row("run-current","已停止","warn")
+        ]})
+    );
+    assert_eq!(
+        host.state["requirements"]["items"][0]["steps"],
+        json!(["A2"])
+    );
+    let tasks = host.state["tasks"].clone();
+    host.call("refreshTasks", json!({})).unwrap();
+    assert_eq!(host.state["tasks"], tasks);
+
+    let raw = fs::read_to_string(&map).unwrap().replace("核对", "复核");
+    fs::write(&map, raw).unwrap();
+    host.until("updated task title", |h| {
+        h.state["tasks"]["cards"][0]["title"] == "复核"
+    });
+    host.call("openProject", json!({"map":other_map})).unwrap();
+    assert_eq!(
+        host.state["tasks"],
+        json!({"cards":[],"steps":{},"warnings":[]})
+    );
+    assert_eq!(host.state["requirements"], json!({"items":[]}));
+    assert_eq!(host.state["decisions"], json!({"items":[]}));
+}
+
+#[test]
+fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
+    use archmap_infra::{map_edit, worktree::Worktree};
+    use archmap_runtime::{
+        Delivery,
+        journal::{Event, Journal, Source},
+        run_host::TaskHost,
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let both = |a, b| format!("def a():\n    return {a}\n\ndef b():\n    return {b}\n");
+    git(&repo, &["config", "core.autocrlf", "false"]);
+    git(&repo, &["config", "user.name", "Fixture"]);
+    git(&repo, &["config", "user.email", "fixture@example.invalid"]);
+    let raw = fs::read_to_string(&map)
+        .unwrap()
+        .replace("src/b.py:b", "src/a.py:b");
+    fs::write(&map, &raw).unwrap();
+    fs::write(repo.join("src/a.py"), both(1, 1)).unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "shared source"]);
+    let tasks = root.join("tasks");
+    fs::create_dir(&tasks).unwrap();
+    let work = Worktree::create(&repo, &map, &tasks).unwrap();
+    let folder = work.repo.parent().unwrap();
+    let id = folder.file_name().unwrap().to_str().unwrap();
+    let seen = json!({"task":id,"attempt":1});
+    let criteria = json!([{"key":"1","text":"可核对交付状态"}]);
+    let h = TaskHost::initialize(work.clone(), serde_json::from_value(json!({
+        "task":id, "map_revision":map_edit::revision(&map,raw.as_bytes()).unwrap(), "base":work.base, "branch":work.target,
+        "assignments":{"backend":{"role":"backend","reviewer":"design","provider":"codex","model":"offline","effort":"high",
+        "steps":["A1"],"files":["src/a.py"],"depends_on":[],"required_tests":[]}}
+    })).unwrap(), serde_json::from_value(json!({"backend":{"prompt":"核对交付","acceptance":criteria,
+        "reviewer":{"provider":"manual","model":"","effort":""}}})).unwrap()).unwrap();
+
+    fs::write(work.repo.join("src/a.py"), both(2, 1)).unwrap();
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map":map})).unwrap();
+    host.call("openTask", json!({"id":id})).unwrap();
+    let empty_item = json!({"key":"1","text":"可核对交付状态","verdict":null,"reason":null});
+    assert_eq!(
+        host.state["task"]["stages"][0]["acceptance"],
+        json!([empty_item])
+    );
+    assert_eq!(
+        host.state["task"]["acceptance"]["rows"][0]["status"],
+        "open"
+    );
+    assert_eq!(host.state["task"]["compare"]["pending"], true);
+    host.until("baseline comparison", |h| {
+        h.state["task"]["compare"]["pending"] == false
+    });
+    assert_eq!(
+        host.state["task"]["compare"],
+        json!({"pending":false,"planned":["A1"],"touched":["A1"],"extra":[]})
+    );
+    fs::write(work.repo.join("src/a.py"), both(2, 2)).unwrap();
+
+    // Seed a host-observed delivery into this disposable task; the window runs its real review and acceptance actions.
+    let mut journal = Journal::open(&folder.join("v31.sqlite")).unwrap();
+    let (seq, mut state) = journal.load(id).unwrap().unwrap();
+    state.start("backend").unwrap();
+    state
+        .deliver(
+            "backend",
+            Delivery {
+                diff: None,
+                scope_hash: None,
+                content: h.review_snapshot().unwrap(),
+                files: ["src/a.py".into()].into(),
+                note: "已交付".into(),
+            },
+        )
+        .unwrap();
+    journal
+        .save(
+            seq,
+            &state,
+            &Event {
+                stage_id: "backend".into(),
+                role_id: "backend".into(),
+                agent: "fixture".into(),
+                steps: vec!["A1".into()],
+                source: Source::Runner,
+                kind: "delivered".into(),
+                payload: json!({}),
+            },
+        )
+        .unwrap();
+    host.call("refreshTasks", json!({})).unwrap();
+    host.until("updated comparison", |h| {
+        h.state["task"]["compare"]["extra"] == json!(["A2"])
+    });
+    assert_eq!(
+        host.state["task"]["compare"]["touched"],
+        json!(["A1", "A2"])
+    );
+    host.call("taskDiff", json!({})).unwrap();
+    let stamp = host.state["task"]["stamp"].clone();
+    host.call("runTask", json!({"seen":seen,"run":{"action":"manual","stage":"backend","reason":"已核对交付",
+        "passed":true,"stamp":stamp,"items":[{"key":"1","verdict":"unverifiable","reason":"需现场确认"}]}})).unwrap();
+    host.until("stage verdict", |h| {
+        h.state["task"]["acceptance"]["rows"][0]["status"] == "needs_reason"
+    });
+    assert_eq!(
+        host.state["task"]["acceptance"]["rows"][0]["stages"],
+        json!([{"stage":"backend","role":"后端",
+        "verdict":"unverifiable","reason":"需现场确认"}])
+    );
+    // One request verifies the receipt and prepares the merge form, so the second step never meets the first still running.
+    host.call("runTask",json!({"seen":seen,"run":{"action":"accept","prepare":true,"waivers":[{"key":"1","reason":"已现场复核"}]}})).unwrap();
+    host.until("waived, accepted and the merge form ready", |h| {
+        h.state["task"]["receipt"] == true && h.state["task"]["merge"].is_object()
+    });
+    assert_eq!(
+        host.state["task"]["acceptance"]["rows"][0]["status"],
+        "waived"
+    );
+    // Closing the form and asking again prepares it on its own.
+    host.call("cancelMerge", json!({})).unwrap();
+    host.until("merge form closed", |h| {
+        h.state["task"].get("merge").is_none_or(|m| m.is_null())
+    });
+    host.call(
+        "runTask",
+        json!({"seen":seen,"run":{"action":"prepareMerge"}}),
+    )
+    .unwrap();
+    host.until("merge form", |h| h.state["task"]["merge"].is_object());
+    let snapshot = host.state["task"]["merge"]["snapshot"].clone();
+    host.call(
+        "runTask",
+        json!({"seen":seen,"run":{"action":"merge","snapshot":snapshot,
+        "message":"Reviewed source","external":false}}),
+    )
+    .unwrap();
+    host.until("merged", |h| h.state["task"]["outcome"]["kind"] == "merged");
+    assert_eq!(host.state["task"]["canPrepareRevert"], true);
+    let merged = git(&repo, &["rev-parse", "HEAD"]);
+    let trees = git(&repo, &["worktree", "list", "--porcelain"]);
+    let wrong = json!({"task":id,"attempt":2});
+    for run in [
+        json!({"action":"prepareRevert"}),
+        json!({"action":"cancelRevert"}),
+        json!({"action":"revert","form":"wrong","message":"撤回"}),
+    ] {
+        assert!(
+            host.call("runTask", json!({"seen":wrong,"run":run}))
+                .is_err()
+        );
+    }
+    assert!(host.state["task"].get("revert").is_none());
+    let prepare = json!({"seen":seen,"run":{"action":"prepareRevert"}});
+    host.call("runTask", prepare.clone()).unwrap();
+    host.until("revert form", |h| {
+        h.state["task"]["revert"]["ready"] == true
+    });
+    let preview = &host.state["task"]["revert"];
+    assert_eq!(preview["message"], "撤回「创建」");
+    assert_eq!(preview["target"], "work");
+    assert_eq!(preview["files"], json!(["src/a.py"]));
+    assert_eq!(preview["external"], false);
+    assert_eq!(preview["conflicts"], json!([]));
+    assert_eq!(preview["why"], "");
+    let cancelled = preview["form"].clone();
+    host.call(
+        "runTask",
+        json!({"seen":seen,"run":{"action":"cancelRevert"}}),
+    )
+    .unwrap();
+    host.until("form closed", |h| h.state["task"].get("revert").is_none());
+    assert_eq!(git(&repo, &["worktree", "list", "--porcelain"]), trees);
+    host.call(
+        "runTask",
+        json!({"seen":seen,"run":{"action":"revert","form":cancelled,"message":"撤回"}}),
+    )
+    .unwrap();
+    host.until("cancelled form refused", |h| {
+        h.state["task"]["log"]["rows"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|r| r["kind"] == "revert_refused"))
+    });
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), merged);
+
+    host.call("runTask", prepare).unwrap();
+    host.until("fresh revert form", |h| {
+        h.state["task"]["revert"]["ready"] == true
+    });
+    let preview = &host.state["task"]["revert"];
+    let form = preview["form"].clone();
+    let prepared_message = preview["message"].as_str().unwrap().to_owned();
+    host.call(
+        "runTask",
+        json!({"seen":seen,"run":{"action":"revert","form":form,"message":"撤回已确认内容"}}),
+    )
+    .unwrap();
+    // The task, the task list and 待你决定 are published separately; the list can lag the task under load.
+    host.until("reverted everywhere", |h| {
+        h.state["task"]["outcome"]["kind"] == "merge_reverted"
+            && h.state["tasks"]["cards"][0]["phase"] == "已撤回"
+            && h.state["task"]["next"] == "done"
+            && h.state["decisions"] == json!({"items":[]})
+    });
+    assert_eq!(git(&repo, &["rev-parse", "HEAD^"]), merged);
+    let committed_message = git(&repo, &["log", "-1", "--format=%B"]);
+    assert_eq!(committed_message, prepared_message);
+    assert!(!committed_message.contains(&merged));
+    assert_eq!(
+        fs::read_to_string(repo.join("src/a.py")).unwrap(),
+        both(1, 1)
+    );
+    for scope in ["task", "tasks"] {
+        let task = if scope == "task" {
+            &host.state[scope]
+        } else {
+            &host.state[scope]["cards"][0]
+        };
+        assert_eq!(task["phase"], "已撤回");
+    }
+    let task = &host.state["task"];
+    assert_eq!(task["next"], "done");
+    assert!(task.get("canPrepareRevert").is_none());
+    assert_eq!(task["stages"][0]["state"], "已撤回");
+    // The state is said once, beside the task; the guidance says what is left to do.
+    assert_eq!(task["stages"][0]["guidance"]["title"], "没有要你做的事了");
+    assert!(task.get("revert").is_none());
+    assert_eq!(host.state["decisions"], json!({"items":[]}));
+}
+
+#[test]
+fn pending_question_and_chat_manifest_are_available_before_opening_their_pages() {
+    use archmap_infra::activity::{Assignment, Journal};
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = map.parent().unwrap().parent().unwrap();
+    let journal = Journal::open(&map, repo, Some(&root.join("activity"))).unwrap();
+    let row = journal
+        .tool(
+            &Assignment::external("fixture"),
+            "question",
+            &json!({"steps":["A1"],"question":"内部原文"}),
+            false,
+        )
+        .unwrap();
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map":map})).unwrap();
+    let item = &host.state["decisions"]["items"][0];
+    assert_eq!(
+        item["target"],
+        json!({"page":"activity","question":row["id"]})
+    );
+    assert!(!item.to_string().contains("内部原文"));
+    let binding = host.state["project"].clone();
+    let mut snapshot = json!({"questions":journal.events(0).unwrap(),"proposals":[],"tasks":[]});
+    let update = |host: &mut Host, snapshot: &Value| {
+        host.call(
+            "setDecisionEvidence",
+            json!({"revision":binding["revision"],"repo":binding["repo"],"overlay":snapshot}),
+        )
+    };
+    update(&mut host, &snapshot).unwrap();
+    assert_eq!(
+        host.state["decisions"]["items"].as_array().unwrap().len(),
+        1
+    );
+    snapshot["questions"] = Value::Null;
+    assert!(update(&mut host, &snapshot).is_err());
+    assert_eq!(
+        host.state["decisions"]["items"].as_array().unwrap().len(),
+        1
+    );
+    host.call("openActivity", json!({"task":false})).unwrap();
+    host.until("pending question", |h| {
+        h.state["activity"]["questions"][0]["id"] == row["id"]
+    });
+    host.call(
+        "actOnActivity",
+        json!({"action":{"kind":"answer","id":row["id"],"text":"按原方式处理"}}),
+    )
+    .unwrap();
+    host.until("answered question disappears", |h| {
+        h.state["decisions"]["items"] == json!([])
+    });
+    host.until("map history reloaded", |h| {
+        h.state["project"]["revision"] != binding["revision"]
+    });
+    assert!(
+        host.call(
+            "setDecisionEvidence",
+            json!({"revision":binding["revision"],"repo":binding["repo"],"overlay":{}})
+        )
+        .is_err()
+    );
+
+    host.call("chatContext", json!({"addStep":"A1"})).unwrap();
+    let preview = &host.state["chat"]["context"];
+    assert_eq!(preview["access"], "repo");
+    assert_eq!(preview["limit"], 65536);
+    assert!(
+        preview["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["kind"] == "decision")
+    );
+    for provider in ["claude", "gemini"] {
+        host.call("setChat", json!({"provider":provider})).unwrap();
+        assert_eq!(host.state["chat"]["context"]["access"], "material");
+    }
+    host.call("chatDraft", json!({"text":"@missing.txt"}))
+        .unwrap();
+    assert!(
+        host.state["chat"]["context"]["problem"]
+            .as_str()
+            .unwrap()
+            .contains("missing.txt")
+    );
+    fs::write(repo.join("notes.txt"), "api_key=synthetic-only").unwrap();
+    host.call("chatDraft", json!({"text":"@notes.txt"}))
+        .unwrap();
+    let preview = &host.state["chat"]["context"];
+    assert!(preview["problem"].is_null());
+    assert!(
+        preview["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["label"] == "notes.txt" && i["secret"] == true)
+    );
+    for permission in [json!({}), json!({"allowSecrets":false})] {
+        let mut params = permission;
+        params["mode"] = "Ask".into();
+        params["text"] = "@notes.txt".into();
+        assert!(
+            host.call("sendChat", params)
+                .unwrap_err()
+                .contains("疑似密钥")
+        );
+    }
+}
+
+#[test]
+fn going_below_the_map_names_the_path_and_says_plainly_when_code_cannot_be_read() {
+    let temp = tempfile::tempdir().unwrap();
+    let map = project(temp.path());
+    // No code engine here, so reading the code fails; the path is still named and nothing else breaks.
+    let missing = temp.path().join("no-engine.exe");
+    let mut host = Host::start_with(temp.path(), &[("ARCHMAP_CBM", &missing)]);
+    host.call("openProject", json!({"map": map})).unwrap();
+    assert_eq!(host.state["drill"], Value::Null);
+    // In light mode the changes page says so too, instead of waiting for code that cannot be read.
+    host.until("the workspace says the code cannot be read", |h| {
+        h.state.get("workspace").is_some_and(|w| {
+            w["problem"]
+                .as_str()
+                .is_some_and(|p| p.contains("重新安装"))
+        })
+    });
+    host.call(
+        "drill",
+        json!({"path": [{"kind": "step", "id": "A1"}, {"kind": "function", "file": "src/a.py", "name": "a", "line": 1}]}),
+    )
+    .unwrap();
+    host.until("the drill state", |h| h.state["drill"]["state"] == "failed");
+    let drill = &host.state["drill"];
+    assert_eq!(
+        drill["path"],
+        json!([{"kind": "step", "label": "A1 创建"}, {"kind": "function", "label": "a"}])
+    );
+    assert!(drill["problem"].as_str().unwrap().contains("重新安装"));
+    assert!(drill.get("layer").is_none());
+    // Back on the map there is nothing below it, and asking to read again starts over.
+    host.call("drillRetry", json!({})).unwrap();
+    host.call("drill", json!({"path": []})).unwrap();
+    assert_eq!(host.state["drill"], Value::Null);
+    let too_long: Vec<_> = (0..65)
+        .map(|_| json!({"kind": "step", "id": "A1"}))
+        .collect();
+    assert!(host.call("drill", json!({"path": too_long})).is_err());
+}
+
+/// The code engine that ships with the program, when this machine has it: the one the build verified, or ARCHMAP_CBM.
+fn engine() -> Option<std::path::PathBuf> {
+    std::env::var_os("ARCHMAP_CBM")
+        .map(Into::into)
+        .or_else(|| {
+            Some(
+                "D:/ProgramData/ArchMap/data/build/rust-v31-toolchain/verified-inputs/cbm-0.9.0/codebase-memory-mcp.exe"
+                    .into(),
+            )
+        })
+        .filter(|p: &std::path::PathBuf| p.is_file())
+}
+
+#[test]
+fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_have_looked_at() {
+    let Some(engine) = engine() else {
+        eprintln!("skipped: no code engine on this machine");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let repo = root.join("shop");
+    let files = [
+        (
+            "app.py",
+            "from api.routes import handle\n\n\ndef main():\n    handle()\n",
+        ),
+        (
+            "api/routes.py",
+            "from core.orders import process\n\n\ndef handle():\n    parse()\n    process()\n\n\ndef parse():\n    return 1\n",
+        ),
+        (
+            "core/orders.py",
+            "from db.store import save\n\n\ndef process():\n    total()\n    save()\n\n\ndef total():\n    return 2\n",
+        ),
+        (
+            "db/store.py",
+            "def save():\n    connect()\n\n\ndef connect():\n    return 3\n",
+        ),
+    ];
+    for (name, body) in files {
+        let path = repo.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    }
+    let git = |args: &[&str]| {
+        assert!(
+            Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "base"]);
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    // Stopped at once, nothing is saved or opened, and another map can be asked for right away.
+    host.call("createMap", json!({"repo": repo})).unwrap();
+    host.call("cancelCreateMap", json!({})).unwrap();
+    assert_eq!(host.state["creating"]["state"], "cancelled");
+    std::thread::sleep(Duration::from_secs(3));
+    host.call("recent", json!({})).unwrap();
+    assert!(
+        host.state.get("project").is_none_or(Value::is_null),
+        "no project was opened"
+    );
+    host.call("createMap", json!({"repo": repo})).unwrap();
+    host.until("the first map", |h| {
+        h.state
+            .get("creating")
+            .is_some_and(|c| c["state"] != "reading")
+    });
+    assert_eq!(
+        host.state["creating"]["state"], "done",
+        "{:?}",
+        host.state["creating"]
+    );
+    let summary = &host.state["creating"]["summary"];
+    assert!(summary["steps"].as_u64().unwrap() >= 3, "{summary}");
+    host.until("the project", |h| {
+        h.state["project"]["mapState"]["steps"]
+            .as_u64()
+            .is_some_and(|n| n > 0)
+    });
+    let state = host.state["project"]["mapState"].clone();
+    assert_eq!(
+        state["problems"], 0,
+        "a first map passes the check: {state}"
+    );
+    let unreviewed: Vec<String> = state["draft"]["unreviewed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    assert!(unreviewed.len() >= 2, "{state}");
+    // Nothing was written into the repository.
+    assert!(!repo.join("docs").exists());
+    // Going below the map is ready at once: the index the map was made from is reused.
+    host.call("drill", json!({"path": [{"kind": "step", "id": "A1"}]}))
+        .unwrap();
+    host.until("the step layer", |h| h.state["drill"]["state"] == "ready");
+    // One stage looked at, then all of it.
+    host.call("reviewDraft", json!({"stages": [unreviewed[0]]}))
+        .unwrap();
+    host.until("one stage reviewed", |h| {
+        h.state["project"]["mapState"]["draft"]["unreviewed"]
+            .as_array()
+            .is_some_and(|a| a.len() == unreviewed.len() - 1)
+    });
+    host.call("reviewDraft", json!({})).unwrap();
+    host.until("all reviewed", |h| {
+        h.state["project"]["mapState"].get("draft").is_none()
+    });
+    let map: Value =
+        serde_json::from_slice(&fs::read(host.state["project"]["map"].as_str().unwrap()).unwrap())
+            .unwrap();
+    assert!(
+        map["summary"].as_str().unwrap().ends_with("已经看过。"),
+        "{}",
+        map["summary"]
+    );
+    assert_eq!(map["version"], "1");
+}
+
+#[test]
+fn an_agents_map_update_is_taken_item_by_item_and_a_bad_one_is_refused_whole() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = map.parent().unwrap().parent().unwrap().to_owned();
+    let update_file = map.with_file_name("arch-map.update.json");
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map": map, "repo": repo}))
+        .unwrap();
+    // The order names the map, where the update goes, and the check to run.
+    let order = host.call("improveOrder", json!({})).unwrap();
+    let order = order.as_str().unwrap();
+    assert!(
+        order.contains("arch-map.update.json") && order.contains("check"),
+        "{order}"
+    );
+    assert!(order.contains("保留每一步原来的第一个代码位置"));
+    // The agent's first move: copy the map. Nothing to decide yet, and the copy stays for it to change.
+    fs::copy(&map, &update_file).unwrap();
+    host.until("the copy is seen", |h| {
+        h.state
+            .get("mapUpdate")
+            .is_some_and(|u| u["items"] == json!([]) && u["problem"].is_null())
+    });
+    for _ in 0..4 {
+        std::thread::sleep(Duration::from_millis(700));
+        host.call("recent", json!({})).unwrap();
+    }
+    assert!(
+        update_file.exists(),
+        "a fresh copy is the agent's to change"
+    );
+    // An update that does not pass the check is refused whole and says why.
+    let bad = json!({"schema": 2, "project": "协议测试", "stages": [
+        {"id": "A", "main": true, "name": "下单", "nodes": [
+            {"id": "A1", "title": "创建订单", "what": "校验后保存。", "code": ["src/a.py:a"]},
+            {"id": "A2", "title": "核对", "what": "核对订单", "code": ["src/b.py:nope"]},
+        ]},
+    ]});
+    fs::write(&update_file, bad.to_string()).unwrap();
+    host.until("the refusal", |h| {
+        h.state.get("mapUpdate").is_some_and(|u| {
+            u["problem"]
+                .as_str()
+                .is_some_and(|p| p.contains("没有通过核对"))
+        })
+    });
+    assert_eq!(host.state["mapUpdate"]["items"], json!([]));
+    // A good one: A renamed, A1 described better, A2 moved into a new stage B.
+    let good = json!({"schema": 2, "project": "协议测试", "stages": [
+        {"id": "A", "main": true, "name": "下单", "nodes": [
+            {"id": "A1", "title": "创建订单", "what": "校验后保存。", "code": ["src/a.py:a"]},
+        ]},
+        {"id": "B", "main": true, "name": "核对", "nodes": [
+            {"id": "B1", "title": "核对", "what": "核对订单", "code": ["src/b.py:b"]},
+        ]},
+    ]});
+    // A different length, so the change is seen even within the same second.
+    fs::write(&update_file, format!("{good}\n\n")).unwrap();
+    host.until("the items", |h| {
+        h.state["mapUpdate"]["items"]
+            .as_array()
+            .is_some_and(|a| a.len() == 3)
+    });
+    let keys: Vec<&str> = host.state["mapUpdate"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["arrangement", "stage:A", "step:src/a.py:a"]);
+    // Take the stage's words, leave the step's, then take what is left.
+    host.call("takeUpdate", json!({"keys": ["stage:A"]}))
+        .unwrap();
+    host.until("two items", |h| {
+        h.state["mapUpdate"]["items"]
+            .as_array()
+            .is_some_and(|a| a.len() == 2)
+    });
+    host.call("leaveUpdate", json!({"keys": ["step:src/a.py:a"]}))
+        .unwrap();
+    host.call("takeUpdate", json!({})).unwrap();
+    host.until("the update is done with", |h| {
+        h.state.get("mapUpdate").is_some_and(Value::is_null)
+    });
+    assert!(!update_file.exists());
+    let taken: Value = serde_json::from_slice(&fs::read(&map).unwrap()).unwrap();
+    assert_eq!(taken["stages"][0]["name"], "下单");
+    assert_eq!(taken["stages"][1]["nodes"][0]["code"][0], "src/b.py:b");
+    assert_eq!(
+        taken["stages"][0]["nodes"][0]["title"], "创建",
+        "the words left out stay as they were"
+    );
+}
+
+#[test]
+fn code_that_changes_while_it_is_read_is_read_again() {
+    let Some(engine) = engine() else {
+        eprintln!("skipped: no code engine on this machine");
+        return;
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    host.call("openProject", json!({"map": map})).unwrap();
+    // An agent adds a file and keeps changing it while the code is first being read. Reading notices and reads again
+    // once it settles; the page never gives up on it.
+    let started = Instant::now();
+    let mut at = 0;
+    while started.elapsed() < Duration::from_secs(6) {
+        at += 1;
+        std::thread::sleep(Duration::from_millis(200));
+        fs::write(
+            repo.join("src/extra.py"),
+            format!("def extra():\n    return {at}\n"),
+        )
+        .unwrap();
+    }
+    host.until("the change is on the map", |h| {
+        assert!(
+            h.state["workspace"]["problem"].is_null(),
+            "{}",
+            h.state["workspace"]
+        );
+        h.state["workspace"]["files"] == 1
+    });
+    assert_eq!(
+        host.state["workspace"]["outside"],
+        json!([{"file": "src/extra.py", "inScope": null}])
+    );
+}
+
+#[test]
+fn the_core_puts_any_agents_changes_on_the_map_and_the_strict_workflow_is_an_extension() {
+    let Some(engine) = engine() else {
+        eprintln!("skipped: no code engine on this machine");
+        return;
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let none = Path::new("");
+    let mut host = Host::start_with(
+        &root,
+        &[("ARCHMAP_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
+    );
+    host.call("openProject", json!({"map": map})).unwrap();
+    // The strict workflow is an extension, off until the person turns it on; the code is read at once.
+    assert_eq!(host.state["extensions"]["strict"], false);
+    host.until("the code is read", |h| {
+        h.state.get("workspace").is_some_and(|w| w["files"] == 0)
+    });
+    // Someone (any agent, or the person) changes A2's function and adds a file no step owns; nobody asks the host.
+    fs::write(repo.join("src/b.py"), "def b():\n    return 2\n").unwrap();
+    fs::write(repo.join("src/c.py"), "def c():\n    return 3\n").unwrap();
+    host.until("the changes are on the map", |h| {
+        h.state["workspace"]["files"] == 2
+    });
+    let workspace = host.state["workspace"].clone();
+    assert_eq!(workspace["steps"]["A2"][0]["name"], "b", "{workspace}");
+    assert!(workspace["steps"].get("A1").is_none());
+    assert_eq!(
+        workspace["outside"],
+        json!([{"file": "src/c.py", "inScope": null}])
+    );
+    assert_eq!(workspace["scope"], Value::Null);
+    // An order for A1 was copied: both changes are outside what it covers.
+    host.call(
+        "orderScope",
+        json!({"files": [r"src\a.py"], "label": "A1 创建"}),
+    )
+    .unwrap();
+    host.until("the order's scope", |h| {
+        h.state["workspace"]["outOfScope"] == 2
+    });
+    let workspace = host.state["workspace"].clone();
+    assert_eq!(workspace["scope"]["label"], "A1 创建");
+    assert_eq!(workspace["steps"]["A2"][0]["inScope"], false);
+    // While it is off, its work cannot be started; turning it on adds to the core and takes nothing away.
+    assert!(
+        host.call("prepareReview", json!({"proposal": null}))
+            .unwrap_err()
+            .contains("严格流程没有打开")
+    );
+    // The window's language is the host's too: the same words, from the same files.
+    assert_eq!(
+        host.call("setLanguage", json!({"code": "en"})).unwrap()["language"],
+        "en"
+    );
+    assert!(
+        host.call("prepareReview", json!({"proposal": null}))
+            .unwrap_err()
+            .starts_with("The strict workflow is off.")
+    );
+    assert!(host.call("setLanguage", json!({"code": "xx"})).is_err());
+    host.call("setLanguage", json!({"code": "zh-CN"})).unwrap();
+    assert!(
+        host.call("setExtension", json!({"name": "plugins", "on": true}))
+            .is_err()
+    );
+    host.call("setExtension", json!({"name": "strict", "on": true}))
+        .unwrap();
+    host.until("the extension", |h| h.state["extensions"]["strict"] == true);
+    assert_eq!(host.state["workspace"]["files"], 2);
+    // The choice is the program's, kept after closing.
+    drop(host.stdin.take());
+    let started = Instant::now();
+    while host.child.try_wait().unwrap().is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "host kept running"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(host);
+    let mut host = Host::start_with(
+        &root,
+        &[("ARCHMAP_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
+    );
+    host.call("openProject", json!({"map": map})).unwrap();
+    assert_eq!(host.state["extensions"]["strict"], true);
+}
+
+#[test]
+fn a_repo_group_adds_clones_checks_and_pulls_only_what_is_safe() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let fresh = |dir: &Path, file: &str| {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(dir.join(file), "def a():\n    return 1\n").unwrap();
+        git(dir, &["init", "-q", "-b", "main"]);
+        git(dir, &["add", "-A"]);
+        git(dir, &["commit", "-qm", "base"]);
+    };
+    // A folder holding two repositories, one with a map of its own; and a remote to clone from.
+    let group = root.join("system");
+    fresh(&group.join("service"), "app.py");
+    fs::create_dir_all(group.join("service/docs")).unwrap();
+    fs::write(
+        group.join("service/docs/arch-map.json"),
+        json!({"schema": 2, "project": "service", "stages": []}).to_string(),
+    )
+    .unwrap();
+    fresh(&group.join("web"), "page.py");
+    let origin = root.join("origin-remote");
+    fresh(&origin, "tool.py");
+    let mut host = Host::start(&root);
+
+    let added = host.call("addRepos", json!({"folders": [group]})).unwrap();
+    assert_eq!(added["added"], json!(["service", "web"]));
+    let repo = |h: &Host, name: &str| -> Value {
+        h.state["repoGroup"]["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == name)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    host.call("checkUpdates", json!({})).unwrap();
+    host.until("the two repositories", |h| {
+        repo(h, "web")["here"] == true && repo(h, "web")["busy"].is_null()
+    });
+    assert!(repo(&host, "service")["map"].is_string());
+    assert!(repo(&host, "web")["map"].is_null());
+    assert_ne!(repo(&host, "service")["short"], repo(&host, "web")["short"]);
+
+    // Cloning happens in the background with the person's own Git.
+    let clones = root.join("clones");
+    fs::create_dir_all(&clones).unwrap();
+    let name = host
+        .call("cloneRepo", json!({"url": origin, "folder": clones}))
+        .unwrap()["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    host.until("the clone", |h| {
+        repo(h, &name)["here"] == true && repo(h, &name)["busy"].is_null()
+    });
+
+    // The remote moves on: checking sees it, pulling fast-forwards and says what came in.
+    fs::write(origin.join("tool.py"), "def a():\n    return 2\n").unwrap();
+    git(&origin, &["commit", "-qam", "two"]);
+    host.call("checkUpdates", json!({})).unwrap();
+    host.until("one behind", |h| repo(h, &name)["behind"] == 1);
+    host.call("pullRepos", json!({"names": [name]})).unwrap();
+    host.until("pulled", |h| {
+        repo(h, &name)["pulled"].is_object() && repo(h, &name)["behind"] == 0
+    });
+
+    // Uncommitted work is never pulled over.
+    fs::write(origin.join("tool.py"), "def a():\n    return 3\n").unwrap();
+    git(&origin, &["commit", "-qam", "three"]);
+    let clone = clones.join("origin-remote");
+    fs::write(clone.join("tool.py"), "mine = 1\n").unwrap();
+    host.call("checkUpdates", json!({})).unwrap();
+    host.until("checked", |h| repo(h, &name)["behind"] == 1);
+    host.call("pullRepos", json!({})).unwrap();
+    host.until("refused", |h| {
+        repo(h, &name)["problem"]
+            .as_str()
+            .is_some_and(|p| p.contains("先提交"))
+    });
+    assert_eq!(
+        fs::read_to_string(clone.join("tool.py")).unwrap(),
+        "mine = 1\n"
+    );
+
+    // Taking a repository out of the group leaves its folder.
+    host.call("removeRepo", json!({"name": "web"})).unwrap();
+    host.until("removed", |h| repo(h, "web").is_null());
+    assert!(group.join("web/page.py").exists());
+}
+
+#[test]
+fn what_a_pull_brought_is_marked_on_the_map_until_the_person_has_seen_it() {
+    let Some(engine) = engine() else {
+        eprintln!("skipped: no code engine on this machine");
+        return;
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let origin_map = project(&root);
+    let origin = origin_map.parent().unwrap().parent().unwrap().to_owned();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let clones = root.join("clones");
+    fs::create_dir_all(&clones).unwrap();
+    let name = host
+        .call("cloneRepo", json!({"url": origin, "folder": clones}))
+        .unwrap()["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let repo = |h: &Host| -> Value {
+        h.state["repoGroup"]["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == name)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    host.until("the clone", |h| {
+        repo(h)["here"] == true && repo(h)["busy"].is_null()
+    });
+    let map = repo(&host)["map"].as_str().unwrap().to_owned();
+    host.call("openProject", json!({"map": map})).unwrap();
+    host.until("the code is read", |h| {
+        h.state.get("workspace").is_some_and(|w| w["files"] == 0)
+    });
+    assert!(host.state["workspace"]["pulled"].is_null());
+
+    // Someone else changes A2's function upstream; the pull brings it in, and the map says where it landed.
+    fs::write(
+        origin.join("src/b.py"),
+        "def b():
+    return 2
+",
+    )
+    .unwrap();
+    git(&origin, &["commit", "-qam", "two"]);
+    host.call("checkUpdates", json!({})).unwrap();
+    host.until("one behind", |h| repo(h)["behind"] == 1);
+    host.call("pullRepos", json!({"names": [name]})).unwrap();
+    host.until("what came in is on the map", |h| {
+        h.state["workspace"]["pulled"]["steps"]["A2"].is_array()
+    });
+    let pulled = host.state["workspace"]["pulled"].clone();
+    assert_eq!(pulled["steps"]["A2"][0]["name"], "b", "{pulled}");
+    assert!(pulled["steps"].get("A1").is_none());
+    assert_eq!(pulled["files"], 1);
+    assert_eq!(pulled["to"].as_str().unwrap().len(), 7);
+    assert_eq!(
+        host.state["workspace"]["files"], 0,
+        "a pull is not uncommitted work"
+    );
+
+    // Once seen, the marks go.
+    host.call("seenPulled", json!({})).unwrap();
+    host.until("seen", |h| h.state["workspace"]["pulled"].is_null());
+}
+
+#[test]
+fn the_hourly_check_asks_the_remotes_by_itself_and_stays_the_persons_own() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let origin = project(&root)
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_owned();
+    // An hour is a second here.
+    let mut host = Host::start_with(&root, &[("ARCHMAP_REPO_CHECK_SECS", Path::new("1"))]);
+    let clones = root.join("clones");
+    fs::create_dir_all(&clones).unwrap();
+    let name = host
+        .call("cloneRepo", json!({"url": origin, "folder": clones}))
+        .unwrap()["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let repo = |h: &Host| -> Value {
+        h.state["repoGroup"]["repos"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == name)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    host.until("the clone", |h| {
+        repo(h)["here"] == true && repo(h)["busy"].is_null()
+    });
+    assert_eq!(host.state["repoGroup"]["checkHourly"], false);
+    host.call("setHourlyCheck", json!({"on": true})).unwrap();
+    host.until("on", |h| h.state["repoGroup"]["checkHourly"] == true);
+
+    // Upstream moves on; nobody asks, and the group finds out.
+    fs::write(
+        origin.join("src/a.py"),
+        "def a():
+    return 2
+",
+    )
+    .unwrap();
+    git(&origin, &["commit", "-qam", "two"]);
+    host.until("found by itself", |h| repo(h)["behind"] == 1);
+
+    // A shared group file does not carry the choice.
+    let shared = root.join("team.json");
+    host.call("exportGroup", json!({"path": shared})).unwrap();
+    assert!(
+        !fs::read_to_string(&shared)
+            .unwrap()
+            .contains("check_hourly")
+    );
+    host.call("setHourlyCheck", json!({"on": false})).unwrap();
+    host.until("off", |h| h.state["repoGroup"]["checkHourly"] == false);
+
+    // Two steps of the group side by side (the same map twice here): sizes and where they come from.
+    let compared = host
+        .call(
+            "compareSteps",
+            json!({"items": [{"repo": name, "step": "A1"}, {"repo": name, "step": "A2"}]}),
+        )
+        .unwrap();
+    assert_eq!(compared["items"][0]["title"], "创建");
+    assert_eq!(compared["items"][1]["files"], 1);
+    assert_eq!(compared["items"][1]["dependsOn"], json!(["A1 创建"]));
+    assert_eq!(
+        compared["items"][0]["license"],
+        Value::Null,
+        "no license file"
+    );
+    assert!(
+        host.call(
+            "compareSteps",
+            json!({"items": [{"repo": name, "step": "A1"}]})
+        )
+        .unwrap_err()
+        .contains("两到四")
+    );
+}
+
+#[test]
+fn a_very_large_repository_can_show_its_map_without_its_code_being_read() {
+    let Some(engine) = engine() else {
+        eprintln!("skipped: no code engine on this machine");
+        return;
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = map.parent().unwrap().parent().unwrap().to_owned();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    host.call("addRepos", json!({"folders": [repo]})).unwrap();
+    host.call("setMapOnly", json!({"name": "repo", "on": true}))
+        .unwrap();
+    host.until("map only", |h| {
+        h.state["repoGroup"]["repos"][0]["mapOnly"] == true
+    });
+    host.call("openProject", json!({"map": map})).unwrap();
+    // The map is there; the pages that need the code say why they are empty.
+    assert_eq!(host.state["project"]["mapState"]["steps"], 2);
+    host.until("the changes page says why", |h| {
+        h.state["workspace"]["problem"]
+            .as_str()
+            .is_some_and(|p| p.contains("只看地图"))
+    });
+    host.call("drill", json!({"path": [{"kind": "step", "id": "A1"}]}))
+        .unwrap();
+    host.until("going below says why", |h| {
+        h.state["drill"]["problem"]
+            .as_str()
+            .is_some_and(|p| p.contains("只看地图"))
+    });
+    assert!(host.state["drill"].get("layer").is_none());
+    // Read again when the person wants it.
+    host.call("setMapOnly", json!({"name": "repo", "on": false}))
+        .unwrap();
+    host.until("the code is read", |h| h.state["workspace"]["files"] == 0);
+}
+
+#[test]
+fn a_repo_group_file_is_shared_without_paths_and_what_is_missing_is_cloned() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let origin = root.join("tools");
+    fs::create_dir_all(&origin).unwrap();
+    fs::write(origin.join("t.py"), "x = 1\n").unwrap();
+    git(&origin, &["init", "-q", "-b", "main"]);
+    git(&origin, &["add", "-A"]);
+    git(&origin, &["commit", "-qm", "base"]);
+    // One person's group, with a repository cloned from a remote; saved as a file.
+    let mine = root.join("mine");
+    let mut host = Host::start_with(
+        &root,
+        &[("ARCHMAP_DESKTOP_STATE", &mine.join("state.json"))],
+    );
+    let clones = root.join("clones");
+    fs::create_dir_all(&clones).unwrap();
+    host.call("cloneRepo", json!({"url": origin, "folder": clones}))
+        .unwrap();
+    let here = |h: &Host| h.state["repoGroup"]["repos"][0]["here"] == true;
+    host.until("cloned", here);
+    let shared = root.join("team.json");
+    host.call("exportGroup", json!({"path": shared})).unwrap();
+    let text = fs::read_to_string(&shared).unwrap();
+    assert!(text.contains("tools") && !text.contains("clones"), "{text}");
+    drop(host);
+    // A colleague opens it: the repository is named but not here, and is cloned from its address.
+    let theirs = root.join("theirs");
+    let mut host = Host::start_with(
+        &root,
+        &[("ARCHMAP_DESKTOP_STATE", &theirs.join("state.json"))],
+    );
+    let reply = host.call("importGroup", json!({"path": shared})).unwrap();
+    assert_eq!(reply["missing"], json!(["tools"]));
+    let elsewhere = root.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    host.call(
+        "cloneMissing",
+        json!({"name": "tools", "folder": elsewhere}),
+    )
+    .unwrap();
+    host.until("cloned there", here);
+    assert!(elsewhere.join("tools/t.py").exists());
+}
+
+#[test]
+fn the_system_map_joins_the_group_maps_where_their_code_connects() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let make = |name: &str, file: &str, code: &str, title: &str| {
+        let repo = root.join("system").join(name);
+        fs::create_dir_all(repo.join("docs")).unwrap();
+        fs::write(repo.join(file), code).unwrap();
+        fs::write(
+            repo.join("docs/arch-map.json"),
+            json!({"schema": 2, "project": name, "stages": [{"id": "A", "name": name, "main": true, "nodes": [
+                {"id": "A1", "title": title, "what": title, "code": [file]},
+            ]}]})
+            .to_string(),
+        )
+        .unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["add", "-A"]);
+        git(&repo, &["commit", "-qm", "base"]);
+    };
+    make(
+        "service",
+        "api.py",
+        "@app.get(\"/refunds/{refund_id}\")\ndef refund(refund_id):\n    return {}\n",
+        "退款接口",
+    );
+    make(
+        "web",
+        "page.js",
+        "export async function show(id) {\n  return fetch(`/refunds/${id}`);\n}\n",
+        "退款页",
+    );
+    let mut host = Host::start(&root);
+    host.call("addRepos", json!({"folders": [root.join("system")]}))
+        .unwrap();
+    host.call("systemMap", json!({})).unwrap();
+    host.until("the system map", |h| {
+        h.state["systemMap"]["state"] == "ready" || h.state["systemMap"]["state"] == "failed"
+    });
+    let made = host.state["systemMap"].clone();
+    assert_eq!(made["state"], "ready", "{made}");
+    assert_eq!(made["links"], 1);
+    let path = made["map"].as_str().unwrap().to_owned();
+    let map: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(map["systems"].as_array().unwrap().len(), 2);
+    let link = &map["links"][0];
+    assert_eq!(link["label"], "网络接口 /refunds/{}");
+    assert!(
+        link["from"].as_str().unwrap().ends_with("-A1")
+            && link["to"].as_str().unwrap().ends_with("-A1")
+    );
+    assert_ne!(link["from"], link["to"]);
+    // The module library finds a step of either repository by its words, with the map to open it in.
+    let found = host
+        .call("searchLibrary", json!({"query": "退款页"}))
+        .unwrap();
+    assert_eq!(found["results"][0]["title"], "退款页", "{found}");
+    assert_eq!(found["results"][0]["repo"], "web");
+    assert!(found["results"][0]["map"].is_string());
+    // It opens like any map.
+    host.call("openProject", json!({"map": path})).unwrap();
+    assert_eq!(host.state["project"]["mapState"]["steps"], 2);
+}
+
+#[test]
+fn a_new_project_takes_a_module_with_what_it_needs_and_lands_when_its_code_is_in() {
+    let Some(engine) = engine() else {
+        eprintln!("skipped: no code engine on this machine");
+        return;
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    // A source: PID control that clamps its output and reports over a UART owned by another step.
+    let motor = root.join("motor");
+    fs::create_dir_all(motor.join("src")).unwrap();
+    fs::create_dir_all(motor.join("docs")).unwrap();
+    fs::write(
+        motor.join("src/pid.py"),
+        "from uart import send\n\n\ndef pid_update(x):\n    send(x)\n    return clamp(x)\n\n\ndef clamp(x):\n    return max(0, x)\n",
+    )
+    .unwrap();
+    fs::write(motor.join("src/uart.py"), "def send(x):\n    return x\n").unwrap();
+    fs::write(
+        motor.join("docs/arch-map.json"),
+        json!({"schema": 2, "project": "motor", "stages": [{"id": "A", "name": "控制", "main": true, "nodes": [
+            {"id": "A1", "title": "PID 控制", "what": "按目标算输出", "code": ["src/pid.py:pid_update"]},
+            {"id": "A2", "title": "串口上报", "what": "发出去", "code": ["src/uart.py:send"]},
+        ]}]})
+        .to_string(),
+    )
+    .unwrap();
+    git(&motor, &["init", "-q", "-b", "main"]);
+    git(&motor, &["add", "-A"]);
+    git(&motor, &["commit", "-qm", "base"]);
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    host.call("addRepos", json!({"folders": [motor]})).unwrap();
+
+    // A new project, with the PID step reworked.
+    let board = root.join("new-board");
+    let map = host
+        .call("newProject", json!({"folder": board, "name": "新板子"}))
+        .unwrap()["map"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let id = host
+        .call(
+            "addToProject",
+            json!({"map": map, "repo": "motor", "step": "A1"}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    host.call(
+        "setPlan",
+        json!({"map": map, "step": id, "how": "rework", "add": "加积分限幅"}),
+    )
+    .unwrap();
+    let planned: Value = serde_json::from_slice(&fs::read(&map).unwrap()).unwrap();
+    let step = &planned["stages"][0]["nodes"][0];
+    assert_eq!(step["from"]["source"], "motor");
+    assert_eq!(step["from"]["commit"].as_str().unwrap().len(), 40);
+    assert_eq!(planned["sources"][0]["name"], "motor");
+
+    // The order lists only what the module takes, names what it needs, and carries the plan.
+    host.call("assemblyOrder", json!({"map": map})).unwrap();
+    host.until("the order", |h| {
+        matches!(
+            h.state["assembly"]["state"].as_str(),
+            Some("ready" | "failed")
+        )
+    });
+    let order = host.state["assembly"].clone();
+    let text = order["text"].as_str().unwrap_or_default();
+    assert!(text.contains("src/pid.py  pid_update、clamp"), "{order}");
+    assert!(text.contains("【依赖】它调用来源里 A2 的函数"), "{text}");
+    assert!(text.contains("【要加的】加积分限幅"), "{text}");
+    assert!(!text.contains("uart.py  send"), "{text}");
+    // What it covers in the new project, so changes outside it can be told apart.
+    assert_eq!(order["files"], json!(["src/pid.py"]));
+    assert_eq!(order["sourcesChanged"], json!([]));
+    // Nothing should change the source while the new project is put together; if something does, it is said at once.
+    fs::write(
+        motor.join("src/uart.py"),
+        "def send(x):\n    return x + 1\n",
+    )
+    .unwrap();
+    host.until("the source changed", |h| {
+        h.state["assembly"]["sourcesChanged"]
+            == json!([{"name": "motor", "files": ["src/uart.py"]}])
+    });
+
+    // Before adding, what a step takes along can be seen (read in the background for another repository).
+    let asked = host
+        .call("takePreview", json!({"repo": "motor", "step": "A1"}))
+        .unwrap();
+    assert_eq!(asked["state"], "reading");
+    host.until("the preview", |h| {
+        h.state["takePreview"]["key"] == "motor|A1" && h.state["takePreview"]["state"] == "ready"
+    });
+    let preview = host.state["takePreview"].clone();
+    let names: Vec<&str> = preview["functions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["pid_update", "clamp"], "{preview}");
+    assert_eq!(preview["needs"], json!(["A2"]));
+    // A function can be left out: the order neither lists nor counts it, and says to drop calls to it.
+    host.call(
+        "setPlan",
+        json!({"map": map, "step": id, "how": "rework", "add": "加积分限幅", "drop": ["src/pid.py:clamp"]}),
+    )
+    .unwrap();
+    host.call("assemblyOrder", json!({"map": map})).unwrap();
+    host.until("the order without clamp", |h| {
+        h.state["assembly"]["text"]
+            .as_str()
+            .is_some_and(|t| t.contains("【不要的】"))
+    });
+    let text = host.state["assembly"]["text"].as_str().unwrap().to_owned();
+    assert!(text.contains("src/pid.py  pid_update\n"), "{text}");
+    assert!(text.contains("【不要的】src/pid.py:clamp"), "{text}");
+
+    // The tray: how far it has come, and every change can be undone and done again.
+    let progress = host.call("assemblyProgress", json!({"map": map})).unwrap();
+    assert_eq!(progress["steps"], 1);
+    assert_eq!(progress["landed"], 0);
+    assert_eq!(progress["next"], id);
+    assert_eq!(progress["canUndo"], true);
+    let undone = host.call("assemblyUndo", json!({})).unwrap();
+    assert!(undone["undone"].as_str().unwrap().contains("怎么用"));
+    let planned: Value = serde_json::from_slice(&fs::read(&map).unwrap()).unwrap();
+    assert!(
+        planned["stages"][0]["nodes"][0]["plan"]
+            .get("drop")
+            .is_none()
+    );
+    host.call("assemblyRedo", json!({})).unwrap();
+    let planned: Value = serde_json::from_slice(&fs::read(&map).unwrap()).unwrap();
+    assert_eq!(
+        planned["stages"][0]["nodes"][0]["plan"]["drop"],
+        json!(["src/pid.py:clamp"])
+    );
+
+    // Planned until its code is in the new project; landed after.
+    host.call("openProject", json!({"map": map})).unwrap();
+    assert!(
+        host.state["project"]["mapState"]["problems"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    fs::create_dir_all(board.join("src")).unwrap();
+    fs::copy(motor.join("src/pid.py"), board.join("src/pid.py")).unwrap();
+    host.call("openProject", json!({"map": map})).unwrap();
+    assert_eq!(host.state["project"]["mapState"]["problems"], 0);
+    let progress = host.call("assemblyProgress", json!({"map": map})).unwrap();
+    assert_eq!(progress["landed"], 1);
+    assert_eq!(progress["next"], Value::Null);
+
+    // Adding a module that brings a file another one brings too is said at once, before any order; undo takes it out.
+    let again = host
+        .call(
+            "addToProject",
+            json!({"map": map, "repo": "motor", "step": "A1"}),
+        )
+        .unwrap();
+    assert_eq!(
+        again["conflicts"],
+        json!([{"file": "src/pid.py", "with": id}])
+    );
+    assert_eq!(again["language"], Value::Null, "both are Python");
+    host.call("assemblyUndo", json!({})).unwrap();
+    let progress = host.call("assemblyProgress", json!({"map": map})).unwrap();
+    assert_eq!(progress["steps"], 1);
+}

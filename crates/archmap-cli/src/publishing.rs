@@ -1,0 +1,489 @@
+use archmap_core::{graph::BusinessGraph, team::Ownership, Direction, MapDocument};
+use archmap_infra::{activity::Journal, anchors, evidence, git, map_edit, Workspace};
+use serde_json::{json, Map, Value};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
+};
+mod markdown;
+fn text(v: &Value) -> &str {
+    v.as_str().unwrap_or_default()
+}
+fn tool() -> Result<PathBuf, String> {
+    dunce::canonicalize(std::env::current_exe().map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
+}
+fn location(path: &Path) -> Result<PathBuf, String> {
+    let absolute = std::path::absolute(path).map_err(|e| e.to_string())?;
+    if absolute.exists() {
+        return dunce::canonicalize(absolute).map_err(|e| e.to_string());
+    }
+    let name = absolute.file_name().ok_or("需要文件名")?;
+    Ok(location(absolute.parent().ok_or("无法定位父目录")?)?.join(name))
+}
+pub(super) fn scoped_write(path: &Path, create: bool, data: &[u8]) -> Result<(), String> {
+    let full = location(path)?;
+    if let Some(raw) = std::env::var_os("ARCHMAP_TASK_REPO") {
+        let root = location(Path::new(&raw))?;
+        let is_task_artifact = std::env::var_os("ARCHMAP_TASK_MAP")
+            .map(PathBuf::from)
+            .map(|m| location(&m))
+            .transpose()?
+            .is_some_and(|m| {
+                [m.clone(), m.with_extension("md"), m.with_extension("html")].contains(&full)
+            });
+        if !full.starts_with(root) && !is_task_artifact {
+            return Err("WORKSPACE_MISMATCH: 输出目录越出当前任务".into());
+        }
+    }
+    let parent = full.parent().ok_or("输出路径缺少目录")?;
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err("输出路径指向链接".into());
+    }
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let mut f = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    f.write_all(data)
+        .and_then(|_| f.as_file().sync_all())
+        .map_err(|e| e.to_string())?;
+    if create {
+        f.persist_noclobber(full)
+    } else {
+        f.persist(full)
+    }
+    .map_err(|e| e.error.to_string())?;
+    Ok(())
+}
+pub fn init(
+    path: Option<&Path>,
+    project: Option<String>,
+    root: Option<String>,
+    override_repo: Option<&Path>,
+) -> Result<(), String> {
+    if override_repo.is_some() {
+        return Err("init 请用 --map 选择写入位置".into());
+    }
+    let mut p = location(path.unwrap_or(Path::new("docs/arch-map.json")))?;
+    if p.is_dir() {
+        p = p.join("docs/arch-map.json")
+    }
+    if p.exists() {
+        return Err(format!("{} 已经存在，不覆盖", p.display()));
+    }
+    let name = project.filter(|p| !p.is_empty()).unwrap_or_else(|| {
+        p.parent()
+            .and_then(Path::parent)
+            .and_then(Path::file_name)
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into()
+    });
+    let v = json!({"schema":2,"project":name,"summary":"","root":root.unwrap_or_else(||".".into()),"version":"","rules":"动手前先读项目的 AGENTS.md / CLAUDE.md","systems":[],"lanes":[{"id":"main","label":"主流程","note":""},{"id":"side","label":"旁路与底座","note":""}],"stages":[],"modules":[],"links":[],"loops":[],"exits":[],"settings_source":[],"retired":{},"history":[]});
+    let mut data = serde_json::to_vec_pretty(&v).map_err(|e| e.to_string())?;
+    data.push(b'\n');
+    scoped_write(&p, true, &data)?;
+    println!(
+        "已建立 {}。先 scan 和 import，再按 SKILL.md 读代码、填 stages，然后 build。",
+        p.display()
+    );
+    Ok(())
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Export,
+    Markdown,
+    Html,
+}
+
+fn with_project<T>(
+    path: &Path,
+    doc: &MapDocument,
+    bytes: &[u8],
+    requested: Option<&Path>,
+    format: Format,
+    render: impl FnOnce(Value) -> Result<T, String>,
+) -> Result<T, String> {
+    let ws = Workspace::bind(path, doc, requested)?;
+    let mut raw: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let ids = doc
+        .nodes()
+        .map(|n| &n.id)
+        .chain(doc.modules.iter().map(|m| &m.id))
+        .cloned()
+        .collect::<Vec<_>>();
+    let owners = Ownership::from_map(doc)?.owners(doc, &ws.repo, &ws.source, &ids);
+    let mut team = archmap_core::team::profile(doc, Some(&ws.repo))?;
+    team["owners"] = owners;
+    anchors::with_diagnostics(doc, &ws, |rows| {
+        let (links, warning) = match archmap_infra::module_links::resolve(doc, &ws, &rows) {
+            Ok(v) => (v, None),
+            Err(e) => (json!({}), Some(format!("连接接口模块时出错：{e}"))),
+        };
+        let mut resolved = Map::new();
+        let mut problems = match archmap_infra::check::run_with_diagnostics(doc, &ws, &rows) {
+            Ok((true, _)) => vec![],
+            Ok((false, s)) => s.lines().skip(1).map(|s| s.trim().to_string()).collect(),
+            Err(e) => vec![e],
+        };
+        problems.extend(warning);
+        if format == Format::Export {
+            resolved.insert("anchors".into(), Value::Array(rows));
+        }
+        let edges = if format == Format::Markdown {
+            Vec::new()
+        } else {
+            archmap_infra::module_links::edges(doc, &links)
+        };
+        resolved.insert("links".into(), links);
+        if format != Format::Markdown {
+            let mut serialized = Vec::with_capacity(edges.len());
+            for e in &edges {
+                let mut v = Value::Object(e.metadata.clone());
+                v["source"] = e.source.clone().into();
+                v["target"] = e.target.clone().into();
+                v["kind"] = e.kind.clone().into();
+                if e.kind != "seq" {
+                    v["label"] = e.label.clone().into()
+                }
+                if e.trace_only {
+                    v["trace_only"] = true.into()
+                }
+                serialized.push(v);
+            }
+            resolved.insert("edges".into(), Value::Array(serialized));
+        }
+        resolved.insert("problems".into(), json!(problems));
+        if format == Format::Export {
+            let graph = BusinessGraph::new(&edges);
+            let mut traces = Map::new();
+            for id in &ids {
+                let reach = |dir| {
+                    Value::Object(
+                        graph
+                            .trace(id, dir)
+                            .into_iter()
+                            .map(|(n, d)| (n, d.into()))
+                            .collect(),
+                    )
+                };
+                traces.insert(
+                    id.clone(),
+                    json!({"down":reach(Direction::Down),"up":reach(Direction::Up)}),
+                );
+            }
+            resolved.insert("traces".into(), Value::Object(traces));
+            raw["revision"] = map_edit::revision(path, bytes)?.into();
+            raw["activity"] = evidence::view(&Journal::open(path, &ws.repo, None)?, &ws, doc)?;
+        } else if format == Format::Html {
+            // Keep the embedded JSON's historical field order when private fields are removed.
+            raw["revision"] = Value::Null;
+            raw["activity"] = Value::Null;
+        }
+        resolved.insert("team".into(), team);
+        if raw["project"].as_str().unwrap_or_default().is_empty() {
+            raw["project"] = ws
+                .repo
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+                .into()
+        }
+        raw["repo"] = ws.repo.to_string_lossy().into_owned().into();
+        raw["map"] = location(path)?.to_string_lossy().into_owned().into();
+        raw["tool"] = tool()?.to_string_lossy().into_owned().into();
+        if requested.is_some() {
+            let rel = ws
+                .source
+                .strip_prefix(&ws.repo)
+                .map_err(|_| "WORKSPACE_MISMATCH")?;
+            raw["root"] = if rel.as_os_str().is_empty() {
+                ".".into()
+            } else {
+                rel.to_string_lossy().into_owned().into()
+            };
+        }
+        if raw["root"].is_null() {
+            raw["root"] = ".".into()
+        }
+        raw["resolved"] = Value::Object(resolved);
+        render(raw)
+    })
+}
+pub fn export(
+    path: &Path,
+    doc: &MapDocument,
+    bytes: &[u8],
+    repo: Option<&Path>,
+    out: Option<&Path>,
+) -> Result<(), String> {
+    let data = with_project(path, doc, bytes, repo, Format::Export, |raw| {
+        Ok(archmap_infra::python_json(&raw))
+    })?;
+    if let Some(out) = out {
+        if location(path)? == location(out)? {
+            return Err("导出目标与地图文件相同".into());
+        }
+        scoped_write(out, false, data.as_bytes())?;
+    } else {
+        print!("{data}")
+    }
+    Ok(())
+}
+pub fn build(
+    path: &Path,
+    doc: &MapDocument,
+    bytes: &[u8],
+    repo: Option<&Path>,
+    html: bool,
+) -> Result<(), String> {
+    let format = if html { Format::Html } else { Format::Markdown };
+    let (md, html_data, count) = with_project(path, doc, bytes, repo, format, |mut raw| {
+        if let Some(issues) = raw["resolved"]["problems"]
+            .as_array()
+            .filter(|a| !a.is_empty())
+        {
+            return Err(format!(
+                "地图和代码对不上：\n  {}",
+                issues.iter().map(text).collect::<Vec<_>>().join("\n  ")
+            ));
+        }
+        let md = markdown::render(doc, &raw)?;
+        let count = raw["resolved"]["links"]
+            .as_object()
+            .into_iter()
+            .flat_map(|m| m.values())
+            .filter_map(Value::as_object)
+            .map(Map::len)
+            .sum::<usize>();
+        let html_data = if html {
+            let mut resolved = raw["resolved"].take();
+            raw["module_links"] = resolved["links"].take();
+            raw["edges"] = resolved["edges"].take();
+            raw["built_at"] = chrono::Local::now()
+                .format("%Y-%m-%d %H:%M")
+                .to_string()
+                .into();
+            // Offline shares contain public map content only. Journal/answers and local task events belong to the workbench.
+            for key in ["activity", "resolved", "revision", "plan", "map"] {
+                raw.as_object_mut().unwrap().remove(key);
+            }
+            Some(super::offline_viewer::render(&doc.project, &raw)?)
+        } else {
+            None
+        };
+        Ok((md, html_data, count))
+    })?;
+    let md_path = path.with_extension("md");
+    let html_path = path.with_extension("html");
+    if [md_path.as_path(), html_path.as_path()].contains(&path) {
+        return Err("地图路径与输出文件冲突".into());
+    }
+    if fs::read(path).map_err(|e| e.to_string())? != bytes {
+        return Err("地图在生成期间变更，请重试".into());
+    }
+    scoped_write(&md_path, false, md.as_bytes())?;
+    if let Some(page) = html_data {
+        scoped_write(&html_path, false, page.as_bytes())?;
+    }
+    println!(
+        "核对通过：{} 段 {} 步，{} 个接口模块，{} 条步骤与模块的连接，代码位置都在。",
+        doc.stages.len(),
+        doc.nodes().count(),
+        doc.modules.len(),
+        count
+    );
+    println!("已写入 {}", md_path.display());
+    if html {
+        println!("已写入 {}（网页版，可分享）", html_path.display())
+    }
+    Ok(())
+}
+pub fn open(
+    path: &Path,
+    doc: &MapDocument,
+    bytes: &[u8],
+    repo: Option<&Path>,
+    select: Option<&str>,
+    web: bool,
+) -> Result<(), String> {
+    let mut command = if web {
+        build(path, doc, bytes, repo, true)?;
+        let page = location(&path.with_extension("html"))?;
+        let mut uri = url::Url::from_file_path(&page).map_err(|_| "无法构造本地地图地址")?;
+        uri.set_fragment(select);
+        // Pass the URI, including the selected business ID, as a single argument.
+        #[cfg(windows)]
+        let mut c = {
+            let mut c = Command::new("rundll32");
+            c.arg("url.dll,FileProtocolHandler");
+            c
+        };
+        #[cfg(not(windows))]
+        let mut c = Command::new(if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        });
+        c.arg(uri.as_str());
+        c
+    } else {
+        let desktop =
+            tool()?.with_file_name(format!("archmap-desktop{}", std::env::consts::EXE_SUFFIX));
+        let mut c = Command::new(desktop);
+        c.arg("--map").arg(location(path)?);
+        if let Some(r) = repo {
+            c.arg("--repo").arg(location(r)?);
+        }
+        if let Some(id) = select {
+            c.arg("--select").arg(id);
+        }
+        c
+    };
+    command.spawn().map_err(|e| format!("无法打开地图：{e}"))?;
+    Ok(())
+}
+pub fn touched(
+    path: &Path,
+    doc: &MapDocument,
+    repo: Option<&Path>,
+    since: Option<&str>,
+    only: bool,
+) -> Result<(), String> {
+    let ws = Workspace::bind(path, doc, repo)?;
+    let v = archmap_infra::change_diff::difference(path, &ws, doc, since)?;
+    let ids = v["touched"]
+        .as_array()
+        .ok_or("缺少受影响步骤")?
+        .iter()
+        .map(text)
+        .collect::<Vec<_>>();
+    if only {
+        println!("{}", ids.join(","));
+        return Ok(());
+    }
+    let files = v["files"].as_array().ok_or("缺少变更文件")?;
+    if files.is_empty() {
+        println!("没有改动。");
+        return Ok(());
+    }
+    println!(
+        "对比 {}，改了 {} 个文件。",
+        since.unwrap_or("HEAD"),
+        files.len()
+    );
+    if ids.is_empty() {
+        println!("没有动到地图上的步骤或模块。");
+    } else {
+        println!("动到的步骤和接口模块：");
+    }
+    for id in ids {
+        let title = doc
+            .nodes()
+            .find(|n| n.id == id)
+            .map(|n| n.title.clone())
+            .or_else(|| {
+                doc.modules
+                    .iter()
+                    .find(|m| m.id == id)
+                    .map(|m| format!("接口模块 {}", m.name))
+            })
+            .unwrap_or_default();
+        let names = v["touched_names"][id]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(text)
+            .collect::<Vec<_>>();
+        println!("  {id} {title}：{}", names.join("、"));
+    }
+    if let Some(new) = v["unmapped_functions"].as_array().filter(|a| !a.is_empty()) {
+        println!("改动里没在地图上的函数（如果它属于流程的一步，补进地图）：");
+        for name in new.iter().take(40) {
+            println!("  {}", text(name));
+        }
+        if new.len() > 40 {
+            println!("  ……还有 {} 个", new.len() - 40);
+        }
+    }
+    Ok(())
+}
+#[allow(clippy::too_many_arguments)]
+pub fn record(
+    path: &Path,
+    doc: &MapDocument,
+    bytes: &[u8],
+    repo: Option<&Path>,
+    raw_ids: &str,
+    note: &str,
+    rev: Option<String>,
+    by: Option<String>,
+) -> Result<(), String> {
+    let ws = Workspace::bind(path, doc, repo)?;
+    let expected = map_edit::revision(path, bytes)?;
+    let mut ids = vec![];
+    for token in raw_ids
+        .split(|c: char| c.is_whitespace() || matches!(c, ',' | '，' | '、'))
+        .filter(|t| !t.is_empty())
+    {
+        let found = doc.expand(token);
+        if !found.is_empty() {
+            ids.extend(found)
+        } else if doc.modules.iter().any(|m| m.id == token)
+            || doc
+                .extra
+                .get("retired")
+                .is_some_and(|r| r.get(token).is_some())
+        {
+            ids.push(token)
+        } else {
+            return Err(format!("{token} 不在地图上"));
+        }
+    }
+    let (ok, report) = super::check::run(doc, &ws.repo, &ws.source)?;
+    if !ok {
+        return Err(report);
+    }
+    let mut entry = json!({"at":chrono::Local::now().format("%Y-%m-%d %H:%M").to_string(),"ids":ids,"note":note.trim()});
+    if let Some(r) = rev
+        .or_else(|| git::text(&ws.repo, &["rev-parse", "--short", "HEAD"]).ok())
+        .filter(|r| !r.is_empty())
+    {
+        entry["rev"] = r.into();
+    }
+    if let Some(author) = by.filter(|s| !s.is_empty()) {
+        entry["by"] = author.into();
+    }
+    map_edit::mutate(
+        path,
+        repo,
+        Some(&expected),
+        |v| {
+            if v["history"].is_null() {
+                v["history"] = json!([])
+            }
+            let log = v["history"].as_array_mut().ok_or("history 需要数组")?;
+            log.push(entry);
+            let mut drop = log
+                .iter()
+                .filter(|r| r["kind"] != "decision")
+                .count()
+                .saturating_sub(60);
+            log.retain(|r| {
+                if drop > 0 && r["kind"] != "decision" {
+                    drop -= 1;
+                    false
+                } else {
+                    true
+                }
+            });
+            Ok(())
+        },
+        |_| Ok(()),
+    )?;
+    println!("已记下：{}", ids.join("、"));
+    let new = fs::read(path).map_err(|e| e.to_string())?;
+    let doc = serde_json::from_slice(&new).map_err(|e| e.to_string())?;
+    build(path, &doc, &new, repo, false)
+}
