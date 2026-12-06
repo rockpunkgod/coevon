@@ -24,7 +24,7 @@
 
 https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 
-> **60 秒快速体验：** [下载 Windows x64 v1.0.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)（零环境依赖） · [打开 Coevon 自身交互式 HTML 演示](docs/demo/index.html)（13 段 50 步，免安装） · [直达快速上手](#-快速体验)
+> **60 秒快速体验：** [下载 Windows x64 v1.0.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)（零环境依赖） · [在线打开交互式架构演示](https://rockpunkgod.github.io/coevon/)（13 段 50 步，免安装） · [直达快速上手](#-快速体验)
 
 ---
 

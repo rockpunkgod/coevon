@@ -24,7 +24,7 @@ Generate a drillable architecture map in **2.8 s with zero LLM calls**, trace bl
 
 https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
-> **Try it in 60 seconds:** [Download Windows x64 v1.0.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0) (zero prerequisites) · [Explore Coevon's own interactive HTML map](docs/demo/index.html) (13 stages, 50 steps, zero install) · [Jump to Quick Start](#-quick-start)
+> **Try it in 60 seconds:** [Download Windows x64 v1.0.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0) (zero prerequisites) · [Open Live Interactive Demo](https://rockpunkgod.github.io/coevon/) (13 stages, 50 steps, zero install) · [Jump to Quick Start](#-quick-start)
 
 ---
 
