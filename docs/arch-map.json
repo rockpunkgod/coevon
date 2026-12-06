@@ -84,7 +84,7 @@
         {
           "id": "H2",
           "title": "认出不是自己的代码",
-          "what": "测试、示例、第三方、生成的代码、文档和构建脚本按位置和写法放到一边，只计数不画。",
+          "what": "测试、示例、第三方、生成的代码、文档和构建脚本按位置和写法放到一边，只计数不画；git 子模块和单片机厂商目录（Middlewares、CMSIS、*_HAL_Driver）算第三方。",
           "code": [
             "crates/archmap-infra/src/first_map/aside.rs"
           ],
@@ -99,7 +99,7 @@
         {
           "id": "H3",
           "title": "按文件夹切段、按调用排序",
-          "what": "大的文件夹先打开、小的按调用合并，3 到 12 段；从入口顺着调用排主路，被三处以上调用的放旁边。",
+          "what": "大的文件夹先打开（里面还有文件夹的，超过代码的 15% 就打开；只有文件的，超过 30% 才打开）、小的按调用合并，3 到 12 段；Rust 模块的 x.rs 和 x/ 算一个；从入口顺着调用排主路，被三处以上调用的放旁边。",
           "code": [
             "crates/archmap-infra/src/first_map/code.rs",
             "crates/archmap-infra/src/first_map/parts.rs",
@@ -126,7 +126,7 @@
         {
           "id": "H4",
           "title": "挑步骤、起名字",
-          "what": "每段挑几个函数，让它们的调用合起来覆盖这一段的大部分；名字用代码自己的，重名时说出在哪个文件。",
+          "what": "每段挑几个函数，让它们的调用合起来走到这一段尽量多的文件（新文件算得最重）；还能多走到两个以上新文件时可以多挑，最多 9 步；名字用代码自己的，重名时说出在哪个文件。",
           "code": [
             "crates/archmap-infra/src/first_map/steps.rs",
             "crates/archmap-infra/src/first_map/names.rs"
@@ -230,10 +230,11 @@
         {
           "id": "G1",
           "title": "读代码",
-          "what": "项目一打开就在后台读代码，读好的索引留在内存里，代码变了再读。",
+          "what": "项目一打开就在后台读代码，读好的索引留在内存里，代码变了再读。读代码的组件在某个文件上崩溃时，对半查出这个文件，从项目外的私有副本里跳过它再读，并在草图里写明跳过了哪些；结果超过 10 万行时按文件夹分批问。",
           "code": [
             "crates/archmap-host/src/code_facts.rs",
-            "crates/archmap-infra/src/facts.rs"
+            "crates/archmap-infra/src/facts.rs",
+            "crates/archmap-infra/src/facts/unreadable.rs"
           ],
           "anchors": [
             {
@@ -245,6 +246,11 @@
               "id": "a2",
               "kind": "file",
               "file": "crates/archmap-infra/src/facts.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts/unreadable.rs"
             }
           ]
         },
@@ -2535,6 +2541,29 @@
       ],
       "note": "按职责拆核心模块（第一张地图、下钻、派工），地图和代码相接的部分合成一处；补上核心的五段，严格流程标成扩展、移出主路",
       "rev": "d865a23",
+      "by": "Claude Code（claude-opus-5-5）"
+    },
+    {
+      "at": "2026-12-05 23:58",
+      "ids": [
+        "G1",
+        "H2",
+        "H5",
+        "H7",
+        "M1"
+      ],
+      "note": "读代码的组件在文件上崩溃时，对半查出并跳过它，从私有副本再读；结果超过 10 万行时按文件夹分批问；C/C++ 指纹改成不递归（指纹不变）；子模块和单片机厂商目录算第三方；草图写明跳过的文件",
+      "rev": "e6e6a81",
+      "by": "Claude Code（claude-opus-5-5）"
+    },
+    {
+      "at": "2026-12-06 01:44",
+      "ids": [
+        "H3",
+        "H4"
+      ],
+      "note": "第一张地图提高覆盖：挑步骤按走到的新文件计；里面有文件夹的大文件夹超过 15% 就打开；Rust 的 x.rs 和 x/ 算一个模块。八个项目覆盖都升，STM32 双板项目 47%→73%",
+      "rev": "73a0c6e",
       "by": "Claude Code（claude-opus-5-5）"
     }
   ]

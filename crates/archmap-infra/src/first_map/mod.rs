@@ -115,7 +115,12 @@ pub fn from_index(repo: &Path, project: &str, index: &Index) -> Result<Value, St
     let repo = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
     let input = facts::read(&repo, project, index)?;
     let mut valid = settle::validator(&repo)?;
-    let map = compose(&input, &mut valid);
+    let mut map = compose(&input, &mut valid);
+    // Files the code reader crashed on were left out; the draft names them.
+    let unreadable = index.unreadable();
+    if !unreadable.is_empty() {
+        map["draft"]["coverage"]["unreadable"] = unreadable.into();
+    }
     if map["stages"].as_array().is_none_or(Vec::is_empty) {
         return Err("代码里没有找到能放进地图的函数：可能都是测试、示例或者不支持的语言。".into());
     }

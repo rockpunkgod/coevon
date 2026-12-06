@@ -50,11 +50,18 @@ public sealed partial class MainWindow
     /// code gives nothing to draw, the map has no steps yet and says why, and an agent can still draw it. A project that
     /// was open stays open when the first step fails.
     /// </summary>
-    async Task CreateMapAsync(string? chosen = null)
+    /// <summary>Drafts the open map from its code when it has no steps yet: the same reading as a new project's first map,
+    /// saved over the empty map. Nothing is written into the repository.</summary>
+    void DraftFromCode()
+    {
+        if (Host.Get<ProjectState>("project")?.Repo is { Length: > 0 } repo) _ = CreateMapAsync(repo, redraw: true);
+    }
+
+    async Task CreateMapAsync(string? chosen = null, bool redraw = false)
     {
         if ((chosen ?? await PickRepoAsync()) is not { Length: > 0 } repo) return;
         var inside = Path.Combine(repo, "docs", "arch-map.json");
-        if (File.Exists(inside))
+        if (!redraw && File.Exists(inside))
         {
             await OpenMap(repo);
             // A map that did not load says why on the page itself; that reason is not covered with a vaguer one.
@@ -117,7 +124,7 @@ public sealed partial class MainWindow
                 Host.Message += Heard;
                 try
                 {
-                    var reply = await Host.CallAsync("createMap", new { repo });
+                    var reply = redraw ? await Host.CallAsync("draftFromCode", new { }) : await Host.CallAsync("createMap", new { repo });
                     var asked = reply.TryGetProperty("asked", out var a) && a.TryGetInt64(out var n) ? n : 0;
                     // The host reads in the background and says when it is done; a large repository takes seconds.
                     var deadline = DateTime.UtcNow.AddMinutes(10);
@@ -248,13 +255,26 @@ public sealed partial class MainWindow
         var queued = drawing && Host.Get<TodoState>("todos")?.Items.Any(i => i.Map?.Kind == "draft") == true;
         // Whether the host is connected only matters while the card offers to start drawing or to dispatch it.
         var asksHost = !drawing || queued;
-        var key = KeyedStack.Version(drawing, queued, d!.MapPath, asksHost && Host.Connected);
+        // A map that can come from its code offers that first, while no agent is already drawing it.
+        var fromCode = state?.FromCode == true && (!drawing || queued);
+        var key = KeyedStack.Version(drawing, queued, fromCode, d!.MapPath, asksHost && Host.Connected);
         if (key == mapEmptyKey && MapEmptyHost.Child != null) return;
         var first = MapEmptyHost.Child == null;
         mapEmptyKey = key;
         StackPanel panel;
         Button? needsHost = null;
-        if (!drawing)
+        if (fromCode)
+        {
+            needsHost = Kit.Primary("\uE8A5", Tr.T("entry-draft-from-code"), DraftFromCode);
+            panel = Kit.Empty("\uE707", Tr.T("entry-map-has-no-steps"), Tr.T("entry-draft-from-code-or-agent"), needsHost);
+            // The agent's way stays, quieter, under the one thing to do.
+            var agent = queued
+                ? Kit.Ghost("\uE9D5", Tr.T("todo-review"), ReviewMapWork)
+                : Kit.Ghost("\uE716", Tr.T("entry-have-agent-draw-map"), DraftMapAsync);
+            agent.HorizontalAlignment = HorizontalAlignment.Center;
+            panel.Children.Add(agent);
+        }
+        else if (!drawing)
         {
             needsHost = Kit.Primary("\uE8A5", Tr.T("entry-have-agent-draw-map"), DraftMapAsync);
             panel = Kit.Empty("\uE707", Tr.T("entry-map-has-no-steps"),

@@ -421,9 +421,10 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
         dunce(Path::new(host.state["project"]["map"].as_str().unwrap())),
         path
     );
+    // An external map with no steps can be drafted from its code.
     assert_eq!(
         host.state["project"]["mapState"],
-        json!({"steps":0,"empty":true,"problems":1})
+        json!({"steps":0,"empty":true,"problems":1,"fromCode":true})
     );
     let raw = fs::read(&path).unwrap();
     assert_eq!(

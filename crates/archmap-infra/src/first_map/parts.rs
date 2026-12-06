@@ -75,14 +75,20 @@ impl Parts {
     }
 }
 
-/// Whether a file is in a folder (or is that file) given as a path prefix; "" holds everything.
+/// Whether a file is in a folder (or is that file) given as a path prefix; "" holds everything. A Rust module's file
+/// goes with its folder (`facts.rs` with `facts/`): they are one module.
 pub(super) fn under(prefix: &str, file: &str) -> bool {
     prefix.is_empty()
         || file == prefix
         || (file.len() > prefix.len()
             && file.starts_with(prefix)
             && file.as_bytes()[prefix.len()] == b'/')
+        || file.strip_suffix(".rs") == Some(prefix)
 }
+
+/// A folder with folders in it, holding more than this share of the code (in hundredths), is opened into them, once
+/// there are a few parts.
+const OPEN_ABOVE: usize = 15;
 
 /// Cuts the repository by folder into a few parts of reasonable size. Each part is a folder or a file, given as a path
 /// prefix; "" is the whole repository. Big folders are opened up first; a folder holding only one folder stands for it.
@@ -111,6 +117,12 @@ fn cut(weights: &BTreeMap<String, usize>) -> Vec<String> {
                 format!("{p}/{first}")
             });
         }
+        // A Rust module's file is part of its folder.
+        let folders = out.clone();
+        out.retain(|c| {
+            c.strip_suffix(".rs")
+                .is_none_or(|module| !folders.contains(module))
+        });
         out.into_iter().collect()
     };
     let collapse = |mut p: String| loop {
@@ -127,18 +139,30 @@ fn cut(weights: &BTreeMap<String, usize>) -> Vec<String> {
             .filter(|&i| !is_file(&frontier[i]) && children(&frontier[i]).len() > 1)
             .collect();
         open.sort_by_key(|&i| (Reverse(weight(&frontier[i])), frontier[i].clone()));
-        // The heaviest part that should and can be opened. Parts of up to three tenths of the code are small enough once
-        // there are a few of them. One that would come out in too many parts stays whole, unless it holds most of the
-        // code: then it is opened anyway and the small parts are put together again afterwards.
+        // The heaviest part that should and can be opened. Once there are a few parts, one with folders in it is opened
+        // while it holds more than `OPEN_ABOVE` of the code, and one of files only while it holds more than three tenths:
+        // a folder of files is usually one thing. One that would come out in too many parts stays whole, unless it
+        // holds that much: then it is opened anyway and the small parts are put together again by their calls.
         let chosen = open.iter().find_map(|&i| {
             let heavy = weight(&frontier[i]);
-            if frontier.len() >= MIN_STAGES && heavy * 10 <= total * 3 {
+            let kids: Vec<String> = children(&frontier[i]).into_iter().map(collapse).collect();
+            let folders = kids.iter().any(|k| !is_file(k));
+            let small = if folders {
+                heavy * 100 <= total * OPEN_ABOVE
+            } else {
+                heavy * 10 <= total * 3
+            };
+            if frontier.len() >= MIN_STAGES && small {
                 return None;
             }
-            let kids: Vec<String> = children(&frontier[i]).into_iter().map(collapse).collect();
             let too_many =
                 frontier.len() >= MIN_STAGES && frontier.len() - 1 + kids.len() > MAX_STAGES;
-            (!too_many || heavy * 2 > total).then_some((i, kids))
+            let anyway = if folders {
+                heavy * 100 > total * OPEN_ABOVE
+            } else {
+                heavy * 2 > total
+            };
+            (!too_many || anyway).then_some((i, kids))
         });
         let Some((i, kids)) = chosen else { break };
         frontier.splice(i..=i, kids);

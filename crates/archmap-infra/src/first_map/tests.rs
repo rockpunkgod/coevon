@@ -80,6 +80,7 @@ fn shop() -> Input {
     Input {
         project: "shop".into(),
         repo: "shop".into(),
+        others: vec![],
         definitions,
         calls,
         contexts: vec![("入口".into(), "app.py".into(), 2)],
@@ -360,4 +361,97 @@ fn a_composed_first_map_passes_the_map_check() {
     let coverage = &map["draft"]["coverage"];
     assert_eq!(coverage["files"], 9);
     assert!(coverage["covered"].as_u64().unwrap() >= 7, "{coverage}");
+}
+
+/// Why files stay out of a first map's reach, on the repository named by ARCHMAP_DIAG_REPO (the code reader from
+/// ARCHMAP_CBM): files no step's calls get to, split by whether anything calls their functions at all. Runs only when
+/// asked; prints, asserts nothing.
+#[test]
+#[ignore]
+fn diagnose_unreached_files() {
+    let repo = dunce::canonicalize(std::env::var("ARCHMAP_DIAG_REPO").unwrap()).unwrap();
+    let ws = crate::Workspace {
+        repo: repo.clone(),
+        source: repo.clone(),
+    };
+    let index = Index::refresh(&Index::installed(), &ws).unwrap();
+    let input = facts::read(&repo, "diag", &index).unwrap();
+    let mut valid = settle::validator(&repo).unwrap();
+    let map = compose(&input, &mut valid);
+    let code = code::Code::new(&input);
+    let anchors: HashSet<String> = map["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["nodes"].as_array().unwrap().clone())
+        .flat_map(|n| n["code"].as_array().unwrap().clone())
+        .filter_map(|c| c.as_str().map(str::to_owned))
+        .collect();
+    let mut reached: HashSet<usize> = (0..code.len())
+        .filter(|&i| anchors.contains(&code.anchor(i)))
+        .collect();
+    let mut queue: Vec<usize> = reached.iter().copied().collect();
+    while let Some(i) = queue.pop() {
+        for &c in &code.callees[i] {
+            if reached.insert(c) {
+                queue.push(c);
+            }
+        }
+    }
+    let reached_files: BTreeSet<&str> = reached
+        .iter()
+        .map(|&i| code.defs[i].file.as_str())
+        .collect();
+    let mut nobody = std::collections::BTreeMap::<String, usize>::new();
+    let mut only_unreached = std::collections::BTreeMap::<String, usize>::new();
+    let mut samples = Vec::new();
+    for file in code.weights.keys() {
+        if reached_files.contains(file.as_str()) {
+            continue;
+        }
+        let fns: Vec<usize> = (0..code.len())
+            .filter(|&i| &code.defs[i].file == file)
+            .collect();
+        let called = fns.iter().any(|&i| !code.callers[i].is_empty());
+        let dir = file.rsplit_once('/').map_or(".", |(d, _)| d).to_owned();
+        if called {
+            *only_unreached.entry(dir).or_default() += 1;
+        } else {
+            *nobody.entry(dir).or_default() += 1;
+            if samples.len() < 25 {
+                samples.push(format!(
+                    "{} :: {}",
+                    file,
+                    fns.iter()
+                        .take(4)
+                        .map(|&i| code.defs[i].name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+        }
+    }
+    let total = code.weights.len();
+    eprintln!(
+        "files {total}, reached {}, nobody calls {}, called only from unreached {}",
+        reached_files.len(),
+        nobody.values().sum::<usize>(),
+        only_unreached.values().sum::<usize>()
+    );
+    let top = |m: &std::collections::BTreeMap<String, usize>, label: &str| {
+        let mut v: Vec<_> = m.iter().collect();
+        v.sort_by_key(|(d, k)| (std::cmp::Reverse(**k), (*d).clone()));
+        eprintln!("{label}:");
+        for (d, k) in v.into_iter().take(12) {
+            eprintln!("  {k:4} {d}");
+        }
+    };
+    top(&nobody, "nobody calls their functions");
+    top(
+        &only_unreached,
+        "called only from code the map doesn't reach",
+    );
+    for s in samples {
+        eprintln!("  · {s}");
+    }
 }

@@ -1523,6 +1523,8 @@ entry-text-2 = { $name }　{ $word }
 entry-draw-architecture-map-was = “画架构地图”已加入待办清单。
 entry-have-agent-draw-map = 让 Agent 画地图
 entry-map-has-no-steps = 这张地图还没有步骤
+entry-draft-from-code-or-agent = 可以从代码直接起草，不调模型，一般几十秒，大项目要几分钟；也可以让 Agent 来画。
+entry-draft-from-code = 从代码起草
 entry-agent-reads-code-architecture = 让 Agent 按架构地图的方法读代码，画出各段、步骤和接口。画好以后作为一份地图更新给你审，审过才生效。
 entry-map-drawing-work-in = 画地图的工作在待办清单里
 entry-once-you-review-dispatch = 审阅并派工以后，Agent 开始画。画好以后作为一份地图更新给你审，各段和步骤就会出现在这里。
@@ -1652,6 +1654,9 @@ draft-not-listed = 还有 { $count } 个文件夹没列出。
 draft-not-drawn-into-map = 没画进地图的
 draft-text-2 = { $why } { $files } 个文件
 draft-draw-them-in-add = 要把它们画进来，可以在地图上加步骤，或者让 Agent 改好这张图。
+draft-unreadable = 读代码时有 { $count } 个文件读不了，先跳过了。
+draft-unreadable-title = 读不了、先跳过的文件
+draft-unreadable-why = 读代码的组件一读到这些文件就出错，所以地图先不包括它们。文件本身没有改动。
 
 ## Background service
 hostui-copied = 已复制
@@ -2158,6 +2163,8 @@ pmaps-can-t-check-whether = 无法核实仓库里是否已有地图
 pmaps-can-t-find-archmap = 无法定位程序数据目录
 pmaps-can-t-read-repository = 无法读取仓库目录名
 pmaps-there-s-already-file = 目标位置已有文件，请选择其他位置
+pmaps-map-in-repository = 这张地图在仓库里；从代码起草只给放在 Coevon 自己文件夹里的地图用，不往仓库里写。
+pmaps-map-has-steps-now = 这张地图已经有步骤了，没有覆盖它。
 pmaps-choose-where-map-file = 请选择地图文件的位置
 pmaps-can-t-find-map = 无法定位地图目录
 pmaps-choose-place-in-archmap = 请选择程序数据目录中、仓库以外的位置

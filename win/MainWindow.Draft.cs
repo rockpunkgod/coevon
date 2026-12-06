@@ -53,13 +53,15 @@ public sealed partial class MainWindow
             return;
         }
         var c = draft!.Coverage;
-        var key = KeyedStack.Version(Data?.MapPath, string.Join(",", unreviewed.Order()), c?.Files, c?.Covered, c?.LeftDirs, Host.Connected);
+        var key = KeyedStack.Version(Data?.MapPath, string.Join(",", unreviewed.Order()), c?.Files, c?.Covered, c?.LeftDirs, c?.Unreadable?.Count, Host.Connected);
         draftBar.Visibility = Visibility.Visible;
         if (key == draftKey && draftBar.Child != null) return;
         draftKey = key;
         var reach = c is { Files: > 0 }
             ? Tr.T("draft-map-s-steps-reach", ("files", c.Files), ("covered", c.Covered), ("files2", c.Covered * 100 / c.Files))
             : "";
+        // Files the code reader stopped on were left out: say so here, and name them under "Where it doesn't reach".
+        if (c?.Unreadable is { Count: > 0 } skipped) reach += Tr.T("draft-unreadable", ("count", skipped.Count));
         var left = unreviewed.Count > 0 ? Tr.T("draft-not-reviewed-yet", ("count", unreviewed.Count)) : "";
         var text = Kit.Column(2,
             Kit.Strong(Tr.T("draft-draft-worked-out-from")),
@@ -102,6 +104,13 @@ public sealed partial class MainWindow
             list.Children.Add(new Border { Height = 4 });
             list.Children.Add(Kit.Strong(Tr.T("draft-not-drawn-into-map")));
             list.Children.Add(Kit.Hint(string.Join(Tr.T("kit-duty-sep"), aside.Select(a => Tr.T("draft-text-2", ("why", a.Why), ("files", a.Files)))) + Tr.T("group-drawn-end")));
+        }
+        if (c?.Unreadable is { Count: > 0 } skipped)
+        {
+            list.Children.Add(new Border { Height = 4 });
+            list.Children.Add(Kit.Strong(Tr.T("draft-unreadable-title")));
+            foreach (var file in skipped.Take(8)) list.Children.Add(Kit.Hint(file));
+            list.Children.Add(Kit.Hint(Tr.T("draft-unreadable-why")));
         }
         list.Children.Add(new Border { Height = 4 });
         list.Children.Add(Kit.Hint(Tr.T("draft-draw-them-in-add")));

@@ -2224,6 +2224,8 @@ entry-text-2 = { $name }  { $word }
 entry-draw-architecture-map-was = أُضيفت «رسم خريطة البنية» إلى قائمة المهام.
 entry-have-agent-draw-map = جعل وكيل يرسم الخريطة
 entry-map-has-no-steps = لا خطوات في هذه الخريطة بعد
+entry-draft-from-code-or-agent = يمكن لـ Coevon إعداد مسودة من الكود دون نموذج، عادةً في أقل من دقيقة (بضع دقائق للمشروع الكبير)، أو يمكن لوكيل رسمها.
+entry-draft-from-code = مسودة من الكود
 entry-agent-reads-code-architecture = يقرأ وكيل الكود بطريقة خريطة البنية ويرسم الأقسام والخطوات والواجهات. عند الانتهاء يعود تحديثًا للخريطة لتراجعه، ويسري بعد مراجعتك.
 entry-map-drawing-work-in = عمل رسم الخريطة في قائمة المهام
 entry-once-you-review-dispatch = بعد أن تراجعه وتسنده يبدأ وكيل الرسم. عند الانتهاء يعود تحديثًا للخريطة لتراجعه، وتظهر الأقسام والخطوات هنا.
@@ -2349,7 +2351,7 @@ drillin-file-can-t-be = تعذّر العثور على هذا الملف؛ رب�
 ## Drafts
 draft-whole-map-marked-as = عُلِّمت الخريطة كلها بأنها رُوجعت ولم تعد معلَّمة كمسودة.
 draft-stages-marked-as-reviewed = عُلِّمت الأقسام { $join } بأنها رُوجعت.
-draft-map-s-steps-reach = تصل خطوات الخريطة إلى { $covered } من { $files } ملفات مصدر ({ $files2 }%).
+draft-map-s-steps-reach = تصل خطوات الخريطة إلى { $covered } من { $files } ملفات مصدر ({ $files2 }%).{" "}
 draft-not-reviewed-yet = { $count ->
     [zero] لا أقسام بلا مراجعة.
     [one] قسم واحد لم يُراجَع بعد.
@@ -2388,6 +2390,16 @@ draft-text-2 = { $why } { $files ->
    *[other] { $files } ملف
 }
 draft-draw-them-in-add = لرسمها، أضف خطوات إلى الخريطة، أو اجعل وكيلًا يحسّن الخريطة.
+draft-unreadable = { $count ->
+    [zero] لم تُتخطَّ أي ملفات.
+    [one] تعذّرت قراءة ملف واحد فتُخطّي.
+    [two] تعذّرت قراءة ملفين فتُخطّيا.
+    [few] تعذّرت قراءة { $count } ملفات فتُخطّيت.
+    [many] تعذّرت قراءة { $count } ملفًا فتُخطّيت.
+   *[other] تعذّرت قراءة { $count } ملف فتُخطّيت.
+}{" "}
+draft-unreadable-title = ملفات تعذّرت قراءتها
+draft-unreadable-why = يتوقف قارئ الكود عند هذه الملفات، لذا لا تتضمنها الخريطة الآن. لم تتغيّر الملفات نفسها.
 
 ## Background service
 hostui-copied = نُسخ
@@ -2971,6 +2983,8 @@ pmaps-can-t-check-whether = تعذّر التحقق مما إذا كان للم�
 pmaps-can-t-find-archmap = تعذّر العثور على مجلد بيانات ArchMap
 pmaps-can-t-read-repository = تعذّرت قراءة اسم مجلد المستودع
 pmaps-there-s-already-file = يوجد ملف هناك بالفعل؛ اختر مكانًا آخر
+pmaps-map-in-repository = هذه الخريطة داخل المستودع. المسودة من الكود مخصصة للخرائط المحفوظة في مجلد Coevon الخاص فقط؛ ولا يُكتب شيء في المستودع.
+pmaps-map-has-steps-now = في هذه الخريطة خطوات الآن، لذا لم يُكتب فوقها.
 pmaps-choose-where-map-file = اختر مكان ملف الخريطة
 pmaps-can-t-find-map = تعذّر العثور على مجلد الخريطة
 pmaps-choose-place-in-archmap = اختر مكانًا في مجلد بيانات ArchMap، خارج المستودع

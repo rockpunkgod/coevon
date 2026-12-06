@@ -2,6 +2,7 @@
 mod functions;
 mod manifest;
 mod relations;
+mod unreadable;
 use crate::{evidence::source_identity, git::digest_file, Workspace};
 use archmap_core::Snapshot;
 pub use functions::{End, Function};
@@ -57,6 +58,8 @@ pub struct Index {
     build: Option<BuildContext>,
     cancel: Arc<AtomicBool>,
     snapshot: Snapshot,
+    /// The private copy the reader read instead of the folder, when it crashed on a file there (see `unreadable`).
+    copy: Option<TempDir>,
 }
 impl Index {
     pub fn installed() -> PathBuf {
@@ -130,7 +133,7 @@ impl Index {
             .replace('\\', "/");
         let snapshot = Snapshot {
             repo_path: ws.repo.to_string_lossy().into(),
-            root: if root.is_empty() { ".".into() } else { root },
+            root: if root.is_empty() { ".".into() } else { root.clone() },
             commit: contents.commit,
             worktree_fingerprint: contents.workspace_snapshot,
             index_id: name.clone(),
@@ -146,6 +149,22 @@ impl Index {
                 ("normalizer_by_language".into(), json!({"python":python::VERSION,"c":"token-v1","cpp":"token-v1"})),
             ]),
         };
+        let prefix = if root.is_empty() {
+            String::new()
+        } else {
+            format!("{root}/")
+        };
+        let files: Vec<unreadable::File> = contents
+            .manifest
+            .iter()
+            .filter_map(|(file, hash)| {
+                Some(unreadable::File {
+                    relative: file.strip_prefix(&prefix)?.to_owned(),
+                    path: ws.repo.join(file),
+                    hash: hash.as_str()?.to_owned(),
+                })
+            })
+            .collect();
         let manifest = contents
             .manifest
             .into_iter()
@@ -164,11 +183,68 @@ impl Index {
             build,
             cancel,
             snapshot,
+            copy: None,
         };
-        let summary = index.call(
-            "index_repository",
-            json!({"repo_path":ws.source,"name":index.name,"persistence":false}),
-        )?;
+        // A file the reader crashes on is left out, and the rest read from a private copy without it.
+        let mut left_out = unreadable::known(&ws.source, &files);
+        if !left_out.is_empty() {
+            index.copy = Some(unreadable::copy_without(&ws.repo, &files, &left_out)?);
+        }
+        let summary = loop {
+            let target = match &index.copy {
+                Some(copy) => dunce::canonicalize(copy.path().join("source"))
+                    .map_err(|e| format!("ENGINE_ERROR: {e}"))?,
+                None => ws.source.clone(),
+            };
+            match index.call(
+                "index_repository",
+                json!({"repo_path":target,"name":index.name,"persistence":false}),
+            ) {
+                Ok(summary) => break summary,
+                Err(e)
+                    if unreadable::is_crash(&e) && left_out.len() < unreadable::MOST_LEFT_OUT =>
+                {
+                    // Read the copy first: the reader may have crashed on something outside the files here.
+                    if index.copy.is_some() {
+                        match unreadable::find(
+                            &index.binary,
+                            &ws.repo,
+                            &ws.source,
+                            &files,
+                            &left_out,
+                            &index.cancel,
+                        )? {
+                            Some(file) => left_out.push(file),
+                            None => return Err(e),
+                        }
+                    }
+                    index.copy = Some(unreadable::copy_without(&ws.repo, &files, &left_out)?);
+                    // A fresh cache, so nothing the crashed run left there is read again.
+                    index.cache = private_cache(&ws.repo)?;
+                    index.name = format!(
+                        "index-{}",
+                        index.cache.path().file_name().unwrap().to_string_lossy()
+                    );
+                    index.snapshot.index_id = index.name.clone();
+                }
+                Err(e) => return Err(e),
+            }
+        };
+        let read_from = match &index.copy {
+            Some(copy) => dunce::canonicalize(copy.path().join("source"))
+                .map_err(|e| format!("ENGINE_ERROR: {e}"))?,
+            None => ws.source.clone(),
+        };
+        if !left_out.is_empty() {
+            let skipped: Vec<String> = left_out.iter().map(|f| format!("{prefix}{f}")).collect();
+            for file in &skipped {
+                index.manifest.remove(file);
+            }
+            index
+                .snapshot
+                .coverage_details
+                .insert("unreadable_by_engine".into(), json!(skipped));
+        }
         let state = index.call("index_status", json!({"project":index.name}))?;
         if summary["status"] != "indexed" || state["status"] != "ready" {
             return Err("INDEX_NOT_READY".into());
@@ -178,7 +254,7 @@ impl Index {
             || summary["artifact_present"] == true
             || dunce::canonicalize(state["root_path"].as_str().ok_or("WORKSPACE_MISMATCH")?)
                 .map_err(|e| e.to_string())?
-                != ws.source
+                != read_from
         {
             return Err("WORKSPACE_MISMATCH".into());
         }
@@ -220,6 +296,17 @@ impl Index {
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshot
     }
+    /// Files the reader crashed on and that were left out, relative to the repository.
+    pub fn unreadable(&self) -> Vec<String> {
+        self.snapshot
+            .coverage_details
+            .get("unreadable_by_engine")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f.as_str().map(str::to_owned))
+            .collect()
+    }
     fn call(&self, op: &str, args: Value) -> Result<Value, String> {
         let _guard = self
             .executor
@@ -259,6 +346,7 @@ impl Index {
                 "unknown tool",
                 "locked",
                 "out of memory",
+                "exceeded 100k rows",
             ]
             .into_iter()
             .find(|term| text.contains(term))
@@ -268,6 +356,11 @@ impl Index {
         drop(child);
         let category = diagnostic.join().unwrap_or("unavailable diagnostics");
         let status = status?;
+        let category = if unreadable::crashed(&status) {
+            "crashed"
+        } else {
+            category
+        };
         let failure = || format!("ENGINE_ERROR: {op}: {category} ({status})");
         if !status.success() {
             return Err(failure());
@@ -282,6 +375,75 @@ impl Index {
             return Err(failure());
         }
         Ok(v)
+    }
+    /// Every row a query matches. The reader answers at most 100,000 rows at a time, so a larger answer (a project with
+    /// its vendor libraries can have several hundred thousand) is asked for folder by folder, as the files are laid
+    /// out: the files right in a folder, then each folder in it, split further while one is still too large. `var` is
+    /// the node whose file decides the folder.
+    fn all_rows(&self, pattern: &str, var: &str, columns: &[&str]) -> Result<Vec<Value>, String> {
+        self.rows_under(pattern, var, columns, "")
+    }
+    fn rows_under(
+        &self,
+        pattern: &str,
+        var: &str,
+        columns: &[&str],
+        folder: &str,
+    ) -> Result<Vec<Value>, String> {
+        let asked = if folder.is_empty() {
+            pattern.to_owned()
+        } else {
+            format!(
+                "{pattern} WHERE {var}.file_path STARTS WITH '{}'",
+                quoted(folder)
+            )
+        };
+        match self.graph_rows(&asked, columns) {
+            Err(e) if too_large(&e) => (),
+            answer => return answer,
+        }
+        let (folders, files) = self.layout(folder);
+        if folders.is_empty() {
+            return Err("INCOMPLETE_COVERAGE".into());
+        }
+        let mut rows = Vec::new();
+        if files {
+            let right_here = format!(
+                // The reader's =~ matches anywhere in the path, so the pattern is anchored at both ends.
+                "{pattern} WHERE {var}.file_path =~ '^{}[^/]*$'",
+                quoted(&regex_escaped(folder))
+            );
+            rows.extend(self.graph_rows(&right_here, columns)?);
+        }
+        for inner in folders {
+            rows.extend(self.rows_under(pattern, var, columns, &format!("{folder}{inner}/"))?);
+        }
+        Ok(rows)
+    }
+    /// The folders right in a folder of what was read, and whether files sit right in it, as the reader names paths
+    /// (relative to where it read from).
+    fn layout(&self, folder: &str) -> (std::collections::BTreeSet<String>, bool) {
+        let root = match self.snapshot.root.as_str() {
+            "." => String::new(),
+            root => format!("{root}/"),
+        };
+        let mut folders = std::collections::BTreeSet::new();
+        let mut files = false;
+        for file in &self.manifest {
+            let Some(inside) = file
+                .strip_prefix(root.as_str())
+                .and_then(|f| f.strip_prefix(folder))
+            else {
+                continue;
+            };
+            match inside.split_once('/') {
+                Some((first, _)) => {
+                    folders.insert(first.to_owned());
+                }
+                None => files = true,
+            }
+        }
+        (folders, files)
     }
     fn graph_rows(&self, pattern: &str, columns: &[&str]) -> Result<Vec<Value>, String> {
         let query = format!("{pattern} RETURN {}", columns.join(","));
@@ -306,6 +468,10 @@ impl Index {
         }
         Ok(rows)
     }
+    /// The files read, relative to the repository.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        self.manifest.iter().map(String::as_str)
+    }
     pub fn includes(&self, path: &str) -> bool {
         self.manifest.contains(path)
     }
@@ -329,8 +495,9 @@ impl Index {
         if let Some(v) = self.calls_cache.get() {
             return Ok(v);
         }
-        let rows = self.graph_rows(
+        let rows = self.all_rows(
             "MATCH (a)-[:CALLS]->(b)",
+            "a",
             &["a.qualified_name", "b.qualified_name"],
         )?;
         let graph = relations::CallGraph::new(&rows)?;
@@ -350,7 +517,7 @@ impl Index {
             "n.end_line",
             "labels(n)",
         ];
-        let rows = self.graph_rows("MATCH (n)", &columns)?;
+        let rows = self.all_rows("MATCH (n)", "n", &columns)?;
         let mut out = Vec::new();
         let parsed = manifest::local_definitions(self)?;
         let mut by_name = std::collections::HashMap::new();
@@ -490,6 +657,28 @@ impl Index {
 pub mod c_family;
 pub mod python;
 
+/// Whether the reader refused an answer for being too large.
+fn too_large(error: &str) -> bool {
+    error == "INCOMPLETE_COVERAGE" || error.contains("exceeded 100k rows")
+}
+
+/// Text put inside a quoted string of a graph query.
+fn quoted(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('\'', "\\'")
+}
+
+/// A path matched literally inside a regular expression.
+fn regex_escaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if ".^$*+?()[]{}|\\".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn private_cache(repo: &Path) -> Result<TempDir, String> {
     let mut base =
         dunce::canonicalize(std::env::temp_dir()).map_err(|e| format!("ENGINE_ERROR: {e}"))?;
@@ -555,6 +744,18 @@ fn wait_for_engine(
 #[cfg(test)]
 mod supervision_tests {
     use super::*;
+    #[test]
+    fn paths_go_into_queries_literally() {
+        assert_eq!(regex_escaped("lib/c++/a.b/"), "lib/c\\+\\+/a\\.b/");
+        assert_eq!(quoted("it's"), "it\\'s");
+        assert!(too_large(
+            "ENGINE_ERROR: query_graph: exceeded 100k rows (exit code: 1)"
+        ));
+        assert!(too_large("INCOMPLETE_COVERAGE"));
+        assert!(!too_large(
+            "ENGINE_ERROR: query_graph: locked (exit code: 1)"
+        ));
+    }
     #[test]
     fn cancelled_and_timed_out_processes_are_reaped() {
         for cancel in [true, false] {

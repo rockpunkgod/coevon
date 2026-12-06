@@ -48,7 +48,7 @@ pub(super) fn of(
     }
     let mut left: Vec<(String, usize)> = left.into_iter().collect();
     left.sort_by_key(|(d, k)| (Reverse(*k), d.clone()));
-    let aside = aside::tally(&input.definitions);
+    let aside = aside::tally(&input.definitions, &input.others);
     json!({
         "files": files.len(), "covered": covered.len(), "anchored": anchored.len(),
         "left": left.iter().take(8).map(|(d, k)| json!({"dir": d, "files": k})).collect::<Vec<_>>(),

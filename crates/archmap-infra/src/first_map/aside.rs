@@ -59,7 +59,12 @@ pub fn set_aside(file: &str) -> Option<&'static str> {
         "vendored",
         "_vendored",
         "3rdparty",
-    ]) {
+        "middlewares",
+        "cmsis",
+    ]) || dirs
+        .iter()
+        .any(|d| d.to_ascii_lowercase().ends_with("_hal_driver"))
+    {
         Some("第三方")
     } else if dir_is(&["doc", "docs", "documentation", "javadoc", "apidoc"]) {
         Some("文档")
@@ -89,11 +94,48 @@ pub fn set_aside(file: &str) -> Option<&'static str> {
     }
 }
 
+/// Why a file stays out, by its name or by being in a folder of other people's code the repository names (`others`,
+/// each ending in `/`: the paths of its git submodules).
+pub(super) fn why(file: &str, others: &[String]) -> Option<&'static str> {
+    set_aside(file).or_else(|| {
+        others
+            .iter()
+            .any(|o| file.starts_with(o.as_str()))
+            .then_some("第三方")
+    })
+}
+
+/// The folders a repository's `.gitmodules` files name as submodules, each ending in `/`, from the files' text by
+/// where each file is.
+pub(super) fn submodules<'a>(files: impl IntoIterator<Item = (&'a str, String)>) -> Vec<String> {
+    let mut out = Vec::new();
+    for (file, text) in files {
+        let folder = file.rsplit_once('/').map_or("", |(d, _)| d);
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let path = value.trim().trim_matches('/');
+            if key.trim() == "path" && !path.is_empty() && !path.contains("..") {
+                out.push(if folder.is_empty() {
+                    format!("{path}/")
+                } else {
+                    format!("{folder}/{path}/")
+                });
+            }
+        }
+    }
+    out
+}
+
 /// The files set aside, by why; the map's note counts them.
-pub(super) fn tally(definitions: &[Function]) -> BTreeMap<&'static str, BTreeSet<&str>> {
+pub(super) fn tally<'a>(
+    definitions: &'a [Function],
+    others: &[String],
+) -> BTreeMap<&'static str, BTreeSet<&'a str>> {
     let mut aside: BTreeMap<&'static str, BTreeSet<&str>> = BTreeMap::new();
     for f in definitions {
-        if let Some(why) = set_aside(&f.file) {
+        if let Some(why) = why(&f.file, others) {
             aside.entry(why).or_default().insert(&f.file);
         }
     }
@@ -225,6 +267,42 @@ mod tests {
         assert_eq!(set_aside("src/build.rs"), None);
         assert_eq!(set_aside("doc/html/dynsections.js"), Some("文档"));
         assert_eq!(set_aside("src/orders.py"), None);
+        // A microcontroller project's vendor folders (STM32CubeMX).
+        assert_eq!(
+            set_aside("Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_can.c"),
+            Some("第三方")
+        );
+        assert_eq!(
+            set_aside("Drivers/CMSIS/Include/core_cm4.h"),
+            Some("第三方")
+        );
+        assert_eq!(
+            set_aside("Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_core.c"),
+            Some("第三方")
+        );
+        assert_eq!(set_aside("Core/Src/main.c"), None);
+        assert_eq!(set_aside("User/driver/chassis_link.cpp"), None);
+    }
+
+    #[test]
+    fn a_repository_s_submodules_are_other_people_s_code() {
+        let others = submodules([
+            (
+                "chassis/xr-example/.gitmodules",
+                "[submodule \"lib/libxr\"]\n\tpath = lib/libxr\n\turl = https://example.org/libxr.git\n".to_owned(),
+            ),
+            (".gitmodules", "[submodule \"x\"]\npath = third/x/\npath = ../escape\n".to_owned()),
+        ]);
+        assert_eq!(others, ["chassis/xr-example/lib/libxr/", "third/x/"]);
+        assert_eq!(
+            why(
+                "chassis/xr-example/lib/libxr/src/core/rw/read_port.cpp",
+                &others
+            ),
+            Some("第三方")
+        );
+        assert_eq!(why("chassis/xr-example/src/main.cpp", &others), None);
+        assert_eq!(why("chassis/xr-example/lib/libxrs/a.c", &others), None);
     }
 
     #[test]

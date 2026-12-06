@@ -238,6 +238,10 @@ impl Session {
     /// and says why; the code index the map was made from goes to going below the map, so that is ready at once.
     fn first_map_made(&mut self, done: crate::creating::Finished) {
         let asked = self.creating.asked;
+        if done.replace {
+            self.first_map_redrawn(done);
+            return;
+        }
         let (map, index, problem) = match done.made {
             Ok((map, index)) => (map, Some(index), None),
             Err(e) => {
@@ -257,6 +261,42 @@ impl Session {
             }
             (Ok(()), None) => {
                 if let (Some(index), Some(p)) = (index, &self.project) {
+                    self.facts.adopt(&p.binding(), index);
+                }
+                json!({
+                    "asked": asked, "state": "done", "seconds": (done.seconds * 10.0).round() / 10.0,
+                    "summary": crate::creating::summary(&map),
+                })
+            }
+        };
+    }
+
+    /// Saves a first map over a map that had no steps, and opens it. When the code gave nothing to draw, the map stays as
+    /// it was and the window says why; the to-do item asking an agent to draw the map goes once the map has steps.
+    fn first_map_redrawn(&mut self, done: crate::creating::Finished) {
+        let asked = self.creating.asked;
+        let (map, index) = match done.made {
+            Ok(made) => made,
+            Err(e) => {
+                self.creating.view = json!({"asked": asked, "state": "failed", "problem": crate::code_facts::plain(&e)});
+                return;
+            }
+        };
+        let saved = project::maps::replace_empty(&done.target, &map)
+            .and_then(|()| self.open_project(&done.target, Some(&done.repo)));
+        self.creating.view = match saved {
+            Err(e) => json!({"asked": asked, "state": "failed", "problem": e}),
+            Ok(()) => {
+                let before = self.prefs.todos.len();
+                self.prefs.todos.retain(|t| {
+                    !t.map
+                        .as_ref()
+                        .is_some_and(|m| m.kind == archmap_runtime::run_host::MapKind::Draft)
+                });
+                if self.prefs.todos.len() != before {
+                    self.persist();
+                }
+                if let Some(p) = &self.project {
                     self.facts.adopt(&p.binding(), index);
                 }
                 json!({

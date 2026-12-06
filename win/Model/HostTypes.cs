@@ -50,11 +50,13 @@ public sealed record WorkspaceFile(string File, bool? InScope);
 public sealed record WorkspaceScope(string Label, int Files, long At);
 
 public sealed record RecentMap(string Map, string? Repo, string Label);
-public sealed record ProjectMapState(int Steps, bool Empty, int Problems, string? Pending, DraftInfo? Draft = null);
+/// <remarks><c>FromCode</c>: the map has no steps and can be drafted from its code, with no model.</remarks>
+public sealed record ProjectMapState(int Steps, bool Empty, int Problems, string? Pending, DraftInfo? Draft = null, bool FromCode = false);
 /// <summary>A first map made from the code: the stages nobody has looked at yet, and how much code it reaches.</summary>
 public sealed record DraftInfo(List<string>? Unreviewed, DraftCoverage? Coverage);
+/// <remarks><c>Unreadable</c>: files the code reader stopped on, left out of the map (relative to the repository).</remarks>
 public sealed record DraftCoverage(int Files, int Covered, int Anchored, List<DraftLeft>? Left, List<DraftAside>? Aside,
-    [property: System.Text.Json.Serialization.JsonPropertyName("left_dirs")] int LeftDirs = 0);
+    [property: System.Text.Json.Serialization.JsonPropertyName("left_dirs")] int LeftDirs = 0, List<string>? Unreadable = null);
 public sealed record DraftLeft(string Dir, int Files);
 public sealed record DraftAside(string Why, int Files);
 /// <summary>A first map being made in the background: reading, done, empty (nothing to draw) or failed.</summary>

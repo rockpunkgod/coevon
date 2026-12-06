@@ -17,6 +17,9 @@ pub type Handoff = (String, Vec<(String, String, u64)>);
 pub struct Input {
     pub project: String,
     pub repo: String,
+    /// Folders of other people's code the repository names, each ending in `/`: its git submodules' paths.
+    #[serde(default)]
+    pub others: Vec<String>,
     /// Every definition the index knows; only functions, methods and constructors outside tests become steps.
     pub definitions: Vec<Function>,
     /// Calls between definitions, by their keys.

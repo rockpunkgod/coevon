@@ -2,7 +2,7 @@
 //! tests and set-aside folders), the calls between them, how many there are per file, and what the scanner recognised on
 //! them: entry points and execution contexts, which also decide a stage's lane.
 use super::{
-    aside::{is_test_function, set_aside},
+    aside::{is_test_function, why},
     input::Input,
     names::{last_segment_dot, short},
 };
@@ -48,7 +48,7 @@ impl<'a> Code<'a> {
             .iter()
             .filter(|f| CALLABLE.contains(&f.kind.as_str()) && !f.file.is_empty() && f.line > 0)
             .filter(|f| {
-                set_aside(&f.file).is_none()
+                why(&f.file, &input.others).is_none()
                     && !is_test_function(f)
                     && !input.tests.contains(&f.key)
             })

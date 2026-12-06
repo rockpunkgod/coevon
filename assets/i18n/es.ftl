@@ -1827,6 +1827,8 @@ entry-text-2 = { $name }  { $word }
 entry-draw-architecture-map-was = Se añadió «Dibujar el mapa de arquitectura» a pendientes.
 entry-have-agent-draw-map = Que un agente dibuje el mapa
 entry-map-has-no-steps = Este mapa aún no tiene pasos
+entry-draft-from-code-or-agent = Coevon puede hacer un borrador desde el código sin modelo, normalmente en menos de un minuto (unos minutos en un proyecto grande), o un agente puede dibujarlo.
+entry-draft-from-code = Hacer un borrador desde el código
 entry-agent-reads-code-architecture = Un agente lee el código a la manera del mapa de arquitectura y dibuja las secciones, los pasos y las interfaces. Al terminar vuelve como una actualización del mapa para que la revises; surte efecto cuando lo hagas.
 entry-map-drawing-work-in = El trabajo de dibujar el mapa está en pendientes
 entry-once-you-review-dispatch = Cuando lo revises y lo asignes, un agente empieza a dibujar. Al terminar vuelve como una actualización del mapa para que la revises, y las secciones y los pasos aparecen aquí.
@@ -1947,7 +1949,7 @@ drillin-file-can-t-be = Este archivo ya no se encuentra; puede que se haya movid
 ## Drafts
 draft-whole-map-marked-as = Todo el mapa está marcado como revisado y ya no se marca como borrador.
 draft-stages-marked-as-reviewed = Secciones { $join } marcadas como revisadas.
-draft-map-s-steps-reach = Los pasos del mapa llegan a { $covered } de { $files } archivos fuente ({ $files2 } %).
+draft-map-s-steps-reach = Los pasos del mapa llegan a { $covered } de { $files } archivos fuente ({ $files2 } %).{" "}
 draft-not-reviewed-yet = { $count ->
     [one] { $count } sección aún sin revisar.
    *[other] { $count } secciones aún sin revisar.
@@ -1977,6 +1979,12 @@ draft-text-2 = { $why } { $files ->
    *[other] { $files } archivos
 }
 draft-draw-them-in-add = Para dibujarlos, añade pasos al mapa o haz que un agente mejore el mapa.
+draft-unreadable = { $count ->
+    [one] { $count } archivo no se pudo leer y se omitió.
+   *[other] { $count } archivos no se pudieron leer y se omitieron.
+}{" "}
+draft-unreadable-title = Archivos que no se pudieron leer
+draft-unreadable-why = El lector de código se detiene en estos archivos, así que el mapa los deja fuera por ahora. Los archivos no se modificaron.
 
 ## Background service
 hostui-copied = Copiado
@@ -2516,6 +2524,8 @@ pmaps-can-t-check-whether = No se puede comprobar si el repositorio ya tiene map
 pmaps-can-t-find-archmap = No se encuentra la carpeta de datos de ArchMap
 pmaps-can-t-read-repository = No se puede leer el nombre de la carpeta del repositorio
 pmaps-there-s-already-file = Ya hay un archivo ahí; elige otro lugar
+pmaps-map-in-repository = Este mapa está en el repositorio. El borrador desde el código solo es para mapas guardados en la carpeta propia de Coevon; no se escribe nada en el repositorio.
+pmaps-map-has-steps-now = Este mapa ya tiene pasos, así que no se ha sobrescrito.
 pmaps-choose-where-map-file = Elige dónde va el archivo del mapa
 pmaps-can-t-find-map = No se encuentra la carpeta del mapa
 pmaps-choose-place-in-archmap = Elige un lugar en la carpeta de datos de ArchMap, fuera del repositorio

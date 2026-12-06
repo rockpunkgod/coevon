@@ -93,6 +93,57 @@ pub fn empty_draft(repo: &Path, name: &str) -> (Value, bool) {
     (draft, notify)
 }
 
+/// Where the open map can be drafted from its code: only a map with no steps, kept in Coevon's own folder (a first map
+/// never writes into the repository). The repository, the project's name and the map's file.
+pub fn redraw_place(p: &crate::project::Project) -> Result<(PathBuf, String, PathBuf), String> {
+    if p.doc.nodes().next().is_some() {
+        return Err(say("pmaps-map-has-steps-now", &[]));
+    }
+    if p.path.starts_with(&p.repo) {
+        return Err(say("pmaps-map-in-repository", &[]));
+    }
+    let name = Some(p.doc.project.trim())
+        .filter(|n| !n.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            p.repo
+                .file_name()
+                .and_then(|s| s.to_str())
+                .map(str::to_owned)
+        })
+        .ok_or(say("pmaps-repository-folder-has-no", &[]))?;
+    Ok((p.repo.clone(), name, p.path.clone()))
+}
+
+/// Writes a first map over a map that still has no steps; one that got steps meanwhile is left as it is.
+pub fn replace_empty(target: &Path, draft: &Value) -> Result<(), String> {
+    let parent = target
+        .parent()
+        .ok_or(say("pmaps-choose-where-map-file", &[]))?;
+    let mut tmp =
+        tempfile::NamedTempFile::new_in(parent).map_err(|_| say("pmaps-can-t-make-map-2", &[]))?;
+    serde_json::to_writer_pretty(&mut tmp, &draft)
+        .map_err(|_| say("pmaps-can-t-write-map", &[]))?;
+    tmp.write_all(b"\n")
+        .and_then(|_| tmp.as_file().sync_all())
+        .map_err(|_| say("pmaps-can-t-write-map", &[]))?;
+    let now: Value = fs::read(target)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .ok_or(say("pmaps-can-t-save-map", &[]))?;
+    let has_steps = now["stages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|s| s["nodes"].as_array().is_some_and(|n| !n.is_empty()));
+    if has_steps {
+        return Err(say("pmaps-map-has-steps-now", &[]));
+    }
+    tmp.persist(target)
+        .map_err(|_| say("pmaps-can-t-save-map", &[]))?;
+    Ok(())
+}
+
 /// Writes a new map at a place `place` chose, unless someone took the place or gave the repository a map meanwhile.
 pub fn save(repo: &Path, target: &Path, draft: &Value) -> Result<(), String> {
     let internal = repo.join("docs/arch-map.json");
@@ -297,5 +348,29 @@ mod tests {
             assert!(create(&repo, Some(&target), &state).is_err());
             assert!(!target.parent().unwrap().exists());
         }
+    }
+
+    #[test]
+    fn an_empty_map_is_drawn_over_and_one_with_steps_is_left_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("arch-map.json");
+        let draft = json!({"schema": 2, "project": "p", "stages": [{"id": "A", "name": "a", "nodes": [{"id": "A1"}]}]});
+        fs::write(
+            &target,
+            r#"{"schema": 2, "project": "p", "stages": [], "modules": []}"#,
+        )
+        .unwrap();
+        replace_empty(&target, &draft).unwrap();
+        let now: Value = serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+        assert_eq!(now["stages"][0]["nodes"][0]["id"], "A1");
+        let other = json!({"schema": 2, "project": "p", "stages": []});
+        assert!(replace_empty(&target, &other).is_err(), "it has steps now");
+        let kept: Value = serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+        assert_eq!(kept, now);
+        assert_eq!(
+            fs::read_dir(tmp.path()).unwrap().count(),
+            1,
+            "no temporary file left"
+        );
     }
 }

@@ -23,6 +23,12 @@ pub(super) fn read(repo: &Path, project: &str, index: &Index) -> Result<Input, S
     };
     scanned(repo, &mut input)?;
     input.tests = written_as_tests(repo, &input.definitions);
+    input.others = aside::submodules(
+        index
+            .files()
+            .filter(|f| f.rsplit('/').next() == Some(".gitmodules"))
+            .filter_map(|f| Some((f, std::fs::read_to_string(repo.join(f)).ok()?))),
+    );
     Ok(input)
 }
 

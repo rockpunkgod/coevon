@@ -1,6 +1,6 @@
-//! A stage's steps: a few functions whose calls together reach most of the stage (what it does, not its small helpers),
-//! put in the order the calls go from where the rest of the program comes in, each with what it calls inside the stage
-//! that no other step has, and a description made only of facts.
+//! A stage's steps: a few functions whose calls together reach most of the stage's files (what it does, not its small
+//! helpers), put in the order the calls go from where the rest of the program comes in, each with what it calls inside
+//! the stage that no other step has, and a description made only of facts.
 use super::{
     code::Code,
     names::{last_segment, short},
@@ -10,8 +10,9 @@ use super::{
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 
-/// How many calls deep a step's reach is counted when steps are picked.
-const REACH_DEPTH: usize = 4;
+/// A stage takes more steps than its size suggests, up to `MAX_STEPS`, while another step still reaches this many files
+/// no step reaches yet.
+const MORE_FILES: usize = 2;
 
 /// What the stages so far have taken: the step each function went to, and the code locations used.
 pub(super) struct Taken {
@@ -48,22 +49,18 @@ pub(super) fn stage(
         return None;
     }
     let ext_in = |i: usize| code.callers[i].iter().filter(|&&c| part_of[c] != p).count();
-    // What each function reaches inside the stage by its calls, a few calls deep: the work it stands for.
+    // What each function reaches inside the stage by its calls: the work it stands for, and the files it gets to.
     let reach: HashMap<usize, HashSet<usize>> = members
         .iter()
         .map(|&i| {
             let mut seen = HashSet::from([i]);
             let mut frontier = vec![i];
-            for _ in 0..REACH_DEPTH {
-                let mut next = Vec::new();
-                for f in frontier {
-                    for &c in &code.callees[f] {
-                        if part_of[c] == p && seen.insert(c) {
-                            next.push(c);
-                        }
+            while let Some(f) = frontier.pop() {
+                for &c in &code.callees[f] {
+                    if part_of[c] == p && seen.insert(c) {
+                        frontier.push(c);
                     }
                 }
-                frontier = next;
             }
             (i, seen)
         })
@@ -78,25 +75,42 @@ pub(super) fn stage(
     let want = ((members.len() as f64).sqrt().round() as usize)
         .clamp(2, MAX_STEPS)
         .min(members.len());
-    // A few functions whose calls together reach most of the stage: what it does, not its small helpers.
+    // A few functions whose calls together reach most of the stage's files: what it does, not its small helpers. A new
+    // file counts most; more functions in files already reached count a little.
     let mut picks = Vec::new();
     let mut covered: HashSet<usize> = HashSet::new();
+    let mut files: HashSet<&str> = HashSet::new();
     let mut refused: HashSet<usize> = HashSet::new();
-    while picks.len() < want {
-        let gain = |i: usize| reach[&i].iter().filter(|f| !covered.contains(f)).count();
+    while picks.len() < MAX_STEPS {
+        let new_files = |i: usize| {
+            reach[&i]
+                .iter()
+                .map(|&f| defs[f].file.as_str())
+                .filter(|f| !files.contains(f))
+                .collect::<HashSet<_>>()
+                .len()
+        };
+        let gain = |i: usize| {
+            let functions = reach[&i].iter().filter(|f| !covered.contains(f)).count();
+            3.0 * new_files(i) as f64 + (functions as f64).sqrt()
+        };
         let best = members
             .iter()
             .copied()
             .filter(|i| !picks.contains(i) && !refused.contains(i) && taken.assigned[*i].is_none())
             .filter(|&i| size(i) > 2 || !code.callees[i].is_empty() || picks.len() + 1 < 2)
             .max_by(|&a, &b| {
-                (gain(a) as f64 + bonus(a))
-                    .total_cmp(&(gain(b) as f64 + bonus(b)))
+                (gain(a) + bonus(a))
+                    .total_cmp(&(gain(b) + bonus(b)))
                     .then_with(|| size(a).cmp(&size(b)))
                     .then_with(|| (&defs[b].file, defs[b].line).cmp(&(&defs[a].file, defs[a].line)))
             });
         let Some(i) = best else { break };
-        if gain(i) == 0 && bonus(i) == 0.0 && picks.len() >= 2 {
+        if gain(i) == 0.0 && bonus(i) == 0.0 && picks.len() >= 2 {
+            break;
+        }
+        // Past the stage's usual size, a step has to bring in files no step reaches yet.
+        if picks.len() >= want && new_files(i) < MORE_FILES {
             break;
         }
         let anchor = code.anchor(i);
@@ -106,6 +120,7 @@ pub(super) fn stage(
         }
         taken.used.insert(anchor);
         covered.extend(reach[&i].iter().copied());
+        files.extend(reach[&i].iter().map(|&f| defs[f].file.as_str()));
         picks.push(i);
     }
     if picks.is_empty() {

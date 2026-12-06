@@ -1826,6 +1826,8 @@ entry-text-2 = { $name }  { $word }
 entry-draw-architecture-map-was = "Draw the architecture map" was added to the to-do list.
 entry-have-agent-draw-map = Have an agent draw the map
 entry-map-has-no-steps = This map has no steps yet
+entry-draft-from-code-or-agent = Coevon can draft it from the code with no model, usually in under a minute (a few minutes for a large project), or an agent can draw it.
+entry-draft-from-code = Draft from the code
 entry-agent-reads-code-architecture = An agent reads the code the architecture-map way and draws the stages, steps and interfaces. When done it comes back as a map update for you to review; it takes effect once you do.
 entry-map-drawing-work-in = The map-drawing work is in the to-do list
 entry-once-you-review-dispatch = Once you review and dispatch it, an agent starts drawing. When done it comes back as a map update for you to review, and the stages and steps show here.
@@ -1946,7 +1948,7 @@ drillin-file-can-t-be = This file can't be found any more; it may have moved.
 ## Drafts
 draft-whole-map-marked-as = The whole map is marked as reviewed and no longer marked as a draft.
 draft-stages-marked-as-reviewed = Stages { $join } marked as reviewed.
-draft-map-s-steps-reach = The map's steps reach { $covered } of { $files } source files ({ $files2 }%).
+draft-map-s-steps-reach = The map's steps reach { $covered } of { $files } source files ({ $files2 }%).{" "}
 draft-not-reviewed-yet = { $count ->
     [one] 1 stage
    *[other] { $count } stages
@@ -1976,6 +1978,12 @@ draft-text-2 = { $why } { $files ->
    *[other] { $files } files
 }
 draft-draw-them-in-add = To draw them in, add steps to the map, or have an agent improve the map.
+draft-unreadable = { $count ->
+    [one] One file couldn't be read and was skipped.
+   *[other] { $count } files couldn't be read and were skipped.
+}{" "}
+draft-unreadable-title = Files that couldn't be read
+draft-unreadable-why = The code reader stops on these files, so the map leaves them out for now. The files themselves weren't changed.
 
 ## Background service
 hostui-copied = Copied
@@ -2515,6 +2523,8 @@ pmaps-can-t-check-whether = Can't check whether the repository already has a map
 pmaps-can-t-find-archmap = Can't find ArchMap's data folder
 pmaps-can-t-read-repository = Can't read the repository folder's name
 pmaps-there-s-already-file = There's already a file there; choose another place
+pmaps-map-in-repository = This map is in the repository. Drafting from the code is only for maps kept in Coevon's own folder; nothing is written into the repository.
+pmaps-map-has-steps-now = This map has steps now, so it wasn't drawn over.
 pmaps-choose-where-map-file = Choose where the map file goes
 pmaps-can-t-find-map = Can't find the map's folder
 pmaps-choose-place-in-archmap = Choose a place in ArchMap's data folder, outside the repository

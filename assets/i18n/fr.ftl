@@ -1827,6 +1827,8 @@ entry-text-2 = { $name }  { $word }
 entry-draw-architecture-map-was = « Dessiner la carte d'architecture » a été ajouté à la liste à faire.
 entry-have-agent-draw-map = Faire dessiner la carte par un agent
 entry-map-has-no-steps = Cette carte n'a pas encore d'étapes
+entry-draft-from-code-or-agent = Coevon peut l'ébaucher depuis le code sans modèle, en général en moins d'une minute (quelques minutes pour un grand projet), ou un agent peut la dessiner.
+entry-draft-from-code = Ébaucher depuis le code
 entry-agent-reads-code-architecture = Un agent lit le code à la manière de la carte d'architecture et dessine les sections, étapes et interfaces. Une fois fini, cela revient comme une mise à jour de la carte à relire ; elle prend effet après votre relecture.
 entry-map-drawing-work-in = Le dessin de la carte est dans la liste à faire
 entry-once-you-review-dispatch = Une fois relu et réparti par vous, un agent commence à dessiner. Une fois fini, cela revient comme une mise à jour de la carte à relire, et les sections et étapes s'affichent ici.
@@ -1947,7 +1949,7 @@ drillin-file-can-t-be = Ce fichier est introuvable ; il a peut-être été dépl
 ## Drafts
 draft-whole-map-marked-as = Toute la carte est marquée comme relue et n'est plus marquée comme ébauche.
 draft-stages-marked-as-reviewed = Sections { $join } marquées comme relues.
-draft-map-s-steps-reach = Les étapes de la carte atteignent { $covered } fichiers source sur { $files } ({ $files2 } %).
+draft-map-s-steps-reach = Les étapes de la carte atteignent { $covered } fichiers source sur { $files } ({ $files2 } %).{" "}
 draft-not-reviewed-yet = { $count ->
     [one] { $count } section
    *[other] { $count } sections
@@ -1977,6 +1979,12 @@ draft-text-2 = { $why } { $files ->
    *[other] { $files } fichiers
 }
 draft-draw-them-in-add = Pour les y dessiner, ajoutez des étapes à la carte, ou faites améliorer la carte par un agent.
+draft-unreadable = { $count ->
+    [one] { $count } fichier n'a pas pu être lu et a été ignoré.
+   *[other] { $count } fichiers n'ont pas pu être lus et ont été ignorés.
+}{" "}
+draft-unreadable-title = Fichiers illisibles
+draft-unreadable-why = Le lecteur de code s'arrête sur ces fichiers ; la carte les laisse donc de côté pour l'instant. Les fichiers eux-mêmes n'ont pas été modifiés.
 
 ## Background service
 hostui-copied = Copié
@@ -2516,6 +2524,8 @@ pmaps-can-t-check-whether = Impossible de savoir si le dépôt a déjà une cart
 pmaps-can-t-find-archmap = Le dossier de données d'ArchMap est introuvable
 pmaps-can-t-read-repository = Le nom du dossier du dépôt est illisible
 pmaps-there-s-already-file = Un fichier existe déjà à cet endroit ; choisissez-en un autre
+pmaps-map-in-repository = Cette carte est dans le dépôt. L'ébauche depuis le code ne sert qu'aux cartes gardées dans le dossier propre de Coevon ; rien n'est écrit dans le dépôt.
+pmaps-map-has-steps-now = Cette carte a maintenant des étapes ; elle n'a donc pas été remplacée.
 pmaps-choose-where-map-file = Choisissez où placer le fichier de la carte
 pmaps-can-t-find-map = Le dossier de la carte est introuvable
 pmaps-choose-place-in-archmap = Choisissez un endroit dans le dossier de données d'ArchMap, hors du dépôt

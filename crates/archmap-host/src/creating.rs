@@ -22,6 +22,7 @@ struct Job {
     repo: PathBuf,
     name: String,
     target: PathBuf,
+    replace: bool,
     started: Instant,
     cancel: Arc<AtomicBool>,
     done: mpsc::Receiver<Made>,
@@ -33,6 +34,8 @@ pub struct Finished {
     pub repo: PathBuf,
     pub name: String,
     pub target: PathBuf,
+    /// The map at `target` has no steps and is drawn over (see `project::maps::replace_empty`), not a new one.
+    pub replace: bool,
     pub seconds: f64,
     pub made: Made,
 }
@@ -50,7 +53,14 @@ impl Creating {
         self.job.is_some()
     }
 
-    pub fn start(&mut self, repo: PathBuf, name: String, target: PathBuf, wake: &Wake) -> u64 {
+    pub fn start(
+        &mut self,
+        repo: PathBuf,
+        name: String,
+        target: PathBuf,
+        replace: bool,
+        wake: &Wake,
+    ) -> u64 {
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, done) = mpsc::channel();
         let (dir, project, flag, wake) = (repo.clone(), name.clone(), cancel.clone(), wake.clone());
@@ -64,6 +74,7 @@ impl Creating {
             repo,
             name,
             target,
+            replace,
             started: Instant::now(),
             cancel,
             done,
@@ -96,6 +107,7 @@ impl Creating {
             repo: job.repo,
             name: job.name,
             target: job.target,
+            replace: job.replace,
             seconds: job.started.elapsed().as_secs_f64(),
             made,
         })

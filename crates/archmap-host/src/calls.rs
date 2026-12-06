@@ -135,6 +135,8 @@ pub enum Call {
         repo: PathBuf,
         map: Option<PathBuf>,
     },
+    /// Drafts the open map from its code, when it has no steps yet (a map made before first maps came from the code).
+    DraftFromCode {},
     /// Takes these items of the map update an agent handed in (with none named, all of them).
     TakeUpdate {
         #[serde(default)]
@@ -501,7 +503,19 @@ impl crate::Session {
                 }
                 let (repo, name, target) =
                     project::maps::place(&repo, map.as_deref(), &project::settings_path())?;
-                let asked = self.creating.start(repo, name, target, &self.wake);
+                let asked = self.creating.start(repo, name, target, false, &self.wake);
+                return Ok(json!({"asked": asked}));
+            }
+            Call::DraftFromCode {} => {
+                if self.creating.busy() {
+                    return Err(say("calls-map-being-made-for", &[]));
+                }
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
+                let (repo, name, target) = project::maps::redraw_place(p)?;
+                let asked = self.creating.start(repo, name, target, true, &self.wake);
                 return Ok(json!({"asked": asked}));
             }
             Call::SetExtension { name, on } => self.extensions.set(&name, on)?,

@@ -59,6 +59,10 @@ fn project(s: &Session) -> Value {
     };
     let steps = p.doc.nodes().count();
     let mut map = json!({"steps":steps, "empty":steps == 0, "problems":p.problems.as_ref().map_or(1, Vec::len)});
+    // A map with no steps kept in Coevon's folder can be drafted from its code (no model), as a new project's is.
+    if steps == 0 && !p.path.starts_with(&p.repo) {
+        map["fromCode"] = json!(true);
+    }
     // Prefer a dispatched task, then the first map entry in basket order.
     let pending = s
         .tasks
