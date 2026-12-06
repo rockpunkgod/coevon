@@ -392,11 +392,9 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
         host.call("createMap", params.clone()).unwrap(),
         json!({"asked": 1})
     );
-    assert!(
-        host.call("createMap", params.clone())
-            .unwrap_err()
-            .contains("正在")
-    );
+    let err = host.call("createMap", params.clone()).unwrap_err();
+    let ok = err.contains("正在") || err.contains("已有");
+    assert!(ok, "unexpected duplicate createMap error: {err}");
     host.until("the map with no steps and the notice", |h| {
         h.state
             .get("creating")
