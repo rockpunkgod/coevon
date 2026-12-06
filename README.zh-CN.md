@@ -126,7 +126,7 @@ flowchart LR
 
 ## 📸 演示与界面预览
 
-- **免安装交互式 HTML 演示**：直接在浏览器打开 [`docs/demo/index.html`](docs/demo/index.html)（已内置 Coevon 自身 13 段 50 步的完整架构图，可交互缩放与追踪上下游影响）。
+- **免安装在线交互式演示（全平台）**：直接在浏览器打开 [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/)（macOS / Linux / Windows 免安装，已内置 Coevon 自身 13 段 50 步完整架构图，可直接展开阶段、查看步骤与追踪上下游影响范围）。
 - **48 秒核心演示视频**：已内嵌在本页顶部可直接播放。
 
 | 全图与实时运行状态 | 业务方案评审与对话 |
@@ -237,7 +237,7 @@ cargo build --release --locked -p archmap-cli
 ./target/release/archmap --map docs/arch-map.json --repo /path/to/repo build --html
 ```
 
-用任意浏览器打开生成的 `docs/arch-map.html` 即可交互体验——也可以直接打开本仓库自带的 [`docs/demo/index.html`](docs/demo/index.html)。
+用任意浏览器打开生成的 `docs/arch-map.html` 即可交互体验——也可以直接打开在线部署的交互式演示站 [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/)。
 
 ### 方式三：常用 CLI 速查
 
@@ -298,7 +298,7 @@ cargo build --release --locked -p archmap-cli
 ## 📚 延伸文档与社区
 
 - [中文贡献指南（CONTRIBUTING.zh-CN.md）](CONTRIBUTING.zh-CN.md) · [Contributing (EN)](CONTRIBUTING.md) · [安全策略（SECURITY.md）](SECURITY.md)
-- [交互式 HTML 演示（Coevon 自身架构图）](docs/demo/index.html)
+- [在线交互式演示站（Coevon 自身架构图）](https://rockpunkgod.github.io/coevon/)
 - [架构地图数据格式与 Agent 技能说明（SKILL.md）](SKILL.md)
 - [v1.0 Rust Edition 产品设计与架构规范](docs/v3.1-rust-edition.md)
 - [Windows 并行安装、迁移与回退指南](migration/WINDOWS-MIGRATION.md)

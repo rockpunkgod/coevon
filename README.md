@@ -126,7 +126,7 @@ flowchart LR
 
 ## 📸 Demos & Screenshots
 
-- **Interactive HTML Demo (Zero Install)**: Open [`docs/demo/index.html`](docs/demo/index.html) in any browser (or visit GitHub Pages once enabled) to explore Coevon's own 13-stage, 50-step architecture map with interactive impact tracing.
+- **Live Interactive HTML Demo (Zero Install, Any OS)**: Open [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/) directly in any browser (macOS / Linux / Windows) to explore Coevon's own 13-stage, 50-step architecture map, drill into steps, and trace upstream/downstream impact.
 - **48-Second Keynote Video**: Embedded at the top of this README.
 
 | Architecture Map & Live Task Overlay | Business Proposal & Chat |
@@ -237,7 +237,7 @@ cargo build --release --locked -p archmap-cli
 ./target/release/archmap --map docs/arch-map.json --repo /path/to/repo build --html
 ```
 
-Open the generated `docs/arch-map.html` in any browser — or inspect Coevon's pre-built interactive demo at [`docs/demo/index.html`](docs/demo/index.html).
+Open the generated `docs/arch-map.html` in any browser — or try Coevon's live pre-built interactive demo at [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/).
 
 ### Option 3: Essential CLI Commands
 
@@ -298,7 +298,7 @@ We believe in reproducible engineering evidence over inflated claims:
 ## 📚 Documentation & Community
 
 - [Contributing Guide (CONTRIBUTING.md)](CONTRIBUTING.md) · [中文贡献指南](CONTRIBUTING.zh-CN.md) · [Security Policy](SECURITY.md)
-- [Interactive HTML Demo (Coevon's Own Map)](docs/demo/index.html)
+- [Live Interactive HTML Demo (Coevon's Own Map)](https://rockpunkgod.github.io/coevon/)
 - [Map Schema & Agent Skill Guide (SKILL.md)](SKILL.md)
 - [v1.0 Rust Edition Architecture & Design Spec](docs/v3.1-rust-edition.md)
 - [Windows Parallel Install, Migration & Rollback Guide](migration/WINDOWS-MIGRATION.md)
