@@ -4,10 +4,10 @@
 
 [English](README.md) · **简体中文** · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
-### 本地优先的代码架构导航与 AI 协同工作台
+### 一个属于人类与 AI 的共享世界 —— 探索 **Shared Model Interaction（共享认知式交互，SMI）**，从软件工程出发
 
-**兼顾从 Vibe Coding 玩具项目迈向真实大项目的开发者，以及日常读陌生仓库、写代码、审 PR 的专业程序员。**  
-**2.8 秒零模型出图**，从全图一路下钻到函数与源码、实时追踪改动影响面；一键给任意 Agent（Cursor / Claude Code / Codex）复制带【范围】的改动单，或按需开启独立 Git Worktree + 只读交叉验收 + 显式快进合入。
+*Understand together. Create together. Evolve together. · 共同理解，共同创造，共同演进。*  
+**Coevon for Engineering（v1.0）** 是本地优先的代码架构导航与 AI 协同工作台，兼顾从 Vibe Coding 玩具项目迈向真实大项目的开发者，以及日常读陌生仓库、写代码、审 PR 的专业程序员：**2.8 秒零模型出图**，从全图一路下钻到函数与源码、实时追踪改动影响面；一键给任意 Agent（Cursor / Claude Code / Codex）复制带【范围】的改动单，或按需开启独立 Git Worktree + 只读交叉验收 + 显式快进合入。
 
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/Release-v1.0.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)
@@ -16,7 +16,7 @@
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
 
-[60 秒快速体验](#-快速体验) · [在线/离线演示](#-演示与界面预览) · [核心亮点](#-核心亮点) · [实测性能](#-实测性能rust-核心--winui-3-原生窗口) · [MCP 接入](#-原生-mcp-接入cursor--claude-code--codex) · [参与贡献](CONTRIBUTING.zh-CN.md)
+[Coevon 宣言 (SMI)](docs/MANIFESTO.zh-CN.md) · [60 秒快速体验](#-快速体验) · [在线/离线演示](#-演示与界面预览) · [核心亮点](#-核心亮点) · [实测性能](#-实测性能rust-核心--winui-3-原生窗口) · [MCP 接入](#-原生-mcp-接入cursor--claude-code--codex) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
 </div>
 
@@ -41,6 +41,13 @@ https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 | 担心 Agent 静默 commit / stash / rebase 搞坏主分支 | **零静默 Git 操作**：绝不偷偷提交或合入，全部 Diff、证据、测试核验后由人显式快进合入 |
 
 > **Coevon 甚至用自己来开发自己**：本仓库内置 [`docs/arch-map.json`](docs/arch-map.json)，Coevon 自身的新功能、前端重构与回归验证，正是通过 Coevon 派发多 Agent 在隔离工作树中完成、验收并合入的。
+
+### 🧭 产品哲学：共享认知式交互（Shared Model Interaction, SMI）
+
+传统 GUI 的伟大之处在于让你**直接点选文件，而不是描述它**；而 AI Chat 把我们重新拉回了用大段自然语言反复描述项目、架构、范围与验收标准的时代。
+
+**Coevon（科沃恩，源自 *Co-evolution*）** 正在验证下一代人机交互范式：`CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`。围绕七条核心原则——**指向而非描述 · 意图而非指令 · 状态而非聊天记录 · 预览而非想象 · 决策而非微操 · 证据而非承诺 · 演进而非重置**——Coevon v1.0 先在软件工程场景中严格证明范式（第一阶段：*Coevon for Engineering*），再向更多复杂系统演进。  
+完整阅读八步协作闭环、七大引擎与三空间界面北极星（*World · Decisions · Evolution*）：**[Coevon 宣言与 SMI 范式](docs/MANIFESTO.zh-CN.md)**。
 
 ---
 
@@ -297,6 +304,7 @@ cargo build --release --locked -p archmap-cli
 
 ## 📚 延伸文档与社区
 
+- **[Coevon 宣言与 SMI 范式（docs/MANIFESTO.zh-CN.md）](docs/MANIFESTO.zh-CN.md)** · [The Coevon Manifesto (EN)](MANIFESTO.md)
 - [中文贡献指南（CONTRIBUTING.zh-CN.md）](CONTRIBUTING.zh-CN.md) · [Contributing (EN)](CONTRIBUTING.md) · [安全策略（SECURITY.md）](SECURITY.md)
 - [在线交互式演示站（Coevon 自身架构图）](https://rockpunkgod.github.io/coevon/)
 - [架构地图数据格式与 Agent 技能说明（SKILL.md）](SKILL.md)

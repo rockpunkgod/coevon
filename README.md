@@ -4,10 +4,10 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
-### Local-first codebase architecture navigator & AI engineering workbench.
+### A shared world for human and AI — pioneering **Shared Model Interaction (SMI)**, starting with software engineering.
 
-**Built for scaling Vibe Coding projects into real repos — and for professional engineers reading, editing, and reviewing large codebases.**  
-Generate a drillable architecture map in **2.8 s with zero LLM calls**, trace blast radius down to exact functions and source lines, hand scoped change orders to any coding agent (Cursor / Claude Code / Codex), or enable strict isolated Git worktrees with independent read-only review and explicit fast-forward merge.
+*Understand together. Create together. Evolve together.*  
+**Coevon for Engineering (v1.0)** is a local-first codebase architecture navigator & AI engineering workbench — built for scaling Vibe Coding projects into real repos and for professional engineers reading, editing, and reviewing large codebases. Generate a drillable architecture map in **2.8 s with zero LLM calls**, trace blast radius to exact functions and source lines, hand scoped change orders to any coding agent (Cursor / Claude Code / Codex), or enable strict isolated Git worktrees with independent read-only review and explicit fast-forward merge.
 
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/Release-v1.0.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)
@@ -16,7 +16,7 @@ Generate a drillable architecture map in **2.8 s with zero LLM calls**, trace bl
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
 
-[60s Quick Start](#-quick-start) · [Interactive Demo](#-demos--screenshots) · [Highlights](#-core-highlights) · [Benchmarks](#-real-world-benchmarks) · [MCP](#-native-mcp-integration-cursor--claude-code--codex) · [Contributing](CONTRIBUTING.md)
+[Manifesto (SMI)](MANIFESTO.md) · [60s Quick Start](#-quick-start) · [Interactive Demo](#-demos--screenshots) · [Highlights](#-core-highlights) · [Benchmarks](#-real-world-benchmarks) · [MCP](#-native-mcp-integration-cursor--claude-code--codex) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -41,6 +41,13 @@ Whether you're **transitioning from Vibe Coding toy repos to a real project** or
 | Fear of silent `commit`, `stash`, or `rebase` corrupting your branch | **Zero Silent Git Mutations**: never commits or merges behind your back — you inspect every diff & evidence and explicitly confirm ff-only merge |
 
 > **Dogfooded from day one**: Coevon builds *itself* using its own [`docs/arch-map.json`](docs/arch-map.json) — dispatching, reviewing, and merging its own features across isolated Git worktrees.
+
+### 🧭 Philosophy: Shared Model Interaction (SMI)
+
+The breakthrough of the GUI was letting you **point at a file** instead of describing it. AI Chat dragged us back into describing everything in prose — which repo, what architecture, what to change, what not to touch, and what "done" means.
+
+**Coevon** (*Co-evolution*) explores **Shared Model Interaction (SMI)**: `CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`. Guided by seven principles — *Point not describe · Intent not instruction · State not transcripts · Preview not speculate · Decide not micromanage · Evidence not claims · Evolve not reset* — Coevon v1.0 proves SMI in software engineering first (*Phase 1: Coevon for Engineering*).  
+Read the full vision, 8-step loop, and 3-space UI north star (*World · Decisions · Evolution*) in **[The Coevon Manifesto](MANIFESTO.md)**.
 
 ---
 
@@ -297,6 +304,7 @@ We believe in reproducible engineering evidence over inflated claims:
 
 ## 📚 Documentation & Community
 
+- **[The Coevon Manifesto (Shared Model Interaction / SMI)](MANIFESTO.md)** · [中文宣言](docs/MANIFESTO.zh-CN.md)
 - [Contributing Guide (CONTRIBUTING.md)](CONTRIBUTING.md) · [中文贡献指南](CONTRIBUTING.zh-CN.md) · [Security Policy](SECURITY.md)
 - [Live Interactive HTML Demo (Coevon's Own Map)](https://rockpunkgod.github.io/coevon/)
 - [Map Schema & Agent Skill Guide (SKILL.md)](SKILL.md)
