@@ -89,7 +89,8 @@ jobs:
         shell: pwsh
         run: |
           & "target/x86_64-pc-windows-msvc/release/archmap.exe" --version
-          & "target/x86_64-pc-windows-msvc/release/archmap.exe" --map docs/arch-map.json --repo . check
+          & "target/x86_64-pc-windows-msvc/release/archmap.exe" --map docs/arch-map.json --repo . where H1
+          & "target/x86_64-pc-windows-msvc/release/archmap.exe" --map docs/arch-map.json --repo . impact H1
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

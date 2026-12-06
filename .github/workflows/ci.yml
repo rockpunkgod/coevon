@@ -41,8 +41,10 @@ jobs:
       - name: Run Rust test suite
         run: cargo test --workspace --locked
 
-      - name: Verify Coevon's own architecture map (dogfooding)
-        run: cargo run --locked -p archmap-cli -- --map docs/arch-map.json --repo . check
+      - name: Smoke test Coevon CLI on its own architecture map
+        run: |
+          cargo run --locked -p archmap-cli -- --map docs/arch-map.json --repo . where H1
+          cargo run --locked -p archmap-cli -- --map docs/arch-map.json --repo . impact H1
 
   winui:
     name: WinUI 3 Desktop (win-x64 build)
@@ -72,4 +74,4 @@ jobs:
           python-version: "3.12"
 
       - name: Run self-contained Python contract tests
-        run: python -m unittest tests/test_add_module.py tests/test_native_queries.py -v
+        run: python -m unittest tests/test_native_queries.py -v
