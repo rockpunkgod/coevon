@@ -14,7 +14,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Rust%20CLI-0078D6?style=flat-square&logo=windows)](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
 [Coevon 宣言 (SMI)](docs/MANIFESTO.zh-CN.md) · [60 秒快速体验](#-快速体验) · [在线/离线演示](#-演示与界面预览) · [核心亮点](#-核心亮点) · [实测性能](#-实测性能rust-核心--winui-3-原生窗口) · [MCP 接入](#-原生-mcp-接入cursor--claude-code--codex) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
@@ -317,7 +317,7 @@ cargo build --release --locked -p archmap-cli
 
 ## 📄 开源协议
 
-本项目基于 [MIT License](LICENSE) 开源，可自由使用、修改与分发。发行包中附带的第三方组件与运行时遵循其各自的开源或分发许可。
+本项目基于 [Apache License 2.0](LICENSE) 开源，可自由使用、修改与分发。发行包中附带的第三方组件与运行时遵循其各自的开源或分发许可。
 
 ---
 

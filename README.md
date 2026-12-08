@@ -14,7 +14,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Rust%20CLI-0078D6?style=flat-square&logo=windows)](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
 [Manifesto (SMI)](MANIFESTO.md) · [60s Quick Start](#-quick-start) · [Interactive Demo](#-demos--screenshots) · [Highlights](#-core-highlights) · [Benchmarks](#-real-world-benchmarks) · [MCP](#-native-mcp-integration-cursor--claude-code--codex) · [Contributing](CONTRIBUTING.md)
 
@@ -317,7 +317,7 @@ We believe in reproducible engineering evidence over inflated claims:
 
 ## 📄 License
 
-Licensed under the [MIT License](LICENSE). Bundled third-party components and runtimes in release packages remain subject to their respective licenses.
+Licensed under the [Apache License 2.0](LICENSE). Bundled third-party components and runtimes in release packages remain subject to their respective licenses.
 
 ---
 

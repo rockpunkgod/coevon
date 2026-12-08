@@ -14,7 +14,7 @@ Pointez une étape métier ou une interface matériel/API sur la carte, décrive
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#démarrage-rapide)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-garde-fous-dingénierie-réels-pas-des-voeux-de-prompt)
-[![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
 [Points forts](#-points-forts) · [Flux de travail](#-dune-demande-en-langage-naturel-au-merge-sécurisé) · [Aperçu](#-captures-décran) · [Performances](#-performances-mesurées) · [Démarrage rapide](#-démarrage-rapide) · [MCP](#-intégration-mcp-native-cursor--claude-code--codex)
 
@@ -188,7 +188,7 @@ archmap open
 
 ## 📄 Licence
 
-Distribué sous [Licence MIT](LICENSE). Les composants tiers embarqués dans les paquets de distribution restent soumis à leurs licences respectives.
+Distribué sous [Licence Apache 2.0](LICENSE). Les composants tiers embarqués dans les paquets de distribution restent soumis à leurs licences respectives.
 
 ---
 

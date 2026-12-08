@@ -14,7 +14,7 @@ Señala un paso de negocio o una interfaz de hardware/API en el mapa, describe l
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#inicio-rápido)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-barreras-de-ingeniería-reales-sin-depender-de-prompts)
-[![License: MIT](https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
 [Puntos clave](#-puntos-clave) · [Flujo de trabajo](#-de-una-petición-en-lenguaje-natural-a-un-merge-seguro) · [Capturas](#-capturas-de-pantalla) · [Rendimiento](#-rendimiento-medido) · [Inicio rápido](#-inicio-rápido) · [MCP](#-integración-nativa-mcp-cursor--claude-code--codex)
 
@@ -188,7 +188,7 @@ archmap open
 
 ## 📄 Licencia
 
-Distribuido bajo la [Licencia MIT](LICENSE). Los componentes de terceros incluidos en los paquetes de lanzamiento mantienen sus respectivas licencias.
+Distribuido bajo la [Licencia Apache 2.0](LICENSE). Los componentes de terceros incluidos en los paquetes de lanzamiento mantienen sus respectivas licencias.
 
 ---
 
