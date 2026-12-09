@@ -167,12 +167,15 @@ fn a_query_ends_with_its_program_and_stops_the_helper_it_left() {
     let output = tmp.path().join("helper.txt");
     let cancel = AtomicBool::new(false);
     let mut lines = vec![];
+    // The helper waits longer than the query may take, so a query that returned in time cannot have waited for it.
+    // The margin covers cold PowerShell starts on busy CI runners.
+    const HELPER_SECONDS: u32 = 25;
     let start = Instant::now();
     let status = process::query(
-        answers_and_leaves_a_helper(&output, 12),
+        answers_and_leaves_a_helper(&output, HELPER_SECONDS),
         vec![],
         &cancel,
-        Duration::from_secs(30),
+        Duration::from_secs(60),
         |line| {
             lines.push(line.trim().to_owned());
             Ok(())
@@ -182,11 +185,12 @@ fn a_query_ends_with_its_program_and_stops_the_helper_it_left() {
     assert!(status.success());
     assert_eq!(lines, ["first", "last"]);
     assert!(
-        start.elapsed() < Duration::from_secs(10),
+        start.elapsed() < Duration::from_secs(20),
         "{:?}",
         start.elapsed()
     );
-    std::thread::sleep(Duration::from_secs(14));
+    // The helper started before the query returned, so it would have written by now had it been left running.
+    std::thread::sleep(Duration::from_secs(u64::from(HELPER_SECONDS) + 2));
     assert!(!output.exists());
 }
 
