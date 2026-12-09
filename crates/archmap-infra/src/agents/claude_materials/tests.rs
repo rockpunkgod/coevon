@@ -1,6 +1,254 @@
 use super::*;
 
 #[test]
+fn init_tools_must_exactly_match_the_requested_format() {
+    // Claude Code 2.1.308 offline init fields, with portable cwd and session ID.
+    let mut lines =
+        include_str!("../../../../../tests/fixtures/team/claude-init-2.1.308.jsonl").lines();
+    let plain = lines.next().unwrap();
+    let structured = lines.next().unwrap();
+    let cwd = dunce::canonicalize(".").unwrap();
+    let model = "claude-sonnet-5-5";
+    let accept =
+        |mut reply: LiveReply, line: &str| reply.line(line, &cwd, model, &mut |_| {}).is_ok();
+    assert!(accept(LiveReply::default(), plain));
+    assert!(accept(LiveReply::structured(), structured));
+    assert!(!accept(LiveReply::default(), structured));
+    assert!(!accept(LiveReply::structured(), plain));
+
+    let mut init: Value = serde_json::from_str(structured).unwrap();
+    for tools in [
+        json!(["StructuredOutput", "Bash"]),
+        json!(["Bash"]),
+        json!(["StructuredOutput", "StructuredOutput"]),
+        json!("StructuredOutput"),
+        Value::Null,
+    ] {
+        init["tools"] = tools;
+        assert!(
+            !accept(LiveReply::structured(), &init.to_string()),
+            "{init}"
+        );
+    }
+    init.as_object_mut().unwrap().remove("tools");
+    assert!(!accept(LiveReply::structured(), &init.to_string()));
+}
+
+fn handoff_events() -> Vec<Value> {
+    include_str!("../../../../../tests/fixtures/team/claude-handoff.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn read_handoff(structured: bool, events: &[Value]) -> Result<String, String> {
+    let init = include_str!("../../../../../tests/fixtures/team/claude-init-2.1.308.jsonl")
+        .lines()
+        .nth(usize::from(structured))
+        .unwrap();
+    let cwd = dunce::canonicalize(".").unwrap();
+    let mut reply = if structured {
+        LiveReply::structured()
+    } else {
+        LiveReply::default()
+    };
+    let mut line = |s: &str| reply.line(s, &cwd, "claude-sonnet-5-5", &mut |_| {});
+    line(init)?;
+    for event in events {
+        line(&event.to_string())?;
+    }
+    reply.result.ok_or_else(|| "missing result".into())
+}
+
+#[test]
+fn structured_result_precedes_the_last_confirmed_tool_input() {
+    let mut events = handoff_events();
+    let end = events.last_mut().unwrap();
+    let input = end["structured_output"].clone();
+    end["structured_output"]["summary"] = json!("terminal");
+    let terminal = end["structured_output"].to_string();
+    assert_eq!(read_handoff(true, &events).unwrap(), terminal);
+    events
+        .last_mut()
+        .unwrap()
+        .as_object_mut()
+        .unwrap()
+        .remove("structured_output");
+    assert_eq!(read_handoff(true, &events).unwrap(), input.to_string());
+    events.last_mut().unwrap()["structured_output"] = Value::Null;
+    assert_eq!(read_handoff(true, &events).unwrap(), input.to_string());
+
+    let user = events.iter().position(|e| e["type"] == "user").unwrap();
+    let mut later_call = events[user - 1].clone();
+    later_call["message"]["content"][0]["id"] = json!("toolu_2");
+    later_call["message"]["content"][0]["input"]["summary"] = json!("last");
+    let last_input = later_call["message"]["content"][0]["input"].to_string();
+    events.insert(user, later_call);
+    // The earlier call's receipt arrives after the later call. Only the latter can supply the fallback.
+    assert_eq!(read_handoff(true, &events).unwrap(), "null");
+    let mut later_result = events[user + 1].clone();
+    later_result["message"]["content"][0]["tool_use_id"] = json!("toolu_2");
+    later_result["message"]["content"][0]["is_error"] = json!(false);
+    events.insert(user + 2, later_result);
+    assert_eq!(read_handoff(true, &events).unwrap(), last_input);
+    events[user + 2]["message"]["content"][0]["is_error"] = json!(true);
+    assert_eq!(read_handoff(true, &events).unwrap(), "null");
+}
+
+#[test]
+fn tool_blocks_require_both_structured_mode_and_the_exact_delivery_tool() {
+    let events = handoff_events();
+    for path in ["/event/content_block", "/message/content/0"] {
+        let original = events
+            .iter()
+            .find(|e| e.pointer(path).is_some_and(|b| b["type"] == "tool_use"))
+            .unwrap();
+        for (structured, kind, name) in [
+            (false, "tool_use", "StructuredOutput"),
+            (true, "tool_use", "Bash"),
+            (true, "server_tool_use", "StructuredOutput"),
+        ] {
+            let mut event = original.clone();
+            let block = event.pointer_mut(path).unwrap();
+            block["type"] = json!(kind);
+            block["name"] = json!(name);
+            assert_eq!(
+                read_handoff(structured, &[event]).unwrap_err(),
+                REFUSED_BLOCK
+            );
+        }
+    }
+}
+
+#[test]
+fn tool_input_deltas_belong_to_an_open_structured_block() {
+    let mut events = handoff_events();
+    let delta = events
+        .iter()
+        .position(|e| e["event"]["type"] == "content_block_delta")
+        .unwrap();
+    events[delta]["event"]["index"] = json!(1);
+    assert_eq!(read_handoff(true, &events).unwrap_err(), REFUSED_BLOCK);
+    events[delta]["event"]["index"] = json!(0);
+    let stop = events
+        .iter()
+        .position(|e| e["event"]["type"] == "content_block_stop")
+        .unwrap();
+    events.insert(stop + 1, events[delta].clone());
+    assert_eq!(read_handoff(true, &events).unwrap_err(), REFUSED_BLOCK);
+}
+
+#[test]
+fn user_content_can_only_acknowledge_known_structured_calls() {
+    for extra in [
+        json!({"type":"tool_result", "tool_use_id":"unknown"}),
+        json!({"type":"text", "text":"other input"}),
+    ] {
+        let mut events = handoff_events();
+        let user = events.iter_mut().find(|e| e["type"] == "user").unwrap();
+        user["message"]["content"]
+            .as_array_mut()
+            .unwrap()
+            .push(extra);
+        assert_eq!(read_handoff(true, &events).unwrap_err(), REFUSED_BLOCK);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn offline_start_preserves_windows_arguments_and_streams() {
+    use std::{fs, path::PathBuf, process::Command};
+
+    let dir = tempfile::tempdir().unwrap();
+    let shell = PathBuf::from(std::env::var_os("SystemRoot").unwrap())
+        .join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    let shell_args = [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+    ];
+    let schema = include_str!("../../../../../assets/schemas/team-handoff-v1.json");
+    let mut args = shell_args.map(str::to_owned).to_vec();
+    args.push("echo-args.ps1".into());
+    args.extend(
+        windows::material_arguments(
+            MODEL,
+            None,
+            Some(schema),
+            Path::new("settings.json"),
+            Path::new("mcp.json"),
+        )
+        .unwrap(),
+    );
+    args.extend(
+        [
+            r"C:\plain\",
+            r"C:\with space\\",
+            r#"before\\"after"#,
+            "",
+            "tab\there",
+            "普通参数",
+        ]
+        .map(str::to_owned),
+    );
+
+    // Port zero cannot host a Guard listener. The child only echoes local data.
+    let launch = json!({"port":0,"proxy":"http://127.0.0.1:0","binary":shell,"args":args});
+    fs::write(dir.path().join("launch.json"), launch.to_string()).unwrap();
+    fs::write(
+        dir.path().join("offline-start.ps1"),
+        include_str!("offline-start.ps1"),
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("echo-args.ps1"),
+        r#"
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+[Console]::WriteLine((ConvertTo-Json -Compress -InputObject ([Environment]::GetCommandLineArgs())))
+[Console]::Error.WriteLine('stderr fixture')
+[Console]::WriteLine()
+[Console]::Write([Console]::In.ReadToEnd())
+exit 23
+"#,
+    )
+    .unwrap();
+
+    let output = Command::new(&shell)
+        .current_dir(dir.path())
+        .args(shell_args)
+        .arg("offline-start.ps1")
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(23), "{stderr}");
+    assert!(stderr.is_empty(), "{stderr}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let mut lines = stdout.lines();
+    assert_eq!(lines.next(), Some(r#"{"archmap_offline":true}"#));
+    let argv: Vec<String> = serde_json::from_str(lines.next().unwrap()).unwrap();
+    assert_eq!(argv[1..], args);
+    assert_eq!(lines.next(), Some(""));
+    assert_eq!(
+        lines.next(),
+        Some(r#"{"type":"user","message":{"role":"user","content":"Offline startup fixture."}}"#)
+    );
+    assert_eq!(lines.next(), None);
+}
+
+#[cfg(windows)]
+#[test]
+fn material_turn_limit_depends_on_the_requested_format() {
+    let settings = Path::new("settings.json");
+    let mcp = Path::new("mcp.json");
+    for (schema, limit) in [(None, "1"), (Some("{}"), "2")] {
+        let args = windows::material_arguments(MODEL, None, schema, settings, mcp).unwrap();
+        assert!(args.windows(2).any(|pair| pair == ["--max-turns", limit]));
+    }
+}
+
+#[test]
 fn structured_reply_requires_real_model_bound_to_a_tool_free_session() {
     let temp = tempfile::tempdir().unwrap();
     let cwd = dunce::canonicalize(temp.path()).unwrap();
@@ -283,6 +531,20 @@ fn only_exact_models_are_accepted_and_the_error_names_the_ones_available_now() {
         message.contains("claude-opus-5-5") && message.ends_with("可以改用：claude-sonnet-5-5")
     );
     assert!(not_listed("claude-opus-5-5", &listed[..2]).contains("没有其他精确型号"));
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "Real Guard and Windows MXC required. No provider-side model request is made."]
+fn guarded_installed_claude_reports_only_structured_output_while_disconnected() {
+    let cancel = AtomicBool::new(false);
+    let model = "claude-sonnet-5-5";
+    let schema = include_str!("../../../../../assets/schemas/team-handoff-v1.json");
+    let session = windows::Session::open_with_schema(model, None, &cancel, Some(schema)).unwrap();
+    let (init, result) = session.attest(model, &cancel).unwrap();
+    assert_eq!(init["tools"], json!(["StructuredOutput"]));
+    assert_eq!(result["is_error"], true);
+    assert_eq!(result["total_cost_usd"].as_f64(), Some(0.0));
 }
 
 #[cfg(windows)]

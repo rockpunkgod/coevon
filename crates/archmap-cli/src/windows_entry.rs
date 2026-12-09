@@ -212,14 +212,51 @@ mod native {
                 .as_deref()
                 == Some(target))
     }
+    /// The icon a shortcut shows: the one the installer keeps beside the launcher (the selected release's own), else
+    /// the target's.
+    fn icon_for(target: &Path) -> PathBuf {
+        let shared = target.with_file_name("Coevon.ico");
+        if shared.is_file() {
+            shared
+        } else {
+            target.to_owned()
+        }
+    }
+    /// Points an existing shortcut of ours at the icon it should show, leaving it as it is when it already does.
+    fn keep_icon(link: &Path, icon: &Path) -> Result<(), String> {
+        let shell = com_link().map_err(|e| e.to_string())?;
+        let pers: IPersistFile = shell.cast().map_err(|e| e.to_string())?;
+        let mut path = vec![0u16; 32768];
+        let mut index = 0;
+        unsafe {
+            pers.Load(&HSTRING::from(link.as_os_str()), STGM_READ)
+                .map_err(|e| e.to_string())?;
+            shell
+                .GetIconLocation(&mut path, &mut index)
+                .map_err(|e| e.to_string())?;
+        }
+        let n = path.iter().position(|c| *c == 0).unwrap_or(path.len());
+        if index == 0 && Path::new(&OsString::from_wide(&path[..n])) == icon {
+            return Ok(());
+        }
+        unsafe {
+            shell
+                .SetIconLocation(&HSTRING::from(icon.as_os_str()), 0)
+                .map_err(|e| e.to_string())?;
+            pers.Save(&HSTRING::from(link.as_os_str()), true)
+                .map_err(|e| e.to_string())
+        }
+    }
     fn create(target: &Path, menu: &Path) -> Result<(), String> {
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
             .ok()
             .map_err(|e| e.to_string())?;
         let _apt = Apartment;
         let destination = menu.join("ArchMap Rust.lnk");
+        let icon = icon_for(target);
         if destination.exists() {
             if is_selected(&destination, target).unwrap_or(false) {
+                keep_icon(&destination, &icon)?;
                 println!("{}", destination.display());
                 return Ok(());
             }
@@ -247,7 +284,7 @@ mod native {
                     .SetDescription(&HSTRING::from("ArchMap Rust Edition"))
                     .map_err(|e| e.to_string())?;
                 shell
-                    .SetIconLocation(&target_w, 0)
+                    .SetIconLocation(&HSTRING::from(icon.as_os_str()), 0)
                     .map_err(|e| e.to_string())?;
                 let pers: IPersistFile = shell.cast().map_err(|e| e.to_string())?;
                 pers.Save(&HSTRING::from(temp.as_os_str()), true)

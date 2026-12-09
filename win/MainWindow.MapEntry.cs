@@ -43,13 +43,6 @@ public sealed partial class MainWindow
         return (await picker.PickSingleFolderAsync())?.Path;
     }
 
-    /// <summary>
-    /// Picks a code folder and gives it a first map from its code, with no model: the host reads the code and composes the
-    /// map in the background (seconds), then the map opens with a note that nobody has looked at it yet. The dialog shows
-    /// the two steps as they happen and says them to a screen reader too; it cannot be closed while a step runs. When the
-    /// code gives nothing to draw, the map has no steps yet and says why, and an agent can still draw it. A project that
-    /// was open stays open when the first step fails.
-    /// </summary>
     /// <summary>Drafts the open map from its code when it has no steps yet: the same reading as a new project's first map,
     /// saved over the empty map. Nothing is written into the repository.</summary>
     void DraftFromCode()
@@ -57,6 +50,16 @@ public sealed partial class MainWindow
         if (Host.Get<ProjectState>("project")?.Repo is { Length: > 0 } repo) _ = CreateMapAsync(repo, redraw: true);
     }
 
+    /// <summary>
+    /// Picks a code folder and gives it a first map from its code, with no model: the host reads the code and composes the
+    /// map in the background (seconds, minutes on a project with large libraries), then the map opens with a note that
+    /// nobody has looked at it yet. A folder Coevon already keeps a map for gets that map back. The dialog shows the two
+    /// steps as they happen, which part of the reading is under way and for how long, and says the steps to a screen
+    /// reader too; it waits as long as the reading goes on and can't be closed meanwhile, only stopped, and stopping is
+    /// confirmed by the host. When the code gives nothing to draw, the map has no steps yet and says why, and an agent
+    /// can still draw it. When the reading fails in a way that may pass, nothing is kept, the project that was open
+    /// stays open, and the dialog offers to read again.
+    /// </summary>
     async Task CreateMapAsync(string? chosen = null, bool redraw = false)
     {
         if ((chosen ?? await PickRepoAsync()) is not { Length: > 0 } repo) return;
@@ -72,18 +75,24 @@ public sealed partial class MainWindow
         var rows = names.Select(n => new MapStep(n)).ToArray();
         var result = Kit.Hint("");
         AutomationLive(result);
+        // Which part of the reading is under way and for how long; the time is not read out, only a new part is.
+        var progress = Kit.Hint("");
         var folder = Path.GetFileName(repo.TrimEnd('\\', '/'));
         var running = true;
         var stopping = false;
+        var stopped = false;
+        var again = false;
+        long asked = 0;
         var dialog = new ContentDialog
         {
             Title = Tr.T("entry-make-map-for-repository"), CloseButtonText = Tr.T("chat-stop"), DefaultButton = ContentDialogButton.None, IsPrimaryButtonEnabled = false,
             Content = Kit.Column(12,
-                Kit.Hint(Tr.T("entry-repository-reads-code-only", ("repo", (folder.Length > 0 ? folder : repo)))),
-                Kit.Column(8, rows.Select(r => (UIElement)r.Row).ToArray()), result),
+                Kit.Hint(folder.Length > 0 ? Tr.T("entry-repository-reads-code-only", ("repo", folder)) : Tr.T("menu-open-project-tip")),
+                Kit.Column(8, rows.Select(r => (UIElement)r.Row).ToArray()), progress, result),
         };
         dialog.Closing += (_, args) => { if (running) args.Cancel = true; };
-        // While the code is read the person can stop it: nothing is saved or opened, and the dialog says so.
+        // While the code is read the person can stop it. The host confirms when it has stopped; until then the dialog
+        // says it is stopping. Nothing is saved or opened.
         dialog.CloseButtonClick += (sender, args) =>
         {
             if (!running) return;
@@ -91,8 +100,12 @@ public sealed partial class MainWindow
             if (stopping) return;
             stopping = true;
             dialog.CloseButtonText = "";
-            _ = Ask("cancelCreateMap");
+            progress.Text = Tr.T("entry-stopping");
+            Kit.Announce(progress, progress.Text);
+            if (asked > 0) _ = Ask("cancelCreateMap", new { asked });
         };
+        // A reading that failed in a way that may pass can be tried again from here.
+        dialog.PrimaryButtonClick += (_, _) => again = true;
         var opened = new TaskCompletionSource();
         dialog.Opened += (_, _) => opened.TrySetResult();
         var shown = ShowDialog(dialog);
@@ -109,10 +122,11 @@ public sealed partial class MainWindow
             try { ok = await work(); }
             catch (HostClient.HostError e) { ok = false; result.Text = e.Message; }
             catch (Exception e) { ok = false; result.Text = Tr.T("entry-something-unexpected-happened-didn"); App.Problem(e); }
-            rows[i].Set(ok ? "done" : "failed");
+            rows[i].Set(ok ? "done" : stopped ? "stopped" : "failed");
             return ok;
         }
         var made = false;
+        var reopened = false;
         try
         {
             string? map = null;
@@ -120,50 +134,66 @@ public sealed partial class MainWindow
             var ok = await Step(0, async () =>
             {
                 if (!Host.Connected) await Connect();
+                if (stopping) { stopped = true; result.Text = Tr.T("entry-stopped-no-map-was"); return false; }
                 if (!Host.Connected) { result.Text = Tr.T("entry-background-service-isn-t"); return false; }
                 Host.Message += Heard;
                 try
                 {
                     var reply = redraw ? await Host.CallAsync("draftFromCode", new { }) : await Host.CallAsync("createMap", new { repo });
-                    var asked = reply.TryGetProperty("asked", out var a) && a.TryGetInt64(out var n) ? n : 0;
-                    // The host reads in the background and says when it is done; a large repository takes seconds.
-                    var deadline = DateTime.UtcNow.AddMinutes(10);
-                    while ((state = Host.Get<CreatingState>("creating")) is not { } c || c.Asked != asked || c.State == "reading")
+                    // A folder Coevon already keeps a map for: the host has opened that map.
+                    reopened = reply.TryGetProperty("opened", out var o) && o.ValueKind == System.Text.Json.JsonValueKind.True;
+                    if (reopened) { dialog.CloseButtonText = ""; return HostOpened(repo, out map, result); }
+                    asked = reply.TryGetProperty("asked", out var a) && a.TryGetInt64(out var n) ? n : 0;
+                    if (asked <= 0) { result.Text = Tr.T("entry-map-wasn-t-made"); return false; }
+                    // Stop may have been clicked while the host was choosing between opening and drafting.
+                    if (stopping) await Ask("cancelCreateMap", new { asked });
+                    // The host reads in the background and says which part it is at, for as long as it takes: a large
+                    // project with its libraries takes minutes. Each part has its own time limit in the host, so a
+                    // reading that is stuck ends there; the person can stop it at any time.
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    string? announced = null;
+                    while ((state = Host.Get<CreatingState>("creating")) is not { } c || c.Asked != asked || c.State is "reading" or "stopping")
                     {
-                        if (stopping) { result.Text = Tr.T("entry-stopped-no-map-was"); return false; }
-                        if (DateTime.UtcNow > deadline)
-                        {
-                            _ = Ask("cancelCreateMap");
-                            result.Text = Tr.T("entry-reading-code-took-too");
-                            return false;
-                        }
                         if (!Host.Connected) { result.Text = Tr.T("entry-background-service-disconnected-map"); return false; }
-                        await Task.Delay(150);
+                        if (!stopping && state is { Stage: { } stage } && state.Asked == asked)
+                        {
+                            var part = Tr.T("entry-stage-" + stage);
+                            progress.Text = Tr.T("entry-stage-now", ("stage", part), ("time", Elapsed(watch.Elapsed)))
+                                + (stage == "unreadable" ? "\n" + Tr.T("entry-stage-unreadable-why") : "");
+                            if (part != announced) { announced = part; Kit.Announce(progress, part); }
+                        }
+                        await Task.Delay(250);
                     }
                 }
                 finally { Host.Message -= Heard; }
                 // Reading is over; opening the map takes a moment and is not stopped halfway.
                 dialog.CloseButtonText = "";
-                if (state.State == "cancelled") { result.Text = Tr.T("entry-stopped-no-map-was"); return false; }
-                if (state.State == "failed") { result.Text = state.Problem ?? Tr.T("entry-map-wasn-t-made"); return false; }
-                // The host opens the new map for this repository; anything else means it is not the one just made.
-                var project = Host.Get<ProjectState>("project");
-                if (project?.Map is not { Length: > 0 } path || !SamePath(project.Repo, repo))
+                progress.Text = "";
+                if (state.State == "cancelled") { stopped = true; result.Text = Tr.T("entry-stopped-no-map-was"); return false; }
+                if (state.State == "failed")
                 {
-                    result.Text = Tr.T("entry-map-wasn-t-made-2");
+                    if (state.Opened) { reopened = true; return HostOpened(repo, out map, result); }
+                    result.Text = state.Problem ?? Tr.T("entry-map-wasn-t-made");
+                    if (state.Retry) { dialog.PrimaryButtonText = Tr.T("entry-read-again"); dialog.IsPrimaryButtonEnabled = true; }
                     return false;
                 }
-                map = Plain(path);
-                return true;
+                // The host opens the new map for this repository; anything else means it is not the one just made.
+                return HostOpened(repo, out map, result);
             });
             ok = ok && await Step(1, async () =>
             {
-                await OpenMap(map!, repo);
+                await OpenMap(map!, repo, openedInHost: true);
                 if (!Opened(map!)) result.Text = Tr.T("entry-map-was-made-but");
                 return Opened(map!);
             });
             var said = new List<string>(notices);
-            if (ok && state is { State: "done", Summary: { } s })
+            if (ok && reopened)
+            {
+                made = true;
+                var message = Tr.T("entry-repository-already-has-map");
+                ShowMessage(state?.Problem is { Length: > 0 } reason ? message + " " + reason : message);
+            }
+            else if (ok && state is { State: "done", Summary: { } s })
             {
                 made = true;
                 var share = s.Files > 0 ? Tr.T("entry-from-map-you-can", ("files", s.Files), ("covered", s.Covered)) : "";
@@ -182,14 +212,35 @@ public sealed partial class MainWindow
         }
         finally
         {
+            progress.Text = "";
             running = false;
             dialog.CloseButtonText = Tr.T("library-close");
             dialog.DefaultButton = ContentDialogButton.Close;
         }
-        // A first map that came out of the code is the answer itself: the dialog steps aside and the map is in front.
+        // A first map that came out of the code, or the map the folder already had, is the answer itself: the dialog steps
+        // aside and the map is in front.
         if (made) dialog.Hide();
         await shown;
+        if (again) await CreateMapAsync(repo, redraw);
     }
+
+    /// <summary>The map the host has just opened for this folder, when it is that folder's; otherwise says it wasn't.</summary>
+    bool HostOpened(string repo, out string? map, TextBlock result)
+    {
+        map = null;
+        var project = Host.Get<ProjectState>("project");
+        if (project?.Map is not { Length: > 0 } path || !SamePath(project.Repo, repo))
+        {
+            result.Text = Tr.T("entry-map-wasn-t-made-2");
+            return false;
+        }
+        map = Plain(path);
+        return true;
+    }
+
+    /// <summary>How long something has taken, the way a clock shows it: 0:45, 3:07, 1:02:30.</summary>
+    static string Elapsed(TimeSpan t) =>
+        t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
 
     static void AutomationLive(FrameworkElement element) =>
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(element, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
@@ -217,9 +268,15 @@ public sealed partial class MainWindow
                 "doing" => Kit.QuietIcon("\uE916"),
                 "done" => Kit.Icon("\uE73E"),
                 "failed" => Kit.Icon("\uE711"),
+                // Stopped by the person: not a failure.
+                "stopped" => Kit.QuietIcon("\uE71A"),
                 _ => Kit.QuietIcon("\uEA3A"),
             };
-            var word = state switch { "doing" => Tr.T("tasks-in-progress"), "done" => Tr.T("run-done-2"), "failed" => Tr.T("entry-didn-t-succeed"), _ => Tr.T("run-waiting-2") };
+            var word = state switch
+            {
+                "doing" => Tr.T("tasks-in-progress"), "done" => Tr.T("run-done-2"), "failed" => Tr.T("entry-didn-t-succeed"),
+                "stopped" => Tr.T("entry-stopped-word"), _ => Tr.T("run-waiting-2"),
+            };
             text.Text = Tr.T("entry-text-2", ("name", name), ("word", word));
             text.Style = Res.Style(state == "waiting" ? "HintTextStyle" : "BodyTextBlockStyle");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Row, text.Text);

@@ -286,7 +286,7 @@ fn antigravity_route_is_independent_of_claude_code_guard() {
 
 #[test]
 fn another_tools_claude_settings_are_never_passed_on() {
-    for name in [
+    let removed = [
         "ANTHROPIC_BASE_URL",
         "ANTHROPIC_AUTH_TOKEN",
         "ANTHROPIC_MODEL",
@@ -294,15 +294,63 @@ fn another_tools_claude_settings_are_never_passed_on() {
         "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME",
         "CLAUDE_CODE_USE_BEDROCK",
         "CLAUDE_CODE_SUBAGENT_MODEL",
-    ] {
-        assert!(overrides_claude(name), "{name}");
-    }
-    for name in [
-        "PATH",
-        "USERPROFILE",
+        "CLAUDECODE",
+        "CLAUDECODE_FUTURE",
+        "CLAUDE_CODE_ENTRYPOINT",
+        "CLAUDE_CODE_SESSION_ID",
+        "CLAUDE_CODE_CHILD_SESSION",
+        "CLAUDE_CODE_HOST_NAME",
+        "CLAUDE_CODE_MESSAGING_SOCKET",
+        "CLAUDE_CODE_MESSAGING_TOKEN",
+        "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH",
+        "CLAUDE_AGENT_SDK_VERSION",
+        "CLAUDE_CODE_ACCOUNT_UUID",
+        "CLAUDE_CODE_ORGANIZATION_UUID",
+        "CLAUDE_CODE_USER_EMAIL",
+        "CLAUDE_CODE_SESSION_ATTENDED",
+        "CLAUDE_PID",
+    ];
+    let kept = [
         "CLAUDE_CODE_GIT_BASH_PATH",
-        "HTTPS_PROXY",
-    ] {
-        assert!(!overrides_claude(name), "{name}");
+        "CLAUDE_CONFIG_DIR",
+        "ARCHMAP_UNRELATED",
+    ];
+    // Set up a private parent environment without changing parallel tests.
+    let stage = "ARCHMAP_TEST_CLAUDE_ENV_STAGE";
+    let mut child = Command::new(env::current_exe().unwrap());
+    child.args([
+        "--exact",
+        "agents::tests::another_tools_claude_settings_are_never_passed_on",
+    ]);
+    match env::var(stage).as_deref() {
+        Ok("check") => {
+            for name in removed {
+                assert!(env::var_os(name).is_none(), "{name}");
+            }
+            for name in kept {
+                assert_eq!(env::var(name).as_deref(), Ok("fixture"), "{name}");
+            }
+            return;
+        }
+        Ok("parent") => {
+            remove_claude_overrides(&mut child);
+            child.env(stage, "check");
+        }
+        _ => {
+            child.envs(
+                removed
+                    .into_iter()
+                    .chain(kept)
+                    .map(|name| (name, "fixture")),
+            );
+            child.env(stage, "parent");
+        }
     }
+    let result = child.output().unwrap();
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(
+        result.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 }

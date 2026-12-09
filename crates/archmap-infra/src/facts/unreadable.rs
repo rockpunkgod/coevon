@@ -2,11 +2,12 @@
 //! over a struct that declares two fields on one line), and one such file used to leave a whole project without a map.
 //! Now the rest of the code is still read: the file the reader stops on is found by halving the files, each half read
 //! from a private copy outside the project, and the project is read from a private copy without it. The map names what
-//! was left out. The person's own folder is never written.
+//! was left out. The person's own folder is never written. What a file holds decides whether the reader crashes on it, so
+//! a file found once is known by its contents from then on, in any folder and after the program restarts.
 use super::{private_cache, spawn_engine, wait_for_engine};
 use serde_json::json;
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
     process::{Command, ExitStatus, Stdio},
@@ -43,32 +44,70 @@ pub(super) fn is_crash(error: &str) -> bool {
     error.starts_with("ENGINE_ERROR: index_repository: crashed")
 }
 
-/// Files that crashed the reader in this program, by folder, with what they held: the next read of the same folder
-/// leaves them out straight away instead of finding them again.
-static KNOWN: LazyLock<Mutex<HashMap<PathBuf, BTreeMap<String, String>>>> =
-    LazyLock::new(Default::default);
+/// The contents (by hash) the reader crashed on, kept beside its caches so the next read leaves such a file out straight
+/// away, even after a restart, instead of spending most of a minute finding it again. Tests keep it in memory only.
+static KNOWN: LazyLock<Mutex<BTreeSet<String>>> =
+    LazyLock::new(|| Mutex::new(store().map(|path| load(&path)).unwrap_or_default()));
 
-/// The files known to crash the reader in this folder that still hold what they held then.
-pub(super) fn known(source: &Path, files: &[File]) -> Vec<String> {
+/// Where the contents the pinned reader crashes on are kept: named after the reader, since another one may read them.
+fn store() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    let base = std::env::var_os("LOCALAPPDATA")?;
+    Some(PathBuf::from(base).join("ArchMap/fact-cache/unreadable-cbm-0.9.0.json"))
+}
+
+fn load(path: &Path) -> BTreeSet<String> {
+    fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|v| serde_json::from_value(v["contents"].clone()).ok())
+        .unwrap_or_default()
+}
+
+/// Writes the whole list, by way of a file beside it, so a reader never sees half of it. A list that can't be written
+/// is only a slower next read.
+fn save(path: &Path, known: &BTreeSet<String>) {
+    let Some(dir) = path.parent() else { return };
+    let text = json!({"contents": known}).to_string();
+    let temp = dir.join(format!(".unreadable-{}.tmp", std::process::id()));
+    let _ = fs::create_dir_all(dir)
+        .and_then(|()| fs::write(&temp, text))
+        .and_then(|()| fs::rename(&temp, path));
+    let _ = fs::remove_file(&temp);
+}
+
+/// The files whose contents are known to crash the reader.
+pub(super) fn known(files: &[File]) -> Vec<String> {
     let Ok(known) = KNOWN.lock() else {
-        return vec![];
-    };
-    let Some(bad) = known.get(source) else {
         return vec![];
     };
     files
         .iter()
-        .filter(|f| bad.get(&f.relative) == Some(&f.hash))
+        .filter(|f| parsed(&f.relative) && known.contains(&f.hash))
         .map(|f| f.relative.clone())
         .collect()
 }
 
-fn remember(source: &Path, file: &File) {
-    if let Ok(mut known) = KNOWN.lock() {
-        known
-            .entry(source.to_owned())
-            .or_default()
-            .insert(file.relative.clone(), file.hash.clone());
+fn remember(file: &File) {
+    let Ok(mut known) = KNOWN.lock() else { return };
+    if !known.insert(file.hash.clone()) {
+        return;
+    }
+    let Some(path) = store() else { return };
+    // Serialize the merge as well as the rename so two readers can discover different files at once.
+    if let Ok(lock) = fs::create_dir_all(path.parent().unwrap()).and_then(|()| {
+        fs::File::options()
+            .create(true)
+            .read(true)
+            .append(true)
+            .open(path.with_extension("lock"))
+    }) {
+        if lock.lock().is_ok() {
+            known.extend(load(&path));
+            save(&path, &known);
+        }
     }
 }
 
@@ -104,7 +143,6 @@ fn place(target: &Path, file: &File) -> Result<(), String> {
 pub(super) fn find(
     binary: &Path,
     repo: &Path,
-    source: &Path,
     files: &[File],
     left_out: &[String],
     cancel: &AtomicBool,
@@ -129,7 +167,7 @@ pub(super) fn find(
     if !crashes(binary, repo, &set, cancel)? {
         return Ok(None);
     }
-    remember(source, set[0]);
+    remember(set[0]);
     Ok(Some(set[0].relative.clone()))
 }
 
@@ -188,8 +226,18 @@ fn crashes(
 ) -> Result<bool, String> {
     let dir = private_cache(repo)?;
     let source = dir.path().join("source");
-    for file in files {
-        place(&source, file)?;
+    if let [file] = files {
+        // Freeze the single-file probe. A live file may have changed since listing, even through a hard link.
+        let copy = source.join(&file.relative);
+        fs::create_dir_all(copy.parent().unwrap()).map_err(|e| e.to_string())?;
+        fs::copy(&file.path, &copy).map_err(|e| e.to_string())?;
+        if crate::git::digest_file(&copy)? != file.hash {
+            return Err("SOURCE_CHANGED: file changed before crash confirmation".into());
+        }
+    } else {
+        for file in files {
+            place(&source, file)?;
+        }
     }
     let cache = dir.path().join("cache");
     fs::create_dir_all(&cache).map_err(|e| format!("ENGINE_ERROR: {e}"))?;
@@ -209,7 +257,7 @@ fn crashes(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    let mut child = spawn_engine(command).map_err(|e| format!("ENGINE_UNAVAILABLE: {e}"))?;
+    let mut child = spawn_engine(command).map_err(|e| format!("ENGINE_ERROR: {e}"))?;
     let status = wait_for_engine(child.as_mut(), cancel, Duration::from_secs(120))?;
     Ok(crashed(&status))
 }
@@ -228,19 +276,42 @@ mod tests {
         assert!(!is_crash(
             "ENGINE_ERROR: index_repository: locked (exit code: 1)"
         ));
-        let source = Path::new("/nowhere/unreadable-test");
-        let file = |hash: &str| File {
-            relative: "Modules/DJIMotor.cpp".into(),
-            path: PathBuf::from("/nowhere/unreadable-test/Modules/DJIMotor.cpp"),
+        let file = |relative: &str, hash: &str| File {
+            relative: relative.into(),
+            path: PathBuf::from("/nowhere/unreadable-test").join(relative),
             hash: hash.into(),
         };
-        remember(source, &file("sha256:a"));
-        assert_eq!(known(source, &[file("sha256:a")]), ["Modules/DJIMotor.cpp"]);
+        remember(&file("Modules/DJIMotor.cpp", "sha256:known-crash"));
+        assert_eq!(
+            known(&[file("Modules/DJIMotor.cpp", "sha256:known-crash")]),
+            ["Modules/DJIMotor.cpp"]
+        );
         assert!(
-            known(source, &[file("sha256:b")]).is_empty(),
+            known(&[file("Modules/DJIMotor.cpp", "sha256:changed")]).is_empty(),
             "changed since"
         );
-        assert!(known(Path::new("/elsewhere"), &[file("sha256:a")]).is_empty());
+        assert_eq!(
+            known(&[file("copy/DJIMotor.cpp", "sha256:known-crash")]),
+            ["copy/DJIMotor.cpp"],
+            "the same contents anywhere"
+        );
+    }
+
+    #[test]
+    fn what_was_found_is_kept_for_the_next_start_and_a_broken_list_is_no_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fact-cache/unreadable.json");
+        assert!(load(&path).is_empty(), "nothing kept yet");
+        let kept: BTreeSet<String> = ["sha256:a".to_owned(), "sha256:b".to_owned()].into();
+        save(&path, &kept);
+        assert_eq!(load(&path), kept);
+        assert_eq!(
+            fs::read_dir(path.parent().unwrap()).unwrap().count(),
+            1,
+            "no file left beside it"
+        );
+        fs::write(&path, "{not json").unwrap();
+        assert!(load(&path).is_empty());
     }
 
     /// The real reader on a file that crashes it: found among others, and the rest read without it. Needs the pinned
@@ -260,7 +331,7 @@ mod tests {
             files.push(File {
                 path: repo.join(&relative),
                 relative,
-                hash: format!("h{i}"),
+                hash: crate::git::digest_file(&repo.join(format!("src/part{i}.cpp"))).unwrap(),
             });
         }
         let bad = "src/bad.cpp";
@@ -273,11 +344,11 @@ mod tests {
         files.push(File {
             path: repo.join(bad),
             relative: bad.into(),
-            hash: "hb".into(),
+            hash: crate::git::digest_file(&repo.join(bad)).unwrap(),
         });
         let cancel = AtomicBool::new(false);
-        let found = find(&binary, &repo, &repo, &files, &[], &cancel).unwrap();
+        let found = find(&binary, &repo, &files, &[], &cancel).unwrap();
         assert_eq!(found.as_deref(), Some(bad));
-        assert_eq!(known(&repo, &files), [bad]);
+        assert_eq!(known(&files), [bad]);
     }
 }

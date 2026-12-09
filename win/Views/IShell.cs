@@ -34,6 +34,9 @@ public interface IShell
     void CopyOrder(string text, IEnumerable<string> ids, string label, string message, IEnumerable<string>? files = null);
     /// <summary>Whether the strict workflow extension is on: requirements, dispatch, tasks and review on top of the core.</summary>
     bool Strict { get; }
+    bool TeamEnabled { get; }
+    void OpenTeamRuns();
+    Task<string?> PickTeamFile(bool save);
     /// <summary>Whether modules are being taken between repositories (a repo group, or a new project being put
     /// together): then a step says what it would take along.</summary>
     bool ShowsTakeAlong { get; }

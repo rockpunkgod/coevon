@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, HashMap};
 pub fn scopes(s: &Session) -> Vec<(&'static str, Value)> {
     vec![
         ("project", project(s)),
+        ("team", team(s)),
         ("repo", repo(s)),
         ("todos", todos(s)),
         ("review", review(s)),
@@ -1016,6 +1017,42 @@ fn log(s: &Session, d: &Detail) -> Value {
         })
         .collect();
     json!({"rows": rows, "newer": d.newer, "older": d.older, "page": d.log_page, "pages": d.log_pages})
+}
+
+// Cached model choices, without asking a client to start.
+fn team(s: &Session) -> Value {
+    let mut view = s.team.view.clone();
+    if let Some(p) = s.project.as_ref()
+        && s.extensions.team
+        && view.is_object()
+    {
+        let providers = ["codex", "claude", "gemini"];
+        let models: serde_json::Map<String, Value> = providers
+            .into_iter()
+            .map(|agent| (agent.to_owned(), json!(crate::chat::models(s, p, agent))))
+            .collect();
+        view["modelEfforts"] = providers
+            .into_iter()
+            .map(|agent| {
+                let levels: serde_json::Map<String, Value> = models[agent]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|model| {
+                        (
+                            model.to_owned(),
+                            json!(crate::chat::model_efforts(s, agent, model)),
+                        )
+                    })
+                    .collect();
+                (agent.to_owned(), json!(levels))
+            })
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        view["models"] = models.into();
+    }
+    view
 }
 
 #[cfg(test)]

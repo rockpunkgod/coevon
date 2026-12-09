@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","cwd":".","session_id":"thread-1","model":"claude-sonnet-5-5","permissionMode":"dontAsk","tools":[],"mcp_servers":[],"skills":[],"plugins":[]}
+{"type":"system","subtype":"init","cwd":".","session_id":"thread-1","model":"claude-sonnet-5-5","permissionMode":"dontAsk","tools":["StructuredOutput"],"mcp_servers":[],"skills":[],"plugins":[]}

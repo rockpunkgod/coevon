@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn clean(repo: &Path) -> Result<(), String> {
+pub fn clean(repo: &Path) -> Result<(), String> {
     if !git::run(
         repo,
         &["status", "--porcelain=v1", "--untracked-files=all", "-z"],
@@ -34,6 +34,78 @@ fn clean(repo: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+/// A disposable checkout starting at an exact host-selected commit.
+pub fn detached(repo: &Path, directory: &Path, start: &str) -> Result<(), String> {
+    git::run(
+        repo,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            "--",
+            directory.to_str().ok_or("non UTF-8 worktree")?,
+            start,
+        ],
+    )?;
+    Ok(())
+}
+pub fn release_detached(repo: &Path, directory: &Path) -> Result<(), String> {
+    git::run(
+        repo,
+        &[
+            "worktree",
+            "remove",
+            "--force",
+            "--",
+            directory.to_str().ok_or("non UTF-8 worktree")?,
+        ],
+    )?;
+    Ok(())
+}
+
+/// Stable within a checkout even when a moved file has been completely rewritten.
+pub fn file_identity(path: &Path) -> std::io::Result<Option<[u64; 2]>> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(m) if m.is_file() => m,
+        Ok(_) => return Ok(None),
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(None)
+        }
+        Err(e) => return Err(e),
+    };
+    #[cfg(windows)]
+    let (volume, index) = {
+        use std::os::windows::{fs::MetadataExt, io::AsRawHandle};
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+        };
+        if metadata.file_attributes() & 0x400 != 0 {
+            return Ok(None);
+        }
+        let file = fs::File::open(path)?;
+        let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+        // The file owns a live handle and the API initializes the entire structure on success.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) } == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let info = unsafe { info.assume_init() };
+        (
+            u64::from(info.dwVolumeSerialNumber),
+            (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+        )
+    };
+    #[cfg(unix)]
+    let (volume, index) = {
+        use std::os::unix::fs::MetadataExt;
+        (metadata.dev(), metadata.ino())
+    };
+    Ok((index != 0).then_some([volume, index]))
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Worktree {

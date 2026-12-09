@@ -18,6 +18,7 @@ pub mod map_update;
 pub mod module_edit;
 pub mod module_links;
 pub mod overlay;
+pub mod parallel;
 pub mod preview;
 pub mod proposal;
 pub mod redact;
@@ -111,3 +112,4 @@ pub mod source_code;
 
 pub mod clangd;
 pub mod importer;
+pub mod scope;

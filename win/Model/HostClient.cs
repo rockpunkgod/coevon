@@ -147,7 +147,7 @@ public sealed class HostClient : IDisposable
             if (!message.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.Number ||
                 !waiting.Remove(id.GetInt64(), out call)) return;
         }
-        if (message.TryGetProperty("error", out var error)) call.TrySetException(new HostError(error.GetString()!));
+        if (message.TryGetProperty("error", out var error)) call.TrySetException(new HostError(TeamWords.Error(error.GetString()!)));
         else call.TrySetResult(message.TryGetProperty("result", out var result) ? result : default);
     }
 

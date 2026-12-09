@@ -24,6 +24,7 @@ use std::{
 
 pub struct Session {
     pub wake: Wake,
+    pub team: crate::team::Team,
     pub project: Option<Project>,
     pub prefs: Prefs,
     pub watcher: Option<map_watch::Watcher>,
@@ -79,6 +80,7 @@ impl Session {
     pub fn new(wake: Wake) -> Self {
         Self {
             wake,
+            team: Default::default(),
             project: None,
             prefs: Prefs::default(),
             watcher: None,
@@ -235,21 +237,32 @@ impl Session {
     }
 
     /// Saves and opens the first map a repository was given. When the code gave nothing to draw, the map has no steps yet
-    /// and says why; the code index the map was made from goes to going below the map, so that is ready at once.
+    /// and says why; the code index the map was made from goes to going below the map, so that is ready at once. A read
+    /// that was stopped leaves nothing behind, and so does one that failed in a way that may go better next time (it
+    /// timed out, the code changed meanwhile, the reader failed): the project that was open stays open, and the window
+    /// offers to read again.
     fn first_map_made(&mut self, done: crate::creating::Finished) {
         let asked = self.creating.asked;
-        if done.replace {
+        if done.stopped {
+            self.creating.view = json!({"asked": asked, "state": "cancelled"});
+            return;
+        }
+        if done.destination != crate::creating::Destination::New {
             self.first_map_redrawn(done);
             return;
         }
         let (map, index, problem) = match done.made {
             Ok((map, index)) => (map, Some(index), None),
-            Err(e) => {
+            Err(e) if nothing_to_draw(&e) => {
                 let (draft, notify) = project::maps::empty_draft(&done.repo, &done.name);
                 if notify {
                     self.notice = project::maps::import_notice();
                 }
                 (draft, None, Some(crate::code_facts::plain(&e)))
+            }
+            Err(e) => {
+                self.creating.view = json!({"asked": asked, "state": "failed", "problem": crate::code_facts::plain(&e), "retry": true});
+                return;
             }
         };
         let opened = project::maps::save(&done.repo, &done.target, &map)
@@ -278,7 +291,15 @@ impl Session {
         let (map, index) = match done.made {
             Ok(made) => made,
             Err(e) => {
-                self.creating.view = json!({"asked": asked, "state": "failed", "problem": crate::code_facts::plain(&e)});
+                let retry = !nothing_to_draw(&e);
+                self.creating.view = json!({"asked": asked, "state": "failed", "problem": crate::code_facts::plain(&e), "retry": retry});
+                if !retry && done.destination == crate::creating::Destination::PickedEmpty {
+                    // The redraw found no steps, but the map the person picked is still usable.
+                    match self.open_project(&done.target, Some(&done.repo)) {
+                        Ok(()) => self.creating.view["opened"] = true.into(),
+                        Err(error) => self.creating.view["problem"] = error.into(),
+                    }
+                }
                 return;
             }
         };
@@ -308,8 +329,13 @@ impl Session {
     }
 
     pub fn open_project(&mut self, map: &Path, repo: Option<&Path>) -> Result<(), String> {
-        self.flush_prefs();
         let project = Project::open_bound(map, repo)?;
+        self.use_project(project, map);
+        Ok(())
+    }
+
+    pub(crate) fn use_project(&mut self, project: Project, map: &Path) {
+        self.flush_prefs();
         let prefs = match load_settings(&settings_path()) {
             Ok(mut all) => match all.remove(&project.key) {
                 Some(prefs) => prefs,
@@ -345,6 +371,9 @@ impl Session {
         if let Err(e) = project::recent::remember(&project) {
             self.notice = say("hsession-recent-projects-couldn-t", &[("e", &e)]);
         }
+        if let Err(e) = self.team.open(&project.repo, &settings_path(), &self.wake) {
+            self.error = e;
+        }
         self.project = Some(project);
         self.prefs = prefs;
         self.repo_status.reset();
@@ -356,7 +385,6 @@ impl Session {
             self.prefs.chat.select_provider(&provider);
         }
         chat::refresh_context(self);
-        Ok(())
     }
 
     pub fn persist(&mut self) {
@@ -584,6 +612,7 @@ impl Session {
             self.first_map_made(done);
         }
         self.extensions.refresh();
+        self.team.poll();
         self.repos.tick(&self.wake);
         self.repos.poll();
         self.orders.poll();
@@ -602,6 +631,7 @@ impl Session {
     pub fn shutdown(&mut self) {
         self.flush_prefs();
         self.chat.stop();
+        self.team.shutdown();
         self.work.shutdown(Duration::from_secs(12));
     }
 
@@ -622,5 +652,32 @@ impl Session {
             .chain(self.repos.next_check())
             .chain(self.orders.next_check())
             .min()
+    }
+}
+
+/// Whether a first map failed because the code gives nothing to draw (no function that can become a step, or no code
+/// reader installed), which reading again won't change, rather than for a reason that may pass.
+fn nothing_to_draw(error: &str) -> bool {
+    error == archmap_infra::first_map::NOTHING_TO_DRAW
+        || error.split(':').next() == Some("ENGINE_UNAVAILABLE")
+}
+
+#[cfg(test)]
+mod first_map_tests {
+    use super::nothing_to_draw;
+
+    #[test]
+    fn only_missing_functions_or_a_missing_reader_leave_nothing_to_draw() {
+        assert!(nothing_to_draw(archmap_infra::first_map::NOTHING_TO_DRAW));
+        assert!(nothing_to_draw(
+            "ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0"
+        ));
+        for e in [
+            "TIMEOUT",
+            "SOURCE_CHANGED: a file changed",
+            "ENGINE_ERROR: cannot start reader",
+        ] {
+            assert!(!nothing_to_draw(e), "{e}");
+        }
     }
 }

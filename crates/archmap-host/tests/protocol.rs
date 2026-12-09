@@ -379,7 +379,7 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
     let root = dunce(tmp.path());
     let repo = root.join("仓库");
     fs::create_dir(&repo).unwrap();
-    let mut host = Host::start(&root);
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
     let params = json!({"repo":repo});
     assert!(
         host.call("createMap", json!({"repo":repo.join("missing")}))
@@ -392,9 +392,6 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
         host.call("createMap", params.clone()).unwrap(),
         json!({"asked": 1})
     );
-    let err = host.call("createMap", params.clone()).unwrap_err();
-    let ok = err.contains("正在") || err.contains("已有");
-    assert!(ok, "unexpected duplicate createMap error: {err}");
     host.until("the map with no steps and the notice", |h| {
         h.state
             .get("creating")
@@ -434,10 +431,24 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
             .unwrap(),
         Value::Null
     );
-    assert!(
-        host.call("createMap", params.clone())
-            .unwrap_err()
-            .contains("已有文件")
+    // Picking the folder again gets its map back, not an error: a map with no steps yet is read from the code again,
+    // and stays as it was while the code still gives nothing to draw.
+    assert_eq!(
+        host.call("createMap", params.clone()).unwrap(),
+        json!({"asked": 2})
+    );
+    host.until("the second reading", |h| {
+        h.state["creating"]["asked"] == 2
+            && !matches!(
+                h.state["creating"]["state"].as_str(),
+                Some("reading" | "stopping")
+            )
+    });
+    assert_eq!(host.state["creating"]["state"], "failed");
+    assert_eq!(host.state["creating"]["opened"], true);
+    assert_eq!(
+        host.state["creating"]["retry"], false,
+        "reading again won't help"
     );
     assert_eq!(fs::read(&path).unwrap(), raw);
     let mut second = Host::start(&root);
@@ -480,7 +491,7 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
     host.call("createMap", json!({"repo":repo, "map":custom}))
         .unwrap();
     host.until("the second map", |h| {
-        h.state["creating"]["asked"] == 2 && h.state["creating"]["state"] != "reading"
+        h.state["creating"]["asked"] == 3 && h.state["creating"]["state"] != "reading"
     });
     let imported: Value = serde_json::from_slice(&fs::read(custom).unwrap()).unwrap();
     assert_eq!(imported["modules"].as_array().unwrap().len(), 1);
@@ -495,6 +506,77 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
         fs::read(repo.join("docs/arch-map.json")).unwrap(),
         b"original"
     );
+}
+
+#[test]
+fn picking_a_project_reuses_its_map_and_failed_reads_keep_the_current_project() {
+    use archmap_infra::repo_group::file::kept_map;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let first = project(&root);
+    let top = root.join("repo");
+    let repo = root.join("controller");
+    fs::create_dir(&repo).unwrap();
+    let kept = kept_map(&repo, &root.join("state/workspace.json")).unwrap();
+    let reader = root.join("broken-reader");
+    fs::write(&reader, b"damaged component").unwrap();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &reader)]);
+    host.call("openProject", json!({"map":first})).unwrap();
+    let original = host.state["project"]["map"].clone();
+    let before = host.state.get("creating").cloned();
+    let err = host
+        .call("createMap", json!({"repo":top.join("src")}))
+        .unwrap_err();
+    assert!(err.contains("“repo”"), "{err}");
+    assert_eq!(host.state.get("creating"), before.as_ref());
+    assert_eq!(host.state["project"]["map"], original);
+    let params = json!({"repo":repo});
+    for asked in 1..=2 {
+        let reply = host.call("createMap", params.clone()).unwrap();
+        assert_eq!(reply, json!({"asked":asked}));
+        host.until("retryable failure", |h| {
+            h.state["creating"]["asked"] == asked && h.state["creating"]["state"] == "failed"
+        });
+        assert_eq!(host.state["creating"]["retry"], true);
+        assert_eq!(host.state["project"]["map"], original);
+        if asked == 1 {
+            assert!(!kept.exists());
+            fs::create_dir_all(kept.parent().unwrap()).unwrap();
+            fs::write(&kept, r#"{"schema":2,"project":"Controller","stages":[]}"#).unwrap();
+        } else {
+            assert_eq!(
+                fs::read_to_string(&kept).unwrap(),
+                r#"{"schema":2,"project":"Controller","stages":[]}"#
+            );
+        }
+    }
+    // With the reader missing, a saved empty map can still be opened from another project.
+    fs::remove_file(&reader).unwrap();
+    assert_eq!(
+        host.call("createMap", params.clone()).unwrap(),
+        json!({"asked":3})
+    );
+    host.until("saved empty map opened", |h| {
+        h.state["creating"]["asked"] == 3 && h.state["creating"]["opened"] == true
+    });
+    assert_eq!(host.state["creating"]["retry"], false);
+    assert_eq!(
+        dunce(Path::new(host.state["project"]["map"].as_str().unwrap())),
+        kept
+    );
+    host.call("openProject", json!({"map":first})).unwrap();
+    fs::copy(&first, &kept).unwrap();
+    let before = host.state["creating"].clone();
+    assert_eq!(
+        host.call("createMap", params).unwrap(),
+        json!({"opened":true})
+    );
+    assert_eq!(host.state["creating"], before, "no draft was started");
+    assert_eq!(
+        dunce(Path::new(host.state["project"]["map"].as_str().unwrap())),
+        kept
+    );
+    assert_eq!(host.state["project"]["mapState"]["steps"], 2);
 }
 
 #[test]
@@ -1259,10 +1341,29 @@ fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_ha
     git(&["add", "-A"]);
     git(&["commit", "-qm", "base"]);
     let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
-    // Stopped at once, nothing is saved or opened, and another map can be asked for right away.
+    // Stopping another reading than this one does nothing; stopping this one is confirmed once it has stopped, nothing
+    // is saved or opened, and another map can be asked for then.
     host.call("createMap", json!({"repo": repo})).unwrap();
-    host.call("cancelCreateMap", json!({})).unwrap();
-    assert_eq!(host.state["creating"]["state"], "cancelled");
+    host.until("reading code", |h| {
+        h.state["creating"]["state"] == "reading" && h.state["creating"]["stage"] == "reading"
+    });
+    assert!(
+        host.call("createMap", json!({"repo":repo}))
+            .unwrap_err()
+            .contains("正在")
+    );
+    assert!(host.call("cancelCreateMap", json!({})).is_err());
+    host.call("cancelCreateMap", json!({"asked": 99})).unwrap();
+    assert!(
+        !matches!(
+            host.state["creating"]["state"].as_str(),
+            Some("stopping" | "cancelled")
+        ),
+        "{:?}",
+        host.state["creating"]
+    );
+    host.call("cancelCreateMap", json!({"asked": 1})).unwrap();
+    host.until("stopped", |h| h.state["creating"]["state"] == "cancelled");
     std::thread::sleep(Duration::from_secs(3));
     host.call("recent", json!({})).unwrap();
     assert!(

@@ -17,7 +17,12 @@ pub fn first_map(root: Option<PathBuf>, out: Option<PathBuf>) -> Result<(), Stri
         .to_owned();
     let started = std::time::Instant::now();
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (map, _) = archmap_infra::first_map::build(&root, &project, cancel)?;
+    let progress = |stage| {
+        let elapsed = started.elapsed().as_secs();
+        let words = archmap_infra::i18n::say(&format!("entry-stage-{stage}"), &[]);
+        eprintln!("[{}:{:02}] {words}", elapsed / 60, elapsed % 60);
+    };
+    let (map, _) = archmap_infra::first_map::build(&root, &project, cancel, &progress)?;
     let stages = map["stages"].as_array().map_or(0, Vec::len);
     let steps: usize = map["stages"]
         .as_array()

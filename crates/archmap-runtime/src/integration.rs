@@ -39,34 +39,80 @@ pub enum MergeOutcome {
         reason: String,
     },
 }
-fn check_checkout(w: &Worktree, expected: &str) -> Result<(), String> {
-    let branch = git::text(&w.main, &["symbolic-ref", "--short", "HEAD"])?;
-    let head = git::text(&w.main, &["rev-parse", "HEAD"])?;
-    if branch != w.target || head != expected {
-        return Err(say(
-            "integration-target-branch-or-head",
-            &[
-                ("target", &w.target),
-                ("expected", &expected),
-                ("branch", &branch),
-                ("head", &head),
-            ],
-        ));
+/// Keep the reason available to callers that expose machine-readable errors.
+pub(crate) enum CheckoutError {
+    Moved {
+        target: String,
+        expected: String,
+        branch: String,
+        head: String,
+    },
+    Dirty(Vec<String>),
+    Git(String),
+}
+impl From<String> for CheckoutError {
+    fn from(detail: String) -> Self {
+        Self::Git(detail)
     }
-    let paths = dirty_paths(&w.main)?;
+}
+impl From<CheckoutError> for String {
+    fn from(error: CheckoutError) -> Self {
+        match error {
+            CheckoutError::Moved {
+                target,
+                expected,
+                branch,
+                head,
+            } => say(
+                "integration-target-branch-or-head",
+                &[
+                    ("target", &target),
+                    ("expected", &expected),
+                    ("branch", &branch),
+                    ("head", &head),
+                ],
+            ),
+            CheckoutError::Dirty(paths) => {
+                let names = paths
+                    .iter()
+                    .take(32)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(&say("list-sep", &[]));
+                say(
+                    "integration-target-workspace-has",
+                    &[("paths_count", &paths.len()), ("names", &names)],
+                )
+            }
+            CheckoutError::Git(detail) => detail,
+        }
+    }
+}
+pub(crate) fn check_branch(main: &Path, target: &str, expected: &str) -> Result<(), CheckoutError> {
+    let branch = git::text(main, &["rev-parse", "--abbrev-ref", "HEAD"])?;
+    let head = git::text(main, &["rev-parse", "HEAD"])?;
+    if branch != target || head != expected {
+        return Err(CheckoutError::Moved {
+            target: target.into(),
+            expected: expected.into(),
+            branch,
+            head,
+        });
+    }
+    Ok(())
+}
+pub(crate) fn check_checkout(
+    main: &Path,
+    target: &str,
+    expected: &str,
+) -> Result<(), CheckoutError> {
+    check_branch(main, target, expected)?;
+    let paths = dirty_paths(main)?;
     if paths.is_empty() {
-        return Ok(());
+        Ok(())
+    } else {
+        Err(CheckoutError::Dirty(paths))
     }
-    let names = paths
-        .iter()
-        .take(32)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(&say("list-sep", &[]));
-    Err(say(
-        "integration-target-workspace-has",
-        &[("paths_count", &paths.len()), ("names", &names)],
-    ))
 }
 
 pub(crate) fn dirty_paths(repo: &Path) -> Result<Vec<String>, String> {
@@ -89,7 +135,37 @@ pub(crate) fn dirty_paths(repo: &Path) -> Result<Vec<String>, String> {
         .collect())
 }
 fn check_target(w: &Worktree) -> Result<(), String> {
-    check_checkout(w, &w.base)
+    check_checkout(&w.main, &w.target, &w.base).map_err(String::from)
+}
+/// All Coevon merge callers serialize against the shared repository. The OS
+/// releases the lease on process exit, including between Git and SQLite.
+pub(crate) fn merge_lock(main: &Path, target: &str) -> Result<std::fs::File, String> {
+    use sha2::{Digest, Sha256};
+    let key = Sha256::digest(target.as_bytes());
+    let dir = git::text(
+        main,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(Path::new(&dir).join(format!("coevon-merge-{key:x}.lock")))
+        .map_err(|e| e.to_string())?;
+    lock.try_lock()
+        .map_err(|_| say("integration-another-merge-under-way", &[]))?;
+    Ok(lock)
+}
+pub(crate) fn fast_forward(
+    main: &Path,
+    target: &str,
+    base: &str,
+    tip: &str,
+) -> Result<(), CheckoutError> {
+    check_checkout(main, target, base)?;
+    git::run(main, &["merge", "--ff-only", tip])?;
+    Ok(())
 }
 pub(crate) fn content(
     repo: &Path,
@@ -179,6 +255,7 @@ impl Coordinator {
         w: &Worktree,
         confirmed: &Confirmation,
     ) -> Result<MergeOutcome, String> {
+        let _target_lock = merge_lock(&w.main, &w.target)?;
         use std::fs::OpenOptions;
         let guard = OpenOptions::new()
             .read(true)
@@ -303,15 +380,14 @@ impl Coordinator {
                     }
                 }
             }
-            check_target(w)?;
-            git::run(&w.main, &["merge", "--ff-only", &commit])?;
+            fast_forward(&w.main, &w.target, &w.base, &commit)?;
             Ok(())
         })();
         if let Err(reason) = post {
             return Ok(MergeOutcome::CommittedOnly { commit, reason });
         }
         let verified = (|| -> Result<(), String> {
-            check_checkout(w, &commit)?;
+            check_checkout(&w.main, &w.target, &commit)?;
             let actual = content(&w.main, &live.files)?;
             for ((path, expected), (_, found)) in bytes.iter().zip(&actual) {
                 if expected != found {

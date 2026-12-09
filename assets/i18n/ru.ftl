@@ -76,7 +76,7 @@ title-project-tip = { $name }: перейти к другому проекту �
 title-pane = Боковая панель: свойства и чат
 title-pane-tip = Боковая панель: свойства и чат (Ctrl+I)
 title-search = Поиск шагов, интерфейсов, файлов или функций
-menu-open-project-tip = Выберите папку с кодом: откроется её карта, или агент нарисует новую
+menu-open-project-tip = Выберите папку с кодом: откроется её карта, или карта будет набросана по коду, без модели
 menu-open-map-tip = Когда карта хранится отдельно от кода
 menu-choose-repo-tip = Когда карта лежит не в репозитории кода, выберите репозиторий, к которому она относится
 menu-strict-tip = Добавляет «Задачи» и «Новое требование»; карта, список дел и изменения остаются как были
@@ -1673,7 +1673,7 @@ main-pick-folder-with-code = Выберите папку с кодом
 main-see-sample-project = Посмотреть пример проекта
 main-open-map-file-kept = Открыть отдельно хранящийся файл карты…
 main-start-from-project = Начните с проекта
-main-pick-folder-with-code-2 = Выберите папку с кодом: если у неё есть карта, она откроется; если нет, агент нарисует её, и она вступит в силу после вашей проверки.
+main-pick-folder-with-code-2 = Выберите папку с кодом: если у неё есть карта, она откроется; если нет, карта будет набросана по коду, без модели, а вы её проверите.
 main-map-can-t-be = Эту карту не открыть
 main-file-wasn-t-changed = Файл не изменялся. Исправьте его и нажмите «Перечитать» или откройте другой проект.
 main-open-another-project = Открыть другой проект…
@@ -1979,7 +1979,17 @@ entry-text = { $names }…
 entry-something-unexpected-happened-didn = Произошло непредвиденное, и работа не завершилась. Причина записана в журнал.
 entry-background-service-isn-t = Фоновая служба не подключена, поэтому сейчас карту не сделать. Попробуйте снова после переподключения.
 entry-stopped-no-map-was = Остановлено; карта не сделана.
-entry-reading-code-took-too = Чтение кода заняло слишком много времени и остановлено. Попробуйте позже.
+entry-stopping = Останавливается…
+entry-stopped-word = Остановлено
+entry-read-again = Прочитать снова
+entry-stage-now = { $stage } · { $time }
+entry-stage-listing = Составляется список файлов
+entry-stage-reading = Читается код
+entry-stage-unreadable = Ищется файл, который не читается
+entry-stage-relating = Собираются функции и вызовы
+entry-stage-drafting = Набрасывается карта
+entry-stage-checking = Проверяется карта
+entry-stage-unreadable-why = Чтение кода сломалось на одном файле; ищется, на каком. Потом он пропускается, а в следующий раз сразу.
 entry-background-service-disconnected-map = Фоновая служба отключилась, и карта не сделана. Попробуйте снова после переподключения.
 entry-map-wasn-t-made = Карта не сделана.
 entry-map-wasn-t-made-2 = Карта не сделана; причина в сообщениях.
@@ -2473,7 +2483,7 @@ tl-min-s = { $minutes } мин { $ms } с
 calls-do-item-has-changed = Это дело изменилось; проверьте его, прежде чем продолжать.
 calls-map-was-switched-refresh = Карта сменилась; обновите активность.
 calls-map-s-activity-list = Список активности карты неполон; перечитайте его.
-calls-map-being-made-for = Сейчас делается карта для одного репозитория; дождитесь окончания, прежде чем делать следующую.
+calls-map-being-made-for = Дождитесь завершения или остановки текущего черновика, прежде чем начинать следующий.
 calls-repository-isn-t-in = Этого репозитория нет в группе репозиториев или на этом компьютере
 calls-added-from = добавлен { $step } из { $repo }
 calls-changed-how-used = изменено, как используется { $step }
@@ -2729,6 +2739,7 @@ pmaps-can-t-check-whether = Не удаётся проверить, есть л�
 pmaps-can-t-find-archmap = Папка данных ArchMap не найдена
 pmaps-can-t-read-repository = Не удаётся прочитать имя папки репозитория
 pmaps-there-s-already-file = Там уже есть файл; выберите другое место
+pmaps-pick-whole-project = Эта папка находится внутри проекта. Выберите папку всего проекта — «{ $top }».
 pmaps-map-in-repository = Эта карта лежит в репозитории. Черновик по коду делается только для карт в собственной папке Coevon; в репозиторий ничего не записывается.
 pmaps-map-has-steps-now = На этой карте уже есть шаги, поэтому она не перезаписана.
 pmaps-choose-where-map-file = Выберите, где будет файл карты
@@ -3692,3 +3703,202 @@ assembly-plan-there-s-no-such = Такого раздела нет
 assembly-plan-only-ways-use-are = Использовать можно только так: как есть, с переработкой или только для справки
 assembly-plan-new-project-s-map-2 = На карте нового проекта нет { $step }
 assembly-plan-wasn-t-added-from = { $step } не был добавлен из другого репозитория
+
+# Team collaboration
+menu-team = Командная работа
+nav-team = Команда
+nav-team-tip = Настройка команды и запуски
+collab-config = Настройка команды
+collab-runs = Запуски
+collab-template = Шаблон
+collab-template-plan = Планирование + реализация + проверка
+collab-template-lead = Руководитель + два исполнителя
+collab-template-cross = Реализация + перекрёстная проверка
+collab-template-solo = Один участник
+collab-apply = Применить шаблон
+collab-replace = Заменить команду?
+collab-replace-said = Это заменит команду и несохранённые изменения.
+collab-import = Импорт команды
+collab-export = Экспорт команды
+collab-save = Сохранить команду
+collab-validate = Проверить настройки
+collab-add-member = Добавить участника
+collab-add-edge = Добавить связь
+collab-member = Участник
+collab-name = Имя
+collab-role = Описание роли
+collab-role-plan = Планирование и итоги
+collab-role-implement = Реализация
+collab-role-review = Проверка
+collab-role-second = Вторая задача
+collab-client = Агент
+collab-model = Модель
+collab-effort = Уровень рассуждения
+collab-default = По умолчанию
+collab-permission = Доступ
+collab-ro = Только чтение
+collab-ws = Может изменять
+collab-read-only-reason = Claude и Antigravity работают только на чтение и видят лишь материалы от Coevon; только Codex может изменять файлы в изолированной копии.
+collab-allow = Разрешённые пути (по одному на строку)
+collab-deny = Запрещённые пути (по одному на строку)
+collab-maxseconds = Лимит времени (секунды)
+collab-maxtokens = Лимит токенов (необязательно)
+collab-maxactions = Лимит действий (необязательно)
+collab-entry = Вход
+collab-set-entry = Сделать входом
+collab-delete-member = Удалить участника
+collab-map-scope = Использовать выбор на карте
+collab-relation = Тип связи
+collab-from = От
+collab-to = К
+collab-assign = Назначение
+collab-handoff = Передача
+collab-review = Проверка
+collab-rework = Доработка
+collab-reverse = Развернуть
+collab-delete-edge = Удалить связь
+team-send = Передать команде
+
+# Team validation and runs
+collab-issue-empty = Поле не может быть пустым.
+collab-issue-scope = Участнику с записью нужен хотя бы один незапрещённый путь.
+collab-issue-positive = Лимит должен быть положительным.
+collab-issue-path = Используйте относительные пути или шаблоны.
+collab-issue-unreachable = Участник недостижим от входа; добавьте связь.
+collab-issue-member = Выберите существующего участника.
+collab-issue-writer = От входа должен быть достижим участник с записью.
+collab-issue-edge = Связь не может вести к себе или дублироваться.
+collab-issue-review = Участнику необходима связь проверки.
+collab-issue-invalid = Проверьте отмеченные поля команды.
+collab-file-error = Не удалось прочитать или записать файл команды.
+collab-no-runs = Запусков пока нет
+collab-ready = Подготовка
+collab-running = Выполняется
+collab-awaitingconfirmation = Ожидает подтверждения
+collab-merging = Слияние
+collab-merged = Слито
+collab-blocked = Заблокировано
+collab-failed = Ошибка
+collab-stopped = Остановлено
+collab-stop = Остановить
+collab-merge = Слить…
+collab-merge-confirm = Подтвердить слияние?
+collab-merge-said = Предлагаемые изменения попадут в вашу ветку только после подтверждения.
+collab-accepted = Принятые изменения
+collab-rejected = Изменения вне области отклонены
+collab-directory-changed = Рабочая копия изменилась во время запуска
+collab-pair-limit = Лимит возвратов достигнут; задача возвращена
+collab-usage = Расход
+collab-input-tokens = Входные токены
+collab-output-tokens = Выходные токены
+collab-unknown = Неизвестно
+collab-hidden = (скрыто)
+collab-summary = Изменения кандидата
+collab-map-steps = Затронутые шаги карты
+
+# Team error messages
+collab-team-client-unavailable = Этот агент недоступен: он не установлен, не выполнен вход или не пройдены проверки.
+collab-team-config-invalid = Неверные настройки команды
+collab-team-disabled = Командная работа отключена
+collab-team-busy = Команда занята другой операцией
+collab-team-brief-empty = Выберите задачи или введите задание
+collab-team-project-required = Сначала откройте проект
+collab-team-candidate-moved = Кандидат изменился; проверьте снова
+collab-team-checkout-dirty = Есть незавершённые изменения; слияние отклонено
+collab-team-confirmation-mismatch = Подтверждение устарело; подтвердите снова
+collab-team-target-moved = Целевая ветка изменилась; слияние отклонено
+collab-team-not-awaiting-confirmation = Запуск не ожидает подтверждения
+collab-team-action-limit = Достигнут лимит действий
+collab-team-token-limit = Достигнут лимит токенов
+collab-team-member-timeout = Достигнут лимит времени участника
+collab-team-deadline = Достигнут лимит времени команды
+collab-team-handoff-limit = Достигнут лимит передач
+collab-team-pair-limit = Достигнут лимит возвратов
+collab-team-stopped = Запуск остановлен
+collab-team-agent-blocked = Участник заблокирован
+collab-team-agent-error = Ошибка выполнения участника
+collab-team-agent-failed = Участник не выполнил задачу
+collab-team-handoff-invalid = Неверная передача
+collab-team-route-invalid = Передача не соответствует связям команды
+collab-team-review-required = Изменения требуют проверки
+collab-team-interrupted = Запуск прерван
+collab-team-git-error = Ошибка операции с репозиторием
+collab-team-io-error = Не удалось прочитать или записать данные
+collab-team-store-error = Ошибка хранения данных команды
+collab-team-isolation-unverified = Не удалось подтвердить изоляцию рабочей копии; работа не началась.
+collab-team-round-changed = Рабочая копия раунда неожиданно изменилась
+collab-team-session-mismatch = Участник не смог продолжить предыдущую работу.
+collab-team-state-invalid = Состояние запуска не допускает действие
+collab-team-redacted = Содержимое скрыто
+collab-team-server = Служба команды не выполнила действие
+
+# Team editing feedback
+collab-run-label = Запуск
+collab-require-review = Обязательная проверка после работы
+collab-saved = Команда сохранена
+
+# Team timeline
+collab-selected-run = Выбранный запуск
+collab-seconds = Секунды
+collab-actions = Действия
+
+# Team rounds
+collab-round = Раунд
+
+# Team file export
+collab-save-before-export = Сохраните команду перед экспортом.
+
+# Template member names
+collab-name-lead = Планировщик
+collab-name-implement = Исполнитель
+collab-name-review = Проверяющий
+collab-name-second = Второй исполнитель
+
+# Team returned work
+collab-returned = Работа возвращена участнику
+
+collab-merge-accept = Подтвердить слияние
+
+collab-project-storage = Команды сохраняются отдельно для каждого проекта в данных Coevon, а не в репозитории.
+
+collab-issue-member-id = Участник повторяется или не распознан; добавьте его снова.
+
+collab-issue-version = Эта настройка команды создана в неподдерживаемой версии.
+
+collab-issue-worktree = Работать нужно в изолированной копии.
+
+collab-issue-confirmation = Перед слиянием требуется подтверждение пользователя.
+
+collab-issue-file = Не удалось прочитать файл настройки команды.
+
+collab-issue-field = Содержимое или формат поля неверны.
+
+collab-send-title = Передать команде?
+
+collab-send-confirm = Подтвердить и начать
+
+collab-send-members = Участники команды для этого запуска
+
+collab-send-brief = Предпросмотр задания
+
+collab-send-branch = Команда работает в отдельной ветке. Ваша ветка изменится только после подтверждения слияния.
+
+collab-send-cost = Этот запуск расходует ваш лимит агентов.
+
+collab-send-changed = Проект или команда изменились. Проверьте и подтвердите снова.
+
+collab-round-task = Задача раунда
+
+collab-round-handoff = Кому и зачем передана работа
+
+collab-round-result = Результат раунда
+
+collab-round-title = Раунд { $number } · { $name } ({ $agent })
+collab-team-config-changed = Команда изменилась. Проверьте и подтвердите снова.
+collab-round-return-task = Подвести итоги работы и вернуть результат
+collab-discarded = Отброшен
+collab-discard = Отбросить…
+collab-discard-confirm = Отбросить этот запуск?
+collab-discard-details = Ветка задачи и рабочие копии этого запуска будут удалены вместе с их незафиксированными изменениями. Запись о запуске, события и патчи для изменений за пределами разрешённой области сохранятся.
+collab-discard-accept = Отбросить запуск
+collab-discard-dirty = При удалении в рабочей копии были незафиксированные изменения.

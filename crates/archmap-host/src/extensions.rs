@@ -3,8 +3,12 @@
 //! its own and stays out of sight until the person turns it on, for the whole program (it decides what the window has, so
 //! it is not a per-project choice).
 //!
-//! One extension so far: "strict", the strict workflow (business requirements and plans, review and dispatch, frozen
+//! The first extension is "strict", the strict workflow (business requirements and plans, review and dispatch, frozen
 //! parameters, task worktrees, checks, item-by-item acceptance, merge and revert, usage limits, roles and models).
+//!
+//! The team extension lets a person configure an agent team, its handoffs and guardrails. It is off by default and has
+//! its own switch so a person can use it independently of strict. Until T3 adds the window control, enable it in
+//! extensions.json or use ARCHMAP_EXTENSIONS=team as the default when there is no settings file.
 use archmap_infra::i18n::say;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -17,6 +21,7 @@ pub const ALL: [(&str, &str); 1] = [("strict", "严格流程")];
 #[serde(default)]
 pub struct Extensions {
     pub strict: bool,
+    pub team: bool,
     /// When the file was last read or written here, so a choice made in another window is seen.
     #[serde(skip)]
     seen: Option<std::time::SystemTime>,
@@ -37,6 +42,7 @@ impl Extensions {
                 let named = std::env::var("ARCHMAP_EXTENSIONS").unwrap_or_default();
                 Self {
                     strict: named.split(',').any(|n| n.trim() == "strict"),
+                    team: named.split(',').any(|n| n.trim() == "team"),
                     seen: None,
                 }
             }
@@ -52,7 +58,7 @@ impl Extensions {
     /// Reads the choice again when another window changed it.
     pub fn refresh(&mut self) {
         let now = Self::stamp();
-        if now.is_some() && now != self.seen {
+        if now != self.seen {
             *self = Self::load();
         }
     }
@@ -60,6 +66,7 @@ impl Extensions {
     pub fn set(&mut self, name: &str, on: bool) -> Result<(), String> {
         match name {
             "strict" => self.strict = on,
+            "team" => self.team = on,
             _ => return Err(say("extensions-no-such-extension", &[])),
         }
         self.save()
@@ -83,6 +90,7 @@ impl Extensions {
     pub fn view(&self) -> Value {
         json!({
             "strict": self.strict,
+            "team": self.team,
             "all": ALL.iter().map(|(name, title)| json!({"name": name, "title": title})).collect::<Vec<_>>(),
         })
     }

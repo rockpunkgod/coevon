@@ -20,6 +20,7 @@ public sealed partial class MainWindow
     readonly SelectionBar selection;
     readonly TodoPage todo;
     readonly TasksPage tasks;
+    readonly TeamPage team;
     readonly ChangesPage changes;
     readonly ChatPane chat;
     readonly SemaphoreSlim dialogs = new(1);
@@ -112,6 +113,7 @@ public sealed partial class MainWindow
             case "project":
                 _ = RefreshTray();
                 var project = Host.Get<ProjectState>("project");
+                team.Refresh();
                 DrillForMap(project?.Map);
                 ShowMapEmpty();
                 ShowDraft();
@@ -135,6 +137,7 @@ public sealed partial class MainWindow
                 break;
             case "workspace": ShowWorkspace(); break;
             case "extensions": ApplyExtensions(); break;
+            case "team": team.Refresh(); break;
             case "repoGroup": RepoGroupChanged(); break;
             case "systemMap": SystemMapChanged(); break;
             case "assembly": AssemblyChanged(); break;
@@ -178,6 +181,8 @@ public sealed partial class MainWindow
     {
         UpdateCommands();
         if (!Strict && view == "tasks") SetView("changes");
+        if (!TeamEnabled && view == "team") SetView("changes");
+        team.Refresh();
         todo.Refresh();
     }
 

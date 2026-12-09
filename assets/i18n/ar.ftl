@@ -79,7 +79,7 @@ title-project-tip = { $name }: الانتقال إلى مشروع آخر أو ف
 title-pane = اللوحة الجانبية: التفاصيل والمحادثة
 title-pane-tip = اللوحة الجانبية: التفاصيل والمحادثة (Ctrl+I)
 title-search = البحث في الخطوات أو الواجهات أو الملفات أو الدوال
-menu-open-project-tip = اختر مجلد الكود: تُفتح خريطته، أو يرسم وكيل خريطة له
+menu-open-project-tip = اختر مجلد الكود: تُفتح خريطته، أو تُرسم مسودة خريطة من الكود دون نموذج
 menu-open-map-tip = عندما تُحفظ الخريطة بعيدًا عن الكود
 menu-choose-repo-tip = عندما لا تكون الخريطة في مستودع الكود، اختر المستودع الذي تنتمي إليه
 menu-strict-tip = يضيف المهام والمتطلب الجديد؛ وتبقى الخريطة وقائمة المهام والتغييرات كما هي
@@ -1849,7 +1849,7 @@ main-pick-folder-with-code = اختر مجلد الكود
 main-see-sample-project = عرض المشروع النموذجي
 main-open-map-file-kept = فتح ملف خريطة محفوظ بعيدًا…
 main-start-from-project = ابدأ بمشروع
-main-pick-folder-with-code-2 = اختر مجلد الكود: تُفتح خريطته إن كانت له؛ وإلا يرسم وكيل خريطة تسري بعد مراجعتك.
+main-pick-folder-with-code-2 = اختر مجلد الكود: تُفتح خريطته إن كانت له؛ وإلا تُرسم مسودة خريطة من الكود دون نموذج، لتراجعها أنت.
 main-map-can-t-be = لا يمكن فتح هذه الخريطة
 main-file-wasn-t-changed = لم يُغيَّر الملف. أصلحه واختر إعادة القراءة، أو افتح مشروعًا آخر.
 main-open-another-project = فتح مشروع آخر…
@@ -2195,7 +2195,17 @@ entry-text = { $names }…
 entry-something-unexpected-happened-didn = حدث أمر غير متوقع ولم يكتمل. السبب مسجل في السجل.
 entry-background-service-isn-t = الخدمة الخلفية غير متصلة، فلا يمكن إنشاء خريطة الآن. حاول مرة أخرى بعد إعادة الاتصال.
 entry-stopped-no-map-was = توقف؛ لم تُنشأ خريطة.
-entry-reading-code-took-too = استغرقت قراءة الكود وقتًا طويلًا فتوقفت. يمكنك المحاولة لاحقًا.
+entry-stopping = جارٍ الإيقاف…
+entry-stopped-word = توقف
+entry-read-again = القراءة مجددًا
+entry-stage-now = { $stage } · { $time }
+entry-stage-listing = جرد الملفات
+entry-stage-reading = قراءة الكود
+entry-stage-unreadable = البحث عن الملف الذي تتعذر قراءته
+entry-stage-relating = جمع الدوال والاستدعاءات
+entry-stage-drafting = رسم مسودة الخريطة
+entry-stage-checking = التحقق من الخريطة
+entry-stage-unreadable-why = تعطّل قارئ الكود عند ملف واحد؛ جارٍ البحث عنه. بعدها يُستبعد، وفي المرة القادمة مباشرة.
 entry-background-service-disconnected-map = انقطع اتصال الخدمة الخلفية ولم تُنشأ الخريطة. حاول مرة أخرى بعد إعادة الاتصال.
 entry-map-wasn-t-made = لم تُنشأ الخريطة.
 entry-map-wasn-t-made-2 = لم تُنشأ الخريطة؛ السبب في الرسائل.
@@ -2719,7 +2729,7 @@ tl-min-s = { $minutes } د { $ms } ث
 calls-do-item-has-changed = تغيّر عنصر المهام هذا؛ تحقق منه قبل المتابعة.
 calls-map-was-switched-refresh = بُدّلت الخريطة؛ حدّث النشاط.
 calls-map-s-activity-list = قائمة نشاط الخريطة ناقصة؛ أعد قراءتها.
-calls-map-being-made-for = تُنشأ خريطة لمستودع الآن؛ انتظر حتى تكتمل قبل إنشاء التالية.
+calls-map-being-made-for = انتظر حتى يكتمل إعداد المسودة الحالية أو يتوقف قبل بدء مسودة أخرى.
 calls-repository-isn-t-in = هذا المستودع ليس في مجموعة المستودعات، أو ليس على هذا الحاسوب
 calls-added-from = أُضيفت { $step } من { $repo }
 calls-changed-how-used = تغيّرت طريقة استخدام { $step }
@@ -2983,6 +2993,7 @@ pmaps-can-t-check-whether = تعذّر التحقق مما إذا كان للم�
 pmaps-can-t-find-archmap = تعذّر العثور على مجلد بيانات ArchMap
 pmaps-can-t-read-repository = تعذّرت قراءة اسم مجلد المستودع
 pmaps-there-s-already-file = يوجد ملف هناك بالفعل؛ اختر مكانًا آخر
+pmaps-pick-whole-project = هذا المجلد داخل مشروع. اختر مجلد المشروع كله، «{ $top }».
 pmaps-map-in-repository = هذه الخريطة داخل المستودع. المسودة من الكود مخصصة للخرائط المحفوظة في مجلد Coevon الخاص فقط؛ ولا يُكتب شيء في المستودع.
 pmaps-map-has-steps-now = في هذه الخريطة خطوات الآن، لذا لم يُكتب فوقها.
 pmaps-choose-where-map-file = اختر مكان ملف الخريطة
@@ -3980,3 +3991,202 @@ assembly-plan-there-s-no-such = لا يوجد قسم كهذا
 assembly-plan-only-ways-use-are = الطرق الوحيدة لاستخدامه هي: كما هو، أو بعد إعادة الصياغة، أو للمرجع فقط
 assembly-plan-new-project-s-map-2 = خريطة المشروع الجديد لا تحتوي على { $step }
 assembly-plan-wasn-t-added-from = لم يُضف { $step } من مستودع آخر
+
+# Team collaboration
+menu-team = العمل الجماعي
+nav-team = الفريق
+nav-team-tip = إعداد الفريق وعرض التشغيل
+collab-config = إعداد الفريق
+collab-runs = عمليات التشغيل
+collab-template = قالب
+collab-template-plan = تخطيط + تنفيذ + مراجعة
+collab-template-lead = قائد ومنفّذان
+collab-template-cross = تنفيذ ومراجعة متقاطعة
+collab-template-solo = فردي
+collab-apply = تطبيق القالب
+collab-replace = استبدال الفريق؟
+collab-replace-said = سيحل هذا محل الفريق والتعديلات غير المحفوظة.
+collab-import = استيراد الفريق
+collab-export = تصدير الفريق
+collab-save = حفظ الفريق
+collab-validate = التحقق من الإعداد
+collab-add-member = إضافة عضو
+collab-add-edge = إضافة علاقة
+collab-member = عضو
+collab-name = الاسم
+collab-role = وصف الدور
+collab-role-plan = التخطيط والتلخيص
+collab-role-implement = التنفيذ
+collab-role-review = المراجعة
+collab-role-second = تنفيذ المهمة الثانية
+collab-client = وكيل
+collab-model = النموذج
+collab-effort = مستوى الاستدلال
+collab-default = افتراضي
+collab-permission = الصلاحية
+collab-ro = قراءة فقط
+collab-ws = يمكن التعديل
+collab-read-only-reason = يعمل Claude وAntigravity للقراءة فقط ولا يريان سوى المواد التي يوفرها Coevon؛ وحده Codex يستطيع تعديل الملفات في نسخة معزولة.
+collab-allow = المسارات المسموحة (واحد لكل سطر)
+collab-deny = المسارات المحظورة (واحد لكل سطر)
+collab-maxseconds = حد الوقت (ثوانٍ)
+collab-maxtokens = حد الرموز (اختياري)
+collab-maxactions = حد الإجراءات (اختياري)
+collab-entry = نقطة الدخول
+collab-set-entry = تعيين كنقطة دخول
+collab-delete-member = حذف العضو
+collab-map-scope = استخدام نطاق الخريطة المحدد
+collab-relation = نوع العلاقة
+collab-from = من
+collab-to = إلى
+collab-assign = إسناد
+collab-handoff = تسليم
+collab-review = مراجعة
+collab-rework = إعادة العمل
+collab-reverse = عكس
+collab-delete-edge = حذف العلاقة
+team-send = إرسال إلى الفريق
+
+# Team validation and runs
+collab-issue-empty = لا يمكن ترك هذا الحقل فارغًا.
+collab-issue-scope = يحتاج العضو القابل للتعديل إلى مسار مسموح غير محظور.
+collab-issue-positive = يجب أن يكون الحد موجبًا.
+collab-issue-path = استخدم مسارات نسبية للمستودع أو أنماطًا بديلة.
+collab-issue-unreachable = لا يمكن الوصول إلى هذا العضو من المدخل؛ أضف علاقة.
+collab-issue-member = اختر عضوًا موجودًا.
+collab-issue-writer = يجب أن يصل المدخل إلى عضو قابل للتعديل.
+collab-issue-edge = لا يمكن تكرار العلاقة أو توجيهها إلى نفسها.
+collab-issue-review = يحتاج هذا العضو إلى علاقة مراجعة.
+collab-issue-invalid = تحقق من حقول إعداد الفريق المحددة.
+collab-file-error = تعذرت قراءة ملف الفريق أو كتابته.
+collab-no-runs = لا توجد عمليات تشغيل بعد
+collab-ready = جارٍ التحضير
+collab-running = جارٍ التشغيل
+collab-awaitingconfirmation = بانتظار التأكيد
+collab-merging = جارٍ الدمج
+collab-merged = تم الدمج
+collab-blocked = متعطل
+collab-failed = فشل
+collab-stopped = متوقف
+collab-stop = إيقاف
+collab-merge = دمج…
+collab-merge-confirm = تأكيد الدمج؟
+collab-merge-said = لن تُدمج التغييرات المقترحة في فرعك إلا بعد التأكيد.
+collab-accepted = التغييرات المقبولة
+collab-rejected = رُفضت التغييرات خارج النطاق
+collab-directory-changed = تغير مجلد عملك أثناء التشغيل
+collab-pair-limit = بلغت عمليات الذهاب والإياب الحد؛ أُعيد العمل
+collab-usage = الاستخدام
+collab-input-tokens = رموز الإدخال
+collab-output-tokens = رموز الإخراج
+collab-unknown = غير معروف
+collab-hidden = (مخفي)
+collab-summary = التغييرات المرشحة
+collab-map-steps = خطوات الخريطة المتأثرة
+
+# Team error messages
+collab-team-client-unavailable = هذا الوكيل غير متاح الآن: لم يُثبّت، أو لم يُسجّل الدخول، أو لم يجتز الفحوص.
+collab-team-config-invalid = إعداد الفريق غير صالح
+collab-team-disabled = العمل الجماعي معطل
+collab-team-busy = الفريق مشغول بعملية أخرى
+collab-team-brief-empty = اختر مهام أو أدخل موجزًا أولاً
+collab-team-project-required = افتح مشروعًا أولاً
+collab-team-candidate-moved = تغير المرشح؛ راجع من جديد
+collab-team-checkout-dirty = توجد تغييرات معلقة؛ رُفض الدمج
+collab-team-confirmation-mismatch = انتهت صلاحية التأكيد؛ أعد التأكيد
+collab-team-target-moved = تغير الفرع المستهدف؛ رُفض الدمج
+collab-team-not-awaiting-confirmation = هذه العملية لا تنتظر التأكيد
+collab-team-action-limit = بلغت الإجراءات الحد
+collab-team-token-limit = بلغت الرموز الحد
+collab-team-member-timeout = بلغ العضو حد الوقت
+collab-team-deadline = بلغ الفريق حد الوقت
+collab-team-handoff-limit = بلغت التسليمات الحد
+collab-team-pair-limit = بلغ الذهاب والإياب الحد
+collab-team-stopped = توقف التشغيل
+collab-team-agent-blocked = تعطل العضو
+collab-team-agent-error = واجه العضو خطأً
+collab-team-agent-failed = لم يكمل العضو المهمة
+collab-team-handoff-invalid = التسليم غير صالح
+collab-team-route-invalid = التسليم لا يتبع علاقات الفريق
+collab-team-review-required = تتطلب التغييرات مراجعة
+collab-team-interrupted = انقطع التشغيل فجأة
+collab-team-git-error = فشلت عملية المستودع
+collab-team-io-error = تعذرت قراءة أو كتابة بيانات الفريق
+collab-team-store-error = فشل تخزين بيانات الفريق
+collab-team-isolation-unverified = تعذر تأكيد عزل نسخة العمل؛ لم يبدأ العمل.
+collab-team-round-changed = تغير مجلد الجولة بشكل غير متوقع
+collab-team-session-mismatch = تعذر على العضو متابعة عمله السابق.
+collab-team-state-invalid = حالة التشغيل لا تسمح بهذا الإجراء
+collab-team-redacted = المحتوى مخفي
+collab-team-server = تعذر على خدمة الفريق إكمال الإجراء
+
+# Team editing feedback
+collab-run-label = تشغيل
+collab-require-review = المراجعة إلزامية بعد العمل
+collab-saved = تم حفظ الفريق
+
+# Team timeline
+collab-selected-run = التشغيل المحدد
+collab-seconds = ثوانٍ
+collab-actions = الإجراءات
+
+# Team rounds
+collab-round = جولة
+
+# Team file export
+collab-save-before-export = احفظ الفريق قبل تصديره.
+
+# Template member names
+collab-name-lead = المخطط
+collab-name-implement = المنفذ
+collab-name-review = المراجع
+collab-name-second = المنفذ الثاني
+
+# Team returned work
+collab-returned = أُعيد العمل إلى عضو
+
+collab-merge-accept = تأكيد الدمج
+
+collab-project-storage = تُحفظ الفرق حسب المشروع في بيانات Coevon الخاصة، لا في المستودع.
+
+collab-issue-member-id = العضو مكرر أو غير معروف؛ أضفه مجددًا.
+
+collab-issue-version = إعداد الفريق من إصدار غير مدعوم.
+
+collab-issue-worktree = يجب العمل في نسخة معزولة.
+
+collab-issue-confirmation = يجب أن يؤكد المستخدم قبل الدمج.
+
+collab-issue-file = تعذرت قراءة ملف إعداد الفريق.
+
+collab-issue-field = محتوى هذا الحقل أو تنسيقه غير صحيح.
+
+collab-send-title = إرسال إلى الفريق؟
+
+collab-send-confirm = تأكيد وبدء العمل
+
+collab-send-members = أعضاء الفريق لهذه المهمة
+
+collab-send-brief = معاينة الموجز
+
+collab-send-branch = يعمل الفريق في فرع منفصل. لن يتغير فرعك إلا بعد تأكيد الدمج.
+
+collab-send-cost = سيستهلك هذا التشغيل من رصيدك لدى الوكلاء.
+
+collab-send-changed = تغير المشروع أو الفريق. راجعه وأكد مجددًا.
+
+collab-round-task = مهمة الجولة
+
+collab-round-handoff = إلى من سُلّم العمل ولماذا
+
+collab-round-result = نتيجة الجولة
+
+collab-round-title = الجولة { $number } · { $name } ({ $agent })
+collab-team-config-changed = تغير الفريق. راجعه وأكد مجددًا.
+collab-round-return-task = تلخيص العمل وإعادة النتيجة
+collab-discarded = تم تجاهل التشغيل
+collab-discard = تجاهل…
+collab-discard-confirm = هل تريد تجاهل هذا التشغيل؟
+collab-discard-details = سيُحذف فرع المهمة ونسخ العمل الخاصة بهذا التشغيل، بما في ذلك التغييرات غير المثبتة فيها. سيُحتفظ بسجل التشغيل والأحداث والتصحيحات الخارجة عن النطاق.
+collab-discard-accept = تجاهل التشغيل
+collab-discard-dirty = احتوت نسخة العمل على تغييرات غير مثبتة عند حذفها.

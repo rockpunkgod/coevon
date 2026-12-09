@@ -106,5 +106,7 @@ public partial class App : Application
         var options = LaunchOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
         window = new MainWindow(options);
         window.Activate();
+        // Shortcuts show the icon of the release that runs (after an install or a rollback by any launcher).
+        _ = Task.Run(Model.InstallIcon.Keep);
     }
 }

@@ -1,6 +1,60 @@
 use super::{usage, Action, AgentEvent, Provider};
 use serde_json::Value;
 
+/// Capture only the session announced by this turn's client handshake.
+fn session_id(provider: Provider, event: &Value) -> Option<&str> {
+    match provider {
+        Provider::Codex if event["type"] == "thread.started" => event["thread_id"].as_str(),
+        Provider::Claude if event["type"] == "system" && event["subtype"] == "init" => {
+            event["session_id"].as_str()
+        }
+        Provider::Gemini if event["event"] == "init" => event["conversation_id"].as_str(),
+        _ => None,
+    }
+}
+
+/// One session-bound turn. This leaves the ephemeral strict-flow parser intact.
+pub struct SessionReply {
+    provider: Provider,
+    session: Option<String>,
+    reply: Reply,
+}
+impl SessionReply {
+    pub fn new(provider: Provider) -> Self {
+        Self {
+            provider,
+            session: None,
+            reply: Reply::default(),
+        }
+    }
+    pub fn event(&mut self, v: &Value, sink: &mut impl FnMut(AgentEvent)) -> Result<(), String> {
+        if self.reply.terminal {
+            return Err("event after terminal receipt".into());
+        }
+        if let Some(id) = session_id(self.provider, v) {
+            if id.trim().is_empty() || self.session.replace(id.into()).is_some() {
+                return Err("invalid or duplicate session handshake".into());
+            }
+        }
+        let id = self.session.as_deref().ok_or("missing session handshake")?;
+        let reported = match self.provider {
+            Provider::Codex => v["thread_id"].as_str(),
+            Provider::Claude => v["session_id"].as_str(),
+            Provider::Gemini => v["event"]
+                .as_str()
+                .and_then(|kind| v[kind]["conversation_id"].as_str())
+                .or(v["conversation_id"].as_str()),
+        };
+        if reported.is_some_and(|other| other != id) {
+            return Err("event belongs to a different session".into());
+        }
+        self.reply.event(self.provider, v, sink)
+    }
+    pub fn finish(self) -> Result<(String, String), String> {
+        let text = self.reply.finish()?;
+        Ok((self.session.ok_or("missing session handshake")?, text))
+    }
+}
 #[derive(Default)]
 pub(super) struct Reply {
     claude_usage: usage::ClaudeUsage,
@@ -29,12 +83,20 @@ impl Reply {
         }
         let v: Value =
             serde_json::from_str(line).map_err(|_| "Agent emitted an invalid JSON event")?;
+        self.event(provider, &v, sink)
+    }
+    fn event(
+        &mut self,
+        provider: Provider,
+        v: &Value,
+        sink: &mut impl FnMut(AgentEvent),
+    ) -> Result<(), String> {
         let s = |key: &str| v.pointer(key).and_then(Value::as_str);
         match provider {
             Provider::Codex => match s("/type") {
                 Some("turn.failed" | "error") => return Err("Codex reported a failed turn".into()),
                 Some("turn.completed") => {
-                    usage::codex(&v, sink);
+                    usage::codex(v, sink);
                     self.terminal = true;
                 }
                 Some("item.started") => {
@@ -91,7 +153,7 @@ impl Reply {
                     }
                 }
                 Some("assistant") => {
-                    self.claude_usage.assistant(&v, sink);
+                    self.claude_usage.assistant(v, sink);
                     if let Some(model) = s("/message/model").filter(|x| *x != "<synthetic>") {
                         sink(AgentEvent::Model(model.into()))
                     }
@@ -106,7 +168,7 @@ impl Reply {
                     }
                 }
                 Some("result") => {
-                    self.claude_usage.result(&v, sink);
+                    self.claude_usage.result(v, sink);
                     if v["is_error"] == true {
                         return Err("Claude reported a failed turn".into());
                     }

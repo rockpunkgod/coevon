@@ -209,7 +209,8 @@ fn invoke(
         "library" => library(path, &doc.project, args),
         "first_map" => {
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let (map, index) = archmap_infra::first_map::build(&ws.repo, &doc.project, cancel)?;
+            let (map, index) =
+                archmap_infra::first_map::build(&ws.repo, &doc.project, cancel, &|_| ())?;
             if ws.source == ws.repo {
                 *code = Some(index);
             }

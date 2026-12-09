@@ -1,7 +1,8 @@
-//! Giving a repository its first map. The code is read and the draft composed in the background (seconds on a large
-//! repository), so the host keeps answering meanwhile; the window follows along through the `creating` scope. When the
-//! code gives nothing to draw (no supported language, or the code engine is missing), the repository still gets a map:
-//! one with no steps yet, as before, for an agent to draw.
+//! Giving a repository its first map. The code is read and the draft composed in the background (seconds, minutes on a
+//! project with large libraries), so the host keeps answering meanwhile; the window follows along through the `creating`
+//! scope, which says which step the reading is at. When the code gives nothing to draw (no supported language, or the
+//! code engine is missing), the repository still gets a map: one with no steps yet, as before, for an agent to draw.
+//! Stopping is asked for and then confirmed: the reading stops at its next step, and only then can another map be made.
 use crate::wake::Wake;
 use archmap_infra::i18n::say;
 use archmap_infra::{facts::Index, first_map};
@@ -9,7 +10,7 @@ use serde_json::{Value, json};
 use std::{
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -18,13 +19,22 @@ use std::{
 
 type Made = Result<(Value, Index), String>;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Destination {
+    New,
+    PickedEmpty,
+    RedrawOpen,
+}
+
 struct Job {
     repo: PathBuf,
     name: String,
     target: PathBuf,
-    replace: bool,
+    destination: Destination,
     started: Instant,
     cancel: Arc<AtomicBool>,
+    /// Which step the reading is at, as `first_map::build` says it.
+    stage: Arc<Mutex<&'static str>>,
     done: mpsc::Receiver<Made>,
 }
 
@@ -34,9 +44,11 @@ pub struct Finished {
     pub repo: PathBuf,
     pub name: String,
     pub target: PathBuf,
-    /// The map at `target` has no steps and is drawn over (see `project::maps::replace_empty`), not a new one.
-    pub replace: bool,
+    /// Picking a saved empty map can still open it when there is nothing to draw.
+    pub destination: Destination,
     pub seconds: f64,
+    /// Stopping was asked for: whatever came of the reading is not saved or opened.
+    pub stopped: bool,
     pub made: Made,
 }
 
@@ -58,45 +70,68 @@ impl Creating {
         repo: PathBuf,
         name: String,
         target: PathBuf,
-        replace: bool,
+        destination: Destination,
         wake: &Wake,
     ) -> u64 {
         let cancel = Arc::new(AtomicBool::new(false));
+        let stage = Arc::new(Mutex::new("listing"));
         let (tx, done) = mpsc::channel();
-        let (dir, project, flag, wake) = (repo.clone(), name.clone(), cancel.clone(), wake.clone());
+        let (dir, project, flag, at, wake) = (
+            repo.clone(),
+            name.clone(),
+            cancel.clone(),
+            stage.clone(),
+            wake.clone(),
+        );
         std::thread::spawn(move || {
-            let _ = tx.send(first_map::build(&dir, &project, flag));
+            let report = |now: &'static str| {
+                let mut stage = at.lock().unwrap_or_else(|e| e.into_inner());
+                if *stage != now {
+                    *stage = now;
+                    wake.now();
+                }
+            };
+            let _ = tx.send(first_map::build(&dir, &project, flag, &report));
             wake.now();
         });
         self.asked += 1;
-        self.view = json!({"asked": self.asked, "state": "reading"});
+        self.view = json!({"asked": self.asked, "state": "reading", "stage": "listing"});
         self.job = Some(Job {
             repo,
             name,
             target,
-            replace,
+            destination,
             started: Instant::now(),
             cancel,
+            stage,
             done,
         });
         self.asked
     }
 
-    /// Stops the read under way: nothing is saved or opened when it ends, and another map can be asked for at once.
-    pub fn cancel(&mut self) -> bool {
-        let Some(job) = self.job.take() else {
+    /// Asks the read under way to stop, when it is the one meant. It stops at its next
+    /// step; until then the window says it is stopping, and nothing is saved or opened when it ends.
+    pub fn cancel(&mut self, asked: u64) -> bool {
+        let Some(job) = &self.job else {
             return false;
         };
+        if asked != self.asked {
+            return false;
+        }
         job.cancel.store(true, Ordering::Release);
-        self.view = json!({"asked": self.asked, "state": "cancelled"});
+        self.view["state"] = "stopping".into();
         true
     }
 
-    /// The read that just finished, if one did.
+    /// The read that just finished, if one did; otherwise the step the one under way is at goes into the view.
     pub fn poll(&mut self) -> Option<Finished> {
         let job = self.job.as_ref()?;
         let made = match job.done.try_recv() {
-            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Empty) => {
+                let stage = *job.stage.lock().unwrap_or_else(|e| e.into_inner());
+                self.view["stage"] = stage.into();
+                return None;
+            }
             Ok(made) => made,
             Err(mpsc::TryRecvError::Disconnected) => {
                 Err(say("creating-code-reading-thread-ended", &[]))
@@ -107,8 +142,9 @@ impl Creating {
             repo: job.repo,
             name: job.name,
             target: job.target,
-            replace: job.replace,
+            destination: job.destination,
             seconds: job.started.elapsed().as_secs_f64(),
+            stopped: job.cancel.load(Ordering::Acquire),
             made,
         })
     }
@@ -135,4 +171,36 @@ pub fn summary(map: &Value) -> Value {
         "stages": stages, "steps": steps,
         "files": map["draft"]["coverage"]["files"], "covered": map["draft"]["coverage"]["covered"],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stopping_keeps_the_job_busy_until_its_result_arrives() {
+        let (tx, done) = mpsc::channel();
+        let mut creating = Creating {
+            asked: 7,
+            view: json!({"asked":7, "state":"reading", "stage":"reading"}),
+            job: Some(Job {
+                repo: PathBuf::new(),
+                name: String::new(),
+                target: PathBuf::new(),
+                destination: Destination::New,
+                started: Instant::now(),
+                cancel: Arc::default(),
+                stage: Arc::new(Mutex::new("reading")),
+                done,
+            }),
+        };
+        assert!(!creating.cancel(6));
+        assert!(creating.cancel(7));
+        assert!(creating.poll().is_none());
+        assert!(creating.busy());
+        assert_eq!(creating.view["state"], "stopping");
+        tx.send(Err("CANCELLED".into())).unwrap();
+        assert!(creating.poll().unwrap().stopped);
+        assert!(!creating.busy());
+    }
 }

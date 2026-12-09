@@ -1,0 +1,335 @@
+use archmap_infra::{git, map_edit, worktree::Worktree};
+use archmap_runtime::{
+    journal::{Event, Journal, Source},
+    run_host::{Reviewer, StageInput, TaskHost, TestCommand, TestRun},
+    Assignment, Coordinator, Delivery, Plan,
+};
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+const STAGE: &str = "build";
+const CASES: [&str; 5] = [
+    "passed",
+    "stale",
+    "missing",
+    "out-of-scope",
+    "not-applicable",
+];
+const BASELINE: &str = "synthetic Git baseline\n";
+
+fn initialize_repo(repo: &Path, title: &str) -> Result<()> {
+    fs::create_dir_all(repo.join("docs"))?;
+    let nodes: Vec<_> = CASES
+        .iter()
+        .enumerate()
+        .map(|(index, case)| {
+            json!({"id": format!("B{}", index + 1), "title": case,
+                "what": "检查此任务冻结的报告文件。", "code": [format!("{case}.txt")]})
+        })
+        .collect();
+    fs::write(
+        repo.join("docs/arch-map.json"),
+        serde_json::to_vec(&json!({"schema": 2, "project": title,
+            "stages": [{"id": "B", "name": "任务证据", "main": true, "nodes": nodes}]}))?,
+    )?;
+    for case in CASES {
+        fs::write(repo.join(format!("{case}.txt")), BASELINE)?;
+    }
+    git::run(repo, &["init", "-q", "-b", "qa-ledger"])?;
+    for (key, value) in [
+        ("user.name", "Ledger Fixture"),
+        ("user.email", "ledger-fixture@example.invalid"),
+        ("core.autocrlf", "false"),
+        ("commit.gpgsign", "false"),
+    ] {
+        git::run(repo, &["config", "--local", key, value])?;
+    }
+    git::run(repo, &["add", "--", "."])?;
+    git::run(repo, &["commit", "-qm", "Synthetic Git baseline"])?;
+    Ok(())
+}
+
+fn append(
+    journal: &mut Journal,
+    seq: u64,
+    state: &Coordinator,
+    source: Source,
+    actor: (&str, &str),
+    kind: &str,
+    payload: Value,
+) -> Result<u64> {
+    Ok(journal.save(
+        seq,
+        state,
+        &Event {
+            stage_id: STAGE.into(),
+            role_id: actor.0.into(),
+            agent: actor.1.into(),
+            steps: state.plan().assignments[STAGE]
+                .steps
+                .iter()
+                .cloned()
+                .collect(),
+            source,
+            kind: kind.into(),
+            payload,
+        },
+    )?)
+}
+
+// A fixture-only runner: use a real local, read-only file-existence command
+// instead of dispatching through the installed Codex MXC. The ordinary host
+// still configures the command, validates the TestRun, reads the persisted
+// evidence, and checks its report hash and snapshot during review/acceptance.
+// No fabricated exit code, copied digest, SQL, or product bypass is needed.
+fn file_check(file: &str) -> Result<TestCommand> {
+    let (program, args) = if cfg!(windows) {
+        (
+            PathBuf::from(std::env::var_os("SystemRoot").ok_or("Missing SystemRoot")?)
+                .join("System32/where.exe"),
+            vec!["/q".into(), file.into()],
+        )
+    } else {
+        (
+            PathBuf::from("/usr/bin/test"),
+            vec!["-f".into(), file.into()],
+        )
+    };
+    Ok(TestCommand {
+        program: dunce::canonicalize(program)?,
+        args,
+        timeout_seconds: 30,
+    })
+}
+
+fn run_fixture_test(
+    host: &TaskHost,
+    work: &Worktree,
+    folder: &Path,
+    id: &str,
+    name: &str,
+    command: TestCommand,
+) -> Result<()> {
+    host.configure_test(STAGE, name, command.clone())?;
+    let mut journal = Journal::open(&folder.join("v31.sqlite"))?;
+    let (command_seq, state) = journal.load(id)?.ok_or("Missing fixture task")?;
+    let pending = TestRun::begin(host, STAGE, name)?;
+    let run = command_seq + 1;
+    let binary_hash = git::digest_file(&command.program)?;
+    let mut binding = json!({"name": name, "run": run, "command_seq": command_seq,
+        "snapshot": host.review_snapshot()?, "binary_sha256": binary_hash});
+    let seq = append(
+        &mut journal,
+        command_seq,
+        &state,
+        Source::Runner,
+        ("host", "mxc"),
+        "test_started",
+        binding.clone(),
+    )?;
+    let results = folder.join("test-results");
+    fs::create_dir(&results)?;
+    fs::File::create(results.join(format!("test-{run}.live")))?;
+    let log_path = results.join(format!("test-{run}.log"));
+    let mut log = fs::File::create(&log_path)?;
+    writeln!(
+        log,
+        "{}",
+        json!({"command": command, "binding": binding, "attempt": state.attempt()})
+    )?;
+    let output = Command::new(&command.program)
+        .args(&command.args)
+        .current_dir(&work.repo)
+        .output()?;
+    log.write_all(&output.stdout)?;
+    log.write_all(&output.stderr)?;
+    log.sync_all()?;
+    drop(log);
+    if git::digest_file(&command.program)? != binary_hash {
+        return Err("Fixture test executable changed during execution".into());
+    }
+    pending.finish(host, output.status, &log_path)?;
+    binding["exit_code"] = json!(output
+        .status
+        .code()
+        .ok_or("Fixture test did not exit normally")?);
+    binding["log_hash"] = json!(git::digest_file(&log_path)?);
+    append(
+        &mut journal,
+        seq,
+        &state,
+        Source::Runner,
+        ("host", "mxc"),
+        "test_finished",
+        binding,
+    )?;
+    Ok(())
+}
+
+fn create_task(repo: &Path, tasks: &Path, case: &str, index: usize) -> Result<Value> {
+    let name = CASES[index];
+    let file = format!("{name}.txt");
+    let step = format!("B{}", index + 1);
+    let test = format!("{name}-check");
+    let work = Worktree::create(repo, &repo.join("docs/arch-map.json"), tasks)?;
+    let folder = work.repo.parent().ok_or("Missing task directory")?;
+    let id = folder
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or("Invalid task id")?;
+    let files = BTreeSet::from([file.clone()]);
+    let plan = Plan {
+        task: id.into(),
+        map_revision: map_edit::revision(&work.original_map, &fs::read(&work.original_map)?)?,
+        base: work.base.clone(),
+        branch: work.target.clone(),
+        assignments: BTreeMap::from([(
+            STAGE.into(),
+            Assignment {
+                role: "implementation".into(),
+                provider: "codex".into(),
+                model: "offline-fixture".into(),
+                effort: "standard".into(),
+                steps: BTreeSet::from([step]),
+                files: files.clone(),
+                depends_on: BTreeSet::new(),
+                reviewer: "audit".into(),
+                required_tests: if name == "not-applicable" {
+                    BTreeSet::new()
+                } else {
+                    BTreeSet::from([test.clone()])
+                },
+            },
+        )]),
+    };
+    let host = TaskHost::initialize(
+        work.clone(),
+        plan,
+        BTreeMap::from([(
+            STAGE.into(),
+            StageInput {
+                prompt: format!("创建 {name} 的离线验收夹具。"),
+                reviewer: Reviewer {
+                    provider: "manual".into(),
+                    model: String::new(),
+                    effort: String::new(),
+                },
+                acceptance: vec![],
+                map_work: None,
+                map_check: false,
+                limits: Default::default(),
+            },
+        )]),
+    )?;
+    // Model-free delivery: drive the real state machine and its CAS journal
+    // directly, just as the historical offline fixture did.
+    let mut journal = Journal::open(&folder.join("v31.sqlite"))?;
+    let (seq, mut state) = journal.load(id)?.ok_or("Missing confirmed task")?;
+    state.start(STAGE)?;
+    let seq = append(
+        &mut journal,
+        seq,
+        &state,
+        Source::Manual,
+        ("fixture", "fixture"),
+        "fixture_started",
+        json!({"case": name}),
+    )?;
+    fs::write(
+        work.repo.join(&file),
+        format!("synthetic delivery: {name}\n"),
+    )?;
+    state.deliver(
+        STAGE,
+        Delivery {
+            diff: None,
+            scope_hash: None,
+            content: work.snapshot()?,
+            files,
+            note: format!("离线夹具交付 {name}"),
+        },
+    )?;
+    append(
+        &mut journal,
+        seq,
+        &state,
+        Source::Manual,
+        ("fixture", "fixture"),
+        "fixture_delivered",
+        json!({"case": name}),
+    )?;
+    drop(journal);
+
+    if name == "out-of-scope" {
+        // Introduce the violation *after* the otherwise valid delivery.
+        fs::write(
+            work.repo.join("outside.txt"),
+            "actual untracked write beyond the frozen assignment\n",
+        )?;
+    }
+    if matches!(name, "passed" | "stale" | "out-of-scope") {
+        let argument = if name == "out-of-scope" {
+            "not-in-fixture.txt"
+        } else {
+            &file
+        };
+        run_fixture_test(&host, &work, folder, id, &test, file_check(argument)?)?;
+        let observed = host.required_tests(STAGE)?;
+        let expected = if name == "out-of-scope" {
+            "failed"
+        } else {
+            "passed"
+        };
+        if observed.len() != 1 || observed[0].status != expected {
+            return Err(format!("Unexpected {name} test result: {observed:?}").into());
+        }
+    }
+    if matches!(name, "passed" | "stale") {
+        host.manual_review(
+            STAGE,
+            &host.review_snapshot()?,
+            "离线人工核对当前 Git 文件与已执行测试",
+            true,
+            &host.persisted_tests(STAGE)?,
+        )?;
+        if name == "passed" {
+            host.accept()?;
+        } else {
+            fs::write(
+                work.repo.join(&file),
+                "edited after the test and independent review\n",
+            )?;
+        }
+    }
+    Ok(json!({"case": case, "id": id}))
+}
+
+pub fn generate(root: &Path) -> Result<String> {
+    fs::create_dir_all(root)?;
+    let root = dunce::canonicalize(root)?;
+    if fs::read_dir(&root)?.next().is_some() {
+        return Err("Ledger fixture output directory must be empty".into());
+    }
+    let project = root.join("project");
+    let foreign = root.join("foreign");
+    let tasks = root.join("tasks");
+    fs::create_dir(&tasks)?;
+    initialize_repo(&project, "RC7 任务台账验收")?;
+    initialize_repo(&foreign, "RC7 外部项目对照")?;
+    let mut fixtures = Vec::new();
+    for (index, case) in CASES.iter().enumerate() {
+        fixtures.push(create_task(&project, &tasks, case, index)?);
+    }
+    fixtures.push(create_task(&foreign, &tasks, "foreign", 4)?);
+    Ok(serde_json::to_string(&json!({
+        "fixtures": fixtures, "tasks": tasks, "map": project.join("docs/arch-map.json"),
+        "project": project,
+    }))?)
+}

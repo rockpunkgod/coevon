@@ -126,6 +126,46 @@ pub enum TaskAction {
 #[serde(tag = "method", content = "params")]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Call {
+    TeamConfig {},
+    TeamValidate {
+        config: Value,
+    },
+    TeamSave {
+        config: Value,
+    },
+    TeamTemplate {
+        template: archmap_runtime::team::templates::Template,
+    },
+    TeamImport {
+        text: String,
+    },
+    TeamExport {},
+    TeamRun {
+        brief: String,
+    },
+    TeamRunTodos {
+        order: Option<String>,
+        expected_config: Option<archmap_runtime::team::config::Config>,
+    },
+    TeamStop {
+        run: String,
+    },
+    TeamPrepareMerge {
+        run: String,
+    },
+    TeamConfirmMerge {
+        confirmation: archmap_runtime::team::integration::Confirmation,
+    },
+    TeamCancelMerge {
+        run: String,
+    },
+    TeamDiscardRun {
+        run: String,
+    },
+    TeamRuns {},
+    TeamOpenRun {
+        run: String,
+    },
     // Project
     OpenProject {
         map: PathBuf,
@@ -266,8 +306,11 @@ pub enum Call {
         #[serde(default)]
         label: String,
     },
-    /// Stops making a first map; what it would have made is thrown away.
-    CancelCreateMap {},
+    /// Stops making the first map identified by its reply; what it would have made is
+    /// thrown away. The `creating` scope says when it has stopped.
+    CancelCreateMap {
+        asked: u64,
+    },
     /// The person has looked at these stages of a first map; with none named, at all of it.
     ReviewDraft {
         #[serde(default)]
@@ -438,6 +481,19 @@ pub enum Call {
 }
 
 impl Call {
+    pub fn starts_team_work(&self) -> bool {
+        matches!(
+            self,
+            Self::TeamSave { .. }
+                | Self::TeamTemplate { .. }
+                | Self::TeamImport { .. }
+                | Self::TeamRun { .. }
+                | Self::TeamRunTodos { .. }
+                | Self::TeamPrepareMerge { .. }
+                | Self::TeamConfirmMerge { .. }
+        )
+    }
+
     /// Calls that start or change work of the strict workflow (an extension): refused while it is off. Reading its
     /// records, stopping a running task and cancelling a merge stay possible, so turning it off never strands a task.
     pub fn starts_strict_work(&self) -> bool {
@@ -472,10 +528,67 @@ fn todo<'a>(todos: &'a mut [Todo], key: &str) -> Result<(usize, &'a mut Todo), S
 
 impl crate::Session {
     pub fn call(&mut self, call: Call) -> Result<Value, String> {
+        if call.starts_team_work() {
+            self.extensions.refresh();
+            if !self.extensions.team {
+                return Err("TEAM_DISABLED".into());
+            }
+        }
         if call.starts_strict_work() && !self.extensions.strict {
             return Err(archmap_infra::i18n::tr("host-strict-off", &[]));
         }
         match call {
+            Call::TeamConfig {} => return self.team.config(),
+            Call::TeamValidate { config } => return Ok(self.team.validate(&config.to_string())),
+            Call::TeamSave { config } => return self.team.import(&config.to_string()),
+            Call::TeamTemplate { template } => {
+                return self.team.import(&json!(template.config()).to_string());
+            }
+            Call::TeamImport { text } => return self.team.import(&text),
+            Call::TeamExport {} => {
+                return Ok(String::from_utf8(self.team.project()?.export()?)
+                    .map_err(|_| "TEAM_CONFIG_INVALID")?
+                    .into());
+            }
+            Call::TeamRun { brief } => return self.team.start(brief, None, &self.wake),
+            Call::TeamRunTodos {
+                order,
+                expected_config,
+            } => {
+                if !self.prefs.todos.iter().any(|t| t.checked) {
+                    return Err("TEAM_BRIEF_EMPTY".into());
+                }
+                // The native map already renders BasketText. It can supply that exact
+                // copy along with its map excerpts; plan items use the host copy path.
+                let project = self.project.as_ref().ok_or("TEAM_PROJECT_REQUIRED")?;
+                let brief =
+                    order.unwrap_or_else(|| crate::team::todo_brief(project, &self.prefs.todos));
+                return self.team.start(brief, expected_config.as_ref(), &self.wake);
+            }
+            Call::TeamStop { run } => {
+                self.team.project()?.stop(&run)?;
+                self.team.refresh();
+            }
+            Call::TeamRuns {} => return self.team.runs(),
+            Call::TeamOpenRun { run } => return self.team.select(run),
+            Call::TeamPrepareMerge { run } => {
+                let sheet = self.team.project()?.prepare_merge(&run)?;
+                self.team.select(run)?;
+                return Ok(json!(sheet));
+            }
+            Call::TeamConfirmMerge { confirmation } => {
+                let tip = self.team.project()?.confirm_merge(&confirmation)?;
+                self.team.select(confirmation.run)?;
+                return Ok(json!({"tip":tip}));
+            }
+            Call::TeamCancelMerge { run } => {
+                self.team.project()?.cancel_merge(&run)?;
+                self.team.select(run)?;
+            }
+            Call::TeamDiscardRun { run } => {
+                self.team.project()?.discard(&run)?;
+                self.team.select(run)?;
+            }
             Call::SetDecisionEvidence {
                 revision,
                 repo,
@@ -498,12 +611,36 @@ impl crate::Session {
             }
             Call::OpenProject { map, repo } => self.open_project(&map, repo.as_deref())?,
             Call::CreateMap { repo, map } => {
+                use crate::creating::Destination;
                 if self.creating.busy() {
                     return Err(say("calls-map-being-made-for", &[]));
                 }
+                project::maps::whole_project(&repo)?;
+                // A folder Coevon already keeps a map for gets that map back, not a second one: opened as it is, or
+                // drafted from the code when it has no steps yet.
+                if map.is_none()
+                    && let Some(kept) = project::maps::kept(&repo, &project::settings_path())
+                {
+                    let p = project::Project::open_bound(&kept, Some(&repo))?;
+                    if p.doc.nodes().next().is_some() {
+                        self.use_project(p, &kept);
+                        return Ok(json!({"opened": true}));
+                    }
+                    let (repo, name, target) = project::maps::redraw_place(&p)?;
+                    let asked = self.creating.start(
+                        repo,
+                        name,
+                        target,
+                        Destination::PickedEmpty,
+                        &self.wake,
+                    );
+                    return Ok(json!({"asked": asked}));
+                }
                 let (repo, name, target) =
                     project::maps::place(&repo, map.as_deref(), &project::settings_path())?;
-                let asked = self.creating.start(repo, name, target, false, &self.wake);
+                let asked = self
+                    .creating
+                    .start(repo, name, target, Destination::New, &self.wake);
                 return Ok(json!({"asked": asked}));
             }
             Call::DraftFromCode {} => {
@@ -515,7 +652,13 @@ impl crate::Session {
                     .as_ref()
                     .ok_or(say("panels-open-map-first", &[]))?;
                 let (repo, name, target) = project::maps::redraw_place(p)?;
-                let asked = self.creating.start(repo, name, target, true, &self.wake);
+                let asked = self.creating.start(
+                    repo,
+                    name,
+                    target,
+                    crate::creating::Destination::RedrawOpen,
+                    &self.wake,
+                );
                 return Ok(json!({"asked": asked}));
             }
             Call::SetExtension { name, on } => self.extensions.set(&name, on)?,
@@ -523,6 +666,7 @@ impl crate::Session {
                 if !archmap_infra::i18n::set(&code) {
                     return Err(archmap_infra::i18n::tr("host-language-unknown", &[]));
                 }
+                self.team.refresh();
                 return Ok(json!({"language": archmap_infra::i18n::current()}));
             }
             Call::AddRepos { folders } => return self.repos.add_folders(&folders),
@@ -690,8 +834,8 @@ impl crate::Session {
                 self.persist();
                 self.workspace_key.clear();
             }
-            Call::CancelCreateMap {} => {
-                self.creating.cancel();
+            Call::CancelCreateMap { asked } => {
+                self.creating.cancel(asked);
             }
             Call::TakeUpdate { keys } => {
                 let p = self
@@ -842,14 +986,7 @@ impl crate::Session {
                 self.persist();
             }
             Call::CopyTodos {} => {
-                let rows: Vec<_> = self
-                    .prefs
-                    .todos
-                    .iter()
-                    .filter(|todo| todo.checked)
-                    .map(|todo| format!("{}  {}", todo.step, todo.note))
-                    .collect();
-                return Ok(rows.join("\n").into());
+                return Ok(crate::team::copy_todos(&self.prefs.todos).into());
             }
 
             Call::PrepareReview { proposal } => {

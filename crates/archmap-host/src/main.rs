@@ -26,6 +26,7 @@ mod session;
 mod source_links;
 mod task_info;
 mod task_view;
+mod team;
 mod timeline;
 mod tone;
 mod usage;

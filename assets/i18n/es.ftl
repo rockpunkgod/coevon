@@ -72,7 +72,7 @@ title-project-tip = { $name }: cambiar a otro proyecto o abrir uno
 title-pane = Panel lateral: detalles y chat
 title-pane-tip = Panel lateral: detalles y chat (Ctrl+I)
 title-search = Buscar pasos, interfaces, archivos o funciones
-menu-open-project-tip = Elige la carpeta del código: se abre su mapa, o un agente dibuja uno
+menu-open-project-tip = Elige la carpeta del código: se abre su mapa, o se hace un borrador a partir del código, sin modelo
 menu-open-map-tip = Cuando el mapa se guarda aparte del código
 menu-choose-repo-tip = Cuando el mapa no está en el repositorio de código, elige el repositorio al que pertenece
 menu-strict-tip = Añade Tareas y Nuevo requisito; el mapa, los pendientes y los cambios siguen igual
@@ -1534,7 +1534,7 @@ main-pick-folder-with-code = Elige la carpeta del código
 main-see-sample-project = Ver el proyecto de ejemplo
 main-open-map-file-kept = Abrir un archivo de mapa guardado aparte…
 main-start-from-project = Empezar desde un proyecto
-main-pick-folder-with-code-2 = Elige la carpeta del código: se abre su mapa si tiene uno; si no, un agente dibuja uno, que surte efecto cuando lo revises.
+main-pick-folder-with-code-2 = Elige la carpeta del código: se abre su mapa si tiene uno; si no, se hace un borrador a partir del código, sin modelo, para que lo revises.
 main-map-can-t-be = No se puede abrir este mapa
 main-file-wasn-t-changed = El archivo no se cambió. Corrígelo y elige Volver a leer, o abre otro proyecto.
 main-open-another-project = Abrir otro proyecto…
@@ -1806,7 +1806,17 @@ entry-text = { $names }…
 entry-something-unexpected-happened-didn = Pasó algo inesperado y no terminó. El motivo está en el registro.
 entry-background-service-isn-t = El servicio en segundo plano no está conectado, así que ahora no se puede hacer ningún mapa. Vuelve a intentarlo cuando se reconecte.
 entry-stopped-no-map-was = Detenido; no se hizo ningún mapa.
-entry-reading-code-took-too = Leer el código tardó demasiado, así que se detuvo. Puedes volver a intentarlo más tarde.
+entry-stopping = Deteniendo…
+entry-stopped-word = Detenido
+entry-read-again = Volver a leer
+entry-stage-now = { $stage } · { $time }
+entry-stage-listing = Haciendo la lista de archivos
+entry-stage-reading = Leyendo el código
+entry-stage-unreadable = Buscando el archivo que no se puede leer
+entry-stage-relating = Reuniendo funciones y llamadas
+entry-stage-drafting = Haciendo el borrador del mapa
+entry-stage-checking = Revisando el mapa
+entry-stage-unreadable-why = El lector de código falló en un archivo; buscando cuál. Después se deja fuera, y la próxima vez directamente.
 entry-background-service-disconnected-map = El servicio en segundo plano se desconectó y no se hizo el mapa. Vuelve a intentarlo cuando se reconecte.
 entry-map-wasn-t-made = No se hizo el mapa.
 entry-map-wasn-t-made-2 = No se hizo el mapa; el motivo está en los mensajes.
@@ -2276,7 +2286,7 @@ tl-min-s = { $minutes } min { $ms } s
 calls-do-item-has-changed = Este pendiente cambió; compruébalo antes de seguir.
 calls-map-was-switched-refresh = Se cambió el mapa; actualiza la actividad.
 calls-map-s-activity-list = La lista de actividad del mapa está incompleta; vuelve a leerla.
-calls-map-being-made-for = Se está haciendo un mapa para un repositorio; espera a que termine antes de hacer el siguiente.
+calls-map-being-made-for = Espera a que el borrador actual termine o se detenga antes de empezar otro.
 calls-repository-isn-t-in = Ese repositorio no está en el grupo de repositorios o no está en este equipo
 calls-added-from = se añadió { $step } de { $repo }
 calls-changed-how-used = se cambió cómo se usa { $step }
@@ -2524,6 +2534,7 @@ pmaps-can-t-check-whether = No se puede comprobar si el repositorio ya tiene map
 pmaps-can-t-find-archmap = No se encuentra la carpeta de datos de ArchMap
 pmaps-can-t-read-repository = No se puede leer el nombre de la carpeta del repositorio
 pmaps-there-s-already-file = Ya hay un archivo ahí; elige otro lugar
+pmaps-pick-whole-project = Esta carpeta está dentro de un proyecto. Elige la carpeta del proyecto completo, «{ $top }».
 pmaps-map-in-repository = Este mapa está en el repositorio. El borrador desde el código solo es para mapas guardados en la carpeta propia de Coevon; no se escribe nada en el repositorio.
 pmaps-map-has-steps-now = Este mapa ya tiene pasos, así que no se ha sobrescrito.
 pmaps-choose-where-map-file = Elige dónde va el archivo del mapa
@@ -3453,3 +3464,202 @@ assembly-plan-there-s-no-such = No existe esa sección
 assembly-plan-only-ways-use-are = Solo se puede usar tal cual, adaptado o solo de referencia
 assembly-plan-new-project-s-map-2 = El mapa del nuevo proyecto no tiene { $step }
 assembly-plan-wasn-t-added-from = { $step } no se añadió desde otro repositorio
+
+# Team collaboration
+menu-team = Colaboración en equipo
+nav-team = Equipo
+nav-team-tip = Configurar equipo y ver ejecuciones
+collab-config = Configuración
+collab-runs = Ejecuciones
+collab-template = Plantilla
+collab-template-plan = Planificar + implementar + revisar
+collab-template-lead = Responsable + dos ejecutores
+collab-template-cross = Implementación + revisión cruzada
+collab-template-solo = Individual
+collab-apply = Aplicar plantilla
+collab-replace = ¿Reemplazar equipo?
+collab-replace-said = Esto sustituye el equipo y los cambios sin guardar.
+collab-import = Importar equipo
+collab-export = Exportar equipo
+collab-save = Guardar equipo
+collab-validate = Comprobar configuración
+collab-add-member = Añadir miembro
+collab-add-edge = Añadir relación
+collab-member = Miembro
+collab-name = Nombre
+collab-role = Descripción del rol
+collab-role-plan = Planificar y resumir
+collab-role-implement = Implementar
+collab-role-review = Revisar
+collab-role-second = Implementar segunda tarea
+collab-client = Agent
+collab-model = Modelo
+collab-effort = Esfuerzo de razonamiento
+collab-default = Predeterminado
+collab-permission = Permiso
+collab-ro = Solo lectura
+collab-ws = Puede editar
+collab-read-only-reason = Claude y Antigravity son de solo lectura y solo ven los materiales que Coevon les entrega; solo Codex puede editar archivos en una copia aislada.
+collab-allow = Rutas permitidas (una por línea)
+collab-deny = Rutas prohibidas (una por línea)
+collab-maxseconds = Límite de tiempo (segundos)
+collab-maxtokens = Límite de tokens (opcional)
+collab-maxactions = Límite de acciones (opcional)
+collab-entry = Entrada
+collab-set-entry = Establecer como entrada
+collab-delete-member = Quitar miembro
+collab-map-scope = Usar alcance seleccionado del mapa
+collab-relation = Tipo de relación
+collab-from = Desde
+collab-to = A
+collab-assign = Asignar
+collab-handoff = Traspasar
+collab-review = Revisar
+collab-rework = Rehacer
+collab-reverse = Invertir
+collab-delete-edge = Quitar relación
+team-send = Enviar al equipo
+
+# Team validation and runs
+collab-issue-empty = Este campo no puede estar vacío.
+collab-issue-scope = Un miembro con escritura necesita una ruta permitida no prohibida.
+collab-issue-positive = El límite debe ser positivo.
+collab-issue-path = Use rutas relativas al repositorio o comodines.
+collab-issue-unreachable = Este miembro no es accesible desde la entrada; añada una relación.
+collab-issue-member = Elija un miembro existente.
+collab-issue-writer = La entrada debe alcanzar un miembro con escritura.
+collab-issue-edge = Una relación no puede apuntarse a sí misma ni repetirse.
+collab-issue-review = Este miembro requiere una relación de revisión.
+collab-issue-invalid = Compruebe los campos marcados del equipo.
+collab-file-error = No se pudo leer o escribir el archivo del equipo.
+collab-no-runs = Aún no hay ejecuciones
+collab-ready = Preparando
+collab-running = En curso
+collab-awaitingconfirmation = Esperando confirmación
+collab-merging = Integrando
+collab-merged = Integrado
+collab-blocked = Bloqueado
+collab-failed = Fallido
+collab-stopped = Detenido
+collab-stop = Detener
+collab-merge = Integrar…
+collab-merge-confirm = ¿Confirmar integración?
+collab-merge-said = Los cambios propuestos solo se integrarán en tu rama tras confirmar.
+collab-accepted = Cambios aceptados
+collab-rejected = Cambios fuera de alcance rechazados
+collab-directory-changed = Su directorio cambió durante la ejecución
+collab-pair-limit = Límite de idas y vueltas alcanzado; tarea devuelta
+collab-usage = Uso
+collab-input-tokens = Tokens de entrada
+collab-output-tokens = Tokens de salida
+collab-unknown = Desconocido
+collab-hidden = (oculto)
+collab-summary = Cambios candidatos
+collab-map-steps = Pasos del mapa afectados
+
+# Team error messages
+collab-team-client-unavailable = Este agente no está disponible: no está instalado, no ha iniciado sesión o no superó las comprobaciones.
+collab-team-config-invalid = Configuración de equipo no válida
+collab-team-disabled = La colaboración está desactivada
+collab-team-busy = El equipo está ocupado con otra operación
+collab-team-brief-empty = Seleccione tareas o escriba un encargo
+collab-team-project-required = Abra un proyecto primero
+collab-team-candidate-moved = El candidato cambió; revise de nuevo
+collab-team-checkout-dirty = Hay cambios pendientes; integración rechazada
+collab-team-confirmation-mismatch = La confirmación caducó; confirme de nuevo
+collab-team-target-moved = La rama de destino cambió; integración rechazada
+collab-team-not-awaiting-confirmation = Esta ejecución no espera confirmación
+collab-team-action-limit = Límite de acciones alcanzado
+collab-team-token-limit = Límite de tokens alcanzado
+collab-team-member-timeout = Límite de tiempo del miembro alcanzado
+collab-team-deadline = Límite de tiempo del equipo alcanzado
+collab-team-handoff-limit = Límite de traspasos alcanzado
+collab-team-pair-limit = Límite de idas y vueltas alcanzado
+collab-team-stopped = Ejecución detenida
+collab-team-agent-blocked = Miembro bloqueado
+collab-team-agent-error = Error en la ejecución del miembro
+collab-team-agent-failed = El miembro no completó la tarea
+collab-team-handoff-invalid = Traspaso no válido
+collab-team-route-invalid = El traspaso no sigue las relaciones del equipo
+collab-team-review-required = Los cambios requieren revisión
+collab-team-interrupted = Ejecución interrumpida
+collab-team-git-error = Falló la operación del repositorio
+collab-team-io-error = No se pudieron leer o escribir los datos
+collab-team-store-error = Falló el almacenamiento del equipo
+collab-team-isolation-unverified = No se pudo confirmar que la copia esté aislada; el trabajo no comenzó.
+collab-team-round-changed = El directorio de la ronda cambió inesperadamente
+collab-team-session-mismatch = El miembro no pudo retomar su trabajo anterior.
+collab-team-state-invalid = El estado no permite esta acción
+collab-team-redacted = Contenido oculto
+collab-team-server = El servicio de equipo no completó la acción
+
+# Team editing feedback
+collab-run-label = Ejecución
+collab-require-review = Revisión obligatoria al terminar
+collab-saved = Equipo guardado
+
+# Team timeline
+collab-selected-run = Ejecución seleccionada
+collab-seconds = Segundos
+collab-actions = Acciones
+
+# Team rounds
+collab-round = Ronda
+
+# Team file export
+collab-save-before-export = Guarde el equipo antes de exportarlo.
+
+# Template member names
+collab-name-lead = Planificador
+collab-name-implement = Implementador
+collab-name-review = Revisor
+collab-name-second = Segundo implementador
+
+# Team returned work
+collab-returned = El trabajo volvió a un miembro
+
+collab-merge-accept = Confirmar integración
+
+collab-project-storage = Los equipos se guardan por proyecto en los datos de Coevon, no en el repositorio.
+
+collab-issue-member-id = Hay un miembro duplicado o no reconocido; añádelo de nuevo.
+
+collab-issue-version = Esta configuración procede de una versión no compatible.
+
+collab-issue-worktree = El trabajo debe hacerse en una copia aislada.
+
+collab-issue-confirmation = Una persona debe confirmar antes de integrar.
+
+collab-issue-file = No se puede leer este archivo de configuración.
+
+collab-issue-field = El contenido o formato de este campo no es correcto.
+
+collab-send-title = ¿Enviar al equipo?
+
+collab-send-confirm = Confirmar e iniciar
+
+collab-send-members = Miembros del equipo para este trabajo
+
+collab-send-brief = Vista previa del encargo
+
+collab-send-branch = El equipo trabaja en una rama separada. Tu rama solo cambia cuando confirmas la integración.
+
+collab-send-cost = Este trabajo consumirá tu cuota de agentes.
+
+collab-send-changed = El proyecto o equipo cambió. Revísalo y confirma de nuevo.
+
+collab-round-task = Tarea de esta ronda
+
+collab-round-handoff = Quién recibió el trabajo y por qué
+
+collab-round-result = Resultado de la ronda
+
+collab-round-title = Ronda { $number } · { $name } ({ $agent })
+collab-team-config-changed = El equipo cambió. Revísalo y confirma de nuevo.
+collab-round-return-task = Resumir el trabajo y devolver el resultado
+collab-discarded = Descartada
+collab-discard = Descartar…
+collab-discard-confirm = ¿Descartar esta ejecución?
+collab-discard-details = Se eliminarán la rama de la tarea y las copias de trabajo de esta ejecución, incluidos sus cambios sin confirmar. Se conservarán el registro de ejecución, los eventos y los parches fuera de alcance.
+collab-discard-accept = Descartar ejecución
+collab-discard-dirty = Una copia de trabajo tenía cambios sin confirmar cuando se eliminó.

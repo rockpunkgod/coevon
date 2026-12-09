@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub mod acceptance;
 pub mod journal;
 pub mod limits;
+pub mod team;
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Assignment {
     pub role: String,

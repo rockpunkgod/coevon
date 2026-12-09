@@ -84,6 +84,7 @@ public sealed partial class MainWindow : Window, IShell
         modules = new ModulesView(this);
         todo = new TodoPage(this);
         tasks = new TasksPage(this);
+        team = new TeamPage(this);
         changes = new ChangesPage(this);
         details = new DetailsPane(this);
         chat = new ChatPane(this) { Visibility = Visibility.Collapsed };
@@ -96,6 +97,7 @@ public sealed partial class MainWindow : Window, IShell
         pages["modules"] = modules;
         pages["todo"] = todo;
         pages["tasks"] = tasks;
+        pages["team"] = team;
         pages["changes"] = changes;
         foreach (var p in pages.Values) { p.Visibility = Visibility.Collapsed; PageHost.Children.Add(p); }
         graph.Margin = new Thickness(8, 0, 0, 0);
@@ -251,7 +253,7 @@ public sealed partial class MainWindow : Window, IShell
 
     // ------------------------------------------------------------------ loading
 
-    public async Task OpenMap(string path, string? repo = null)
+    public async Task OpenMap(string path, string? repo = null, bool openedInHost = false)
     {
         var p = path;
         if (Directory.Exists(p)) p = Path.Combine(p, "docs", "arch-map.json");
@@ -273,7 +275,12 @@ public sealed partial class MainWindow : Window, IShell
         if (options.Agent) State.Details = true;
         LayoutPane();
         var load = Reload(external: false);
-        if (Host.Connected) await OpenInHost(p);
+        if (Host.Connected && openedInHost)
+        {
+            hostRevision = Host.Get<ProjectState>("project")?.Revision;
+            await ReadRecent();
+        }
+        else if (Host.Connected) await OpenInHost(p);
         else await Connect();
         await load;
     }
@@ -459,6 +466,7 @@ public sealed partial class MainWindow : Window, IShell
     void SetView(string key, bool animate = true)
     {
         if (!pages.ContainsKey(key)) key = "graph";
+        if (key == "team" && !TeamEnabled) key = "changes";
         var changed = key != view || pages[key].Visibility != Visibility.Visible;
         // A tip belongs to the page it points into.
         if (changed) CloseTip();
@@ -472,7 +480,8 @@ public sealed partial class MainWindow : Window, IShell
         navSync = false;
         if (EmptyHost.Visibility != Visibility.Visible) ShowPage();
         if (changed && animate) Moves.Enter(pages[key], y: 20, milliseconds: 220);
-        if (key == "tasks") _ = tasks.OpenedAsync();
+        if (key == "team") team.Opened();
+        else if (key == "tasks") _ = tasks.OpenedAsync();
         else if (key == "changes") changes.Refresh();
         else if (key == "flow") DispatcherQueue.TryEnqueue(() => App.Guard(() => { flow.Refresh(); if (sel.Count > 0) flow.Reveal(FocusId ?? sel[0], focus: false); }));
         else if (key == "modules") DispatcherQueue.TryEnqueue(() => App.Guard(() => { modules.Refresh(); var m = sel.FirstOrDefault(i => Data?.IsMod(i) == true); if (m != null) modules.Reveal(m, focus: false); }));
@@ -539,6 +548,8 @@ public sealed partial class MainWindow : Window, IShell
         BusinessBtn.Visibility = Data != null && strict ? Visibility.Visible : Visibility.Collapsed;
         TasksNav.Visibility = strict ? Visibility.Visible : Visibility.Collapsed;
         StrictItem.IsChecked = strict;
+        TeamItem.IsChecked = TeamEnabled;
+        TeamNav.Visibility = TeamEnabled ? Visibility.Visible : Visibility.Collapsed;
         ExtensionsMenu.IsEnabled = Host.Connected;
         foreach (var item in Nav.MenuItems.OfType<NavigationViewItem>()) item.IsEnabled = Data != null;
         RolesItem.IsEnabled = AgentsItem.IsEnabled = ActivityItem.IsEnabled = Data != null && Host.Connected;
@@ -725,11 +736,33 @@ public sealed partial class MainWindow : Window, IShell
         if (scope.Count > 0) _ = Quietly("orderScope", new { files = scope, label });
     }
 
+    /// <summary>Whether team collaboration is turned on.</summary>
+    public bool TeamEnabled => Host.Get<ExtensionsState>("extensions")?.Team == true;
+    public void OpenTeamRuns() { SetView("team"); team.ShowRuns(); }
+    async void OnTeamExtension(object sender, RoutedEventArgs e)
+    {
+        if (!await Ask("setExtension", new { name = "team", on = TeamItem.IsChecked })) UpdateCommands();
+    }
+    public async Task<string?> PickTeamFile(bool save)
+    {
+        if (Environment.GetEnvironmentVariable("ARCHMAP_TEST_PICK_TEAM_FILE") is { Length: > 0 } chosen) return chosen;
+        if (save)
+        {
+            var picker = new FileSavePicker { SuggestedFileName = "team" };
+            picker.FileTypeChoices.Add("JSON", [".json"]);
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            return (await picker.PickSaveFileAsync())?.Path;
+        }
+        var open = new FileOpenPicker();
+        open.FileTypeFilter.Add(".json");
+        InitializeWithWindow.Initialize(open, WindowNative.GetWindowHandle(this));
+        return (await open.PickSingleFileAsync())?.Path;
+    }
     /// <summary>Whether the strict workflow (requirements, dispatch, tasks, review) is turned on.</summary>
     public bool Strict => Host.Get<ExtensionsState>("extensions")?.Strict == true;
 
     /// <summary>The pages the navigation shows, in order, for Ctrl+1 … 6.</summary>
-    string[] NavViews() => Strict ? ["graph", "flow", "modules", "todo", "changes", "tasks"] : ["graph", "flow", "modules", "todo", "changes"];
+    string[] NavViews() => ["graph", "flow", "modules", "todo", "changes", .. (Strict ? new[] { "tasks" } : Array.Empty<string>()), .. (TeamEnabled ? new[] { "team" } : Array.Empty<string>())];
 
     public void ShowChanges(string? step)
     {
@@ -844,6 +877,7 @@ public sealed partial class MainWindow : Window, IShell
     public void ShowMessage(string text, bool error = false)
     {
         // An InfoBar that opens is read out by itself; one already open that only changes its text is not.
+        text = TeamWords.Error(text);
         var wasOpen = Info.IsOpen;
         Info.Severity = error ? InfoBarSeverity.Error : InfoBarSeverity.Success;
         Info.Message = text;
@@ -1059,7 +1093,7 @@ public sealed partial class MainWindow : Window, IShell
             e.Handled = RepoShortcut(e.Key - VirtualKey.Number1);
             return;
         }
-        if (ctrl && e.Key is >= VirtualKey.Number1 and <= VirtualKey.Number6)
+        if (ctrl && e.Key is >= VirtualKey.Number1 and <= VirtualKey.Number7)
         {
             // Like the navigation it stands for, it goes nowhere until a project is open.
             var keys = NavViews();

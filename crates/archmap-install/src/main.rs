@@ -12,6 +12,10 @@ use std::{
 
 const MARKER: &str = "ARCHMAP-RUST-INSTALL/1\n";
 const CBM: &str = "tools/cbm-0.9.0/codebase-memory-mcp.exe";
+/// Where shortcuts take their icon from: the selected release's own icon, kept beside the launcher, so a shortcut always
+/// shows the icon of what it opens. The window keeps it too when it starts (`win/Model/InstallIcon.cs`).
+const ICON: &str = "Coevon.ico";
+const RELEASE_ICON: &str = "Assets/archmap.ico";
 #[derive(Parser)]
 #[command(
     version,
@@ -61,7 +65,64 @@ fn atomic(path: &Path, data: &[u8]) -> R<()> {
     temp.persist(path)?;
     Ok(())
 }
+/// Copies a release's icon to where shortcuts take theirs from, when it is not there already, and tells Windows to show
+/// icons again. A release without an icon leaves it as it was. Whether anything was written.
+fn keep_icon(root: &Path, release: &Path, m: &Manifest) -> R<bool> {
+    let Some(expected) = m.files.get(RELEASE_ICON) else {
+        return Ok(false);
+    };
+    let source = package::checked_file(release, RELEASE_ICON)?;
+    if &hash(&source)? != expected {
+        return Err("Release icon checksum mismatch".into());
+    }
+    let bytes = fs::read(&source)?;
+    let target = root.join(ICON);
+    if fs::read(&target).ok().as_deref() == Some(bytes.as_slice()) {
+        return Ok(false);
+    }
+    atomic(&target, &bytes)?;
+    icons_changed();
+    Ok(true)
+}
+
+/// Tells Windows Explorer that icons changed, so shortcuts show the new one at once.
+fn icons_changed() {
+    #[cfg(windows)]
+    {
+        #[link(name = "shell32")]
+        extern "system" {
+            fn SHChangeNotify(
+                event: i32,
+                flags: u32,
+                item1: *const std::ffi::c_void,
+                item2: *const std::ffi::c_void,
+            );
+        }
+        const SHCNE_ASSOCCHANGED: i32 = 0x0800_0000;
+        const SHCNF_IDLIST: u32 = 0;
+        // SAFETY: a documented broadcast that takes no items.
+        unsafe {
+            SHChangeNotify(
+                SHCNE_ASSOCCHANGED,
+                SHCNF_IDLIST,
+                std::ptr::null(),
+                std::ptr::null(),
+            )
+        };
+    }
+}
+
 impl Install {
+    /// Shortcuts show the icon of the release now selected. Nothing here stops an install or a rollback.
+    fn keep_icon(&self) {
+        let kept = self
+            .active()
+            .and_then(|a| self.release(&a.current))
+            .and_then(|(path, m)| keep_icon(&self.root, &path, &m));
+        if let Err(e) = kept {
+            eprintln!("Shortcut icon not updated: {e}");
+        }
+    }
     fn open(root: &Path, create: bool) -> R<Self> {
         if !root.exists() && create {
             fs::create_dir_all(root)?
@@ -253,11 +314,13 @@ fn run() -> R<ExitCode> {
             }
             let i = Install::open(&root, true)?;
             i.install(&folder, &id, &m)?;
+            i.keep_icon();
             println!("Installed {} ({id}) at {}", m.release, i.root.display());
         }
         Some(Action::Rollback) => {
             let i = Install::open(&root, false)?;
             i.rollback()?;
+            i.keep_icon();
             println!("Active {}", i.active()?.current);
         }
         Some(Action::Verify) => {
@@ -291,4 +354,47 @@ fn main() -> ExitCode {
         eprintln!("ArchMap installer: {e}");
         ExitCode::FAILURE
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn the_shortcut_icon_follows_the_selected_release() {
+        let root = tempfile::tempdir().unwrap();
+        let release = tempfile::tempdir().unwrap();
+        fs::create_dir_all(release.path().join("Assets")).unwrap();
+        let ico = release.path().join(RELEASE_ICON);
+        fs::write(&ico, b"icon one").unwrap();
+        let mut m = Manifest {
+            format: 1,
+            release: "test".into(),
+            files: BTreeMap::new(),
+        };
+        m.files.insert(RELEASE_ICON.into(), hash(&ico).unwrap());
+        let shared = root.path().join(ICON);
+        assert!(keep_icon(root.path(), release.path(), &m).unwrap());
+        assert_eq!(fs::read(&shared).unwrap(), b"icon one");
+        assert!(
+            !keep_icon(root.path(), release.path(), &m).unwrap(),
+            "already there"
+        );
+        fs::write(&ico, b"icon two").unwrap();
+        assert!(
+            keep_icon(root.path(), release.path(), &m).is_err(),
+            "a file that isn't the release's own is not copied"
+        );
+        assert_eq!(fs::read(&shared).unwrap(), b"icon one");
+        m.files.insert(RELEASE_ICON.into(), hash(&ico).unwrap());
+        assert!(keep_icon(root.path(), release.path(), &m).unwrap());
+        assert_eq!(fs::read(&shared).unwrap(), b"icon two");
+        m.files.clear();
+        assert!(
+            !keep_icon(root.path(), release.path(), &m).unwrap(),
+            "no icon, no change"
+        );
+        assert_eq!(fs::read(&shared).unwrap(), b"icon two");
+    }
 }

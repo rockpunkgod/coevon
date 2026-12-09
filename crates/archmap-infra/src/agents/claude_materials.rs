@@ -1,10 +1,10 @@
 //! Claude Code material-only conversations. The provider receives no project path.
 use super::{models, process, usage::ClaudeUsage, AgentEvent, MaterialReview, ModelInfo, Provider};
 use serde_json::{json, Value};
-use std::{path::Path, sync::atomic::AtomicBool, time::Duration};
+use std::{collections::HashSet, path::Path, sync::atomic::AtomicBool, time::Duration};
 
 #[cfg(windows)]
-mod windows;
+pub(super) mod windows;
 
 /// An exact model ID can be compared with the model the client reports using. An alias such as `haiku` can
 /// stand for another model later, so it is never accepted. The catalog already lists what each alias stands for.
@@ -32,7 +32,11 @@ fn not_listed(model: &str, listed: &[ModelInfo]) -> String {
     }
 }
 
-fn selection(model: &str, effort: Option<&str>, cancel: &AtomicBool) -> Result<(), String> {
+pub(super) fn selection(
+    model: &str,
+    effort: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
     if !claude_model_is_exact(model) {
         return Err(
             "请在 Claude 官方目录中选择精确型号，例如 claude-opus-5-5。opus、haiku 这类别名可能会换成别的型号，无法核对"
@@ -50,13 +54,21 @@ fn selection(model: &str, effort: Option<&str>, cancel: &AtomicBool) -> Result<(
     Ok(())
 }
 
-fn check_init(v: &Value, cwd: &Path, model: &str) -> Result<String, String> {
+fn check_init(v: &Value, cwd: &Path, model: &str, structured: bool) -> Result<String, String> {
     let actual = v["cwd"].as_str().and_then(|p| dunce::canonicalize(p).ok());
+    let expected_tools: &[&str] = if structured {
+        &["StructuredOutput"]
+    } else {
+        &[]
+    };
     if v["type"] != "system"
         || v["subtype"] != "init"
         || v["model"] != model
         || v["permissionMode"] != "dontAsk"
-        || !["tools", "mcp_servers", "skills"]
+        || !v["tools"]
+            .as_array()
+            .is_some_and(|tools| tools.as_slice() == expected_tools)
+        || !["mcp_servers", "skills"]
             .iter()
             .all(|key| v[*key].as_array().is_some_and(Vec::is_empty))
         || !v["plugins"]
@@ -153,17 +165,75 @@ fn models_differ(chosen: &str, reported: &Value) -> String {
     format!("选择的是 {chosen}，收到的是 {reported}")
 }
 
+const REFUSED_BLOCK: &str =
+    "Claude 想用工具，或者回了认不出的内容，已经停下，这次不算数。可以再试一次。";
+
+fn structured_tool(block: &Value) -> bool {
+    block["type"] == "tool_use" && block["name"] == "StructuredOutput"
+}
+
 #[derive(Default)]
-struct LiveReply {
+struct StructuredOutput {
+    calls: HashSet<String>,
+    last_id: String,
+    last_input: Value,
+    confirmed: bool,
+}
+
+impl StructuredOutput {
+    fn record_call(&mut self, block: &Value) -> Result<(), String> {
+        let id = block["id"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or(REFUSED_BLOCK)?;
+        self.calls.insert(id.to_owned());
+        self.last_id = id.to_owned();
+        self.last_input = block["input"].clone();
+        self.confirmed = false;
+        Ok(())
+    }
+
+    fn record_results(&mut self, content: &Value) -> Result<(), String> {
+        let blocks = content
+            .as_array()
+            .filter(|v| !v.is_empty())
+            .ok_or(REFUSED_BLOCK)?;
+        for block in blocks {
+            let id = block["tool_use_id"].as_str().ok_or(REFUSED_BLOCK)?;
+            if block["type"] != "tool_result" || !self.calls.contains(id) {
+                return Err(REFUSED_BLOCK.into());
+            }
+            if id == self.last_id {
+                match block.get("is_error") {
+                    None | Some(Value::Bool(false)) => self.confirmed = true,
+                    Some(Value::Bool(true)) => self.last_input = Value::Null,
+                    _ => return Err(REFUSED_BLOCK.into()),
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub(super) struct LiveReply {
+    structured: Option<StructuredOutput>,
+    streaming_tool_blocks: HashSet<u64>,
     usage: ClaudeUsage,
-    session: String,
+    pub(super) session: String,
     model_reported: bool,
     stream_model_reported: bool,
     streamed: bool,
-    result: Option<String>,
+    pub(super) result: Option<String>,
 }
 impl LiveReply {
-    fn line(
+    pub(super) fn structured() -> Self {
+        Self {
+            structured: Some(StructuredOutput::default()),
+            ..Default::default()
+        }
+    }
+    pub(super) fn line(
         &mut self,
         s: &str,
         cwd: &Path,
@@ -179,7 +249,7 @@ impl LiveReply {
             if !self.session.is_empty() {
                 return Err("Claude 的回复读不懂，这次不算数。可以再试一次。".into());
             }
-            self.session = check_init(&v, cwd, model)?;
+            self.session = check_init(&v, cwd, model, self.structured.is_some())?;
             sink(AgentEvent::Model(model.into()));
             return Ok(());
         }
@@ -188,6 +258,9 @@ impl LiveReply {
         }
         if self.session.is_empty() || v["session_id"] != self.session || self.result.is_some() {
             return Err("收到的回复不属于这一次，已经停下。可以再试一次。".into());
+        }
+        if let ("user", Some(output)) = (kind, &mut self.structured) {
+            return output.record_results(&v["message"]["content"]);
         }
         match kind {
             "assistant" => {
@@ -209,7 +282,13 @@ impl LiveReply {
                 for block in parts {
                     match block["type"].as_str() {
                         Some("text" | "thinking" | "redacted_thinking") => {}
-                        _ => return Err("Claude 想用工具，或者回了认不出的内容，已经停下，这次不算数。可以再试一次。".into()),
+                        _ if structured_tool(block) => {
+                            self.structured
+                                .as_mut()
+                                .ok_or(REFUSED_BLOCK)?
+                                .record_call(block)?;
+                        }
+                        _ => return Err(REFUSED_BLOCK.into()),
                     }
                 }
                 self.usage.assistant(&v, sink);
@@ -233,13 +312,37 @@ impl LiveReply {
                     }
                     self.stream_model_reported = true;
                 }
-                if e["type"] == "content_block_start"
-                    && !matches!(
-                        e["content_block"]["type"].as_str(),
-                        Some("text" | "thinking" | "redacted_thinking")
-                    )
-                {
-                    return Err("Claude 想用工具，或者回了认不出的内容，已经停下，这次不算数。可以再试一次。".into());
+                let index = e["index"].as_u64();
+                match e["type"].as_str() {
+                    Some("message_start" | "message_stop") => self.streaming_tool_blocks.clear(),
+                    Some("content_block_start") => {
+                        let block = &e["content_block"];
+                        if self.structured.is_some() && structured_tool(block) {
+                            self.streaming_tool_blocks
+                                .insert(index.ok_or(REFUSED_BLOCK)?);
+                        } else if matches!(
+                            block["type"].as_str(),
+                            Some("text" | "thinking" | "redacted_thinking")
+                        ) {
+                            if let Some(i) = index {
+                                self.streaming_tool_blocks.remove(&i);
+                            }
+                        } else {
+                            return Err(REFUSED_BLOCK.into());
+                        }
+                    }
+                    Some("content_block_delta") => {
+                        let tool = index.is_some_and(|i| self.streaming_tool_blocks.contains(&i));
+                        if tool != (e["delta"]["type"] == "input_json_delta") {
+                            return Err(REFUSED_BLOCK.into());
+                        }
+                    }
+                    Some("content_block_stop") => {
+                        if let Some(i) = index {
+                            self.streaming_tool_blocks.remove(&i);
+                        }
+                    }
+                    _ => {}
                 }
                 if self.stream_model_reported && e["delta"]["type"] == "text_delta" {
                     self.streamed = true;
@@ -276,13 +379,23 @@ impl LiveReply {
                         "Claude 没有用你选的型号回复，这次不算数。可以再试一次或换个型号。".into(),
                     );
                 }
-                self.result = Some(
-                    v["result"]
-                        .as_str()
-                        .filter(|s| !s.trim().is_empty())
-                        .ok_or("Claude 的回复读不懂，这次不算数。可以再试一次。")?
-                        .into(),
-                );
+                self.result = if let Some(output) = &self.structured {
+                    // A successful terminal without the requested object still has a
+                    // session. The runner can ask once for a corrected handoff.
+                    let mut delivery = &v["structured_output"];
+                    if delivery.is_null() && output.confirmed {
+                        delivery = &output.last_input;
+                    }
+                    Some(delivery.to_string())
+                } else {
+                    Some(
+                        v["result"]
+                            .as_str()
+                            .filter(|s| !s.trim().is_empty())
+                            .ok_or("Claude 的回复读不懂，这次不算数。可以再试一次。")?
+                            .into(),
+                    )
+                };
             }
             "system"
                 if v["subtype"]

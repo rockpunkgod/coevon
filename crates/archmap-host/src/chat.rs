@@ -911,10 +911,14 @@ fn catalog_status(provider: &str, live: &[agents::ModelInfo]) -> String {
 
 /// The chosen model's own levels when its catalog is known. An empty entry is its default.
 fn efforts(s: &Session, provider: &str) -> Vec<String> {
+    model_efforts(s, provider, &s.prefs.chat.model)
+}
+
+pub(crate) fn model_efforts(s: &Session, provider: &str, model: &str) -> Vec<String> {
     s.chat
         .catalogs
         .get(provider)
-        .and_then(|models| models.iter().find(|m| m.id == s.prefs.chat.model))
+        .and_then(|models| models.iter().find(|m| m.id == model))
         .map(|model| {
             std::iter::once(String::new())
                 .chain(model.efforts.iter().cloned())

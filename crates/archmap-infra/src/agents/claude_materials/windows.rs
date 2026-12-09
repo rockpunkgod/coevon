@@ -15,13 +15,14 @@ use std::{
 };
 const LAUNCH: &str = include_str!("offline-start.ps1");
 
-pub(super) struct Session {
+pub(in crate::agents) struct Session {
     _scratch: tempfile::TempDir,
     _verified_file: File,
     binary: PathBuf,
     args: Vec<String>,
+    structured: bool,
     probe: PathBuf,
-    pub(super) live: PathBuf,
+    pub(in crate::agents) live: PathBuf,
 }
 fn json_file(path: &Path, value: &Value) -> Result<(), String> {
     fs::write(path, serde_json::to_vec(value).map_err(|e| e.to_string())?)
@@ -32,6 +33,14 @@ impl Session {
         model: &str,
         effort: Option<&str>,
         cancel: &AtomicBool,
+    ) -> Result<Self, String> {
+        Self::open_with_schema(model, effort, cancel, None)
+    }
+    pub(in crate::agents) fn open_with_schema(
+        model: &str,
+        effort: Option<&str>,
+        cancel: &AtomicBool,
+        schema: Option<&str>,
     ) -> Result<Self, String> {
         let guard = guarded_command(Provider::Claude, cancel)?;
         let binary = dunce::canonicalize(guard.get_program()).map_err(|e| e.to_string())?;
@@ -70,43 +79,7 @@ impl Session {
             &json!({"disableAllHooks":true,"availableModels":[model],"switchModelsOnFlag":false}),
         )?;
         json_file(&mcp, &json!({"mcpServers":{}}))?;
-        let mut args: Vec<String> = [
-            "--print",
-            "--input-format",
-            "stream-json",
-            "--output-format",
-            "stream-json",
-            "--verbose",
-            "--no-session-persistence",
-            "--max-turns",
-            "1",
-            "--restricted",
-            "--safe-mode",
-            "--no-chrome",
-            "--setting-sources=",
-            "--strict-mcp-config",
-            "--disable-slash-commands",
-            "--permission-mode",
-            "dontAsk",
-            "--permission-prompts",
-            "none",
-            "--tools=",
-            "--include-partial-messages",
-            "--system-prompt",
-            "Review only the supplied plain text.",
-            "--model",
-            model,
-        ]
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
-        args.push("--mcp-config".into());
-        args.push(mcp.to_str().ok_or("无效 MCP 配置路径")?.into());
-        args.push("--settings".into());
-        args.push(settings.to_str().ok_or("无效设置路径")?.into());
-        if let Some(e) = effort {
-            args.extend(["--effort".into(), e.into()]);
-        }
+        let args = material_arguments(model, effort, schema, &settings, &mcp)?;
         json_file(
             &probe.join("launch.json"),
             &json!({"binary":binary,"args":args,"proxy":proxy,"port":address.port()}),
@@ -117,11 +90,17 @@ impl Session {
             _verified_file: pin,
             binary,
             args,
+            structured: schema.is_some(),
             probe,
             live,
         })
     }
-    pub(super) fn attest(&self, model: &str, cancel: &AtomicBool) -> Result<(), String> {
+    /// Returns the observed init and result after both pass the offline checks.
+    pub(in crate::agents) fn attest(
+        &self,
+        model: &str,
+        cancel: &AtomicBool,
+    ) -> Result<(Value, Value), String> {
         let mut mxc = guarded_command(Provider::Codex, cancel)?;
         remove_claude_overrides(&mut mxc);
         let profile = format!(
@@ -152,8 +131,8 @@ impl Session {
             ])
             .arg(self.probe.join("offline-start.ps1"));
         let mut isolated = false;
-        let mut initialized = false;
-        let mut no_charge = false;
+        let mut init = None;
+        let mut result = None;
         let status = process::stream(mxc, vec![], cancel, Duration::from_secs(60), |line| {
             let v: Value =
                 serde_json::from_str(line).map_err(|_| "离线 Claude 能力验证响应异常")?;
@@ -162,25 +141,27 @@ impl Session {
                 return Ok(());
             }
             if v["type"] == "system" && v["subtype"] == "init" {
-                if !isolated || initialized {
+                if !isolated || init.is_some() {
                     return Err("离线探针初始化顺序错误".into());
                 }
-                check_init(&v, &self.probe, model)?;
-                initialized = true;
-            }
-            if v["type"] == "result" {
-                no_charge = initialized
-                    && v["is_error"] == true
-                    && v["total_cost_usd"].as_f64() == Some(0.0);
+                check_init(&v, &self.probe, model, self.structured)?;
+                init = Some(v);
+            } else if v["type"] == "result" && init.is_some() {
+                result = Some(v);
             }
             Ok(())
         })?;
-        if status.success() || !isolated || !initialized || !no_charge {
-            return Err("Claude 的离线无工具/零费用核验未完成".into());
+        if let Some((init, result)) = init.zip(result) {
+            if !status.success()
+                && result["is_error"] == true
+                && result["total_cost_usd"].as_f64() == Some(0.0)
+            {
+                return Ok((init, result));
+            }
         }
-        Ok(())
+        Err("Claude 的离线工具权限和零费用核验未完成".into())
     }
-    pub(super) fn live_command(&self, cancel: &AtomicBool) -> Result<Command, String> {
+    pub(in crate::agents) fn live_command(&self, cancel: &AtomicBool) -> Result<Command, String> {
         let mut cmd = guarded_command(Provider::Claude, cancel)?;
         if dunce::canonicalize(cmd.get_program()).map_err(|e| e.to_string())? != self.binary {
             return Err("Claude 路径在离线预检后发生变化".into());
@@ -189,11 +170,65 @@ impl Session {
             .args(&self.args)
             .env_remove("ARCHMAP_TASK_REPO")
             .env_remove("ARCHMAP_TASK_MAP")
-            .env_remove("CLAUDE_PROJECT_DIR")
-            .env_remove("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD")
             .env_remove("PWD")
             .env_remove("OLDPWD")
             .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
         Ok(cmd)
     }
+}
+
+pub(in crate::agents) fn material_arguments(
+    model: &str,
+    effort: Option<&str>,
+    schema: Option<&str>,
+    settings: &Path,
+    mcp: &Path,
+) -> Result<Vec<String>, String> {
+    let mut args: Vec<String> = [
+        "--print",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--no-session-persistence",
+        "--max-turns",
+        // Claude Code requests another turn to call StructuredOutput if the first
+        // turn returns plain text. A one-turn limit can cut off that handoff.
+        if schema.is_some() { "2" } else { "1" },
+        "--restricted",
+        "--safe-mode",
+        "--no-chrome",
+        "--setting-sources=",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "dontAsk",
+        "--permission-prompts",
+        "none",
+        "--tools=",
+        "--include-partial-messages",
+        "--system-prompt",
+        "Review only the supplied plain text.",
+        "--model",
+        model,
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    if let Some(schema) = schema {
+        args.retain(|arg| arg != "--no-session-persistence");
+        args.extend([
+            "--json-schema".into(),
+            crate::agents::team::client_schema(schema)?,
+        ]);
+    }
+    args.push("--mcp-config".into());
+    args.push(mcp.to_str().ok_or("无效 MCP 配置路径")?.into());
+    args.push("--settings".into());
+    args.push(settings.to_str().ok_or("无效设置路径")?.into());
+    if let Some(e) = effort {
+        args.extend(["--effort".into(), e.into()]);
+    }
+    Ok(args)
 }

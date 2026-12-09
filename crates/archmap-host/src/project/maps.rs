@@ -19,6 +19,36 @@ use std::{
 pub fn import_notice() -> String {
     say("pmaps-interface-modules-couldn-t", &[])
 }
+
+/// The map Coevon keeps for a repository, when there is one.
+pub fn kept(repo: &Path, settings: &Path) -> Option<PathBuf> {
+    // place reports a repository map (even a dangling link) before considering any external map.
+    if !matches!(fs::symlink_metadata(repo.join("docs/arch-map.json")), Err(e) if e.kind() == io::ErrorKind::NotFound)
+    {
+        return None;
+    }
+    let kept = kept_for(repo, settings)?;
+    (kept.is_file() && resolved(&kept).ok().as_ref() == Some(&kept)).then_some(kept)
+}
+
+/// A folder inside a Git repository can't be read on its own: the code is read from the repository's top folder. Said
+/// before anything is read, with the name of the folder to pick instead.
+pub fn whole_project(repo: &Path) -> Result<(), String> {
+    let Ok(top) = archmap_infra::git::text(repo, &["rev-parse", "--show-toplevel"]) else {
+        return Ok(());
+    };
+    let (Ok(top), Ok(chosen)) = (resolved(Path::new(&top)), resolved(repo)) else {
+        return Ok(());
+    };
+    if top == chosen {
+        return Ok(());
+    }
+    let name = top
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Err(say("pmaps-pick-whole-project", &[("top", &name)]))
+}
 const SKILL: &str = include_str!("../../../../SKILL.md");
 
 /// Where a new map of a repository goes: the repository, its name, and a free place in the program's data folder (never

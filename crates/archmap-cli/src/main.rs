@@ -7,6 +7,7 @@ mod offline_viewer;
 mod publishing;
 mod scan;
 mod task;
+mod team;
 mod windows_entry;
 use archmap_core::{
     graph::BusinessGraph, lookup::IdIndex, team::Ownership, Direction, MapDocument,
@@ -37,6 +38,7 @@ struct EditArgs {
 }
 #[derive(Subcommand)]
 enum Command {
+    Team(team::Request),
     #[command(alias = "task")]
     Worktask(task::Request),
     /// Query the client model catalog without starting a model turn.
@@ -326,6 +328,9 @@ fn render_impact(
     output.push('\n');
 }
 fn run(args: Args) -> Result<(), String> {
+    if let Command::Team(req) = args.command {
+        return team::run(req, args.repo.as_deref().unwrap_or(Path::new(".")));
+    }
     if let Command::Worktask(req) = args.command {
         return task::run(req, args.map.as_deref(), args.repo.as_deref());
     }
@@ -444,7 +449,8 @@ fn run(args: Args) -> Result<(), String> {
     let doc: MapDocument =
         serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", full.display()))?;
     let result = match args.command {
-        Command::Worktask(_)
+        Command::Team(_)
+        | Command::Worktask(_)
         | Command::InstallApp(_)
         | Command::Shortcut(_)
         | Command::Models { .. } => unreachable!(),

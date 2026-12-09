@@ -26,6 +26,9 @@ public sealed partial class MainWindow
             Choice(code, name);
         Tr.Changed += ApplyLanguage;
         if (Tr.Current != "zh-CN") ApplyLanguage();
+        TeamItem.Text = Tr.T("menu-team");
+        TeamNav.Content = Tr.T("nav-team");
+        ToolTipService.SetToolTip(TeamNav, Tr.T("nav-team-tip"));
     }
 
     RadioMenuFlyoutItem? followWindows;
@@ -76,6 +79,7 @@ public sealed partial class MainWindow
         changes.Refresh();
         todo.Refresh();
         tasks.Refresh();
+        team.LanguageChanged();
         strip.Refresh();
         ShowDecisions();
         RefreshAll();
@@ -101,6 +105,7 @@ public sealed partial class MainWindow
             (ActivityItem, "menu-activity", null),
             (ExtensionsMenu, "menu-extensions", null),
             (StrictItem, "menu-strict", "menu-strict-tip"),
+            (TeamItem, "menu-team", "nav-team-tip"),
             (AppearanceMenu, "menu-appearance", null),
             (ThemeSystem, "menu-theme-system", null),
             (ThemeLight, "menu-theme-light", null),

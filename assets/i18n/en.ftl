@@ -72,7 +72,7 @@ title-project-tip = { $name }: switch to or open another project
 title-pane = Side panel: details and chat
 title-pane-tip = Side panel: details and chat (Ctrl+I)
 title-search = Search steps, interfaces, files or functions
-menu-open-project-tip = Pick the folder with the code: its map opens, or an agent draws one
+menu-open-project-tip = Pick the folder with the code: its map opens, or one is drafted from the code, without a model
 menu-open-map-tip = When the map is kept apart from the code
 menu-choose-repo-tip = When the map isn't in the code repository, pick the repository it belongs to
 menu-strict-tip = Adds Tasks and New requirement; the map, to-do and changes stay as they are
@@ -1533,7 +1533,7 @@ main-pick-folder-with-code = Pick the folder with the code
 main-see-sample-project = See the sample project
 main-open-map-file-kept = Open a map file kept apart…
 main-start-from-project = Start from a project
-main-pick-folder-with-code-2 = Pick the folder with the code: its map opens if it has one; if not, an agent draws one, which takes effect once you review it.
+main-pick-folder-with-code-2 = Pick the folder with the code: its map opens if it has one; if not, one is drafted from the code, without a model, for you to review.
 main-map-can-t-be = This map can't be opened
 main-file-wasn-t-changed = The file wasn't changed. Fix it and choose Reload, or open another project.
 main-open-another-project = Open another project…
@@ -1805,7 +1805,17 @@ entry-text = { $names }…
 entry-something-unexpected-happened-didn = Something unexpected happened and it didn't finish. The reason is in the log.
 entry-background-service-isn-t = The background service isn't connected, so no map can be made now. Try again once it reconnects.
 entry-stopped-no-map-was = Stopped; no map was made.
-entry-reading-code-took-too = Reading the code took too long, so it stopped. You can try again later.
+entry-stopping = Stopping…
+entry-stopped-word = Stopped
+entry-read-again = Read again
+entry-stage-now = { $stage } · { $time }
+entry-stage-listing = Listing the files
+entry-stage-reading = Reading the code
+entry-stage-unreadable = Finding the file that can't be read
+entry-stage-relating = Gathering functions and calls
+entry-stage-drafting = Drafting the map
+entry-stage-checking = Checking the map
+entry-stage-unreadable-why = The code reader failed on one file; finding which one. It is then left out, and next time straight away.
 entry-background-service-disconnected-map = The background service disconnected and the map wasn't made. Try again once it reconnects.
 entry-map-wasn-t-made = The map wasn't made.
 entry-map-wasn-t-made-2 = The map wasn't made; the reason is in the messages.
@@ -2275,7 +2285,7 @@ tl-min-s = { $minutes } min { $ms } s
 calls-do-item-has-changed = This to-do item has changed; check it before going on.
 calls-map-was-switched-refresh = The map was switched; refresh the activity.
 calls-map-s-activity-list = The map's activity list is incomplete; read it again.
-calls-map-being-made-for = A map is being made for one repository; wait until it's done before making the next.
+calls-map-being-made-for = Please wait for the current draft to finish or stop before starting another.
 calls-repository-isn-t-in = That repository isn't in the repo group, or isn't on this computer
 calls-added-from = added { $step } from { $repo }
 calls-changed-how-used = changed how { $step } is used
@@ -2523,6 +2533,7 @@ pmaps-can-t-check-whether = Can't check whether the repository already has a map
 pmaps-can-t-find-archmap = Can't find ArchMap's data folder
 pmaps-can-t-read-repository = Can't read the repository folder's name
 pmaps-there-s-already-file = There's already a file there; choose another place
+pmaps-pick-whole-project = This folder is inside a project. Pick the whole project's folder, “{ $top }”.
 pmaps-map-in-repository = This map is in the repository. Drafting from the code is only for maps kept in Coevon's own folder; nothing is written into the repository.
 pmaps-map-has-steps-now = This map has steps now, so it wasn't drawn over.
 pmaps-choose-where-map-file = Choose where the map file goes
@@ -3452,3 +3463,202 @@ assembly-plan-there-s-no-such = There's no such stage
 assembly-plan-only-ways-use-are = The only ways to use it are as is, reworked and reference only
 assembly-plan-new-project-s-map-2 = The new project's map has no { $step }
 assembly-plan-wasn-t-added-from = { $step } wasn't added from another repository
+
+# Team collaboration
+menu-team = Team collaboration
+nav-team = Team
+nav-team-tip = Configure team and view runs
+collab-config = Team setup
+collab-runs = Runs
+collab-template = Template
+collab-template-plan = Plan + implement + review
+collab-template-lead = Lead + two workers
+collab-template-cross = Implement + cross-review
+collab-template-solo = Solo
+collab-apply = Apply template
+collab-replace = Replace team?
+collab-replace-said = This replaces the current team and unsaved edits.
+collab-import = Import team
+collab-export = Export team
+collab-save = Save team
+collab-validate = Check setup
+collab-add-member = Add member
+collab-add-edge = Add relation
+collab-member = Member
+collab-name = Name
+collab-role = Role description
+collab-role-plan = Plan and summarize
+collab-role-implement = Implement
+collab-role-review = Review
+collab-role-second = Implement second task
+collab-client = Agent
+collab-model = Model
+collab-effort = Reasoning effort
+collab-default = Default
+collab-permission = Permission
+collab-ro = Read only
+collab-ws = Can edit
+collab-read-only-reason = Claude and Antigravity are read-only and only see the materials Coevon gives them; only Codex can edit files in an isolated copy.
+collab-allow = Allowed paths (one per line)
+collab-deny = Forbidden paths (one per line)
+collab-maxseconds = Time limit (seconds)
+collab-maxtokens = Token limit (optional)
+collab-maxactions = Action limit (optional)
+collab-entry = Entry
+collab-set-entry = Set as entry
+collab-delete-member = Remove member
+collab-map-scope = Use selected map scope
+collab-relation = Relation type
+collab-from = From
+collab-to = To
+collab-assign = Assign
+collab-handoff = Handoff
+collab-review = Review
+collab-rework = Rework
+collab-reverse = Reverse
+collab-delete-edge = Remove relation
+team-send = Send to team
+
+# Team validation and runs
+collab-issue-empty = This field cannot be empty.
+collab-issue-scope = A writable member needs at least one allowed path not forbidden.
+collab-issue-positive = Limit must be positive.
+collab-issue-path = Use repository-relative paths or wildcard patterns.
+collab-issue-unreachable = This member is unreachable from the entry; add a relation.
+collab-issue-member = Choose an existing member.
+collab-issue-writer = The entry must reach a writable member.
+collab-issue-edge = A relation cannot loop to itself or be duplicated.
+collab-issue-review = This member requires a review relation.
+collab-issue-invalid = Check the marked team configuration fields.
+collab-file-error = Could not read or write the team file.
+collab-no-runs = No runs yet
+collab-ready = Preparing
+collab-running = Running
+collab-awaitingconfirmation = Awaiting confirmation
+collab-merging = Merging
+collab-merged = Merged
+collab-blocked = Blocked
+collab-failed = Failed
+collab-stopped = Stopped
+collab-stop = Stop
+collab-merge = Merge…
+collab-merge-confirm = Confirm merge?
+collab-merge-said = Only after confirmation will the proposed changes be merged into your branch.
+collab-accepted = Accepted changes
+collab-rejected = Out-of-scope changes rejected
+collab-directory-changed = Your checkout changed during the run
+collab-pair-limit = Round-trip limit reached; returning work
+collab-usage = Usage
+collab-input-tokens = Input tokens
+collab-output-tokens = Output tokens
+collab-unknown = Unknown
+collab-hidden = (hidden)
+collab-summary = Candidate changes
+collab-map-steps = Affected map steps
+
+# Team error messages
+collab-team-client-unavailable = This agent is unavailable: it is not installed, not signed in, or did not pass its checks.
+collab-team-config-invalid = Invalid team configuration
+collab-team-disabled = Team collaboration is disabled
+collab-team-busy = The team is busy with another operation
+collab-team-brief-empty = Select to-dos or enter a brief first
+collab-team-project-required = Open a project first
+collab-team-candidate-moved = The candidate changed; review again
+collab-team-checkout-dirty = Your checkout has pending changes; merge refused
+collab-team-confirmation-mismatch = Confirmation is stale; confirm again
+collab-team-target-moved = Target branch changed; merge refused
+collab-team-not-awaiting-confirmation = This run is not awaiting confirmation
+collab-team-action-limit = Action limit reached
+collab-team-token-limit = Token limit reached
+collab-team-member-timeout = Member time limit reached
+collab-team-deadline = Team time limit reached
+collab-team-handoff-limit = Handoff limit reached
+collab-team-pair-limit = Round-trip limit reached
+collab-team-stopped = Run stopped
+collab-team-agent-blocked = Member was blocked
+collab-team-agent-error = Member encountered an error
+collab-team-agent-failed = Member failed to complete work
+collab-team-handoff-invalid = Invalid handoff
+collab-team-route-invalid = Handoff does not follow team relations
+collab-team-review-required = Changes require review
+collab-team-interrupted = Run interrupted unexpectedly
+collab-team-git-error = Repository operation failed
+collab-team-io-error = Could not read or write team data
+collab-team-store-error = Team storage failed
+collab-team-isolation-unverified = Could not confirm the working copy is isolated; work did not start.
+collab-team-round-changed = Round checkout changed unexpectedly
+collab-team-session-mismatch = The member could not resume its previous work.
+collab-team-state-invalid = Run state does not permit this action
+collab-team-redacted = Content hidden
+collab-team-server = Team service could not complete the action
+
+# Team editing feedback
+collab-run-label = Run
+collab-require-review = Require review after work
+collab-saved = Team saved
+
+# Team timeline
+collab-selected-run = Selected run
+collab-seconds = Seconds
+collab-actions = Actions
+
+# Team rounds
+collab-round = Round
+
+# Team file export
+collab-save-before-export = Save the team before exporting.
+
+# Template member names
+collab-name-lead = Planner
+collab-name-implement = Implementer
+collab-name-review = Reviewer
+collab-name-second = Second implementer
+
+# Team returned work
+collab-returned = Work was returned to a member
+
+collab-merge-accept = Confirm merge
+
+collab-project-storage = Teams are saved per project in Coevon’s own data, not in the repository.
+
+collab-issue-member-id = A member is duplicated or unrecognized; add it again.
+
+collab-issue-version = This team setup comes from an unsupported version.
+
+collab-issue-worktree = Work must take place in an isolated copy.
+
+collab-issue-confirmation = A person must confirm before merging.
+
+collab-issue-file = This team setup file cannot be read.
+
+collab-issue-field = The content or format of this field is incorrect.
+
+collab-send-title = Send to team?
+
+collab-send-confirm = Confirm and start
+
+collab-send-members = Team members for this run
+
+collab-send-brief = Brief preview
+
+collab-send-branch = The team works on a separate branch. Your branch changes only after you confirm the merge.
+
+collab-send-cost = This run will use your agent allowance.
+
+collab-send-changed = The project or team changed. Review it and confirm again.
+
+collab-round-task = Task for this round
+
+collab-round-handoff = Who received the work and why
+
+collab-round-result = Round result
+
+collab-round-title = Round { $number } · { $name } ({ $agent })
+collab-team-config-changed = The team changed. Review it and confirm again.
+collab-round-return-task = Summarize the work and return the result
+collab-discarded = Discarded
+collab-discard = Discard…
+collab-discard-confirm = Discard this run?
+collab-discard-details = This will delete this run’s task branch and working copies, including uncommitted changes in those copies. The run record, events, and out-of-scope patches will be kept.
+collab-discard-accept = Discard run
+collab-discard-dirty = A working copy had uncommitted changes when it was removed.

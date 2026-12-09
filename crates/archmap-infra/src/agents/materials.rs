@@ -32,7 +32,7 @@ pub struct MaterialReview {
     pub denied_tools: Vec<String>,
 }
 
-fn selected_model(model: &str, effort: Option<&str>) -> Result<&'static str, String> {
+pub(super) fn selected_model(model: &str, effort: Option<&str>) -> Result<&'static str, String> {
     match (model, effort) {
         ("gemini-4-neon", None | Some("high")) | ("gemini-4-neon-high", None | Some("high")) => {
             Ok("gemini-4-neon-high")
@@ -49,8 +49,11 @@ fn selected_model(model: &str, effort: Option<&str>) -> Result<&'static str, Str
 }
 
 fn verified_client() -> Result<(PathBuf, File), String> {
-    let exe = dunce::canonicalize(executable(Provider::Gemini)?)
-        .map_err(|e| format!("Cannot resolve Antigravity: {e}"))?;
+    pin(executable(Provider::Gemini)?)
+}
+
+pub(super) fn pin(path: PathBuf) -> Result<(PathBuf, File), String> {
+    let exe = dunce::canonicalize(path).map_err(|e| format!("Cannot resolve Antigravity: {e}"))?;
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
@@ -110,22 +113,7 @@ fn review_in(
     let (binary, _pinned_binary) = verified_client()?;
     let directory =
         dunce::canonicalize(directory).map_err(|e| format!("Invalid review directory: {e}"))?;
-    let settings = json!({"toolPermission":"strict","permissions":{"deny":DENY},
-        "statusLine":{"enabled":false},"title":{"enabled":false}});
-    let mut cmd = super::agy_command(&binary);
-    cmd.current_dir(&directory)
-        .args(["--model", expected_model, "--settings"])
-        .arg(settings.to_string())
-        .args([
-            "--disable-slash-commands",
-            "--input-format",
-            "stream-json",
-            "--output-format",
-            "stream-json",
-        ]);
-    for key in ["ARCHMAP_TASK_REPO", "ARCHMAP_TASK_MAP"] {
-        cmd.env_remove(key);
-    }
+    let cmd = material_command(super::agy_command(&binary), &directory, expected_model);
     let mut packet = serde_json::to_vec(&json!({"event":"user","message":{"content":materials}}))
         .map_err(|e| e.to_string())?;
     packet.push(b'\n');
@@ -154,7 +142,31 @@ fn review_in(
     Ok(reply)
 }
 
-fn ingest(
+pub(super) fn material_command(
+    mut cmd: std::process::Command,
+    directory: &Path,
+    expected_model: &str,
+) -> std::process::Command {
+    let settings = json!({"toolPermission":"strict","permissions":{"deny":DENY},
+        "statusLine":{"enabled":false},"title":{"enabled":false}});
+
+    cmd.current_dir(directory)
+        .args(["--model", expected_model, "--settings"])
+        .arg(settings.to_string())
+        .args([
+            "--disable-slash-commands",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+        ]);
+    for key in ["ARCHMAP_TASK_REPO", "ARCHMAP_TASK_MAP"] {
+        cmd.env_remove(key);
+    }
+    cmd
+}
+
+pub(super) fn ingest(
     event: &Value,
     directory: &Path,
     expected_model: &str,

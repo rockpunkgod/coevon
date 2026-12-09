@@ -17,6 +17,9 @@ pub use materials::{gemini_material_preflight, review_gemini_materials, Material
 mod preflight;
 mod process;
 mod protocol;
+pub use process::turn_pipe;
+pub use protocol::SessionReply;
+pub mod team;
 mod test_command;
 mod usage;
 pub use preflight::{preflight, Preflight};
@@ -212,6 +215,10 @@ fn registered_antigravity() -> Vec<PathBuf> {
 }
 
 fn executable(provider: Provider) -> Result<PathBuf, String> {
+    installed(provider, true)
+}
+
+fn installed(provider: Provider, legacy_search: bool) -> Result<PathBuf, String> {
     #[cfg(windows)]
     {
         use known_folders::KnownFolder::*;
@@ -224,7 +231,9 @@ fn executable(provider: Provider) -> Result<PathBuf, String> {
                 profile.join("AppData/Local/Programs/OpenAI/Codex/bin/codex.exe"),
             ],
             Provider::Gemini => {
-                let mut all: Vec<_> = env::var_os("ARCHMAP_GEMINI_EXE")
+                let mut all: Vec<_> = legacy_search
+                    .then(|| env::var_os("ARCHMAP_GEMINI_EXE"))
+                    .flatten()
                     .map(PathBuf::from)
                     .filter(|p| {
                         p.file_name()
@@ -238,11 +247,13 @@ fn executable(provider: Provider) -> Result<PathBuf, String> {
                     profile.join("AppData/Local/agy/bin/agy.exe"),
                     profile.join(".local/bin/agy.exe"),
                 ]);
-                all.extend(
-                    env::split_paths(&env::var_os("PATH").unwrap_or_default())
-                        .filter(|p| p.is_absolute())
-                        .map(|p| p.join("agy.exe")),
-                );
+                if legacy_search {
+                    all.extend(
+                        env::split_paths(&env::var_os("PATH").unwrap_or_default())
+                            .filter(|p| p.is_absolute())
+                            .map(|p| p.join("agy.exe")),
+                    );
+                }
                 if !all.iter().any(|p| p.is_absolute() && p.is_file()) {
                     all.extend(registered_antigravity());
                 }
@@ -274,18 +285,22 @@ fn valid_proxy(output: &str) -> Result<&str, String> {
     Err("Guard did not authorize a local proxy".into())
 }
 
-/// Settings that send Claude to another service or swap its models. Other tools set them for themselves, and
-/// everything started from those tools inherits them.
 fn overrides_claude(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
-    name.starts_with("ANTHROPIC_")
-        || name.starts_with("CLAUDE_CODE_USE_")
-        || name == "CLAUDE_CODE_SUBAGENT_MODEL"
+    match name.as_str() {
+        "CLAUDE_CODE_GIT_BASH_PATH" => false, // Windows Git Bash location.
+        "CLAUDE_CONFIG_DIR" => false,         // User-selected login directory.
+        name => {
+            name.starts_with("CLAUDECODE")
+                || name.starts_with("CLAUDE_")
+                || name.starts_with("ANTHROPIC_")
+        }
+    }
 }
 /// The model list, the offline check and the real reply must all see the same Claude.
 fn remove_claude_overrides(cmd: &mut Command) {
     for (name, _) in env::vars_os() {
-        if name.to_str().is_some_and(overrides_claude) {
+        if overrides_claude(&name.to_string_lossy()) {
             cmd.env_remove(name);
         }
     }
@@ -327,6 +342,7 @@ fn guarded_command(provider: Provider, cancel: &AtomicBool) -> Result<Command, S
             }
             let mut guard =
                 Command::new(known(System)?.join("WindowsPowerShell/v1.0/powershell.exe"));
+            remove_claude_overrides(&mut guard);
             guard.current_dir(script.parent().ok_or("Invalid Guard script location")?);
             guard
                 .args([

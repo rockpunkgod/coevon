@@ -218,9 +218,17 @@ pub(crate) fn source_identity(
             }
         }
     }
-    let (mut manifest, mut gaps) = (Map::new(), vec![]);
-    for f in files {
-        let p = Path::new(&f);
+    /// What one listed file turned out to be.
+    enum Seen {
+        NotSource,
+        Gap,
+        Hashed(Value),
+        Unplaced,
+    }
+    let files: Vec<String> = files.into_iter().collect();
+    // Thousands of files are checked and hashed a few at a time on several threads; the result is the same.
+    let seen = crate::parallel::map(&files, |f| {
+        let p = Path::new(f);
         let suffix = p
             .extension()
             .and_then(|s| s.to_str())
@@ -230,37 +238,43 @@ pub(crate) fn source_identity(
             || matches!(f.as_str(), "docs/arch-map.md" | "docs/arch-map.html")
             || PRODUCTS.split_whitespace().any(|s| s == suffix)
         {
-            continue;
+            return Seen::NotSource;
         }
-        let full = repo.join(&f);
+        let full = repo.join(f);
         let metadata = fs::metadata(&full).ok();
         let ancestor = if metadata.is_some() {
             full.as_path()
         } else {
             // A deleted path still needs to be checked through its closest existing ancestor.
-            full.ancestors()
-                .skip(1)
-                .find(|p| p.exists())
-                .ok_or(say("evidence-workspace-file-can-t", &[]))?
+            match full.ancestors().skip(1).find(|p| p.exists()) {
+                Some(ancestor) => ancestor,
+                None => return Seen::Unplaced,
+            }
         };
         if !dunce::canonicalize(ancestor).is_ok_and(|real| real == ancestor)
             || metadata.as_ref().is_some_and(fs::Metadata::is_dir)
         {
-            gaps.push(f);
-            continue;
+            return Seen::Gap;
         }
-        let hash = if metadata.is_some_and(|metadata| metadata.is_file()) {
+        if metadata.is_some_and(|metadata| metadata.is_file()) {
             match super::git::digest_file(&full) {
-                Ok(v) => Value::from(v),
-                Err(_) => {
-                    gaps.push(f);
-                    continue;
-                }
+                Ok(v) => Seen::Hashed(Value::from(v)),
+                Err(_) => Seen::Gap,
             }
         } else {
-            Value::Null
-        };
-        manifest.insert(f, hash);
+            Seen::Hashed(Value::Null)
+        }
+    });
+    let (mut manifest, mut gaps) = (Map::new(), vec![]);
+    for (f, seen) in files.into_iter().zip(seen) {
+        match seen {
+            Seen::NotSource => (),
+            Seen::Gap => gaps.push(f),
+            Seen::Hashed(hash) => {
+                manifest.insert(f, hash);
+            }
+            Seen::Unplaced => return Err(say("evidence-workspace-file-can-t", &[])),
+        }
     }
     Ok(SourceIdentity {
         commit,
@@ -503,5 +517,43 @@ mod packed_tests {
             digest(&encoded),
             "sha256:786df472e6f3fb3f44f6812a116b67bf06b998bcc1fda22dfc7f3f4df730ffcf"
         );
+    }
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+
+    #[test]
+    fn parallel_snapshots_match_a_serial_manifest_including_deletions_and_gaps() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = dunce::canonicalize(tmp.path()).unwrap();
+        let git = |args: &[&str]| crate::git::run(&repo, args).unwrap();
+        git(&["init", "-q"]);
+        let mut manifest = Map::new();
+        for i in 0..80 {
+            let file = format!("代码{i}.cpp");
+            fs::write(repo.join(&file), format!("int f{i}();\n")).unwrap();
+            let bytes = fs::read(repo.join(&file)).unwrap();
+            manifest.insert(file, digest(&bytes).into());
+        }
+        for file in ["missing.h", "z.h", "a.h"] {
+            fs::write(repo.join(file), "").unwrap();
+            git(&["add", "--", file]);
+            fs::remove_file(repo.join(file)).unwrap();
+        }
+        manifest.insert("missing.h".into(), Value::Null);
+        let gaps = ["a.h", "z.h"];
+        for file in gaps {
+            fs::create_dir(repo.join(file)).unwrap();
+        }
+        fs::write(repo.join("output.obj"), "excluded").unwrap();
+        let expected = digest(&packed(&json!([manifest, gaps, "build"])));
+        for _ in 0..3 {
+            let snapshot = source_identity(&repo, &repo, Some("build")).unwrap();
+            assert_eq!(snapshot.manifest, manifest);
+            assert_eq!(snapshot.gaps, gaps);
+            assert_eq!(snapshot.workspace_snapshot, expected);
+        }
     }
 }

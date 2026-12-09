@@ -9,10 +9,11 @@ namespace ArchMap.Ui;
 public static class Res
 {
     static readonly Windows.UI.ViewManagement.AccessibilitySettings Accessibility = new();
+    public static bool HighContrast => Accessibility.HighContrast;
 
     public static Brush Brush(string key, ElementTheme theme)
     {
-        var name = Accessibility.HighContrast ? "HighContrast" : theme == ElementTheme.Light ? "Light" : "Default";
+        var name = HighContrast ? "HighContrast" : theme == ElementTheme.Light ? "Light" : "Default";
         // System brushes are created on first use, with the colours of the theme Windows uses then. Taking one from the other
         // theme's dictionary left it wrong for the whole app, so failures turned pale pink. Their plain colours have no such state.
         if (name != "HighContrast" && key.EndsWith("Brush") && Find(Application.Current.Resources, key[..^5], name) is Windows.UI.Color colour)

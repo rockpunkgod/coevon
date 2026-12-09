@@ -95,6 +95,7 @@
                                     <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xEA86;" /></MenuFlyoutSubItem.Icon>
                                     <ToggleMenuFlyoutItem x:Name="StrictItem" Text="严格流程：业务需求、派工、逐条验收" Click="OnStrictExtension"
                                                           ToolTipService.ToolTip="加上任务中心和提业务需求；地图、待办和改动照旧" />
+                                    <ToggleMenuFlyoutItem x:Name="TeamItem" Text="分工协作" Click="OnTeamExtension" />
                                 </MenuFlyoutSubItem>
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutSubItem x:Name="AppearanceMenu" Text="外观">
@@ -158,6 +159,9 @@
                     <NavigationViewItem.InfoBadge>
                         <InfoBadge x:Name="TaskBadge" Visibility="Collapsed" />
                     </NavigationViewItem.InfoBadge>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="TeamNav" Content="团队" Tag="team" Visibility="Collapsed">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE716;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 

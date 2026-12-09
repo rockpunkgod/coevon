@@ -45,7 +45,8 @@ impl BuildContext {
     }
 }
 pub struct Index {
-    manifest: std::collections::BTreeSet<String>,
+    /// Repository paths in listing order, with the content hash used to share local parses.
+    manifest: std::collections::BTreeMap<String, String>,
     // Temporary CBM request/result files are shared by calls on this instance.
     executor: std::sync::Mutex<()>,
     entities_cache: std::sync::OnceLock<relations::Symbols>,
@@ -93,11 +94,26 @@ impl Index {
         build: Option<BuildContext>,
         cancel: Arc<AtomicBool>,
     ) -> Result<Self, String> {
+        Self::refresh_reporting(binary, ws, build, cancel, &|_| ())
+    }
+    /// Reads the code and says what it is doing as it goes: `listing` the files, `reading` the code, and finding a file
+    /// the reader can't read (`unreadable`), which can take most of a minute.
+    pub fn refresh_reporting(
+        binary: &Path,
+        ws: &Workspace,
+        build: Option<BuildContext>,
+        cancel: Arc<AtomicBool>,
+        progress: &(dyn Fn(&'static str) + Sync),
+    ) -> Result<Self, String> {
         if cancel.load(Ordering::Acquire) {
             return Err("CANCELLED".into());
         }
-        if !binary.is_absolute() || digest_file(binary).as_deref() != Ok(CBM_SHA) {
+        progress("listing");
+        if !binary.is_absolute() || matches!(binary.try_exists(), Ok(false)) {
             return Err("ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0".into());
+        }
+        if digest_file(binary).as_deref() != Ok(CBM_SHA) {
+            return Err("ENGINE_ERROR: cannot verify the installed code reader".into());
         }
         if !ws.source.starts_with(&ws.repo) {
             return Err("WORKSPACE_MISMATCH: scope outside repository".into());
@@ -168,7 +184,7 @@ impl Index {
         let manifest = contents
             .manifest
             .into_iter()
-            .filter_map(|(file, hash)| hash.is_string().then_some(file))
+            .filter_map(|(file, hash)| Some((file, hash.as_str()?.to_owned())))
             .collect();
         let mut index = Self {
             manifest,
@@ -186,10 +202,14 @@ impl Index {
             copy: None,
         };
         // A file the reader crashes on is left out, and the rest read from a private copy without it.
-        let mut left_out = unreadable::known(&ws.source, &files);
+        let mut left_out = unreadable::known(&files);
+        if left_out.len() > unreadable::MOST_LEFT_OUT {
+            return Err("ENGINE_ERROR: too many unreadable files".into());
+        }
         if !left_out.is_empty() {
             index.copy = Some(unreadable::copy_without(&ws.repo, &files, &left_out)?);
         }
+        progress("reading");
         let summary = loop {
             let target = match &index.copy {
                 Some(copy) => dunce::canonicalize(copy.path().join("source"))
@@ -206,10 +226,10 @@ impl Index {
                 {
                     // Read the copy first: the reader may have crashed on something outside the files here.
                     if index.copy.is_some() {
+                        progress("unreadable");
                         match unreadable::find(
                             &index.binary,
                             &ws.repo,
-                            &ws.source,
                             &files,
                             &left_out,
                             &index.cancel,
@@ -217,6 +237,7 @@ impl Index {
                             Some(file) => left_out.push(file),
                             None => return Err(e),
                         }
+                        progress("reading");
                     }
                     index.copy = Some(unreadable::copy_without(&ws.repo, &files, &left_out)?);
                     // A fresh cache, so nothing the crashed run left there is read again.
@@ -331,7 +352,7 @@ impl Index {
             .stdin(Stdio::null())
             .stderr(Stdio::piped())
             .stdout(fs::File::create(&output).map_err(|e| e.to_string())?);
-        let mut child = spawn_engine(command).map_err(|e| format!("ENGINE_UNAVAILABLE: {e}"))?;
+        let mut child = spawn_engine(command).map_err(|e| format!("ENGINE_ERROR: {e}"))?;
         let stderr = child
             .stderr()
             .take()
@@ -376,12 +397,76 @@ impl Index {
         }
         Ok(v)
     }
-    /// Every row a query matches. The reader answers at most 100,000 rows at a time, so a larger answer (a project with
-    /// its vendor libraries can have several hundred thousand) is asked for folder by folder, as the files are laid
-    /// out: the files right in a folder, then each folder in it, split further while one is still too large. `var` is
-    /// the node whose file decides the folder.
-    fn all_rows(&self, pattern: &str, var: &str, columns: &[&str]) -> Result<Vec<Value>, String> {
-        self.rows_under(pattern, var, columns, "")
+    /// Every row a query matches, with `var` the node the rows are about. The reader answers at most 100,000 rows at a
+    /// time, and a project with its vendor libraries can have several hundred thousand, so a larger answer is asked for
+    /// kind by kind (functions, methods, ...; a question by kind takes the reader a fraction of a second), and a kind that
+    /// is still too large folder by folder (see `rows_under`). `wanted` keeps only nodes of those kinds, the first of
+    /// them a node has deciding which question brings it, so every node comes exactly once.
+    fn all_rows(
+        &self,
+        pattern: &str,
+        var: &str,
+        columns: &[&str],
+        wanted: Option<&[&str]>,
+    ) -> Result<Vec<Value>, String> {
+        match self.graph_rows(pattern, columns) {
+            Err(e) if too_large(&e) => (),
+            answer => return answer,
+        }
+        let Some(kinds) = self.kinds_in(pattern, var, wanted)? else {
+            return self.rows_under(pattern, var, columns, "");
+        };
+        let labels = format!("labels({var})");
+        let mut asked = columns.to_vec();
+        let at = match columns.iter().position(|c| *c == labels) {
+            Some(at) => at,
+            None => {
+                asked.push(&labels);
+                asked.len() - 1
+            }
+        };
+        let node = format!("({var})");
+        let mut rows = Vec::new();
+        for kind in kinds {
+            let narrowed = pattern.replacen(&node, &format!("({var}:{kind})"), 1);
+            for mut row in self.rows_under(&narrowed, var, &asked, "")? {
+                if first_kind(&row[at], wanted)?.as_deref() != Some(kind.as_str()) {
+                    continue;
+                }
+                if asked.len() > columns.len() {
+                    row.as_array_mut().ok_or("ENGINE_ERROR: row shape")?.pop();
+                }
+                rows.push(row);
+            }
+        }
+        Ok(rows)
+    }
+    /// The kinds to ask for one at a time: `wanted`, or the first kind of every node the pattern finds as `var`. None
+    /// when that can't be done (a node without a kind, or a kind that isn't a plain name), and the rows are then asked
+    /// for folder by folder.
+    fn kinds_in(
+        &self,
+        pattern: &str,
+        var: &str,
+        wanted: Option<&[&str]>,
+    ) -> Result<Option<Vec<String>>, String> {
+        if !pattern.contains(&format!("({var})")) {
+            return Ok(None);
+        }
+        if let Some(wanted) = wanted {
+            return Ok(Some(wanted.iter().map(|k| (*k).to_owned()).collect()));
+        }
+        let mut kinds = std::collections::BTreeSet::new();
+        let query = format!("{pattern} RETURN DISTINCT labels({var})");
+        // CBM chooses the column name for DISTINCT. Only this query accepts any single named column.
+        let rows = self.answered(&query, None)?;
+        for row in rows {
+            match first_kind(&row[0], None)? {
+                Some(kind) if plain_name(&kind) => kinds.insert(kind),
+                _ => return Ok(None),
+            };
+        }
+        Ok(Some(kinds.into_iter().collect()))
     }
     fn rows_under(
         &self,
@@ -429,7 +514,7 @@ impl Index {
         };
         let mut folders = std::collections::BTreeSet::new();
         let mut files = false;
-        for file in &self.manifest {
+        for file in self.manifest.keys() {
             let Some(inside) = file
                 .strip_prefix(root.as_str())
                 .and_then(|f| f.strip_prefix(folder))
@@ -447,33 +532,21 @@ impl Index {
     }
     fn graph_rows(&self, pattern: &str, columns: &[&str]) -> Result<Vec<Value>, String> {
         let query = format!("{pattern} RETURN {}", columns.join(","));
-        let mut q = self.call(
+        self.answered(&query, Some(columns))
+    }
+    fn answered(&self, query: &str, columns: Option<&[&str]>) -> Result<Vec<Value>, String> {
+        let q = self.call(
             "query_graph",
             json!({"project":self.name, "query":query, "max_rows":100000}),
         )?;
-        let Some(Value::Array(rows)) = q.get_mut("rows").map(Value::take) else {
-            return Err("ENGINE_ERROR: rows".into());
-        };
-        if q["columns"] != json!(columns)
-            || q["total"].as_u64() != Some(rows.len() as u64)
-            || rows.len() >= 100000
-        {
-            return Err("INCOMPLETE_COVERAGE".into());
-        }
-        if rows
-            .iter()
-            .any(|r| r.as_array().is_none_or(|v| v.len() != columns.len()))
-        {
-            return Err("ENGINE_ERROR: row shape".into());
-        }
-        Ok(rows)
+        checked_rows(q, columns)
     }
     /// The files read, relative to the repository.
     pub fn files(&self) -> impl Iterator<Item = &str> {
-        self.manifest.iter().map(String::as_str)
+        self.manifest.keys().map(String::as_str)
     }
     pub fn includes(&self, path: &str) -> bool {
-        self.manifest.contains(path)
+        self.manifest.contains_key(path)
     }
     /// A missing Python definition is conclusive only for a file the native parser fully understood.
     pub fn verified_python_file(&self, relative: &str) -> Result<bool, String> {
@@ -499,6 +572,7 @@ impl Index {
             "MATCH (a)-[:CALLS]->(b)",
             "a",
             &["a.qualified_name", "b.qualified_name"],
+            None,
         )?;
         let graph = relations::CallGraph::new(&rows)?;
         self.ensure_fresh()?;
@@ -517,9 +591,9 @@ impl Index {
             "n.end_line",
             "labels(n)",
         ];
-        let rows = self.all_rows("MATCH (n)", "n", &columns)?;
+        let rows = self.all_rows("MATCH (n)", "n", &columns, Some(&DEFINITION_KINDS))?;
         let mut out = Vec::new();
-        let parsed = manifest::local_definitions(self)?;
+        let parsed = manifest::local_definitions(&self.repo, &self.manifest, &self.cancel)?;
         let mut by_name = std::collections::HashMap::new();
         for (file, definitions) in &parsed {
             for symbol in definitions {
@@ -541,22 +615,7 @@ impl Index {
             else {
                 continue;
             };
-            let labels: Vec<String> = serde_json::from_str(row[5].as_str().unwrap_or("[]"))
-                .map_err(|_| "ENGINE_ERROR: labels")?;
-            let Some(kind) = labels.iter().find(|k| {
-                matches!(
-                    k.as_str(),
-                    "Function"
-                        | "Method"
-                        | "Class"
-                        | "Struct"
-                        | "Interface"
-                        | "Enum"
-                        | "Type"
-                        | "Macro"
-                        | "Constructor"
-                )
-            }) else {
+            let Some(kind) = first_kind(&row[5], Some(&DEFINITION_KINDS))? else {
                 continue;
             };
             let root = if self.snapshot.root == "." {
@@ -657,6 +716,67 @@ impl Index {
 pub mod c_family;
 pub mod python;
 
+/// The kinds of node that are definitions: what can become a step.
+const DEFINITION_KINDS: [&str; 9] = [
+    "Function",
+    "Method",
+    "Class",
+    "Struct",
+    "Interface",
+    "Enum",
+    "Type",
+    "Macro",
+    "Constructor",
+];
+
+/// Verify the reader's schema before allowing an oversized answer to be retried in smaller pieces.
+fn checked_rows(mut q: Value, columns: Option<&[&str]>) -> Result<Vec<Value>, String> {
+    let Some(Value::Array(rows)) = q.get_mut("rows").map(Value::take) else {
+        return Err("ENGINE_ERROR: rows".into());
+    };
+    let named = q["columns"]
+        .as_array()
+        .ok_or("ENGINE_ERROR: unexpected columns")?;
+    let matches = match columns {
+        Some(expected) => named
+            .iter()
+            .map(Value::as_str)
+            .eq(expected.iter().copied().map(Some)),
+        None => matches!(named.as_slice(), [name] if name.is_string()),
+    };
+    if !matches {
+        return Err("ENGINE_ERROR: unexpected columns".into());
+    }
+    if rows.len() >= 100000 {
+        return Err("INCOMPLETE_COVERAGE".into());
+    }
+    if q["total"].as_u64() != Some(rows.len() as u64) {
+        return Err("ENGINE_ERROR: incomplete row count".into());
+    }
+    if rows
+        .iter()
+        .any(|r| r.as_array().is_none_or(|v| v.len() != named.len()))
+    {
+        return Err("ENGINE_ERROR: row shape".into());
+    }
+    Ok(rows)
+}
+
+/// A node's first kind among `wanted` (any kind when none are given), from the reader's `labels(...)` column.
+fn first_kind(labels: &Value, wanted: Option<&[&str]>) -> Result<Option<String>, String> {
+    let labels: Vec<String> = serde_json::from_str(labels.as_str().ok_or("ENGINE_ERROR: labels")?)
+        .map_err(|_| "ENGINE_ERROR: labels")?;
+    Ok(labels
+        .into_iter()
+        .find(|k| wanted.is_none_or(|w| w.contains(&k.as_str()))))
+}
+
+/// A kind that can go into a query as it is.
+fn plain_name(kind: &str) -> bool {
+    kind.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && kind.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// Whether the reader refused an answer for being too large.
 fn too_large(error: &str) -> bool {
     error == "INCOMPLETE_COVERAGE" || error.contains("exceeded 100k rows")
@@ -744,6 +864,140 @@ fn wait_for_engine(
 #[cfg(test)]
 mod supervision_tests {
     use super::*;
+
+    /// Where the time goes when a large project is read, on ARCHMAP_DIAG_REPO with the reader from ARCHMAP_CBM. Runs only
+    /// when asked; prints, asserts nothing.
+    #[test]
+    #[ignore]
+    fn time_reading_a_large_project() {
+        let repo = dunce::canonicalize(std::env::var("ARCHMAP_DIAG_REPO").unwrap()).unwrap();
+        let ws = Workspace {
+            repo: repo.clone(),
+            source: repo.clone(),
+        };
+        let lap = |what: &str, started: Instant| {
+            eprintln!("{:>7.1} s  {what}", started.elapsed().as_secs_f64())
+        };
+        let t = Instant::now();
+        let contents = source_identity(&repo, &repo, None).unwrap();
+        lap("listing and hashing the files once", t);
+        let files: Vec<unreadable::File> = contents
+            .manifest
+            .iter()
+            .filter_map(|(f, h)| {
+                Some(unreadable::File {
+                    relative: f.clone(),
+                    path: repo.join(f),
+                    hash: h.as_str()?.to_owned(),
+                })
+            })
+            .collect();
+        let binary = Index::installed();
+        let t = Instant::now();
+        let crashed = unreadable::copy_without(&repo, &files, &[]).unwrap();
+        lap("one private copy of every file", t);
+        drop(crashed);
+        let cancel = AtomicBool::new(false);
+        let t = Instant::now();
+        let found = unreadable::find(&binary, &repo, &files, &[], &cancel).unwrap();
+        lap(
+            &format!("finding the file the reader crashes on: {found:?}"),
+            t,
+        );
+        let t = Instant::now();
+        let index = Index::refresh(&binary, &ws).unwrap();
+        lap("reading the code (the crashing file known already)", t);
+        let t = Instant::now();
+        index.ensure_fresh().unwrap();
+        lap("one freshness check", t);
+        let t = Instant::now();
+        let parsed =
+            manifest::local_definitions(&index.repo, &index.manifest, &index.cancel).unwrap();
+        lap(
+            &format!("parsing {} files for definitions", parsed.len()),
+            t,
+        );
+        let t = Instant::now();
+        index.entities().unwrap();
+        lap("definitions from the graph (with the parse)", t);
+        let t = Instant::now();
+        index.calls().unwrap();
+        lap("calls from the graph", t);
+    }
+
+    /// On ARCHMAP_DIAG_REPO, asking kind by kind brings exactly the rows asking folder by folder does, in a fraction
+    /// of the time. Needs the pinned reader (ARCHMAP_CBM), so it only runs when asked.
+    #[test]
+    #[ignore]
+    fn asking_by_kind_brings_what_asking_by_folder_does() {
+        let repo = dunce::canonicalize(std::env::var("ARCHMAP_DIAG_REPO").unwrap()).unwrap();
+        let ws = Workspace {
+            repo: repo.clone(),
+            source: repo.clone(),
+        };
+        let index = Index::refresh(&Index::installed(), &ws).unwrap();
+        let sorted = |rows: Vec<Value>| {
+            let mut rows: Vec<String> = rows.iter().map(Value::to_string).collect();
+            rows.sort_unstable();
+            rows
+        };
+        let columns = [
+            "n.qualified_name",
+            "n.name",
+            "n.file_path",
+            "n.start_line",
+            "n.end_line",
+            "labels(n)",
+        ];
+        let calls = ["a.qualified_name", "b.qualified_name"];
+        for (pattern, var, columns, wanted) in [
+            ("MATCH (n)", "n", &columns[..], Some(&DEFINITION_KINDS[..])),
+            ("MATCH (a)-[:CALLS]->(b)", "a", &calls[..], None),
+        ] {
+            let t = Instant::now();
+            let by_kind = index.all_rows(pattern, var, columns, wanted).unwrap();
+            let fast = t.elapsed().as_secs_f64();
+            let t = Instant::now();
+            let mut by_folder = index.rows_under(pattern, var, columns, "").unwrap();
+            let slow = t.elapsed().as_secs_f64();
+            if let Some(wanted) = wanted {
+                by_folder.retain(|r| first_kind(&r[5], Some(wanted)).unwrap().is_some());
+            }
+            let (by_kind, by_folder) = (sorted(by_kind), sorted(by_folder));
+            eprintln!(
+                "{pattern}: {} rows by kind in {fast:.1} s, {} by folder in {slow:.1} s",
+                by_kind.len(),
+                by_folder.len()
+            );
+            assert!(by_kind == by_folder, "{pattern}: the rows differ");
+        }
+    }
+    #[test]
+    fn only_kind_discovery_accepts_a_reader_chosen_column_name() {
+        let reply = json!({"columns":["kind"], "total":1, "rows":[["[\"Field\",\"Method\"]"]]});
+        let rows = checked_rows(reply.clone(), None).unwrap();
+        assert_eq!(
+            first_kind(&rows[0][0], None).unwrap().as_deref(),
+            Some("Field")
+        );
+        assert_eq!(
+            first_kind(&rows[0][0], Some(&DEFINITION_KINDS))
+                .unwrap()
+                .as_deref(),
+            Some("Method")
+        );
+        assert!(checked_rows(reply.clone(), Some(&["labels(a)"])).is_err());
+        for (key, value) in [
+            ("columns", json!([])),
+            ("rows", json!([[]])),
+            ("total", json!(2)),
+        ] {
+            let mut bad = reply.clone();
+            bad[key] = value;
+            assert!(checked_rows(bad, None).is_err());
+        }
+    }
+
     #[test]
     fn paths_go_into_queries_literally() {
         assert_eq!(regex_escaped("lib/c++/a.b/"), "lib/c\\+\\+/a\\.b/");
@@ -761,8 +1015,14 @@ mod supervision_tests {
         for cancel in [true, false] {
             #[cfg(windows)]
             let mut command = {
-                let mut cmd = Command::new("ping.exe");
-                cmd.args(["-n", "15", "127.0.0.1"]);
+                // The fixture only needs to stay alive; ICMP can be disabled on an offline machine.
+                let mut cmd = Command::new("powershell.exe");
+                cmd.args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "Start-Sleep -Seconds 15",
+                ]);
                 cmd
             };
             #[cfg(not(windows))]

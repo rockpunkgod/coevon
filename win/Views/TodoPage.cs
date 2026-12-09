@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using ArchMap.Model;
 using ArchMap.Ui;
 using Microsoft.UI.Xaml;
@@ -258,7 +259,7 @@ public sealed partial class TodoPage : UserControl
 
     void ShowSide(TodoState todos)
     {
-        var key = KeyedStack.Version(todos.Selected, todos.Items.Count, todos.Split, todos.Unowned, todos.Preparing, shell.Strict);
+        var key = KeyedStack.Version(todos.Selected, todos.Items.Count, todos.Split, todos.Unowned, todos.Preparing, shell.Strict, shell.TeamEnabled);
         if (key == sideKey && side.Child != null) return;
         sideKey = key;
         if (!shell.Strict)
@@ -270,6 +271,7 @@ public sealed partial class TodoPage : UserControl
             side.Child = Kit.Card(Kit.Column(12, Kit.Strong(Tr.T("todo-hand-over")),
                 Kit.Hint(Tr.T("todo-hand-over-said")),
                 give,
+                TeamButton(todos),
                 Kit.Hint(Tr.T(todos.Selected == 0 ? "todo-pick-one" : "todo-changes-show"))));
             return;
         }
@@ -289,10 +291,20 @@ public sealed partial class TodoPage : UserControl
         copyOut.HorizontalAlignment = HorizontalAlignment.Stretch;
         copyOut.IsEnabled = todos.Selected > 0;
         panel.Children.Add(copyOut);
+        if (TeamButton(todos) is { } teamButton) panel.Children.Add(teamButton);
         side.Child = Kit.Card(panel);
     }
 
-    async Task CopyAsync()
+    Button? TeamButton(TodoState todos)
+    {
+        if (!shell.TeamEnabled) return null;
+        var button = Kit.Secondary(null, Tr.T("team-send"), () => _ = CopyAsync(true));
+        button.IsEnabled = todos.Selected > 0;
+        button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return button;
+    }
+
+    async Task CopyAsync(bool team = false)
     {
         var items = shell.Host.Get<TodoState>("todos")?.Items.Where(x => x.Checked).ToList();
         if (shell.Data is not { } data || items is not { Count: > 0 }) { shell.ShowMessage(Tr.T("todo-pick-first"), error: true); return; }
@@ -302,13 +314,72 @@ public sealed partial class TodoPage : UserControl
             try
             {
                 var ids = items.SelectMany(x => x.Targets.Count > 0 ? x.Targets : x.Step is { } s ? [s] : new List<string>());
-                shell.CopyOrder((await shell.Host.CallAsync("copyTodos")).GetString() ?? "", ids, Tr.T("todo-order-label", ("count", items.Count)), Tr.T("todo-copied", ("count", items.Count)));
+                var order = (await shell.Host.CallAsync("copyTodos")).GetString() ?? "";
+                if (team) { await SendTeam(order); return; }
+                shell.CopyOrder(order, ids, Tr.T("todo-order-label", ("count", items.Count)), Tr.T("todo-copied", ("count", items.Count)));
             }
             catch (HostClient.HostError e) { shell.ShowMessage(e.Message, error: true); }
             return;
         }
         var baskets = items.Select(x => x.Basket ?? new Basket { Ids = x.Targets.Count > 0 ? x.Targets : [x.Step], Note = x.Note }).ToList();
+        if (team) { await SendTeam(data.BasketText(baskets)); return; }
         shell.CopyOrder(data.BasketText(baskets), baskets.SelectMany(b => b.Ids), Tr.T("todo-order-label", ("count", items.Count)), Tr.T("todo-copied-paste", ("count", items.Count)));
+    }
+
+    bool confirmingTeam;
+
+    async Task SendTeam(string order)
+    {
+        if (confirmingTeam) return;
+        confirmingTeam = true;
+        try
+        {
+            var repo = shell.Host.Get<ProjectState>("project")?.Repo;
+            var response = await shell.Host.CallAsync("teamConfig");
+            var config = JsonNode.Parse(response.GetRawText())?["config"];
+            if (config == null)
+            {
+                shell.ShowMessage(TeamPage.T("team-config-invalid"), true);
+                return;
+            }
+            var panel = Kit.Column(12, Kit.Strong(TeamPage.T("send-members")));
+            foreach (var member in TeamPage.A(config["members"]))
+            {
+                var text = $"{TeamPage.DisplayName(member)} · {TeamPage.Provider(TeamPage.V(member, "client"))} · {TeamPage.ModelName(member)}";
+                panel.Children.Add(Kit.Hint(text));
+            }
+            panel.Children.Add(Kit.Strong(TeamPage.T("send-brief")));
+            var preview = string.Join("\n", order.Split('\n').Where(line => !string.IsNullOrWhiteSpace(line)).Take(6)
+                .Select(line => TeamPage.SafeText(line.Length > 180 ? line[..180] + "\u2026" : line)));
+            panel.Children.Add(Kit.Hint(preview));
+            panel.Children.Add(Kit.Hint(TeamPage.T("send-branch")));
+            panel.Children.Add(Kit.Tone("warn", TeamPage.T("send-cost")));
+            var dialog = new ContentDialog
+            {
+                Title = TeamPage.T("send-title"), PrimaryButtonText = TeamPage.T("send-confirm"),
+                CloseButtonText = Tr.T("group-cancel"), DefaultButton = ContentDialogButton.Close,
+                Content = new Border { MaxHeight = 480, Child = Kit.Scroll(panel) },
+            };
+            AutomationProperties.SetAutomationId(dialog, "TeamSendDialog");
+            if (await shell.ShowDialog(dialog) != ContentDialogResult.Primary) return;
+
+            // A different project or changed saved team must be shown again, not silently dispatched.
+            var latest = JsonNode.Parse((await shell.Host.CallAsync("teamConfig")).GetRawText())?["config"];
+            if (repo != shell.Host.Get<ProjectState>("project")?.Repo || !JsonNode.DeepEquals(config, latest))
+            {
+                shell.ShowMessage(TeamPage.T("send-changed"), true);
+                return;
+            }
+            if (await shell.Ask("teamRunTodos", new { order, expectedConfig = config })) shell.OpenTeamRuns();
+        }
+        catch (HostClient.HostError e)
+        {
+            shell.ShowMessage(e.Message, true);
+        }
+        finally
+        {
+            confirmingTeam = false;
+        }
     }
 
     public void CopySelected() => _ = CopyAsync();

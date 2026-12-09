@@ -68,7 +68,7 @@ title-project-tip = { $name }：切换项目或打开另一个项目
 title-pane = 右栏：属性与对话
 title-pane-tip = 右栏：属性与对话（Ctrl+I）
 title-search = 搜索步骤、接口、文件或函数
-menu-open-project-tip = 选代码所在的文件夹：有地图就打开，没有就请 Agent 画一张
+menu-open-project-tip = 选代码所在的文件夹：有地图就打开，没有就从代码起草一张，不调用模型
 menu-open-map-tip = 地图单独存放、不在代码文件夹里时
 menu-choose-repo-tip = 地图不在代码仓库里时，选择它对应的仓库
 menu-strict-tip = 加上任务中心和提业务需求；地图、待办和改动照旧
@@ -1302,7 +1302,7 @@ main-pick-folder-with-code = 选代码所在的文件夹
 main-see-sample-project = 看看示例项目
 main-open-map-file-kept = 打开单独存放的地图文件…
 main-start-from-project = 从一个项目开始
-main-pick-folder-with-code-2 = 选代码所在的文件夹：已经有地图就直接打开，没有就请 Agent 画一张，你审过才生效。
+main-pick-folder-with-code-2 = 选代码所在的文件夹：已经有地图就直接打开；没有就从代码起草一张，不调用模型，由你来审。
 main-map-can-t-be = 这张地图打不开
 main-file-wasn-t-changed = 文件没有被改动。修好后点“重新读取”，或者打开另一个项目。
 main-open-another-project = 打开另一个项目…
@@ -1508,7 +1508,17 @@ entry-text = 正在{ $names }
 entry-something-unexpected-happened-didn = 出了意外，没有完成。原因已经记录在日志里。
 entry-background-service-isn-t = 后台服务没有连上，暂时建不了地图。重新连接后再试。
 entry-stopped-no-map-was = 已经停下，没有建地图。
-entry-reading-code-took-too = 读代码太久了，已经停下。可以稍后再试。
+entry-stopping = 正在停下…
+entry-stopped-word = 已停下
+entry-read-again = 再读一次
+entry-stage-now = 正在{ $stage } · 已用 { $time }
+entry-stage-listing = 清点文件
+entry-stage-reading = 读代码
+entry-stage-unreadable = 找出读不了的文件
+entry-stage-relating = 整理函数和调用
+entry-stage-drafting = 起草地图
+entry-stage-checking = 核对地图
+entry-stage-unreadable-why = 读代码的组件在一个文件上出错了，正在找出是哪一个。找到后跳过它，下次直接跳过。
 entry-background-service-disconnected-map = 后台服务断开了，地图没有建成。重新连接后再试。
 entry-map-wasn-t-made = 地图没有建成。
 entry-map-wasn-t-made-2 = 地图没有建出来，原因已记在消息里。
@@ -1927,7 +1937,7 @@ tl-min-s = { $minutes } 分 { $ms } 秒
 calls-do-item-has-changed = 这条待办已经变化，请核对后再操作。
 calls-map-was-switched-refresh = 地图已切换，请刷新活动。
 calls-map-s-activity-list = 地图活动清单不完整，请重新读取。
-calls-map-being-made-for = 正在给一个仓库建地图，等它建好再建下一个。
+calls-map-being-made-for = 正在处理上一次起草，请等它结束后再试。
 calls-repository-isn-t-in = 仓库组里没有这个仓库，或者这台电脑上没有它
 calls-added-from = 加了 { $repo } 的 { $step }
 calls-changed-how-used = 改了 { $step } 怎么用
@@ -2163,6 +2173,7 @@ pmaps-can-t-check-whether = 无法核实仓库里是否已有地图
 pmaps-can-t-find-archmap = 无法定位程序数据目录
 pmaps-can-t-read-repository = 无法读取仓库目录名
 pmaps-there-s-already-file = 目标位置已有文件，请选择其他位置
+pmaps-pick-whole-project = 选的是一个项目里的文件夹。请选整个项目的文件夹“{ $top }”。
 pmaps-map-in-repository = 这张地图在仓库里；从代码起草只给放在 Coevon 自己文件夹里的地图用，不往仓库里写。
 pmaps-map-has-steps-now = 这张地图已经有步骤了，没有覆盖它。
 pmaps-choose-where-map-file = 请选择地图文件的位置
@@ -3041,3 +3052,202 @@ assembly-plan-there-s-no-such = 没有这一段
 assembly-plan-only-ways-use-are = 处理方式只有原样用、改造、只参考三种
 assembly-plan-new-project-s-map-2 = 新项目的地图上没有 { $step }
 assembly-plan-wasn-t-added-from = { $step } 不是从别的仓库加来的
+
+# Team collaboration
+menu-team = 分工协作
+nav-team = 团队
+nav-team-tip = 配置团队并查看运行
+collab-config = 团队配置
+collab-runs = 运行记录
+collab-template = 模板
+collab-template-plan = 规划 + 实施 + 审查
+collab-template-lead = 一个带头 + 两个执行
+collab-template-cross = 实施 + 交叉审查
+collab-template-solo = 单人
+collab-apply = 套用模板
+collab-replace = 替换团队？
+collab-replace-said = 这会覆盖当前团队及未保存的编辑。
+collab-import = 导入团队
+collab-export = 导出团队
+collab-save = 保存团队
+collab-validate = 检查配置
+collab-add-member = 加成员
+collab-add-edge = 加关系
+collab-member = 成员
+collab-name = 名字
+collab-role = 职务说明
+collab-role-plan = 规划与总结
+collab-role-implement = 实施
+collab-role-review = 审查
+collab-role-second = 实施第二项任务
+collab-client = Agent
+collab-model = 模型
+collab-effort = 思考档位
+collab-default = 默认
+collab-permission = 权限
+collab-ro = 只读
+collab-ws = 可改
+collab-read-only-reason = Claude 和 Antigravity 只读，只看 Coevon 交给它们的材料；只有 Codex 能在隔开的副本里改文件。
+collab-allow = 可改范围（每行一项）
+collab-deny = 禁改范围（每行一项）
+collab-maxseconds = 时长上限（秒）
+collab-maxtokens = 额度上限（token，可空）
+collab-maxactions = 操作上限（可空）
+collab-entry = 入口
+collab-set-entry = 设为入口
+collab-delete-member = 删成员
+collab-map-scope = 按地图圈范围
+collab-relation = 关系类型
+collab-from = 从
+collab-to = 到
+collab-assign = 分派
+collab-handoff = 交接
+collab-review = 审查
+collab-rework = 返工
+collab-reverse = 反转
+collab-delete-edge = 删关系
+team-send = 交给团队
+
+# Team validation and runs
+collab-issue-empty = 这一项不能为空。
+collab-issue-scope = 可改成员需要至少一项未被禁止的可改范围。
+collab-issue-positive = 上限必须为正数。
+collab-issue-path = 请使用仓库内的相对路径或通配规则。
+collab-issue-unreachable = 这个成员无法从入口到达，请添加关系。
+collab-issue-member = 请选择存在的成员。
+collab-issue-writer = 入口必须能到达至少一个可改成员。
+collab-issue-edge = 关系不能指向自己或重复。
+collab-issue-review = 此成员需要一条审查关系。
+collab-issue-invalid = 团队配置有误，请检查所标记的项目。
+collab-file-error = 无法读写团队文件。
+collab-no-runs = 尚无运行记录
+collab-ready = 准备中
+collab-running = 进行中
+collab-awaitingconfirmation = 等待确认
+collab-merging = 正在合入
+collab-merged = 已合入
+collab-blocked = 卡住
+collab-failed = 失败
+collab-stopped = 已停下
+collab-stop = 停止
+collab-merge = 合入…
+collab-merge-confirm = 确认合入？
+collab-merge-said = 确认后才会把候选改动合入你的分支。
+collab-accepted = 本轮接收的改动
+collab-rejected = 越界改动已退回
+collab-directory-changed = 跑的过程中你的目录有过变化
+collab-pair-limit = 来回次数到上限，交回成员处理
+collab-usage = 用量
+collab-input-tokens = 输入 token
+collab-output-tokens = 输出 token
+collab-unknown = 未知
+collab-hidden = （已隐藏）
+collab-summary = 候选改动汇总
+collab-map-steps = 地图上动到的步骤
+
+# Team error messages
+collab-team-client-unavailable = 这家 Agent 现在用不了：没装、没登录或检查没通过。
+collab-team-config-invalid = 团队配置有误
+collab-team-disabled = 分工协作扩展未开启
+collab-team-busy = 团队正在处理另一项操作
+collab-team-brief-empty = 请先选择待办或填写简报
+collab-team-project-required = 请先打开项目
+collab-team-candidate-moved = 候选改动已变化，请重新检查
+collab-team-checkout-dirty = 你的目录有未处理的改动，不能合入
+collab-team-confirmation-mismatch = 确认单已失效，请重新确认
+collab-team-target-moved = 目标分支已变化，不能合入
+collab-team-not-awaiting-confirmation = 这次运行尚不可确认合入
+collab-team-action-limit = 操作次数达到上限
+collab-team-token-limit = 额度达到上限
+collab-team-member-timeout = 成员时长达到上限
+collab-team-deadline = 团队总时长达到上限
+collab-team-handoff-limit = 总交接次数达到上限
+collab-team-pair-limit = 来回次数达到上限
+collab-team-stopped = 运行已停止
+collab-team-agent-blocked = 成员遇到阻碍
+collab-team-agent-error = 成员执行出错
+collab-team-agent-failed = 成员未能完成任务
+collab-team-handoff-invalid = 交接单格式有误
+collab-team-route-invalid = 交接不符合团队关系
+collab-team-review-required = 改动需要审查
+collab-team-interrupted = 运行被意外中断
+collab-team-git-error = 仓库操作未成功
+collab-team-io-error = 无法读写团队数据
+collab-team-store-error = 团队记录存储失败
+collab-team-isolation-unverified = 无法确认工作副本已隔开，未开始运行。
+collab-team-round-changed = 本轮工作目录意外变化
+collab-team-session-mismatch = 无法接着成员上次的工作。
+collab-team-state-invalid = 运行状态不符合当前操作
+collab-team-redacted = 内容已隐藏
+collab-team-server = 团队服务未能完成操作
+
+# Team editing feedback
+collab-run-label = 运行
+collab-require-review = 完成后必须审查
+collab-saved = 团队已保存
+
+# Team timeline
+collab-selected-run = 当前查看的运行
+collab-seconds = 秒
+collab-actions = 操作次数
+
+# Team rounds
+collab-round = 轮次
+
+# Team file export
+collab-save-before-export = 请先保存团队，再导出配置。
+
+# Template member names
+collab-name-lead = 规划者
+collab-name-implement = 实施者
+collab-name-review = 审查者
+collab-name-second = 第二实施者
+
+# Team returned work
+collab-returned = 已将任务交回成员
+
+collab-merge-accept = 确认合入
+
+collab-project-storage = 团队按项目存在 Coevon 自己的数据里，不往仓库里写。
+
+collab-issue-member-id = 成员重复或无法识别，请重新添加。
+
+collab-issue-version = 这份团队配置来自不支持的版本。
+
+collab-issue-worktree = 必须在隔开的副本里工作。
+
+collab-issue-confirmation = 必须经过人工确认才能合入。
+
+collab-issue-file = 无法读取这份团队配置文件。
+
+collab-issue-field = 这一项的内容或格式不正确。
+
+collab-send-title = 交给团队？
+
+collab-send-confirm = 确认交给团队
+
+collab-send-members = 这次团队的成员
+
+collab-send-brief = 简报预览
+
+collab-send-branch = 团队会在单独的分支上工作。你的分支只有在你确认合入后才会动。
+
+collab-send-cost = 这次运行会用到 Agent 额度。
+
+collab-send-changed = 项目或团队已变化，请重新查看再确认。
+
+collab-round-task = 本轮任务
+
+collab-round-handoff = 交给谁及原因
+
+collab-round-result = 本轮结果
+
+collab-round-title = 第 { $number } 轮 · { $name }（{ $agent }）
+collab-team-config-changed = 团队已变化，请重新查看再确认。
+collab-round-return-task = 总结现有结果并交回
+collab-discarded = 已丢弃
+collab-discard = 丢弃…
+collab-discard-confirm = 丢弃这次运行？
+collab-discard-details = 将删除这次运行的任务分支和工作副本，包括副本中未提交的改动。运行记录、事件和越界补丁会保留。
+collab-discard-accept = 丢弃运行
+collab-discard-dirty = 移除工作副本时有未提交的改动。

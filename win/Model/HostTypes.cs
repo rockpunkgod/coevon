@@ -17,7 +17,7 @@ public sealed record ProjectState(string Name, string Map, string Repo, string L
 /// worktrees, item-by-item acceptance, merge) is one; the map, going below it, the to-do list copied to any agent and the
 /// changes page are the core and always there.
 /// </summary>
-public sealed record ExtensionsState(bool Strict);
+public sealed record ExtensionsState(bool Strict, bool Team);
 
 /// <summary>Repositories looked at together: each with its colour and short name, the map to open, and where it stands.</summary>
 public sealed record RepoGroupState(string Name, List<RepoItem>? Repos, string? Problem, bool CheckHourly = false);
@@ -59,8 +59,10 @@ public sealed record DraftCoverage(int Files, int Covered, int Anchored, List<Dr
     [property: System.Text.Json.Serialization.JsonPropertyName("left_dirs")] int LeftDirs = 0, List<string>? Unreadable = null);
 public sealed record DraftLeft(string Dir, int Files);
 public sealed record DraftAside(string Why, int Files);
-/// <summary>A first map being made in the background: reading, done, empty (nothing to draw) or failed.</summary>
-public sealed record CreatingState(long Asked, string State, string? Problem, double? Seconds, CreatingSummary? Summary);
+/// <summary>A first map being made: <c>State</c> is reading, stopping, done, empty, failed or cancelled; <c>Stage</c> the part
+/// of the reading under way (listing, reading, unreadable, relating, drafting, checking); <c>Retry</c> whether reading
+/// again may go better.</summary>
+public sealed record CreatingState(long Asked, string State, string? Problem, double? Seconds, CreatingSummary? Summary, string? Stage = null, bool Retry = false, bool Opened = false);
 public sealed record CreatingSummary(int Stages, int Steps, int Files, int Covered);
 /// <summary>A map update an agent handed in: the items left to decide, or why the whole update was refused.</summary>
 public sealed record MapUpdateState(List<MapUpdateItem>? Items, string? Problem);

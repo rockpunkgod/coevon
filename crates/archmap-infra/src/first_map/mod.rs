@@ -110,10 +110,20 @@ pub fn compose(input: &Input, valid: &mut dyn FnMut(&str) -> bool) -> Value {
     map
 }
 
+/// What a code reader says when there is nothing in the code to draw: no function that can become a step.
+pub const NOTHING_TO_DRAW: &str =
+    "代码里没有找到能放进地图的函数：可能都是测试、示例或者不支持的语言。";
+
 /// The first map from facts already read: the index, and the repository on disk for the scanner and the check.
-pub fn from_index(repo: &Path, project: &str, index: &Index) -> Result<Value, String> {
+pub fn from_index(
+    repo: &Path,
+    project: &str,
+    index: &Index,
+    progress: &(dyn Fn(&'static str) + Sync),
+) -> Result<Value, String> {
     let repo = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
     let input = facts::read(&repo, project, index)?;
+    progress("drafting");
     let mut valid = settle::validator(&repo)?;
     let mut map = compose(&input, &mut valid);
     // Files the code reader crashed on were left out; the draft names them.
@@ -122,25 +132,34 @@ pub fn from_index(repo: &Path, project: &str, index: &Index) -> Result<Value, St
         map["draft"]["coverage"]["unreadable"] = unreadable.into();
     }
     if map["stages"].as_array().is_none_or(Vec::is_empty) {
-        return Err("代码里没有找到能放进地图的函数：可能都是测试、示例或者不支持的语言。".into());
+        index.ensure_fresh()?;
+        return Err(NOTHING_TO_DRAW.into());
     }
-    settle::settle(map, &repo)
+    progress("checking");
+    let map = settle::settle(map, &repo)?;
+    // Scanning and validating anchors read the live files after the graph was built.
+    index.ensure_fresh()?;
+    Ok(map)
 }
 
-/// The first map of a repository: reads its code (the slow part, seconds), then composes and checks the map.
+/// The first map of a repository: reads its code (the slow part: seconds, minutes on a project with large libraries),
+/// then composes and checks the map. Says what it is doing as it goes (see `Index::refresh_reporting`), then
+/// `relating` (functions and calls), `drafting` and `checking`.
 pub fn build(
     repo: &Path,
     project: &str,
     cancel: Arc<AtomicBool>,
+    progress: &(dyn Fn(&'static str) + Sync),
 ) -> Result<(Value, Index), String> {
     let repo = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
     let ws = Workspace {
         repo: repo.clone(),
         source: repo.clone(),
     };
-    let index = Index::refresh_controlled(&Index::installed(), &ws, None, cancel)?;
+    let index = Index::refresh_reporting(&Index::installed(), &ws, None, cancel, progress)?;
+    progress("relating");
     index.warm()?;
-    let map = from_index(&repo, project, &index)?;
+    let map = from_index(&repo, project, &index, progress)?;
     Ok((map, index))
 }
 

@@ -64,10 +64,14 @@ def main():
         actual = run(shell, "-NoProfile", "-NonInteractive", "-Command",
             "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ARCHMAP_FIXTURE_LINK);"
             "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);"
-            "[Console]::WriteLine((@{target=$s.TargetPath;cwd=$s.WorkingDirectory;args=$s.Arguments}|ConvertTo-Json -Compress))")
+            "[Console]::WriteLine((@{target=$s.TargetPath;cwd=$s.WorkingDirectory;args=$s.Arguments;icon=$s.IconLocation}|ConvertTo-Json -Compress))")
         info = json.loads(actual)
         assert Path(info["target"]).samefile(manager)
         assert Path(info["cwd"]).samefile(root) and info["args"] == ""
+        # The shortcut shows the selected release's own icon, kept beside the launcher.
+        icon_path, _, icon_index = info["icon"].rpartition(",")
+        assert Path(icon_path).samefile(root/"Coevon.ico") and icon_index == "0", info["icon"]
+        assert sha(root/"Coevon.ico") == sha(root/"releases"/selection["current"]/"Assets"/"archmap.ico")
         if a.desktop_map:
             fixture = area/"workspace"/"docs"/"arch-map.json"
             fixture.parent.mkdir(parents=True)
@@ -89,6 +93,7 @@ def main():
         assert link.read_bytes() == b"unrelated user-owned shortcut" and old.read_bytes() == b"legacy shortcut sentinel"
         rows.update({"cli":outcome, "manifest_sha256":selection["current"], "install_app_exit":0,
                      "shortcut_exit":0, "independent_shell_link_target_and_workdir_verified":True,
+                     "shortcut_icon_is_the_selected_release_icon":True,
                      "repeat_keeps_link":True, "legacy_shortcut_untouched":True, "conflict_preserved":True})
     a.report.write_text(json.dumps(rows, indent=2)+"\n","utf8")
     print(json.dumps(rows))

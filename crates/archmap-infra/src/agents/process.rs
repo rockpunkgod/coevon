@@ -91,6 +91,30 @@ pub(super) fn stream(
     )
 }
 
+/// Poll the host's durable stop token even while the child is silent.
+pub fn turn_pipe(
+    command: Command,
+    input: Vec<u8>,
+    cancel: &AtomicBool,
+    timeout: Duration,
+    mut stopped: impl FnMut() -> Result<bool, String>,
+    mut on_line: impl FnMut(&str) -> Result<(), String>,
+) -> Result<ExitStatus, String> {
+    stream_impl(
+        command,
+        input,
+        cancel,
+        timeout,
+        false,
+        Until::AllEnded,
+        |event| match event {
+            Output::Line(line) => on_line(line),
+            Output::Elapsed(_) if stopped()? => Err("Agent cancelled".into()),
+            Output::Elapsed(_) => Ok(()),
+        },
+    )
+}
+
 /// For questions that only read something, such as a version or a list of models. The answer is complete when the
 /// program ends, even if it left a helper running. Turns and reviews must use `stream`.
 pub(super) fn query(
@@ -196,7 +220,9 @@ fn stream_impl(
     // Set once the program itself has ended: its status, when that was seen, and when its last line arrived.
     let mut ended: Option<(ExitStatus, Instant, Instant)> = None;
     let outcome = loop {
-        observe(Output::Elapsed(started.elapsed()))?;
+        if let Err(e) = observe(Output::Elapsed(started.elapsed())) {
+            break Err(e);
+        }
         if cancel.load(Ordering::Acquire) {
             break Err("Agent cancelled".into());
         }
