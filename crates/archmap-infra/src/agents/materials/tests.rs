@@ -158,7 +158,9 @@ fn rejected_first_event_keeps_material_off_the_input_pipe() {
         child,
         b"private-fixture\n".to_vec(),
         &AtomicBool::new(false),
-        Duration::from_secs(10),
+        // Only an upper bound: the handler rejects the first line as soon as it arrives. A cold PowerShell start on a
+        // busy CI runner can take longer than ten seconds, which used to end the test as a timeout instead.
+        Duration::from_secs(60),
         true,
         &mut |_| {},
         |_, _| Err("Rejected initializer".into()),
