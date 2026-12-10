@@ -33,7 +33,7 @@ menu-choose-repo = Choose code repository…
 menu-reveal = Show in File Explorer
 menu-roles = Roles and models
 menu-agents = Workspace agents
-menu-activity = Questions, map proposals and functions
+menu-activity = Questions, map proposals and functions to place
 menu-extensions = Extensions
 menu-strict = Strict workflow: requirements, dispatch, item-by-item review
 menu-appearance = Appearance
@@ -73,7 +73,7 @@ title-pane = Side panel: details and chat
 title-pane-tip = Side panel: details and chat (Ctrl+I)
 title-search = Search steps, interfaces, files or functions
 menu-open-project-tip = Pick the folder with the code: its map opens, or one is drafted from the code, without a model
-menu-open-map-tip = When the map is kept apart from the code
+menu-open-map-tip = When the map is stored outside the code folder
 menu-choose-repo-tip = When the map isn't in the code repository, pick the repository it belongs to
 menu-strict-tip = Adds Tasks and New requirement; the map, to-do and changes stay as they are
 menu-language-tip = The language of the interface; the words in a map are the project's own and stay as written
@@ -153,7 +153,7 @@ todo-strict-tasks = { $count ->
 }
 todo-selected = { $selected } of { $total } selected
 todo-empty = The to-do list is empty
-todo-empty-said = Select steps on the map and choose Add to to-do, or turn a plan from the chat into items here.
+todo-empty-said = Select steps on the map and choose “Add to to-do”, or turn a plan from the chat into items here.
 todo-go-graph = Pick steps on the map
 todo-check-dispatch = Dispatch { $item }
 todo-check-select = Select { $item }
@@ -173,7 +173,7 @@ todo-places = { $count ->
    *[other] { $count } places
 }
 todo-writes-map = Updates the map
-todo-keeps-map = Leaves the map
+todo-keeps-map = Doesn't change the map
 todo-fix-map = Fix the map
 todo-draw-map = Draw the map
 todo-map-only-tip = Changes only the map file. When done it comes back as a map update for you to review; it takes effect once reviewed
@@ -347,7 +347,7 @@ group-current = Current: { $name }
 group-find = Find in the repo group…
 group-find-tip = Module library: every repository's stages, steps and interfaces, by name, description or function name
 group-manage = Manage the repo group…
-group-start = Repo group: several repositories together…
+group-start = Repo group: view several repositories together…
 group-missing-here = This repository isn't on this computer. Clone it from its Git address in the repo group.
 group-added = Added to the repo group: { $names }.
 group-no-git = { $names }: no Git repository there.
@@ -355,7 +355,7 @@ group-already = These repositories are already in the group.
 group-add-folder = Add folder…
 group-add-folder-tip = A repository, or a folder holding several; you can also drag folders into the window
 group-clone = Clone from a Git address…
-group-clone-tip = Cloned with your own Git; Coevon keeps no accounts or tokens
+group-clone-tip = Cloned with your own Git; the application doesn't store accounts or tokens
 group-check = Check for updates
 group-check-tip = Ask each repository's remote for new commits; your code isn't changed
 group-pull-all = Pull all
@@ -396,7 +396,7 @@ group-branch = Branch
 group-clone-title = Clone from a Git address
 group-clone-where = Choose where…
 group-cancel = Cancel
-group-clone-said = Cloned with your own Git. Coevon keeps no accounts or tokens; Git asks you to sign in when it needs to.
+group-clone-said = Cloned with your own Git. The application doesn't store accounts or tokens; Git asks you to sign in when it needs to.
 group-cloning-said = Cloning { $name }; it appears in the repo group when done.
 group-file-name = repo-group
 group-saved = Saved. Put it in your team's repository and others open the same group.
@@ -632,7 +632,7 @@ details-asked-in-task = Asked in task "{ $named }"
 details-asked-in-task-2 = Asked in a task
 details-also-on = Also on { $join }
 details-how-are-these-criteria = How are these criteria used?
-details-they-re-written-on = They're written on this step and saved with the map. At review each one is judged as passed, not passed or can't tell; a step without criteria is reviewed against the general delivery standard.
+details-they-re-written-on = They're written on this step and saved with the map. At review each one is judged as passed, failed or can't tell; a step without criteria is reviewed against the general delivery standard.
 details-save-acceptance-criteria = Save acceptance criteria
 details-there-are-changes-not = There are changes not yet written to the map.
 details-map-changed-or-step = The map changed, or this step is no longer on it, so nothing was saved. What you filled in is still here.
@@ -642,11 +642,11 @@ details-not-saved-what-you = Not saved; what you filled in is still here:{" "}
 details-reload-press-save =
     {""}
     Reload the map (F5) and press Save again.
-details-no-tests-bound-yet = No tests bound yet. Bind test cases from a JUnit report and imported results show on each step as red, green or expired.
+details-no-tests-bound-yet = No tests bound yet. Bind test cases from a JUnit report and imported results show on each step as red, green or out of date.
 details-count-3 = { $count ->
     [one] 1 test case bound
    *[other] { $count } test cases bound
-}: red if any fails, green if all pass; after the code changes, old results are marked expired and don't count as passing.
+}: red if any fails, green if all pass; after the code changes, old results are marked out of date and don't count as passing.
 details-bound-tests-one-per = Bound tests (one per line, as classname::name from JUnit)
 details-save-bindings = Save bindings
 details-import-test-results = Import test results
@@ -756,7 +756,7 @@ tasks-open-in-file-explorer = Open in File Explorer
 tasks-worktree-folder-no-longer = The worktree folder no longer exists.
 tasks-copy-worktree-path = Copy worktree path
 tasks-worktree-path-copied = Worktree path copied
-tasks-task-questions-map-proposals = Task questions, map proposals and functions
+tasks-task-questions-map-proposals = Task questions, map proposals and functions to place
 tasks-hand-over-phase = Hand over the phase…
 tasks-send-back-start-new = Send back and start a new round…
 tasks-copy-task-summary = Copy task summary
@@ -782,8 +782,8 @@ tasks-first-prepares-revert-commit = First prepares a revert commit for you to r
 tasks-go = Go to { $next }
 tasks-start = Start { $provider }
 tasks-start-independent-review = Start independent review
-tasks-review-by-hand = Review by hand
-tasks-review-by-hand-2 = Review it by hand
+tasks-review-by-hand = Review manually
+tasks-review-by-hand-2 = Review manually
 tasks-phase-s-usage = This phase's usage: { $text }
 tasks-review-you = Review: you
 tasks-review = Review: { $job } ({ $checker })
@@ -843,7 +843,7 @@ tasks-outside-plan = { $count ->
 tasks-all-within-plan = All within the plan
 tasks-frozen-settings = Frozen settings
 tasks-set-at-dispatch-they = Set at dispatch; they don't change
-tasks-not-passed = Not passed
+tasks-not-passed = Failed
 tasks-not-relevant-phase = Not relevant to this phase
 tasks-can-t-be-verified = Can't be verified
 tasks-no-verdict-yet = No verdict yet
@@ -857,7 +857,7 @@ tasks-text-10 = { $count ->
 tasks-checked = { $done } of { $count } checked
 tasks-task-has-no-item = This task has no item-by-item review: it came from a hand-written to-do, a technical plan or a version from before the upgrade. Sign-off looks only at each phase's review verdict.
 tasks-when-does-item-pass = When does an item pass?
-tasks-item-passes-when-at = An item passes when at least one phase judges it passed and no phase judges it not passed. If every phase judges it not relevant or can't verify it, sign-off needs a written reason.
+tasks-item-passes-when-at = An item passes when at least one phase judges it passed and no phase judges it failed. If every phase judges it not relevant or can't verify it, sign-off needs a written reason.
 tasks-item = Item { $key }
 tasks-no-phase-has-given = No phase has given a verdict yet.
 tasks-text-11 = { $role }: { $verdictLabel }{ $v }
@@ -909,21 +909,21 @@ tasks-phase-hasn-t-been = This phase hasn't been reviewed yet.
 tasks-reason-for-passing-or = Reason for passing or sending back
 tasks-say-what-you-checked = Say what you checked, or what needs to change
 tasks-i-ve-checked-under = I've checked the { $t ->
-    [one] 1 file
+    [one] file
    *[other] { $t } files
-} under Changed files
+} under “Changed files”
 tasks-choose-verdict = Choose a verdict
 tasks-verdict-for-item = Verdict for item { $key }
 tasks-basis-what-you-looked = Basis: what you looked at and how you judged
 tasks-basis-for-item = Basis for item { $key }
 tasks-mark-rest-as-passed = Mark the rest as passed, on the reason above
-tasks-pass-by-hand = Pass by hand
-tasks-send-back-by-hand = Send back by hand
-tasks-read-worktree-changes-first = Read the worktree changes first. A review by hand only counts for what you've seen.
+tasks-pass-by-hand = Pass manually
+tasks-send-back-by-hand = Send back manually
+tasks-read-worktree-changes-first = Read the worktree changes first. A manual review only counts for what you've seen.
 tasks-check-changes-first-then = Check the changes first, then tick the box above.
 tasks-every-acceptance-condition-needs = Every acceptance condition needs a verdict and a basis.
 tasks-fill-in-reason-first = Fill in the reason first.
-tasks-one-item-was-judged = One item was judged not passed, so this phase can only be sent back.
+tasks-one-item-was-judged = One item was judged as failed, so this phase can only be sent back.
 tasks-checking-task-s-evidence = Checking the task's evidence…
 tasks-red-lines-are-checked = The red lines are checked once this step is done.
 tasks-no-required-tests-were = No required tests were set at dispatch.
@@ -1008,8 +1008,8 @@ tasks-worktree-its-changes-are = The worktree and its changes are kept. The last
 tasks-limits-for-new-round = Limits for the new round: leave them to keep them, change them to set new ones, clear them for no limit.
 tasks-no-limit = No limit
 tasks-leave-empty-for-no = Leave empty for no limit
-tasks-most-actions = Most actions
-tasks-most-minutes = Most minutes
+tasks-most-actions = Max actions
+tasks-most-minutes = Max minutes
 tasks-agent-hand-over = Agent to hand over to
 tasks-model-hand-over = Model to hand over to
 tasks-reasoning-effort = Reasoning effort
@@ -1037,7 +1037,7 @@ tasks-default-effort = Default effort
 
 ## Kit
 kit-working = Working
-kit-by-hand = By hand
+kit-by-hand = Manual
 effort-minimal = Minimal
 effort-low = Low
 effort-medium = Medium
@@ -1072,11 +1072,11 @@ run-workspace-2 = { $agent } · this workspace
 run-task-3 = { $agent } · task "{ $of }"
 run-reading = Reading
 run-waiting-for-review = Waiting for review
-run-not-passed = Not passed
+run-not-passed = Failed
 run-can-t-tell = Can't tell
 run-tests-pass = Tests pass
 run-tests-fail = Tests fail
-run-tests-expired = Tests expired
+run-tests-expired = Tests out of date
 run-running = Running
 run-waiting = Waiting
 run-sent-back-redo = Sent back to redo
@@ -1341,7 +1341,7 @@ chat-model = Model
 chat-refresh-models = Refresh models
 chat-waiting-for-reply = Waiting for a reply
 chat-ask-about-project = Ask about this project
-chat-answers-look-only-at = Answers look only at what you give and change no files.
+chat-answers-look-only-at = Answers use only what you provide and don't change any files.
 chat-see-plan-first-then = See the plan first, then decide whether to change
 chat-pick-steps-add-them = Pick steps and add them to the context; a plan can go straight to the to-do list.
 chat-start-from-business-goal = Start from the business goal
@@ -1435,7 +1435,7 @@ graph-click-answer = { $id } · { $count ->
     [one] 1 open question
    *[other] { $count } open questions
 }; click to answer
-graph-expired = Expired
+graph-expired = Out of date
 graph-open-questions = { $id } { $title } · open questions
 graph-map-difference-proposal-waiting = Map difference proposal waiting for approval { $name }
 graph-version = {" "}· version { $ver }
@@ -1467,7 +1467,7 @@ graph-write = Write
 graph-call = Call
 graph-configure = Configure
 graph-changed-2 = Changed
-graph-not-passed = Not passed
+graph-not-passed = Failed
 graph-waiting-for-you = Waiting for you
 graph-not-dispatched-yet = Not dispatched yet
 graph-not-finished = Not finished
@@ -1499,7 +1499,7 @@ main-repo-group-s-repositories = The repo group's repositories, by number
 main-find-in-repo-group = Find in the repo group: every repository's stages, steps and interfaces
 main-back-previous-or-next = Back to the previous or next map you opened, across repositories too; when drilled in, up one level
 main-move-between-steps = Move between steps
-main-open-or-close-current = Open or close the current page's tags
+main-open-or-close-current = Open or close the current page's sections
 main-shift-arrow-keys-shift = Shift+arrow keys / Shift+click
 main-select-run-flow = Select a run of the flow
 main-ctrl-click-ctrl-space = Ctrl+click / Ctrl+Space
@@ -1531,7 +1531,7 @@ main-match-code = ⚠ { $count ->
 main-map-file-changed-was = The map file changed and was read again.
 main-pick-folder-with-code = Pick the folder with the code
 main-see-sample-project = See the sample project
-main-open-map-file-kept = Open a map file kept apart…
+main-open-map-file-kept = Open a map file stored separately…
 main-start-from-project = Start from a project
 main-pick-folder-with-code-2 = Pick the folder with the code: its map opens if it has one; if not, one is drafted from the code, without a model, for you to review.
 main-map-can-t-be = This map can't be opened
@@ -1773,7 +1773,7 @@ review-who-reviews = Who reviews
 review-you = You
 review-reviewing-role = { $name }: reviewing role
 review-choose-or-type-model = Choose or type a model
-review-order = Order
+review-order = Sequence
 review-what-s-sent = What's sent
 review-role-may-change-only = This role may change only the ticked files; going outside them is stopped by the red lines.
 review-no-files-pick-go = No files to pick. Go back to the to-do list and add the files this item may change.
@@ -1787,7 +1787,7 @@ review-at-start-gets-work = At the start it gets: the work to do, the files it m
 review-see-implementation-prompt-will = See the implementation prompt that will be frozen
 review-copy-prompt = Copy prompt
 review-prompt-copied = Prompt copied
-review-review-by-hand = Review · by hand
+review-review-by-hand = Review · manual
 review-you-look-at-delivery = You look at the delivery note, the changes and the required test results on this computer. Nothing goes to a model.
 review-review = Review · { $provider } · { $reviewModel }
 review-at-review-gets-phase = At review it gets: the phase's goal, the steps, the code, the delivery note and the required test results.
@@ -1855,7 +1855,7 @@ entry-text-2 = { $name }  { $word }
 entry-draw-architecture-map-was = "Draw the architecture map" was added to the to-do list.
 entry-have-agent-draw-map = Have an agent draw the map
 entry-map-has-no-steps = This map has no steps yet
-entry-draft-from-code-or-agent = Coevon can draft it from the code with no model, usually in under a minute (a few minutes for a large project), or an agent can draw it.
+entry-draft-from-code-or-agent = You can draft it from the code without a model, usually in under a minute (a few minutes for a large project), or have an agent draw it.
 entry-draft-from-code = Draft from the code
 entry-agent-reads-code-architecture = An agent reads the code the architecture-map way and draws the stages, steps and interfaces. When done it comes back as a map update for you to review; it takes effect once you do.
 entry-map-drawing-work-in = The map-drawing work is in the to-do list
@@ -2059,7 +2059,7 @@ flow-text = { $count ->
     [one] 1 question
    *[other] { $count } questions
 }
-flow-tests-expired-code-changed = Tests expired: the code changed, so old results don't count as passing
+flow-tests-expired-code-changed = Tests out of date: the code changed, so old results don't count as passing
 flow-tests-failed-some-bound = Tests failed: some bound tests failed or errored
 flow-tests-passed-all-bound = Tests passed: all bound tests pass on the current code
 flow-parallel = Parallel
@@ -2152,8 +2152,8 @@ tags-closed = Closed
 tags-alt = { $open } (Alt+{ $index })
 tags-close = Close
 tags-open-2 = Open
-tags-unpin = Unpin { $name }
-tags-pin-so-stays-open = Pin { $name } so it stays open when other tags open
+tags-unpin = Unpin “{ $name }”
+tags-pin-so-stays-open = Pin “{ $name }” so it stays open when other sections open
 
 ## Notifications
 notify-waiting-for-you-new = Waiting for you: { $count } new, { $count2 } in all
@@ -2169,8 +2169,8 @@ notify-open-archmap-see = Open ArchMap to see it
 ## Tips
 tips-click-step-try = Click a step to try it
 tips-right-pane-says-what = The right pane says what it does, where its code is and what changing it would reach.
-tips-once-selected = Once selected
-tips-you-can-ask-what = You can ask what it does, or raise a business requirement for it.
+tips-once-selected = After selecting a step or interface
+tips-you-can-ask-what = You can ask what it does or raise a requirement for it.
 
 ## App
 app-something-went-wrong-in = Something went wrong in the window; tasks aren't affected. The reason is in the log and you can keep going; if it keeps happening, restart ArchMap
@@ -2233,7 +2233,7 @@ guide-after-stopping-round-can = After stopping, the round can't go on where it 
 guide-see-why-was-sent = See why it was sent back and start a new round
 guide-review-evidence-says-what = The review evidence says what didn't pass. Say what to change, then start a new round.
 guide-review-what-will-be = Review what will be merged
-guide-every-phase-passed-review = Every phase passed review. The review checks the receipt once first; nothing is committed until you confirm.
+guide-every-phase-passed-review = Every phase passed review. The merge review verifies the review receipt first; nothing is committed until you confirm.
 guide-nothing-committed-target-branch = Nothing is committed and the target branch isn't changed until you confirm.
 guide-deal-with-reason-then = Deal with the reason, then review again
 guide-not-merged-into-target = Not merged into the target branch yet. Once you've dealt with the reasons below, you can review and confirm the same content again.
@@ -2281,9 +2281,9 @@ tl-review-done = Review done
 tl-review-interrupted = Review interrupted
 tl-required-test-started = Required test started
 tl-required-test-finished = Required test finished
-tl-didn-t-pass-exit = Didn't pass · exit code { $code }
+tl-didn-t-pass-exit = Failed · exit code { $code }
 tl-no-result = No result
-tl-required-test-expired = Required test expired
+tl-required-test-expired = Required test out of date
 tl-required-test-interrupted = Required test interrupted
 tl-review-results-confirmed = Review results confirmed
 tl-ready-merge = Ready to merge
@@ -2411,7 +2411,7 @@ view-task = this task
 view-text-4 = "{ $title }"
 view-can-be-checked-once = It can be checked once every phase has passed review
 view-interrupted = Interrupted
-view-expired = Expired
+view-expired = Out of date
 view-not-run-yet = Not run yet
 view-no-command-set-yet = No command set yet
 view-stopped-as-asked-didn = Stopped as asked, didn't finish
@@ -2569,7 +2569,7 @@ pmaps-can-t-find-archmap = Can't find ArchMap's data folder
 pmaps-can-t-read-repository = Can't read the repository folder's name
 pmaps-there-s-already-file = There's already a file there; choose another place
 pmaps-pick-whole-project = This folder is inside a project. Pick the whole project's folder, “{ $top }”.
-pmaps-map-in-repository = This map is in the repository. Drafting from the code is only for maps kept in Coevon's own folder; nothing is written into the repository.
+pmaps-map-in-repository = This map is in the repository. Drafting from the code is only for maps kept in the application's own folder; nothing is written into the repository.
 pmaps-map-has-steps-now = This map has steps now, so it wasn't drawn over.
 pmaps-choose-where-map-file = Choose where the map file goes
 pmaps-can-t-find-map = Can't find the map's folder
@@ -2695,8 +2695,8 @@ dispatch-review-several-phases-picked-map = Several phases picked this map; take
 dispatch-review-project-has-uncommitted-changes = The project has uncommitted changes. Commit or undo them first, then dispatch.
 dispatch-review-choose-agent-implements = { $role }: choose the agent that implements.
 dispatch-review-choose-how-s-reviewed = { $role }: choose how it's reviewed.
-dispatch-review-enter-review-model-or = { $role }: enter the review model, or change it to review by hand.
-dispatch-review-review-implementation-use-same = { $role }: review and implementation use the same model, which isn't an independent review. Choose another review model, or review by hand.
+dispatch-review-enter-review-model-or = { $role }: enter the review model, or switch to manual review.
+dispatch-review-review-implementation-use-same = { $role }: review and implementation use the same model, which isn't an independent review. Choose another review model, or switch to manual review.
 dispatch-review-tick-at-least-one = { $name }: tick at least one file it may change.
 
 ## Service: next
@@ -2708,7 +2708,7 @@ next-finish-phase-depends-on = Finish the phase it depends on first
 next-can-be-reviewed-once = It can be reviewed once every phase has delivered
 
 ## Service: map_updates
-map-updates-map-update-agent-handed = The map update the agent handed in has something Coevon can't read. Have the agent run the check and fix it until it passes, then hand it in.
+map-updates-map-update-agent-handed = The map update the agent handed in contains something the application can't read. Have the agent run the check and fix it until it passes, then hand it in.
 map-updates-no-map-update-waiting = No map update is waiting for review
 map-updates-after-accepting-map-check = After accepting, the map check fails: { $first }
 map-updates-map-update-agent-handed-2 = The map update the agent handed in isn't complete JSON; there's an error near line { $line }. Have the agent fix it, then hand it in.
@@ -2927,8 +2927,8 @@ redlines-task-s-content-changed = The task's content changed while checking; ref
 redlines-review-verdict-for-earlier = The review verdict is for an earlier snapshot
 redlines-phase-didn-t-pass = A phase didn't pass
 redlines-waiting-for-phases-review = Waiting for the phases' review verdicts
-redlines-waiting-for-sign-off = Waiting for a sign-off reason by hand
-redlines-signed-off-with-reason = Signed off with a reason given by hand
+redlines-waiting-for-sign-off = Waiting for a manually entered sign-off reason
+redlines-signed-off-with-reason = Signed off with a manually entered reason
 redlines-item = Item { $key }: { $text }. { $detail }
 redlines-checked-frozen-role-scope = Checked the frozen role scope and { $changes_count ->
     [one] 1 net change
@@ -3117,7 +3117,7 @@ acceptance-item-verdict-given-twice = Item { $key }: the verdict is given twice.
 acceptance-item-enter-review-reason = Item { $key }: enter the review reason.
 acceptance-item-review-verdict-missing = Item { $key }: the review verdict is missing.
 acceptance-each-acceptance-condition-can = Each acceptance condition can have only one sign-off reason.
-acceptance-phase-judged-not-passed = A phase judged it not passed.
+acceptance-phase-judged-not-passed = A phase judged it as failed.
 acceptance-phase-still-has-no = A phase still has no review verdict.
 acceptance-every-phase-judged-not = Every phase judged it not relevant or couldn't verify it; enter a sign-off reason.
 acceptance-passed-no-sign-off = It passed; no sign-off reason is needed.
@@ -3127,7 +3127,7 @@ acceptance-sign-off-reasons-include = The sign-off reasons include items outside
 
 ## Runtime: run_host/external
 external-external-map-mark-doesn = This external map mark doesn't belong to the current project
-external-external-map-over-material = The external map is over this material's limit; split it, or edit the task's copy by hand
+external-external-map-over-material = The external map is over this material's limit; split it, or edit the task's copy manually
 external-external-map-delivery-over = The external map delivery is over the size limit
 external-external-map-delivery-s = The external map delivery's JSON isn't valid. { $e }
 external-external-map-delivery-s-2 = The external map delivery's note is missing
@@ -3160,7 +3160,7 @@ review-required-required-test-has-no = Required test { $name } has no usable res
 
 ## Runtime: run_host/review
 review-phase-s-changes-for = This phase's changes for the material review are over 96 KiB; split the phase, or choose a review that can look at the worktree itself
-review-external-map-s-differences = The external map's differences are over the material limit; review by hand or split the phase
+review-external-map-s-differences = The external map's differences are over the material limit; review manually or split the phase
 review-give-valid-verdict-reason = Give a valid verdict and reason for every acceptance condition of this phase.
 
 ## Runtime: run_host/integrate
@@ -3208,7 +3208,7 @@ check-settings-source-outside-source = settings_source is outside the source roo
 check-file-in-settings-source = A file in settings_source doesn't exist: { $file }
 check-setting-can-t-be = { $id }: setting { $k } can't be found in { $files }
 check-structure-check-passed-older =
-    The structure check passed. Older code locations use the compatible check; see unverified anchors with anchors status.
+    The structure check passed. Older code locations get a compatibility check; run “anchors status” to see unverified anchors.
     {""}
 check-map-code-don-t =
     The map and the code don't match:
@@ -3486,7 +3486,7 @@ repo-group-git-checking-for-updates-didn = Checking for updates didn't succeed: 
 repo-group-git-git-s-answer-can = Git's answer can't be read: { $counts }
 repo-group-git-you-have-uncommitted-changes = You have uncommitted changes; commit them before pulling.
 repo-group-git-branch-has-no-remote = This branch has no remote branch, so there's nowhere to pull from.
-repo-group-git-both-sides-have-new = Both sides have new commits; merge them in Git. Coevon doesn't merge for you.
+repo-group-git-both-sides-have-new = Both sides have new commits; merge them in Git. They aren't merged automatically.
 
 ## Library: board/native
 board-native-task-record-out-bounds = The task record is out of bounds
@@ -3596,7 +3596,7 @@ collab-default = Default
 collab-permission = Permission
 collab-ro = Read only
 collab-ws = Can edit
-collab-read-only-reason = Claude and Antigravity are read-only and only see the materials Coevon gives them; only Codex can edit files in an isolated copy.
+collab-read-only-reason = Claude and Antigravity are read-only and only see the materials provided to them; only Codex can edit files in an isolated copy.
 collab-allow = Allowed paths (one per line)
 collab-deny = Forbidden paths (one per line)
 collab-maxseconds = Time limit (seconds)
@@ -3717,7 +3717,7 @@ collab-returned = Work was returned to a member
 
 collab-merge-accept = Confirm merge
 
-collab-project-storage = Teams are saved per project in Coevon’s own data, not in the repository.
+collab-project-storage = Teams are saved per project in the application's own data, not in the repository.
 
 collab-issue-member-id = A member is duplicated or unrecognized; add it again.
 

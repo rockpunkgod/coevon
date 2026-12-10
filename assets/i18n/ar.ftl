@@ -9,7 +9,7 @@ nav-work = العمل مع الوكلاء
 nav-graph = الخريطة
 nav-flow = التدفق
 nav-modules = الواجهات
-nav-todo = قائمة المهام
+nav-todo = قائمة الأعمال
 nav-changes = التغييرات
 nav-tasks = المهام
 
@@ -36,7 +36,7 @@ menu-choose-repo = اختيار مستودع الكود…
 menu-reveal = إظهار في مستكشف الملفات
 menu-roles = الأدوار والنماذج
 menu-agents = وكلاء مساحة العمل
-menu-activity = الأسئلة واقتراحات الخريطة والدوال
+menu-activity = الأسئلة واقتراحات الخريطة وتصنيف الدوال
 menu-extensions = الإضافات
 menu-strict = سير العمل الصارم: المتطلبات والإسناد والمراجعة بندًا بندًا
 menu-appearance = المظهر
@@ -47,7 +47,7 @@ menu-motion = الحركة
 menu-motion-system = حسب إعداد الحركة في النظام
 menu-motion-on = الحركة مفعّلة
 menu-motion-reduced = تقليل الحركة
-menu-language = اللغة
+menu-language = اللغة · Language
 menu-language-system = حسب إعداد النظام
 menu-keys = اختصارات لوحة المفاتيح
 
@@ -69,7 +69,7 @@ host-language-unknown = هذه اللغة غير متاحة، لذا تبقى ا
 nav-graph-tip = الخريطة (Ctrl+1)
 nav-flow-tip = التدفق (Ctrl+2)
 nav-modules-tip = الواجهات (Ctrl+3)
-nav-todo-tip = قائمة المهام (Ctrl+4)
+nav-todo-tip = قائمة الأعمال (Ctrl+4)
 nav-changes-tip = التغييرات التي لم تُودَع بعد، أيًّا كان صاحبها (Ctrl+5)
 nav-tasks-tip = المهام (Ctrl+6)
 title-decisions-tip = ما ينتظرك؛ اختر عنصرًا للانتقال إلى حيث يُعالَج (Ctrl+J)
@@ -80,9 +80,9 @@ title-pane = اللوحة الجانبية: التفاصيل والمحادثة
 title-pane-tip = اللوحة الجانبية: التفاصيل والمحادثة (Ctrl+I)
 title-search = البحث في الخطوات أو الواجهات أو الملفات أو الدوال
 menu-open-project-tip = اختر مجلد الكود: تُفتح خريطته، أو تُرسم مسودة خريطة من الكود دون نموذج
-menu-open-map-tip = عندما تُحفظ الخريطة بعيدًا عن الكود
+menu-open-map-tip = عندما تُحفظ الخريطة خارج مجلد الكود
 menu-choose-repo-tip = عندما لا تكون الخريطة في مستودع الكود، اختر المستودع الذي تنتمي إليه
-menu-strict-tip = يضيف المهام والمتطلب الجديد؛ وتبقى الخريطة وقائمة المهام والتغييرات كما هي
+menu-strict-tip = يضيف المهام والمتطلب الجديد؛ وتبقى الخريطة وقائمة الأعمال والتغييرات كما هي
 menu-language-tip = لغة الواجهة؛ كلمات الخريطة ملك للمشروع وتبقى كما كُتبت
 
 ## Changes page
@@ -177,7 +177,7 @@ changes-copy-follow = نسخ طلب تحديث الخريطة
 changes-copy-follow-tip = نسخ لوكيل: جعل الخريطة مطابقة للكود
 
 ## To-do
-todo-tab = قائمة المهام
+todo-tab = قائمة الأعمال
 todo-history-tab = سجل التغييرات
 todo-copy-selected = نسخ المحدد
 todo-copy-selected-tip = نسخ العناصر المؤشَّر عليها (Ctrl+Shift+C)
@@ -185,7 +185,7 @@ todo-clear = مسح
 todo-clear-tip = إزالة كل العناصر من القائمة
 todo-strict-on = تشغيل سير العمل الصارم
 todo-strict-on-tip = يُشغَّل ويُوقَف أيضًا من المزيد › الإضافات
-todo-title = قائمة المهام
+todo-title = قائمة الأعمال
 todo-strict-tasks = { $count ->
     [zero] ليس لهذا المشروع سجلات مهام من سير العمل الصارم.
     [one] لهذا المشروع سجل مهمة واحد من سير العمل الصارم.
@@ -195,8 +195,8 @@ todo-strict-tasks = { $count ->
    *[other] لهذا المشروع { $count } سجل مهام من سير العمل الصارم.
 }
 todo-selected = { $selected } من { $total } محددة
-todo-empty = قائمة المهام فارغة
-todo-empty-said = حدّد خطوات على الخريطة واختر إضافة إلى قائمة المهام، أو حوّل هنا خطة من المحادثة إلى عناصر.
+todo-empty = قائمة الأعمال فارغة
+todo-empty-said = حدّد خطوات على الخريطة واختر «إضافة إلى قائمة الأعمال»، أو أنشئ خطة في المحادثة ثم انقلها إلى هنا.
 todo-go-graph = اختيار خطوات على الخريطة
 todo-check-dispatch = إسناد { $item }
 todo-check-select = تحديد { $item }
@@ -251,8 +251,8 @@ todo-review = المراجعة والإسناد
 todo-preparing = جارٍ التحقق من نطاق المهمة…
 todo-review-next = سترى بعد ذلك ملفات كل دور وما سيُرسَل. لا تُنشأ أشجار العمل (worktree) إلا بعد تأكيدك.
 todo-give-own-tip = بلا إسناد: نسخ طلب واحد مع نطاقه لوكيلك الخاص (Ctrl+Shift+C)
-todo-pick-first = أشّر أولًا في قائمة المهام على ما تريد نسخه.
-todo-order-label = قائمة المهام، { $count ->
+todo-pick-first = أشّر أولًا في قائمة الأعمال على ما تريد نسخه.
+todo-order-label = قائمة الأعمال، { $count ->
     [zero] { $count } عناصر
     [one] عنصر واحد
     [two] عنصران
@@ -279,7 +279,7 @@ todo-copied-paste = { $count ->
 todo-remove-ask = إزالة { $item }؟
 todo-remove-said = تُزال معه ملاحظته ونطاقه. لا يمكن التراجع عن ذلك.
 todo-remove-do = إزالة
-todo-clear-ask = مسح قائمة المهام؟
+todo-clear-ask = مسح قائمة الأعمال؟
 todo-clear-said = { $count ->
     [zero] لا شيء لإزالته.
     [one] سيُزال العنصر. لا يمكن التراجع عن ذلك.
@@ -459,7 +459,7 @@ group-current = الحالي: { $name }
 group-find = البحث في مجموعة المستودعات…
 group-find-tip = مكتبة الوحدات: أقسام كل مستودع وخطواته وواجهاته، بالاسم أو الوصف أو اسم الدالة
 group-manage = إدارة مجموعة المستودعات…
-group-start = مجموعة المستودعات: عدة مستودعات معًا…
+group-start = مجموعة المستودعات: عرض عدة مستودعات معًا…
 group-missing-here = هذا المستودع غير موجود على هذا الحاسوب. استنسخه من عنوان Git الخاص به في مجموعة المستودعات.
 group-added = أُضيف إلى مجموعة المستودعات: { $names }.
 group-no-git = { $names }: لا يوجد مستودع Git هناك.
@@ -467,7 +467,7 @@ group-already = هذه المستودعات موجودة في المجموعة �
 group-add-folder = إضافة مجلد…
 group-add-folder-tip = مستودع، أو مجلد يحوي عدة مستودعات؛ ويمكنك أيضًا سحب المجلدات إلى النافذة
 group-clone = استنساخ من عنوان Git…
-group-clone-tip = يُستنسخ بـ Git الخاص بك؛ لا يحتفظ Coevon بأي حسابات أو رموز
+group-clone-tip = يُستنسخ بـ Git الخاص بك؛ لا تُحفظ أي حسابات أو رموز
 group-check = البحث عن تحديثات
 group-check-tip = سؤال المستودع البعيد لكل مستودع عن إيداعات جديدة؛ لا يتغير كودك
 group-pull-all = سحب الكل
@@ -508,7 +508,7 @@ group-branch = الفرع
 group-clone-title = استنساخ من عنوان Git
 group-clone-where = اختيار المكان…
 group-cancel = إلغاء
-group-clone-said = يُستنسخ بـ Git الخاص بك. لا يحتفظ Coevon بأي حسابات أو رموز؛ ويطلب منك Git تسجيل الدخول عند الحاجة.
+group-clone-said = يُستنسخ بـ Git الخاص بك. لا تُحفظ أي حسابات أو رموز؛ ويطلب منك Git تسجيل الدخول عند الحاجة.
 group-cloning-said = جارٍ استنساخ { $name }؛ سيظهر في مجموعة المستودعات عند الانتهاء.
 group-file-name = repo-group
 group-saved = تم الحفظ. ضعه في مستودع فريقك فيفتح الآخرون المجموعة نفسها.
@@ -591,13 +591,13 @@ details-notes = ملاحظات
 details-how-change = كيفية التغيير
 details-copy-change-order = نسخ طلب التغيير
 details-copy-change-order-paste = نسخ طلب التغيير للصقه لوكيل (Ctrl+C)
-details-add-do = إضافة إلى قائمة المهام
-details-add-do-list-hand = إضافة إلى قائمة المهام لتسليمها لاحقًا إلى وكيل معًا (Ctrl+Enter)
+details-add-do = إضافة إلى قائمة الأعمال
+details-add-do-list-hand = إضافة إلى قائمة الأعمال لتسليمها لاحقًا إلى وكيل معًا (Ctrl+Enter)
 details-preview-change-order = معاينة طلب التغيير
 details-goals-pick-any = الأهداف (اختر ما تشاء)
 details-write-change-order = كتابة طلب تغيير
 details-properties = الخصائص
-details-click-step-or-interface = انقر خطوة أو واجهة لترى كودها وإلى أين يصل تغييرها.
+details-click-step-or-interface = انقر على خطوة أو واجهة لترى كودها وإلى أين يصل تغييرها.
 details-how-do-i-select = كيف أحدد عدة عناصر؟
 details-shift-click-select-run = Shift مع النقر لتحديد سلسلة؛ وCtrl مع النقر لإضافة عنصر في كل مرة.
 details-text = : { $note }
@@ -621,7 +621,7 @@ details-function-has-changes-not = في هذه الدالة تغييرات غي�
 details-ask = سؤال
 details-ask-about-function-step = السؤال عن هذه الدالة والخطوة التي هي فيها
 details-copy-change-order-for = نسخ طلب تغيير لهذه الدالة للصقه لوكيلك
-details-add-do-list-under = إضافة إلى قائمة المهام تحت الخطوة التي تنتمي إليها
+details-add-do-list-under = إضافة إلى قائمة الأعمال تحت الخطوة التي تنتمي إليها
 details-open-in-vs-code = فتح في VS Code
 details-code = كود { $str }
 details-code-2 = الكود
@@ -790,7 +790,7 @@ details-open-questions = أسئلة مفتوحة ({ $count })
 details-answer-sent = أُرسلت الإجابة
 details-related-map-proposals-waiting = اقتراحات خريطة مرتبطة بانتظار الاعتماد ({ $count })
 details-proposal-handled = عولج الاقتراح
-details-code-changed-so-old = تغيّر الكود، فانتهت صلاحية النتيجة القديمة ولا تُحسب نجاحًا؛ أعد تشغيل الاختبارات واستوردها ليعود الأحمر أو الأخضر.
+details-code-changed-so-old = تغيّر الكود، فلم تعد النتيجة القديمة محدّثة ولا تُحسب نجاحًا؛ أعد تشغيل الاختبارات واستوردها ليعود الأحمر أو الأخضر.
 details-some-bound-tests-failed = فشلت بعض الاختبارات المرتبطة أو انتهت بخطأ، لذا لا يُعد هذا ناجحًا.
 details-all-bound-tests-pass = كل الاختبارات المرتبطة تنجح على الكود الحالي.
 details-state-no-results-imported = الحالة: لم تُستورد نتائج للاختبارات المرتبطة بعد.
@@ -822,7 +822,7 @@ details-not-saved-what-you = لم يُحفظ؛ ما ملأته لا يزال ه�
 details-reload-press-save =
     {""}
     أعد قراءة الخريطة (F5) واضغط حفظ مرة أخرى.
-details-no-tests-bound-yet = لا اختبارات مرتبطة بعد. اربط حالات اختبار من تقرير JUnit لتظهر النتائج المستوردة على كل خطوة بالأحمر أو الأخضر أو كمنتهية الصلاحية.
+details-no-tests-bound-yet = لا اختبارات مرتبطة بعد. اربط حالات اختبار من تقرير JUnit لتظهر النتائج المستوردة على كل خطوة بالأحمر أو الأخضر أو بعلامة «غير محدّث».
 details-count-3 = { $count ->
     [zero] لا حالات اختبار مرتبطة
     [one] حالة اختبار واحدة مرتبطة
@@ -830,7 +830,7 @@ details-count-3 = { $count ->
     [few] { $count } حالات اختبار مرتبطة
     [many] { $count } حالةَ اختبار مرتبطة
    *[other] { $count } حالة اختبار مرتبطة
-}: أحمر إن فشلت أي حالة، وأخضر إن نجحت كلها؛ وبعد تغيّر الكود تُعلَّم النتائج القديمة منتهية الصلاحية ولا تُحسب نجاحًا.
+}: أحمر إن فشلت أي حالة، وأخضر إن نجحت كلها؛ وبعد تغيّر الكود تُعلَّم النتائج القديمة بأنها غير محدّثة ولا تُحسب نجاحًا.
 details-bound-tests-one-per = الاختبارات المرتبطة (واحد في كل سطر، بصيغة classname::name من JUnit)
 details-save-bindings = حفظ الروابط
 details-import-test-results = استيراد نتائج الاختبارات
@@ -923,8 +923,8 @@ tasks-you = أنت
 tasks-pick-task = اختر مهمة
 tasks-task-s-progress-its = يظهر هنا تقدّم المهمة وأدلتها وما عليك أن تقرره.
 tasks-no-tasks-yet = لا مهام بعد
-tasks-in-do-list-tick = في قائمة المهام، أشّر على عناصر واختر المراجعة والإسناد. بعد تأكيدك تظهر المهمة هنا.
-tasks-open-do-list = فتح قائمة المهام
+tasks-in-do-list-tick = في قائمة الأعمال، أشّر على عناصر واختر «المراجعة والإسناد». بعد تأكيدك تظهر المهمة هنا.
+tasks-open-do-list = فتح قائمة الأعمال
 tasks-couldn-t-read-tasks = تعذّرت قراءة المهام: { $error }
 tasks-project-has-no-tasks = لا مهام لهذا المشروع بعد.
 tasks-text = { $count ->
@@ -968,7 +968,7 @@ tasks-open-in-file-explorer = فتح في مستكشف الملفات
 tasks-worktree-folder-no-longer = مجلد شجرة العمل لم يعد موجودًا.
 tasks-copy-worktree-path = نسخ مسار شجرة العمل
 tasks-worktree-path-copied = نُسخ مسار شجرة العمل
-tasks-task-questions-map-proposals = أسئلة المهمة واقتراحات الخريطة والدوال
+tasks-task-questions-map-proposals = أسئلة المهمة واقتراحات الخريطة وتصنيف الدوال
 tasks-hand-over-phase = تسليم المرحلة…
 tasks-send-back-start-new = إعادة وبدء جولة جديدة…
 tasks-copy-task-summary = نسخ ملخص المهمة
@@ -1091,7 +1091,7 @@ tasks-text-10 = { $count ->
    *[other] تم التحقق من الـ { $count } كلها
 }
 tasks-checked = تم التحقق من { $done } من { $count }
-tasks-task-has-no-item = لا مراجعة بندًا بندًا لهذه المهمة: جاءت من عنصر مهام كُتب يدويًا، أو من خطة تقنية، أو من إصدار سابق للتحديث. الاعتماد ينظر فقط إلى حكم المراجعة في كل مرحلة.
+tasks-task-has-no-item = لا مراجعة بندًا بندًا لهذه المهمة: جاءت من عنصر في قائمة الأعمال كُتب يدويًا، أو من خطة تقنية، أو من إصدار سابق للتحديث. الاعتماد ينظر فقط إلى حكم المراجعة في كل مرحلة.
 tasks-when-does-item-pass = متى ينجح البند؟
 tasks-item-passes-when-at = ينجح البند عندما تحكم مرحلة واحدة على الأقل بنجاحه ولا تحكم أي مرحلة بعدم نجاحه. إذا حكمت كل المراحل بأنه لا علاقة له بها أو تعذّر عليها التحقق منه، فالاعتماد يحتاج سببًا مكتوبًا.
 tasks-item = البند { $key }
@@ -1163,7 +1163,7 @@ tasks-i-ve-checked-under = تحققت من { $t ->
     [few] الملفات الـ { $t }
     [many] الملفات الـ { $t }
    *[other] الملفات الـ { $t }
-} في الملفات المتغيرة
+} في «الملفات المتغيرة»
 tasks-choose-verdict = اختر حكمًا
 tasks-verdict-for-item = الحكم على البند { $key }
 tasks-basis-what-you-looked = الأساس: ما الذي نظرت إليه وكيف حكمت
@@ -1340,7 +1340,7 @@ run-not-passed = لم ينجح
 run-can-t-tell = يتعذّر الحكم
 run-tests-pass = الاختبارات تنجح
 run-tests-fail = الاختبارات تفشل
-run-tests-expired = انتهت صلاحية الاختبارات
+run-tests-expired = الاختبارات غير محدّثة
 run-running = قيد التشغيل
 run-waiting = بالانتظار
 run-sent-back-redo = أُعيد للتعديل
@@ -1489,8 +1489,8 @@ panels-approved-proposal-added-do = اعتُمد الاقتراح { $name } ({ $
     [few] { $count } إدخالات
     [many] { $count } إدخالًا
    *[other] { $count } إدخال
-}) وأُضيف إلى قائمة المهام؛ وتتحقق المراجعة من تنفيذ كل إدخال.
-panels-rejected-proposal-version-won = رُفض الاقتراح { $name }؛ لن يدخل هذا الإصدار قائمة المهام.
+}) وأُضيف إلى قائمة الأعمال؛ وتتحقق المراجعة من تنفيذ كل إدخال.
+panels-rejected-proposal-version-won = رُفض الاقتراح { $name }؛ لن يدخل هذا الإصدار قائمة الأعمال.
 panels-not-approved = لم يُعتمد:{" "}
 panels-not-rejected = لم يُرفض:{" "}
 panels-can-t-read-map = تعذّرت قراءة خريطة مهمة الاقتراح:{" "}
@@ -1617,9 +1617,9 @@ chat-model = النموذج
 chat-refresh-models = تحديث النماذج
 chat-waiting-for-reply = بانتظار رد
 chat-ask-about-project = اسأل عن هذا المشروع
-chat-answers-look-only-at = الإجابات لا تنظر إلا فيما تعطيه ولا تغيّر أي ملف.
+chat-answers-look-only-at = لا تعتمد الإجابات إلا على ما تقدّمه، ولا تغيّر أي ملف.
 chat-see-plan-first-then = اطّلع على الخطة أولًا، ثم قرّر هل تغيّر
-chat-pick-steps-add-them = اختر خطوات وأضفها إلى السياق؛ ويمكن أن تذهب الخطة مباشرة إلى قائمة المهام.
+chat-pick-steps-add-them = اختر خطوات وأضفها إلى السياق؛ ويمكن أن تذهب الخطة مباشرة إلى قائمة الأعمال.
 chat-start-from-business-goal = ابدأ من هدف العمل
 chat-you-ll-see-goal = سترى أولًا الهدف والتدفق وشروط القبول. لا يُسند شيء قبل تأكيدك.
 chat-earlier = الأقدم
@@ -1628,7 +1628,7 @@ chat-asked-for = المطلوب { $requested }
 chat-dispatched = أُسند
 chat-text-2 = { $name } { $state }{ $task }
 chat-model-service-says-round = تقول خدمة النموذج إن هذه الجولة استخدمت هذا النموذج
-chat-chose = المختار { $requested }
+chat-chose = النموذج المختار: { $requested }
 chat-model-service-didn-t = لم تذكر خدمة النموذج أي نموذج استخدمت؛ هذا هو الذي اخترته
 chat-not-finished = لم يكتمل
 chat-version = { $t } · الإصدار { $version }
@@ -1640,8 +1640,8 @@ chat-what-counts-as-done = ما الذي يُعد منجزًا
 chat-past-versions-are-for = الإصدارات السابقة للاطلاع فقط.
 chat-round-s-usage = استهلاك هذه الجولة: { $line }
 chat-give-feedback = إبداء ملاحظات
-chat-move-do = نقل إلى قائمة المهام
-chat-plan-has-no-work = لا عناصر عمل في هذه الخطة مسندة إلى أدوار، فلا شيء يُنقل إلى قائمة المهام.
+chat-move-do = نقل إلى قائمة الأعمال
+chat-plan-has-no-work = لا عناصر عمل في هذه الخطة مسندة إلى أدوار، فلا شيء يُنقل إلى قائمة الأعمال.
 chat-technical-breakdown = التفصيل التقني
 chat-alternatives = البدائل
 chat-differences-between-versions = الفروق بين الإصدارات
@@ -1650,11 +1650,11 @@ chat-requested-model = النموذج المطلوب { $requested } · { $t }
 chat-selected-steps = الخطوات المختارة{"  "}
 chat-attachments = المرفقات{"  "}
 chat-run-evidence = أدلة التشغيل
-chat-records-looked-at = السجلات التي رُوجعت
+chat-records-looked-at = سجل الاطلاع
 chat-find-on-map = العثور على { $id } في الخريطة
 chat-item-isn-t-tied = هذا العنصر غير مرتبط بأي خطوة في الخريطة بعد.
-chat-after-adding-do-list = بعد إضافته إلى قائمة المهام، املأ الملفات التي يجوز له تغييرها.
-chat-add-only-item-do = إضافة هذا العنصر وحده إلى قائمة المهام
+chat-after-adding-do-list = بعد إضافته إلى قائمة الأعمال، املأ الملفات التي يجوز له تغييرها.
+chat-add-only-item-do = إضافة هذا العنصر وحده إلى قائمة الأعمال
 chat-version-same = هذا الإصدار مطابق.
 chat-choose-model-2 = اختر نموذجًا
 chat-default-reasoning-effort = جهد الاستدلال الافتراضي
@@ -1731,7 +1731,7 @@ graph-click-answer = { $id } · { $count ->
     [many] { $count } سؤالًا مفتوحًا
    *[other] { $count } سؤال مفتوح
 }؛ انقر للإجابة
-graph-expired = منتهي الصلاحية
+graph-expired = غير محدّث
 graph-open-questions = { $id } { $title } · أسئلة مفتوحة
 graph-map-difference-proposal-waiting = اقتراح فروق للخريطة بانتظار الاعتماد { $name }
 graph-version = {" "}· الإصدار { $ver }
@@ -1806,7 +1806,7 @@ graph-requirement-2 = المتطلب:{" "}
 ## Main window
 main-search = بحث
 main-clear-search-trace-selection = مسح البحث والتتبع والتحديد
-main-map-flow-interfaces-do = الخريطة والتدفق والواجهات وقائمة المهام والتغييرات؛ ومع سير العمل الصارم المهام أيضًا
+main-map-flow-interfaces-do = الخريطة والتدفق والواجهات وقائمة الأعمال والتغييرات؛ ومع سير العمل الصارم المهام أيضًا
 main-repo-group-s-repositories = مستودعات المجموعة حسب الرقم
 main-find-in-repo-group = البحث في مجموعة المستودعات: أقسام كل المستودعات وخطواتها وواجهاتها
 main-back-previous-or-next = العودة إلى الخريطة المفتوحة السابقة أو التالية، حتى بين المستودعات؛ وعند الدخول إلى العمق، الصعود مستوى واحدًا
@@ -1818,12 +1818,12 @@ main-ctrl-click-ctrl-space = Ctrl+النقر / Ctrl+المسافة
 main-add-selection-one-at = الإضافة إلى التحديد واحدًا تلو الآخر
 main-select-whole-stage = تحديد القسم كله
 main-trace-downstream-upstream = التتبع باتجاه المصب / المنبع
-main-add-do-list-in = الإضافة إلى قائمة المهام؛ وفي المحادثة: الإرسال
-main-copy-ticked-do-items = نسخ عناصر المهام المؤشَّر عليها
-main-show-or-hide-right = إظهار اللوحة اليمنى أو إخفاؤها
+main-add-do-list-in = الإضافة إلى قائمة الأعمال؛ وفي المحادثة: الإرسال
+main-copy-ticked-do-items = نسخ عناصر قائمة الأعمال المؤشَّر عليها
+main-show-or-hide-right = إظهار اللوحة الجانبية أو إخفاؤها
 main-open-another-map = فتح خريطة أخرى
 main-read-map-again = إعادة قراءة الخريطة
-main-move-between-search-content = التنقل بين البحث والمحتوى واللوحة اليمنى
+main-move-between-search-content = التنقل بين البحث والمحتوى واللوحة الجانبية
 main-shift-f10-menu-key = Shift+F10 / مفتاح القائمة
 main-context-menu = القائمة المختصرة
 main-map-drag-wheel = الخريطة: سحب / عجلة
@@ -1847,7 +1847,7 @@ main-match-code = ⚠ { $count ->
 main-map-file-changed-was = تغيّر ملف الخريطة وأُعيدت قراءته.
 main-pick-folder-with-code = اختر مجلد الكود
 main-see-sample-project = عرض المشروع النموذجي
-main-open-map-file-kept = فتح ملف خريطة محفوظ بعيدًا…
+main-open-map-file-kept = فتح ملف خريطة محفوظ في مكان آخر…
 main-start-from-project = ابدأ بمشروع
 main-pick-folder-with-code-2 = اختر مجلد الكود: تُفتح خريطته إن كانت له؛ وإلا تُرسم مسودة خريطة من الكود دون نموذج، لتراجعها أنت.
 main-map-can-t-be = لا يمكن فتح هذه الخريطة
@@ -1873,7 +1873,7 @@ main-file-not-found = الملف غير موجود: { $path }
 main-can-t-open = تعذّر الفتح: { $message }
 main-trace-downstream = التتبع باتجاه المصب
 main-trace-upstream = التتبع باتجاه المنبع
-main-add-do-list = إضافة إلى قائمة المهام
+main-add-do-list = إضافة إلى قائمة الأعمال
 main-copy-ids = نسخ المعرّفات
 main-copied = نُسخ: { $label }
 main-how-use = طريقة الاستخدام…
@@ -2115,15 +2115,15 @@ drill-more-not-drawn-2 = { $more } أخرى لم تُرسم.
 drill-more = {" "}و{ $count } أخرى
 
 ## Dispatch review
-review-back-do = العودة إلى قائمة المهام
+review-back-do = العودة إلى قائمة الأعمال
 review-dispatch-review-sheet = ورقة مراجعة الإسناد
 review-branch = { $count ->
-    [zero] { $count } عناصر مهام
-    [one] عنصر مهام واحد
-    [two] عنصرا مهام
-    [few] { $count } عناصر مهام
-    [many] { $count } عنصرًا من المهام
-   *[other] { $count } عنصر مهام
+    [zero] { $count } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $count } عناصر
+    [many] { $count } عنصرًا
+   *[other] { $count } عنصر
 } · { $count2 ->
     [zero] { $count2 } أدوار
     [one] دور واحد
@@ -2166,7 +2166,7 @@ review-choose-or-type-model = اختر نموذجًا أو اكتبه
 review-order = الترتيب
 review-what-s-sent = ما يُرسل
 review-role-may-change-only = لا يجوز لهذا الدور تغيير غير الملفات المؤشَّر عليها؛ والخروج عنها توقفه الخطوط الحمراء.
-review-no-files-pick-go = لا ملفات للاختيار. عُد إلى قائمة المهام وأضف الملفات التي يجوز لهذا العنصر تغييرها.
+review-no-files-pick-go = لا ملفات للاختيار. عُد إلى قائمة الأعمال وأضف الملفات التي يجوز لهذا العنصر تغييرها.
 review-no-required-tests-add = لا اختبارات مطلوبة. أضفها هنا عند الحاجة؛ وتُضبط الأوامر في المهام.
 review-test-name-for-example = اسم الاختبار، مثلًا billing-check
 review-add-required-test = { $name }: إضافة اختبار مطلوب
@@ -2255,13 +2255,13 @@ entry-map-with-no-steps = { $why } أُنشئت خريطة بلا خطوات ب�
 entry-not-made-reason-in = لم تُنشأ. السبب في الرسائل أسفل النافذة.
 entry-didn-t-succeed = لم ينجح
 entry-text-2 = { $name }  { $word }
-entry-draw-architecture-map-was = أُضيفت «رسم خريطة البنية» إلى قائمة المهام.
-entry-have-agent-draw-map = جعل وكيل يرسم الخريطة
+entry-draw-architecture-map-was = أُضيف العنصر «ارسم خريطة البنية» إلى قائمة الأعمال.
+entry-have-agent-draw-map = طلب رسم الخريطة من وكيل
 entry-map-has-no-steps = لا خطوات في هذه الخريطة بعد
-entry-draft-from-code-or-agent = يمكن لـ Coevon إعداد مسودة من الكود دون نموذج، عادةً في أقل من دقيقة (بضع دقائق للمشروع الكبير)، أو يمكن لوكيل رسمها.
-entry-draft-from-code = مسودة من الكود
+entry-draft-from-code-or-agent = يمكن إعداد مسودة من الكود دون نموذج، عادةً في أقل من دقيقة (بضع دقائق للمشروع الكبير)، أو طلب رسمها من وكيل.
+entry-draft-from-code = إعداد مسودة من الكود
 entry-agent-reads-code-architecture = يقرأ وكيل الكود بطريقة خريطة البنية ويرسم الأقسام والخطوات والواجهات. عند الانتهاء يعود تحديثًا للخريطة لتراجعه، ويسري بعد مراجعتك.
-entry-map-drawing-work-in = عمل رسم الخريطة في قائمة المهام
+entry-map-drawing-work-in = عمل رسم الخريطة في قائمة الأعمال
 entry-once-you-review-dispatch = بعد أن تراجعه وتسنده يبدأ وكيل الرسم. عند الانتهاء يعود تحديثًا للخريطة لتراجعه، وتظهر الأقسام والخطوات هنا.
 entry-map-being-drawn = الخريطة قيد الرسم
 entry-once-agent-finishes-you = بعد أن ينتهي الوكيل وتراجع أنت، تظهر الأقسام والخطوات هنا.
@@ -2271,7 +2271,7 @@ entry-nothing-fix-yet-have = لا شيء يُصلح بعد. اجعل وكيلً�
 entry-map-drawing-work-already = عمل رسم الخريطة جارٍ بالفعل؛ عرض التقدّم
 entry-map-fixing-work-already = عمل إصلاح الخريطة جارٍ بالفعل؛ عرض التقدّم
 entry-have-agent-fix-map = جعل وكيل يصلح الخريطة
-entry-update-map-was-added = أُضيفت «تحديث الخريطة» إلى قائمة المهام؛ وهي لا تغيّر إلا هذه الخطوات التي لا تطابق الكود.
+entry-update-map-was-added = أُضيف العنصر «تحديث الخريطة» إلى قائمة الأعمال؛ وهو لا يغيّر إلا هذه الخطوات التي لا تطابق الكود.
 entry-more =
     {""}
     …و{ $shown } أخرى
@@ -2310,8 +2310,8 @@ activity-for-now-can-only = يمكن الآن رؤيته فقط، لا اعتم�
 activity-approved = معتمد
 activity-rejected = مرفوض
 activity-state = الحالة { $kind }
-activity-s-in-do-list = هو في قائمة المهام.
-activity-add-do-list-again = إضافته إلى قائمة المهام مرة أخرى
+activity-s-in-do-list = هو في قائمة الأعمال.
+activity-add-do-list-again = إضافته إلى قائمة الأعمال مرة أخرى
 activity-choose-where-belongs = اختر أين تنتمي…
 activity-belongs-no-step = لا تنتمي إلى أي خطوة
 activity-where-belongs = أين تنتمي { $code }
@@ -2376,9 +2376,9 @@ drillin-line = السطر { $int }
 drillin-reply-being-written-ask = يُكتب رد الآن. اسأل عن هذه الدالة بعد انتهائه أو إيقافه.
 drillin-about-function = عن الدالة { $str } ({ $str2 } { $lines }):{" "}
 drillin-copied-change-order-for = نُسخ طلب التغيير لـ { $str }؛ الصقه لوكيلك.
-drillin-function-isn-t-in = هذه الدالة ليست في أي خطوة من الخريطة، فلا يمكن إدخالها في قائمة المهام؛ انسخ طلب التغيير وسلّمه إلى وكيل مباشرة.
+drillin-function-isn-t-in = هذه الدالة ليست في أي خطوة من الخريطة، فلا يمكن إدخالها في قائمة الأعمال؛ انسخ طلب التغيير وسلّمه إلى وكيل مباشرة.
 drillin-function = الدالة { $str } ({ $str2 } { $lines }): { $note }
-drillin-added-do-list = أُضيف إلى قائمة المهام.
+drillin-added-do-list = أُضيف إلى قائمة الأعمال.
 drillin-path-too-long-click = هذا المسار طويل جدًا. انقر شريط المسار للعودة إلى مستوى سابق، ثم انزل من جديد.
 drillin-file-can-t-be = تعذّر العثور على هذا الملف؛ ربما نُقل.
 
@@ -2462,7 +2462,7 @@ hostui-not-checked-yet = لم يُتحقق بعد
 hostui-click-check-again = انقر للتحقق مرة أخرى
 hostui-check-again = { $text }، التحقق مرة أخرى
 hostui-can-t-watch-agent = تعذّرت مراقبة نشاط الوكلاء؛ لكنه يُحدَّث عند عودتك إلى النافذة: { $message }
-hostui-added-do-list-in = أُضيف إلى قائمة المهام ({ $host ->
+hostui-added-do-list-in = أُضيف إلى قائمة الأعمال ({ $host ->
     [zero] { $host } عناصر
     [one] عنصر واحد
     [two] عنصران
@@ -2496,7 +2496,7 @@ flow-text = { $count ->
     [many] { $count } سؤالًا
    *[other] { $count } سؤال
 }
-flow-tests-expired-code-changed = انتهت صلاحية الاختبارات: تغيّر الكود، فلا تُحسب النتائج القديمة نجاحًا
+flow-tests-expired-code-changed = الاختبارات غير محدّثة: تغيّر الكود، فلا تُحسب النتائج القديمة نجاحًا
 flow-tests-failed-some-bound = فشلت الاختبارات: فشلت بعض الاختبارات المرتبطة أو انتهت بخطأ
 flow-tests-passed-all-bound = نجحت الاختبارات: كل الاختبارات المرتبطة تنجح على الكود الحالي
 flow-parallel = متوازية
@@ -2507,7 +2507,7 @@ flow-off-main-path = {" "}(خارج المسار الرئيسي)
 selection-ask-about-selection-read = السؤال عن المحدد؛ للقراءة فقط، ولا تُنشأ مهمة
 selection-raise-requirement = تقديم متطلب
 selection-raise-requirement-about-selection = تقديم متطلب عن المحدد؛ ويعود الوكيل بخطة يمكنك إسنادها
-selection-add-do-list-ctrl = إضافة إلى قائمة المهام (Ctrl+Enter)
+selection-add-do-list-ctrl = إضافة إلى قائمة الأعمال (Ctrl+Enter)
 selection-copy-change-order-ctrl = نسخ طلب التغيير (Ctrl+C)
 selection-clear-selection = مسح التحديد
 selection-actions-on-selection = إجراءات على المحدد
@@ -2616,8 +2616,8 @@ notify-new-things-are-waiting = { $count } أشياء جديدة تنتظر قر
 notify-open-archmap-see = افتح ArchMap لتراه
 
 ## Tips
-tips-click-step-try = انقر خطوة لتجرّب
-tips-right-pane-says-what = تقول اللوحة اليمنى ما تفعله، وأين كودها، وإلى أين يصل تغييرها.
+tips-click-step-try = انقر على خطوة لتجرّب
+tips-right-pane-says-what = تقول اللوحة الجانبية ما تفعله، وأين كودها، وإلى أين يصل تغييرها.
 tips-once-selected = بعد التحديد
 tips-you-can-ask-what = يمكنك أن تسأل عمّا تفعله، أو أن تقدّم متطلب عمل لها.
 
@@ -2625,15 +2625,15 @@ tips-you-can-ask-what = يمكنك أن تسأل عمّا تفعله، أو أن
 app-something-went-wrong-in = حدث خطأ في النافذة؛ المهام لم تتأثر. السبب مسجل في السجل ويمكنك المتابعة؛ وإن تكرر فأعد تشغيل ArchMap
 
 ## Pane splitter
-splitter-resize-right-pane = تغيير عرض اللوحة اليمنى
+splitter-resize-right-pane = تغيير عرض اللوحة الجانبية
 
 ## Rich text
 markdown-no-description = بلا وصف
 
 ## Words named in XAML
 pane-chat = المحادثة والخطط
-pane-close = إغلاق اللوحة اليمنى
-pane-close-tip = إغلاق اللوحة اليمنى (Ctrl+I)
+pane-close = إغلاق اللوحة الجانبية
+pane-close-tip = إغلاق اللوحة الجانبية (Ctrl+I)
 zoom-out = تصغير
 zoom-out-tip = تصغير (-)
 zoom-fit-tip = الملاءمة للنافذة (0)
@@ -2682,7 +2682,7 @@ guide-after-stopping-round-can = بعد الإيقاف لا يمكن متابع�
 guide-see-why-was-sent = معرفة سبب الإعادة وبدء جولة جديدة
 guide-review-evidence-says-what = تذكر أدلة المراجعة ما الذي لم ينجح. قل ما الذي يجب تغييره، ثم ابدأ جولة جديدة.
 guide-review-what-will-be = مراجعة ما سيُدمج
-guide-every-phase-passed-review = نجحت كل المراحل في المراجعة. تتحقق المراجعة أولًا من الإيصال مرة واحدة؛ ولا يُودَع شيء قبل تأكيدك.
+guide-every-phase-passed-review = اجتازت كل المراحل المراجعة. قبل الدمج يُعاد التحقق من الإيصال؛ ولا يُودَع شيء قبل تأكيدك.
 guide-nothing-committed-target-branch = لا يُودَع شيء ولا يتغير الفرع الهدف قبل تأكيدك.
 guide-deal-with-reason-then = معالجة السبب ثم المراجعة مرة أخرى
 guide-not-merged-into-target = لم يُدمج في الفرع الهدف بعد. بعد معالجة الأسباب أدناه يمكنك مراجعة المحتوى نفسه وتأكيده مرة أخرى.
@@ -2736,7 +2736,7 @@ tl-required-test-started = بدأ الاختبار المطلوب
 tl-required-test-finished = انتهى الاختبار المطلوب
 tl-didn-t-pass-exit = لم ينجح · رمز الخروج { $code }
 tl-no-result = لا نتيجة
-tl-required-test-expired = انتهت صلاحية الاختبار المطلوب
+tl-required-test-expired = الاختبار المطلوب غير محدّث
 tl-required-test-interrupted = انقطع الاختبار المطلوب
 tl-review-results-confirmed = تأكدت نتائج المراجعة
 tl-ready-merge = جاهز للدمج
@@ -2770,7 +2770,7 @@ tl-s = { $ms }.{ $ms2 } ث
 tl-min-s = { $minutes } د { $ms } ث
 
 ## Service calls
-calls-do-item-has-changed = تغيّر عنصر المهام هذا؛ تحقق منه قبل المتابعة.
+calls-do-item-has-changed = تغيّر عنصر قائمة الأعمال هذا؛ تحقق منه قبل المتابعة.
 calls-map-was-switched-refresh = بُدّلت الخريطة؛ حدّث النشاط.
 calls-map-s-activity-list = قائمة نشاط الخريطة ناقصة؛ أعد قراءتها.
 calls-map-being-made-for = انتظر حتى يكتمل إعداد المسودة الحالية أو يتوقف قبل بدء مسودة أخرى.
@@ -2824,15 +2824,15 @@ hchat-there-s-newer-version = يوجد إصدار أحدث من الخطة؛ أ�
 hchat-there-s-newer-version-2 = يوجد إصدار أحدث من الخطة؛ استخدمه.
 hchat-version-has-no-business = لا توجد خطة عمل في هذا الإصدار.
 hchat-plan-has-no-such = لا يوجد هذا البند في الخطة.
-hchat-plan-s-record-has = تغيّر سجل الخطة؛ احذف البند القديم من قائمة المهام ثم أضفه من جديد.
-hchat-linked-existing-do-item = رُبط بالبند الموجود في قائمة المهام · { $title }
-hchat-already-in-do-list = «{ $title }» موجود بالفعل في قائمة المهام.
-hchat-added-do-list = أُضيف إلى قائمة المهام · { $step }
-hchat-for-business-plan-add = في خطة العمل، أضف كل بند إلى قائمة المهام من «التفصيل التقني».
-hchat-round-was-question-there = كانت هذه الجولة سؤالًا؛ لا توجد خطة لنقلها إلى قائمة المهام.
+hchat-plan-s-record-has = تغيّر سجل الخطة؛ احذف العنصر القديم من قائمة الأعمال ثم أضفه من جديد.
+hchat-linked-existing-do-item = رُبط بالعنصر الموجود في قائمة الأعمال · { $title }
+hchat-already-in-do-list = «{ $title }» موجود بالفعل في قائمة الأعمال.
+hchat-added-do-list = أُضيف إلى قائمة الأعمال · { $step }
+hchat-for-business-plan-add = في خطة العمل، أضف كل بند إلى قائمة الأعمال من «التفصيل التقني».
+hchat-round-was-question-there = كانت هذه الجولة سؤالًا؛ لا توجد خطة لنقلها إلى قائمة الأعمال.
 hchat-plan-isn-t-tied = هذه الخطة غير مرتبطة بأي خطوة. أضف خطوات إلى السياق وأعد إعدادها.
-hchat-plan-in-do-list = الخطة في قائمة المهام.
-hchat-plan-in-do-list-2 = الخطة في قائمة المهام؛ احتُفظ بطلبات التغيير التي كتبتها: { $join }
+hchat-plan-in-do-list = الخطة في قائمة الأعمال.
+hchat-plan-in-do-list-2 = الخطة في قائمة الأعمال؛ احتُفظ بطلبات التغيير التي كتبتها: { $join }
 hchat-chosen-can-t-be = { $status }. لا يمكن استخدام النموذج المختار { $model } الآن؛ اختر نموذجًا آخر
 hchat-claude-s-official-list = تضم قائمة Claude الرسمية { $usable_count ->
     [zero] { $usable_count } نماذج
@@ -2876,7 +2876,7 @@ view-task = هذه المهمة
 view-text-4 = «{ $title }»
 view-can-be-checked-once = يمكن فحصها بعد اجتياز كل المراحل المراجعة
 view-interrupted = مُقاطَع
-view-expired = منتهي الصلاحية
+view-expired = غير محدّث
 view-not-run-yet = لم يُشغَّل بعد
 view-no-command-set-yet = لم يُحدَّد أمر بعد
 view-stopped-as-asked-didn = أُوقف كما طلبت، ولم يكتمل
@@ -3038,7 +3038,7 @@ pmaps-can-t-find-archmap = تعذّر العثور على مجلد بيانات 
 pmaps-can-t-read-repository = تعذّرت قراءة اسم مجلد المستودع
 pmaps-there-s-already-file = يوجد ملف هناك بالفعل؛ اختر مكانًا آخر
 pmaps-pick-whole-project = هذا المجلد داخل مشروع. اختر مجلد المشروع كله، «{ $top }».
-pmaps-map-in-repository = هذه الخريطة داخل المستودع. المسودة من الكود مخصصة للخرائط المحفوظة في مجلد Coevon الخاص فقط؛ ولا يُكتب شيء في المستودع.
+pmaps-map-in-repository = هذه الخريطة داخل المستودع. إعداد المسودة من الكود متاح فقط للخرائط المحفوظة في مجلد التطبيق الخاص؛ ولا يُكتب شيء في المستودع.
 pmaps-map-has-steps-now = في هذه الخريطة خطوات الآن، لذا لم يُكتب فوقها.
 pmaps-choose-where-map-file = اختر مكان ملف الخريطة
 pmaps-can-t-find-map = تعذّر العثور على مجلد الخريطة
@@ -3150,7 +3150,7 @@ hsession-task-can-t-be = تعذّر العثور على هذه المهمة؛ ح
 hsession-project-s-tasks-couldn = تعذّرت قراءة مهام المشروع؛ حدّث وحاول مرة أخرى
 hsession-current-map-couldn-t = تعذّرت قراءة الخريطة الحالية
 hsession-map-has-changed-open = تغيّرت الخريطة؛ افتحها مرة أخرى قبل إصلاحها
-hsession-map-do-item-couldn = تعذّر حفظ بند قائمة المهام الخاص بالخريطة؛ يُرجى المحاولة مرة أخرى
+hsession-map-do-item-couldn = تعذّر حفظ عنصر قائمة الأعمال الخاص بالخريطة؛ يُرجى المحاولة مرة أخرى
 hsession-what-you-selected-no = ما حدّدته لم يعد على الخريطة؛ حدّد مرة أخرى.
 hsession-frozen-waiting-for-you = { $task_name } مجمّدة وتنتظر أن تبدأها.
 
@@ -3189,7 +3189,7 @@ next-finish-phase-depends-on = أنهِ المرحلة التي تعتمد عل�
 next-can-be-reviewed-once = يمكن مراجعتها بعد أن تسلّم كل المراحل
 
 ## Service: map_updates
-map-updates-map-update-agent-handed = تحديث الخريطة الذي سلّمه الوكيل فيه ما لا يستطيع Coevon قراءته. اطلب من الوكيل تشغيل الفحص والإصلاح حتى ينجح، ثم تسليمه.
+map-updates-map-update-agent-handed = تحديث الخريطة الذي سلّمه الوكيل فيه ما لا يستطيع التطبيق قراءته. اطلب من الوكيل تشغيل الفحص والإصلاح حتى ينجح، ثم تسليمه.
 map-updates-no-map-update-waiting = لا يوجد تحديث للخريطة بانتظار المراجعة
 map-updates-after-accepting-map-check = بعد القبول يفشل فحص الخريطة: { $first }
 map-updates-map-update-agent-handed-2 = تحديث الخريطة الذي سلّمه الوكيل ليس JSON كاملًا؛ يوجد خطأ قرب السطر { $line }. اطلب من الوكيل إصلاحه ثم تسليمه.
@@ -3219,7 +3219,7 @@ dispatch-freeze-scope-map-covers-has = تغيّر النطاق الذي تغطي
 dispatch-freeze-roles-have-changed-review = تغيّرت الأدوار؛ راجع مرة أخرى.
 dispatch-freeze-some-files-weren-t = لم تُعرض عليك بعض الملفات في ورقة المراجعة؛ راجع مرة أخرى.
 dispatch-freeze-required-tests-set-by = لا يمكن إزالة الاختبارات المطلوبة التي حددتها الخريطة. لتغييرها، غيّر الخريطة أولًا.
-dispatch-freeze-do-items-roles-branch = تغيّرت بنود قائمة المهام أو الأدوار أو الفرع أو الخريطة؛ راجع مرة أخرى.
+dispatch-freeze-do-items-roles-branch = تغيّرت عناصر قائمة الأعمال أو الأدوار أو الفرع أو الخريطة؛ راجع مرة أخرى.
 dispatch-freeze-review-sheet-doesn-t = ورقة المراجعة لا تطابق الوضع الحالي؛ راجع مرة أخرى قبل الإسناد.
 dispatch-freeze-worktree-kept-at = { $e }. الـ worktree محفوظ في { $folder }
 
@@ -3229,8 +3229,8 @@ decisions-question-waiting-for-your = سؤال بانتظار إجابتك
 decisions-agent-asked-question-needs = طرح وكيل سؤالًا ويحتاج إلى مزيد من المعلومات منك.
 decisions-map-differences-waiting-for = فروق الخريطة بانتظار المراجعة
 decisions-check-proposal-s-changes = افحص تغييرات الاقتراح، ثم قرّر ما إذا كنت توافق عليه.
-decisions-version-plan-has-work = في الإصدار { $version } من الخطة بنود عمل في قائمة المهام، تنتظر مراجعتك وإسنادها
-decisions-version-plan-isn-t = الإصدار { $version } من الخطة ليس في قائمة المهام بعد
+decisions-version-plan-has-work = في الإصدار { $version } من الخطة عناصر عمل في قائمة الأعمال، تنتظر مراجعتك وإسنادها
+decisions-version-plan-isn-t = الإصدار { $version } من الخطة ليس في قائمة الأعمال بعد
 
 ## Service: drill/layers
 drill-layers-step-no-longer-on = لم تعد تلك الخطوة على الخريطة. عُد إلى الخريطة وانظر.
@@ -3263,7 +3263,7 @@ map-watch-map-activity-waiting-for = {" "}تعذّر تحديث نشاط الخ�
 
 ## Service: project/legacy
 project-legacy-older-map-difference = فرق سابق في الخريطة { $d }
-project-legacy-older-do-item = بند سابق في قائمة المهام
+project-legacy-older-do-item = عنصر سابق في قائمة الأعمال
 
 ## Service: extensions
 extensions-no-such-extension = لا توجد إضافة كهذه
@@ -3396,8 +3396,8 @@ dispatch-prepare-another-task = مهمة أخرى
 dispatch-prepare-task-still-holds-finish = لا تزال المهمة { $task } تشغل { $join }. أنهِها أو أوقفها أولًا، أو أزل التداخل.
 dispatch-prepare-and = {" "}و{" "}
 dispatch-prepare-map-has-changed-open = تغيّرت الخريطة؛ افتحها مرة أخرى قبل المراجعة.
-dispatch-prepare-choose-at-least-one = اختر بندًا واحدًا على الأقل من قائمة المهام.
-dispatch-prepare-plan-s-record-has = تغيّر سجل الخطة؛ أضفها إلى قائمة المهام مرة أخرى.
+dispatch-prepare-choose-at-least-one = اختر عنصرًا واحدًا على الأقل من قائمة الأعمال.
+dispatch-prepare-plan-s-record-has = تغيّر سجل الخطة؛ أضفها إلى قائمة الأعمال مرة أخرى.
 dispatch-prepare-original-approval-record-missing = سجل الموافقة الأصلي مفقود
 dispatch-prepare-difference-has-no-approval = لا موافقة على هذا الفرق
 dispatch-prepare-plan-s-history-doesn = سجل الخطة غير موجود
@@ -3980,8 +3980,8 @@ proposal-approval-task-map-missing = خريطة المهمة مفقودة
 proposal-approval-task-worktree-missing = worktree المهمة مفقود
 proposal-approval-approval-record-from-current = تعذّر العثور على سجل الموافقة من مساحة العمل الحالية
 proposal-approval-proposal-has-newer-version = للاقتراح إصدار أحدث أو سُحب؛ راجعه مرة أخرى
-proposal-approval-do-difference-doesn-t = فرق بند قائمة المهام لا يطابق البند الأصلي الموافَق عليه
-proposal-approval-do-target-doesn-t = هدف بند قائمة المهام لا يطابق النطاق الموافَق عليه
+proposal-approval-do-difference-doesn-t = فرق عنصر قائمة الأعمال لا يطابق العنصر الأصلي الموافَق عليه
+proposal-approval-do-target-doesn-t = هدف عنصر قائمة الأعمال لا يطابق النطاق الموافَق عليه
 proposal-approval-map-has-no-stages = ليس في الخريطة أقسام
 proposal-approval-object-or-its-stage = الكائن أو قسمه غير مطابق
 proposal-approval-differs-from-what-was = { $field } يختلف عمّا وُوفق عليه
@@ -4055,7 +4055,7 @@ repo-group-git-checking-for-updates-didn = لم ينجح البحث عن الت�
 repo-group-git-git-s-answer-can = تعذّرت قراءة رد Git: { $counts }
 repo-group-git-you-have-uncommitted-changes = لديك تغييرات غير مودَعة؛ أودِعها قبل السحب.
 repo-group-git-branch-has-no-remote = ليس لهذا الفرع فرع بعيد، فلا يوجد مكان للسحب منه.
-repo-group-git-both-sides-have-new = لدى الطرفين إيداعات جديدة؛ ادمجها في Git. لا يدمج Coevon نيابةً عنك.
+repo-group-git-both-sides-have-new = لدى الطرفين إيداعات جديدة؛ ادمجها في Git. لا يتم الدمج تلقائيًا.
 
 ## Library: board/native
 board-native-task-record-out-bounds = سجل المهمة خارج الحدود
@@ -4169,7 +4169,7 @@ collab-default = افتراضي
 collab-permission = الصلاحية
 collab-ro = قراءة فقط
 collab-ws = يمكن التعديل
-collab-read-only-reason = يعمل Claude وAntigravity للقراءة فقط ولا يريان سوى المواد التي يوفرها Coevon؛ وحده Codex يستطيع تعديل الملفات في نسخة معزولة.
+collab-read-only-reason = يعمل Claude وAntigravity للقراءة فقط ولا يريان سوى المواد التي تُقدّم إليهما؛ وحده Codex يستطيع تعديل الملفات في نسخة معزولة.
 collab-allow = المسارات المسموحة (واحد لكل سطر)
 collab-deny = المسارات المحظورة (واحد لكل سطر)
 collab-maxseconds = حد الوقت (ثوانٍ)
@@ -4232,7 +4232,7 @@ collab-team-client-unavailable = هذا الوكيل غير متاح الآن: �
 collab-team-config-invalid = إعداد الفريق غير صالح
 collab-team-disabled = العمل الجماعي معطل
 collab-team-busy = الفريق مشغول بعملية أخرى
-collab-team-brief-empty = اختر مهام أو أدخل موجزًا أولاً
+collab-team-brief-empty = اختر عناصر من قائمة الأعمال أو أدخل موجزًا أولًا
 collab-team-project-required = افتح مشروعًا أولاً
 collab-team-candidate-moved = تغير المرشح؛ راجع من جديد
 collab-team-checkout-dirty = توجد تغييرات معلقة؛ رُفض الدمج
@@ -4290,7 +4290,7 @@ collab-returned = أُعيد العمل إلى عضو
 
 collab-merge-accept = تأكيد الدمج
 
-collab-project-storage = تُحفظ الفرق حسب المشروع في بيانات Coevon الخاصة، لا في المستودع.
+collab-project-storage = تُحفظ الفرق حسب المشروع في بيانات التطبيق الخاصة، لا في المستودع.
 
 collab-issue-member-id = العضو مكرر أو غير معروف؛ أضفه مجددًا.
 
