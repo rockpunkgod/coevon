@@ -1569,26 +1569,47 @@ public sealed class GraphView : UserControl
             (Tr.T("graph-receive-read"), pal.HowColor("收"), false), (Tr.T("graph-write"), pal.HowColor("写"), false), (Tr.T("graph-call"), pal.HowColor("用"), false), (Tr.T("graph-configure"), pal.HowColor("配置"), true),
             (Tr.T("run-loop"), pal.Loop, true),
         };
-        float size = 11.5f, x = 16, y = (float)ActualHeight - 30;
-        float total = items.Sum(i => TextWidth(ds, i.Text, size) + 34) + 12;
-        var box = Area(x - 8, y - 6, total, 26);
-        ds.FillRoundedRectangle(box, 8, 8, Palette.Fade(pal.CardRaised, 0.92f));
-        ds.DrawRoundedRectangle(box, 8, 8, pal.CardStroke, 1);
-        total += TextWidth(ds, Tr.T("graph-changed-2"), size) + 30;
-        box = Area(x - 8, y - 6, total, 26);
-        ds.FillRoundedRectangle(box, 8, 8, Palette.Fade(pal.CardRaised, 0.92f));
-        ds.DrawRoundedRectangle(box, 8, 8, pal.CardStroke, 1);
-        foreach (var (text, c, dashed) in items)
+        const float size = 11.5f;
+        var changed = Tr.T("graph-changed-2");
+        // A row's line samples, text boxes and backdrop all use the same measured widths.
+        // With a docked details pane, even the fully measured legend can need another row.
+        var entries = items.Select(i => (i.Text, i.C, i.Dashed, Changed: false, Width: TextWidth(ds, i.Text, size))).ToList();
+        entries.Add((changed, pal.Text3, false, true, TextWidth(ds, changed, size)));
+        var rows = new List<List<(string Text, Color C, bool Dashed, bool Changed, float Width)>> { new() };
+        float total = 12;
+        foreach (var item in entries)
         {
-            if (dashed) ds.DrawLine(x + 2, y + 7, x + 20, y + 7, c, 2, Dash);
-            else ds.DrawLine(x + 2, y + 7, x + 20, y + 7, c, 2, Round);
-            ds.DrawText(text, Area(x + 26, y - 3, 80, 20), pal.Text2, Fmt(size));
-            x += TextWidth(ds, text, size) + 34;
+            float width = item.Width + (item.Changed ? 30 : 34);
+            if (rows[^1].Count > 0 && total + width > ActualWidth - 16)
+            {
+                rows.Add(new());
+                total = 12;
+            }
+            rows[^1].Add(item);
+            total += width;
         }
-        ds.FillCircle(x + 8, y + 7, 3.5f, pal.Text3);
-        ds.DrawCircle(x + 8, y + 7, 6.5f, pal.Ok, 1.3f);
-        ds.DrawText(Tr.T("graph-changed-2"), Area(x + 20, y - 3, 60, 20), pal.Text2, Fmt(size));
+        float y = (float)ActualHeight - 30 - 30 * (rows.Count - 1);
         DrawRunLegend(ds, size, y - 32);
+        foreach (var row in rows)
+        {
+            float x = 16;
+            var box = Area(x - 8, y - 6, row.Sum(i => i.Width + (i.Changed ? 30 : 34)) + 12, 26);
+            ds.FillRoundedRectangle(box, 8, 8, Palette.Fade(pal.CardRaised, 0.92f));
+            ds.DrawRoundedRectangle(box, 8, 8, pal.CardStroke, 1);
+            foreach (var (text, c, dashed, isChanged, tw) in row)
+            {
+                if (isChanged)
+                {
+                    ds.FillCircle(x + 8, y + 7, 3.5f, pal.Text3);
+                    ds.DrawCircle(x + 8, y + 7, 6.5f, pal.Ok, 1.3f);
+                }
+                else if (dashed) ds.DrawLine(x + 2, y + 7, x + 20, y + 7, c, 2, Dash);
+                else ds.DrawLine(x + 2, y + 7, x + 20, y + 7, c, 2, Round);
+                ds.DrawText(text, Area(x + (isChanged ? 20 : 26), y - 3, tw + 8, 20), pal.Text2, Fmt(size));
+                x += tw + (isChanged ? 30 : 34);
+            }
+            y += 30;
+        }
     }
 
     // ------------------------------------------------------------------ marks that come and go

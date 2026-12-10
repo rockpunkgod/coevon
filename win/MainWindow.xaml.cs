@@ -65,8 +65,6 @@ public sealed partial class MainWindow : Window, IShell
     public MainWindow(LaunchOptions options)
     {
         this.options = options;
-        // The language is known before anything is made, so every part says its words in it from the start.
-        EarlyLanguage();
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -89,7 +87,7 @@ public sealed partial class MainWindow : Window, IShell
         details = new DetailsPane(this);
         chat = new ChatPane(this) { Visibility = Visibility.Collapsed };
         strip = new ActivityStrip(this);
-        selection = new SelectionBar(this);
+        selection = new SelectionBar(this, PageHost);
         StripHost.Child = strip;
         SelectionHost.Child = selection;
         pages["graph"] = graph;
@@ -131,6 +129,7 @@ public sealed partial class MainWindow : Window, IShell
         RequirementMarks();
 
         InitLanguage();
+        LayoutProbe.Start(Root, Environment.GetEnvironmentVariable("ARCHMAP_LAYOUT_PROBE"));
         SetTheme(Environment.GetEnvironmentVariable("ARCHMAP_THEME") ?? savedTheme);
         (Motion.Choice switch { "on" => MotionOn, "reduced" => MotionReduced, _ => MotionSystem }).IsChecked = true;
         SetView(options.View ?? "graph", animate: false);
@@ -149,7 +148,7 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>The person's language from last time (or Windows'), and a test's or a screenshot's, which doesn't change
     /// the person's choice.</summary>
-    static void EarlyLanguage()
+    internal static void EarlyLanguage()
     {
         var choice = "";
         try
@@ -162,6 +161,7 @@ public sealed partial class MainWindow : Window, IShell
         Tr.Choose(choice);
         var asked = Environment.GetEnvironmentVariable("ARCHMAP_LANGUAGE");
         if (!string.IsNullOrEmpty(asked)) Tr.Set(asked);
+        Tr.ApplyFrameworkLanguage();
     }
 
     void PlaceWindow()

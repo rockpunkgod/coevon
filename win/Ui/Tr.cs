@@ -53,6 +53,10 @@ public static class Tr
         return "en";
     }
 
+    /// <summary>WinUI-owned strings follow the resolved interface language, not the content's font locale.</summary>
+    public static void ApplyFrameworkLanguage() =>
+        Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = Current;
+
     /// <summary>Says words in this language from now on, without changing the person's choice (a test or a
     /// screenshot may ask for one); an unknown one leaves the language as it was.</summary>
     public static bool Set(string code)

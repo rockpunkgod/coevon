@@ -6,6 +6,7 @@
     xmlns:ui="using:ArchMap.Ui"
     Title="架构地图">
 
+    <!-- Keep the content locale for Han glyph selection; WinUI resources use PrimaryLanguageOverride. -->
     <Grid x:Name="Root" Language="zh-CN">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

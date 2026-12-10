@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 
 namespace ArchMap.Views;
 
@@ -15,10 +16,16 @@ public sealed partial class SelectionBar : UserControl
     TextBlock label = null!, count = null!;
     ToggleButton down = null!, up = null!;
     Button require = null!;
+    StackPanel row = null!;
+    TextBlock[] secondaryLabels = [];
+    readonly FrameworkElement mapArea;
+    static readonly Size Unbounded = new(double.PositiveInfinity, double.PositiveInfinity);
 
-    public SelectionBar(IShell shell)
+    public SelectionBar(IShell shell, FrameworkElement mapArea)
     {
         this.shell = shell;
+        this.mapArea = mapArea;
+        mapArea.SizeChanged += (_, _) => Fit();
         Visibility = Visibility.Collapsed;
         Build();
         Tr.Changed += () =>
@@ -27,6 +34,7 @@ public sealed partial class SelectionBar : UserControl
             require.Visibility = shell.Strict ? Visibility.Visible : Visibility.Collapsed;
             down.IsChecked = shell.TraceDir == "down";
             up.IsChecked = shell.TraceDir == "up";
+            Fit();
         };
     }
 
@@ -36,7 +44,8 @@ public sealed partial class SelectionBar : UserControl
         // The label and the count keep what they said; everything else is said anew.
         label = Kit.Strong(label?.Text ?? "", wrap: false);
         count = Kit.Hint(count?.Text ?? "", wrap: false);
-        label.MaxWidth = 160;
+        // The selection itself is either shown in full or hidden, not ellipsized.
+        label.TextTrimming = count.TextTrimming = TextTrimming.None;
         label.Margin = new Thickness(8, 0, 4, 0);
         count.Margin = new Thickness(0, 0, 8, 0);
         label.VerticalAlignment = count.VerticalAlignment = VerticalAlignment.Center;
@@ -48,12 +57,33 @@ public sealed partial class SelectionBar : UserControl
         var add = Kit.Secondary("", Tr.T("details-add-do"), () => _ = shell.AddToTodo(), Tr.T("selection-add-do-list-ctrl"));
         var copy = Kit.IconButton("", Tr.T("selection-copy-change-order-ctrl"), shell.CopyBrief);
         var clear = Kit.IconButton("", Tr.T("selection-clear-selection"), shell.ClearSelection);
+        // Keep the actual buttons, their automation names, tooltip and click handlers even in compact mode.
+        secondaryLabels = new ButtonBase[] { down, up, ask, require, add }
+            .Select(b => (TextBlock)((StackPanel)b.Content).Children[1]).ToArray();
+        row = Kit.Row(4, label, count, down, up, ask, require, add, copy, clear);
         Content = new Border
         {
-            Style = Res.Style("FloatingStyle"), Padding = new Thickness(8), Child = Kit.Row(4, label, count, down, up, ask, require, add, copy, clear),
+            Style = Res.Style("FloatingStyle"), Padding = new Thickness(8), Child = row,
             Shadow = new ThemeShadow(), Translation = new Vector3(0, 0, 32),
         };
         AutomationProperties.SetName(this, Tr.T("selection-actions-on-selection"));
+    }
+
+    void Fit()
+    {
+        if (Visibility != Visibility.Visible || mapArea.ActualWidth <= 0) return;
+        // The host is centered in the map's column, with 16 DIP margins on both sides.
+        // Account for the border's padding and stroke too. Measure unconstrained so no clipped
+        // DesiredSize (or RTL offset) can masquerade as a fit.
+        var available = Math.Max(0, mapArea.ActualWidth - 32 - 18);
+        label.Visibility = count.Visibility = Visibility.Visible;
+        foreach (var text in secondaryLabels) text.Visibility = Visibility.Visible;
+        row.Measure(Unbounded);
+        if (row.DesiredSize.Width <= available) return;
+        foreach (var text in secondaryLabels) text.Visibility = Visibility.Collapsed;
+        row.Measure(Unbounded);
+        if (row.DesiredSize.Width <= available) return;
+        label.Visibility = count.Visibility = Visibility.Collapsed;
     }
 
     ToggleButton Trace(string glyph, string text, string direction, string tip)
@@ -77,8 +107,12 @@ public sealed partial class SelectionBar : UserControl
             down.IsChecked = shell.TraceDir == "down";
             up.IsChecked = shell.TraceDir == "up";
         }
-        if (open == (Visibility == Visibility.Visible)) return;
+        var wasOpen = Visibility == Visibility.Visible;
         Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        if (open) Moves.Enter(this, y: 20, milliseconds: 220);
+        if (open)
+        {
+            Fit();
+            if (!wasOpen) Moves.Enter(this, y: 20, milliseconds: 220);
+        }
     }
 }
