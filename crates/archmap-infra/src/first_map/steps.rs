@@ -42,6 +42,7 @@ pub(super) fn stage(
     sid: &str,
     taken: &mut Taken,
     valid: &mut dyn FnMut(&str) -> bool,
+    words: &super::Words,
 ) -> Option<Stage> {
     let part_of = &parts.part_of;
     let members: Vec<usize> = (0..code.len()).filter(|&i| part_of[i] == p).collect();
@@ -180,7 +181,7 @@ pub(super) fn stage(
                 queue.extend(code.callees[c].iter().copied());
             }
         }
-        nodes.push(json!({"id": id, "title": short(&defs[i].name), "what": what(code, i, ext_in(i)), "code": locations}));
+        nodes.push(json!({"id": id, "title": short(&defs[i].name), "what": what(code, i, ext_in(i), words), "code": locations}));
     }
     Some(Stage {
         nodes,
@@ -190,39 +191,58 @@ pub(super) fn stage(
 
 /// What a step does, in facts only: where it is, who calls it (and how many of them from other stages), what it calls,
 /// and what the scanner recognised it as.
-fn what(code: &Code, i: usize, from_other_stages: usize) -> String {
+fn what(code: &Code, i: usize, from_other_stages: usize, words: &super::Words) -> String {
     let f = code.defs[i];
     let names: Vec<String> = code.callees[i]
         .iter()
         .map(|&c| short(&code.defs[c].name))
         .take(3)
         .collect();
-    let mut what = format!("在 {} 第 {} 行。", last_segment(&f.file), f.line);
-    what += &match (code.callers[i].len(), from_other_stages) {
-        (0, _) => "没有找到调用它的地方".to_owned(),
-        (all, 0) => format!("被 {all} 处调用"),
-        (all, ext) => format!("被 {all} 处调用，其中 {ext} 处在别的段"),
+    let mut what = words.say(
+        "first-map-step-where",
+        &[
+            ("file", last_segment(&f.file).into()),
+            ("line", (f.line as i64).into()),
+        ],
+    );
+    let callers = code.callers[i].len() as i64;
+    what += &match (callers, from_other_stages) {
+        (0, _) => words.say("first-map-step-callers-none", &[]),
+        (_, 0) => words.say("first-map-step-callers", &[("count", callers.into())]),
+        (_, outside) => words.say(
+            "first-map-step-callers-outside",
+            &[
+                ("count", callers.into()),
+                ("outside", (outside as i64).into()),
+            ],
+        ),
     };
+    let count = code.callees[i].len();
     what += &if names.is_empty() {
-        "；不调用这个项目里的别的函数。".to_owned()
-    } else if code.callees[i].len() > names.len() {
-        format!(
-            "；调用 {} 等 {} 个。",
-            names.join("、"),
-            code.callees[i].len()
+        words.say("first-map-step-calls-none", &[])
+    } else if count > names.len() {
+        words.say(
+            "first-map-step-calls-more",
+            &[
+                ("names", words.list(&names).into()),
+                ("count", (count as i64).into()),
+            ],
         )
     } else {
-        format!("；调用 {}。", names.join("、"))
+        words.say(
+            "first-map-step-calls",
+            &[("names", words.list(&names).into())],
+        )
     };
     if !code.contexts[i].is_empty() {
-        what += &format!(
-            "扫描认出它是{}。",
-            code.contexts[i]
-                .iter()
-                .copied()
-                .collect::<Vec<_>>()
-                .join("、")
+        let kinds: Vec<_> = code.contexts[i]
+            .iter()
+            .map(|kind| words.context(kind))
+            .collect();
+        what += &words.say(
+            "first-map-step-scanned",
+            &[("kinds", words.list(&kinds).into())],
         );
     }
-    what
+    what.trim_end().to_owned()
 }

@@ -2359,6 +2359,13 @@ drillin-path-too-long-click = هذا المسار طويل جدًا. انقر ش
 drillin-file-can-t-be = تعذّر العثور على هذا الملف؛ ربما نُقل.
 
 ## Drafts
+draft-aside-tests = الاختبارات
+draft-aside-examples = الأمثلة
+draft-aside-others = كود من جهات خارجية
+draft-aside-docs = الوثائق
+draft-aside-generated = الكود المولّد
+draft-aside-build = برامج البناء النصية
+draft-left-root = (المجلد الجذر للمستودع)
 draft-whole-map-marked-as = عُلِّمت الخريطة كلها بأنها رُوجعت ولم تعد معلَّمة كمسودة.
 draft-stages-marked-as-reviewed = عُلِّمت الأقسام { $join } بأنها رُوجعت.
 draft-map-s-steps-reach = تصل خطوات الخريطة إلى { $covered } من { $files } ملفات مصدر ({ $files2 }%).{" "}
@@ -2391,10 +2398,10 @@ draft-text = { $dir } · { $files ->
 }
 draft-not-listed = { $count } مجلدات أخرى غير مذكورة.
 draft-not-drawn-into-map = لم يُرسم في الخريطة
-draft-text-2 = { $why } { $files ->
+draft-text-2 = { $why }: { $files ->
     [zero] { $files } ملفات
-    [one] ملف واحد
-    [two] ملفان
+    [one] ملف واحد ({ $files })
+    [two] ملفان ({ $files })
     [few] { $files } ملفات
     [many] { $files } ملفًا
    *[other] { $files } ملف
@@ -3245,6 +3252,105 @@ main-unrecognized-request = طلب غير معروف: { $e }
 
 ## Service: creating
 creating-code-reading-thread-ended = انتهى خيط قراءة الكود على نحو غير متوقع.
+
+## Service: first_map
+first-map-summary = مسودة مستخلصة من الكود: { $stages ->
+    [zero] { $stages } أقسام
+    [one] قسم واحد ({ $stages })
+    [two] قسمان ({ $stages })
+    [few] { $stages } أقسام
+    [many] { $stages } قسمًا
+   *[other] { $stages } قسم
+}، { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة ({ $steps })
+    [two] خطوتان ({ $steps })
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}. لم يراجعها أحد بعد.
+first-map-summary-reviewed = خريطة مستخلصة من الكود: { $stages ->
+    [zero] { $stages } أقسام
+    [one] قسم واحد ({ $stages })
+    [two] قسمان ({ $stages })
+    [few] { $stages } أقسام
+    [many] { $stages } قسمًا
+   *[other] { $stages } قسم
+}، { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة ({ $steps })
+    [two] خطوتان ({ $steps })
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}. اكتملت المراجعة.
+first-map-version = مسودة
+first-map-stage-and-more = { $name } وغيرها
+first-map-title-in = { $title } ({ $place })
+first-map-list-sep = ،{" "}
+first-map-lane-main = البرنامج الرئيسي
+first-map-lane-isr = المقاطعات
+first-map-lane-task = المهام وخيوط التنفيذ
+first-map-lane-timer = المؤقتات
+first-map-lane-frame = حلقة الإطارات
+first-map-lane-host = نقاط توسعة المضيف
+first-map-context-entry = نقطة دخول
+first-map-context-isr = مقاطعة
+first-map-context-callback = دالة استدعاء راجع للمقاطعة
+first-map-context-task = مهمة أو خيط تنفيذ
+first-map-context-timer = مؤقت
+first-map-context-frame = حلقة إطارات
+first-map-context-host = نقطة توسعة المضيف
+first-map-step-where = في { $file }، السطر { $line }.{" "}
+first-map-step-callers-none = لم يُعثر على أي استدعاء لهذه الدالة
+first-map-step-callers = تُستدعى هذه الدالة من { $count ->
+    [zero] { $count } مواضع
+    [one] موضع واحد ({ $count })
+    [two] موضعين ({ $count })
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+}
+first-map-step-callers-outside = تُستدعى هذه الدالة من { $count ->
+    [zero] { $count } مواضع
+    [one] موضع واحد ({ $count })
+    [two] موضعين ({ $count })
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+}، منها { $outside ->
+    [zero] { $outside } مواضع
+    [one] موضع واحد ({ $outside })
+    [two] موضعان ({ $outside })
+    [few] { $outside } مواضع
+    [many] { $outside } موضعًا
+   *[other] { $outside } موضع
+} في أقسام أخرى
+first-map-step-calls-none = ؛ ولا تستدعي أي دالة أخرى في المشروع.{" "}
+first-map-step-calls = ؛ وتستدعي { $names }.{" "}
+first-map-step-calls-more = ؛ وتستدعي ما مجموعه { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة ({ $count })
+    [two] دالتين ({ $count })
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+}، منها { $names }.{" "}
+first-map-step-scanned = صنّفها الفحص على أنها: { $kinds }.
+first-map-module-found = رصد الفحص استخدام هذه الواجهة في { $count ->
+    [zero] { $count } مواضع
+    [one] موضع واحد ({ $count })
+    [two] موضعين ({ $count })
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+} من الكود. لم يراجعها أحد بعد.
+first-map-nothing-to-draw = لم يُعثر في الكود على دالة يمكن وضعها على الخريطة. قد لا يضم المشروع سوى اختبارات أو أمثلة أو كود بلغة غير مدعومة.
+first-map-malformed = تنسيق المسودة غير صحيح: { $problem }
+first-map-unchecked = لم تجتز المسودة فحص الخريطة: { $problems }
+first-map-problems-sep = ؛{" "}
+first-map-none-passed = لم تجتز أي دالة فحص الخريطة، لذا تعذّر إنشاء المسودة.
+first-map-still-problems = ما زالت في المسودة مشكلات بعد ثلاثة فحوص.
 
 ## Service: dispatch/prepare
 dispatch-prepare-steps = الخطوات

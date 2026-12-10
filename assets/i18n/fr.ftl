@@ -1957,6 +1957,13 @@ drillin-path-too-long-click = Ce chemin est trop long. Cliquez sur la barre de c
 drillin-file-can-t-be = Ce fichier est introuvable ; il a peut-être été déplacé.
 
 ## Drafts
+draft-aside-tests = Tests
+draft-aside-examples = Exemples
+draft-aside-others = Code tiers
+draft-aside-docs = Documentation
+draft-aside-generated = Code généré
+draft-aside-build = Scripts de compilation
+draft-left-root = (dossier racine du dépôt)
 draft-whole-map-marked-as = Toute la carte est marquée comme relue et n'est plus marquée comme ébauche.
 draft-stages-marked-as-reviewed = Sections { $join } marquées comme relues.
 draft-map-s-steps-reach = Les étapes de la carte atteignent { $covered } fichiers source sur { $files } ({ $files2 } %).{" "}
@@ -1984,8 +1991,9 @@ draft-not-listed = { $count ->
    *[other] { $count } dossiers de plus non listés
 }.
 draft-not-drawn-into-map = Non dessiné dans la carte
-draft-text-2 = { $why } { $files ->
+draft-text-2 = { $why } : { $files ->
     [one] { $files } fichier
+    [many] { $files } fichiers
    *[other] { $files } fichiers
 }
 draft-draw-them-in-add = Pour les y dessiner, ajoutez des étapes à la carte, ou faites améliorer la carte par un agent.
@@ -2770,6 +2778,78 @@ main-unrecognized-request = Demande non reconnue : { $e }
 
 ## Service: creating
 creating-code-reading-thread-ended = Le fil de lecture du code s'est arrêté de façon inattendue.
+
+## Service: first_map
+first-map-summary = Ébauche tirée du code : { $stages ->
+    [one] { $stages } section
+    [many] { $stages } sections
+   *[other] { $stages } sections
+}, { $steps ->
+    [one] { $steps } étape
+    [many] { $steps } étapes
+   *[other] { $steps } étapes
+}. Personne ne l’a encore relue.
+first-map-summary-reviewed = Carte tirée du code : { $stages ->
+    [one] { $stages } section
+    [many] { $stages } sections
+   *[other] { $stages } sections
+}, { $steps ->
+    [one] { $steps } étape
+    [many] { $steps } étapes
+   *[other] { $steps } étapes
+}. La relecture est terminée.
+first-map-version = Ébauche
+first-map-stage-and-more = { $name } et autres
+first-map-title-in = { $title } ({ $place })
+first-map-list-sep = ,{" "}
+first-map-lane-main = Programme principal
+first-map-lane-isr = Interruptions
+first-map-lane-task = Tâches et fils d’exécution
+first-map-lane-timer = Minuteries
+first-map-lane-frame = Boucle de rendu
+first-map-lane-host = Points d’extension de l’hôte
+first-map-context-entry = point d’entrée
+first-map-context-isr = interruption
+first-map-context-callback = fonction de rappel d’interruption
+first-map-context-task = tâche ou fil d’exécution
+first-map-context-timer = minuterie
+first-map-context-frame = boucle de rendu
+first-map-context-host = point d’extension de l’hôte
+first-map-step-where = Dans { $file }, ligne { $line }.{" "}
+first-map-step-callers-none = Aucun appel à cette fonction n’a été trouvé
+first-map-step-callers = Cette fonction est appelée depuis { $count ->
+    [one] { $count } endroit
+    [many] { $count } endroits
+   *[other] { $count } endroits
+}
+first-map-step-callers-outside = Cette fonction est appelée depuis { $count ->
+    [one] { $count } endroit
+    [many] { $count } endroits
+   *[other] { $count } endroits
+}, dont { $outside ->
+    [one] { $outside } endroit
+    [many] { $outside } endroits
+   *[other] { $outside } endroits
+} dans d’autres sections
+first-map-step-calls-none = {" "}; elle n’appelle aucune autre fonction du projet.{" "}
+first-map-step-calls = {" "}; elle appelle { $names }.{" "}
+first-map-step-calls-more = {" "}; elle appelle { $count ->
+    [one] { $count } fonction
+    [many] { $count } fonctions
+   *[other] { $count } fonctions
+} au total, dont { $names }.{" "}
+first-map-step-scanned = L’analyse l’identifie comme : { $kinds }.
+first-map-module-found = L’analyse a repéré cette interface dans le code à { $count ->
+    [one] { $count } endroit
+    [many] { $count } endroits
+   *[other] { $count } endroits
+}. Personne ne l’a encore relue.
+first-map-nothing-to-draw = Aucune fonction du code n’a pu être placée sur la carte. Le projet ne contient peut-être que des tests, des exemples ou du code dans un langage non pris en charge.
+first-map-malformed = Le format de l’ébauche est incorrect : { $problem }
+first-map-unchecked = L’ébauche n’a pas passé la vérification de la carte : { $problems }
+first-map-problems-sep = {" "};{" "}
+first-map-none-passed = Aucune fonction n’a passé la vérification de la carte. L’ébauche n’a pas pu être créée.
+first-map-still-problems = L’ébauche présente encore des problèmes après trois vérifications.
 
 ## Service: dispatch/prepare
 dispatch-prepare-steps = étapes

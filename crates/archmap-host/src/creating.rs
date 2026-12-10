@@ -83,6 +83,7 @@ impl Creating {
             stage.clone(),
             wake.clone(),
         );
+        let lang = archmap_infra::i18n::current();
         std::thread::spawn(move || {
             let report = |now: &'static str| {
                 let mut stage = at.lock().unwrap_or_else(|e| e.into_inner());
@@ -91,7 +92,7 @@ impl Creating {
                     wake.now();
                 }
             };
-            let _ = tx.send(first_map::build(&dir, &project, flag, &report));
+            let _ = tx.send(first_map::build(&dir, &project, lang, flag, &report));
             wake.now();
         });
         self.asked += 1;

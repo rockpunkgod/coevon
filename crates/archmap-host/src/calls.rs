@@ -887,16 +887,7 @@ impl crate::Session {
                         // Looked at in full, it is a map like any other: its own words stop calling it a draft.
                         if finished && let Some(map) = doc.as_object_mut() {
                             map.remove("draft");
-                            if let Some(Value::String(summary)) = map.get_mut("summary")
-                                && summary.starts_with("由代码推出的草图")
-                            {
-                                *summary = summary
-                                    .replacen("由代码推出的草图", "由代码推出的地图", 1)
-                                    .replace("还没有人审过。", "已经看过。");
-                            }
-                            if map.get("version").and_then(Value::as_str) == Some("草图") {
-                                map.insert("version".into(), "1".into());
-                            }
+                            archmap_infra::first_map::reviewed(map);
                         }
                         Ok(())
                     },

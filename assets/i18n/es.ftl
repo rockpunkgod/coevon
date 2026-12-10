@@ -1957,6 +1957,13 @@ drillin-path-too-long-click = Esta ruta es demasiado larga. Haz clic en la barra
 drillin-file-can-t-be = Este archivo ya no se encuentra; puede que se haya movido.
 
 ## Drafts
+draft-aside-tests = Pruebas
+draft-aside-examples = Ejemplos
+draft-aside-others = Código de terceros
+draft-aside-docs = Documentación
+draft-aside-generated = Código generado
+draft-aside-build = Scripts de compilación
+draft-left-root = (carpeta raíz del repositorio)
 draft-whole-map-marked-as = Todo el mapa está marcado como revisado y ya no se marca como borrador.
 draft-stages-marked-as-reviewed = Secciones { $join } marcadas como revisadas.
 draft-map-s-steps-reach = Los pasos del mapa llegan a { $covered } de { $files } archivos fuente ({ $files2 } %).{" "}
@@ -1984,8 +1991,9 @@ draft-not-listed = { $count ->
    *[other] { $count } carpetas más sin listar
 }.
 draft-not-drawn-into-map = No dibujado en el mapa
-draft-text-2 = { $why } { $files ->
+draft-text-2 = { $why }: { $files ->
     [one] { $files } archivo
+    [many] { $files } archivos
    *[other] { $files } archivos
 }
 draft-draw-them-in-add = Para dibujarlos, añade pasos al mapa o haz que un agente mejore el mapa.
@@ -2770,6 +2778,78 @@ main-unrecognized-request = Solicitud no reconocida: { $e }
 
 ## Service: creating
 creating-code-reading-thread-ended = El hilo de lectura del código terminó inesperadamente.
+
+## Service: first_map
+first-map-summary = Borrador elaborado a partir del código: { $stages ->
+    [one] { $stages } sección
+    [many] { $stages } secciones
+   *[other] { $stages } secciones
+}, { $steps ->
+    [one] { $steps } paso
+    [many] { $steps } pasos
+   *[other] { $steps } pasos
+}. Nadie lo ha revisado todavía.
+first-map-summary-reviewed = Mapa elaborado a partir del código: { $stages ->
+    [one] { $stages } sección
+    [many] { $stages } secciones
+   *[other] { $stages } secciones
+}, { $steps ->
+    [one] { $steps } paso
+    [many] { $steps } pasos
+   *[other] { $steps } pasos
+}. La revisión ha terminado.
+first-map-version = Borrador
+first-map-stage-and-more = { $name } y más
+first-map-title-in = { $title } ({ $place })
+first-map-list-sep = ,{" "}
+first-map-lane-main = Programa principal
+first-map-lane-isr = Interrupciones
+first-map-lane-task = Tareas e hilos
+first-map-lane-timer = Temporizadores
+first-map-lane-frame = Bucle de fotogramas
+first-map-lane-host = Puntos de extensión del anfitrión
+first-map-context-entry = punto de entrada
+first-map-context-isr = interrupción
+first-map-context-callback = función de retorno de interrupción
+first-map-context-task = tarea o hilo
+first-map-context-timer = temporizador
+first-map-context-frame = bucle de fotogramas
+first-map-context-host = punto de extensión del anfitrión
+first-map-step-where = En { $file }, línea { $line }.{" "}
+first-map-step-callers-none = No se encontraron llamadas a esta función
+first-map-step-callers = Se llama a esta función desde { $count ->
+    [one] { $count } punto
+    [many] { $count } puntos
+   *[other] { $count } puntos
+}
+first-map-step-callers-outside = Se llama a esta función desde { $count ->
+    [one] { $count } punto
+    [many] { $count } puntos
+   *[other] { $count } puntos
+}, con { $outside ->
+    [one] { $outside } punto
+    [many] { $outside } puntos
+   *[other] { $outside } puntos
+} en otras secciones
+first-map-step-calls-none = ; no llama a ninguna otra función del proyecto.{" "}
+first-map-step-calls = ; llama a { $names }.{" "}
+first-map-step-calls-more = ; llama a { $count ->
+    [one] { $count } función
+    [many] { $count } funciones
+   *[other] { $count } funciones
+} en total, entre ellas { $names }.{" "}
+first-map-step-scanned = El análisis la identificó como: { $kinds }.
+first-map-module-found = El análisis detectó el uso de esta interfaz en { $count ->
+    [one] { $count } punto
+    [many] { $count } puntos
+   *[other] { $count } puntos
+} del código. Nadie la ha revisado todavía.
+first-map-nothing-to-draw = No se encontró ninguna función que pudiera incluirse en el mapa. Es posible que el proyecto solo contenga pruebas, ejemplos o código en un lenguaje no compatible.
+first-map-malformed = El formato del borrador es incorrecto: { $problem }
+first-map-unchecked = El borrador no superó la comprobación del mapa: { $problems }
+first-map-problems-sep = ;{" "}
+first-map-none-passed = Ninguna función superó la comprobación del mapa, por lo que no se pudo crear el borrador.
+first-map-still-problems = El borrador sigue teniendo problemas después de tres comprobaciones.
 
 ## Service: dispatch/prepare
 dispatch-prepare-steps = pasos

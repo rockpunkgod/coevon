@@ -235,7 +235,7 @@ pub fn order(p: &Project) -> Result<String, String> {
     Ok(format!(
         "【改动位置】整张地图（{project} 架构地图{kind}）
 【要做的】在这张地图的基础上把它改好，让第一次看这个项目的人看得懂：
-  - 段和步骤起中文名，十个字以内，用这一块在业务上做的事来叫；
+  - 段和步骤起{naming}名，十个字以内，用这一块在业务上做的事来叫；
   - 每一步写“现在怎么做”（what）：一两句，写出条件和例外；段写清 where（在哪）和 handoff（交给下一段的东西）；
   - 分得不合理的段合并或拆开，步骤放到该在的段，按执行顺序排；主路上的段标 main: true；
   - 补段之间的交接（links）、回路（loops）、出口（exits）；接口模块起好名字，写清做什么。
@@ -252,6 +252,7 @@ pub fn order(p: &Project) -> Result<String, String> {
 【地图写法】
 {guide}",
         project = p.doc.project,
+        naming = if archmap_infra::i18n::current() == "zh-CN" { "中文" } else { "" },
         kind = if first { "，由代码推出的草图" } else { "" },
         map = p.path.display(),
         update = update.display(),

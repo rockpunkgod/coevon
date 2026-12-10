@@ -37,6 +37,7 @@ pub(super) fn part_names(
     parts: &[Vec<String>],
     weights: &BTreeMap<String, usize>,
     project: &str,
+    words: &super::Words,
 ) -> Vec<String> {
     let lead = |part: &Vec<String>| -> String {
         part.iter()
@@ -93,14 +94,17 @@ pub(super) fn part_names(
         .collect();
     for (i, part) in parts.iter().enumerate() {
         if part.len() > 1 {
-            names[i] = format!("{} 等", names[i]);
+            names[i] = words.say(
+                "first-map-stage-and-more",
+                &[("name", names[i].as_str().into())],
+            );
         }
     }
     names
 }
 
 /// A name used by more than one step says which file it is in: "main（cli）", "main（server）".
-pub(super) fn distinct_titles(stages: &mut [Value]) {
+pub(super) fn distinct_titles(stages: &mut [Value], words: &super::Words) {
     let mut titles: HashMap<String, usize> = HashMap::new();
     for node in stages
         .iter()
@@ -136,7 +140,12 @@ pub(super) fn distinct_titles(stages: &mut [Value]) {
                         .copied()
                         .unwrap_or(stem);
                 }
-                node["title"] = format!("{title}（{place}）").into();
+                node["title"] = words
+                    .say(
+                        "first-map-title-in",
+                        &[("title", title.into()), ("place", place.into())],
+                    )
+                    .into();
             }
         }
     }
@@ -195,7 +204,12 @@ mod tests {
             .map(|p| vec![(*p).to_owned()])
             .collect();
         assert_eq!(
-            part_names(&parts, &weights, "x"),
+            part_names(
+                &parts,
+                &weights,
+                "x",
+                &crate::first_map::Words::new("zh-CN")
+            ),
             ["foo/util", "bar/util", "baz/util", "core"]
         );
     }

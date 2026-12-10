@@ -64,7 +64,10 @@ pub(crate) fn plain(e: &str) -> String {
         say("code-facts-reading-code-was-cancelled", &[])
     } else if e.starts_with("TIMEOUT") || e.contains("TIMEOUT") {
         say("code-facts-reading-code-timed-out", &[])
-    } else if !e.starts_with(|c: char| c.is_ascii()) {
+    } else if !e.starts_with(|c: char| c.is_ascii())
+        || archmap_infra::first_map::is_own_reason(e)
+        || archmap_infra::i18n::original(e) != e
+    {
         // Already said for a person (the first map's own reasons).
         e.to_owned()
     } else {
@@ -248,5 +251,20 @@ impl CodeFacts {
 impl Drop for CodeFacts {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_keeps_the_drafts_reason_and_explains_engine_errors() {
+        let reason = archmap_infra::first_map::nothing_to_draw("en");
+        assert_eq!(plain(&reason), reason);
+        assert_eq!(
+            plain("ENGINE_ERROR: x"),
+            say("code-facts-code-couldn-t-be", &[])
+        );
     }
 }

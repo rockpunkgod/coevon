@@ -1644,6 +1644,13 @@ drillin-path-too-long-click = 这条路径太长了。点路径条回到前面�
 drillin-file-can-t-be = 找不到这个文件了，可能挪了位置。
 
 ## Drafts
+draft-aside-tests = 测试
+draft-aside-examples = 示例
+draft-aside-others = 第三方
+draft-aside-docs = 文档
+draft-aside-generated = 生成的
+draft-aside-build = 构建脚本
+draft-left-root = （仓库根目录）
 draft-whole-map-marked-as = 整张地图标为看过了，不再标草图。
 draft-stages-marked-as-reviewed = { $join } 段标为看过了。
 draft-map-s-steps-reach = 从地图上的步骤能走到 { $files } 个源文件中的 { $covered } 个（{ $files2 }%）。
@@ -2397,6 +2404,42 @@ main-unrecognized-request = 无法识别的请求：{ $e }
 
 ## Service: creating
 creating-code-reading-thread-ended = 读代码的线程意外结束。
+
+## Service: first_map
+first-map-summary = 由代码推出的草图：{ $stages } 段、{ $steps } 步，还没有人审过。
+first-map-summary-reviewed = 由代码推出的地图：{ $stages } 段、{ $steps } 步，已经看过。
+first-map-version = 草图
+first-map-stage-and-more = { $name } 等
+first-map-title-in = { $title }（{ $place }）
+first-map-list-sep = 、
+first-map-lane-main = 主程序
+first-map-lane-isr = 中断
+first-map-lane-task = 任务和线程
+first-map-lane-timer = 定时
+first-map-lane-frame = 帧循环
+first-map-lane-host = 宿主扩展点
+first-map-context-entry = 入口
+first-map-context-isr = 中断
+first-map-context-callback = 中断回调
+first-map-context-task = 任务/线程
+first-map-context-timer = 定时
+first-map-context-frame = 帧循环
+first-map-context-host = 宿主扩展点
+first-map-step-where = 在 { $file } 第 { $line } 行。
+first-map-step-callers-none = 没有找到调用它的地方
+first-map-step-callers = 被 { $count } 处调用
+first-map-step-callers-outside = 被 { $count } 处调用，其中 { $outside } 处在别的段
+first-map-step-calls-none = ；不调用这个项目里的别的函数。
+first-map-step-calls = ；调用 { $names }。
+first-map-step-calls-more = ；调用 { $names } 等 { $count } 个。
+first-map-step-scanned = 扫描认出它是{ $kinds }。
+first-map-module-found = 扫描在代码里认出它，有 { $count } 处用到；还没有人审过。
+first-map-nothing-to-draw = 代码里没有找到能放进地图的函数：可能都是测试、示例或者不支持的语言。
+first-map-malformed = 草图格式不对：{ $problem }
+first-map-unchecked = 草图没有通过核对：{ $problems }
+first-map-problems-sep = ；
+first-map-none-passed = 代码里的函数都没能通过地图核对，草图建不出来。
+first-map-still-problems = 草图核对了三次仍有问题
 
 ## Service: dispatch/prepare
 dispatch-prepare-steps = 步骤

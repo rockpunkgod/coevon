@@ -1,5 +1,6 @@
 //! Checking a first map the way the map check does: each code location before it goes on the map, and the whole map
 //! after it is composed, taking out every step the check still refuses and everything that pointed at it.
+use super::Words;
 use crate::check;
 use serde_json::Value;
 use std::{
@@ -8,35 +9,34 @@ use std::{
 };
 
 /// Takes out of a composed map every step the map check still finds a problem with, so the first map passes the check.
-pub(super) fn settle(mut map: Value, repo: &Path) -> Result<Value, String> {
+pub(super) fn settle(mut map: Value, repo: &Path, words: &Words) -> Result<Value, String> {
     for _ in 0..3 {
-        let doc = serde_json::from_value(map.clone()).map_err(|e| format!("草图格式不对：{e}"))?;
+        let doc = serde_json::from_value(map.clone())
+            .map_err(|e| words.say("first-map-malformed", &[("problem", e.to_string().into())]))?;
         let problems = check::problems(&doc, repo, repo)?;
         if problems.is_empty() {
             return Ok(map);
         }
         let bad: HashSet<String> = problems.iter().filter_map(|p| p.step.clone()).collect();
         if bad.is_empty() {
-            return Err(format!(
-                "草图没有通过核对：{}",
-                problems
-                    .iter()
-                    .map(|p| p.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join("；")
-            ));
+            let problems = problems
+                .iter()
+                .map(|p| p.text.as_str())
+                .collect::<Vec<_>>()
+                .join(&words.say("first-map-problems-sep", &[]));
+            return Err(words.say("first-map-unchecked", &[("problems", problems.into())]));
         }
-        drop_steps(&mut map, &bad);
+        drop_steps(&mut map, &bad, words);
         if map["stages"].as_array().is_none_or(Vec::is_empty) {
-            return Err("代码里的函数都没能通过地图核对，草图建不出来。".into());
+            return Err(words.say("first-map-none-passed", &[]));
         }
     }
-    Err("草图核对了三次仍有问题".into())
+    Err(words.say("first-map-still-problems", &[]))
 }
 
 /// Takes steps off a first map and everything that pointed at them: links, the start, stages left empty and the note of
 /// which stages nobody has looked at; the summary counts again.
-fn drop_steps(map: &mut Value, bad: &HashSet<String>) {
+fn drop_steps(map: &mut Value, bad: &HashSet<String>, words: &Words) {
     let mut gone: HashSet<String> = bad.clone();
     for stage in map
         .get_mut("stages")
@@ -83,10 +83,7 @@ fn drop_steps(map: &mut Value, bad: &HashSet<String>) {
         .map(|s| s["nodes"].as_array().map_or(0, Vec::len))
         .sum();
     if let Some(m) = map.as_object_mut() {
-        m.insert(
-            "summary".into(),
-            format!("由代码推出的草图：{stages} 段、{steps} 步，还没有人审过。").into(),
-        );
+        m.insert("summary".into(), words.summary(stages, steps).into());
     }
 }
 
@@ -118,7 +115,25 @@ mod tests {
             "links": [{"from": "A1", "to": "B1"}, {"from": "B1", "to": "B2"}],
             "draft": {"unreviewed": ["A", "B"]},
         });
-        drop_steps(&mut map, &HashSet::from(["A1".to_owned(), "B2".to_owned()]));
+        let mut english = map.clone();
+        drop_steps(
+            &mut english,
+            &HashSet::from(["A1".to_owned(), "B2".to_owned()]),
+            &Words::new("en"),
+        );
+        assert_eq!(
+            english["summary"],
+            "Draft worked out from the code: 1 stage, 1 step; nobody has reviewed it yet."
+        );
+        drop_steps(
+            &mut map,
+            &HashSet::from(["A1".to_owned(), "B2".to_owned()]),
+            &Words::new("zh-CN"),
+        );
+        assert_eq!(
+            serde_json::to_string(&map).unwrap(),
+            r#"{"summary":"由代码推出的草图：1 段、1 步，还没有人审过。","start":"B1","stages":[{"id":"B","nodes":[{"id":"B1"}]}],"links":[],"draft":{"unreviewed":["B"]}}"#
+        );
         assert_eq!(map["stages"].as_array().unwrap().len(), 1);
         assert_eq!(map["links"], json!([]));
         assert_eq!(map["start"], "B1");

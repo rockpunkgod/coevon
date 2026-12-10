@@ -14,14 +14,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 const CALLABLE: [&str; 3] = ["function", "method", "constructor"];
 /// Names an entry point has in many languages.
 const MAIN: [&str; 6] = ["main", "Main", "WinMain", "wWinMain", "wmain", "app_main"];
-/// Scanner contexts that make an execution lane, with the lane's id and name.
-const LANES: [(&str, &str, &str); 6] = [
-    ("中断", "isr", "中断"),
-    ("中断回调", "isr", "中断"),
-    ("任务/线程", "task", "任务和线程"),
-    ("定时", "timer", "定时"),
-    ("帧循环", "frame", "帧循环"),
-    ("宿主扩展点", "host", "宿主扩展点"),
+/// Scanner contexts that make an execution lane, with the lane's id.
+const LANES: [(&str, &str); 6] = [
+    ("中断", "isr"),
+    ("中断回调", "isr"),
+    ("任务/线程", "task"),
+    ("定时", "timer"),
+    ("帧循环", "frame"),
+    ("宿主扩展点", "host"),
 ];
 
 /// The functions that can become steps, by index; everything below refers to them by that index.
@@ -128,7 +128,7 @@ impl<'a> Code<'a> {
     pub fn lane(&self, picks: &[usize]) -> &'static str {
         let mut votes: BTreeMap<&'static str, usize> = BTreeMap::new();
         for &i in picks {
-            if let Some((_, id, _)) = LANES.iter().find(|(k, _, _)| self.contexts[i].contains(k)) {
+            if let Some((_, id)) = LANES.iter().find(|(k, _)| self.contexts[i].contains(k)) {
                 *votes.entry(*id).or_default() += 1;
             }
         }
@@ -141,17 +141,11 @@ impl<'a> Code<'a> {
 }
 
 /// The lanes the stages use, in a fixed order, as the map lists them.
-pub(super) fn lanes(used: &BTreeSet<&str>) -> Vec<Value> {
-    std::iter::once(("main", "主程序"))
-        .chain(LANES.iter().map(|(_, id, label)| (*id, *label)))
-        .filter(|(id, _)| used.contains(id))
-        .fold(Vec::new(), |mut out: Vec<(&str, &str)>, l| {
-            if !out.iter().any(|(id, _)| *id == l.0) {
-                out.push(l);
-            }
-            out
-        })
-        .into_iter()
-        .map(|(id, label)| json!({"id": id, "label": label}))
+pub(super) fn lanes(used: &BTreeSet<&str>, words: &super::Words) -> Vec<Value> {
+    let mut seen = BTreeSet::new();
+    std::iter::once("main")
+        .chain(LANES.iter().map(|(_, id)| *id))
+        .filter(|id| used.contains(id) && seen.insert(*id))
+        .map(|id| json!({"id": id, "label": words.lane(id)}))
         .collect()
 }

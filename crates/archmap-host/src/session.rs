@@ -658,7 +658,7 @@ impl Session {
 /// Whether a first map failed because the code gives nothing to draw (no function that can become a step, or no code
 /// reader installed), which reading again won't change, rather than for a reason that may pass.
 fn nothing_to_draw(error: &str) -> bool {
-    error == archmap_infra::first_map::NOTHING_TO_DRAW
+    archmap_infra::first_map::is_nothing_to_draw(error)
         || error.split(':').next() == Some("ENGINE_UNAVAILABLE")
 }
 
@@ -668,7 +668,11 @@ mod first_map_tests {
 
     #[test]
     fn only_missing_functions_or_a_missing_reader_leave_nothing_to_draw() {
-        assert!(nothing_to_draw(archmap_infra::first_map::NOTHING_TO_DRAW));
+        for lang in ["zh-CN", "en"] {
+            assert!(nothing_to_draw(&archmap_infra::first_map::nothing_to_draw(
+                lang
+            )));
+        }
         assert!(nothing_to_draw(
             "ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0"
         ));

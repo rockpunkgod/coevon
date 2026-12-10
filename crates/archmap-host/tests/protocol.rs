@@ -1293,6 +1293,47 @@ fn engine() -> Option<std::path::PathBuf> {
 }
 
 #[test]
+fn an_english_first_map_is_reviewed_in_its_original_language() {
+    let Some(engine) = engine() else {
+        eprintln!("skipped: no code engine on this machine");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let repo = root.join("shop");
+    fs::create_dir(&repo).unwrap();
+    fs::write(repo.join("app.py"), "def main():\n    return 1\n").unwrap();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    host.call("setLanguage", json!({"code": "en"})).unwrap();
+    host.call("createMap", json!({"repo": repo})).unwrap();
+    host.call("setLanguage", json!({"code": "zh-CN"})).unwrap();
+    host.until("draft project", |h| {
+        h.state
+            .get("project")
+            .is_some_and(|p| p["mapState"]["steps"].as_u64().is_some_and(|s| s > 0))
+    });
+    let path = host.state["project"]["map"].as_str().unwrap().to_owned();
+    let read = || serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap();
+    let map = read();
+    assert_eq!(
+        map["summary"],
+        "Draft worked out from the code: 1 stage, 1 step; nobody has reviewed it yet."
+    );
+    assert_eq!(map["version"], "Draft");
+    assert_eq!(map["lanes"][0]["label"], "Main program");
+    host.call("reviewDraft", json!({})).unwrap();
+    host.until("all reviewed", |h| {
+        h.state["project"]["mapState"].get("draft").is_none()
+    });
+    let map = read();
+    assert_eq!(
+        map["summary"],
+        "Map worked out from the code: 1 stage, 1 step; reviewed."
+    );
+    assert_eq!(map["version"], "1");
+}
+
+#[test]
 fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_have_looked_at() {
     let Some(engine) = engine() else {
         eprintln!("skipped: no code engine on this machine");
@@ -1447,6 +1488,17 @@ fn an_agents_map_update_is_taken_item_by_item_and_a_bad_one_is_refused_whole() {
         "{order}"
     );
     assert!(order.contains("保留每一步原来的第一个代码位置"));
+    assert!(order.contains("段和步骤起中文名"));
+    host.call("setLanguage", json!({"code": "en"})).unwrap();
+    let english = host.call("improveOrder", json!({})).unwrap();
+    let (body, reply) = english
+        .as_str()
+        .unwrap()
+        .split_once("\n\n【回复语言】")
+        .unwrap();
+    assert_eq!(body, order.replace("段和步骤起中文名", "段和步骤起名"));
+    assert!(reply.contains("英语（English）"));
+    host.call("setLanguage", json!({"code": "zh-CN"})).unwrap();
     // The agent's first move: copy the map. Nothing to decide yet, and the copy stays for it to change.
     fs::copy(&map, &update_file).unwrap();
     host.until("the copy is seen", |h| {

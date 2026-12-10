@@ -2135,6 +2135,13 @@ drillin-path-too-long-click = Этот путь слишком длинный. �
 drillin-file-can-t-be = Этот файл больше не найден; возможно, его перенесли.
 
 ## Drafts
+draft-aside-tests = Тесты
+draft-aside-examples = Примеры
+draft-aside-others = Сторонний код
+draft-aside-docs = Документация
+draft-aside-generated = Сгенерированный код
+draft-aside-build = Скрипты сборки
+draft-left-root = (корневой каталог репозитория)
 draft-whole-map-marked-as = Вся карта отмечена как просмотренная и больше не помечена как черновик.
 draft-stages-marked-as-reviewed = Разделы { $join } отмечены как просмотренные.
 draft-map-s-steps-reach = Шаги карты достигают { $covered } из { $files } исходных файлов ({ $files2 } %).{" "}
@@ -2163,7 +2170,7 @@ draft-text = { $dir } · { $files ->
 }
 draft-not-listed = Не показано ещё папок: { $count }.
 draft-not-drawn-into-map = Не нарисовано на карте
-draft-text-2 = { $why } { $files ->
+draft-text-2 = { $why }: { $files ->
     [one] { $files } файл
     [few] { $files } файла
     [many] { $files } файлов
@@ -2983,6 +2990,87 @@ main-unrecognized-request = Нераспознанный запрос: { $e }
 
 ## Service: creating
 creating-code-reading-thread-ended = Поток чтения кода неожиданно завершился.
+
+## Service: first_map
+first-map-summary = Черновик по коду: { $stages ->
+    [one] { $stages } раздел
+    [few] { $stages } раздела
+    [many] { $stages } разделов
+   *[other] { $stages } раздела
+}, { $steps ->
+    [one] { $steps } шаг
+    [few] { $steps } шага
+    [many] { $steps } шагов
+   *[other] { $steps } шага
+}. Пока никто его не проверял.
+first-map-summary-reviewed = Карта по коду: { $stages ->
+    [one] { $stages } раздел
+    [few] { $stages } раздела
+    [many] { $stages } разделов
+   *[other] { $stages } раздела
+}, { $steps ->
+    [one] { $steps } шаг
+    [few] { $steps } шага
+    [many] { $steps } шагов
+   *[other] { $steps } шага
+}. Проверка завершена.
+first-map-version = Черновик
+first-map-stage-and-more = { $name } и другие
+first-map-title-in = { $title } ({ $place })
+first-map-list-sep = ,{" "}
+first-map-lane-main = Основная программа
+first-map-lane-isr = Прерывания
+first-map-lane-task = Задачи и потоки
+first-map-lane-timer = Таймеры
+first-map-lane-frame = Цикл обработки кадров
+first-map-lane-host = Точки расширения хоста
+first-map-context-entry = точка входа
+first-map-context-isr = прерывание
+first-map-context-callback = обратный вызов прерывания
+first-map-context-task = задача или поток
+first-map-context-timer = таймер
+first-map-context-frame = цикл обработки кадров
+first-map-context-host = точка расширения хоста
+first-map-step-where = Файл { $file }, строка { $line }.{" "}
+first-map-step-callers-none = Вызовов этой функции не найдено
+first-map-step-callers = В коде { $count ->
+    [one] { $count } вызов
+    [few] { $count } вызова
+    [many] { $count } вызовов
+   *[other] { $count } вызова
+} этой функции
+first-map-step-callers-outside = В коде { $count ->
+    [one] { $count } вызов
+    [few] { $count } вызова
+    [many] { $count } вызовов
+   *[other] { $count } вызова
+} этой функции, в том числе { $outside ->
+    [one] { $outside } вызов
+    [few] { $outside } вызова
+    [many] { $outside } вызовов
+   *[other] { $outside } вызова
+} в других разделах
+first-map-step-calls-none = ; других функций проекта она не вызывает.{" "}
+first-map-step-calls = ; вызывает { $names }.{" "}
+first-map-step-calls-more = ; всего вызывает { $count ->
+    [one] { $count } функцию
+    [few] { $count } функции
+    [many] { $count } функций
+   *[other] { $count } функции
+}, в том числе { $names }.{" "}
+first-map-step-scanned = По данным сканирования: { $kinds }.
+first-map-module-found = Сканирование обнаружило { $count ->
+    [one] { $count } место использования
+    [few] { $count } места использования
+    [many] { $count } мест использования
+   *[other] { $count } места использования
+} в коде. Этот интерфейс ещё никто не проверял.
+first-map-nothing-to-draw = В коде не нашлось функций для карты. Возможно, проект содержит только тесты, примеры или код на неподдерживаемом языке.
+first-map-malformed = Неверный формат черновика: { $problem }
+first-map-unchecked = Черновик не прошёл проверку карты: { $problems }
+first-map-problems-sep = ;{" "}
+first-map-none-passed = Ни одна функция не прошла проверку карты, поэтому создать черновик не удалось.
+first-map-still-problems = После трёх проверок в черновике остались ошибки.
 
 ## Service: dispatch/prepare
 dispatch-prepare-steps = шаги

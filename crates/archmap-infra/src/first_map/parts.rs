@@ -18,7 +18,7 @@ pub(super) struct Parts {
 }
 
 impl Parts {
-    pub fn new(code: &Code, project: &str) -> Self {
+    pub fn new(code: &Code, project: &str, words: &super::Words) -> Self {
         let list = if code.weights.is_empty() {
             Vec::new()
         } else {
@@ -28,7 +28,7 @@ impl Parts {
                 &code.file_calls,
             )
         };
-        let names = part_names(&list, &code.weights, project);
+        let names = part_names(&list, &code.weights, project, words);
         let part_of: Vec<usize> = code
             .defs
             .iter()
@@ -65,13 +65,13 @@ impl Parts {
     }
 
     /// Where a part is, for the stage's "where": its folders and files.
-    pub fn where_of(&self, p: usize) -> Option<String> {
+    pub fn where_of(&self, p: usize, words: &super::Words) -> Option<String> {
         let wheres: Vec<&str> = self.list[p]
             .iter()
             .map(String::as_str)
             .filter(|s| !s.is_empty())
             .collect();
-        (!wheres.is_empty()).then(|| wheres.join("、"))
+        (!wheres.is_empty()).then(|| words.list(&wheres))
     }
 }
 

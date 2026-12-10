@@ -53,7 +53,7 @@ public sealed partial class MainWindow
             return;
         }
         var c = draft!.Coverage;
-        var key = KeyedStack.Version(Data?.MapPath, string.Join(",", unreviewed.Order()), c?.Files, c?.Covered, c?.LeftDirs, c?.Unreadable?.Count, Host.Connected);
+        var key = KeyedStack.Version(Tr.Current, Data?.MapPath, string.Join(",", unreviewed.Order()), c?.Files, c?.Covered, c?.LeftDirs, c?.Unreadable?.Count, Host.Connected);
         draftBar.Visibility = Visibility.Visible;
         if (key == draftKey && draftBar.Child != null) return;
         draftKey = key;
@@ -87,6 +87,17 @@ public sealed partial class MainWindow
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(draftBar, Tr.T("draft-about-draft"));
     }
 
+    static string AsideLabel(string why) => why switch
+    {
+        "测试" => Tr.T("draft-aside-tests"),
+        "示例" => Tr.T("draft-aside-examples"),
+        "第三方" => Tr.T("draft-aside-others"),
+        "文档" => Tr.T("draft-aside-docs"),
+        "生成的" => Tr.T("draft-aside-generated"),
+        "构建脚本" => Tr.T("draft-aside-build"),
+        _ => why
+    };
+
     /// <summary>Folders the map does not reach yet, most files first, and what was set aside on purpose.</summary>
     static void ShowLeftOut(FrameworkElement anchor, DraftCoverage? c)
     {
@@ -96,14 +107,14 @@ public sealed partial class MainWindow
         else
         {
             list.Children.Add(Kit.Strong(Tr.T("draft-files-calls-don-t")));
-            foreach (var l in left) list.Children.Add(Kit.Hint(Tr.T("draft-text", ("dir", l.Dir), ("files", l.Files))));
+            foreach (var l in left) list.Children.Add(Kit.Hint(Tr.T("draft-text", ("dir", l.Dir == "（仓库根目录）" ? Tr.T("draft-left-root") : l.Dir), ("files", l.Files))));
             if (c!.LeftDirs > left.Count) list.Children.Add(Kit.Hint(Tr.T("draft-not-listed", ("count", c.LeftDirs - left.Count))));
         }
         if (c?.Aside is { Count: > 0 } aside)
         {
             list.Children.Add(new Border { Height = 4 });
             list.Children.Add(Kit.Strong(Tr.T("draft-not-drawn-into-map")));
-            list.Children.Add(Kit.Hint(string.Join(Tr.T("kit-duty-sep"), aside.Select(a => Tr.T("draft-text-2", ("why", a.Why), ("files", a.Files)))) + Tr.T("group-drawn-end")));
+            list.Children.Add(Kit.Hint(string.Join(Tr.T("kit-duty-sep"), aside.Select(a => Tr.T("draft-text-2", ("why", AsideLabel(a.Why)), ("files", a.Files)))) + Tr.T("group-drawn-end")));
         }
         if (c?.Unreadable is { Count: > 0 } skipped)
         {

@@ -190,3 +190,33 @@ fn agents_ask_the_map_about_the_code() {
     assert_eq!(library["results"][0]["id"], "A2", "{library}");
     assert_eq!(library["results"][0]["code"], json!(["src/store.py:save"]));
 }
+
+#[test]
+fn first_map_for_agents_stays_chinese_with_an_english_interface() {
+    if !archmap_infra::facts::Index::installed().is_file() {
+        eprintln!("skipped: the code index is not installed");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("shop");
+    fs::create_dir(&repo).unwrap();
+    fs::write(repo.join("app.py"), "def main():\n    return 1\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_archmap"))
+        .env("ARCHMAP_LANGUAGE", "en")
+        .env("ARCHMAP_DATA_DIR", tmp.path().join("data"))
+        .args(["first-map", "--root"])
+        .arg(&repo)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let map: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(map["summary"]
+        .as_str()
+        .unwrap()
+        .starts_with("由代码推出的草图"));
+    assert_eq!(map["version"], "草图");
+}

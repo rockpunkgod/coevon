@@ -1956,6 +1956,13 @@ drillin-path-too-long-click = This path is too long. Click the path bar to go ba
 drillin-file-can-t-be = This file can't be found any more; it may have moved.
 
 ## Drafts
+draft-aside-tests = Tests
+draft-aside-examples = Examples
+draft-aside-others = Other people's code
+draft-aside-docs = Documentation
+draft-aside-generated = Generated code
+draft-aside-build = Build scripts
+draft-left-root = (the repository's top folder)
 draft-whole-map-marked-as = The whole map is marked as reviewed and no longer marked as a draft.
 draft-stages-marked-as-reviewed = Stages { $join } marked as reviewed.
 draft-map-s-steps-reach = The map's steps reach { $covered } of { $files } source files ({ $files2 }%).{" "}
@@ -1983,8 +1990,8 @@ draft-not-listed = { $count ->
    *[other] { $count } more folders
 } not listed.
 draft-not-drawn-into-map = Not drawn into the map
-draft-text-2 = { $why } { $files ->
-    [one] 1 file
+draft-text-2 = { $why }: { $files ->
+    [one] { $files } file
    *[other] { $files } files
 }
 draft-draw-them-in-add = To draw them in, add steps to the map, or have an agent improve the map.
@@ -2769,6 +2776,69 @@ main-unrecognized-request = Unrecognized request: { $e }
 
 ## Service: creating
 creating-code-reading-thread-ended = The code-reading thread ended unexpectedly.
+
+## Service: first_map
+first-map-summary = Draft worked out from the code: { $stages ->
+    [one] { $stages } stage
+   *[other] { $stages } stages
+}, { $steps ->
+    [one] { $steps } step
+   *[other] { $steps } steps
+}; nobody has reviewed it yet.
+first-map-summary-reviewed = Map worked out from the code: { $stages ->
+    [one] { $stages } stage
+   *[other] { $stages } stages
+}, { $steps ->
+    [one] { $steps } step
+   *[other] { $steps } steps
+}; reviewed.
+first-map-version = Draft
+first-map-stage-and-more = { $name } and more
+first-map-title-in = { $title } ({ $place })
+first-map-list-sep = ,{" "}
+first-map-lane-main = Main program
+first-map-lane-isr = Interrupts
+first-map-lane-task = Tasks and threads
+first-map-lane-timer = Timers
+first-map-lane-frame = Frame loop
+first-map-lane-host = Host extension points
+first-map-context-entry = entry point
+first-map-context-isr = interrupt
+first-map-context-callback = interrupt callback
+first-map-context-task = task or thread
+first-map-context-timer = timer
+first-map-context-frame = frame loop
+first-map-context-host = host extension point
+first-map-step-where = In { $file }, line { $line }.{" "}
+first-map-step-callers-none = Nothing was found that calls it
+first-map-step-callers = Called from { $count ->
+    [one] { $count } place
+   *[other] { $count } places
+}
+first-map-step-callers-outside = Called from { $count ->
+    [one] { $count } place
+   *[other] { $count } places
+}, including { $outside ->
+    [one] { $outside } place
+   *[other] { $outside } places
+} in other stages
+first-map-step-calls-none = ; it calls no other function in this project.{" "}
+first-map-step-calls = ; it calls { $names }.{" "}
+first-map-step-calls-more = ; it calls { $count ->
+    [one] { $count } function
+   *[other] { $count } functions
+} in all, including { $names }.{" "}
+first-map-step-scanned = The scan recognised it as: { $kinds }.
+first-map-module-found = The scan found it in the code, used in { $count ->
+    [one] { $count } place
+   *[other] { $count } places
+}; nobody has reviewed it yet.
+first-map-nothing-to-draw = No function in the code could go on the map: it may all be tests, examples or a language that isn't supported.
+first-map-malformed = The draft isn't in the right shape: { $problem }
+first-map-unchecked = The draft didn't pass the map check: { $problems }
+first-map-problems-sep = ;{" "}
+first-map-none-passed = None of the code's functions passed the map check, so no draft could be made.
+first-map-still-problems = The draft still had problems after three checks.
 
 ## Service: dispatch/prepare
 dispatch-prepare-steps = steps
