@@ -19,11 +19,11 @@ use std::{
 
 type Made = Result<(Value, Index), String>;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Destination {
     New,
-    PickedEmpty,
-    RedrawOpen,
+    /// The settings key before the empty map is replaced, including its checkout binding.
+    PickedEmpty(PathBuf),
+    RedrawOpen(PathBuf),
 }
 
 struct Job {
@@ -31,6 +31,7 @@ struct Job {
     name: String,
     target: PathBuf,
     destination: Destination,
+    aside: bool,
     started: Instant,
     cancel: Arc<AtomicBool>,
     /// Which step the reading is at, as `first_map::build` says it.
@@ -46,6 +47,7 @@ pub struct Finished {
     pub target: PathBuf,
     /// Picking a saved empty map can still open it when there is nothing to draw.
     pub destination: Destination,
+    pub aside: bool,
     pub seconds: f64,
     /// Stopping was asked for: whatever came of the reading is not saved or opened.
     pub stopped: bool,
@@ -54,6 +56,8 @@ pub struct Finished {
 
 #[derive(Default)]
 pub struct Creating {
+    /// The custom map and checkout of the last retryable redraw. A retry never depends on which project is open.
+    pub retry_redraw: Option<(PathBuf, PathBuf)>,
     job: Option<Job>,
     /// Counts the maps asked for, so the window can tell this one from an earlier one.
     pub asked: u64,
@@ -71,6 +75,7 @@ impl Creating {
         name: String,
         target: PathBuf,
         destination: Destination,
+        aside: bool,
         wake: &Wake,
     ) -> u64 {
         let cancel = Arc::new(AtomicBool::new(false));
@@ -95,19 +100,34 @@ impl Creating {
             let _ = tx.send(first_map::build(&dir, &project, lang, flag, &report));
             wake.now();
         });
+        self.retry_redraw = None;
         self.asked += 1;
-        self.view = json!({"asked": self.asked, "state": "reading", "stage": "listing"});
+        self.view = json!({"asked": self.asked, "state": "reading", "stage": "listing",
+            "name": name, "started": crate::timeline::epoch_millis(), "aside": aside});
         self.job = Some(Job {
             repo,
             name,
             target,
             destination,
+            aside,
             started: Instant::now(),
             cancel,
             stage,
             done,
         });
         self.asked
+    }
+
+    pub fn set_aside(&mut self, asked: u64, aside: bool) -> bool {
+        let Some(job) = &mut self.job else {
+            return false;
+        };
+        if asked != self.asked {
+            return false;
+        }
+        job.aside = aside;
+        self.view["aside"] = aside.into();
+        true
     }
 
     /// Asks the read under way to stop, when it is the one meant. It stops at its next
@@ -144,6 +164,7 @@ impl Creating {
             name: job.name,
             target: job.target,
             destination: job.destination,
+            aside: job.aside,
             seconds: job.started.elapsed().as_secs_f64(),
             stopped: job.cancel.load(Ordering::Acquire),
             made,
@@ -157,6 +178,11 @@ impl Drop for Creating {
             job.cancel.store(true, Ordering::Release);
         }
     }
+}
+
+pub fn finished(asked: u64, done: &Finished, state: &str) -> Value {
+    json!({"asked": asked, "state": state, "name": done.name, "aside": done.aside,
+        "repo": done.repo, "map": done.target, "opened": false})
 }
 
 /// What the window says about a finished first map: how many stages and steps, and how much code it reaches.
@@ -179,9 +205,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_the_current_read_can_be_set_aside() {
+        let mut creating = Creating::default();
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, wake) = Wake::channel();
+        let asked = creating.start(
+            dir.path().into(),
+            "board".into(),
+            dir.path().join("map.json"),
+            Destination::New,
+            false,
+            &wake,
+        );
+        assert_eq!(creating.view["name"], "board");
+        assert!(creating.view["started"].as_u64().unwrap() > 0);
+        let initial = creating.view.clone();
+        assert!(!creating.set_aside(asked + 1, true));
+        assert_eq!(creating.view, initial);
+        assert!(creating.set_aside(asked, true));
+        assert_eq!(creating.view["aside"], true);
+        assert!(creating.set_aside(asked, false));
+        assert_eq!(creating.view, initial);
+        assert!(creating.set_aside(asked, true));
+        creating.cancel(asked);
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            if let Some(done) = creating.poll() {
+                assert!(done.aside && done.stopped);
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!creating.set_aside(asked, false));
+    }
+
+    #[test]
     fn stopping_keeps_the_job_busy_until_its_result_arrives() {
         let (tx, done) = mpsc::channel();
         let mut creating = Creating {
+            retry_redraw: None,
             asked: 7,
             view: json!({"asked":7, "state":"reading", "stage":"reading"}),
             job: Some(Job {
@@ -189,6 +252,7 @@ mod tests {
                 name: String::new(),
                 target: PathBuf::new(),
                 destination: Destination::New,
+                aside: false,
                 started: Instant::now(),
                 cancel: Arc::default(),
                 stage: Arc::new(Mutex::new("reading")),

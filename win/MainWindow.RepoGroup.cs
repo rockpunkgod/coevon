@@ -135,7 +135,7 @@ public sealed partial class MainWindow
     {
         if (!r.Here || r.Repo == null) { ShowMessage(Tr.T("group-missing-here"), error: true); return; }
         if (r.Map != null) await OpenMap(r.Map, r.Repo);
-        else await CreateMapAsync(r.Repo);
+        else await CreateMapGuarded(r.Repo);
     }
 
     /// <summary>Ctrl+Shift+1 … 9: the group's repositories in order.</summary>

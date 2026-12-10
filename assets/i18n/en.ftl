@@ -1820,7 +1820,26 @@ entry-background-service-disconnected-map = The background service disconnected 
 entry-map-wasn-t-made = The map wasn't made.
 entry-map-wasn-t-made-2 = The map wasn't made; the reason is in the messages.
 entry-map-was-made-but = The map was made but couldn't be opened. You can open it from Open the map.
-entry-from-map-you-can = ; from the map you can reach { $covered } of { $files } source files
+entry-keep-in-background = Continue in background
+entry-can-keep-working = You can close this dialog and keep working. When the map is ready, a message at the top of the window lets you open it and your current project stays in view.
+entry-drafting-pill = Drafting map
+entry-show-progress = Show progress
+entry-draft-ready-pill = Map ready
+entry-draft-empty-what = { $name } · No functions could be mapped. The map has no steps yet.
+entry-draft-failed-pill = Map creation failed
+entry-draft-ready-announce = The map for { $name } is ready. Open it from the top of the window.
+entry-drafting-what = { $name } · { $stage }
+entry-draft-ready-what = { $name } · { $stages ->
+    [one] 1 stage
+   *[other] { $stages } stages
+}, { $steps ->
+    [one] 1 step
+   *[other] { $steps } steps
+}
+entry-from-map-you-can = , reaching { $covered } out of { $files ->
+    [one] { $files } project-owned source file
+   *[other] { $files } project-owned source files
+}
 entry-draft-made-was-worked = Draft made: { $stages ->
     [one] 1 stage
    *[other] { $stages } stages
@@ -1963,9 +1982,10 @@ draft-aside-docs = Documentation
 draft-aside-generated = Generated code
 draft-aside-build = Build scripts
 draft-left-root = (the repository's top folder)
+draft-unreadable-root = the repository's top folder
 draft-whole-map-marked-as = The whole map is marked as reviewed and no longer marked as a draft.
 draft-stages-marked-as-reviewed = Stages { $join } marked as reviewed.
-draft-map-s-steps-reach = The map's steps reach { $covered } of { $files } source files ({ $files2 }%).{" "}
+draft-map-s-steps-reach = Of the project’s own source files, the map’s steps reach { $covered } out of { $files } ({ $files2 }%). Tests, examples and third-party libraries are excluded.{" "}
 draft-not-reviewed-yet = { $count ->
     [one] 1 stage
    *[other] { $count } stages
@@ -1995,14 +2015,22 @@ draft-text-2 = { $why }: { $files ->
    *[other] { $files } files
 }
 draft-draw-them-in-add = To draw them in, add steps to the map, or have an agent improve the map.
+draft-place = { $name } in { $top }
+draft-reach-counts = The percentage counts how many of the project’s own source files that define functions can be reached from map steps. It excludes tests, examples, third-party libraries, documentation, generated code, build scripts and unreadable files.
+draft-unreadable-in = { $top } · { $count ->
+    [one] 1 file
+   *[other] { $count } files
+}
 draft-unreadable = { $count ->
-    [one] One file couldn't be read and was skipped.
-   *[other] { $count } files couldn't be read and were skipped.
-}{" "}
+    [one] One file couldn't be read and was skipped
+   *[other] { $count } files couldn't be read and were skipped
+}. Both counts exclude unreadable files ({ $where }).{" "}
 draft-unreadable-title = Files that couldn't be read
 draft-unreadable-why = The code reader stops on these files, so the map leaves them out for now. The files themselves weren't changed.
 
 ## Background service
+hostui-draft-still-running = Still drafting the map for { $name }
+hostui-closing-stops-draft = Closing stops the draft. An unfinished map will be discarded.
 hostui-copied = Copied
 hostui-checked = Checked { $fromUnixTimeMilliseconds }
 hostui-not-checked-yet = Not checked yet

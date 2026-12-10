@@ -1994,7 +1994,27 @@ entry-background-service-disconnected-map = Фоновая служба откл
 entry-map-wasn-t-made = Карта не сделана.
 entry-map-wasn-t-made-2 = Карта не сделана; причина в сообщениях.
 entry-map-was-made-but = Карта сделана, но открыть её не удалось. Откройте её через «Открыть карту».
-entry-from-map-you-can = ; с карты достижимо { $covered } из { $files } исходных файлов
+entry-keep-in-background = Продолжить в фоне
+entry-can-keep-working = Можно свернуть это окно и продолжить работу. Когда карта будет готова, вверху окна появится кнопка для её открытия. Текущий проект останется на экране.
+entry-drafting-pill = Создаётся черновик карты
+entry-show-progress = Развернуть
+entry-draft-ready-pill = Карта готова
+entry-draft-empty-what = { $name } · В коде не найдено функций для карты. Шагов пока нет.
+entry-draft-failed-pill = Не удалось создать карту
+entry-draft-ready-announce = Карта проекта { $name } готова. Её можно открыть вверху окна.
+entry-drafting-what = { $name } · { $stage }
+entry-draft-ready-what = { $name } · { $stages ->
+    [one] { $stages } раздел
+    [few] { $stages } раздела
+    [many] { $stages } разделов
+   *[other] { $stages } раздела
+}, { $steps ->
+    [one] { $steps } шаг
+    [few] { $steps } шага
+    [many] { $steps } шагов
+   *[other] { $steps } шага
+}
+entry-from-map-you-can = ; охват собственных исходных файлов проекта — { $covered } из { $files }
 entry-draft-made-was-worked = Черновик готов: { $stages ->
     [one] { $stages } раздел
     [few] { $stages } раздела
@@ -2142,9 +2162,10 @@ draft-aside-docs = Документация
 draft-aside-generated = Сгенерированный код
 draft-aside-build = Скрипты сборки
 draft-left-root = (корневой каталог репозитория)
+draft-unreadable-root = корневой каталог репозитория
 draft-whole-map-marked-as = Вся карта отмечена как просмотренная и больше не помечена как черновик.
 draft-stages-marked-as-reviewed = Разделы { $join } отмечены как просмотренные.
-draft-map-s-steps-reach = Шаги карты достигают { $covered } из { $files } исходных файлов ({ $files2 } %).{" "}
+draft-map-s-steps-reach = Из шагов карты можно перейти к собственным исходным файлам проекта. Доступно { $covered } из { $files } ({ $files2 } %), без учёта тестов, примеров и сторонних библиотек.{" "}
 draft-not-reviewed-yet = { $count ->
     [one] { $count } раздел ещё не просмотрен.
     [few] { $count } раздела ещё не просмотрены.
@@ -2177,16 +2198,26 @@ draft-text-2 = { $why }: { $files ->
    *[other] { $files } файла
 }
 draft-draw-them-in-add = Чтобы нарисовать их, добавьте шаги на карту или попросите агента улучшить карту.
+draft-place = { $name } ({ $top })
+draft-reach-counts = Процент показывает, какая доля собственных исходных файлов проекта с определениями функций достижима из шагов карты. Тесты, примеры, сторонние библиотеки, документация, сгенерированный код, скрипты сборки и нечитаемые файлы исключены.
+draft-unreadable-in = { $top } · { $count ->
+    [one] { $count } файл
+    [few] { $count } файла
+    [many] { $count } файлов
+   *[other] { $count } файла
+}
 draft-unreadable = { $count ->
-    [one] { $count } файл не удалось прочитать, он пропущен.
-    [few] { $count } файла не удалось прочитать, они пропущены.
-    [many] { $count } файлов не удалось прочитать, они пропущены.
-   *[other] { $count } файла не удалось прочитать, они пропущены.
-}{" "}
+    [one] При чтении кода пропущен { $count } нечитаемый файл
+    [few] При чтении кода пропущено { $count } нечитаемых файла
+    [many] При чтении кода пропущено { $count } нечитаемых файлов
+   *[other] При чтении кода пропущено { $count } нечитаемого файла
+}. Такие файлы исключены из расчёта ({ $where }).{" "}
 draft-unreadable-title = Файлы, которые не удалось прочитать
 draft-unreadable-why = Средство чтения кода останавливается на этих файлах, поэтому карта пока их не включает. Сами файлы не изменены.
 
 ## Background service
+hostui-draft-still-running = Ещё создаётся черновик карты проекта { $name }
+hostui-closing-stops-draft = При закрытии создание черновика остановится. Незавершённая карта не сохранится.
 hostui-copied = Скопировано
 hostui-checked = Проверено { $fromUnixTimeMilliseconds }
 hostui-not-checked-yet = Ещё не проверено

@@ -247,85 +247,113 @@ impl Session {
             self.creating.view = json!({"asked": asked, "state": "cancelled"});
             return;
         }
-        if done.destination != crate::creating::Destination::New {
-            self.first_map_redrawn(done);
-            return;
-        }
-        let (map, index, problem) = match done.made {
-            Ok((map, index)) => (map, Some(index), None),
-            Err(e) if nothing_to_draw(&e) => {
-                let (draft, notify) = project::maps::empty_draft(&done.repo, &done.name);
+        use crate::creating::Destination;
+        let elsewhere = done.aside
+            && self
+                .project
+                .as_ref()
+                .is_some_and(|p| done.target.canonicalize().as_ref().ok() != Some(&p.path));
+        let redraw_key = match &done.destination {
+            Destination::PickedEmpty(key) | Destination::RedrawOpen(key) => Some(key.as_path()),
+            Destination::New => None,
+        };
+        let mut view = crate::creating::finished(asked, &done, "failed");
+        let (map, index) = match done.made {
+            Ok((map, index)) => (map, Some(index)),
+            Err(e) => {
+                let empty = nothing_to_draw(&e);
+                view["problem"] = crate::code_facts::plain(&e).into();
+                if !empty || redraw_key.is_some() {
+                    view["retry"] = (!empty).into();
+                    if empty
+                        && matches!(done.destination, Destination::PickedEmpty(_))
+                        && !elsewhere
+                    {
+                        match self.open_project(&done.target, Some(&done.repo)) {
+                            Ok(()) => view["opened"] = true.into(),
+                            Err(error) => view["problem"] = error.into(),
+                        }
+                    }
+                    if !empty && redraw_key.is_some() {
+                        self.creating.retry_redraw = Some((done.target, done.repo));
+                    }
+                    self.creating.view = view;
+                    return;
+                }
+                let (map, notify) = project::maps::empty_draft(&done.repo, &done.name);
                 if notify {
                     self.notice = project::maps::import_notice();
                 }
-                (draft, None, Some(crate::code_facts::plain(&e)))
+                (map, None)
             }
-            Err(e) => {
-                self.creating.view = json!({"asked": asked, "state": "failed", "problem": crate::code_facts::plain(&e), "retry": true});
+        };
+        let saved = if redraw_key.is_some() {
+            project::maps::replace_empty(&done.target, &map)
+        } else {
+            project::maps::save(&done.repo, &done.target, &map)
+        };
+        let has_steps = index.is_some();
+        if let Err(e) = saved {
+            view["problem"] = e.into();
+            self.creating.view = view;
+            return;
+        }
+        if elsewhere {
+            self.keep_aside(&done.target, &done.repo, index, redraw_key);
+        } else {
+            if let Err(e) = self.open_project(&done.target, Some(&done.repo)) {
+                view["problem"] = e.into();
+                self.creating.view = view;
                 return;
             }
-        };
-        let opened = project::maps::save(&done.repo, &done.target, &map)
-            .and_then(|()| self.open_project(&done.target, Some(&done.repo)));
-        self.creating.view = match (opened, problem) {
-            (Err(e), _) => json!({"asked": asked, "state": "failed", "problem": e}),
-            (Ok(()), Some(problem)) => {
-                json!({"asked": asked, "state": "empty", "problem": problem})
+            view["opened"] = true.into();
+            if redraw_key.is_some() && remove_draft_todo(&mut self.prefs) {
+                self.persist();
             }
-            (Ok(()), None) => {
-                if let (Some(index), Some(p)) = (index, &self.project) {
-                    self.facts.adopt(&p.binding(), index);
-                }
-                json!({
-                    "asked": asked, "state": "done", "seconds": (done.seconds * 10.0).round() / 10.0,
-                    "summary": crate::creating::summary(&map),
-                })
+            if let (Some(index), Some(p)) = (index, &self.project) {
+                self.facts.adopt(&p.binding(), index);
             }
-        };
+        }
+        if has_steps {
+            view["state"] = "done".into();
+            view["seconds"] = ((done.seconds * 10.0).round() / 10.0).into();
+            view["summary"] = crate::creating::summary(&map);
+        } else {
+            view["state"] = "empty".into();
+        }
+        self.creating.view = view;
     }
 
-    /// Saves a first map over a map that had no steps, and opens it. When the code gave nothing to draw, the map stays as
-    /// it was and the window says why; the to-do item asking an agent to draw the map goes once the map has steps.
-    fn first_map_redrawn(&mut self, done: crate::creating::Finished) {
-        let asked = self.creating.asked;
-        let (map, index) = match done.made {
-            Ok(made) => made,
+    fn keep_aside(
+        &mut self,
+        target: &Path,
+        repo: &Path,
+        index: Option<archmap_infra::facts::Index>,
+        redraw_key: Option<&Path>,
+    ) {
+        let p = match Project::open_bound(target, Some(repo)) {
+            Ok(p) => p,
             Err(e) => {
-                let retry = !nothing_to_draw(&e);
-                self.creating.view = json!({"asked": asked, "state": "failed", "problem": crate::code_facts::plain(&e), "retry": retry});
-                if !retry && done.destination == crate::creating::Destination::PickedEmpty {
-                    // The redraw found no steps, but the map the person picked is still usable.
-                    match self.open_project(&done.target, Some(&done.repo)) {
-                        Ok(()) => self.creating.view["opened"] = true.into(),
-                        Err(error) => self.creating.view["problem"] = error.into(),
-                    }
-                }
+                self.notice = e;
                 return;
             }
         };
-        let saved = project::maps::replace_empty(&done.target, &map)
-            .and_then(|()| self.open_project(&done.target, Some(&done.repo)));
-        self.creating.view = match saved {
-            Err(e) => json!({"asked": asked, "state": "failed", "problem": e}),
-            Ok(()) => {
-                let before = self.prefs.todos.len();
-                self.prefs.todos.retain(|t| {
-                    !t.map
-                        .as_ref()
-                        .is_some_and(|m| m.kind == archmap_runtime::run_host::MapKind::Draft)
-                });
-                if self.prefs.todos.len() != before {
-                    self.persist();
+        if let Err(e) = project::recent::remember(&p) {
+            self.notice = say("hsession-recent-projects-couldn-t", &[("e", &e)]);
+        }
+        if let Some(index) = index {
+            self.facts.keep(&p.binding(), index);
+        }
+        if let Some(key) = redraw_key
+            && let Err(e) = project::update_settings(&settings_path(), |all| {
+                if let Some(prefs) = all.get_mut(key) {
+                    remove_draft_todo(prefs);
                 }
-                if let Some(p) = &self.project {
-                    self.facts.adopt(&p.binding(), index);
-                }
-                json!({
-                    "asked": asked, "state": "done", "seconds": (done.seconds * 10.0).round() / 10.0,
-                    "summary": crate::creating::summary(&map),
-                })
-            }
-        };
+                Ok(())
+            })
+        {
+            self.notice = e.to_string();
+        }
     }
 
     pub fn open_project(&mut self, map: &Path, repo: Option<&Path>) -> Result<(), String> {
@@ -653,6 +681,14 @@ impl Session {
             .chain(self.orders.next_check())
             .min()
     }
+}
+
+fn remove_draft_todo(prefs: &mut Prefs) -> bool {
+    let before = prefs.todos.len();
+    prefs
+        .todos
+        .retain(|t| !t.map.as_ref().is_some_and(|m| m.kind == MapKind::Draft));
+    before != prefs.todos.len()
 }
 
 /// Whether a first map failed because the code gives nothing to draw (no function that can become a step, or no code

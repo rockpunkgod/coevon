@@ -1821,7 +1821,23 @@ entry-background-service-disconnected-map = Le service d'arrière-plan s'est dé
 entry-map-wasn-t-made = La carte n'a pas été faite.
 entry-map-wasn-t-made-2 = La carte n'a pas été faite ; la raison est dans les messages.
 entry-map-was-made-but = La carte a été faite mais n'a pas pu être ouverte. Vous pouvez l'ouvrir depuis Ouvrir la carte.
-entry-from-map-you-can = {" "}; depuis la carte, on atteint { $covered } fichiers source sur { $files }
+entry-keep-in-background = Continuer en arrière-plan
+entry-can-keep-working = Vous pouvez fermer cette boîte et continuer à travailler. Quand la carte sera prête, un message en haut de la fenêtre permettra de l’ouvrir. Le projet affiché restera à l’écran.
+entry-drafting-pill = Ébauche en cours
+entry-show-progress = Afficher la progression
+entry-draft-ready-pill = La carte est prête
+entry-draft-empty-what = { $name } · Aucune fonction à représenter. La carte ne contient pas encore d’étapes.
+entry-draft-failed-pill = Échec de la création
+entry-draft-ready-announce = La carte de { $name } est prête. Vous pouvez l’ouvrir en haut de la fenêtre.
+entry-drafting-what = { $name } · { $stage }
+entry-draft-ready-what = { $name } · { $stages ->
+    [one] { $stages } section
+   *[other] { $stages } sections
+}, { $steps ->
+    [one] { $steps } étape
+   *[other] { $steps } étapes
+}
+entry-from-map-you-can = {" "}; parmi les fichiers source propres au projet, la carte en atteint { $covered } sur { $files }
 entry-draft-made-was-worked = Ébauche faite : { $stages ->
     [one] { $stages } section
    *[other] { $stages } sections
@@ -1964,9 +1980,10 @@ draft-aside-docs = Documentation
 draft-aside-generated = Code généré
 draft-aside-build = Scripts de compilation
 draft-left-root = (dossier racine du dépôt)
+draft-unreadable-root = dossier racine du dépôt
 draft-whole-map-marked-as = Toute la carte est marquée comme relue et n'est plus marquée comme ébauche.
 draft-stages-marked-as-reviewed = Sections { $join } marquées comme relues.
-draft-map-s-steps-reach = Les étapes de la carte atteignent { $covered } fichiers source sur { $files } ({ $files2 } %).{" "}
+draft-map-s-steps-reach = Parmi les fichiers source propres au projet, les étapes de la carte en atteignent { $covered } sur { $files } ({ $files2 } %), hors tests, exemples et bibliothèques tierces.{" "}
 draft-not-reviewed-yet = { $count ->
     [one] { $count } section
    *[other] { $count } sections
@@ -1997,14 +2014,22 @@ draft-text-2 = { $why } : { $files ->
    *[other] { $files } fichiers
 }
 draft-draw-them-in-add = Pour les y dessiner, ajoutez des étapes à la carte, ou faites améliorer la carte par un agent.
+draft-place = { $name } dans { $top }
+draft-reach-counts = Le pourcentage indique quelle part des fichiers source propres au projet qui définissent des fonctions est accessible depuis les étapes de la carte. Les tests, exemples, bibliothèques tierces, documents, fichiers générés, scripts de compilation et fichiers illisibles sont exclus.
+draft-unreadable-in = { $top } · { $count ->
+    [one] { $count } fichier
+   *[other] { $count } fichiers
+}
 draft-unreadable = { $count ->
-    [one] { $count } fichier n'a pas pu être lu et a été ignoré.
-   *[other] { $count } fichiers n'ont pas pu être lus et ont été ignorés.
-}{" "}
+    [one] { $count } fichier illisible a été ignoré et exclu du calcul
+   *[other] { $count } fichiers illisibles ont été ignorés et exclus du calcul
+} ({ $where }).{" "}
 draft-unreadable-title = Fichiers illisibles
 draft-unreadable-why = Le lecteur de code s'arrête sur ces fichiers ; la carte les laisse donc de côté pour l'instant. Les fichiers eux-mêmes n'ont pas été modifiés.
 
 ## Background service
+hostui-draft-still-running = L’ébauche de la carte de { $name } est en cours
+hostui-closing-stops-draft = Fermer la fenêtre arrête la création. La carte inachevée ne sera pas enregistrée.
 hostui-copied = Copié
 hostui-checked = Vérifié { $fromUnixTimeMilliseconds }
 hostui-not-checked-yet = Pas encore vérifié

@@ -61,6 +61,10 @@ public interface IShell
     Task AddToTodo();
     Task<bool> AddBaskets(IReadOnlyList<Basket> items);
     void GoTo(string page);
+    void ExpandDraft();
+    void StopDraft();
+    Task OpenDraft();
+    void RetryDraft();
     void OpenTask(string id);
     void OpenChat(string? mode = null);
     /// <summary>Opens the conversation about exactly what is selected: "Ask" for a read-only question, "Business" for a new requirement.</summary>

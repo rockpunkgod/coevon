@@ -111,6 +111,7 @@ public sealed partial class MainWindow
         switch (scope)
         {
             case "project":
+                strip.Refresh();
                 _ = RefreshTray();
                 var project = Host.Get<ProjectState>("project");
                 team.Refresh();
@@ -144,6 +145,7 @@ public sealed partial class MainWindow
             case "repo": ShowRepo(); break;
             case "drill": OnDrillState(); break;
             case "mapUpdate": ShowMapUpdate(); break;
+            case "creating": strip.Refresh(); break;
             case "running":
                 var running = Host.Get<RunningState>("running");
                 strip.Refresh();
@@ -295,7 +297,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The host gives Windows' verbatim form (\\?\D:\…); the window keeps the ordinary one. Both name the same place.</summary>
-    static bool SamePath(string? a, string? b)
+    internal static bool SamePath(string? a, string? b)
     {
         static string Plain(string p)
         {
@@ -579,10 +581,20 @@ public sealed partial class MainWindow
     {
         var running = Host.Connected ? Host.Get<RunningState>("running")?.Tasks ?? [] : [];
         var replying = Host.Connected && Host.Get<ChatState>("chat")?.Live != null;
-        if (closeConfirmed || options.Shot != null || (running.Count == 0 && !replying)) return;
+        var creating = Host.Get<CreatingState>("creating");
+        var drafting = draftAside && Host.Connected &&
+            (pendingDraftName != null || creating is { State: "reading" or "stopping" });
+        if (closeConfirmed || options.Shot != null || (running.Count == 0 && !replying && !drafting)) return;
         e.Cancel = true;
         var what = running.Count > 0 ? Tr.T("hostui-still-running", ("count", running.Count)) : Tr.T("hostui-reply-still-being-written");
-        if (!await Confirm(Tr.T("hostui-close-anyway", ("what", what)), Tr.T("hostui-closing-stops-agents-first"), Tr.T("hostui-stop-close"))) return;
+        var body = Tr.T("hostui-closing-stops-agents-first");
+        if (drafting)
+        {
+            var draft = Tr.T("hostui-draft-still-running", ("name", pendingDraftName ?? creating?.Name));
+            what = running.Count > 0 || replying ? string.Join(Tr.T("list-sep"), what, draft) : draft;
+            body = (running.Count > 0 || replying ? body + "\n" : "") + Tr.T("hostui-closing-stops-draft");
+        }
+        if (!await Confirm(Tr.T("hostui-close-anyway", ("what", what)), body, Tr.T("hostui-stop-close"))) return;
         closeConfirmed = true;
         Close();
     }

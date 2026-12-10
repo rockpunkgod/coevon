@@ -1821,7 +1821,23 @@ entry-background-service-disconnected-map = El servicio en segundo plano se desc
 entry-map-wasn-t-made = No se hizo el mapa.
 entry-map-wasn-t-made-2 = No se hizo el mapa; el motivo está en los mensajes.
 entry-map-was-made-but = Se hizo el mapa, pero no se pudo abrir. Puedes abrirlo desde Abrir el mapa.
-entry-from-map-you-can = ; desde el mapa se llega a { $covered } de { $files } archivos fuente
+entry-keep-in-background = Continuar en segundo plano
+entry-can-keep-working = Puedes cerrar este cuadro y seguir trabajando. Cuando el mapa esté listo, verás un aviso en la parte superior de la ventana para abrirlo. El proyecto actual seguirá a la vista.
+entry-drafting-pill = Preparando el borrador
+entry-show-progress = Ver progreso
+entry-draft-ready-pill = Mapa listo
+entry-draft-empty-what = { $name } · No se encontraron funciones para el mapa. Todavía no tiene pasos.
+entry-draft-failed-pill = No se pudo crear el mapa
+entry-draft-ready-announce = El mapa de { $name } está listo. Puedes abrirlo desde la parte superior de la ventana.
+entry-drafting-what = { $name } · { $stage }
+entry-draft-ready-what = { $name } · { $stages ->
+    [one] { $stages } sección
+   *[other] { $stages } secciones
+}, { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}
+entry-from-map-you-can = ; de los archivos fuente propios del proyecto, el mapa alcanza { $covered } de { $files }
 entry-draft-made-was-worked = Borrador hecho: { $stages ->
     [one] { $stages } sección
    *[other] { $stages } secciones
@@ -1964,9 +1980,10 @@ draft-aside-docs = Documentación
 draft-aside-generated = Código generado
 draft-aside-build = Scripts de compilación
 draft-left-root = (carpeta raíz del repositorio)
+draft-unreadable-root = carpeta raíz del repositorio
 draft-whole-map-marked-as = Todo el mapa está marcado como revisado y ya no se marca como borrador.
 draft-stages-marked-as-reviewed = Secciones { $join } marcadas como revisadas.
-draft-map-s-steps-reach = Los pasos del mapa llegan a { $covered } de { $files } archivos fuente ({ $files2 } %).{" "}
+draft-map-s-steps-reach = De los archivos fuente propios del proyecto, los pasos del mapa alcanzan { $covered } de { $files } ({ $files2 } %). Se excluyen las pruebas, los ejemplos y las bibliotecas de terceros.{" "}
 draft-not-reviewed-yet = { $count ->
     [one] { $count } sección aún sin revisar.
    *[other] { $count } secciones aún sin revisar.
@@ -1997,14 +2014,22 @@ draft-text-2 = { $why }: { $files ->
    *[other] { $files } archivos
 }
 draft-draw-them-in-add = Para dibujarlos, añade pasos al mapa o haz que un agente mejore el mapa.
+draft-place = { $name } en { $top }
+draft-reach-counts = El porcentaje indica a cuántos de los archivos fuente propios del proyecto que definen funciones se llega desde los pasos del mapa. Se excluyen las pruebas, los ejemplos, las bibliotecas de terceros, la documentación, el código generado, los scripts de compilación y los archivos ilegibles.
+draft-unreadable-in = { $top } · { $count ->
+    [one] { $count } archivo
+   *[other] { $count } archivos
+}
 draft-unreadable = { $count ->
-    [one] { $count } archivo no se pudo leer y se omitió.
-   *[other] { $count } archivos no se pudieron leer y se omitieron.
-}{" "}
+    [one] Se omitió { $count } archivo ilegible y se excluyó del cálculo
+   *[other] Se omitieron { $count } archivos ilegibles y se excluyeron del cálculo
+} ({ $where }).{" "}
 draft-unreadable-title = Archivos que no se pudieron leer
 draft-unreadable-why = El lector de código se detiene en estos archivos, así que el mapa los deja fuera por ahora. Los archivos no se modificaron.
 
 ## Background service
+hostui-draft-still-running = Se sigue preparando el borrador del mapa de { $name }
+hostui-closing-stops-draft = Al cerrar se detiene la creación. El mapa sin terminar no se guardará.
 hostui-copied = Copiado
 hostui-checked = Comprobado { $fromUnixTimeMilliseconds }
 hostui-not-checked-yet = Aún sin comprobar

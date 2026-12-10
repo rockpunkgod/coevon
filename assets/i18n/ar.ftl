@@ -2210,7 +2210,31 @@ entry-background-service-disconnected-map = انقطع اتصال الخدمة �
 entry-map-wasn-t-made = لم تُنشأ الخريطة.
 entry-map-wasn-t-made-2 = لم تُنشأ الخريطة؛ السبب في الرسائل.
 entry-map-was-made-but = أُنشئت الخريطة لكن تعذّر فتحها. يمكنك فتحها من فتح الخريطة.
-entry-from-map-you-can = ؛ ومن الخريطة يمكن الوصول إلى { $covered } من { $files } ملفات مصدر
+entry-keep-in-background = المتابعة في الخلفية
+entry-can-keep-working = يمكنك طيّ هذا الحوار ومتابعة العمل. عندما تجهز الخريطة سيظهر تنبيه أعلى النافذة يتيح فتحها، وسيبقى المشروع الحالي معروضًا.
+entry-drafting-pill = جارٍ إعداد مسودة الخريطة
+entry-show-progress = عرض التقدم
+entry-draft-ready-pill = الخريطة جاهزة
+entry-draft-empty-what = { $name } · لم يُعثر على دوال يمكن رسمها. لا تحتوي الخريطة على خطوات بعد.
+entry-draft-failed-pill = تعذّر إنشاء الخريطة
+entry-draft-ready-announce = خريطة { $name } جاهزة. يمكنك فتحها من أعلى النافذة.
+entry-drafting-what = { $name } · { $stage }
+entry-draft-ready-what = { $name } · { $stages ->
+    [zero] { $stages } أقسام
+    [one] قسم واحد
+    [two] قسمان
+    [few] { $stages } أقسام
+    [many] { $stages } قسمًا
+   *[other] { $stages } قسم
+}، { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}
+entry-from-map-you-can = ، وتصل الخريطة إلى { $covered } من أصل { $files } من ملفات المصدر الخاصة بالمشروع
 entry-draft-made-was-worked = أُنشئت مسودة: { $stages ->
     [zero] { $stages } أقسام
     [one] قسم واحد
@@ -2366,9 +2390,10 @@ draft-aside-docs = الوثائق
 draft-aside-generated = الكود المولّد
 draft-aside-build = برامج البناء النصية
 draft-left-root = (المجلد الجذر للمستودع)
+draft-unreadable-root = المجلد الجذر للمستودع
 draft-whole-map-marked-as = عُلِّمت الخريطة كلها بأنها رُوجعت ولم تعد معلَّمة كمسودة.
 draft-stages-marked-as-reviewed = عُلِّمت الأقسام { $join } بأنها رُوجعت.
-draft-map-s-steps-reach = تصل خطوات الخريطة إلى { $covered } من { $files } ملفات مصدر ({ $files2 }%).{" "}
+draft-map-s-steps-reach = تصل خطوات الخريطة إلى { $covered } من أصل { $files } من ملفات المصدر الخاصة بالمشروع ({ $files2 }٪)، باستثناء الاختبارات والأمثلة ومكتبات الجهات الخارجية.{" "}
 draft-not-reviewed-yet = { $count ->
     [zero] لا أقسام بلا مراجعة.
     [one] قسم واحد لم يُراجَع بعد.
@@ -2407,6 +2432,16 @@ draft-text-2 = { $why }: { $files ->
    *[other] { $files } ملف
 }
 draft-draw-them-in-add = لرسمها، أضف خطوات إلى الخريطة، أو اجعل وكيلًا يحسّن الخريطة.
+draft-place = { $name } في { $top }
+draft-reach-counts = تبيّن النسبة حصة الملفات التي تصل إليها خطوات الخريطة من مجموع ملفات المصدر الخاصة بالمشروع التي تعرّف دوال. وتُستثنى الاختبارات والأمثلة ومكتبات الجهات الخارجية والوثائق والكود المولّد وبرامج البناء النصية والملفات التي تعذّرت قراءتها.
+draft-unreadable-in = { $top } · { $count ->
+    [zero] { $count } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $count } ملفات
+    [many] { $count } ملفًا
+   *[other] { $count } ملف
+}
 draft-unreadable = { $count ->
     [zero] لم تُتخطَّ أي ملفات.
     [one] تعذّرت قراءة ملف واحد فتُخطّي.
@@ -2414,11 +2449,13 @@ draft-unreadable = { $count ->
     [few] تعذّرت قراءة { $count } ملفات فتُخطّيت.
     [many] تعذّرت قراءة { $count } ملفًا فتُخطّيت.
    *[other] تعذّرت قراءة { $count } ملف فتُخطّيت.
-}{" "}
+} والملفات التي تعذّرت قراءتها لا تدخل في الحساب ({ $where }).{" "}
 draft-unreadable-title = ملفات تعذّرت قراءتها
 draft-unreadable-why = يتوقف قارئ الكود عند هذه الملفات، لذا لا تتضمنها الخريطة الآن. لم تتغيّر الملفات نفسها.
 
 ## Background service
+hostui-draft-still-running = لا يزال إعداد مسودة خريطة { $name } جاريًا
+hostui-closing-stops-draft = يؤدي الإغلاق إلى إيقاف إعداد المسودة. لن تُحفظ الخريطة غير المكتملة.
 hostui-copied = نُسخ
 hostui-checked = تم التحقق { $fromUnixTimeMilliseconds }
 hostui-not-checked-yet = لم يُتحقق بعد

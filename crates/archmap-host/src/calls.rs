@@ -174,9 +174,17 @@ pub enum Call {
     CreateMap {
         repo: PathBuf,
         map: Option<PathBuf>,
+        #[serde(default, rename = "reuseOnly")]
+        reuse_only: bool,
+        #[serde(default)]
+        aside: bool,
     },
     /// Drafts the open map from its code, when it has no steps yet (a map made before first maps came from the code).
-    DraftFromCode {},
+    DraftFromCode {
+        retry: Option<u64>,
+        #[serde(default)]
+        aside: bool,
+    },
     /// Takes these items of the map update an agent handed in (with none named, all of them).
     TakeUpdate {
         #[serde(default)]
@@ -305,6 +313,10 @@ pub enum Call {
         files: Vec<String>,
         #[serde(default)]
         label: String,
+    },
+    CreateMapAside {
+        asked: u64,
+        aside: bool,
     },
     /// Stops making the first map identified by its reply; what it would have made is
     /// thrown away. The `creating` scope says when it has stopped.
@@ -610,53 +622,76 @@ impl crate::Session {
                 self.decision_evidence.replace_overlay(&overlay);
             }
             Call::OpenProject { map, repo } => self.open_project(&map, repo.as_deref())?,
-            Call::CreateMap { repo, map } => {
+            Call::CreateMap {
+                repo,
+                map,
+                aside,
+                reuse_only,
+            } => {
                 use crate::creating::Destination;
-                if self.creating.busy() {
-                    return Err(say("calls-map-being-made-for", &[]));
-                }
                 project::maps::whole_project(&repo)?;
-                // A folder Coevon already keeps a map for gets that map back, not a second one: opened as it is, or
-                // drafted from the code when it has no steps yet.
-                if map.is_none()
-                    && let Some(kept) = project::maps::kept(&repo, &project::settings_path())
-                {
-                    let p = project::Project::open_bound(&kept, Some(&repo))?;
-                    if p.doc.nodes().next().is_some() {
-                        self.use_project(p, &kept);
+                let kept = if map.is_none() {
+                    project::maps::kept(&repo, &project::settings_path())
+                        .map(|path| project::Project::open_bound(&path, Some(&repo)))
+                        .transpose()?
+                } else {
+                    None
+                };
+                let kept = match kept {
+                    Some(p) if p.doc.nodes().next().is_some() => {
+                        let path = p.path.clone();
+                        self.use_project(p, &path);
                         return Ok(json!({"opened": true}));
                     }
-                    let (repo, name, target) = project::maps::redraw_place(&p)?;
-                    let asked = self.creating.start(
-                        repo,
-                        name,
-                        target,
-                        Destination::PickedEmpty,
-                        &self.wake,
-                    );
-                    return Ok(json!({"asked": asked}));
+                    other => other,
+                };
+                if reuse_only || self.creating.busy() {
+                    return Err(say("calls-map-being-made-for", &[]));
                 }
-                let (repo, name, target) =
-                    project::maps::place(&repo, map.as_deref(), &project::settings_path())?;
+                let (place, destination) = if let Some(p) = kept {
+                    (
+                        project::maps::redraw_place(&p)?,
+                        Destination::PickedEmpty(p.key),
+                    )
+                } else {
+                    (
+                        project::maps::place(&repo, map.as_deref(), &project::settings_path())?,
+                        Destination::New,
+                    )
+                };
+                let (repo, name, target) = place;
                 let asked = self
                     .creating
-                    .start(repo, name, target, Destination::New, &self.wake);
+                    .start(repo, name, target, destination, aside, &self.wake);
                 return Ok(json!({"asked": asked}));
             }
-            Call::DraftFromCode {} => {
+            Call::DraftFromCode { aside, retry } => {
                 if self.creating.busy() {
                     return Err(say("calls-map-being-made-for", &[]));
                 }
-                let p = self
-                    .project
-                    .as_ref()
-                    .ok_or(say("panels-open-map-first", &[]))?;
+                let previous;
+                let p = if let Some(asked) = retry {
+                    // Retry the particular failed redraw, even if its custom map is no longer open.
+                    let (map, repo) = self
+                        .creating
+                        .retry_redraw
+                        .as_ref()
+                        .filter(|_| asked == self.creating.asked)
+                        .ok_or_else(|| say("entry-map-wasn-t-made", &[]))?;
+                    previous = project::Project::open_bound(map, Some(repo))?;
+                    &previous
+                } else {
+                    self.project
+                        .as_ref()
+                        .ok_or_else(|| say("panels-open-map-first", &[]))?
+                };
                 let (repo, name, target) = project::maps::redraw_place(p)?;
                 let asked = self.creating.start(
                     repo,
                     name,
                     target,
-                    crate::creating::Destination::RedrawOpen,
+                    crate::creating::Destination::RedrawOpen(p.key.clone()),
+                    aside,
                     &self.wake,
                 );
                 return Ok(json!({"asked": asked}));
@@ -833,6 +868,9 @@ impl crate::Session {
                 self.prefs.order_scope = Some(crate::project::OrderScope { files, label, at });
                 self.persist();
                 self.workspace_key.clear();
+            }
+            Call::CreateMapAside { asked, aside } => {
+                self.creating.set_aside(asked, aside);
             }
             Call::CancelCreateMap { asked } => {
                 self.creating.cancel(asked);
