@@ -74,37 +74,42 @@ fn walk_ast(node: tree_sitter::Node, src: &[u8], scope: &[String], out: &mut Vec
         walk_ast(child, src, &names, out);
     }
 }
+fn c_language(file: &str) -> Option<&'static str> {
+    match Path::new(file)
+        .extension()?
+        .to_str()?
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "c" | "h" => Some("c"),
+        "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" => Some("cpp"),
+        _ => None,
+    }
+}
 fn parsed_symbols(file: &str, bytes: &[u8]) -> Result<Option<Vec<Span>>, String> {
+    if let Some(lang) = c_language(file) {
+        let (defs, ok) = c_family::definitions_for_diff(bytes, lang)?;
+        if !ok {
+            return Ok(None);
+        }
+        return Ok(Some(
+            defs.into_iter()
+                .filter(|s| s["kind"] == "function")
+                .map(|s| Span {
+                    name: s["qualified_name"].as_str().unwrap_or("").into(),
+                    signature_hash: s["signature_hash"].as_str().map(Into::into),
+                    lo: s["range"]["start_line"].as_u64().unwrap_or(0),
+                    hi: s["range"]["end_line"].as_u64().unwrap_or(0),
+                })
+                .collect(),
+        ));
+    }
     let suffix = Path::new(file)
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     let lang = match suffix.as_str() {
-        "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" => {
-            let (defs, ok) = c_family::definitions(
-                bytes,
-                if matches!(suffix.as_str(), "c" | "h") {
-                    "c"
-                } else {
-                    "cpp"
-                },
-            )?;
-            if !ok {
-                return Ok(None);
-            }
-            return Ok(Some(
-                defs.into_iter()
-                    .filter(|s| s["kind"] == "function")
-                    .map(|s| Span {
-                        name: s["qualified_name"].as_str().unwrap_or("").into(),
-                        signature_hash: s["signature_hash"].as_str().map(Into::into),
-                        lo: s["range"]["start_line"].as_u64().unwrap_or(0),
-                        hi: s["range"]["end_line"].as_u64().unwrap_or(0),
-                    })
-                    .collect(),
-            ));
-        }
         "py" | "pyw" => tree_sitter_python::LANGUAGE.into(),
         "cs" => tree_sitter_c_sharp::LANGUAGE.into(),
         "rs" => tree_sitter_rust::LANGUAGE.into(),
@@ -125,6 +130,28 @@ fn parsed_symbols(file: &str, bytes: &[u8]) -> Result<Option<Vec<Span>>, String>
     walk_ast(tree.root_node(), bytes, &[], &mut result);
     Ok(Some(result))
 }
+struct FileSymbols {
+    spans: Vec<Span>,
+    c_fallback: bool,
+}
+
+fn file_symbols(
+    file: &str,
+    bytes: &[u8],
+    legacy: &legacy::Blocks<'_>,
+) -> Result<Option<FileSymbols>, String> {
+    if let Some(spans) = parsed_symbols(file, bytes)? {
+        return Ok(Some(FileSymbols {
+            spans,
+            c_fallback: false,
+        }));
+    }
+    Ok(legacy.symbols().map(|spans| FileSymbols {
+        spans,
+        c_fallback: c_language(file).is_some(),
+    }))
+}
+
 fn covered(changes: &Option<Vec<(u64, u64)>>, s: &Span) -> bool {
     changes
         .as_ref()
@@ -161,8 +188,8 @@ impl FunctionReport {
         file: &str,
         rel: &str,
         c: &Change,
-        current: Option<Vec<Span>>,
-        previous: Option<Vec<Span>>,
+        current: Option<FileSymbols>,
+        previous: Option<FileSymbols>,
     ) {
         if c.deleted {
             return;
@@ -177,11 +204,21 @@ impl FunctionReport {
                 self.partial.push(file.into());
                 return;
             };
-            for s in prev {
+            let old_language = c_language(c.renamed_from.as_deref().unwrap_or(file));
+            if old_language.is_some() != c_language(file).is_some()
+                || prev.c_fallback != current.c_fallback
+            {
+                self.partial.push(file.into());
+                return;
+            }
+            for s in prev.spans {
                 *old_counts.entry(s.name).or_insert(0usize) += 1;
             }
         }
-        for s in current {
+        if current.c_fallback {
+            self.partial.push(file.into());
+        }
+        for s in current.spans {
             let n = old_counts.entry(s.name.clone()).or_default();
             if *n > 0 {
                 *n -= 1;
@@ -242,8 +279,9 @@ fn inspect(
             }
             let old_file = c.renamed_from.as_deref().unwrap_or(file);
             let old_rel = relative(&ws.repo.join(old_file));
-            let surviving = current.as_deref().unwrap_or_default();
-            let old_unmapped = full && !surviving.is_empty() && c.renamed_from.is_none();
+            let surviving = current.as_ref();
+            let old_unmapped =
+                full && surviving.is_some_and(|s| !s.spans.is_empty()) && c.renamed_from.is_none();
             let old_touched = old_rel
                 .as_deref()
                 .filter(|r| has_old_lines(c) && (mapped(old_file, r) || old_unmapped));
@@ -258,7 +296,14 @@ fn inspect(
                     .as_deref_mut()
                     .ok_or("Missing git cat-file batch")?
                     .read(oid)?;
-                let same_language = Path::new(file).extension() == Path::new(old_file).extension();
+                let baseline_file = if c_language(file).is_some() != c_language(old_file).is_some()
+                {
+                    old_file
+                } else {
+                    file
+                };
+                let same_language =
+                    Path::new(baseline_file).extension() == Path::new(old_file).extension();
                 if let Some(old_rel) = old_touched {
                     let spans = touched.record(
                         doc,
@@ -280,9 +325,11 @@ fn inspect(
                     }
                 }
                 if compare && (old_touched.is_none() || !same_language) {
-                    previous = parsed_symbols(file, &bytes)?.or_else(|| {
-                        legacy::Blocks::new(file, &String::from_utf8_lossy(&bytes)).symbols()
-                    });
+                    previous = file_symbols(
+                        baseline_file,
+                        &bytes,
+                        &legacy::Blocks::new(baseline_file, &String::from_utf8_lossy(&bytes)),
+                    )?;
                 }
             }
             if let (Some(report), Some(rel)) = (&mut report, rel.as_deref()) {
@@ -363,3 +410,6 @@ pub fn difference(
     }
     Ok(output)
 }
+
+#[cfg(test)]
+mod reader_tests;

@@ -356,3 +356,45 @@ fn deletion_reports_a_surviving_unmapped_function_only_when_its_own_body_changed
     let result = change_diff::difference(&map, &ws, &doc, None).unwrap();
     assert_eq!(names(&result["unmapped_functions"]), ["a.py: edited"]);
 }
+
+#[test]
+fn c_family_renames_find_additions_and_deleted_fallback_files_need_no_verification() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = dunce::canonicalize(temp.path()).unwrap();
+    let map = repo.join("arch-map.json");
+    let raw = json!({"schema":2,"project":"fixture","root":".","stages":[
+        {"id":"A","name":"Stage","nodes":[{"id":"A1","title":"Configure","code":["old.c:config"]}]}]});
+    let doc: MapDocument = serde_json::from_value(raw.clone()).unwrap();
+    fs::write(&map, raw.to_string()).unwrap();
+    fs::write(
+        repo.join("old.c"),
+        "struct config {\n\tint depth;\n};\n} }\n",
+    )
+    .unwrap();
+    for (file, name) in [("port.c", "port"), ("bus.h", "bus")] {
+        fs::write(
+            repo.join(file),
+            format!("int {name}_depth(int n)\n{{\n\tint depth = n + 2;\n\treturn depth;\n}}\n"),
+        )
+        .unwrap();
+    }
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "baseline"]);
+    fs::remove_file(repo.join("old.c")).unwrap();
+    for (old, new) in [("port.c", "port.cpp"), ("bus.h", "bus.hpp")] {
+        git(&repo, &["mv", old, new]);
+        let path = repo.join(new);
+        let mut src = fs::read_to_string(&path).unwrap();
+        src.push_str("int added(void) { return 1; }\n");
+        fs::write(path, src).unwrap();
+    }
+    let ws = Workspace::bind(&map, &doc, Some(&repo)).unwrap();
+    let result = change_diff::difference(&map, &ws, &doc, Some("HEAD")).unwrap();
+    assert_eq!(
+        names(&result["new_functions"]),
+        ["bus.hpp:added", "port.cpp:added"]
+    );
+    assert!(result["unverified_symbol_files"].is_null());
+    assert_eq!(names(&result["touched"]), ["A1"]);
+}

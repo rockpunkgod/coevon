@@ -107,6 +107,18 @@ fn balance(s: &str) -> isize {
     s.matches('(').count() as isize - s.matches(')').count() as isize
 }
 pub fn definitions(text: &str, lang: &str) -> Vec<Definition> {
+    definitions_for_scan(text, lang, false)
+}
+
+pub fn definitions_for_scan(text: &str, lang: &str, legacy: bool) -> Vec<Definition> {
+    static TAG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"\b(?:struct|union|enum)\s+(?:<[^>]*>\s*)?(?:\([^)]*\)\s*)?(?:alignas\([^)]*\)\s*)?$",
+        )
+        .unwrap()
+    });
+    static FUNCTION_AFTER_TAG: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[\s*]+(?:const\s+)?[A-Za-z_]\w*\s*\(").unwrap());
     static LABEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\w+\s*:\s*(?://.*)?$").unwrap());
     let grammar = &RULES.langs[lang];
     let c_like = lang == "c_like";
@@ -151,17 +163,29 @@ pub fn definitions(text: &str, lang: &str) -> Vec<Definition> {
                 }
             }
             if c_like {
-                candidate = RULES.noise.replace_all(&candidate, " ").into_owned();
+                candidate = if legacy {
+                    RULES
+                        .noise
+                        .replace_all(&candidate, |c: &regex::Captures<'_>| {
+                            c.name("kernel_annotation")
+                                .map_or(" ", |v| v.as_str())
+                                .to_owned()
+                        })
+                        .into_owned()
+                } else {
+                    RULES.noise.replace_all(&candidate, " ").into_owned()
+                };
             }
-            for re in &grammar.patterns {
+            for (index, re) in grammar.patterns.iter().enumerate() {
                 let Some(c) = re.captures(&candidate) else {
                     continue;
                 };
                 if c.len() == 4
                     && c.get(2).is_some_and(|v| {
-                        v.as_str()
-                            .split_whitespace()
-                            .any(|s| RULES.keywords.contains(s))
+                        v.as_str().split_whitespace().any(|s| {
+                            RULES.keywords.contains(s)
+                                && !(c_like && !legacy && matches!(s, "struct" | "union" | "enum"))
+                        })
                     })
                 {
                     continue;
@@ -170,6 +194,14 @@ pub fn definitions(text: &str, lang: &str) -> Vec<Definition> {
                     .get(c.len() - 1)
                     .filter(|v| !RULES.keywords.contains(v.as_str()))
                 {
+                    if c_like
+                        && !legacy
+                        && index == 1
+                        && FUNCTION_AFTER_TAG.is_match(&candidate[v.end()..])
+                        && TAG.is_match(&candidate[..v.start()])
+                    {
+                        continue;
+                    }
                     name = Some(v.as_str().to_owned());
                     block = true;
                     break;
@@ -224,4 +256,22 @@ pub fn definitions(text: &str, lang: &str) -> Vec<Definition> {
         });
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn c_tag_return_types_and_address_space_annotations() {
+        let src = "struct job {\n};\nstatic struct job __rcu *reserve(void)\nunion cell read_cell(void)\nenum state __net_init starting(void)\n";
+        let names = |legacy| {
+            definitions_for_scan(src, "c_like", legacy)
+                .into_iter()
+                .map(|d| d.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(false), ["job", "reserve", "read_cell", "starting"]);
+        assert_eq!(names(true), ["job", "job", "cell", "state"]);
+    }
 }

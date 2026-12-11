@@ -112,3 +112,17 @@ fn kernel_rules_capture_the_callback_argument_only_in_modern_scans() {
         .groups
         .is_empty());
 }
+
+#[test]
+fn legacy_scan_preserves_python_struct_returning_irq_output() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("port.c"),
+        "static struct job *serial_IRQHandler(void)\n{\n    return active;\n}\n",
+    )
+    .unwrap();
+    let (legacy, _) = Scan::run_legacy(dir.path(), false).unwrap();
+    assert!(!legacy.groups.contains_key("中断"));
+    let current = Scan::run(dir.path(), false).unwrap();
+    assert_eq!(current.groups["中断"][0].2, "serial_IRQHandler");
+}

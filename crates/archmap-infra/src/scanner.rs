@@ -546,7 +546,7 @@ impl Scan {
                 .to_lowercase()
         );
         let lines: Vec<_> = source.lines().collect();
-        let defs = source_code::definitions(source, lang);
+        let defs = source_code::definitions_for_scan(source, lang, legacy);
         self.sizes.push((
             defs.iter().filter(|v| v.block).count(),
             lines.len(),

@@ -78,7 +78,7 @@ fn parse(repo: &Path, file: &str, lang: &str) -> Result<Vec<Value>, String> {
     let (found, _complete) = if lang == "python" {
         super::python::definitions(&bytes)?
     } else {
-        c_family::definitions(&bytes, lang)?
+        c_family::definitions_for_index(&bytes, lang)?
     };
     Ok(found)
 }
@@ -126,7 +126,9 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, source).unwrap();
             manifest.insert(file.to_owned(), crate::git::digest_file(&path).unwrap());
-            let mut defs = c_family::definitions(source.as_bytes(), "cpp").unwrap().0;
+            let mut defs = c_family::definitions_for_index(source.as_bytes(), "cpp")
+                .unwrap()
+                .0;
             assert!(!defs.is_empty());
             for def in &mut defs {
                 def["file"] = file.into();

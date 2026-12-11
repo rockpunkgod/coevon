@@ -14,5 +14,6 @@
 | 合入 | 合入使用用户看到的分支、文件和提交说明。手工提交须匹配已验收的 Git 树和原始文件字节。Git 过滤器导致实际字节漂移时先说明原因，已提交未合入、已合入及复核告警分别记录。 | [合入实现与检查](../crates/archmap-runtime/src/run_host/integrate.rs) |
 | Python 锚点 | RustPython 的结构指纹使用自身的显式版本。显式转换先用冻结的 CPython 原算法核对源码、保存原件并核对调用关系，再由 Rust 复核所有候选锚点。 | [指纹对照程序](../tests/migration/python_fingerprint_oracle.py) |
 | 外部模型 | Claude Code 的授权、查询和运行使用既有 Proxy Guard。2026-11-29 用户明确 Antigravity 可独立连接。网络路线和工作树权限分别核验。实际模型调用与目录查询分别记账。 | [客户端预检和用户决定](../tests/migration/evidence/antigravity-guard-preflight.json) |
+| C/C++ 代码读法 | 原生词法器把返回 struct、union 或 enum（按值或指针）的函数按函数名定位，包括带 `static const` 或 `__rcu`、`__net_init`、`__percpu`、`__user`、`__iomem` 注解的函数头。此改动用于 check、touched、模块编辑、where/impact 的模块关联、CubeMX 导入的锚点查找，以及默认 scan 和 draft。在 net/ipv4，新增 300 个函数名、移除 299 个类型名，其中 292 行更名、7 行原型退出识别。check 拒绝的参照函数由 300/3241 降为 0/3241。Python CLI 桥接原生 where/impact 时可以显示这些函数体内的模块关联。纯 Python 的 check 仍会拒绝这些引用。scan --legacy-output、archcode.py 和 archscan.py 保留原命名。 | [词法器测试 c_tag_return_types_and_address_space_annotations](../crates/archmap-infra/src/source_code.rs) |
 
 同一份外置地图可以绑定到不同 checkout。Rust 的待办、角色状态、任务台账、冲突预检、覆盖视图和提案审批都按实际代码工作区分开。旧版 SQLite 继续使用原数据库路径，每条事件内的 workspace 决定其归属。

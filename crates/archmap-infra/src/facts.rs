@@ -617,128 +617,183 @@ impl Index {
             Some(&DEFINITION_KINDS),
             self.node_count,
         )?;
-        let mut out = Vec::new();
         let parsed = manifest::local_definitions(&self.repo, &self.manifest, &self.cancel)?;
-        let mut by_name = std::collections::HashMap::new();
-        for (file, definitions) in &parsed {
-            for symbol in definitions {
-                if let Some(short) = symbol["qualified_name"]
-                    .as_str()
-                    .and_then(|s| s.rsplit('.').next())
-                {
-                    by_name
-                        .entry((file.as_str(), short))
-                        .or_insert_with(Vec::new)
-                        .push(symbol);
-                }
-            }
-        }
-        let mut linked = std::collections::BTreeSet::new();
-        for row in rows {
-            let (Some(qualified), Some(short), Some(rel)) =
-                (row[0].as_str(), row[1].as_str(), row[2].as_str())
-            else {
-                continue;
-            };
-            let Some(kind) = first_kind(&row[5], Some(&DEFINITION_KINDS))? else {
-                continue;
-            };
-            let root = if self.snapshot.root == "." {
-                ""
-            } else {
-                &self.snapshot.root
-            };
-            let rel = Path::new(root)
-                .join(rel)
-                .to_string_lossy()
-                .replace('\\', "/");
-            if Path::new(&rel)
-                .components()
-                .any(|c| !matches!(c, std::path::Component::Normal(_)))
-            {
-                return Err("WORKSPACE_MISMATCH".into());
-            }
-            if !self.includes(&rel) {
-                continue;
-            }
-            let line_number = |v: &Value| {
-                v.as_u64()
-                    .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-            };
-            let range = line_number(&row[3])
-                .zip(line_number(&row[4]))
-                .filter(|&(lo, hi)| lo > 0 && hi >= lo);
-            let line = range.map_or(0, |(lo, _)| lo);
-            let candidates = by_name
-                .get(&(rel.as_str(), short))
-                .into_iter()
-                .flatten()
-                .copied()
-                .filter(|s| {
-                    s["range"]["start_line"].as_u64().is_some_and(|v| v <= line)
-                        && s["range"]["end_line"].as_u64().is_some_and(|v| v >= line)
-                });
-            let mut matched = false;
-            for candidate in candidates {
-                matched = true;
-                linked.insert((
-                    rel.clone(),
-                    candidate["range"]["start_line"].as_u64(),
-                    candidate["qualified_name"].to_string(),
-                ));
-                out.push((qualified.to_owned(), candidate.clone()));
-            }
-            if matched {
-                continue;
-            }
-            let indexed = Path::new(row[2].as_str().unwrap());
-            let field = indexed
-                .with_extension("")
-                .to_string_lossy()
-                .replace(['/', char::from(92)], ".");
-            let prefix = format!("{}.{field}.", self.name);
-            let lang = match indexed
-                .extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or("unknown")
-            {
-                "cs" => "csharp",
-                "js" => "javascript",
-                "ts" => "typescript",
-                "rs" => "rust",
-                "py" => "python",
-                "h" => "c",
-                "cc" => "cpp",
-                s => s,
-            };
-            let mut symbol = json!({"file":rel,"qualified_name":qualified.strip_prefix(&prefix).unwrap_or(short),"kind":kind.to_lowercase(),"language":lang,"evidence":"graph"});
-            if let Some((lo, hi)) = range {
-                symbol["range"] = json!({"start_line":lo,"end_line":hi})
-            }
-            out.push((qualified.to_owned(), symbol));
-        }
-        for (file, symbols) in parsed {
-            for s in symbols {
-                let key = (
-                    file.clone(),
-                    s["range"]["start_line"].as_u64(),
-                    s["qualified_name"].to_string(),
-                );
-                if !linked.contains(&key) {
-                    out.push((
-                        format!("unlinked:{}:{}:{}", key.0, key.1.unwrap_or(0), key.2),
-                        s,
-                    ));
-                }
-            }
-        }
+        let root = if self.snapshot.root == "." {
+            ""
+        } else {
+            &self.snapshot.root
+        };
+        let symbols = merge_entities(rows, parsed, root, &self.name, |f| self.includes(f))?;
         self.ensure_fresh()?;
-        Ok(self
-            .entities_cache
-            .get_or_init(|| relations::Symbols::new(out)))
+        Ok(self.entities_cache.get_or_init(|| symbols))
     }
 }
+
+fn merge_entities(
+    rows: Vec<Value>,
+    parsed: std::collections::BTreeMap<String, Vec<Value>>,
+    root: &str,
+    project: &str,
+    includes: impl Fn(&str) -> bool,
+) -> Result<relations::Symbols, String> {
+    let mut out = Vec::new();
+    let mut by_name = std::collections::HashMap::new();
+    for (file, definitions) in &parsed {
+        for symbol in definitions {
+            if let Some(short) = symbol["qualified_name"]
+                .as_str()
+                .and_then(|s| s.rsplit('.').next())
+            {
+                by_name
+                    .entry((file.as_str(), short))
+                    .or_insert_with(Vec::new)
+                    .push(symbol);
+            }
+        }
+    }
+    let mut linked = std::collections::BTreeSet::new();
+    let mut counts = std::collections::HashMap::new();
+    for row in &rows {
+        if let (Some(file), Some(key)) = (row[2].as_str(), row[0].as_str()) {
+            *counts.entry((file, key)).or_insert(0usize) += 1;
+        }
+    }
+    for row in &rows {
+        let (Some(qualified), Some(short), Some(indexed_file)) =
+            (row[0].as_str(), row[1].as_str(), row[2].as_str())
+        else {
+            continue;
+        };
+        let Some(kind) = first_kind(&row[5], Some(&DEFINITION_KINDS))? else {
+            continue;
+        };
+        let rel = Path::new(root)
+            .join(indexed_file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if Path::new(&rel)
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+        {
+            return Err("WORKSPACE_MISMATCH".into());
+        }
+        if !includes(&rel) {
+            continue;
+        }
+        let line_number = |v: &Value| {
+            v.as_u64()
+                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        };
+        let range = line_number(&row[3])
+            .zip(line_number(&row[4]))
+            .filter(|&(lo, hi)| lo > 0 && hi >= lo);
+        let line = range.map_or(0, |(lo, _)| lo);
+        let indexed = Path::new(indexed_file);
+        let field = indexed
+            .with_extension("")
+            .to_string_lossy()
+            .replace(['/', char::from(92)], ".");
+        let prefix = format!("{project}.{field}.");
+        let local_name = qualified.strip_prefix(&prefix);
+        let candidates = by_name
+            .get(&(rel.as_str(), short))
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let mut exact = candidates
+            .iter()
+            .copied()
+            .filter(|s| s["kind"] == "function" && s["qualified_name"].as_str() == local_name);
+        let first = exact.next();
+        let unique_key = counts.get(&(indexed_file, qualified)) == Some(&1);
+        let prefer_body = first.is_some_and(|s| s["language"] == "c")
+            && unique_key
+            && kind == "Function"
+            && exact
+                .clone()
+                .any(|s| first.is_some_and(|f| f["branch"] != s["branch"]));
+        let preferred = if prefer_body || kind == "Macro" {
+            first.into_iter().chain(exact).max_by_key(|s| {
+                let lo = s["range"]["start_line"].as_u64().unwrap_or(0);
+                let hi = s["range"]["end_line"].as_u64().unwrap_or(lo);
+                (hi.saturating_sub(lo), std::cmp::Reverse(lo))
+            })
+        } else {
+            None
+        };
+        let contains_start = |s: &Value| {
+            s["range"]["start_line"].as_u64().is_some_and(|v| v <= line)
+                && s["range"]["end_line"].as_u64().is_some_and(|v| v >= line)
+        };
+        let by_start = line == 0 || candidates.iter().any(|s| contains_start(s));
+        let candidates = candidates.iter().copied().filter(|s| match preferred {
+            Some(chosen) => std::ptr::eq(*s, chosen),
+            None if by_start => contains_start(s),
+            // CBM can include the previous declaration's attribute in the node range.
+            None => {
+                s["node_start"].as_u64() == Some(line)
+                    && s["qualified_name"].as_str() == local_name
+                    && s["range"]["end_line"].as_u64() == range.map(|(_, hi)| hi)
+            }
+        });
+        let mut matched = false;
+        for candidate in candidates {
+            matched = true;
+            linked.insert((
+                rel.clone(),
+                candidate["range"]["start_line"].as_u64(),
+                candidate["qualified_name"].to_string(),
+            ));
+            out.push((qualified.to_owned(), candidate.clone()));
+        }
+        if matched {
+            continue;
+        }
+        let lang = match indexed
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("unknown")
+        {
+            "cs" => "csharp",
+            "js" => "javascript",
+            "ts" => "typescript",
+            "rs" => "rust",
+            "py" => "python",
+            "h" => "c",
+            "cc" => "cpp",
+            s => s,
+        };
+        let mut symbol = json!({"file":rel,"qualified_name":qualified.strip_prefix(&prefix).unwrap_or(short),"kind":kind.to_lowercase(),"language":lang,"evidence":"graph"});
+        if let Some((lo, hi)) = range {
+            symbol["range"] = json!({"start_line":lo,"end_line":hi})
+        }
+        out.push((qualified.to_owned(), symbol));
+    }
+    for (file, symbols) in parsed {
+        for s in symbols {
+            let key = (
+                file.clone(),
+                s["range"]["start_line"].as_u64(),
+                s["qualified_name"].to_string(),
+            );
+            if !linked.contains(&key) {
+                out.push((
+                    format!("unlinked:{}:{}:{}", key.0, key.1.unwrap_or(0), key.2),
+                    s,
+                ));
+            }
+        }
+    }
+    for (_, symbol) in &mut out {
+        if let Some(object) = symbol.as_object_mut() {
+            object.shift_remove("branch");
+            object.shift_remove("node_start");
+        }
+    }
+    Ok(relations::Symbols::new(out))
+}
 pub mod c_family;
+#[cfg(test)]
+mod entity_tests;
 pub mod python;
 
 const DEFINITION_COLUMNS: [&str; 6] = [
