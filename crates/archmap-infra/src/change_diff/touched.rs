@@ -199,9 +199,16 @@ impl Touched {
                     if in_reader {
                         return true;
                     }
-                    if trusted.is_some()
-                        && !(c_language(file) == Some("cpp")
-                            && cpp_class_header(legacy.lines[d.line - 1], target))
+                    // A block that starts inside a reader function is that function or a
+                    // mention inside another one, so the reader decides it. A C++ class head
+                    // still counts there (local classes, a head sharing a line with a member).
+                    if trusted.is_some_and(|symbols| {
+                        symbols
+                            .spans
+                            .iter()
+                            .any(|s| s.lo <= d.line as u64 && d.line as u64 <= s.hi)
+                    }) && !(c_language(file) == Some("cpp")
+                        && cpp_class_header(legacy.lines[d.line - 1], target))
                     {
                         return false;
                     }

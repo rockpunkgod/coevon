@@ -100,6 +100,26 @@ fn projected_references_and_unmapped_methods_use_their_own_ranges() {
         ),
         ("q.cpp", flagged.as_str(), "load", 4, true, None, true),
         ("q.cpp", class, "Counter", 4, true, Some("load"), false),
+        // Trusted type definitions have lexer blocks, but no reader function spans.
+        ("q.c", "struct link_cfg {\n int mtu;\n long speed;\n};\nint link_mtu(const struct link_cfg *c)\n{\n return c->mtu;\n}\n",
+         "link_cfg", 3, true, None, false),
+        ("q.c", "struct link_cfg {\n int mtu;\n long speed;\n};\nint link_mtu(const struct link_cfg *c)\n{\n return c->mtu;\n}\n",
+         "link_cfg", 7, false, Some("link_mtu"), false),
+        ("q.c", "enum phase {\n PH_INIT,\n PH_RUN,\n PH_STOP,\n};\nint running(enum phase p)\n{\n return p == PH_RUN;\n}\n",
+         "phase", 4, true, None, false),
+        ("q.c", "union frame {\n unsigned char raw[8];\n unsigned long word[2];\n};\nunsigned long first_word(union frame *f)\n{\n return f->word[0];\n}\n",
+         "frame", 3, true, None, false),
+        // The attributed class head lies outside the reader's function spans.
+        ("q.cpp", "class [[nodiscard]] Panel {\npublic:\n Panel() : n(0) {}\n int next()\n {\n  return n + 1;\n }\nprivate:\n int n;\n};\n",
+         "Panel", 6, true, Some("next"), false),
+        // A class head sharing a member's line must keep the C++ class exception.
+        ("q.cpp", "class Point { Point(int v) : x(v) {}\npublic:\n int get()\n {\n  return x + 1;\n }\n int x;\n};\n",
+         "Point", 5, true, Some("get"), false),
+        // The lexer may extend a one-line function into the following comment.
+        ("q.c", "static inline int clamp8(int v) { return v > 255 ? 255 : v; }\n/*\n * Helpers for the following stage.\n */\nint stage(int v)\n{\n return clamp8(v) + 1;\n}\n",
+         "clamp8", 3, false, None, false),
+        ("q.c", "static inline int clamp8(int v) { return v > 255 ? 255 : v; }\n/*\n * Helpers for the following stage.\n */\nint stage(int v)\n{\n return clamp8(v) + 1;\n}\n",
+         "clamp8", 1, true, None, false),
         // A use of the same-named tag is outside the real function range.
         ("q.c", "struct slot { int n; };\nint slot(void) { return 0; }\nint load(void)\n{\n struct slot s;\n return s.n;\n}\n",
          "slot", 5, false, Some("load"), false),
