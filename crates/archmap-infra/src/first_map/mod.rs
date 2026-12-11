@@ -27,6 +27,7 @@ mod input;
 mod names;
 mod order;
 mod parts;
+mod registrations;
 mod settle;
 mod steps;
 mod words;
@@ -34,7 +35,7 @@ use words::Words;
 pub use words::{is_nothing_to_draw, is_own_reason, nothing_to_draw, reviewed};
 
 pub use aside::set_aside;
-pub use input::{At, Found, Handoff, Input};
+pub use input::{At, Found, Handoff, Input, Registration, RegistrationSite};
 pub use names::short;
 
 use crate::{facts::Index, Workspace};
@@ -55,7 +56,8 @@ pub const MAX_CODE: usize = 9;
 /// Builds the map from the facts. `valid` says whether a code location passes the map check; only those go on the map.
 pub fn compose(input: &Input, lang: &str, valid: &mut dyn FnMut(&str) -> bool) -> Value {
     let words = Words::new(lang);
-    let code = code::Code::new(input);
+    let mut code = code::Code::new(input);
+    code.start = code.select_start(valid);
     let parts = parts::Parts::new(&code, &input.project, &words);
     let order = order::Order::new(&code, &parts);
 

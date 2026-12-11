@@ -3357,3 +3357,12 @@ pane-toggle-tip = 右栏：属性与对话（Ctrl+I）
 redline-failed = 失败
 redline-unverified = 未验证
 decision-start-phase = 可以启动这个阶段
+
+first-map-context-startup = 启动
+first-map-step-startup = 由 { $macro } 在启动时调用
+first-map-step-registered = 通过 { $member } 注册，由外部调用
+first-map-step-assigned = 在 { $owner } 里赋给 { $field }
+first-map-step-armed = 由 { $macro } 在 { $owner } 里设置
+first-map-step-armed-top = 由 { $macro } 在文件顶层设置
+first-map-step-armed-by = 由 { $macro } 设置
+first-map-step-armed-unnamed = 已设为回调

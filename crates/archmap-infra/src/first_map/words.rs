@@ -47,6 +47,7 @@ impl Words {
     pub(super) fn context(&self, kind: &str) -> String {
         let key = match kind {
             "入口" => "entry",
+            "启动" => "startup",
             "中断" => "isr",
             "中断回调" => "callback",
             "任务/线程" => "task",

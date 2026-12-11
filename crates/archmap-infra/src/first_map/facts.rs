@@ -1,14 +1,14 @@
 //! Reading a first map's input from the repository: the code index for functions and calls, the scanner for entry points,
 //! contexts, interfaces and hand-offs, the project's configuration for more interfaces, and the source files for tests
 //! written inside them. Everything that touches the disk or another component is here; composing touches neither.
-use super::{aside, input::Input};
+use super::{aside, input::Input, names::last_segment_dot, registrations};
 use crate::{
     facts::{Function, Index},
     importer,
-    scanner::Scan,
+    scanner::{Attribution, Scan},
 };
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::Path,
 };
 
@@ -32,16 +32,128 @@ pub(super) fn read(repo: &Path, project: &str, index: &Index) -> Result<Input, S
     Ok(input)
 }
 
+fn qualifier(name: &str) -> Option<&str> {
+    name.rsplit_once('.').map(|(class, _)| class)
+}
+
 /// What the scanner and the configuration say about the repository, in the form `compose` takes.
 pub(super) fn scanned(repo: &Path, input: &mut Input) -> Result<(), String> {
-    let scan = Scan::run(repo, false)?;
+    let (scan, hits) = Scan::for_map(repo)?;
     let slash = |s: &str| s.replace('\\', "/");
-    for (kind, hits) in &scan.groups {
-        for (file, line, _, _) in hits {
-            input
-                .contexts
-                .push((kind.clone(), slash(file), *line as u64));
+    let mut names: HashMap<&str, Vec<&Function>> = HashMap::new();
+    let mut files: HashMap<&str, Vec<&Function>> = HashMap::new();
+    let mut c_names: HashMap<&str, Vec<&Function>> = HashMap::new();
+    for f in input
+        .definitions
+        .iter()
+        .filter(|f| f.line > 0 && matches!(f.kind.as_str(), "function" | "method" | "constructor"))
+    {
+        names.entry(last_segment_dot(&f.name)).or_default().push(f);
+        if f.kind == "function"
+            && !f.name.contains('.')
+            && !f.name.contains("::")
+            && (f.file.ends_with(".c") || f.file.ends_with(".h"))
+        {
+            c_names.entry(&f.name).or_default().push(f);
         }
+        files.entry(&f.file).or_default().push(f);
+    }
+    let resolve_c = |file: &str, symbol: &str| {
+        let candidates = c_names.get(symbol)?;
+        candidates
+            .iter()
+            .copied()
+            .find(|f| f.file == file)
+            .or_else(|| (candidates.len() == 1).then(|| candidates[0]))
+    };
+    let around = |file: &str, line: u64| {
+        files
+            .get(file)?
+            .iter()
+            .copied()
+            .filter(|f| f.line <= line && line <= f.end_line.max(f.line))
+            .min_by_key(|f| f.end_line.saturating_sub(f.line))
+    };
+    for hit in hits {
+        let line = hit.line as u64;
+        let (kind, f) = match hit.attribution {
+            Attribution::Line => {
+                input.contexts.push((hit.kind, hit.file, line));
+                continue;
+            }
+            Attribution::Startup(entry) => {
+                let Some(f) = resolve_c(&hit.file, &hit.symbol) else {
+                    continue;
+                };
+                input.startup.entry(f.key.clone()).or_insert(entry);
+                ("启动".to_owned(), f)
+            }
+            Attribution::Symbol {
+                key,
+                future,
+                member,
+                setup,
+            } => {
+                let Some(candidates) = key.as_deref().and_then(|key| names.get(key)) else {
+                    continue;
+                };
+                let owner = around(&hit.file, line);
+                let owner_class = owner.and_then(|f| qualifier(&f.name));
+                let prefer_free = !member
+                    && matches!(
+                        hit.file.rsplit('.').next(),
+                        Some("py" | "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "rs" | "go")
+                    );
+                let f = candidates
+                    .iter()
+                    .copied()
+                    .filter(|f| f.file == hit.file)
+                    .min_by_key(|f| {
+                        let same_class = owner_class.is_some() && owner_class == qualifier(&f.name);
+                        (
+                            f.line != line,
+                            if prefer_free {
+                                qualifier(&f.name).is_some()
+                            } else {
+                                !same_class
+                            },
+                        )
+                    })
+                    .or_else(|| {
+                        (candidates.len() == 1
+                            && (!future || aside::set_aside(&hit.file) != Some("测试")))
+                        .then(|| candidates[0])
+                    });
+                let Some(f) = f else { continue };
+                if let Some(title) = setup {
+                    let replace = input.armed.get(&f.key).is_none_or(|(_, file, at)| {
+                        owner.is_none_or(|o| o.key != f.key)
+                            && around(file, *at).is_some_and(|o| o.key == f.key)
+                    });
+                    if replace {
+                        input.armed.insert(f.key.clone(), (title, hit.file, line));
+                    }
+                }
+                (hit.kind, f)
+            }
+        };
+        input.contexts.push((kind, f.file.clone(), f.line));
+    }
+    for (_, _, file) in &scan.sizes {
+        if !matches!(file.rsplit('.').next(), Some("c" | "h")) {
+            continue;
+        }
+        let src = std::fs::read(repo.join(file)).map_err(|e| format!("{file}: {e}"))?;
+        let functions = files.get(file.as_str()).map_or(&[][..], Vec::as_slice);
+        registrations::collect(&src, file, functions, |symbol, registration| {
+            if let Some(f) = resolve_c(file, symbol) {
+                input
+                    .registrations
+                    .entry(f.key.clone())
+                    .or_default()
+                    .push(registration);
+            }
+        })?;
     }
     for ((kind, name), uses) in &scan.interfaces {
         input.interfaces.push((

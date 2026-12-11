@@ -68,8 +68,8 @@ pub(super) fn stage(
         .collect();
     let bonus = |i: usize| -> f64 {
         2.0 * ((1 + ext_in(i)) as f64).ln()
-            + 5.0 * code.contexts[i].len() as f64
-            + 10.0 * f64::from(u8::from(code.entries.contains(&i)))
+            + 5.0 * code.scored_contexts(i) as f64
+            + 10.0 * f64::from(u8::from(code.start == Some(i) || code.entries.contains(&i)))
     };
     let defs = &code.defs;
     let size = |i: usize| defs[i].end_line.saturating_sub(defs[i].line);
@@ -101,8 +101,9 @@ pub(super) fn stage(
             .filter(|i| !picks.contains(i) && !refused.contains(i) && taken.assigned[*i].is_none())
             .filter(|&i| size(i) > 2 || !code.callees[i].is_empty() || picks.len() + 1 < 2)
             .max_by(|&a, &b| {
-                (gain(a) + bonus(a))
-                    .total_cmp(&(gain(b) + bonus(b)))
+                (code.start == Some(a))
+                    .cmp(&(code.start == Some(b)))
+                    .then_with(|| (gain(a) + bonus(a)).total_cmp(&(gain(b) + bonus(b))))
                     .then_with(|| size(a).cmp(&size(b)))
                     .then_with(|| (&defs[b].file, defs[b].line).cmp(&(&defs[a].file, defs[a].line)))
             });
@@ -115,7 +116,7 @@ pub(super) fn stage(
             break;
         }
         let anchor = code.anchor(i);
-        if taken.used.contains(&anchor) || !valid(&anchor) {
+        if taken.used.contains(&anchor) || (code.start != Some(i) && !valid(&anchor)) {
             refused.insert(i);
             continue;
         }
@@ -132,7 +133,12 @@ pub(super) fn stage(
     let mut queue: VecDeque<usize> = picks
         .iter()
         .copied()
-        .filter(|&i| ext_in(i) > 0 || code.entries.contains(&i) || !code.contexts[i].is_empty())
+        .filter(|&i| {
+            ext_in(i) > 0
+                || code.entries.contains(&i)
+                || code.scored_contexts(i) > 0
+                || code.start == Some(i)
+        })
         .collect();
     let mut seen: HashSet<usize> = queue.iter().copied().collect();
     let mut tick = 0;
@@ -149,6 +155,7 @@ pub(super) fn stage(
     }
     picks.sort_by_key(|&i| {
         (
+            code.start != Some(i),
             place.get(&i).copied().unwrap_or(usize::MAX),
             defs[i].file.clone(),
             defs[i].line,
@@ -207,7 +214,7 @@ fn what(code: &Code, i: usize, from_other_stages: usize, words: &super::Words) -
     );
     let callers = code.callers[i].len() as i64;
     what += &match (callers, from_other_stages) {
-        (0, _) => words.say("first-map-step-callers-none", &[]),
+        (0, _) => external_caller(code, i, words),
         (_, 0) => words.say("first-map-step-callers", &[("count", callers.into())]),
         (_, outside) => words.say(
             "first-map-step-callers-outside",
@@ -234,15 +241,82 @@ fn what(code: &Code, i: usize, from_other_stages: usize, words: &super::Words) -
             &[("names", words.list(&names).into())],
         )
     };
-    if !code.contexts[i].is_empty() {
-        let kinds: Vec<_> = code.contexts[i]
-            .iter()
-            .map(|kind| words.context(kind))
-            .collect();
+    let said_startup = callers == 0 && code.input.startup.contains_key(&f.key);
+    let kinds: Vec<_> = code.contexts[i]
+        .iter()
+        .filter(|&&kind| !(said_startup && kind == "启动"))
+        .map(|kind| words.context(kind))
+        .collect();
+    if !kinds.is_empty() {
         what += &words.say(
             "first-map-step-scanned",
             &[("kinds", words.list(&kinds).into())],
         );
     }
     what.trim_end().to_owned()
+}
+
+/// The external caller recorded by an init macro, designated initializer or assignment.
+fn external_caller(code: &Code, i: usize, words: &super::Words) -> String {
+    let key = &code.defs[i].key;
+    if let Some(entry) = code.input.startup.get(key) {
+        return words.say(
+            "first-map-step-startup",
+            &[("macro", entry.as_str().into())],
+        );
+    }
+    let Some(reg) = code.input.registrations.get(key).and_then(|sites| {
+        sites.iter().min_by_key(|s| {
+            (
+                matches!(s.site, super::RegistrationSite::Assignment { .. }),
+                s.file != code.defs[i].file,
+                &s.file,
+                s.line,
+            )
+        })
+    }) else {
+        if let Some((title, file, line)) = code.input.armed.get(key) {
+            if title.is_empty() {
+                return words.say("first-map-step-armed-unnamed", &[]);
+            }
+            let args = [("macro", title.as_str().into())];
+            return match code.around(file, *line) {
+                Some(owner) if owner != i => words.say(
+                    "first-map-step-armed",
+                    &[
+                        ("macro", title.as_str().into()),
+                        ("owner", short(&code.defs[owner].name).into()),
+                    ],
+                ),
+                None if !code.input.definitions.iter().any(|f| {
+                    f.file == *file
+                        && matches!(f.kind.as_str(), "function" | "method" | "constructor")
+                        && f.line > 0
+                        && f.line <= *line
+                        && *line <= f.end_line.max(f.line)
+                }) =>
+                {
+                    words.say("first-map-step-armed-top", &args)
+                }
+                _ => words.say("first-map-step-armed-by", &args),
+            };
+        }
+        return words.say("first-map-step-callers-none", &[]);
+    };
+    match &reg.site {
+        super::RegistrationSite::Assignment { owner } => words.say(
+            "first-map-step-assigned",
+            &[
+                ("owner", owner.as_str().into()),
+                ("field", reg.field.as_str().into()),
+            ],
+        ),
+        super::RegistrationSite::Table { ty, object, .. } => {
+            let member = ty.as_ref().or(object.as_ref()).map_or_else(
+                || reg.field.clone(),
+                |table| format!("{table}.{}", reg.field),
+            );
+            words.say("first-map-step-registered", &[("member", member.into())])
+        }
+    }
 }

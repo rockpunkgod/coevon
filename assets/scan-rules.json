@@ -26,14 +26,24 @@
   {
     "type": "entry",
     "category": "入口",
+    "pattern": "^\\s*(module_init|(?:early|pure|core|postcore|arch|subsys|fs|rootfs|device|late)_initcall(?:_sync)?|__initcall|__setup|early_param|SYS_INIT)\\s*\\(\\s*(?:\"[^\"]*\"\\s*,\\s*)?&?([A-Za-z_]\\w*)",
+    "target": "g2",
+    "action": "启动时初始化",
+    "legacy": false
+  },
+  {
+    "type": "entry",
+    "category": "入口",
     "pattern": "\\b(?:module_init|late_initcall|subsys_initcall)\\s*\\(",
-    "action": "内核模块入口"
+    "action": "内核模块入口",
+    "legacy": true
   },
   {
     "type": "entry",
     "category": "入口",
     "pattern": "\\bSYS_INIT\\s*\\(",
-    "action": "Zephyr 启动时初始化"
+    "action": "Zephyr 启动时初始化",
+    "legacy": true
   },
   {
     "type": "entry",
@@ -201,7 +211,8 @@
     "type": "context",
     "category": "任务/线程",
     "pattern": "\\basyncio\\.create_task\\s*\\(|\\bensure_future\\s*\\(",
-    "target": "0"
+    "target": "0",
+    "future": true
   },
   {
     "type": "context",
@@ -219,7 +230,8 @@
     "type": "context",
     "category": "任务/线程",
     "pattern": "\\btokio::spawn\\s*\\(",
-    "target": "0"
+    "target": "0",
+    "future": true
   },
   {
     "type": "context",
@@ -339,6 +351,34 @@
     "category": "帧循环",
     "pattern": "\\brequestAnimationFrame\\s*\\(",
     "target": "0"
+  },
+  {
+    "type": "context",
+    "category": "定时",
+    "pattern": "\\b(?:hrtimer_setup|DEFINE_TIMER)\\s*\\(",
+    "target": "1",
+    "legacy": false
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\b(?:INIT_DEFERRABLE_WORK|INIT_RCU_WORK|DECLARE_WORK|DECLARE_DELAYED_WORK|DECLARE_DEFERRABLE_WORK)\\s*\\(",
+    "target": "1",
+    "legacy": false
+  },
+  {
+    "type": "context",
+    "category": "任务/线程",
+    "pattern": "\\b(?:kthread_create_on_node)\\s*\\(",
+    "target": "0",
+    "legacy": false
+  },
+  {
+    "type": "context",
+    "category": "中断",
+    "pattern": "\\b(?:uart_callback_set|uart_irq_callback_set|uart_irq_callback_user_data_set)\\s*\\(",
+    "target": "1",
+    "legacy": false
   },
   {
     "type": "extension",

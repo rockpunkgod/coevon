@@ -18,10 +18,14 @@ impl Order {
         let in_w: Vec<usize> = (0..np).map(|p| (0..np).map(|q| flow[q][p]).sum()).collect();
         // Where the entry point is, the part that calls out most; with none, the part that calls out more than it is called.
         let start = code
-            .entries
-            .iter()
-            .map(|&i| parts.part_of[i])
-            .max_by_key(|&p| (out_w[p], Reverse(p)))
+            .start
+            .map(|i| parts.part_of[i])
+            .or_else(|| {
+                code.entries
+                    .iter()
+                    .map(|&i| parts.part_of[i])
+                    .max_by_key(|&p| (out_w[p], Reverse(p)))
+            })
             .or_else(|| (0..np).max_by_key(|&p| (out_w[p] as i64 - in_w[p] as i64, Reverse(p))));
         let mut reached = Vec::new();
         if let Some(start) = start {

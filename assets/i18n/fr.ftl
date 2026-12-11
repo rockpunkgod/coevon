@@ -3818,3 +3818,12 @@ pane-toggle-tip = Panneau de droite : propriétés et discussion (Ctrl+I)
 redline-failed = Échouée
 redline-unverified = Non vérifiée
 decision-start-phase = Vous pouvez démarrer cette phase
+
+first-map-context-startup = initialisation
+first-map-step-startup = Appelée au démarrage par { $macro }
+first-map-step-registered = Enregistrée via { $member } pour être appelée de l’extérieur
+first-map-step-assigned = Affectée au champ { $field } dans { $owner }
+first-map-step-armed = Configurée par { $macro } dans { $owner }
+first-map-step-armed-top = Configurée par { $macro } au niveau du fichier
+first-map-step-armed-by = Configurée par { $macro }
+first-map-step-armed-unnamed = Enregistrée comme fonction de rappel

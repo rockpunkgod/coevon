@@ -4074,3 +4074,12 @@ pane-toggle-tip = Правая панель: свойства и чат (Ctrl+I)
 redline-failed = Не пройдено
 redline-unverified = Не проверено
 decision-start-phase = Можно запустить эту фазу
+
+first-map-context-startup = инициализация
+first-map-step-startup = Вызывается при запуске через { $macro }
+first-map-step-registered = Регистрируется через { $member } для вызова извне
+first-map-step-assigned = Присваивается полю { $field } в функции { $owner }
+first-map-step-armed = Настраивается через { $macro } в функции { $owner }
+first-map-step-armed-top = Настраивается через { $macro } на уровне файла
+first-map-step-armed-by = Настраивается через { $macro }
+first-map-step-armed-unnamed = Регистрируется как функция обратного вызова

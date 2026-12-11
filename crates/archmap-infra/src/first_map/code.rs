@@ -7,8 +7,10 @@ use super::{
     names::{last_segment_dot, short},
 };
 use crate::facts::Function;
+use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::{cmp::Reverse, sync::LazyLock};
 
 /// Steps are made from these kinds of definition, as the index names them.
 const CALLABLE: [&str; 3] = ["function", "method", "constructor"];
@@ -27,6 +29,9 @@ const LANES: [(&str, &str); 6] = [
 /// The functions that can become steps, by index; everything below refers to them by that index.
 pub(super) struct Code<'a> {
     pub defs: Vec<&'a Function>,
+    pub input: &'a Input,
+    /// Selected only for a program without an ordinary entry point.
+    pub start: Option<usize>,
     by_file: HashMap<&'a str, Vec<usize>>,
     pub callers: Vec<Vec<usize>>,
     /// In file and line order.
@@ -81,6 +86,8 @@ impl<'a> Code<'a> {
             list.sort_by_key(|&i| (defs[i].file.clone(), defs[i].line));
         }
         let mut code = Self {
+            input,
+            start: None,
             defs,
             by_file,
             callers,
@@ -95,6 +102,38 @@ impl<'a> Code<'a> {
                 code.contexts[i].insert(kind.as_str());
             }
         }
+        static STRONG: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"^(HAL_\w+Callback|\w+_irq_handler|\w+(?:Isr|ISR))$").unwrap()
+        });
+        static WEAK: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"^\w+_(?:cb|callback)$|^\w+Callback$").unwrap());
+        // Traverse only interrupt-to-callback chains. Cycles without a seed stay unmarked.
+        let mut keep = vec![false; n];
+        let mut queue = Vec::new();
+        for (i, kept) in keep.iter_mut().enumerate() {
+            let name = last_segment_dot(&code.defs[i].name);
+            *kept = code.contexts[i].contains("中断回调") && STRONG.is_match(name);
+            if *kept || code.contexts[i].contains("中断") || crate::scanner::TIMER.is_match(name)
+            {
+                queue.push(i);
+            }
+        }
+        while let Some(caller) = queue.pop() {
+            for &i in &code.callees[caller] {
+                if !keep[i]
+                    && code.contexts[i].contains("中断回调")
+                    && WEAK.is_match(last_segment_dot(&code.defs[i].name))
+                {
+                    keep[i] = true;
+                    queue.push(i);
+                }
+            }
+        }
+        for (contexts, kept) in code.contexts.iter_mut().zip(keep) {
+            if !kept {
+                contexts.remove("中断回调");
+            }
+        }
         code.entries = (0..n)
             .filter(|&i| {
                 code.contexts[i].contains("入口")
@@ -102,6 +141,66 @@ impl<'a> Code<'a> {
             })
             .collect();
         code
+    }
+
+    pub fn select_start(&self, valid: &mut dyn FnMut(&str) -> bool) -> Option<usize> {
+        // Test and set-aside code is already excluded from defs. Build tools can have
+        // their own stages, but do not determine the implementation language of the project.
+        let mut c = 0;
+        let mut other = 0;
+        for f in &self.defs {
+            if f.file
+                .split('/')
+                .any(|part| matches!(part, "scripts" | "tools" | "tool" | "build"))
+            {
+                continue;
+            }
+            if f.file.ends_with(".c") || f.file.ends_with(".h") {
+                c += 1;
+            } else {
+                other += 1;
+            }
+        }
+        if !self.entries.is_empty() || c == 0 || c < other {
+            return None;
+        }
+        let candidates = (0..self.len()).filter_map(|i| {
+            let registered = self.callers[i].is_empty()
+                && self.input.registrations.contains_key(&self.defs[i].key);
+            (registered || self.contexts[i].contains("启动")).then_some((!registered, i))
+        });
+        let mut ranked = Vec::new();
+        let mut visited = vec![None; self.len()];
+        for (fallback, i) in candidates {
+            let mut count = 0;
+            let mut todo = vec![i];
+            visited[i] = Some(i);
+            while let Some(caller) = todo.pop() {
+                for &callee in &self.callees[caller] {
+                    if visited[callee] != Some(i) {
+                        visited[callee] = Some(i);
+                        count += 1;
+                        todo.push(callee);
+                    }
+                }
+            }
+            ranked.push((
+                fallback,
+                Reverse(count),
+                &self.defs[i].file,
+                self.defs[i].line,
+                i,
+            ));
+        }
+        ranked.sort_unstable();
+        ranked
+            .into_iter()
+            .map(|(_, _, _, _, i)| i)
+            .find(|&i| valid(&self.anchor(i)))
+    }
+
+    pub fn scored_contexts(&self, i: usize) -> usize {
+        self.contexts[i].len() - usize::from(self.contexts[i].contains("启动"))
     }
 
     pub fn len(&self) -> usize {

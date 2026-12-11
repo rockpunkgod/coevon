@@ -4387,3 +4387,12 @@ pane-toggle-tip = اللوحة الجانبية: الخصائص والمحادث
 redline-failed = فشل
 redline-unverified = لم يُتحقَّق منه
 decision-start-phase = يمكنك بدء هذه المرحلة
+
+first-map-context-startup = تهيئة
+first-map-step-startup = يستدعيها { $macro } عند بدء التشغيل
+first-map-step-registered = تُسجَّل عبر { $member } لاستدعائها من الخارج
+first-map-step-assigned = تُسنَد إلى الحقل { $field } في الدالة { $owner }
+first-map-step-armed = تُضبط بواسطة { $macro } داخل { $owner }
+first-map-step-armed-top = تُضبط بواسطة { $macro } على مستوى الملف
+first-map-step-armed-by = تُضبط بواسطة { $macro }
+first-map-step-armed-unnamed = تُسجَّل بوصفها دالة رد نداء

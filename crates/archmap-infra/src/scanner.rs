@@ -9,6 +9,9 @@ use std::{
     path::{Path, PathBuf},
     sync::LazyLock,
 };
+pub(crate) static TIMER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:SysTick_Handler|HAL_TIM_PeriodElapsedCallback|vApplicationTickHook|TIM\d+_IRQHandler)$").unwrap()
+});
 const TOP: &str = "文件顶层";
 const PYTHON_LINE_BREAKS: [char; 8] = [
     '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
@@ -25,6 +28,10 @@ struct RuleSpec {
     action: String,
     #[serde(default)]
     only: Vec<String>,
+    // Shared when absent, otherwise restricted to the named scanning mode.
+    legacy: Option<bool>,
+    #[serde(default)]
+    future: bool,
 }
 struct Rule {
     spec: RuleSpec,
@@ -79,7 +86,7 @@ fn collect(
     }
     Ok(())
 }
-fn args(line: &str, start: usize) -> Vec<&str> {
+fn args(line: &str, start: usize) -> (Vec<&str>, Option<&str>) {
     let mut args = vec![];
     let mut level = 0isize;
     let mut head = start + 1;
@@ -91,7 +98,7 @@ fn args(line: &str, start: usize) -> Vec<&str> {
                 level -= 1;
                 if level == 0 {
                     args.push(line[head..pos].trim());
-                    break;
+                    return (args, None);
                 }
             }
             ',' if level == 1 => {
@@ -101,7 +108,9 @@ fn args(line: &str, start: usize) -> Vec<&str> {
             _ => {}
         }
     }
-    args
+    // Long inline callbacks often extend past the lookahead. The unfinished argument
+    // can identify a closure, but is not a complete symbol for the scan report.
+    (args, Some(line[head..].trim()))
 }
 fn ident(s: &str) -> String {
     static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z_]\w*").unwrap());
@@ -222,6 +231,160 @@ fn verb(call: &str) -> &'static str {
     }
 }
 type HandoffUse = (String, String, String, usize, String);
+pub(crate) enum Attribution {
+    Line,
+    Symbol {
+        key: Option<String>,
+        future: bool,
+        member: bool,
+        setup: Option<String>,
+    },
+    Startup(String),
+}
+
+pub(crate) struct MapHit {
+    pub kind: String,
+    pub file: String,
+    pub line: usize,
+    pub symbol: String,
+    pub attribution: Attribution,
+}
+
+fn inline_callback(arg: &str) -> bool {
+    static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"^(?:function\b|async\b|move\b|func\b|lambda\b|\||\[[^\]]*\]\s*(?:\(|\{|mutable\b))",
+        )
+        .unwrap()
+    });
+    PREFIX.is_match(arg)
+        || arg
+            .split('{')
+            .next()
+            .is_some_and(|head| head.contains("=>"))
+        || arg
+            .split_once('{')
+            .is_some_and(|(head, _)| head.contains("->"))
+}
+
+fn member_argument(arg: &str) -> bool {
+    static MEMBER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^&?\s*(?:(?:self|this|cls)\.|[A-Za-z_]\w*::)").unwrap());
+    MEMBER.is_match(arg.trim())
+}
+
+/// Only the name of the setup API is used in the first map. Scan and draft keep the matched text.
+fn setup_name(call: &str) -> String {
+    static NAME: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*$").unwrap());
+    let prefix = call.split('(').next().unwrap_or("").trim();
+    let prefix = prefix
+        .strip_prefix("go ")
+        .or_else(|| prefix.strip_prefix("new "))
+        .unwrap_or(prefix)
+        .trim();
+    let prefix = match prefix.split_whitespace().next() {
+        Some(thread @ ("std::thread" | "std::jthread")) => thread,
+        _ => prefix,
+    };
+    let prefix = prefix
+        .split('<')
+        .next()
+        .unwrap_or(prefix)
+        .trim_end_matches("::");
+    let name = prefix.rsplit('.').next().unwrap_or(prefix).trim();
+    if NAME.is_match(name) {
+        name.into()
+    } else {
+        String::new()
+    }
+}
+
+/// Text after the matching close of an adapter call. Nested calls are common in Arc::clone(...).
+fn after_arguments(args: &str) -> Option<&str> {
+    let mut depth = 0;
+    let mut quote = None;
+    let mut escaped = false;
+    for (i, c) in args.char_indices() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+        } else {
+            match c {
+                '"' | '\'' => quote = Some(c),
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(args[i + 1..].trim_start());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// Parser key for an argument. The legacy report displays ident(arg) independently.
+fn callback_key(arg: &str, future: bool) -> Option<String> {
+    static FIELD_ADDRESS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^&\s*\w+\s*(?:\.|->)").unwrap());
+    static CAST: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^\(\s*[A-Za-z_][\w\s*]*(?:\(\s*\*+\s*\)\s*\([^()]*\))?\s*\)\s*").unwrap()
+    });
+    static CALL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^([A-Za-z_]\w*(?:(?:\.|::|->)[A-Za-z_]\w*)*)\s*(?:::<[^>]*>)?\s*\(").unwrap()
+    });
+    let mut value = arg.trim();
+    loop {
+        if FIELD_ADDRESS.is_match(value) {
+            return None;
+        }
+        if let Some(rest) = value.strip_prefix(['&', '*']) {
+            value = rest.trim_start();
+        } else if let Some(m) = CAST.find(value) {
+            let rest = &value[m.end()..];
+            if rest.is_empty() || rest.starts_with([',', ')']) {
+                return Some(ident(m.as_str()));
+            }
+            value = rest;
+        } else {
+            break;
+        }
+    }
+    while let Some(call) = CALL.captures(value) {
+        if let Some(bound) = call[1].strip_suffix(".bind") {
+            return Some(ident(bound));
+        }
+        if !future {
+            return None;
+        }
+        let callee = ident(&call[1]);
+        if matches!(
+            callee.as_str(),
+            "clone" | "cloned" | "to_owned" | "as_ref" | "borrow"
+        ) {
+            let open = call.get(0)?.end() - 1;
+            if let Some(next) = after_arguments(&value[open..])
+                .and_then(|s| s.strip_prefix('.'))
+                .map(str::trim_start)
+                .filter(|s| CALL.is_match(s))
+            {
+                value = next;
+                continue;
+            }
+        }
+        return Some(callee);
+    }
+    Some(ident(value))
+}
+
 type Hit = (String, usize, String, String);
 type Use = (String, String, usize);
 type Interface = (String, String);
@@ -285,11 +448,16 @@ impl Scan {
         json!({"status":"needs_review","source":root.to_string_lossy(),"stages":stages,"interfaces":interfaces,"warnings":["按执行上下文起草，顺序和业务语义需要人工确认"]})
     }
     pub fn run(root: &Path, all: bool) -> Result<Self, String> {
-        Self::read_tree(root, all, None)
+        Self::read_tree(root, all, None, None)
+    }
+    pub(crate) fn for_map(root: &Path) -> Result<(Self, Vec<MapHit>), String> {
+        let mut hits = Vec::new();
+        let scan = Self::read_tree(root, false, None, Some(&mut hits))?;
+        Ok((scan, hits))
     }
     pub fn run_legacy(root: &Path, all: bool) -> Result<(Self, ScanOrder), String> {
         let mut order = ScanOrder::default();
-        let scan = Self::read_tree(root, all, Some(&mut order))?;
+        let scan = Self::read_tree(root, all, Some(&mut order), None)?;
         Ok((scan, order))
     }
     pub fn ordered_handoffs<'a>(
@@ -314,6 +482,7 @@ impl Scan {
         root: &Path,
         all: bool,
         mut order: Option<&mut ScanOrder>,
+        mut map_hits: Option<&mut Vec<MapHit>>,
     ) -> Result<Self, String> {
         let legacy = order.is_some();
         let root = dunce::canonicalize(root).map_err(|e| e.to_string())?;
@@ -354,7 +523,7 @@ impl Scan {
             if legacy && src.contains(PYTHON_LINE_BREAKS) {
                 src = src.replace(PYTHON_LINE_BREAKS, "\n").into();
             }
-            scan.read(&file, &src, order.as_deref_mut())?;
+            scan.read(&file, &src, order.as_deref_mut(), map_hits.as_deref_mut())?;
         }
         scan.sizes.sort_by(|a, b| b.cmp(a));
         Ok(scan)
@@ -364,6 +533,7 @@ impl Scan {
         file: &Path,
         source: &str,
         mut order: Option<&mut ScanOrder>,
+        mut map_hits: Option<&mut Vec<MapHit>>,
     ) -> Result<(), String> {
         let rel = file.to_string_lossy().replace('\\', "/");
         let lang = source_code::language(file).ok_or("未知语言")?;
@@ -383,20 +553,35 @@ impl Scan {
             rel.clone(),
         ));
         self.files += 1;
-        let mut hit = |category: &str, line: usize, what: String, why: String| {
-            self.groups
-                .entry(category.into())
-                .or_default()
-                .push((rel.clone(), line, what, why))
-        };
-        static TIMER: LazyLock<Regex> = LazyLock::new(|| {
-            Regex::new(r"^(?:SysTick_Handler|HAL_TIM_PeriodElapsedCallback|vApplicationTickHook|TIM\d+_IRQHandler)$").unwrap()
-        });
+        let mut hit =
+            |category: &str, line: usize, what: String, why: String, attribution: Attribution| {
+                if let Some(hits) = map_hits.as_deref_mut() {
+                    hits.push(MapHit {
+                        kind: category.into(),
+                        file: rel.clone(),
+                        line,
+                        symbol: what.clone(),
+                        attribution,
+                    });
+                }
+                self.groups
+                    .entry(category.into())
+                    .or_default()
+                    .push((rel.clone(), line, what, why))
+            };
         static IRQ: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r"_IRQHandler$|_Handler$|_(?:isr|ISR|irq|IRQ)$|^ISR$").unwrap()
         });
         static CALLBACK: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(r"^(?:HAL_\w+Callback|\w+_(?:IRQHandler|Handler|ISR|isr|irq_handler|cb|callback)|\w+(?:Callback|Isr|ISR))$").unwrap()
+        });
+        static TYPE_NAME: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(concat!(
+                r"^\s*(?:(?:static|extern|const|volatile|typedef|export|public|private|",
+                r"protected|internal|final|abstract|sealed)\s+)*",
+                r"(?:struct|union|enum|class|interface)\s+(\w+)\b",
+            ))
+            .unwrap()
         });
         for d in defs.iter().filter(|d| d.block) {
             let n = &d.name;
@@ -417,7 +602,15 @@ impl Scan {
                 None
             };
             if let Some((g, why)) = result {
-                hit(g, d.line, n.clone(), why.into());
+                if !legacy
+                    && lang == "c_like"
+                    && TYPE_NAME
+                        .captures(lines[d.line - 1])
+                        .is_some_and(|m| &m[1] == n)
+                {
+                    continue;
+                }
+                hit(g, d.line, n.clone(), why.into(), Attribution::Line);
             }
         }
         for (i, line) in lines.iter().enumerate() {
@@ -450,6 +643,9 @@ impl Scan {
             };
             for r in RULES.iter() {
                 let spec = &r.spec;
+                if spec.legacy.is_some_and(|mode| mode != legacy) {
+                    continue;
+                }
                 if !spec.only.is_empty() && !spec.only.contains(&ext) {
                     continue;
                 }
@@ -474,6 +670,16 @@ impl Scan {
                     };
                     let how = spec.target.as_str();
                     match spec.kind.as_str() {
+                        "entry" if how == "g2" => {
+                            hit(
+                                &spec.category,
+                                i + 1,
+                                cap(&m, 2).into(),
+                                spec.action.clone(),
+                                Attribution::Startup(cap(&m, 1).into()),
+                            );
+                            break;
+                        }
                         "entry" => {
                             if !stripped.ends_with(';')
                                 || ["init", "SYS_INIT", "module_", "==", "listen", "run"]
@@ -489,18 +695,34 @@ impl Scan {
                                         inside.into()
                                     },
                                     spec.action.clone(),
+                                    Attribution::Line,
                                 )
                             }
                             break;
                         }
                         "context" => {
+                            let mut key = None;
+                            let mut member = false;
+                            let mut inline = how == "g1"
+                                && ((call.trim_start().starts_with("go") && cap(&m, 1).is_empty())
+                                    || cap(&m, 1) == "lambda");
                             let target = if how == "irqprio" || how.parse::<usize>().is_ok() {
                                 let l = joined_line();
-                                let a =
+                                let (a, partial) =
                                     r.rx.find(l)
                                         .filter(|v| v.as_str().ends_with('('))
                                         .map(|v| args(l, v.end() - 1))
                                         .unwrap_or_default();
+                                if let Ok(index) = how.parse::<usize>() {
+                                    member = a.get(index).is_some_and(|arg| member_argument(arg));
+                                    key =
+                                        a.get(index).and_then(|arg| callback_key(arg, spec.future));
+                                    inline = a
+                                        .get(index)
+                                        .copied()
+                                        .or_else(|| partial.filter(|_| index == a.len()))
+                                        .is_some_and(inline_callback);
+                                }
                                 if how == "irqprio" {
                                     if a.len() > 1 {
                                         format!("{} 优先级 {}", ident(a[0]), a[1])
@@ -513,7 +735,10 @@ impl Scan {
                                         .unwrap_or_default()
                                 }
                             } else {
-                                name(&m, how, i, &defs, legacy)
+                                let symbol = name(&m, how, i, &defs, legacy);
+                                member = member_argument(cap(&m, 1));
+                                key = Some(ident(&symbol));
+                                symbol
                             };
                             let title = call
                                 .trim_end_matches('(')
@@ -530,6 +755,18 @@ impl Scan {
                                     target
                                 },
                                 why(&title),
+                                if inline {
+                                    Attribution::Line
+                                } else {
+                                    Attribution::Symbol {
+                                        key,
+                                        future: spec.future,
+                                        member,
+                                        // Frame methods detected at their declarations have no setup call.
+                                        setup: (how != "g1" || spec.category != "帧循环")
+                                            .then(|| setup_name(call)),
+                                    }
+                                },
                             );
                             break;
                         }
@@ -540,6 +777,7 @@ impl Scan {
                                 i + 1,
                                 if n.is_empty() { inside.into() } else { n },
                                 why(&spec.action),
+                                Attribution::Line,
                             );
                             break;
                         }
@@ -556,7 +794,7 @@ impl Scan {
                                             .find('(')
                                             .map(|j| p + symbol.len() + j)
                                     })
-                                    .and_then(|j| args(l, j).first().map(|s| ident(s)))
+                                    .and_then(|j| args(l, j).0.first().map(|s| ident(s)))
                                     .unwrap_or_default();
                                 label = symbol.into();
                                 operation = verb(symbol);
@@ -623,5 +861,66 @@ impl Scan {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod callback_tests {
+    use super::*;
+
+    #[test]
+    fn setup_titles_name_the_api() {
+        for (call, expected) in [
+            (".submit(", "submit"),
+            ("std::thread t(", "std::thread"),
+            ("std::jthread thread(", "std::jthread"),
+            ("g_pump_thread.Create(", "Create"),
+            ("pool::spawn::<Slot>(", "pool::spawn"),
+            ("go jobs.poll(", "poll"),
+            ("new Worker(", "Worker"),
+            ("!?", ""),
+        ] {
+            assert_eq!(setup_name(call), expected, "{call}");
+        }
+    }
+
+    #[test]
+    fn resolution_uses_the_api_argument_contract_and_keeps_cast_targets() {
+        for (arg, future, target) in [
+            ("self.chat(**kw)", true, Some("chat")),
+            ("work(x)", true, Some("work")),
+            ("serve(rx)", true, Some("serve")),
+            (
+                "process::<Socket>(s).instrument(span)",
+                true,
+                Some("process"),
+            ),
+            ("this.tick.bind(this)", false, Some("tick")),
+            ("self.clone().run()", true, Some("run")),
+            ("self.clone().field", true, Some("clone")),
+            (
+                "Arc::clone(&state(slot)).as_ref().serve()",
+                true,
+                Some("serve"),
+            ),
+            ("self.read(rx).instrument(span)", true, Some("read")),
+            ("(poll_expired)", false, Some("poll_expired")),
+            ("(void *(*)(void *))worker", false, Some("worker")),
+            ("(TaskFunction_t)vTask", false, Some("vTask")),
+            ("make_job(x)", false, None),
+            ("&h.shared.m", false, None),
+            ("&slot->m", false, None),
+        ] {
+            assert_eq!(callback_key(arg, future).as_deref(), target, "{arg}");
+        }
+        for arg in [
+            "lambda: work(it)",
+            "[&]{work();}",
+            "[v] mutable {work();}",
+            "[](int x){f(x);}",
+        ] {
+            assert!(inline_callback(arg), "{arg}");
+        }
+        assert!(!inline_callback("[callback]"));
     }
 }

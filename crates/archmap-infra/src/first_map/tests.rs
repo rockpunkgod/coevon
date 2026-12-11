@@ -98,6 +98,7 @@ fn shop() -> Input {
         )],
         imported: Vec::new(),
         tests: HashSet::new(),
+        ..Input::default()
     }
 }
 
@@ -541,3 +542,6 @@ fn an_english_first_map_says_its_own_words_and_keeps_its_keys() {
         assert!(!text.chars().any(|c| ('一'..='鿿').contains(&c)), "{text}");
     }
 }
+
+#[path = "kernel_tests.rs"]
+mod kernel;

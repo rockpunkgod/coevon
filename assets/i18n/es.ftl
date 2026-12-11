@@ -3818,3 +3818,12 @@ pane-toggle-tip = Panel derecho: propiedades y chat (Ctrl+I)
 redline-failed = Fallida
 redline-unverified = Sin verificar
 decision-start-phase = Puedes iniciar esta fase
+
+first-map-context-startup = inicialización
+first-map-step-startup = Se invoca al iniciar mediante { $macro }
+first-map-step-registered = Se registra mediante { $member } para que se pueda invocar desde fuera
+first-map-step-assigned = Se asigna al campo { $field } en { $owner }
+first-map-step-armed = Se configura mediante { $macro } en { $owner }
+first-map-step-armed-top = Se configura mediante { $macro } en el ámbito del archivo
+first-map-step-armed-by = Se configura mediante { $macro }
+first-map-step-armed-unnamed = Se registra como función de retorno

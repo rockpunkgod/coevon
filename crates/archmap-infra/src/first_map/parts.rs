@@ -28,7 +28,7 @@ impl Parts {
                 &code.file_calls,
             )
         };
-        let names = part_names(&list, &code.weights, project, words);
+        let names = part_names(&list, &code.weights, &code.file_calls, project, words);
         let part_of: Vec<usize> = code
             .defs
             .iter()

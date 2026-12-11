@@ -3810,3 +3810,12 @@ pane-toggle-tip = Right pane: properties and chat (Ctrl+I)
 redline-failed = Failed
 redline-unverified = Not verified
 decision-start-phase = You can start this phase
+
+first-map-context-startup = startup
+first-map-step-startup = Called at startup by { $macro }
+first-map-step-registered = Registered as { $member } and called through it
+first-map-step-assigned = Assigned to the { $field } field in { $owner }
+first-map-step-armed = Set up by { $macro } in { $owner }
+first-map-step-armed-top = Set up by { $macro } at file scope
+first-map-step-armed-by = Set up by { $macro }
+first-map-step-armed-unnamed = Registered as a callback
