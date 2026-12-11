@@ -454,7 +454,7 @@ impl Detail {
             Some(review) if review.passed => say("tv-review-passed", &[]),
             Some(_) => say("tasks-sent-back-2", &[]),
             None if self.deliveries.contains_key(stage) => {
-                say("tv-delivered-waiting-for-review", &[])
+                say("phase-delivered-awaiting-review", &[])
             }
             // Another process may still own this stage, so it is not called finished or lost.
             None if self.active.as_deref() == Some(stage) => say("tv-run-didn-t-finish", &[]),

@@ -182,7 +182,11 @@ fn with_project<T>(
         }
         if format != Format::Markdown {
             for role in team["roles"].as_array_mut().into_iter().flatten() {
+                let original = role["label"].clone();
                 archmap_infra::i18n::role_shown(role);
+                if format == Format::Export && role["label"] != original {
+                    role["source_label"] = original;
+                }
             }
         }
         resolved.insert("team".into(), team);

@@ -4333,3 +4333,57 @@ collab-discard-confirm = هل تريد تجاهل هذا التشغيل؟
 collab-discard-details = سيُحذف فرع المهمة ونسخ العمل الخاصة بهذا التشغيل، بما في ذلك التغييرات غير المثبتة فيها. سيُحتفظ بسجل التشغيل والأحداث والتصحيحات الخارجة عن النطاق.
 collab-discard-accept = تجاهل التشغيل
 collab-discard-dirty = احتوت نسخة العمل على تغييرات غير مثبتة عند حذفها.
+
+# 收尾一：审图修正（界面）
+flow-module-link = { $how } { $module }
+flow-verb-receive = تستقبل
+flow-verb-read = تقرأ
+flow-verb-write = تكتب
+flow-verb-configure = تهيّئ
+flow-verb-use = تستخدم
+flow-verb-interrupt = تستجيب لمقاطعة
+section-summary = { $name }: { $summary }
+section-collapse = طي
+section-expand = توسيع
+section-tip = { $summary } ({ $action })
+section-tip-shortcut = { $summary } ({ $action }، ⁦Alt+{ $number }⁩)
+decision-review-phase = مراجعة هذه المرحلة
+review-method-manual = المراجعة يدويًا
+legend-loop = حلقة
+search-short = بحث
+selection-ask-button = اسأل
+unit-byte = بايت
+unit-kb = كيلوبايت
+unit-mb = ميغابايت
+neighbour-none = لا شيء
+neighbour-no-previous = لا توجد خطوة سابقة
+neighbour-no-next = لا توجد خطوة تالية
+model-effort-phrase = الجهد { $name }
+delivery-note-delivered = سُلِّم
+delivery-note-pending = لم يُسلَّم بعد
+review-evidence-passed = ناجح
+review-evidence-returned = أُعيد
+tests-none = لا شيء
+acceptance-none = لا شيء
+redline-passed = ناجح
+redline-expired = غير محدّث
+test-expired = غير محدّث
+phase-delivered-awaiting-review = سُلّمت، بانتظار المراجعة
+redlines-all-passed = { $total ->
+    [zero] لا شيء
+    [one] ناجح
+    [two] الاثنان ناجحان
+    [few] الـ { $total } كلها ناجحة
+    [many] الـ { $total } كلها ناجحة
+   *[other] الـ { $total } كلها ناجحة
+}
+redlines-count-passed = نجح { $passed } من { $total }
+changed-files-outside = { $files }، مع تغييرات خارج النطاق
+role-name-frontend = الواجهة الأمامية
+role-name-design = التصميم
+pin-breakdown = تثبيت التفصيل التقني ليبقى مفتوحًا عند فتح تبويبات أخرى
+pane-toggle-name = اللوحة الجانبية: الخصائص والمحادثة
+pane-toggle-tip = اللوحة الجانبية: الخصائص والمحادثة (Ctrl+I)
+redline-failed = فشل
+redline-unverified = لم يُتحقَّق منه
+decision-start-phase = يمكنك بدء هذه المرحلة

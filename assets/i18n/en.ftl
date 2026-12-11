@@ -3760,3 +3760,53 @@ collab-discard-confirm = Discard this run?
 collab-discard-details = This will delete this run’s task branch and working copies, including uncommitted changes in those copies. The run record, events, and out-of-scope patches will be kept.
 collab-discard-accept = Discard run
 collab-discard-dirty = A working copy had uncommitted changes when it was removed.
+
+# 收尾一：审图修正（界面）
+flow-module-link = { $how } { $module }
+flow-verb-receive = receives
+flow-verb-read = reads
+flow-verb-write = writes
+flow-verb-configure = configures
+flow-verb-use = uses
+flow-verb-interrupt = interrupted by
+section-summary = { $name }: { $summary }
+section-collapse = collapse
+section-expand = expand
+section-tip = { $summary } ({ $action })
+section-tip-shortcut = { $summary } ({ $action }, Alt+{ $number })
+decision-review-phase = Review this phase
+review-method-manual = Review manually
+legend-loop = Loop
+search-short = Search
+selection-ask-button = Ask
+unit-byte = B
+unit-kb = KB
+unit-mb = MB
+neighbour-none = None
+neighbour-no-previous = No previous step
+neighbour-no-next = No next step
+model-effort-phrase = { $name } effort
+delivery-note-delivered = Delivered
+delivery-note-pending = Not delivered yet
+review-evidence-passed = Passed
+review-evidence-returned = Sent back
+tests-none = None
+acceptance-none = None
+redline-passed = Passed
+redline-expired = Out of date
+test-expired = Out of date
+phase-delivered-awaiting-review = Delivered, waiting for review
+redlines-all-passed = { $total ->
+    [one] Passed
+   *[other] All { $total } passed
+}
+redlines-count-passed = { $passed } of { $total } passed
+changed-files-outside = { $files }, changes outside scope
+role-name-frontend = Front end
+role-name-design = Design
+pin-breakdown = Pin “Technical breakdown” so it stays open when other sections open
+pane-toggle-name = Right pane: properties and chat
+pane-toggle-tip = Right pane: properties and chat (Ctrl+I)
+redline-failed = Failed
+redline-unverified = Not verified
+decision-start-phase = You can start this phase

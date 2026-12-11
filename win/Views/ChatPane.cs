@@ -43,7 +43,8 @@ public sealed partial class ChatPane : UserControl
     string? project;
     long startedAt;
     bool syncing, follow = true, jump, sending;
-    string shownTurns = "";
+    (string? Project, string Mode, bool History, int Page)? shownConversation;
+    long? showingLive;
 
     public ChatPane(IShell shell)
     {
@@ -64,13 +65,14 @@ public sealed partial class ChatPane : UserControl
         head.Padding = new Thickness(4, 0, 4, 0);
 
         scroll = Kit.Scroll(turns, new Thickness(12, 8, 16, 12));
-        // A new message moves to the end. A reply being written is followed only while the user is already there, and
+        // Show the start of the latest turn on open. Follow a streaming reply while the reader stays at the end, and
         // opening a tag never moves what they are reading.
         scroll.ViewChanged += (_, _) => follow = scroll.ScrollableHeight - scroll.VerticalOffset < 24;
+        scroll.SizeChanged += (_, _) => AlignLatestIfReady();
         turns.SizeChanged += (_, _) =>
         {
-            if (!jump && !(follow && state?.Live != null)) return;
-            jump = false;
+            if (jump) { AlignLatestIfReady(); return; }
+            if (!follow || state?.Live == null) return;
             scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
         };
 
@@ -161,7 +163,7 @@ public sealed partial class ChatPane : UserControl
         var connected = shell.Host.Connected;
         input.IsEnabled = connected && state != null;
         modeBar.IsEnabled = historyButton.IsEnabled = modelButton.IsEnabled = connected && state != null;
-        if (state is not { } c) { turns.Clear(); strips.Clear(); tick.Stop(); ShowSend(); return; }
+        if (state is not { } c) { shownConversation = null; showingLive = null; turns.Clear(); strips.Clear(); tick.Stop(); ShowSend(); return; }
         // Business requirements lead to dispatch: they belong to the strict workflow, an extension.
         modeBar.Items[2].Visibility = shell.Strict ? Visibility.Visible : Visibility.Collapsed;
         syncing = true;
@@ -184,11 +186,12 @@ public sealed partial class ChatPane : UserControl
         }
         finally { syncing = false; }
         // Short enough to fit beside the other controls; the full setting stays in the accessible name.
-        var full = Tr.T("chat-text", ("providerName", c.ProviderName), ("c", (c.Model.Length > 0 ? c.Model : Tr.T("chat-choose-model-2"))), ("effortName", (c.Effort.Length > 0 ? Tr.T("chat-effort", ("name", Kit.EffortName(c.Effort))) : Tr.T("chat-default-reasoning-effort"))));
+        modelText.TextReadingOrder = TextReadingOrder.UseFlowDirection;
+        var full = Tr.T("chat-text", ("providerName", c.ProviderName), ("c", (c.Model.Length > 0 ? c.Model : Tr.T("chat-choose-model-2"))), ("effortName", (c.Effort.Length > 0 ? Tr.T("model-effort-phrase", ("name", Kit.EffortName(c.Effort).ToLower(Tr.Culture))) : Tr.T("chat-default-reasoning-effort"))));
         // A model whose name already says whose it is (claude-…, gemini-…) does not repeat the provider in front of it.
         var named = c.Model.Length > 0 && c.Model.StartsWith(c.ProviderName + "-", StringComparison.OrdinalIgnoreCase);
-        modelText.Text = c.Model.Length == 0 ? Tr.T("chat-choose-model", ("providerName", c.ProviderName), ("effortName", Kit.EffortName(c.Effort)))
-            : named ? $"{c.Model} · {Kit.EffortName(c.Effort)}" : $"{c.ProviderName} {c.Model} · {Kit.EffortName(c.Effort)}";
+        modelText.Text = c.Model.Length == 0 ? Tr.T("chat-choose-model", ("providerName", Tr.Data(c.ProviderName)), ("effortName", Kit.EffortName(c.Effort)))
+            : $"{Tr.Data(named ? c.Model : c.ProviderName + " " + c.Model)} · {Kit.EffortName(c.Effort)}";
         AutomationProperties.SetName(modelButton, Tr.T("chat-model-settings", ("full", full)));
         ToolTipService.SetToolTip(modelButton, Tr.T("chat-choose-read-only-agent"));
         refreshModel?.Invoke();
@@ -200,7 +203,13 @@ public sealed partial class ChatPane : UserControl
 
     static string Lines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 
-    static string Size(int bytes) => bytes < 1024 ? $"{bytes} B" : $"{bytes / 1024.0:0.#} KB";
+    static string Size(int bytes)
+    {
+        // Chinese keeps the established KB display even above one MiB.
+        var mb = bytes >= 1024 * 1024 && Tr.Current != "zh-CN";
+        var divisor = mb ? 1024 * 1024 : bytes >= 1024 ? 1024 : 1;
+        return (bytes / (double)divisor).ToString("0.#", Tr.Culture) + " " + Tr.T(mb ? "unit-mb" : divisor == 1 ? "unit-byte" : "unit-kb");
+    }
 
     static string KindLabel(string kind) => kind switch
     {
@@ -228,7 +237,7 @@ public sealed partial class ChatPane : UserControl
             ToolTipService.SetToolTip(scopeButton, summary);
         }
         // Rebuilt only when what it says changes, so someone reading it with the keyboard or a screen reader keeps their place.
-        var key = KeyedStack.Version(provider, access, preview);
+        var key = KeyedStack.Version(Tr.Current, provider, access, preview);
         if (key == scopeKey) return;
         scopeKey = key;
         var who = Kit.Provider(provider);
@@ -461,20 +470,45 @@ public sealed partial class ChatPane : UserControl
 
     // ------------------------------------------------------------------ conversation
 
+    public void OnPaneShown() => DispatcherQueue.TryEnqueue(AlignLatestIfReady);
+
+    void AlignLatestIfReady()
+    {
+        if (!jump || scroll.ViewportHeight <= 0
+            || turns.Children.LastOrDefault() is not FrameworkElement { ActualHeight: > 0 } latest) return;
+        for (DependencyObject? parent = this; parent != null; parent = VisualTreeHelper.GetParent(parent))
+            if (parent is UIElement { Visibility: Visibility.Collapsed }) return;
+        jump = false;
+        var y = latest.TransformToVisual(turns).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        scroll.ChangeView(null, y, null, disableAnimation: true);
+    }
+
     void ShowTurns(ChatState c)
     {
         var rows = new List<(string, string, Func<UIElement>)>();
         // A plan's row also changes when the work sent out from it moves on.
-        foreach (var turn in c.Turns) rows.Add(($"turn:{turn.Index}", KeyedStack.Version(turn, Progress(turn)), () => Turn(turn)));
+        foreach (var turn in c.Turns) rows.Add(($"turn:{turn.Index}", KeyedStack.Version(Tr.Current, turn, Progress(turn)), () => Turn(turn)));
         if (c.Live is { } live)
         {
             startedAt = live.StartedAt;
             rows.Add(("live", live.StartedAt.ToString(), () => Live(live)));
         }
-        var now = string.Join("|", rows.Select(row => row.Item1).Prepend($"{project}|{c.Mode}|{c.History}|{c.Page}"));
-        jump |= now != shownTurns;
-        shownTurns = now;
+        var conversation = (project, c.Mode, c.History, c.Page);
+        var finishedAtEnd = !jump && shownConversation == conversation && showingLive.HasValue && c.Live == null && follow;
+        if (shownConversation != conversation) jump = true;
+        shownConversation = conversation;
+        showingLive = c.Live?.StartedAt;
         turns.Show(rows);
+        if (jump) OnPaneShown();
+        else if (finishedAtEnd)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (shownConversation != conversation || showingLive.HasValue) return;
+                scroll.UpdateLayout();
+                scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
+            });
+        }
         foreach (var gone in strips.Keys.Where(index => c.Turns.All(t => t.Index != index)).ToList()) strips.Remove(gone);
         foreach (var turn in c.Turns) if (strips.TryGetValue(turn.Index, out var strip)) strip.Show(turn.Index.ToString(), Tags(turn));
         if (c.Live is { } reply && liveText != null && liveNow != null && liveClock != null)
@@ -553,7 +587,7 @@ public sealed partial class ChatPane : UserControl
         var head = Kit.Wrap(Kit.Hint(Tr.T("chat-dispatched")));
         if (r.Status is { } s)
         {
-            head.Children.Add(Kit.Pill(s.Tone, s.Text));
+            head.Children.Add(Kit.StatusPill(s.Tone, s.Text));
             if (s.Passed is { } passed && s.Total > 0) head.Children.Add(Kit.Hint(Tr.T("details-item-by-item-review", ("passed", passed), ("total", s.Total))));
         }
         foreach (var child in head.Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Center;
@@ -681,12 +715,12 @@ public sealed partial class ChatPane : UserControl
     List<TagItem> Tags(ChatTurn t)
     {
         var list = new List<TagItem>();
-        var version = KeyedStack.Version(t);
-        void Add(string id, string glyph, string name, int count, Func<UIElement> build) =>
-            list.Add(new TagItem(id, glyph, name, count > 0 ? count.ToString() : "", "neutral", false, version, build));
+        var version = KeyedStack.Version(Tr.Current, t);
+        void Add(string id, string glyph, string name, int count, Func<UIElement> build, string? pinTip = null) =>
+            list.Add(new TagItem(id, glyph, name, count > 0 ? count.ToString() : "", "neutral", false, version, build, PinTip: pinTip));
         if (t.Plan is { Work.Count: > 0 } plan)
         {
-            Add("work", "\uE912", Tr.T("chat-technical-breakdown"), plan.Work.Count, () => Work(t, plan));
+            Add("work", "\uE912", Tr.T("chat-technical-breakdown"), plan.Work.Count, () => Work(t, plan), Tr.T("pin-breakdown"));
             if (plan.Alternatives.Count > 0) Add("other", "\uE8AB", Tr.T("chat-alternatives"), plan.Alternatives.Count, () => Numbered("", plan.Alternatives));
         }
         if (t.Diff is { } diff) Add("diff", "\uE8A5", Tr.T("chat-differences-between-versions"), diff.Count, () => Difference(diff));

@@ -51,7 +51,8 @@ public sealed partial class SelectionBar : UserControl
         label.VerticalAlignment = count.VerticalAlignment = VerticalAlignment.Center;
         down = Trace("", Tr.T("details-downstream"), "down", Tr.T("details-what-changing-would-reach"));
         // Asking is read-only and creates nothing. A requirement leads to a proposal that can be sent out as work.
-        var ask = Kit.Secondary("", Tr.T("details-ask"), () => _ = shell.AskAbout("Ask"), Tr.T("selection-ask-about-selection-read"));
+        var ask = Kit.Secondary("", Tr.T("selection-ask-button"), () => _ = shell.AskAbout("Ask"), Tr.T("selection-ask-about-selection-read"));
+        AutomationProperties.SetAutomationId(ask, "SelectionAsk");
         require = Kit.Secondary("", Tr.T("selection-raise-requirement"), () => _ = shell.AskAbout("Business"), Tr.T("selection-raise-requirement-about-selection"));
         up = Trace("", Tr.T("details-upstream"), "up", Tr.T("details-what-depends-on-u"));
         var add = Kit.Secondary("", Tr.T("details-add-do"), () => _ = shell.AddToTodo(), Tr.T("selection-add-do-list-ctrl"));
@@ -89,7 +90,8 @@ public sealed partial class SelectionBar : UserControl
     ToggleButton Trace(string glyph, string text, string direction, string tip)
     {
         var button = new ToggleButton { Content = Kit.Label(glyph, text), Padding = new Thickness(8, 4, 8, 4) };
-        AutomationProperties.SetName(button, Tr.T("selection-trace", ("text", text)));
+        AutomationProperties.SetAutomationId(button, direction == "down" ? "TraceDownstream" : "TraceUpstream");
+        AutomationProperties.SetName(button, Tr.T(direction == "down" ? "main-trace-downstream" : "main-trace-upstream"));
         ToolTipService.SetToolTip(button, tip);
         button.Click += (_, _) => shell.SetTrace(direction);
         return button;

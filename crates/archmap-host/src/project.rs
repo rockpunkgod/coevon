@@ -33,6 +33,26 @@ impl Project {
     pub fn role_name<'a>(&'a self, id: &'a str) -> &'a str {
         self.roles.get(id).map_or(id, String::as_str)
     }
+    pub fn refresh_role_names(&mut self) {
+        self.roles = Self::display_roles(&self.doc);
+    }
+
+    fn display_roles(doc: &MapDocument) -> HashMap<String, String> {
+        let team = archmap_core::team::profile(doc, None).unwrap_or_default();
+        team["roles"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|role| {
+                let mut role = role.clone();
+                archmap_infra::i18n::role_shown(&mut role);
+                Some((
+                    role["id"].as_str()?.to_owned(),
+                    role["label"].as_str()?.to_owned(),
+                ))
+            })
+            .collect()
+    }
     #[cfg(test)]
     pub fn open(path: &Path) -> Result<Self, String> {
         Self::open_bound(path, None)
@@ -93,20 +113,7 @@ impl Project {
         if bytes != fs::read(&path).map_err(|e| e.to_string())? {
             return Err("读取期间地图已修改".into());
         }
-        let team = archmap_core::team::profile(&doc, None).unwrap_or_default();
-        let roles = team["roles"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|role| {
-                let mut role = role.clone();
-                archmap_infra::i18n::role_shown(&mut role);
-                Some((
-                    role["id"].as_str()?.to_owned(),
-                    role["label"].as_str()?.to_owned(),
-                ))
-            })
-            .collect();
+        let roles = Self::display_roles(&doc);
         Ok(Self {
             map_file,
             map_owner,

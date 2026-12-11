@@ -701,6 +701,9 @@ impl crate::Session {
                 if !archmap_infra::i18n::set(&code) {
                     return Err(archmap_infra::i18n::tr("host-language-unknown", &[]));
                 }
+                if let Some(project) = &mut self.project {
+                    project.refresh_role_names();
+                }
                 self.team.refresh();
                 return Ok(json!({"language": archmap_infra::i18n::current()}));
             }

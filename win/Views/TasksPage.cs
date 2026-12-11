@@ -219,7 +219,8 @@ public sealed partial class TasksPage : UserControl
     /// <param name="more">How many other decisions the same task waits for.</param>
     ToggleButton Card(TaskCard card, bool selected, bool news = false, DecisionItem? waits = null, int more = 0)
     {
-        var state = card.Phase is { } phase ? Kit.Pill(card.Tone, phase) : Kit.Pill("neutral", Tr.T("tasks-record-only"));
+        var state = card.Phase is { } phase ? Kit.StatusPill(card.Tone, phase) : Kit.Pill("neutral", Tr.T("tasks-record-only"));
+
 
         // A task goes by what it is about. Its id only tells programs apart, so it is the automation id and not on the page.
         var name = card.Title is { Length: > 0 } title ? Kit.Strong(title, wrap: false) : Kit.Mono(card.Id, wrap: false);
@@ -340,7 +341,7 @@ public sealed partial class TasksPage : UserControl
         // The heading says what the task is about. Where its files are is an action in the menu, not a line to read.
         var id = Res.Text(t.Title is { Length: > 0 } ? t.Title : t.Id, "AppSubtitleTextBlockStyle", wrap: false);
         id.TextTrimming = TextTrimming.CharacterEllipsis;
-        Kit.Fill(title, id, Kit.Pill(t.Tone, t.Phase ?? Tr.T("tasks-older-task")), t.Attempt > 0 ? Kit.Hint(Tr.T("tasks-round-2", ("attempt", t.Attempt))) : null);
+        Kit.Fill(title, id, Kit.StatusPill(t.Tone, t.Phase ?? Tr.T("tasks-older-task")), t.Attempt > 0 ? Kit.Hint(Tr.T("tasks-round-2", ("attempt", t.Attempt))) : null);
         foreach (var child in title.Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Center;
 
         var code = Kit.IconButton("\uE943", Tr.T("tasks-open-task-worktree-in"), () => _ = shell.Ask("openEditor"));
@@ -527,19 +528,19 @@ public sealed partial class TasksPage : UserControl
             var checker = Kit.AgentModel(s.ReviewProvider, s.ReviewModel);
             var job = Who(s.Reviewer);
             var you = Tr.T("tasks-you");
-            var accepts = checker == "" ? null : checker == you ? Tr.T("tasks-review-you") : job.Length > 0 && job != you ? Tr.T("tasks-review", ("job", job), ("checker", checker)) : Tr.T("tasks-review-2", ("checker", checker));
+            var accepts = checker == "" ? null : checker == you ? Tr.T("tasks-review-you") : job.Length > 0 && job != you ? Tr.T("tasks-review", ("job", Tr.Data(job)), ("checker", Tr.Data(checker))) : Tr.T("tasks-review-2", ("checker", Tr.Data(checker)));
             // The role is told by its icon and name; colour is for the stage's state.
             var role = Kit.QuietIcon(Kit.RoleGlyph(s.Role));
             role.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetAccessibilityView(role, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             var content = Kit.Column(4, Kit.Row(8, role, Kit.Strong($"{i + 1}  {s.Role}", wrap: false)), Kit.Row(8, Kit.Pill(s.Tone, s.State), Kit.Hint(doer, wrap: false)),
-                accepts != null ? Kit.Hint(accepts, wrap: false) : null);
+                accepts != null ? Kit.Hint(accepts, wrap: false, ui: true) : null);
             var button = new ToggleButton
             {
                 Content = content, IsChecked = s.Id == selected?.Id, Padding = new Thickness(12), CornerRadius = new CornerRadius(8),
                 HorizontalContentAlignment = HorizontalAlignment.Left, MinWidth = 168,
             };
-            var duty = Kit.Duty(doer, job, checker);
+            var duty = Kit.Duty(doer, job, checker, isolate: false);
             AutomationProperties.SetName(button, Tr.T("tasks-phase", ("role", s.Role), ("state", s.State), ("duty", duty)));
             ToolTipService.SetToolTip(button, Tr.T("tasks-text-5", ("role", s.Role), ("duty", duty)));
             AutomationProperties.SetAutomationId(button, "stage-" + s.Id);
@@ -565,12 +566,12 @@ public sealed partial class TasksPage : UserControl
         var stale = red?.Rows?.Any(r => r.Result == "stale") == true;
         var files = t.Changes?.Files.Count ?? s.Delivery?.Files.Count;
         // "没有越界" is said only after the host has checked it.
-        var changed = files is { } n ? red?.Scope switch { "clean" => Tr.T("tasks-none-out-bounds", ("files", Files(n))), "violated" => Tr.T("tasks-some-out-bounds", ("files", Files(n))), _ => Files(n) }
+        var changed = files is { } n ? red?.Scope switch { "clean" => Tr.T("tasks-none-out-bounds", ("files", Files(n))), "violated" => Tr.T("changed-files-outside", ("files", Files(n))), _ => Files(n) }
             : t.Running != null ? Tr.T("tasks-running") : Tr.T("tasks-not-yet");
         var tests = t.Tests?.GetValueOrDefault(s.Id);
         var log = t.Log?.Rows.Count ?? 0;
         var manual = s.Expected == "review" && s.ReviewProvider is null or "manual";
-        var review = s.Review is { } r ? r.Passed ? Tr.T("tasks-passed") : Tr.T("tasks-sent-back") : manual ? Tr.T("tasks-waiting-for-your-review") : Tr.T("tasks-not-reviewed-yet");
+        var review = s.Review is { } r ? r.Passed ? Tr.T("review-evidence-passed") : Tr.T("review-evidence-returned") : manual ? Tr.T("tasks-waiting-for-your-review") : Tr.T("tasks-not-reviewed-yet");
         var id = s.Id;
         // Three groups, in the order a person goes through a task: how it is going, what to check, and what it was set up with.
         string Progress = Tr.T("tasks-progress"), Check = Tr.T("tasks-check"), Setup = Tr.T("tasks-setup");
@@ -578,7 +579,7 @@ public sealed partial class TasksPage : UserControl
         [
             new("log", "\uE9D9", Tr.T("tasks-activity"), log == 0 ? Tr.T("tasks-no-records-yet") : t.Log is { Pages: > 1 } pages ? Tr.T("tasks-pages", ("pages", pages.Pages)) : Tr.T("tasks-text-7", ("log", log)), t.Running != null ? "accent" : "neutral", false,
                 subject, Log, Progress),
-            new("delivery", "\uE7B8", Tr.T("tasks-delivery-note"), s.Delivery != null ? Tr.T("tasks-delivered") : Tr.T("tasks-not-delivered-yet"), s.Delivery != null ? "success" : "neutral", false,
+            new("delivery", "\uE7B8", Tr.T("tasks-delivery-note"), s.Delivery != null ? Tr.T("delivery-note-delivered") : Tr.T("delivery-note-pending"), s.Delivery != null ? "success" : "neutral", false,
                 KeyedStack.Version(id, s.Delivery), () => Delivery(s), Progress),
             new("changes", "\uE8A5", Tr.T("tasks-changed-files"), changed, red?.Scope switch { "violated" => "danger", "clean" => "success", _ => "neutral" }, red?.Scope == "violated",
                 KeyedStack.Version(id, t.Changes, s.Delivery?.Files, t.Running != null), () => Changes(t, s), Check),
@@ -586,13 +587,13 @@ public sealed partial class TasksPage : UserControl
                 KeyedStack.Version(id, s.Review, manual, t.Stamp, t.ReviewBlocked, t.Running != null), () => Review(t, s, manual), Check),
             new("redlines", "\uE730", Tr.T("tasks-red-lines"), red?.State switch
                 {
-                    "ready" when red.Passed == red.Total => Tr.T("tasks-text-8", ("total", red.Total)),
-                    "ready" => Tr.T("tasks-passed-2", ("total", red.Total), ("passed", red.Passed)),
+                    "ready" when red.Passed == red.Total => Tr.T("redlines-all-passed", ("total", red.Total)),
+                    "ready" => Tr.T("redlines-count-passed", ("total", red.Total), ("passed", red.Passed)),
                     "error" => Tr.T("tasks-check-failed"), "checking" => Tr.T("tasks-checking"), _ => Tr.T("tasks-not-checked-yet"),
                 },
                 failed ? "danger" : stale ? "warn" : red?.State == "ready" && red.Passed == red.Total ? "success" : "neutral", failed || stale,
                 KeyedStack.Version(red), () => Redlines(red), Check),
-            new("tests", "\uE9F9", Tr.T("tasks-required-tests"), s.RequiredTests.Count == 0 ? Tr.T("details-none-2") : Tr.T("tasks-text-9", ("count", s.RequiredTests.Count)), "neutral", false,
+            new("tests", "\uE9F9", Tr.T("tasks-required-tests"), s.RequiredTests.Count == 0 ? Tr.T("tests-none") : Tr.T("tasks-text-9", ("count", s.RequiredTests.Count)), "neutral", false,
                 KeyedStack.Version(id, s.RequiredTests, tests, t.Running != null, testsFailed, testsSent), () => Tests(t, s, tests), Check),
             new("acceptance", "\uE9D5", Tr.T("tasks-item-by-item-review"), AcceptanceCount(t.Acceptance), AcceptanceTone(t.Acceptance),
                 t.Acceptance?.Rows.Any(r => r.Status == "failed") == true, KeyedStack.Version(t.Acceptance), () => AcceptanceCard(t), Check),
@@ -623,7 +624,7 @@ public sealed partial class TasksPage : UserControl
 
     static string AcceptanceCount(AcceptanceView? a)
     {
-        if (a is not { Applies: true, Rows.Count: > 0 }) return Tr.T("details-none-2");
+        if (a is not { Applies: true, Rows.Count: > 0 }) return Tr.T("acceptance-none");
         var done = a.Rows.Count(r => r.Status is "passed" or "waived");
         return done == a.Rows.Count ? Tr.T("tasks-text-10", ("count", a.Rows.Count)) : Tr.T("tasks-checked", ("count", a.Rows.Count), ("done", done));
     }
@@ -797,7 +798,7 @@ public sealed partial class TasksPage : UserControl
         var empty = t.Running != null ? Tr.T("tasks-waiting-for-first-action") : Tr.T("tasks-no-records-yet");
         logRows.Show(rows.Count == 0
             ? [("empty", empty, () => Kit.Hint(empty))]
-            : rows.Select(row => (row.Seq.ToString(), KeyedStack.Version(row), (Func<UIElement>)(() => Row(row)))));
+            : rows.Select(row => (row.Seq.ToString(), KeyedStack.Version(Tr.Current, row), (Func<UIElement>)(() => Row(row)))));
     }
 
     static UIElement Row(LogRow row)
@@ -809,13 +810,20 @@ public sealed partial class TasksPage : UserControl
         if (row.Outcome is { } outcome) head.Children.Add(Kit.Pill(outcome.Tone, outcome.Text));
         else if (row.Live) head.Children.Add(Kit.Pill("accent", Tr.T("tasks-in-progress")));
         var body = Kit.Column(4, head);
-        if (row.Detail is { Length: > 0 } text) body.Children.Add(Kit.Selectable(row.Code ? Kit.Mono(text) : Res.Text(text, "SecondaryTextStyle")));
-        if (row.Files.Count > 0) body.Children.Add(Kit.Mono(string.Join("\n", row.Files) + (row.MoreFiles > 0 ? Tr.T("tasks-text-12", ("moreFiles", row.MoreFiles)) : "")));
+        if (row.Detail is { Length: > 0 } text) body.Children.Add(row.Code ? Kit.Code(text) : Kit.Selectable(Res.Text(text, "SecondaryTextStyle")));
+        if (row.Files.Count > 0)
+        {
+            var files = Kit.Column(0, Kit.Code(string.Join("\n", row.Files)));
+            if (row.MoreFiles > 0) files.Children.Add(Kit.Hint(Tr.T("tasks-text-12", ("moreFiles", row.MoreFiles)).TrimStart('\r', '\n'), ui: true));
+            body.Children.Add(files);
+        }
         // Who did it is not a state, so the tag is quiet; only what nobody checked ("Agent 说") keeps its warning.
         var source = Kit.Pill(row.Source.Tone == "warn" ? "warn" : "neutral", row.Source.Text, row.Source.Hint);
         source.Padding = new Thickness(8, 0, 8, 1);
-        var time = Kit.Hint(row.Time, wrap: false);
-        ToolTipService.SetToolTip(time, row.FullTime);
+        var recorded = DateTimeOffset.TryParse(row.At, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at);
+        var local = at.ToLocalTime();
+        var time = Kit.Hint(recorded ? Tr.Clock(local) : row.Time, wrap: false);
+        ToolTipService.SetToolTip(time, recorded && Tr.Current != "zh-CN" ? local.ToString("d", Tr.Culture) + " " + Tr.Clock(local) : row.FullTime);
         time.VerticalAlignment = VerticalAlignment.Center;
         // The stored record is one click away, after the readable line.
         var raw = new HyperlinkButton { Content = row.Facts, Style = Res.Style("QuietLinkStyle"), HorizontalAlignment = HorizontalAlignment.Left };
@@ -823,7 +831,7 @@ public sealed partial class TasksPage : UserControl
         ToolTipService.SetToolTip(raw, Tr.T("todo-raw"));
         raw.Click += (_, _) =>
         {
-            var view = Kit.Column(8, Kit.Strong(row.Kind), Kit.Mono(row.Payload), row.PayloadCut ? Kit.Hint(Tr.T("tasks-only-first-2-000")) : null);
+            var view = Kit.Column(8, Kit.Strong(row.Kind), Kit.Code(row.Payload), row.PayloadCut ? Kit.Hint(Tr.T("tasks-only-first-2-000")) : null);
             new Flyout { Content = new Border { MaxWidth = 480, MaxHeight = 400, Child = Kit.Scroll(view, new Thickness(0, 0, 12, 0)) } }.ShowAt(raw);
         };
         body.Children.Add(raw);
@@ -1321,7 +1329,7 @@ public sealed partial class TasksPage : UserControl
             Grid.SetColumn(value, 1);
             Kit.Fill(grid, label, value);
         }
-        var review = s.ReviewProvider is null or "" ? "" : s.ReviewProvider is "manual" or "human" or "user" ? Tr.T("tasks-review-by-hand")
+        var review = s.ReviewProvider is null or "" ? "" : s.ReviewProvider is "manual" or "human" or "user" ? Tr.T("review-method-manual")
             : Tr.T("tasks-text-15", ("provider", Kit.Provider(s.ReviewProvider)), ("reviewModel", s.ReviewModel), ("s", (s.ReviewEffort is { Length: > 0 } e ? e : Tr.T("tasks-default-effort"))));
         Add(Tr.T("tasks-role"), Res.Text(s.Role));
         Add(Tr.T("tasks-implementation"), Res.Text(Tr.T("tasks-text-16", ("provider", Kit.Provider(s.Provider)), ("model", s.Model), ("s", (s.Effort.Length > 0 ? s.Effort : Tr.T("tasks-default-effort"))))));

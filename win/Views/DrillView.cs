@@ -234,6 +234,7 @@ public sealed partial class DrillView : UserControl
 
     void Place(FrameworkElement e, double x, double y)
     {
+        e.FlowDirection = Tr.Direction;
         Canvas.SetLeft(e, x);
         Canvas.SetTop(e, y);
         cards.Children.Add(e);
@@ -431,7 +432,7 @@ public sealed partial class DrillView : UserControl
         RenderGraph(layer, List(layer, "functions").ToList());
         var more = Int(layer, "more");
         Summary = Count(layer) + (more > 0 ? Tr.T("drill-more-not-drawn", ("more", more)) : "");
-        if (more > 0) Place(Kit.Hint(Tr.T("drill-stage-has-not-drawn", ("more", more))), Pad, height);
+        if (more > 0) Place(Kit.Hint(Tr.T("drill-stage-has-not-drawn", ("more", more)), ui: true), Pad, height);
     }
 
     void RenderFile(JsonElement layer)
@@ -439,7 +440,7 @@ public sealed partial class DrillView : UserControl
         RenderGraph(layer, List(layer, "functions").ToList());
         var more = Int(layer, "more");
         Summary = Count(layer) + (more > 0 ? Tr.T("drill-more-not-drawn", ("more", more)) : "");
-        if (more > 0) Place(Kit.Hint(Tr.T("drill-file-has-not-drawn", ("more", more))), Pad, height);
+        if (more > 0) Place(Kit.Hint(Tr.T("drill-file-has-not-drawn", ("more", more)), ui: true), Pad, height);
     }
 
     void RenderModule(JsonElement layer)
@@ -455,7 +456,7 @@ public sealed partial class DrillView : UserControl
             var functions = List(use, "functions").ToList();
             if (functions.Count == 0)
             {
-                Place(Kit.Hint(Tr.T("drill-step-has-no-code-2")), Pad, y);
+                Place(Kit.Hint(Tr.T("drill-step-has-no-code-2"), ui: true), Pad, y);
                 y += GroupH;
                 continue;
             }
@@ -518,7 +519,7 @@ public sealed partial class DrillView : UserControl
         y = Extras(callees, x2, y, Tr.T("drill-calls-2"));
         if (Int(callees, "outside") is var outside and > 0)
         {
-            Place(Kit.Hint(Tr.T("drill-library-functions-or-code", ("outside", outside))), x2, y);
+            Place(Kit.Hint(Tr.T("drill-library-functions-or-code", ("outside", outside)), ui: true), x2, y);
             y += GroupH;
         }
         // The function in the middle, level with the first function on either side.
@@ -541,7 +542,7 @@ public sealed partial class DrillView : UserControl
             below += 36;
         }
         var unlinked = layer.TryGetProperty("unlinked", out var u) && u.ValueKind == JsonValueKind.True;
-        if (unlinked) Place(Kit.Hint(Tr.T("drill-function-has-no-recorded")), x1, below);
+        if (unlinked) Place(Kit.Hint(Tr.T("drill-function-has-no-recorded"), ui: true), x1, below);
         var callerCount = left.Count + Int(callers, "more") + List(callers, "tests").Count();
         var calleeCount = right.Count + common.Count + Int(callees, "more");
         Summary = unlinked ? Tr.T("drill-code-only-no-calls") : Tr.T("drill-called-from-calls-worked", ("callerCount", callerCount), ("calleeCount", calleeCount));
@@ -566,7 +567,7 @@ public sealed partial class DrillView : UserControl
         }
         if (Int(side, "more") is var more and > 0)
         {
-            Place(Kit.Hint(Tr.T("drill-more-not-drawn-2", ("more", more))), x, y);
+            Place(Kit.Hint(Tr.T("drill-more-not-drawn-2", ("more", more)), ui: true), x, y);
             y += GroupH;
         }
         return y;

@@ -154,6 +154,12 @@ pub fn role_shown(role: &mut serde_json::Value) {
     let Some(id) = role["id"].as_str().map(str::to_owned) else {
         return;
     };
+    // Common project profiles also use separate front-end and design roles. Preserve renamed roles.
+    match (id.as_str(), role["label"].as_str()) {
+        ("frontend", Some("前端")) => role["label"] = tr("role-name-frontend", &[]).into(),
+        ("design", Some("设计")) => role["label"] = tr("role-name-design", &[]).into(),
+        _ => {}
+    }
     let Some(base) = BUILT_IN["roles"]
         .as_array()
         .and_then(|roles| roles.iter().find(|r| r["id"] == id.as_str()))
@@ -321,6 +327,9 @@ mod tests {
         assert_eq!(ru(3), "3 файла изменено");
         assert_eq!(ru(5), "5 файлов изменено");
         assert_eq!(ru(21), "21 файл изменён");
+        let passed = |n: i64| tr_in("ru", "redlines-all-passed", &[("total", n.into())]);
+        assert_eq!(passed(1), "Пройдена");
+        assert_eq!(passed(21), "Все 21 пройдены");
         let ar: Vec<String> = [0, 1, 2, 3, 11, 100]
             .iter()
             .map(|n| tr_in("ar", "changes-files", &[("count", (*n as i64).into())]))

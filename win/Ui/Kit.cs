@@ -18,17 +18,43 @@ public static class Kit
         "accent" => "Accent", "success" => "Success", "warn" => "Warn", "danger" => "Danger", _ => "Neutral",
     };
 
-    public static TextBlock Hint(string text, bool wrap = true) => Res.Text(text, "HintTextStyle", wrap: wrap);
-    public static TextBlock Strong(string text, bool wrap = true) => Res.Text(text, "AppBodyStrongTextBlockStyle", wrap: wrap);
+    public static TextBlock Hint(string text, bool wrap = true, bool ui = false) => Res.Text(text, "HintTextStyle", wrap: wrap, ui: ui);
+    public static TextBlock Strong(string text, bool wrap = true, bool ui = false) => Res.Text(text, "AppBodyStrongTextBlockStyle", wrap: wrap, ui: ui);
     public static TextBlock Tone(string? tone, string text, bool wrap = true) => Res.Text(text, "Tone" + ToneName(tone), wrap: wrap);
+
+    public static double TextWidth(string text)
+    {
+        var label = Res.Text(text, wrap: false);
+        label.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Ceiling(label.DesiredSize.Width);
+    }
 
     public static TextBlock Selectable(TextBlock text) { text.IsTextSelectionEnabled = true; return text; }
 
-    public static TextBlock Mono(string text, bool wrap = true)
+    public static TextBlock Mono(string text, bool wrap = true) =>
+        Selectable(Res.Text(text, "MonoTextStyle", wrap: wrap));
+
+    public static RichTextBlock CodeBlock(bool wrap) => new()
     {
-        var t = Res.Text(text, "MonoTextStyle", wrap: wrap);
-        t.IsTextSelectionEnabled = true;
-        return t;
+        FlowDirection = FlowDirection.LeftToRight, TextReadingOrder = TextReadingOrder.UseFlowDirection,
+        TextAlignment = TextAlignment.Left, FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
+        FontSize = 12, TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, IsTextSelectionEnabled = true,
+    };
+
+    public static void CodeLine(RichTextBlock block, string text, Brush? color = null)
+    {
+        var run = new Microsoft.UI.Xaml.Documents.Run { Text = text };
+        if (color != null) run.Foreground = color;
+        var line = new Microsoft.UI.Xaml.Documents.Paragraph { Margin = new Thickness(0) };
+        line.Inlines.Add(run);
+        block.Blocks.Add(line);
+    }
+
+    public static RichTextBlock Code(string text, bool wrap = true)
+    {
+        var block = CodeBlock(wrap);
+        foreach (var line in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')) CodeLine(block, line);
+        return block;
     }
 
     public static FontIcon Icon(string glyph, double size = 14) =>
@@ -37,7 +63,7 @@ public static class Kit
         new() { Glyph = glyph, Style = Res.Style("SecondaryIconStyle"), FontSize = size, MirroredWhenRightToLeft = Directional(glyph) };
 
     /// <summary>Back, forward and the chevrons point the way the language reads, so they turn round in Arabic.</summary>
-    static bool Directional(string glyph) => glyph is "" or "" or "" or "";
+    static bool Directional(string glyph) => glyph is "\uE724" or "" or "" or "" or "";
 
     /// <summary>A state shown in words as well as colour.</summary>
     public static Border Pill(string? tone, string text, string? tip = null)
@@ -50,6 +76,16 @@ public static class Kit
             // A border is not in the screen reader's tree; its text is, so the note goes there too.
             AutomationProperties.SetHelpText(label, tip);
         }
+        return pill;
+    }
+
+    public static Border StatusPill(string? tone, string text)
+    {
+        var pill = Pill(tone, text);
+        var label = (TextBlock)pill.Child;
+        label.TextWrapping = TextWrapping.Wrap;
+        label.MaxLines = 2;
+        label.IsTextTrimmedChanged += (_, _) => ToolTipService.SetToolTip(pill, label.IsTextTrimmed ? text : null);
         return pill;
     }
 
@@ -75,7 +111,8 @@ public static class Kit
     /// <summary>Code for the back end, a brush for design and the front end, a person for the user, people for anyone else.</summary>
     public static string RoleGlyph(string label) =>
         label.Contains("后端") || label.Contains(Tr.T("role-word-backend"), StringComparison.OrdinalIgnoreCase) ? "\uE943"
-        : label.Contains("前端") || label.Contains("设计") || label.Contains(Tr.T("role-word-design"), StringComparison.OrdinalIgnoreCase) ? "\uE771"
+        : label.Contains("前端") || label.Contains("设计") || label.Equals(Tr.T("role-name-frontend"), StringComparison.OrdinalIgnoreCase)
+            || label.Equals(Tr.T("role-name-design"), StringComparison.OrdinalIgnoreCase) || label.Contains(Tr.T("role-word-design"), StringComparison.OrdinalIgnoreCase) ? "\uE771"
         : label.Contains("用户") || label == Tr.T("tasks-you") || label.Contains(Tr.T("role-word-user"), StringComparison.OrdinalIgnoreCase) ? "\uE77B" : "\uE716";
 
     /// <summary>
@@ -327,14 +364,15 @@ public static class Kit
     /// One role's share of the work, by job and model: who does it and who accepts it, as in "Codex gpt-6.2-astra 实施，总设计、前端
     /// （Claude claude-opus-5-5）验收" or "…实施，你验收". An old task that left acceptance open names only who does it.
     /// </summary>
-    public static string Duty(string doer, string? reviewerJob, string checker)
+    public static string Duty(string doer, string? reviewerJob, string checker, bool isolate = true)
     {
+        string Data(string value) => isolate ? Tr.Data(value) : value;
         var you = Tr.T("tasks-you");
         var parts = new List<string>();
-        if (doer.Length > 0) parts.Add(doer == you ? Tr.T("kit-you-implement") : Tr.T("kit-implements", ("who", doer)));
+        if (doer.Length > 0) parts.Add(doer == you ? Tr.T("kit-you-implement") : Tr.T("kit-implements", ("who", Data(doer))));
         if (checker.Length > 0)
-            parts.Add(checker != you && reviewerJob is { Length: > 0 } job && job != you ? Tr.T("kit-job-reviews", ("job", job), ("checker", checker))
-                : checker == you ? Tr.T("kit-you-review") : Tr.T("kit-reviews", ("who", checker)));
+            parts.Add(checker != you && reviewerJob is { Length: > 0 } job && job != you ? Tr.T("kit-job-reviews", ("job", Data(job)), ("checker", Data(checker)))
+                : checker == you ? Tr.T("kit-you-review") : Tr.T("kit-reviews", ("who", Data(checker))));
         return string.Join(Tr.T("kit-duty-sep"), parts);
     }
 

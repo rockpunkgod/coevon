@@ -3768,3 +3768,53 @@ collab-discard-confirm = Abandonner cette exécution ?
 collab-discard-details = La branche de tâche et les copies de travail de cette exécution seront supprimées, y compris leurs modifications non commitées. L’historique de l’exécution, les événements et les correctifs hors périmètre seront conservés.
 collab-discard-accept = Abandonner l’exécution
 collab-discard-dirty = Une copie de travail contenait des modifications non commitées lors de sa suppression.
+
+# 收尾一：审图修正（界面）
+flow-module-link = { $how } { $module }
+flow-verb-receive = reçoit
+flow-verb-read = lit
+flow-verb-write = écrit
+flow-verb-configure = configure
+flow-verb-use = utilise
+flow-verb-interrupt = déclenchée par l’interruption de
+section-summary = { $name } : { $summary }
+section-collapse = réduire
+section-expand = développer
+section-tip = { $summary } ({ $action })
+section-tip-shortcut = { $summary } ({ $action }, Alt+{ $number })
+decision-review-phase = Valider cette phase
+review-method-manual = Valider à la main
+legend-loop = Boucle
+search-short = Rechercher
+selection-ask-button = Demander
+unit-byte = o
+unit-kb = ko
+unit-mb = Mo
+neighbour-none = Aucune
+neighbour-no-previous = Aucune étape précédente
+neighbour-no-next = Aucune étape suivante
+model-effort-phrase = effort { $name }
+delivery-note-delivered = Livrée
+delivery-note-pending = Pas encore livrée
+review-evidence-passed = Réussies
+review-evidence-returned = Renvoyées
+tests-none = Aucun
+acceptance-none = Aucune
+redline-passed = Réussie
+redline-expired = Obsolète
+test-expired = Obsolète
+phase-delivered-awaiting-review = Livrée, en attente de validation
+redlines-all-passed = { $total ->
+    [one] Réussie
+   *[other] Toutes les { $total } ont réussi
+}
+redlines-count-passed = { $passed } sur { $total } réussies
+changed-files-outside = { $files }, avec des changements hors périmètre
+role-name-frontend = Front-end
+role-name-design = Conception
+pin-breakdown = Épingler le découpage technique pour qu'il reste ouvert quand d'autres onglets s'ouvrent
+pane-toggle-name = Panneau de droite : propriétés et discussion
+pane-toggle-tip = Panneau de droite : propriétés et discussion (Ctrl+I)
+redline-failed = Échouée
+redline-unverified = Non vérifiée
+decision-start-phase = Vous pouvez démarrer cette phase

@@ -144,7 +144,7 @@ public sealed record OutcomeView(string Text, string Tone, string Kind, string? 
 public sealed record RedlineRow(string Title, string Result, string Tone, string Detail);
 public sealed record RedlineView(string State, string? Error, List<RedlineRow>? Rows, int Passed, int Total, string? Scope);
 public sealed record LogRow(long Seq, string Icon, string Title, string? Detail, bool Code, List<string> Files, int MoreFiles,
-    Labelled? Outcome, bool Live, string Time, string FullTime, LogSource Source, string Facts, string Kind, string Payload, bool PayloadCut);
+    Labelled? Outcome, bool Live, string Time, string FullTime, LogSource Source, string Facts, string Kind, string Payload, bool PayloadCut, string? At = null);
 public sealed record LogSource(string Text, string Tone, string Hint);
 /// <param name="Page">Which page this is, counted from the newest; <paramref name="Pages"/> is how many there are.</param>
 public sealed record LogView(List<LogRow> Rows, bool Newer, bool Older, int Page = 0, int Pages = 0);

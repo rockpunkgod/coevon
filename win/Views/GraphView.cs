@@ -403,7 +403,7 @@ public sealed class GraphView : UserControl
             text = hoverMarkTip;
         else if (hoverRoute != null)
         {
-            var kind = hoverRoute.Kind switch { "loop" => Tr.T("run-loop"), "link" => Tr.T("run-jump"), "exit" => Tr.T("graph-exit"), _ => "" };
+            var kind = hoverRoute.Kind switch { "loop" => Tr.T("legend-loop"), "link" => Tr.T("run-jump"), "exit" => Tr.T("graph-exit"), _ => "" };
             text = Tr.T("graph-text", ("kind", kind), ("label", hoverRoute.Label)) + (string.IsNullOrEmpty(hoverRoute.How) ? "" : $"\n{MapData.HowShown(hoverRoute.How)}");
         }
         else if (hoverId != null && data.ById.TryGetValue(hoverId, out var n))
@@ -861,20 +861,6 @@ public sealed class GraphView : UserControl
         var view = Viewport;
         bool Visible(Rect r) { var s = S(r); return s.Right > -40 && s.Bottom > -40 && s.Left < view.Width + 40 && s.Top < view.Height + 40; }
 
-        // band titles: the subtitle only where the whole line fits over the first column, so no line in the next gap crosses it
-        foreach (var b in L.Bands)
-        {
-            var x = SX(b.At.X); var y = SY(b.At.Y);
-            var tsize = BandTitleSize;
-            ds.DrawText(b.Title, Area(x, y, 400, tsize * 1.6), pal.Text2, Fmt(tsize, 600));
-            if (z > 0.45 && !string.IsNullOrEmpty(b.Sub))
-            {
-                var tw = TextWidth(ds, b.Title, tsize, 600);
-                var ssize = Math.Clamp(12 * z, 11, 13);
-                if (tw + 10 + TextWidth(ds, b.Sub, ssize) <= GraphLayout.CardW * z)
-                    ds.DrawText(b.Sub, Area(x + tw + 10, y, 500, tsize * 1.6), pal.Text3, Fmt(ssize));
-            }
-        }
         // dock outlines for the interface band
         foreach (var (col, rect) in L.DockRects)
         {
@@ -917,6 +903,25 @@ public sealed class GraphView : UserControl
             DrawRoute(ds, r, color, lit ? 1.8f : 1f, r.How == "配置");
         }
 
+        // band titles: the subtitle only where the whole line fits over the first column, so no line in the next gap crosses it
+        foreach (var b in L.Bands)
+        {
+            var x = SX(b.At.X); var y = SY(b.At.Y);
+            var tsize = BandTitleSize;
+            var tw = TextWidth(ds, b.Title, tsize, 600);
+            ds.FillRectangle(Area(x - 2, y, tw + 4, tsize * 1.6), Palette.A(pal.Card, 255));
+            ds.DrawText(b.Title, Area(x, y, 400, tsize * 1.6), pal.Text2, Fmt(tsize, 600));
+            if (z > 0.45 && !string.IsNullOrEmpty(b.Sub))
+            {
+                var ssize = Math.Clamp(12 * z, 11, 13);
+                var sw = TextWidth(ds, b.Sub, ssize);
+                if (tw + 10 + sw <= GraphLayout.CardW * z)
+                {
+                    ds.FillRectangle(Area(x + tw + 8, y, sw + 4, tsize * 1.6), Palette.A(pal.Card, 255));
+                    ds.DrawText(b.Sub, Area(x + tw + 10, y, 500, tsize * 1.6), pal.Text3, Fmt(ssize));
+                }
+            }
+        }
         // stage cards
         foreach (var s in L.Stages)
         {
@@ -962,7 +967,7 @@ public sealed class GraphView : UserControl
             else if ((r.Kind is "loop" or "link") && (lit || z > 0.6))
             {
                 // say what the relation is; only a loop gets the ↺ that marks going back
-                var name = string.IsNullOrEmpty(r.Label) ? (r.Kind == "loop" ? Tr.T("run-loop") : Tr.T("graph-link")) : r.Label!;
+                var name = string.IsNullOrEmpty(r.Label) ? (r.Kind == "loop" ? Tr.T("legend-loop") : Tr.T("graph-link")) : r.Label!;
                 var text = r.Kind == "loop" ? "↺ " + name : name;
                 var fg = r.Kind == "loop" ? pal.Loop : pal.Link;
                 var stroke = Palette.Fade(fg, 0.5f);
@@ -1092,8 +1097,11 @@ public sealed class GraphView : UserControl
             ds.DrawText(s.S.Name, Area(tx, top, Math.Max(10, head.Right - tx - 8), lineH), Palette.Fade(pal.Text1, stageDim), Fmt(tsize, 600));
             if (twoLines)
             {
-                var laneLabel = data!.LaneOf(s.S.Lane).Label;
-                var sub = Tr.T("graph-text-2", ("laneLabel", laneLabel), ("count", s.S.Nodes.Count)) + (s.S.Parallel ? Tr.T("graph-parallel") : "") + (string.IsNullOrEmpty(s.S.Tag) ? "" : $" · {s.S.Tag}") +
+                var laneLabel = data!.LaneName(data.LaneOf(s.S.Lane));
+                var sub = Tr.Current == "ar"
+                    ? Tr.Data(laneLabel) + " · " + Tr.RtlPhrase(Tr.T("todo-steps", ("count", s.S.Nodes.Count)))
+                    : Tr.T("graph-text-2", ("laneLabel", laneLabel), ("count", s.S.Nodes.Count));
+                sub += (s.S.Parallel ? Tr.T("graph-parallel") : "") + (string.IsNullOrEmpty(s.S.Tag) ? "" : $" · {s.S.Tag}") +
                     (host.Unreviewed.Contains(s.S.Id) ? Tr.T("graph-draft-not-reviewed-yet") : "");
                 ds.DrawText(sub, Area(head.X + 18 * z, top + lineH, head.Width - 26 * z, subSize * 1.4), Palette.Fade(pal.Text3, stageDim), Fmt(subSize));
             }
@@ -1175,22 +1183,41 @@ public sealed class GraphView : UserControl
         var x = railX + 13 * z;
         var idColor = Palette.Fade(selected ? pal.AccentText : pal.Text2, dim);
         if (r.Height >= idPx * 1.15f) ds.DrawText(row.Id, Area(x, r.Y, 40 * Math.Max(z, 0.8f), r.Height), idColor, Fmt(idPx, 600));
-        // the agents' marks first, so a narrow card still shows them
-        var right = DrawRunMarks(ds, row.Id, run, state, tone, cy, (float)(r.Right - 8), dim, overview);
         var tx = x + Math.Max(36 * z, TextWidth(ds, row.Id, idPx, 600) + 7);
-        right = DrawRequirementMark(ds, row.Id, cy, right, tx, dim, overview);
-        right = DrawChangedMark(ds, row.Id, cy, right, tx, dim, overview);
+        // Size the name first. Long names keep at least four ideographs' worth of room.
+        var titleWidth = TextWidth(ds, n.Title, textPx, selected ? 600 : 400);
+        var rightEdge = (float)r.Right - 8;
+        var titleEnd = tx + (overview ? 0 : Math.Min(titleWidth + 3, 4 * textPx)) + 6;
+        var space = Math.Max(0, rightEdge - titleEnd);
+        var runCount = (state != null ? 1 : 0) + (run?.Questions.Count > 0 ? 1 : 0)
+            + (!overview && run?.Test != null ? 1 : 0)
+            + (!overview && run != null && (run.Claims.Count > 0 || !string.IsNullOrEmpty(run.Progress)) ? 1 : 0);
+        var hasRequirement = requirementFades.TryGetValue(row.Id, out var fade) && fade.Kind != null;
+        var count = runCount + (hasRequirement ? 1 : 0);
+        var dotSpace = changed.Contains(row.Id) ? 2 * Math.Clamp(3.4f * z, 2.4f, 3.6f) + 4 : 0;
+        var hopLabel = traced && !overview ? (host.TraceDir == "up" ? $"↑{hops}" : $"↓{hops}") : null;
+        var hopWidth = hopLabel != null ? TextWidth(ds, hopLabel, MinIdText, 600) + 10 : 0;
+        var hopSpace = hopLabel != null ? hopWidth + 6 : 0;
+        var tailSpace = dotSpace + hopSpace;
+        var normalIcon = overview ? Math.Clamp(11 * z, 8, 12) : 18f;
+        var icon = Math.Clamp((space - tailSpace) / Math.Max(1, count) - 4, 8, normalIcon);
+        // Once the compact marks fit, share the surplus among their labels. Otherwise keep the run marks first.
+        var allFit = space + 0.5f >= count * (icon + 4) + tailSpace;
+        var reserved = allFit ? tailSpace : 0;
+        var runLimit = titleEnd + reserved + (hasRequirement && allFit ? icon + 4 : 0);
+        var right = DrawRunMarks(ds, row.Id, run, state, tone, cy, rightEdge, runLimit, dim, overview, icon, runCount);
+        right = DrawRequirementMark(ds, row.Id, cy, right, titleEnd + reserved, dim, overview, icon);
+        right = DrawChangedMark(ds, row.Id, cy, right, titleEnd + (allFit ? hopSpace : 0), dim, overview);
         if (overview) return;
 
         // trailing: hop count when traced, then interface badges
-        if (traced)
+        // Normally the hop fits its reservation. On a crowded row it may use space back to the name start.
+        if (hopLabel != null && right - hopWidth >= tx)
         {
-            var label = host.TraceDir == "up" ? $"↑{hops}" : $"↓{hops}";
-            var w = TextWidth(ds, label, MinIdText, 600) + 10;
-            var br = Area(right - w, cy - 9, w, 18);
+            var br = Area(right - hopWidth, cy - 9, hopWidth, 18);
             ds.FillRoundedRectangle(br, 9, 9, pal.Accent);
-            ds.DrawText(label, br, pal.OnAccent, Fmt(MinIdText, 600, true));
-            right -= w + 6;
+            ds.DrawText(hopLabel, br, pal.OnAccent, Fmt(MinIdText, 600, true));
+            right -= hopSpace;
         }
         if (z >= 0.62)
         {
@@ -1205,14 +1232,14 @@ public sealed class GraphView : UserControl
                 {
                     var more = $"+{links.Count - 2}";
                     var mw = TextWidth(ds, more, bsize) + 8;
-                    if (right - mw < tx + 60) break;
+                    if (right - mw < Math.Max(titleEnd, tx + 60)) break;
                     ds.DrawText(more, Area(right - mw, r.Y, mw, r.Height), Palette.Fade(pal.Text3, dim), Fmt(bsize, 400, true));
                     right -= mw + 3;
                     break;
                 }
                 var text = mb.Short;
                 var w = TextWidth(ds, text, bsize) + 16;
-                if (right - w < tx + 60) break;
+                if (right - w < Math.Max(titleEnd, tx + 60)) break;
                 var br = Area(right - w, cy - 9 * Math.Min(1, z + 0.1f), w, 18 * Math.Min(1, z + 0.1f));
                 var hc = pal.HowColor(info.How);
                 ds.FillRoundedRectangle(br, 4, 4, Palette.Fade(pal.Subtle, dim * 2));
@@ -1223,6 +1250,8 @@ public sealed class GraphView : UserControl
                 shown++;
             }
         }
+        var nameRoom = right - tx - 2;
+        if (nameRoom <= 0) return;
         var live = run == null ? "" : string.Join(" · ", new[]
         {
             run.Claims.Count > 0 ? Tr.T("details-claimed-agent-says") + string.Join(Tr.T("list-sep"), run.Claims.Distinct()) : "",
@@ -1232,10 +1261,10 @@ public sealed class GraphView : UserControl
         if (live.Length > 0 && r.Height >= textPx * 1.3f + MinIdText * 1.45f)
         {
             var titleH = Math.Max(11.5, r.Height * 0.52);
-            ds.DrawText(n.Title, Area(tx, r.Y + 1, Math.Max(10, right - tx - 2), titleH), Palette.Fade(pal.Text1, dim), Fmt(Math.Min(textPx, 12.5f), selected ? 600 : 400));
-            ds.DrawText(live, Area(tx, r.Y + titleH, Math.Max(10, right - tx - 2), Math.Max(8, r.Height - titleH - 1)), Palette.Fade(pal.AccentText, dim), Fmt(MinIdText));
+            ds.DrawText(n.Title, Area(tx, r.Y + 1, nameRoom, titleH), Palette.Fade(pal.Text1, dim), Fmt(Math.Min(textPx, 12.5f), selected ? 600 : 400));
+            ds.DrawText(live, Area(tx, r.Y + titleH, nameRoom, Math.Max(8, r.Height - titleH - 1)), Palette.Fade(pal.AccentText, dim), Fmt(MinIdText));
         }
-        else ds.DrawText(n.Title, Area(tx, r.Y, Math.Max(10, right - tx - 2), r.Height), Palette.Fade(pal.Text1, dim), Fmt(textPx, selected ? 600 : 400));
+        else ds.DrawText(n.Title, Area(tx, r.Y, nameRoom, r.Height), Palette.Fade(pal.Text1, dim), Fmt(textPx, selected ? 600 : 400));
     }
 
     /// <summary>
@@ -1247,17 +1276,16 @@ public sealed class GraphView : UserControl
         var z = (float)zoom;
         var green = Palette.Fade(pal.Ok, dim);
         var tip = Tr.T("graph-step-has-uncommitted-changes");
-        if (overview || z < 0.55)
+        var size = Math.Clamp(10.5f * z, MinIdText, 11.5f);
+        var w = TextWidth(ds, Tr.T("graph-changed"), size) + 20;
+        if (overview || z < 0.55 || right - w < tx)
         {
             var r = Math.Clamp(3.4f * z, 2.4f, 3.6f);
-            if (right - 2 * r - 4 < tx) return right;
+            if (right - 2 * r < tx) return right;
             ds.FillCircle(right - r, cy, r, green);
             marks.Add((Area(right - 2 * r - 3, cy - r - 3, 2 * r + 6, 2 * r + 6), _ => host.ShowChanges(id), $"{id} · {tip}", 2));
             return right - 2 * r - 4;
         }
-        var size = Math.Clamp(10.5f * z, MinIdText, 11.5f);
-        var w = TextWidth(ds, Tr.T("graph-changed"), size) + 20;
-        if (right - w < tx + 40) return right;
         var br = Area(right - w, cy - 9, w, 18);
         ds.FillRoundedRectangle(br, 9, 9, Palette.Fade(Palette.A(pal.Ok, (byte)(pal.Dark ? 0x33 : 0x1F)), dim));
         ds.FillCircle((float)br.X + 8, cy, 3f, green);
@@ -1270,49 +1298,56 @@ public sealed class GraphView : UserControl
     /// A step's marks from the right edge: its state as icon and word (读取、改动、待验收、退回、不通过), open questions (click to
     /// answer), the bound tests' colour and an agent's claim. Returns where the rest of the row may end.
     /// </summary>
-    float DrawRunMarks(CanvasDrawingSession ds, string id, StepRun? run, string? state, Color tone, float cy, float right, float dim, bool overview)
+    float DrawRunMarks(CanvasDrawingSession ds, string id, StepRun? run, string? state, Color tone, float cy, float right, float left, float dim, bool overview, float h, int remaining)
     {
         if (run == null) return right;
         var z = (float)zoom;
-        var h = overview ? Math.Clamp(11 * z, 8, 12) : 18f;
         var size = Math.Clamp(10.5f * z, MinIdText, 11.5f);
         var on = Palette.Fade(pal.OnAccent, dim);
-        if (state != null)
+        // Reserve an icon for each remaining mark before expanding this one into words.
+        float LabelFloor() => right - left >= remaining * (h + 4) - 4 ? left + (remaining - 1) * (h + 4) : float.PositiveInfinity;
+        if (state != null && right - left >= h)
         {
             var label = RunOverlay.Label(state);
             var words = !overview && z >= 0.55;
             var w = h + (words ? TextWidth(ds, label, size, 600) + 5 : 0);
+            if (right - w < LabelFloor()) { words = false; w = h; }
             var br = Area(right - w, cy - h / 2, w, h);
             ds.FillRoundedRectangle(br, h / 2, h / 2, Palette.Fade(tone, dim));
             ds.DrawText(RunOverlay.Glyph(state), Area(br.X, br.Y, h, h), on, IconFmt(h * 0.6f));
             if (words) ds.DrawText(label, Area(br.X + h - 3, br.Y, w - h + 2, h), on, Fmt(size, 600));
             right -= w + 4;
+            remaining--;
         }
-        if (run.Questions.Count > 0)
+        if (run.Questions.Count > 0 && right - left >= h)
         {
             var count = !overview && run.Questions.Count > 1 ? run.Questions.Count.ToString() : "";
             var w = h + (count.Length > 0 ? TextWidth(ds, count, size, 600) + 3 : 0);
+            if (right - w < LabelFloor()) { count = ""; w = h; }
             var br = Area(right - w, cy - h / 2, w, h);
             ds.FillRoundedRectangle(br, h / 2, h / 2, Palette.Fade(RunOverlay.Tone("question", pal.Dark), dim));
             ds.DrawText("\uE9CE", Area(br.X, br.Y, h, h), on, IconFmt(h * 0.6f));
             if (count.Length > 0) ds.DrawText(count, Area(br.X + h - 3, br.Y, w - h + 2, h), on, Fmt(size, 600));
             marks.Add((br, at => OpenQuestions(id, at), Tr.T("graph-click-answer", ("id", id), ("count", run.Questions.Count)), 3));
             right -= w + 4;
+            remaining--;
         }
         if (overview) return right;
-        if (run.Test is { } test)
+        if (run.Test is { } test && right - left >= h)
         {
             var c = RunOverlay.Tone(test, pal.Dark);
             var staleLabel = test == "stale" && z >= 0.6 ? Tr.T("graph-expired") : "";
             var w = h + (staleLabel.Length > 0 ? TextWidth(ds, staleLabel, size, 600) + 5 : 0);
+            if (right - w < LabelFloor()) { staleLabel = ""; w = h; }
             var br = Area(right - w, cy - h / 2, w, h);
             ds.FillRoundedRectangle(br, h / 2, h / 2, Palette.Fade(Palette.A(c, 0x30), dim));
             ds.DrawRoundedRectangle(br, h / 2, h / 2, Palette.Fade(c, dim), 1.2f, test == "stale" ? Dash : null);
             ds.DrawText(RunOverlay.TestGlyph(test), Area(br.X, br.Y, h, h), Palette.Fade(c, dim), IconFmt(h * 0.55f));
             if (staleLabel.Length > 0) ds.DrawText(staleLabel, Area(br.X + h - 3, br.Y, w - h + 2, h), Palette.Fade(c, dim), Fmt(size, 600));
             right -= w + 4;
+            remaining--;
         }
-        if (run.Claims.Count > 0 || !string.IsNullOrEmpty(run.Progress))
+        if (right - left >= h && (run.Claims.Count > 0 || !string.IsNullOrEmpty(run.Progress)))
         {
             var glyph = run.Claims.Count > 0 ? "\uE77B" : "\uE8BD";
             ds.DrawText(glyph, Area(right - h, cy - h / 2, h, h), Palette.Fade(pal.AccentText, dim), IconFmt(h * 0.7f));
@@ -1325,7 +1360,7 @@ public sealed class GraphView : UserControl
     {
         if (data == null || !runs.TryGetValue(id, out var run) || run.Questions.Count == 0) return;
         var panel = new StackPanel { Spacing = 24 };
-        panel.Children.Add(Res.Text(Tr.T("graph-open-questions", ("id", id), ("title", data.Title(id))), "AppBodyStrongTextBlockStyle"));
+        panel.Children.Add(Res.Text(Tr.T("graph-open-questions", ("id", Tr.Data(id)), ("title", Tr.Data(data.Title(id)))), "AppBodyStrongTextBlockStyle", ui: true));
         foreach (var (q, task) in run.Questions) panel.Children.Add(RunPanels.Question(() => host.Data, q, task, ActualTheme));
         Pop(panel, at);
     }
@@ -1339,6 +1374,7 @@ public sealed class GraphView : UserControl
     void Pop(FrameworkElement content, Point at)
     {
         content.Width = 380;
+        content.FlowDirection = Tr.Direction;
         var flyout = new Flyout { Content = new ScrollViewer { Content = content, MaxHeight = 540, HorizontalScrollMode = ScrollMode.Disabled } };
         flyout.ShowAt(canvas, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = at });
     }
@@ -1562,12 +1598,15 @@ public sealed class GraphView : UserControl
         }
     }
 
+    public double LegendHeight { get; private set; }
+    public event Action? LegendHeightChanged;
+
     void DrawLegend(CanvasDrawingSession ds)
     {
         var items = new (string Text, Color C, bool Dashed)[]
         {
             (Tr.T("graph-receive-read"), pal.HowColor("收"), false), (Tr.T("graph-write"), pal.HowColor("写"), false), (Tr.T("graph-call"), pal.HowColor("用"), false), (Tr.T("graph-configure"), pal.HowColor("配置"), true),
-            (Tr.T("run-loop"), pal.Loop, true),
+            (Tr.T("legend-loop"), pal.Loop, true),
         };
         const float size = 11.5f;
         var changed = Tr.T("graph-changed-2");
@@ -1589,7 +1628,13 @@ public sealed class GraphView : UserControl
             total += width;
         }
         float y = (float)ActualHeight - 30 - 30 * (rows.Count - 1);
-        DrawRunLegend(ds, size, y - 32);
+        var extra = DrawRunLegend(ds, size, y - 32);
+        var height = ActualHeight - y + 6 + (extra ? 32 : 0);
+        if (height != LegendHeight)
+        {
+            LegendHeight = height;
+            DispatcherQueue.TryEnqueue(() => LegendHeightChanged?.Invoke());
+        }
         foreach (var row in rows)
         {
             float x = 16;
@@ -1640,7 +1685,13 @@ public sealed class GraphView : UserControl
     {
         if (L == null) return;
         var moved = Sync(outlineFades, RunOverlay.Preview?.Where(L.Rows.ContainsKey).Select(id => (id, RunOverlay.Mark(id))));
-        var steps = ShowRequirements ? Requirements()?.Steps : null;
+        var all = ShowRequirements ? Requirements() : null;
+        var steps = all?.Steps;
+        var focus = host.FocusId;
+        var accessible = focus != null && data != null && data.Has(focus) ? $"{focus} {data.Title(focus)}" : Tr.T("nav-graph");
+        if (focus != null && steps?.TryGetValue(focus, out var focusedMark) == true)
+            accessible += " · " + RequirementTip(focusedMark, all);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, accessible);
         moved |= Sync(requirementFades, steps?.Where(kv => L.Rows.ContainsKey(kv.Key)).Select(kv => (kv.Key, (string?)kv.Value.State)));
         if (!moved) return;
         if (!Motion.Enabled) { canvas.Invalidate(); return; }
@@ -1735,18 +1786,22 @@ public sealed class GraphView : UserControl
     /// at it gives the requirement and the host's sentence; clicking it opens the step's history. Its word goes when the card
     /// is too narrow, and the badge goes when even the icon would cover the step's number.
     /// </summary>
-    float DrawRequirementMark(CanvasDrawingSession ds, string id, float cy, float right, float left, float dim, bool overview)
+    float DrawRequirementMark(CanvasDrawingSession ds, string id, float cy, float right, float left, float dim, bool overview, float h)
     {
         if (!requirementFades.TryGetValue(id, out var f) || f.Kind == null) return right;
         var (label, glyph, tone) = RequirementLook(f.Kind);
         var z = (float)zoom;
-        var h = overview ? Math.Clamp(11 * z, 8, 12) : 18f;
         var size = Math.Clamp(10.5f * z, MinIdText, 11.5f);
         var c = tone == null ? pal.Text3 : RunOverlay.Tone(tone, pal.Dark);
         var a = dim * f.Value;
         var words = !overview && z >= 0.7;
         var w = h + (words ? TextWidth(ds, label, size, 600) + 6 : 0);
-        if (words && right - w < left) { words = false; w = h; }
+        if (words && right - w < left)
+        {
+            w = right - left - 1;
+            words = w >= h + 3 * size;
+            if (!words) w = h;
+        }
         if (right - w < left) return right;
         var br = Area(right - w, cy - h / 2, w, h);
         ds.FillRoundedRectangle(br, 4, 4, Palette.Fade(Palette.A(c, 0x26), a));
@@ -1767,7 +1822,7 @@ public sealed class GraphView : UserControl
     };
 
     /// <summary>A second legend line while agents work on the map: each state's icon and word, tests, proposals and the preview.</summary>
-    void DrawRunLegend(CanvasDrawingSession ds, float size, float y)
+    bool DrawRunLegend(CanvasDrawingSession ds, float size, float y)
     {
         var states = runs.Values.Select(r => r.Kind).OfType<string>().ToHashSet();
         var items = new[] { "reading", "modified", "pending", "returned", "failed", "undetermined" }.Where(states.Contains)
@@ -1802,7 +1857,7 @@ public sealed class GraphView : UserControl
             var (label, glyph, tone) = RequirementLook(kind);
             testItems.Add((Tr.T("graph-requirement-2") + label, glyph, tone == null ? pal.Text3 : RunOverlay.Tone(tone, pal.Dark), false));
         }
-        if (items.Count == 0 && testItems.Count == 0 && dashed.Count == 0 && filter.Length == 0) return;
+        if (items.Count == 0 && testItems.Count == 0 && dashed.Count == 0 && filter.Length == 0) return false;
         float x = 16;
         var total = items.Sum(i => TextWidth(ds, i.Text, size) + 32) + testItems.Sum(i => TextWidth(ds, i.Text, size) + 32) +
             dashed.Sum(i => TextWidth(ds, i.Text, size) + 34) + (filter.Length > 0 ? TextWidth(ds, filter, size) + 12 : 0) + 12;
@@ -1835,5 +1890,6 @@ public sealed class GraphView : UserControl
             x += tw + 34;
         }
         if (filter.Length > 0) ds.DrawText(filter, Area(x, y - 3, 260, 20), pal.Text3, Fmt(size));
+        return true;
     }
 }

@@ -31,6 +31,12 @@ public static class Tr
     public static string When(DateTimeOffset at, bool seconds = false) =>
         $"{at.ToString("M", Culture)} {at.ToString(seconds ? "T" : "t", Culture)}";
 
+    public static string Data(string? value) => Current == "ar" && !string.IsNullOrEmpty(value) ? $"\u2068{value}\u2069" : value ?? "";
+    public static string RtlPhrase(string value) => Current == "ar" ? $"\u2067{value}\u2069" : value;
+    public static string PlainDisplay(string text) => Current == "ar"
+        ? text.Replace("\u2066", "").Replace("\u2067", "").Replace("\u2068", "").Replace("\u2069", "").Replace("\u061c", "") : text;
+    public static string Clock(DateTimeOffset at) => at.ToString(Current == "zh-CN" ? "HH:mm:ss" : "T", Culture);
+
     /// <summary>What the person chose: a language, or "" to follow Windows (the default).</summary>
     public static string Choice { get; private set; } = "";
     /// <summary>The language changed: everything showing words says them again.</summary>

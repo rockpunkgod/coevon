@@ -4021,3 +4021,56 @@ collab-discard-confirm = Отбросить этот запуск?
 collab-discard-details = Ветка задачи и рабочие копии этого запуска будут удалены вместе с их незафиксированными изменениями. Запись о запуске, события и патчи для изменений за пределами разрешённой области сохранятся.
 collab-discard-accept = Отбросить запуск
 collab-discard-dirty = При удалении в рабочей копии были незафиксированные изменения.
+
+# 收尾一：审图修正（界面）
+flow-module-link = { $how } { $module }
+flow-verb-receive = принимает
+flow-verb-read = читает
+flow-verb-write = пишет
+flow-verb-configure = настраивает
+flow-verb-use = использует
+flow-verb-interrupt = по прерыванию от
+section-summary = { $name }: { $summary }
+section-collapse = свернуть
+section-expand = развернуть
+section-tip = { $summary } ({ $action })
+section-tip-shortcut = { $summary } ({ $action }, Alt+{ $number })
+decision-review-phase = Принять эту фазу
+review-method-manual = Принять вручную
+legend-loop = Цикл
+search-short = Поиск
+selection-ask-button = Спросить
+unit-byte = Б
+unit-kb = КБ
+unit-mb = МБ
+neighbour-none = Нет
+neighbour-no-previous = Нет предыдущего шага
+neighbour-no-next = Нет следующего шага
+model-effort-phrase = глубина { $name }
+delivery-note-delivered = Сдано
+delivery-note-pending = Ещё не сдано
+review-evidence-passed = Пройдено
+review-evidence-returned = Возвращено
+tests-none = Нет
+acceptance-none = Нет
+redline-passed = Пройдено
+redline-expired = Устарело
+test-expired = Устарело
+phase-delivered-awaiting-review = Сдано, ждёт приёмки
+redlines-all-passed = { $total ->
+    [1] Пройдена
+    [one] Все { $total } пройдены
+    [few] Все { $total } пройдены
+    [many] Все { $total } пройдены
+   *[other] Все { $total } пройдены
+}
+redlines-count-passed = Пройдено { $passed } из { $total }
+changed-files-outside = { $files }, есть выход за пределы
+role-name-frontend = Фронтенд
+role-name-design = Дизайн
+pin-breakdown = Закрепить технический разбор, чтобы он не сворачивался при открытии других вкладок
+pane-toggle-name = Правая панель: свойства и чат
+pane-toggle-tip = Правая панель: свойства и чат (Ctrl+I)
+redline-failed = Не пройдено
+redline-unverified = Не проверено
+decision-start-phase = Можно запустить эту фазу

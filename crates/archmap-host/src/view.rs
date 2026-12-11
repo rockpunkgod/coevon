@@ -845,7 +845,7 @@ fn test_view(test: &archmap_runtime::run_host::RequiredTest) -> Value {
         "failed" => (say("tasks-not-passed", &[]), Tone::Danger),
         "running" => (say("run-running", &[]), Tone::Accent),
         "interrupted" => (say("view-interrupted", &[]), Tone::Warn),
-        "stale" => (say("view-expired", &[]), Tone::Warn),
+        "stale" => (say("test-expired", &[]), Tone::Warn),
         "ready" => (say("view-not-run-yet", &[]), Tone::Neutral),
         "unconfigured" => (say("view-no-command-set-yet", &[]), Tone::Warn),
         other => (other.to_string(), Tone::Neutral),
@@ -935,11 +935,11 @@ fn redlines(s: &Session, d: &Detail, running: bool) -> Value {
                 RedlineKind::RequiredTest => say("tasks-required-tests", &[]),
             };
             let (status, result, tone) = match row.result {
-                TestResult::Passed => (say("tasks-passed", &[]), "passed", Tone::Success),
-                TestResult::Failed => (say("run-failed", &[]), "failed", Tone::Danger),
-                TestResult::Stale => (say("graph-expired", &[]), "stale", Tone::Warn),
+                TestResult::Passed => (say("redline-passed", &[]), "passed", Tone::Success),
+                TestResult::Failed => (say("redline-failed", &[]), "failed", Tone::Danger),
+                TestResult::Stale => (say("redline-expired", &[]), "stale", Tone::Warn),
                 TestResult::Unverified => {
-                    (say("view-not-verified", &[]), "unverified", Tone::Neutral)
+                    (say("redline-unverified", &[]), "unverified", Tone::Neutral)
                 }
                 TestResult::NotApplicable => (
                     say("view-not-applicable", &[]),
@@ -1006,6 +1006,7 @@ fn log(s: &Session, d: &Detail) -> Value {
                 "moreFiles": line.more_files,
                 "outcome": line.outcome.as_ref().map(|(text, tone)| json!({"text": text, "tone": tone})),
                 "live": line.started,
+                "at": row.at,
                 "time": timeline::clock(&row.at),
                 "fullTime": timeline::full_time(&row.at),
                 "source": {"text": source, "tone": tone, "hint": hint},

@@ -53,6 +53,11 @@ pub fn task(detail: &Detail, plan: &Plan, since: &str) -> Option<Item> {
     let (tone, title, guidance) = guidance::text(&next, stage.unwrap_or(""), None, &facts, &|_| {
         say("decisions-phase", &[])
     });
+    let title = match next {
+        Next::Review(_) => say("decision-review-phase", &[]),
+        Next::Start(_) => say("decision-start-phase", &[]),
+        _ => title,
+    };
     let mut target = json!({"page":"tasks","task":detail.card.id});
     let (kind, why) = limit.map_or_else(
         || ("task", guidance.to_owned()),

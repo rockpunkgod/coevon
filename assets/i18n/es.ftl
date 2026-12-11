@@ -3768,3 +3768,53 @@ collab-discard-confirm = ¿Descartar esta ejecución?
 collab-discard-details = Se eliminarán la rama de la tarea y las copias de trabajo de esta ejecución, incluidos sus cambios sin commit. Se conservarán el registro de ejecución, los eventos y los parches fuera de alcance.
 collab-discard-accept = Descartar ejecución
 collab-discard-dirty = Una copia de trabajo tenía cambios sin commit cuando se eliminó.
+
+# 收尾一：审图修正（界面）
+flow-module-link = { $how } { $module }
+flow-verb-receive = recibe
+flow-verb-read = lee
+flow-verb-write = escribe
+flow-verb-configure = configura
+flow-verb-use = usa
+flow-verb-interrupt = se activa por la interrupción de
+section-summary = { $name }: { $summary }
+section-collapse = contraer
+section-expand = expandir
+section-tip = { $summary } ({ $action })
+section-tip-shortcut = { $summary } ({ $action }, Alt+{ $number })
+decision-review-phase = Revisar esta fase
+review-method-manual = Revisar a mano
+legend-loop = Bucle
+search-short = Buscar
+selection-ask-button = Preguntar
+unit-byte = B
+unit-kb = kB
+unit-mb = MB
+neighbour-none = Ninguno
+neighbour-no-previous = Sin paso anterior
+neighbour-no-next = Sin paso siguiente
+model-effort-phrase = esfuerzo { $name }
+delivery-note-delivered = Entregada
+delivery-note-pending = Aún sin entregar
+review-evidence-passed = Aprobadas
+review-evidence-returned = Devueltas
+tests-none = Ninguna
+acceptance-none = Ninguna
+redline-passed = Aprobada
+redline-expired = Sin actualizar
+test-expired = Sin actualizar
+phase-delivered-awaiting-review = Entregada, esperando revisión
+redlines-all-passed = { $total ->
+    [one] Aprobada
+   *[other] Las { $total } aprobadas
+}
+redlines-count-passed = { $passed } de { $total } aprobadas
+changed-files-outside = { $files }, con cambios fuera de alcance
+role-name-frontend = Frontend
+role-name-design = Diseño
+pin-breakdown = Fijar el desglose técnico para que siga abierto al abrir otras pestañas
+pane-toggle-name = Panel derecho: propiedades y chat
+pane-toggle-tip = Panel derecho: propiedades y chat (Ctrl+I)
+redline-failed = Fallida
+redline-unverified = Sin verificar
+decision-start-phase = Puedes iniciar esta fase

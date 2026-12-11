@@ -104,7 +104,7 @@ public sealed partial class ActivityStrip : UserControl
             Result = null;
             draft = null;
         }
-        var now = KeyedStack.Version(Tr.Current, lost, running, waiting, picked, draftPickedFor, draft, project?.Map, dismissed);
+        var now = KeyedStack.Version(Tr.Current, lost, running, waiting, picked, draftPickedFor, draft, project?.Map, project?.Roles, dismissed);
         if (now == key) return;
         key = now;
         tick.Stop();
@@ -115,7 +115,7 @@ public sealed partial class ActivityStrip : UserControl
                 Kit.Secondary("", Tr.T("strip-reconnect"), () => Reconnect?.Invoke(), Tr.T("strip-reconnect-then-check-tasks")));
             return;
         }
-        var rows = running.Select(t => (t.Id, $"{TaskNames.Of(t.Id)} · {t.Label}")).ToList();
+        var rows = running.Select(t => (t.Id, $"{Tr.Data(TaskNames.Of(t.Id))} · {Tr.Data(t.Label)}")).ToList();
         var draftPill = draft?.State switch
         {
             "reading" or "stopping" => Tr.T("entry-drafting-pill"),
@@ -164,7 +164,7 @@ public sealed partial class ActivityStrip : UserControl
             var task = running.FirstOrDefault(t => t.Id == picked) ?? running[0];
             var taskClock = StartClock(task.StartedAt);
             // The stage goes by the name of its role, as on the task page.
-            var title = Kit.Strong(task.Stage is { Length: > 0 } stage ? $"{task.Label} · {shell.Host.Get<ProjectState>("project")?.RoleName(stage) ?? stage}" : task.Label, wrap: false);
+            var title = Kit.Strong(task.Stage is { Length: > 0 } stage ? $"{Tr.Data(task.Label)} · {Tr.Data(shell.Host.Get<ProjectState>("project")?.RoleName(stage) ?? stage)}" : task.Label, wrap: false, ui: !string.IsNullOrEmpty(task.Stage));
             title.MaxWidth = 320;
             var what = Kit.Hint(task.Current ?? Tr.T("tasks-no-new-action-yet"), wrap: false);
             title.VerticalAlignment = what.VerticalAlignment = VerticalAlignment.Center;
@@ -189,7 +189,7 @@ public sealed partial class ActivityStrip : UserControl
         if (waiting.Count > 0)
         {
             var first = waiting[0];
-            Fill(Switcher("warn", Tr.T("strip-waiting-for-you", ("count", waiting.Count)), [], waiting), Kit.Hint($"{first.Title ?? first.Id} · {first.Phase}", wrap: false),
+            Fill(Switcher("warn", Tr.T("strip-waiting-for-you", ("count", waiting.Count)), [], waiting), Kit.Hint($"{Tr.Data(first.Title ?? first.Id)} · {first.Phase}", wrap: false, ui: true),
                 Kit.Ghost("", Tr.T("details-view-task"), () => shell.OpenTask(first.Id)));
             return;
         }
@@ -229,7 +229,7 @@ public sealed partial class ActivityStrip : UserControl
         if (running.Count > 0 && waiting.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
         foreach (var card in waiting.Take(12))
         {
-            var item = new MenuFlyoutItem { Text = $"{card.Title ?? card.Id} · {card.Phase}", Icon = Kit.Icon("") };
+            var item = new MenuFlyoutItem { Text = $"{Tr.Data(card.Title ?? card.Id)} · {card.Phase}", Icon = Kit.Icon("") };
             item.Click += (_, _) => shell.OpenTask(card.Id);
             menu.Items.Add(item);
         }
