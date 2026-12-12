@@ -28,12 +28,12 @@ title-switch-project = Changer de projet : { $name }
 menu-more = Plus
 menu-open-project = Ouvrir un projet…
 menu-open-map = Ouvrir un fichier de carte…
-menu-reload = Relire
+menu-reload = Actualiser
 menu-choose-repo = Choisir le dépôt de code…
 menu-reveal = Afficher dans l'Explorateur de fichiers
 menu-roles = Rôles et modèles
 menu-agents = Agents de l'espace de travail
-menu-activity = Questions, propositions de carte et fonctions
+menu-activity = Questions, propositions de carte et classement des fonctions
 menu-extensions = Extensions
 menu-strict = Processus strict : besoins, répartition, validation point par point
 menu-appearance = Apparence
@@ -44,7 +44,7 @@ menu-motion = Animations
 menu-motion-system = Utiliser le réglage d'animation du système
 menu-motion-on = Animations activées
 menu-motion-reduced = Réduire les animations
-menu-language = Langue
+menu-language = Langue · Language
 menu-language-system = Utiliser le réglage du système
 menu-keys = Raccourcis clavier
 
@@ -63,7 +63,7 @@ nav-graph-tip = Carte (Ctrl+1)
 nav-flow-tip = Flux (Ctrl+2)
 nav-modules-tip = Interfaces (Ctrl+3)
 nav-todo-tip = À faire (Ctrl+4)
-nav-changes-tip = Modifications pas encore validées, quel qu'en soit l'auteur (Ctrl+5)
+nav-changes-tip = Modifications non commitées, quel qu'en soit l'auteur (Ctrl+5)
 nav-tasks-tip = Tâches (Ctrl+6)
 title-decisions-tip = Ce qui vous attend ; choisissez-en un pour aller là où il se traite (Ctrl+J)
 title-business-tip = Dites ce dont vous avez besoin en termes métier et obtenez d'abord un plan à relire (Ctrl+N)
@@ -82,10 +82,10 @@ menu-language-tip = La langue de l'interface ; les mots d'une carte appartiennen
 list-sep = ,{" "}
 changes-title = Modifications
 changes-reading = Lecture du code
-changes-reading-said = Une fois lu, les modifications non validées de ce dépôt s'affichent ici, par étape. Un grand dépôt prend quelques dizaines de secondes.
+changes-reading-said = Une fois le dépôt lu, ses modifications non commitées s'affichent ici, par étape. Pour un grand dépôt, comptez quelques dizaines de secondes.
 changes-unseen = Les modifications ne peuvent pas être affichées pour l'instant
 changes-none = Aucune modification pour l'instant
-changes-none-said = Quand vous ou un agent (Claude Code, Codex, Cursor…) modifiez du code dans ce dépôt sans le valider, cela s'affiche ici en quelques secondes et l'étape est marquée comme modifiée sur la carte.
+changes-none-said = Quand vous ou un agent (Claude Code, Codex, Cursor…) modifiez du code dans ce dépôt sans créer de commit, cela s'affiche ici en quelques secondes et l'étape est marquée comme modifiée sur la carte.
 changes-sub = { $files ->
     [one] { $files } fichier modifié
    *[other] { $files } fichiers modifiés
@@ -153,7 +153,7 @@ todo-strict-tasks = { $count ->
 }
 todo-selected = { $selected } sur { $total } sélectionnés
 todo-empty = La liste à faire est vide
-todo-empty-said = Sélectionnez des étapes sur la carte et choisissez Ajouter à la liste à faire, ou transformez ici un plan issu de la discussion en éléments.
+todo-empty-said = Sélectionnez des étapes sur la carte et choisissez « Ajouter à la liste à faire », ou créez un plan dans la discussion et transférez-le ici.
 todo-go-graph = Choisir des étapes sur la carte
 todo-check-dispatch = Répartir { $item }
 todo-check-select = Sélectionner { $item }
@@ -173,7 +173,7 @@ todo-places = { $count ->
    *[other] { $count } endroits
 }
 todo-writes-map = Met à jour la carte
-todo-keeps-map = Laisse la carte
+todo-keeps-map = Carte inchangée
 todo-fix-map = Corriger la carte
 todo-draw-map = Dessiner la carte
 todo-map-only-tip = Ne modifie que le fichier de la carte. Une fois fini, cela revient comme une mise à jour de la carte à relire ; elle prend effet après relecture
@@ -333,7 +333,7 @@ group-cloning = Clonage…
 group-checking = Recherche de mises à jour…
 group-pulling = Récupération…
 group-not-here = Pas sur cet ordinateur
-group-dirty = A des modifications non validées
+group-dirty = A des modifications non commitées
 group-diverged = Les deux côtés ont de nouveaux commits
 group-behind = { $count ->
     [one] { $count } commit de retard
@@ -348,7 +348,7 @@ group-current = Actuel : { $name }
 group-find = Chercher dans le groupe de dépôts…
 group-find-tip = Bibliothèque de modules : les sections, étapes et interfaces de chaque dépôt, par nom, description ou nom de fonction
 group-manage = Gérer le groupe de dépôts…
-group-start = Groupe de dépôts : plusieurs dépôts ensemble…
+group-start = Groupe de dépôts : voir plusieurs dépôts ensemble…
 group-missing-here = Ce dépôt n'est pas sur cet ordinateur. Clonez-le depuis son adresse Git dans le groupe de dépôts.
 group-added = Ajoutés au groupe de dépôts : { $names }.
 group-no-git = { $names } : pas de dépôt Git à cet endroit.
@@ -356,11 +356,11 @@ group-already = Ces dépôts sont déjà dans le groupe.
 group-add-folder = Ajouter un dossier…
 group-add-folder-tip = Un dépôt, ou un dossier qui en contient plusieurs ; vous pouvez aussi glisser des dossiers dans la fenêtre
 group-clone = Cloner depuis une adresse Git…
-group-clone-tip = Cloné avec votre propre Git ; Coevon ne garde ni comptes ni jetons
+group-clone-tip = Cloné avec votre propre Git ; aucun compte ni jeton n'est conservé
 group-check = Chercher des mises à jour
 group-check-tip = Demander au dépôt distant de chaque dépôt s'il y a de nouveaux commits ; votre code n'est pas modifié
 group-pull-all = Tout récupérer
-group-pull-all-tip = Avance rapide seulement ; les dépôts avec des modifications non validées ou de nouveaux commits des deux côtés sont laissés tels quels, avec la raison
+group-pull-all-tip = Avance rapide seulement ; les dépôts avec des modifications non commitées ou de nouveaux commits des deux côtés sont laissés tels quels, avec la raison
 group-hourly = Vérifier toutes les heures
 group-hourly-tip = Demander en arrière-plan à chaque dépôt distant s'il y a de nouveaux commits ; votre code n'est pas modifié ; toute nouveauté s'affiche à côté du dépôt
 group-save = Enregistrer comme fichier…
@@ -397,7 +397,7 @@ group-branch = Branche
 group-clone-title = Cloner depuis une adresse Git
 group-clone-where = Choisir l'emplacement…
 group-cancel = Annuler
-group-clone-said = Cloné avec votre propre Git. Coevon ne garde ni comptes ni jetons ; Git vous demande de vous connecter quand il le faut.
+group-clone-said = Cloné avec votre propre Git. Aucun compte ni jeton n'est conservé ; Git vous demande de vous connecter quand il le faut.
 group-cloning-said = Clonage de { $name } ; il apparaîtra dans le groupe de dépôts une fois terminé.
 group-file-name = groupe-de-depots
 group-saved = Enregistré. Mettez-le dans le dépôt de votre équipe et les autres ouvriront le même groupe.
@@ -494,7 +494,7 @@ details-back-map-with-selected = Retour à la carte, avec { $id } sélectionné
 details-belongs = Appartient à
 details-function-isn-t-in = Cette fonction n'est dans aucune étape de la carte.
 details-agent-changing-function = Un agent modifie cette fonction.
-details-function-has-changes-not = Cette fonction a des modifications non validées.
+details-function-has-changes-not = Cette fonction a des modifications non commitées.
 details-ask = Demander
 details-ask-about-function-step = Poser une question sur cette fonction et l'étape où elle se trouve
 details-copy-change-order-for = Copier un ordre de modification pour cette fonction, à coller à votre agent
@@ -642,7 +642,7 @@ details-written-map-stays-after = Écrit dans la carte ; cela reste après réou
 details-not-saved-what-you = Non enregistré ; ce que vous avez rempli est toujours là :{" "}
 details-reload-press-save =
     {""}
-    Relisez la carte (F5) et appuyez de nouveau sur Enregistrer.
+    Actualisez la carte (F5), puis enregistrez de nouveau.
 details-no-tests-bound-yet = Aucun test lié pour l'instant. Liez des cas de test d'un rapport JUnit, et les résultats importés s'affichent sur chaque étape en rouge, vert ou expiré.
 details-count-3 = { $count ->
     [one] { $count } cas de test lié
@@ -718,7 +718,7 @@ goal-lighter = Plus économe en ressources
 goal-maintainable = Plus facile à maintenir
 
 ## Tasks
-tasks-read-tasks-again = Relire les tâches
+tasks-read-tasks-again = Actualiser les tâches
 tasks-phases = Phases
 tasks-you = Vous
 tasks-pick-task = Choisissez une tâche
@@ -757,7 +757,7 @@ tasks-open-in-file-explorer = Ouvrir dans l'Explorateur de fichiers
 tasks-worktree-folder-no-longer = Le dossier du worktree n'existe plus.
 tasks-copy-worktree-path = Copier le chemin du worktree
 tasks-worktree-path-copied = Chemin du worktree copié
-tasks-task-questions-map-proposals = Questions de la tâche, propositions de carte et fonctions
+tasks-task-questions-map-proposals = Questions de la tâche, propositions de carte et classement des fonctions
 tasks-hand-over-phase = Passer le relais de la phase…
 tasks-send-back-start-new = Renvoyer et commencer un nouveau tour…
 tasks-copy-task-summary = Copier le résumé de la tâche
@@ -910,9 +910,9 @@ tasks-phase-hasn-t-been = Cette phase n'a pas encore été validée.
 tasks-reason-for-passing-or = Raison de la réussite ou du renvoi
 tasks-say-what-you-checked = Dites ce que vous avez vérifié, ou ce qui doit changer
 tasks-i-ve-checked-under = J'ai vérifié { $t ->
-    [one] le fichier
+    [one] { $t } fichier
    *[other] les { $t } fichiers
-} sous Fichiers modifiés
+} dans « Fichiers modifiés »
 tasks-choose-verdict = Choisir un verdict
 tasks-verdict-for-item = Verdict du point { $key }
 tasks-basis-what-you-looked = Fondement : ce que vous avez regardé et comment vous avez jugé
@@ -964,8 +964,8 @@ tasks-update-note = Note de mise à jour
 tasks-commit-message = Message de commit
 tasks-apply-map-update = Appliquer la mise à jour de la carte
 tasks-apply-confirmed-map-update = Appliquer la mise à jour de la carte confirmée
-tasks-commit-merge-update-external = Valider la fusion et mettre à jour la carte externe
-tasks-commit-fast-forward-merge = Valider et fusionner en avance rapide
+tasks-commit-merge-update-external = Créer le commit, fusionner et mettre à jour la carte externe
+tasks-commit-fast-forward-merge = Créer le commit et fusionner en avance rapide
 tasks-confirm-commit-fast-forward = Confirmer le commit et la fusion en avance rapide
 tasks-fill-in-message-first = Remplissez d'abord le message.
 tasks-target-branch = Branche cible { $target }
@@ -985,8 +985,8 @@ tasks-can-t-revert-now = Impossible d'annuler maintenant
 tasks-text-18 = { $when }  { $subject }
 tasks-these-files-were-changed = Ces fichiers ont été modifiés de nouveau après la fusion. Traitez d'abord ces modifications, puis annulez.
 tasks-changes-target-branch = Modifie la branche cible
-tasks-revert-commit-added-on = Un commit d'annulation est ajouté sur la branche cible, remettant les fichiers ci-dessous dans leur état d'avant la fusion. Les modifications non validées de l'espace de travail ne sont pas touchées.
-tasks-merge-put-back-before = La fusion est ramenée à avant qu'elle ait lieu. Les modifications non validées de l'espace de travail ne sont pas touchées.
+tasks-revert-commit-added-on = Un commit d'annulation est ajouté sur la branche cible, remettant les fichiers ci-dessous dans leur état d'avant la fusion. Les modifications non commitées de l'espace de travail ne sont pas touchées.
+tasks-merge-put-back-before = Cette fusion est annulée et la branche cible revient à son état d'avant la fusion. Les modifications non commitées de l'espace de travail ne sont pas touchées.
 tasks-put-back = { $count ->
     [one] { $count } fichier est remis en état
    *[other] { $count } fichiers sont remis en état
@@ -1009,8 +1009,8 @@ tasks-worktree-its-changes-are = Le worktree et ses modifications sont conservé
 tasks-limits-for-new-round = Limites du nouveau tour : laissez-les pour les garder, changez-les pour en fixer de nouvelles, videz-les pour aucune limite.
 tasks-no-limit = Sans limite
 tasks-leave-empty-for-no = Laisser vide pour aucune limite
-tasks-most-actions = Actions au plus
-tasks-most-minutes = Minutes au plus
+tasks-most-actions = Actions max.
+tasks-most-minutes = Minutes max.
 tasks-agent-hand-over = Agent qui prend le relais
 tasks-model-hand-over = Modèle qui prend le relais
 tasks-reasoning-effort = Effort de raisonnement
@@ -1077,7 +1077,7 @@ run-not-passed = Non réussi
 run-can-t-tell = Indéterminable
 run-tests-pass = Tests réussis
 run-tests-fail = Tests échoués
-run-tests-expired = Tests expirés
+run-tests-expired = Tests obsolètes
 run-running = En cours
 run-waiting = En attente
 run-sent-back-redo = Renvoyé pour refaire
@@ -1342,7 +1342,7 @@ chat-model = Modèle
 chat-refresh-models = Actualiser les modèles
 chat-waiting-for-reply = En attente d'une réponse
 chat-ask-about-project = Poser une question sur ce projet
-chat-answers-look-only-at = Les réponses ne regardent que ce que vous donnez et ne modifient aucun fichier.
+chat-answers-look-only-at = Les réponses s'appuient uniquement sur ce que vous fournissez et ne modifient aucun fichier.
 chat-see-plan-first-then = Voir d'abord le plan, puis décider s'il faut changer
 chat-pick-steps-add-them = Choisissez des étapes et ajoutez-les au contexte ; un plan peut aller directement dans la liste à faire.
 chat-start-from-business-goal = Partir de l'objectif métier
@@ -1365,8 +1365,8 @@ chat-what-counts-as-done = Ce qui compte comme terminé
 chat-past-versions-are-for = Les anciennes versions sont seulement à consulter.
 chat-round-s-usage = Consommation de ce tour : { $line }
 chat-give-feedback = Faire des remarques
-chat-move-do = Passer en liste à faire
-chat-plan-has-no-work = Ce plan n'a aucun élément de travail attribué à des rôles, donc rien à passer en liste à faire.
+chat-move-do = Tout ajouter à la liste à faire
+chat-plan-has-no-work = Ce plan n'a aucun élément de travail attribué à des rôles, donc rien à ajouter à la liste à faire.
 chat-technical-breakdown = Découpage technique
 chat-alternatives = Variantes
 chat-differences-between-versions = Différences entre versions
@@ -1430,13 +1430,13 @@ graph-parallel = {" "}· parallèle
 graph-draft-not-reviewed-yet = {" "}· ébauche, pas encore relue
 graph-progress = Avancement :{" "}
 graph-progress-agent-says = Avancement (selon l'agent) :{" "}
-graph-step-has-uncommitted-changes = Cette étape a des modifications non validées dans l'espace de travail ; cliquez pour voir quelles fonctions ont changé
+graph-step-has-uncommitted-changes = Cette étape a des modifications non commitées dans l'espace de travail ; cliquez pour voir quelles fonctions ont changé
 graph-changed = Modifié
 graph-click-answer = { $id } · { $count ->
     [one] { $count } question ouverte
    *[other] { $count } questions ouvertes
 } ; cliquez pour répondre
-graph-expired = Expiré
+graph-expired = Obsolète
 graph-open-questions = { $id } { $title } · questions ouvertes
 graph-map-difference-proposal-waiting = Proposition de différences de carte en attente d'approbation { $name }
 graph-version = {" "}· version { $ver }
@@ -1511,7 +1511,7 @@ main-add-do-list-in = Ajouter à la liste à faire ; dans la discussion, envoyer
 main-copy-ticked-do-items = Copier les éléments à faire cochés
 main-show-or-hide-right = Afficher ou masquer le panneau de droite
 main-open-another-map = Ouvrir une autre carte
-main-read-map-again = Relire la carte
+main-read-map-again = Actualiser la carte
 main-move-between-search-content = Passer entre la recherche, le contenu et le panneau de droite
 main-shift-f10-menu-key = Maj+F10 / touche Menu
 main-context-menu = Menu contextuel
@@ -1522,7 +1522,7 @@ main-zoom-fit-window = Zoom, ajuster à la fenêtre
 main-map-double-click-empty = Carte : double-clic dans le vide
 main-fit-window = Ajuster à la fenêtre
 main-zoom-fit-window-2 = Zoom { $text }, ajuster à la fenêtre
-main-reading-again-failed-so = La relecture a échoué, c'est donc toujours le contenu d'avant : { $message }
+main-reading-again-failed-so = L'actualisation a échoué ; le contenu affiché est toujours le précédent : { $message }
 main-map-updated = Carte mise à jour le { $version }
 main-map-version = Version de la carte { $version }
 main-match-code = ⚠ { $count ->
@@ -1536,7 +1536,7 @@ main-open-map-file-kept = Ouvrir un fichier de carte gardé à part…
 main-start-from-project = Commencer par un projet
 main-pick-folder-with-code-2 = Choisissez le dossier du code : sa carte s'ouvre s'il en a une ; sinon, une carte est ébauchée à partir du code, sans modèle, et vous la relisez.
 main-map-can-t-be = Cette carte ne peut pas être ouverte
-main-file-wasn-t-changed = Le fichier n'a pas été modifié. Corrigez-le et choisissez Relire, ou ouvrez un autre projet.
+main-file-wasn-t-changed = Le fichier n'a pas été modifié. Corrigez-le et choisissez « Actualiser », ou ouvrez un autre projet.
 main-open-another-project = Ouvrir un autre projet…
 main-project = Projet : { $folderName }
 main-copy-map-file-s = Copier l'emplacement du fichier de la carte
@@ -1653,7 +1653,7 @@ drill-text-3 = { $str }  { $where }
 drill-enter = Entrer dans { $str }
 drill-lines-are-calls-worked-2 = Les lignes sont des appels déduits du code ; personne ne les a relus
 drill-glow-agent-changing = Halo : un agent la modifie
-drill-green-frame-uncommitted-changes = Cadre vert : modifications non validées
+drill-green-frame-uncommitted-changes = Cadre vert : modifications non commitées
 drill-no-functions-found = Aucune fonction trouvée
 drill-worked-out-from-code = { $n ->
     [one] { $n } fonction
@@ -1735,6 +1735,11 @@ drill-or = {" "}ou{" "}
 drill-maybe = Peut-être { $names }
 drill-function-may-be-code = La fonction ({ $verb }) est peut-être { $names } ; le code en a plusieurs de ce nom, choisissez-en une où entrer
 drill-more-not-drawn-2 = { $more } de plus non dessinées.
+drill-brief-more = { $more } de plus
+drill-brief-outside-calls = { $outside ->
+    [one] { $outside } appel à une bibliothèque ou à du code externe
+   *[other] { $outside } appels à des bibliothèques ou à du code externe
+    }
 drill-more = {" "}et { $count } de plus
 
 ## Dispatch review
@@ -1774,7 +1779,7 @@ review-who-reviews = Qui valide
 review-you = Vous
 review-reviewing-role = { $name } : rôle qui valide
 review-choose-or-type-model = Choisir ou saisir un modèle
-review-order = Ordre
+review-order = Séquence
 review-what-s-sent = Ce qui est envoyé
 review-role-may-change-only = Ce rôle ne peut modifier que les fichiers cochés ; en sortir est arrêté par les lignes rouges.
 review-no-files-pick-go = Aucun fichier à choisir. Retournez à la liste à faire et ajoutez les fichiers que cet élément peut modifier.
@@ -1808,7 +1813,7 @@ entry-background-service-isn-t = Le service d'arrière-plan n'est pas connecté,
 entry-stopped-no-map-was = Arrêté ; aucune carte n'a été faite.
 entry-stopping = Arrêt en cours…
 entry-stopped-word = Arrêté
-entry-read-again = Relire
+entry-read-again = Réessayer
 entry-stage-now = { $stage } · { $time }
 entry-stage-listing = Inventaire des fichiers
 entry-stage-reading = Lecture du code
@@ -1821,7 +1826,23 @@ entry-background-service-disconnected-map = Le service d'arrière-plan s'est dé
 entry-map-wasn-t-made = La carte n'a pas été faite.
 entry-map-wasn-t-made-2 = La carte n'a pas été faite ; la raison est dans les messages.
 entry-map-was-made-but = La carte a été faite mais n'a pas pu être ouverte. Vous pouvez l'ouvrir depuis Ouvrir la carte.
-entry-from-map-you-can = {" "}; depuis la carte, on atteint { $covered } fichiers source sur { $files }
+entry-keep-in-background = Continuer en arrière-plan
+entry-can-keep-working = Vous pouvez fermer cette boîte et continuer à travailler. Quand la carte sera prête, un message en haut de la fenêtre permettra de l’ouvrir. Le projet affiché restera à l’écran.
+entry-drafting-pill = Ébauche en cours
+entry-show-progress = Afficher la progression
+entry-draft-ready-pill = La carte est prête
+entry-draft-empty-what = { $name } · Aucune fonction à représenter. La carte ne contient pas encore d’étapes.
+entry-draft-failed-pill = Échec de la création
+entry-draft-ready-announce = La carte de { $name } est prête. Vous pouvez l’ouvrir en haut de la fenêtre.
+entry-drafting-what = { $name } · { $stage }
+entry-draft-ready-what = { $name } · { $stages ->
+    [one] { $stages } section
+   *[other] { $stages } sections
+}, { $steps ->
+    [one] { $steps } étape
+   *[other] { $steps } étapes
+}
+entry-from-map-you-can = {" "}; parmi les fichiers source propres au projet, la carte en atteint { $covered } sur { $files }
 entry-draft-made-was-worked = Ébauche faite : { $stages ->
     [one] { $stages } section
    *[other] { $stages } sections
@@ -1837,7 +1858,7 @@ entry-text-2 = { $name }  { $word }
 entry-draw-architecture-map-was = « Dessiner la carte d'architecture » a été ajouté à la liste à faire.
 entry-have-agent-draw-map = Faire dessiner la carte par un agent
 entry-map-has-no-steps = Cette carte n'a pas encore d'étapes
-entry-draft-from-code-or-agent = Coevon peut l'ébaucher depuis le code sans modèle, en général en moins d'une minute (quelques minutes pour un grand projet), ou un agent peut la dessiner.
+entry-draft-from-code-or-agent = Vous pouvez ébaucher la carte depuis le code sans modèle, en général en moins d'une minute (quelques minutes pour un grand projet), ou demander à un agent de la dessiner.
 entry-draft-from-code = Ébaucher depuis le code
 entry-agent-reads-code-architecture = Un agent lit le code à la manière de la carte d'architecture et dessine les sections, étapes et interfaces. Une fois fini, cela revient comme une mise à jour de la carte à relire ; elle prend effet après votre relecture.
 entry-map-drawing-work-in = Le dessin de la carte est dans la liste à faire
@@ -1957,9 +1978,17 @@ drillin-path-too-long-click = Ce chemin est trop long. Cliquez sur la barre de c
 drillin-file-can-t-be = Ce fichier est introuvable ; il a peut-être été déplacé.
 
 ## Drafts
+draft-aside-tests = Tests
+draft-aside-examples = Exemples
+draft-aside-others = Code tiers
+draft-aside-docs = Documentation
+draft-aside-generated = Code généré
+draft-aside-build = Scripts de compilation
+draft-left-root = (dossier racine du dépôt)
+draft-unreadable-root = dossier racine du dépôt
 draft-whole-map-marked-as = Toute la carte est marquée comme relue et n'est plus marquée comme ébauche.
 draft-stages-marked-as-reviewed = Sections { $join } marquées comme relues.
-draft-map-s-steps-reach = Les étapes de la carte atteignent { $covered } fichiers source sur { $files } ({ $files2 } %).{" "}
+draft-map-s-steps-reach = Parmi les fichiers source propres au projet, les étapes de la carte en atteignent { $covered } sur { $files } ({ $files2 } %), hors tests, exemples et bibliothèques tierces.{" "}
 draft-not-reviewed-yet = { $count ->
     [one] { $count } section
    *[other] { $count } sections
@@ -1984,19 +2013,28 @@ draft-not-listed = { $count ->
    *[other] { $count } dossiers de plus non listés
 }.
 draft-not-drawn-into-map = Non dessiné dans la carte
-draft-text-2 = { $why } { $files ->
+draft-text-2 = { $why } : { $files ->
     [one] { $files } fichier
+    [many] { $files } fichiers
    *[other] { $files } fichiers
 }
 draft-draw-them-in-add = Pour les y dessiner, ajoutez des étapes à la carte, ou faites améliorer la carte par un agent.
+draft-place = { $name } dans { $top }
+draft-reach-counts = Le pourcentage indique quelle part des fichiers source propres au projet qui définissent des fonctions est accessible depuis les étapes de la carte. Les tests, exemples, bibliothèques tierces, documents, fichiers générés, scripts de compilation et fichiers illisibles sont exclus.
+draft-unreadable-in = { $top } · { $count ->
+    [one] { $count } fichier
+   *[other] { $count } fichiers
+}
 draft-unreadable = { $count ->
-    [one] { $count } fichier n'a pas pu être lu et a été ignoré.
-   *[other] { $count } fichiers n'ont pas pu être lus et ont été ignorés.
-}{" "}
+    [one] { $count } fichier illisible a été ignoré et exclu du calcul
+   *[other] { $count } fichiers illisibles ont été ignorés et exclus du calcul
+} ({ $where }).{" "}
 draft-unreadable-title = Fichiers illisibles
 draft-unreadable-why = Le lecteur de code s'arrête sur ces fichiers ; la carte les laisse donc de côté pour l'instant. Les fichiers eux-mêmes n'ont pas été modifiés.
 
 ## Background service
+hostui-draft-still-running = L’ébauche de la carte de { $name } est en cours
+hostui-closing-stops-draft = Fermer la fenêtre arrête la création. La carte inachevée ne sera pas enregistrée.
 hostui-copied = Copié
 hostui-checked = Vérifié { $fromUnixTimeMilliseconds }
 hostui-not-checked-yet = Pas encore vérifié
@@ -2135,8 +2173,8 @@ notify-open-archmap-see = Ouvrez ArchMap pour le voir
 ## Tips
 tips-click-step-try = Cliquez sur une étape pour essayer
 tips-right-pane-says-what = Le panneau de droite dit ce qu'elle fait, où est son code et ce que sa modification atteindrait.
-tips-once-selected = Une fois sélectionnée
-tips-you-can-ask-what = Vous pouvez demander ce qu'elle fait, ou soumettre un besoin métier pour elle.
+tips-once-selected = Après la sélection
+tips-you-can-ask-what = Vous pouvez demander à quoi sert l'élément sélectionné ou soumettre un besoin métier à son sujet.
 
 ## App
 app-something-went-wrong-in = Un problème est survenu dans la fenêtre ; les tâches ne sont pas touchées. La raison est dans le journal et vous pouvez continuer ; si cela se répète, redémarrez ArchMap
@@ -2157,7 +2195,7 @@ zoom-fit-tip = Ajuster à la fenêtre (0)
 zoom-in = Zoom avant
 zoom-in-tip = Zoom avant (+)
 flow-answer-tip = Ouvrir pour répondre
-flow-changed-tip = Cette étape a des modifications non validées dans l'espace de travail
+flow-changed-tip = Cette étape a des modifications non commitées dans l'espace de travail
 modules-tab = Modules
 modules-pins-tab = Table des broches
 modules-attach-evidence = Rattacher une preuve
@@ -2199,8 +2237,8 @@ guide-after-stopping-round-can = Après l'arrêt, le tour ne peut pas reprendre 
 guide-see-why-was-sent = Voir pourquoi c'est renvoyé et commencer un nouveau tour
 guide-review-evidence-says-what = Les preuves de validation disent ce qui n'a pas passé. Dites ce qu'il faut changer, puis commencez un nouveau tour.
 guide-review-what-will-be = Relire ce qui sera fusionné
-guide-every-phase-passed-review = Toutes les phases ont réussi la validation. La relecture vérifie d'abord une fois le reçu ; rien n'est validé avant votre confirmation.
-guide-nothing-committed-target-branch = Rien n'est validé et la branche cible ne change pas avant votre confirmation.
+guide-every-phase-passed-review = Toutes les phases ont réussi la validation. Avant la fusion, le reçu est vérifié à nouveau ; aucun commit n'est créé avant votre confirmation.
+guide-nothing-committed-target-branch = Aucun commit n'est créé et la branche cible ne change pas avant votre confirmation.
 guide-deal-with-reason-then = Traiter la raison, puis relire de nouveau
 guide-not-merged-into-target = Pas encore fusionné dans la branche cible. Une fois les raisons ci-dessous traitées, vous pouvez relire et confirmer le même contenu.
 guide-see-what-was-found = Voir ce qui a été trouvé anormal après la fusion
@@ -2276,7 +2314,7 @@ tl-merged-check-afterwards-found = Fusionné ; la vérification ensuite a trouv�
 tl-needs-attention = À traiter
 tl-external-map-updated = Carte externe mise à jour
 tl-applied = Appliqué
-tl-task-committed-not-merged = Tâche validée ; pas encore fusionnée dans la branche cible
+tl-task-committed-not-merged = Commit de la tâche créé ; pas encore fusionné dans la branche cible
 tl-waiting-merge = En attente de fusion
 tl-merge-refused = Fusion refusée
 tl-s = { $ms },{ $ms2 } s
@@ -2285,7 +2323,7 @@ tl-min-s = { $minutes } min { $ms } s
 ## Service calls
 calls-do-item-has-changed = Cet élément à faire a changé ; vérifiez-le avant de continuer.
 calls-map-was-switched-refresh = La carte a été changée ; actualisez l'activité.
-calls-map-s-activity-list = La liste d'activité de la carte est incomplète ; relisez-la.
+calls-map-s-activity-list = La liste d'activité de la carte est incomplète ; actualisez-la.
 calls-map-being-made-for = Attendez que l’ébauche en cours se termine ou s’arrête avant d’en commencer une autre.
 calls-repository-isn-t-in = Ce dépôt n'est pas dans le groupe de dépôts, ou pas sur cet ordinateur
 calls-added-from = { $step } ajoutée depuis { $repo }
@@ -2362,10 +2400,10 @@ hchat-read-2 = Lu · { $display }
 ## Service views
 view-workspace-clean = Espace de travail propre
 view-text = { $dirty ->
-    [one] { $dirty } modification non validée
-   *[other] { $dirty } modifications non validées
+    [one] { $dirty } modification non commitée
+   *[other] { $dirty } modifications non commitées
 }
-view-nothing-committed-yet = Rien n'a encore été validé
+view-nothing-committed-yet = Aucun commit pour l'instant
 view-not-on-branch = Pas sur une branche { $hint }
 view-not-in-git = Pas dans Git
 view-can-t-check-workspace = Impossible de vérifier l'espace de travail
@@ -2377,7 +2415,7 @@ view-task = cette tâche
 view-text-4 = « { $title } »
 view-can-be-checked-once = Vérifiable une fois que chaque phase a passé la validation
 view-interrupted = Interrompu
-view-expired = Expiré
+view-expired = Obsolète
 view-not-run-yet = Pas encore lancé
 view-no-command-set-yet = Aucune commande définie
 view-stopped-as-asked-didn = Arrêté à votre demande, pas terminé
@@ -2386,7 +2424,7 @@ view-round-command-or-files = Le tour, la commande ou les fichiers ont changé d
 view-merged-check-found-problem = Fusionné ; la vérification a trouvé un problème
 view-external-map-applied-code = Carte externe appliquée ; la branche de code n'a pas changé
 view-merge-refused = Fusion refusée
-view-task-committed-not-merged = Tâche validée dans Git ; pas encore fusionnée dans la branche cible
+view-task-committed-not-merged = Commit de la tâche créé ; pas encore fusionné dans la branche cible
 view-workspace-integrity = Intégrité de l'espace de travail
 view-role-scope = Rôle / périmètre
 view-read-only-review = Validation en lecture seule
@@ -2461,7 +2499,7 @@ ha-added = { $name } : { $count ->
 }
 ha-updated = { $name } mis à jour
 ha-reverted-s-merge = Fusion de { $name } annulée
-ha-committed-but-not-merged = { $name } est validé dans Git mais pas encore fusionné dans la branche cible · { $reason }
+ha-committed-but-not-merged = { $name } : commit créé, mais pas encore fusionné dans la branche cible · { $reason }
 ha-s-external-map-updated = La carte externe de { $name } est à jour ; { $if }. L'original est sauvegardé dans le dossier de la tâche
 ha-code-merged-into-target = le code est fusionné dans la branche cible
 ha-target-branch-didn-t = la branche cible n'a pas changé
@@ -2478,7 +2516,7 @@ tv-review-passed = Validation réussie
 tv-delivered-waiting-for-review = Livré, en attente de validation
 tv-run-didn-t-finish = Une exécution n'a pas abouti ; à vérifier
 tv-assigned = Répartie
-tv-committed-waiting-merge = Validée dans Git, en attente de fusion
+tv-committed-waiting-merge = Commit créé, en attente de fusion
 tv-review-confirmed-waiting-merge = Validation confirmée, en attente de fusion
 tv-waiting-for-review-be = En attente de confirmation de la validation
 tv-waiting-run = En attente d'exécution
@@ -2534,8 +2572,7 @@ pmaps-can-t-check-whether = Impossible de savoir si le dépôt a déjà une cart
 pmaps-can-t-find-archmap = Le dossier de données d'ArchMap est introuvable
 pmaps-can-t-read-repository = Le nom du dossier du dépôt est illisible
 pmaps-there-s-already-file = Un fichier existe déjà à cet endroit ; choisissez-en un autre
-pmaps-pick-whole-project = Ce dossier fait partie d'un projet. Choisissez le dossier du projet entier, « { $top } ».
-pmaps-map-in-repository = Cette carte est dans le dépôt. L'ébauche depuis le code ne sert qu'aux cartes gardées dans le dossier propre de Coevon ; rien n'est écrit dans le dépôt.
+pmaps-map-in-repository = Cette carte est dans le dépôt. L'ébauche depuis le code ne sert qu'aux cartes gardées dans le dossier de données de l'application ; rien n'est écrit dans le dépôt.
 pmaps-map-has-steps-now = Cette carte a maintenant des étapes ; elle n'a donc pas été remplacée.
 pmaps-choose-where-map-file = Choisissez où placer le fichier de la carte
 pmaps-can-t-find-map = Le dossier de la carte est introuvable
@@ -2658,7 +2695,7 @@ task-info-phase-can-t-be = Cette phase est introuvable ; actualisez les tâches.
 ## Service: dispatch/review
 dispatch-review-file-isn-t-among = Ce fichier ne fait pas partie des fichiers sélectionnables.
 dispatch-review-several-phases-picked-map = Plusieurs phases ont choisi cette carte ; retirez-la des autres phases, ou répartissez-les séparément
-dispatch-review-project-has-uncommitted-changes = Le projet a des modifications non validées. Validez-les ou annulez-les d'abord, puis répartissez.
+dispatch-review-project-has-uncommitted-changes = Le projet a des modifications non commitées. Commitez-les ou annulez-les d'abord, puis répartissez.
 dispatch-review-choose-agent-implements = { $role } : choisissez l'agent qui implémente.
 dispatch-review-choose-how-s-reviewed = { $role } : choisissez comment c'est validé.
 dispatch-review-enter-review-model-or = { $role } : saisissez le modèle de validation, ou passez à une validation manuelle.
@@ -2674,7 +2711,7 @@ next-finish-phase-depends-on = Terminez d'abord la phase dont elle dépend
 next-can-be-reviewed-once = Elle pourra être validée une fois que chaque phase aura livré
 
 ## Service: map_updates
-map-updates-map-update-agent-handed = La mise à jour de la carte remise par l'agent contient quelque chose que Coevon ne sait pas lire. Demandez à l'agent de lancer la vérification et de corriger jusqu'à ce qu'elle passe, puis de la remettre.
+map-updates-map-update-agent-handed = La mise à jour de la carte remise par l'agent contient des éléments que l'application ne sait pas lire. Demandez à l'agent de lancer la vérification et de corriger jusqu'à ce qu'elle réussisse, puis de la remettre.
 map-updates-no-map-update-waiting = Aucune mise à jour de la carte n'attend de validation
 map-updates-after-accepting-map-check = Après acceptation, la vérification de la carte échoue : { $first }
 map-updates-map-update-agent-handed-2 = La mise à jour de la carte remise par l'agent n'est pas un JSON complet ; il y a une erreur près de la ligne { $line }. Demandez à l'agent de la corriger, puis de la remettre.
@@ -2723,7 +2760,7 @@ drill-layers-level-isn-t-recognized = Ce niveau n'est pas reconnu. Revenez à la
 
 ## Service: code_facts
 code-facts-code-reading-component-installed = Le composant de lecture du code installé avec ArchMap est introuvable. Réinstallez, puis réessayez.
-code-facts-project-s-code-folder = Le dossier de code de ce projet est illisible : il doit être la racine d'un dépôt Git, ou ne faire partie d'aucun dépôt Git.
+code-facts-project-s-code-folder = Impossible de lire le dossier de code du projet. Vérifiez les droits d’accès au dossier sélectionné et à son dépôt Git.
 code-facts-code-folder-has-index = Le dossier de code contient un index laissé par un autre outil ; supprimez-le, puis réessayez.
 code-facts-reading-code-was-cancelled = La lecture du code a été annulée.
 code-facts-reading-code-timed-out = La lecture du code a pris trop de temps. Cela arrive avec les très grands projets ; réessayez plus tard.
@@ -2770,6 +2807,96 @@ main-unrecognized-request = Demande non reconnue : { $e }
 
 ## Service: creating
 creating-code-reading-thread-ended = Le fil de lecture du code s'est arrêté de façon inattendue.
+
+## Service: first_map
+first-map-summary = Ébauche tirée du code : { $stages ->
+    [one] { $stages } section
+    [many] { $stages } sections
+   *[other] { $stages } sections
+}, { $steps ->
+    [one] { $steps } étape
+    [many] { $steps } étapes
+   *[other] { $steps } étapes
+}. Personne ne l’a encore relue.
+first-map-summary-reviewed = Carte tirée du code : { $stages ->
+    [one] { $stages } section
+    [many] { $stages } sections
+   *[other] { $stages } sections
+}, { $steps ->
+    [one] { $steps } étape
+    [many] { $steps } étapes
+   *[other] { $steps } étapes
+}. La relecture est terminée.
+first-map-version = Ébauche
+first-map-stage-and-more = { $name } et autres
+first-map-title-in = { $title } ({ $place })
+first-map-list-sep = ,{" "}
+first-map-lane-main = Programme principal
+first-map-lane-isr = Interruptions
+first-map-lane-task = Tâches et fils d’exécution
+first-map-lane-timer = Minuteries
+first-map-lane-frame = Boucle de rendu
+first-map-lane-host = Points d’extension de l’hôte
+first-map-context-entry = point d’entrée
+first-map-context-isr = interruption
+first-map-context-callback = fonction de rappel d’interruption
+first-map-context-task = tâche ou fil d’exécution
+first-map-context-timer = minuterie
+first-map-context-frame = boucle de rendu
+first-map-context-host = point d’extension de l’hôte
+first-map-step-where = Dans { $file }, ligne { $line }.{" "}
+overview-choose-folder = Choisissez un dossier pour ouvrir sa carte
+overview-folder-only = Cette étape regroupe les fichiers du dossier courant. Ouvrez un fichier depuis son emplacement dans le code.
+overview-no-index = Cet aperçu ne contient pas d’index de fonctions. Ouvrez un sous-dossier pour explorer ses fonctions et ses modifications.
+overview-summary = L’arborescence contient { $files } fichiers et { $dirs } sous-dossiers. Les liens indiquent les règles Kbuild. Ouvrez un dossier pour l’explorer.
+overview-count = Fichiers dans ce groupe · { $files }
+overview-lane = Arborescence
+overview-root = Fichiers à la racine
+overview-core = Démarrage et cœur du noyau
+overview-memory = Mémoire et bibliothèques
+overview-storage = Systèmes de fichiers et E/S
+overview-network = Réseau
+overview-devices = Pilotes et audio
+overview-arch = Architectures et virtualisation
+overview-security = Sécurité et cryptographie
+overview-interfaces = Interfaces et exemples
+overview-tools = Outils de développement
+overview-docs = Documentation et licences
+first-map-direct-call = Appel direct
+first-map-step-callers-none = Aucun appel à cette fonction n’a été trouvé
+first-map-step-callers = Cette fonction est appelée depuis { $count ->
+    [one] { $count } endroit
+    [many] { $count } endroits
+   *[other] { $count } endroits
+}
+first-map-step-callers-outside = Cette fonction est appelée depuis { $count ->
+    [one] { $count } endroit
+    [many] { $count } endroits
+   *[other] { $count } endroits
+}, dont { $outside ->
+    [one] { $outside } endroit
+    [many] { $outside } endroits
+   *[other] { $outside } endroits
+} dans d’autres sections
+first-map-step-calls-none = {" "}; elle n’appelle aucune autre fonction du projet.{" "}
+first-map-step-calls = {" "}; elle appelle { $names }.{" "}
+first-map-step-calls-more = {" "}; elle appelle { $count ->
+    [one] { $count } fonction
+    [many] { $count } fonctions
+   *[other] { $count } fonctions
+} au total, dont { $names }.{" "}
+first-map-step-scanned = L’analyse l’identifie comme : { $kinds }.
+first-map-module-found = L’analyse a repéré cette interface dans le code à { $count ->
+    [one] { $count } endroit
+    [many] { $count } endroits
+   *[other] { $count } endroits
+}. Personne ne l’a encore relue.
+first-map-nothing-to-draw = Aucune fonction du code n’a pu être placée sur la carte. Le projet ne contient peut-être que des tests, des exemples ou du code dans un langage non pris en charge.
+first-map-malformed = Le format de l’ébauche est incorrect : { $problem }
+first-map-unchecked = L’ébauche n’a pas passé la vérification de la carte : { $problems }
+first-map-problems-sep = {" "};{" "}
+first-map-none-passed = Aucune fonction n’a passé la vérification de la carte. L’ébauche n’a pas pu être créée.
+first-map-still-problems = L’ébauche présente encore des problèmes après trois vérifications.
 
 ## Service: dispatch/prepare
 dispatch-prepare-steps = étapes
@@ -2902,8 +3029,8 @@ revert-reason-for-refusing-couldn = { $reason }. La raison du refus n'a pas pu �
 ## Runtime: integration
 integration-target-branch-or-head = La branche cible ou HEAD a changé. Attendu { $target } @ { $expected }, trouvé { $branch } @ { $head }
 integration-target-workspace-has = L'espace de travail cible a { $paths_count ->
-    [one] { $paths_count } chemin non validé
-   *[other] { $paths_count } chemins non validés
+    [one] { $paths_count } chemin non commité
+   *[other] { $paths_count } chemins non commités
 }. { $names }
 integration-path-outside-scope = Chemin hors du périmètre
 integration-file-type-or-content = Le type ou le contenu du fichier ne peut pas être vérifié dans le worktree
@@ -2922,7 +3049,7 @@ integration-task-branch-has-moved = La branche de la tâche s'est écartée de l
 integration-worktree-changed-before-committing = Le worktree a changé avant le commit
 integration-files-changed-after-staging = Des fichiers ont changé après l'indexation ; revérifiez
 integration-commit-hook-changed-content = Un hook de commit a modifié le contenu ; il faut le revérifier
-integration-committed-but-task-worktree = Validé dans Git, mais le worktree de la tâche a encore des modifications
+integration-committed-but-task-worktree = Commit créé, mais le worktree de la tâche a encore des modifications
 integration-git-checkout-filter-would = Un filtre d'extraction Git modifierait le contenu vérifié de { $file } ; revérifiez-le sous la forme de la copie de travail cible
 integration-target-workspace-s-file = Le contenu des fichiers de l'espace de travail cible doit être revérifié. { $path }
 integration-code-merged-external-map = Le code est fusionné ; la carte externe n'est pas encore à jour. { $reason }
@@ -2933,8 +3060,8 @@ revert-checkout-commit-history-in-repository = L'historique des commits du dép�
 revert-checkout-current-checkout-isn-t = La copie de travail actuelle n'est pas sur la branche cible de cette fusion
 revert-checkout-target-workspace-can-t = L'espace de travail cible ne peut pas être vérifié
 revert-checkout-target-workspace-has = L'espace de travail cible a { $dirty_count ->
-    [one] { $dirty_count } fichier non validé
-   *[other] { $dirty_count } fichiers non validés
+    [one] { $dirty_count } fichier non commité
+   *[other] { $dirty_count } fichiers non commités
 }
 revert-checkout-target-branch-s-current = Le commit actuel de la branche cible ne peut pas être vérifié
 revert-checkout-files-revert-touches-can = Les fichiers touchés par l'annulation sont illisibles
@@ -3111,7 +3238,7 @@ check-settings-source-outside-source = settings_source est hors de la racine sou
 check-file-in-settings-source = Un fichier de settings_source n'existe pas : { $file }
 check-setting-can-t-be = { $id } : le réglage { $k } est introuvable dans { $files }
 check-structure-check-passed-older =
-    La vérification de structure est passée. Les anciens emplacements du code utilisent la vérification compatible ; voyez les ancres non vérifiées avec anchors status.
+    La vérification de structure a réussi. Les anciens emplacements du code sont vérifiés en mode compatibilité ; lancez « anchors status » pour voir les ancres non vérifiées.
     {""}
 check-map-code-don-t =
     La carte et le code ne correspondent pas :
@@ -3358,10 +3485,10 @@ evidence-question-isn-t-in = La question n'est pas dans cet espace de travail
 evidence-decision-record-can-t = L'enregistrement de décision est introuvable
 
 ## Library: worktree
-worktree-dispatch-needs-clean-git = La répartition demande un espace de travail Git propre ; validez ou mettez de côté (stash) d'abord.
+worktree-dispatch-needs-clean-git = La répartition demande un espace de travail Git propre ; créez un commit ou mettez les modifications de côté (stash) d'abord.
 worktree-git-merge-or-rebase = Une fusion ou un rebase Git est encore en cours
 worktree-needs-root-folder-git = Demande le dossier racine d'un espace de travail Git
-worktree-map-isn-t-committed = La carte n'est pas validée dans Git
+worktree-map-isn-t-committed = La carte n'est pas commitée dans Git
 worktree-task-folder-must-be = Le dossier de la tâche doit être hors de l'espace de travail
 worktree-map-path-has-no = Le chemin de la carte n'a pas de nom de fichier
 worktree-original-branch-changed-during = La branche d'origine a changé pendant la répartition ; le worktree est conservé dans { $folder }
@@ -3387,9 +3514,9 @@ repo-group-git-git-can-t-be = Git est introuvable : { $e }
 repo-group-git-cloning-didn-t-succeed = Le clonage n'a pas réussi : { $from_utf8_lossy }
 repo-group-git-checking-for-updates-didn = La recherche de mises à jour n'a pas réussi : { $from_utf8_lossy }
 repo-group-git-git-s-answer-can = La réponse de Git est illisible : { $counts }
-repo-group-git-you-have-uncommitted-changes = Vous avez des modifications non validées ; validez-les avant de tirer.
+repo-group-git-you-have-uncommitted-changes = Vous avez des modifications non commitées ; commitez-les avant de récupérer les nouveaux commits.
 repo-group-git-branch-has-no-remote = Cette branche n'a pas de branche distante, il n'y a donc rien d'où tirer.
-repo-group-git-both-sides-have-new = Les deux côtés ont de nouveaux commits ; fusionnez-les dans Git. Coevon ne fusionne pas à votre place.
+repo-group-git-both-sides-have-new = Les deux côtés ont de nouveaux commits ; fusionnez-les dans Git. La fusion n'est pas automatique.
 
 ## Library: board/native
 board-native-task-record-out-bounds = L'enregistrement de la tâche est hors limites
@@ -3499,7 +3626,7 @@ collab-default = Par défaut
 collab-permission = Autorisation
 collab-ro = Lecture seule
 collab-ws = Peut modifier
-collab-read-only-reason = Claude et Antigravity sont en lecture seule et ne voient que les éléments fournis par Coevon ; seul Codex peut modifier les fichiers dans une copie isolée.
+collab-read-only-reason = Claude et Antigravity sont en lecture seule et ne voient que les éléments qui leur sont fournis ; seul Codex peut modifier les fichiers dans une copie isolée.
 collab-allow = Chemins autorisés (un par ligne)
 collab-deny = Chemins interdits (un par ligne)
 collab-maxseconds = Durée limite (secondes)
@@ -3620,7 +3747,7 @@ collab-returned = Le travail a été renvoyé à un membre
 
 collab-merge-accept = Confirmer la fusion
 
-collab-project-storage = Les équipes sont enregistrées par projet dans les données de Coevon, pas dans le dépôt.
+collab-project-storage = Les équipes sont enregistrées par projet dans les données propres à l'application, pas dans le dépôt.
 
 collab-issue-member-id = Un membre est en double ou non reconnu ; ajoutez-le à nouveau.
 
@@ -3660,6 +3787,91 @@ collab-round-return-task = Synthétiser le travail et renvoyer le résultat
 collab-discarded = Abandonnée
 collab-discard = Abandonner…
 collab-discard-confirm = Abandonner cette exécution ?
-collab-discard-details = La branche de tâche et les copies de travail de cette exécution seront supprimées, y compris leurs modifications non validées. L’historique de l’exécution, les événements et les correctifs hors périmètre seront conservés.
+collab-discard-details = La branche de tâche et les copies de travail de cette exécution seront supprimées, y compris leurs modifications non commitées. L’historique de l’exécution, les événements et les correctifs hors périmètre seront conservés.
 collab-discard-accept = Abandonner l’exécution
-collab-discard-dirty = Une copie de travail contenait des modifications non validées lors de sa suppression.
+collab-discard-dirty = Une copie de travail contenait des modifications non commitées lors de sa suppression.
+
+# 收尾一：审图修正（界面）
+flow-module-link = { $how } { $module }
+flow-verb-receive = reçoit
+flow-verb-read = lit
+flow-verb-write = écrit
+flow-verb-configure = configure
+flow-verb-use = utilise
+flow-verb-interrupt = déclenchée par l’interruption de
+section-summary = { $name } : { $summary }
+section-collapse = réduire
+section-expand = développer
+section-tip = { $summary } ({ $action })
+section-tip-shortcut = { $summary } ({ $action }, Alt+{ $number })
+decision-review-phase = Valider cette phase
+review-method-manual = Valider à la main
+legend-loop = Boucle
+search-short = Rechercher
+selection-ask-button = Demander
+unit-byte = o
+unit-kb = ko
+unit-mb = Mo
+neighbour-none = Aucune
+neighbour-no-previous = Aucune étape précédente
+neighbour-no-next = Aucune étape suivante
+model-effort-phrase = effort { $name }
+delivery-note-delivered = Livrée
+delivery-note-pending = Pas encore livrée
+review-evidence-passed = Réussies
+review-evidence-returned = Renvoyées
+tests-none = Aucun
+acceptance-none = Aucune
+redline-passed = Réussie
+redline-expired = Obsolète
+test-expired = Obsolète
+phase-delivered-awaiting-review = Livrée, en attente de validation
+redlines-all-passed = { $total ->
+    [one] Réussie
+   *[other] Toutes les { $total } ont réussi
+}
+redlines-count-passed = { $passed } sur { $total } réussies
+changed-files-outside = { $files }, avec des changements hors périmètre
+role-name-frontend = Front-end
+role-name-design = Conception
+pin-breakdown = Épingler le découpage technique pour qu'il reste ouvert quand d'autres onglets s'ouvrent
+pane-toggle-name = Panneau de droite : propriétés et discussion
+pane-toggle-tip = Panneau de droite : propriétés et discussion (Ctrl+I)
+redline-failed = Échouée
+redline-unverified = Non vérifiée
+decision-start-phase = Vous pouvez démarrer cette phase
+
+first-map-context-startup = initialisation
+first-map-step-startup = Appelée au démarrage par { $macro }
+first-map-step-registered = Enregistrée via { $member } pour être appelée de l’extérieur
+first-map-step-assigned = Affectée au champ { $field } dans { $owner }
+first-map-step-armed = Configurée par { $macro } dans { $owner }
+first-map-step-armed-top = Configurée par { $macro } au niveau du fichier
+first-map-step-armed-by = Configurée par { $macro }
+first-map-step-armed-unnamed = Enregistrée comme fonction de rappel
+
+first-map-step-handed-via = Transmise par { $owner } via { $via }
+first-map-step-handed-argument = Passée en argument à { $via } dans { $owner }
+first-map-step-handed-value = Transmise comme pointeur de fonction par { $owner }
+drill-hands-to = Transmet le contrôle à
+drill-handed-from = Reçoit le contrôle de
+first-map-step-exported = Exportée via { $macro }. Aucun appelant trouvé dans le projet
+
+drill-no-direct-caller = Aucun appelant direct
+drill-no-direct-callee = Aucun appel direct ici
+drill-handoff-via = via { $via }
+drill-handoff-guess = Cible possible selon le type
+drill-handoff-lines = Les pointillés indiquent un transfert
+drill-handoff-counts = Transfert reçu de { $from ->
+    [one] { $from } fonction
+   *[other] { $from } fonctions
+} · transfert vers { $to ->
+    [one] { $to } fonction
+   *[other] { $to } fonctions
+}
+drill-handoff-pointer = Pointeur de fonction
+drill-direct-lines = Les traits pleins indiquent un appel
+drill-by-type = Par type
+drill-type-lines = Les lignes de points indiquent un transfert possible selon le type
+drill-unreviewed-links = Ces liens sont déduits du code et personne ne les a encore vérifiés
+drill-brief-function = Fonction

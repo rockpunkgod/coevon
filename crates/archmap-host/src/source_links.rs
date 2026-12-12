@@ -238,6 +238,10 @@ impl Drop for Pending {
 }
 pub fn start(s: &mut Session, link: Link, copy: bool) {
     let Some(p) = &s.project else { return };
+    if p.is_overview() && !link.config && !link.symbol.bytes().all(|b| b.is_ascii_digit()) {
+        s.notice = say("overview-no-index", &[]);
+        return;
+    }
     let ws = p.binding();
     let project = p.key.clone();
     let cache = s.symbols.clone();

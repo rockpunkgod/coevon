@@ -33,10 +33,66 @@ impl Project {
     pub fn role_name<'a>(&'a self, id: &'a str) -> &'a str {
         self.roles.get(id).map_or(id, String::as_str)
     }
+    pub fn refresh_role_names(&mut self) {
+        self.roles = Self::display_roles(&self.doc);
+    }
+
+    fn display_roles(doc: &MapDocument) -> HashMap<String, String> {
+        let team = archmap_core::team::profile(doc, None).unwrap_or_default();
+        team["roles"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|role| {
+                let mut role = role.clone();
+                archmap_infra::i18n::role_shown(&mut role);
+                Some((
+                    role["id"].as_str()?.to_owned(),
+                    role["label"].as_str()?.to_owned(),
+                ))
+            })
+            .collect()
+    }
     #[cfg(test)]
     pub fn open(path: &Path) -> Result<Self, String> {
         Self::open_bound(path, None)
     }
+    pub fn is_overview(&self) -> bool {
+        self.doc
+            .extra
+            .get("overview")
+            .is_some_and(|overview| overview["kind"] == "source_tree")
+    }
+
+    pub fn overview_folder(&self, id: &str, folder: &str) -> Result<PathBuf, String> {
+        let invalid = || archmap_infra::i18n::say("lib-workspace-mismatch-source-folder", &[]);
+        let listed = self.doc.nodes().any(|node| {
+            node.id == id
+                && node
+                    .extra
+                    .get("folders")
+                    .and_then(Value::as_array)
+                    .is_some_and(|folders| folders.iter().any(|entry| entry == folder))
+        });
+        if !self.is_overview()
+            || !listed
+            || folder.contains(['\\', ':'])
+            || folder
+                .split('/')
+                .any(|part| matches!(part, "" | "." | ".."))
+        {
+            return Err(invalid());
+        }
+        // Use the actual binding, never an absolute path supplied by the map. Reject
+        // junctions or symlinks resolving outside this scope or back to its root.
+        let parent = self.source.canonicalize().map_err(|_| invalid())?;
+        let child = parent.join(folder).canonicalize().map_err(|_| invalid())?;
+        if child == parent || !child.starts_with(&parent) || !child.is_dir() {
+            return Err(invalid());
+        }
+        Ok(archmap_infra::Workspace::for_source(&child)?.source)
+    }
+
     pub fn binding(&self) -> archmap_infra::Workspace {
         archmap_infra::Workspace {
             repo: self.repo.clone(),
@@ -93,20 +149,7 @@ impl Project {
         if bytes != fs::read(&path).map_err(|e| e.to_string())? {
             return Err("读取期间地图已修改".into());
         }
-        let team = archmap_core::team::profile(&doc, None).unwrap_or_default();
-        let roles = team["roles"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|role| {
-                let mut role = role.clone();
-                archmap_infra::i18n::role_shown(&mut role);
-                Some((
-                    role["id"].as_str()?.to_owned(),
-                    role["label"].as_str()?.to_owned(),
-                ))
-            })
-            .collect();
+        let roles = Self::display_roles(&doc);
         Ok(Self {
             map_file,
             map_owner,

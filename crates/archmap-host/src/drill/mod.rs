@@ -38,6 +38,9 @@ pub fn view(s: &Session) -> Value {
     if s.repos.map_only(&p.repo) {
         return json!({"path": path, "state": "failed", "problem": crate::repo_group::map_only()});
     }
+    if p.is_overview() {
+        return json!({"path": path, "state": "unavailable", "problem": archmap_infra::i18n::say("overview-no-index", &[])});
+    }
     let mut out = json!({"path": path, "state": state});
     if let Some(problem) = problem {
         out["problem"] = problem.into();

@@ -35,7 +35,7 @@ menu-choose-repo = Выбрать репозиторий кода…
 menu-reveal = Показать в проводнике
 menu-roles = Роли и модели
 menu-agents = Агенты рабочей области
-menu-activity = Вопросы, предложения по карте и функции
+menu-activity = Вопросы, предложения по карте и размещение функций
 menu-extensions = Расширения
 menu-strict = Строгий процесс: требования, распределение, поэлементная приёмка
 menu-appearance = Оформление
@@ -46,7 +46,7 @@ menu-motion = Анимация
 menu-motion-system = Как в настройках анимации системы
 menu-motion-on = Анимация включена
 menu-motion-reduced = Меньше анимации
-menu-language = Язык
+menu-language = Язык · Language
 menu-language-system = Как в системе
 menu-keys = Сочетания клавиш
 
@@ -175,7 +175,7 @@ todo-strict-tasks = { $count ->
 }
 todo-selected = Выбрано { $selected } из { $total }
 todo-empty = Список дел пуст
-todo-empty-said = Выберите шаги на карте и нажмите «Добавить в список дел» или превратите здесь план из чата в пункты.
+todo-empty-said = Выберите шаги на карте и нажмите «В список дел» или составьте план в чате и перенесите его сюда.
 todo-go-graph = Выбрать шаги на карте
 todo-check-dispatch = Распределить { $item }
 todo-check-select = Выбрать { $item }
@@ -404,7 +404,7 @@ group-current = Текущий: { $name }
 group-find = Поиск в группе репозиториев…
 group-find-tip = Библиотека модулей: разделы, шаги и интерфейсы всех репозиториев — по названию, описанию или имени функции
 group-manage = Управление группой репозиториев…
-group-start = Группа репозиториев: несколько репозиториев вместе…
+group-start = Группа репозиториев: просмотреть несколько репозиториев вместе…
 group-missing-here = Этого репозитория нет на компьютере. Клонируйте его по адресу Git в группе репозиториев.
 group-added = Добавлено в группу репозиториев: { $names }.
 group-no-git = { $names }: там нет репозитория Git.
@@ -412,7 +412,7 @@ group-already = Эти репозитории уже в группе.
 group-add-folder = Добавить папку…
 group-add-folder-tip = Репозиторий или папка с несколькими; папки можно и перетащить в окно
 group-clone = Клонировать по адресу Git…
-group-clone-tip = Клонируется вашим собственным Git; Coevon не хранит учётные записи и токены
+group-clone-tip = Клонирование выполняет ваш собственный Git; приложение не хранит учётные записи и токены
 group-check = Проверить обновления
 group-check-tip = Спросить удалённый репозиторий каждого репозитория о новых коммитах; ваш код не меняется
 group-pull-all = Получить всё
@@ -453,7 +453,7 @@ group-branch = Ветка
 group-clone-title = Клонировать по адресу Git
 group-clone-where = Выбрать место…
 group-cancel = Отмена
-group-clone-said = Клонируется вашим собственным Git. Coevon не хранит учётные записи и токены; Git сам попросит войти, когда понадобится.
+group-clone-said = Клонирование выполняет ваш собственный Git. Приложение не хранит учётные записи и токены; Git сам попросит войти, когда понадобится.
 group-cloning-said = Клонирование { $name }; по завершении он появится в группе репозиториев.
 group-file-name = gruppa-repozitoriev
 group-saved = Сохранено. Положите файл в репозиторий команды, и другие откроют ту же группу.
@@ -853,7 +853,7 @@ tasks-open-in-file-explorer = Открыть в проводнике
 tasks-worktree-folder-no-longer = Папки worktree больше нет.
 tasks-copy-worktree-path = Скопировать путь worktree
 tasks-worktree-path-copied = Путь worktree скопирован
-tasks-task-questions-map-proposals = Вопросы задачи, предложения по карте и функции
+tasks-task-questions-map-proposals = Вопросы задачи, предложения по карте и размещение функций
 tasks-hand-over-phase = Передать фазу…
 tasks-send-back-start-new = Вернуть и начать новый раунд…
 tasks-copy-task-summary = Скопировать сводку задачи
@@ -1023,12 +1023,12 @@ tasks-round-3 = { $who } · раунд { $attempt }
 tasks-phase-hasn-t-been = Эта фаза ещё не принималась.
 tasks-reason-for-passing-or = Причина приёмки или возврата
 tasks-say-what-you-checked = Напишите, что вы проверили или что нужно изменить
-tasks-i-ve-checked-under = Я проверил { $t ->
+tasks-i-ve-checked-under = Проверено: { $t ->
     [one] { $t } файл
     [few] { $t } файла
     [many] { $t } файлов
    *[other] { $t } файла
-} в «Изменённые файлы»
+} в разделе «Изменённые файлы»
 tasks-choose-verdict = Выберите вердикт
 tasks-verdict-for-item = Вердикт по пункту { $key }
 tasks-basis-what-you-looked = Основание: что вы смотрели и как оценили
@@ -1075,13 +1075,13 @@ tasks-review-3 = Приёмка
 tasks-delivered-first = Сдаётся раньше
 tasks-allowed-files = Разрешённые файлы
 tasks-frozen-at-dispatch-they = Зафиксированы при распределении; во время работы не меняются.
-tasks-see-frozen-prompt-settings = Зафиксированный промпт и параметры
+tasks-see-frozen-prompt-settings = Показать зафиксированный промпт и параметры
 tasks-update-note = Описание обновления
 tasks-commit-message = Сообщение коммита
 tasks-apply-map-update = Применить обновление карты
 tasks-apply-confirmed-map-update = Применить подтверждённое обновление карты
-tasks-commit-merge-update-external = Зафиксировать слияние и обновить внешнюю карту
-tasks-commit-fast-forward-merge = Зафиксировать и слить перемоткой вперёд
+tasks-commit-merge-update-external = Создать коммит, слить и обновить внешнюю карту
+tasks-commit-fast-forward-merge = Создать коммит и слить перемоткой вперёд
 tasks-confirm-commit-fast-forward = Подтвердить коммит и слияние перемоткой вперёд
 tasks-fill-in-message-first = Сначала заполните сообщение.
 tasks-target-branch = Целевая ветка { $target }
@@ -1129,8 +1129,8 @@ tasks-worktree-its-changes-are = Worktree и его изменения сохр�
 tasks-limits-for-new-round = Пределы нового раунда: оставьте, чтобы сохранить, измените, чтобы задать новые, очистите — без предела.
 tasks-no-limit = Без предела
 tasks-leave-empty-for-no = Пусто — без предела
-tasks-most-actions = Не больше действий
-tasks-most-minutes = Не больше минут
+tasks-most-actions = Макс. действий
+tasks-most-minutes = Макс. минут
 tasks-agent-hand-over = Агент, которому передать
 tasks-model-hand-over = Модель, которой передать
 tasks-reasoning-effort = Глубина рассуждений
@@ -1902,6 +1902,16 @@ drill-or = {" "}или{" "}
 drill-maybe = Возможно, { $names }
 drill-function-may-be-code = Функция ({ $verb }) может быть { $names }; в коде несколько функций с таким именем, выберите одну, чтобы войти
 drill-more-not-drawn-2 = Ещё { $more } не нарисовано.
+drill-brief-more = ещё { $more ->
+    [one] { $more } функция
+    [few] { $more } функции
+   *[other] { $more } функций
+    }
+drill-brief-outside-calls = { $outside ->
+    [one] { $outside } вызов
+    [few] { $outside } вызова
+   *[other] { $outside } вызовов
+    } функций библиотеки или внешнего кода
 drill-more = {" "}и ещё { $count }
 
 ## Dispatch review
@@ -1994,7 +2004,27 @@ entry-background-service-disconnected-map = Фоновая служба откл
 entry-map-wasn-t-made = Карта не сделана.
 entry-map-wasn-t-made-2 = Карта не сделана; причина в сообщениях.
 entry-map-was-made-but = Карта сделана, но открыть её не удалось. Откройте её через «Открыть карту».
-entry-from-map-you-can = ; с карты достижимо { $covered } из { $files } исходных файлов
+entry-keep-in-background = Продолжить в фоне
+entry-can-keep-working = Можно свернуть это окно и продолжить работу. Когда карта будет готова, вверху окна появится кнопка для её открытия. Текущий проект останется на экране.
+entry-drafting-pill = Создаётся черновик карты
+entry-show-progress = Развернуть
+entry-draft-ready-pill = Карта готова
+entry-draft-empty-what = { $name } · В коде не найдено функций для карты. Шагов пока нет.
+entry-draft-failed-pill = Не удалось создать карту
+entry-draft-ready-announce = Карта проекта { $name } готова. Её можно открыть вверху окна.
+entry-drafting-what = { $name } · { $stage }
+entry-draft-ready-what = { $name } · { $stages ->
+    [one] { $stages } раздел
+    [few] { $stages } раздела
+    [many] { $stages } разделов
+   *[other] { $stages } раздела
+}, { $steps ->
+    [one] { $steps } шаг
+    [few] { $steps } шага
+    [many] { $steps } шагов
+   *[other] { $steps } шага
+}
+entry-from-map-you-can = ; охват собственных исходных файлов проекта — { $covered } из { $files }
 entry-draft-made-was-worked = Черновик готов: { $stages ->
     [one] { $stages } раздел
     [few] { $stages } раздела
@@ -2014,8 +2044,8 @@ entry-text-2 = { $name }  { $word }
 entry-draw-architecture-map-was = «Нарисовать карту архитектуры» добавлено в список дел.
 entry-have-agent-draw-map = Попросить агента нарисовать карту
 entry-map-has-no-steps = На этой карте ещё нет шагов
-entry-draft-from-code-or-agent = Coevon может составить черновик по коду без модели, обычно меньше чем за минуту (для большого проекта — несколько минут), или карту может нарисовать агент.
-entry-draft-from-code = Черновик по коду
+entry-draft-from-code-or-agent = Можно составить черновик по коду без модели, обычно меньше чем за минуту (для большого проекта — несколько минут), или попросить агента нарисовать карту.
+entry-draft-from-code = Составить черновик по коду
 entry-agent-reads-code-architecture = Агент читает код по методу карты архитектуры и рисует разделы, шаги и интерфейсы. По готовности это возвращается как обновление карты на вашу проверку и вступает в силу после неё.
 entry-map-drawing-work-in = Работа по рисованию карты в списке дел
 entry-once-you-review-dispatch = Когда вы проверите и распределите её, агент начнёт рисовать. По готовности это вернётся как обновление карты на вашу проверку, а разделы и шаги появятся здесь.
@@ -2135,9 +2165,17 @@ drillin-path-too-long-click = Этот путь слишком длинный. �
 drillin-file-can-t-be = Этот файл больше не найден; возможно, его перенесли.
 
 ## Drafts
+draft-aside-tests = Тесты
+draft-aside-examples = Примеры
+draft-aside-others = Сторонний код
+draft-aside-docs = Документация
+draft-aside-generated = Сгенерированный код
+draft-aside-build = Скрипты сборки
+draft-left-root = (корневой каталог репозитория)
+draft-unreadable-root = корневой каталог репозитория
 draft-whole-map-marked-as = Вся карта отмечена как просмотренная и больше не помечена как черновик.
 draft-stages-marked-as-reviewed = Разделы { $join } отмечены как просмотренные.
-draft-map-s-steps-reach = Шаги карты достигают { $covered } из { $files } исходных файлов ({ $files2 } %).{" "}
+draft-map-s-steps-reach = Из шагов карты можно перейти к собственным исходным файлам проекта. Доступно { $covered } из { $files } ({ $files2 } %), без учёта тестов, примеров и сторонних библиотек.{" "}
 draft-not-reviewed-yet = { $count ->
     [one] { $count } раздел ещё не просмотрен.
     [few] { $count } раздела ещё не просмотрены.
@@ -2163,23 +2201,33 @@ draft-text = { $dir } · { $files ->
 }
 draft-not-listed = Не показано ещё папок: { $count }.
 draft-not-drawn-into-map = Не нарисовано на карте
-draft-text-2 = { $why } { $files ->
+draft-text-2 = { $why }: { $files ->
     [one] { $files } файл
     [few] { $files } файла
     [many] { $files } файлов
    *[other] { $files } файла
 }
 draft-draw-them-in-add = Чтобы нарисовать их, добавьте шаги на карту или попросите агента улучшить карту.
+draft-place = { $name } ({ $top })
+draft-reach-counts = Процент показывает, какая доля собственных исходных файлов проекта с определениями функций достижима из шагов карты. Тесты, примеры, сторонние библиотеки, документация, сгенерированный код, скрипты сборки и нечитаемые файлы исключены.
+draft-unreadable-in = { $top } · { $count ->
+    [one] { $count } файл
+    [few] { $count } файла
+    [many] { $count } файлов
+   *[other] { $count } файла
+}
 draft-unreadable = { $count ->
-    [one] { $count } файл не удалось прочитать, он пропущен.
-    [few] { $count } файла не удалось прочитать, они пропущены.
-    [many] { $count } файлов не удалось прочитать, они пропущены.
-   *[other] { $count } файла не удалось прочитать, они пропущены.
-}{" "}
+    [one] При чтении кода пропущен { $count } нечитаемый файл
+    [few] При чтении кода пропущено { $count } нечитаемых файла
+    [many] При чтении кода пропущено { $count } нечитаемых файлов
+   *[other] При чтении кода пропущено { $count } нечитаемого файла
+}. Такие файлы исключены из расчёта ({ $where }).{" "}
 draft-unreadable-title = Файлы, которые не удалось прочитать
 draft-unreadable-why = Средство чтения кода останавливается на этих файлах, поэтому карта пока их не включает. Сами файлы не изменены.
 
 ## Background service
+hostui-draft-still-running = Ещё создаётся черновик карты проекта { $name }
+hostui-closing-stops-draft = При закрытии создание черновика остановится. Незавершённая карта не сохранится.
 hostui-copied = Скопировано
 hostui-checked = Проверено { $fromUnixTimeMilliseconds }
 hostui-not-checked-yet = Ещё не проверено
@@ -2280,7 +2328,7 @@ host-background-service-disconnected-so = Фоновая служба отклю
 diff-previous-page-changes = Предыдущая страница изменений
 diff-next-page-changes = Следующая страница изменений
 diff-only-first-48-kib = Показаны только первые 48 КиБ изменений. Всё целиком — в VS Code.
-diff-from-line = С строки { $value }
+diff-from-line = Со строки { $value }
 diff-new-file = {" "}(новый файл)
 diff-deleted = {" "}(удалён)
 diff-was = {" "}(было { $line })
@@ -2330,8 +2378,8 @@ notify-open-archmap-see = Откройте ArchMap, чтобы посмотре�
 ## Tips
 tips-click-step-try = Щёлкните шаг, чтобы попробовать
 tips-right-pane-says-what = Правая панель покажет, что он делает, где его код и куда дойдёт изменение.
-tips-once-selected = После выбора
-tips-you-can-ask-what = Можно спросить, что он делает, или подать по нему бизнес-требование.
+tips-once-selected = После выбора шага или интерфейса
+tips-you-can-ask-what = Можно спросить, что он делает, или подать по нему требование.
 
 ## App
 app-something-went-wrong-in = В окне произошла ошибка; задачи не затронуты. Причина записана в журнал, можно продолжать работу; если повторяется, перезапустите ArchMap
@@ -2394,8 +2442,8 @@ guide-after-stopping-round-can = После остановки раунд нел
 guide-see-why-was-sent = Посмотреть, почему вернули, и начать новый раунд
 guide-review-evidence-says-what = В свидетельствах приёмки написано, что не прошло. Напишите, что изменить, и начните новый раунд.
 guide-review-what-will-be = Проверить, что будет слито
-guide-every-phase-passed-review = Все фазы прошли приёмку. При проверке сначала один раз сверяется квитанция; ничего не фиксируется, пока вы не подтвердите.
-guide-nothing-committed-target-branch = Ничего не фиксируется и целевая ветка не меняется, пока вы не подтвердите.
+guide-every-phase-passed-review = Все фазы прошли приёмку. Перед слиянием повторно проверяется квитанция; коммит создаётся только после вашего подтверждения.
+guide-nothing-committed-target-branch = Коммит не создаётся и целевая ветка не меняется, пока вы не подтвердите.
 guide-deal-with-reason-then = Разобраться с причиной и проверить снова
 guide-not-merged-into-target = В целевую ветку ещё не слито. Разобравшись с причинами ниже, можно снова проверить и подтвердить то же содержимое.
 guide-see-what-was-found = Посмотреть, что обнаружено после слияния
@@ -2473,7 +2521,7 @@ tl-merged-check-afterwards-found = Слито; последующая прове
 tl-needs-attention = Требует внимания
 tl-external-map-updated = Внешняя карта обновлена
 tl-applied = Применено
-tl-task-committed-not-merged = Задача зафиксирована; в целевую ветку ещё не слита
+tl-task-committed-not-merged = Коммит задачи создан; в целевую ветку ещё не слит
 tl-waiting-merge = Ждёт слияния
 tl-merge-refused = Слияние отклонено
 tl-s = { $ms },{ $ms2 } с
@@ -2568,7 +2616,7 @@ view-text = { $dirty ->
     [many] { $dirty } незафиксированных изменений
    *[other] { $dirty } незафиксированного изменения
 }
-view-nothing-committed-yet = Пока ничего не зафиксировано
+view-nothing-committed-yet = Коммитов пока нет
 view-not-on-branch = Не на ветке { $hint }
 view-not-in-git = Не в Git
 view-can-t-check-workspace = Не удаётся проверить рабочую копию
@@ -2580,7 +2628,7 @@ view-task = эта задача
 view-text-4 = «{ $title }»
 view-can-be-checked-once = Проверить можно, когда все фазы пройдут приёмку
 view-interrupted = Прервано
-view-expired = Истекло
+view-expired = Устарело
 view-not-run-yet = Ещё не запускалось
 view-no-command-set-yet = Команда ещё не задана
 view-stopped-as-asked-didn = Остановлено по вашей просьбе, не завершено
@@ -2589,7 +2637,7 @@ view-round-command-or-files = После запуска изменились р�
 view-merged-check-found-problem = Слито; проверка нашла проблему
 view-external-map-applied-code = Внешняя карта применена; ветка кода не изменилась
 view-merge-refused = Слияние отклонено
-view-task-committed-not-merged = Задача зафиксирована в Git; в целевую ветку ещё не слита
+view-task-committed-not-merged = Коммит задачи создан; в целевую ветку ещё не слит
 view-workspace-integrity = Целостность рабочей копии
 view-role-scope = Роль / область
 view-read-only-review = Приёмка только на чтение
@@ -2666,7 +2714,7 @@ ha-added = { $name }: { $count ->
 }
 ha-updated = { $name } обновлено
 ha-reverted-s-merge = Слияние { $name } откачено
-ha-committed-but-not-merged = { $name } зафиксировано, но ещё не слито в целевую ветку · { $reason }
+ha-committed-but-not-merged = { $name }: коммит создан, но ещё не слит в целевую ветку · { $reason }
 ha-s-external-map-updated = Внешняя карта { $name } обновлена; { $if }. Оригинал сохранён в папке задачи
 ha-code-merged-into-target = код слит в целевую ветку
 ha-target-branch-didn-t = целевая ветка не изменилась
@@ -2683,7 +2731,7 @@ tv-review-passed = Приёмка пройдена
 tv-delivered-waiting-for-review = Сдано, ждёт приёмки
 tv-run-didn-t-finish = Запуск не завершился; нужно проверить
 tv-assigned = Распределено
-tv-committed-waiting-merge = Зафиксировано, ждёт слияния
+tv-committed-waiting-merge = Коммит создан, ждёт слияния
 tv-review-confirmed-waiting-merge = Приёмка подтверждена, ждёт слияния
 tv-waiting-for-review-be = Ждёт подтверждения приёмки
 tv-waiting-run = Ждёт запуска
@@ -2739,8 +2787,7 @@ pmaps-can-t-check-whether = Не удаётся проверить, есть л�
 pmaps-can-t-find-archmap = Папка данных ArchMap не найдена
 pmaps-can-t-read-repository = Не удаётся прочитать имя папки репозитория
 pmaps-there-s-already-file = Там уже есть файл; выберите другое место
-pmaps-pick-whole-project = Эта папка находится внутри проекта. Выберите папку всего проекта — «{ $top }».
-pmaps-map-in-repository = Эта карта лежит в репозитории. Черновик по коду делается только для карт в собственной папке Coevon; в репозиторий ничего не записывается.
+pmaps-map-in-repository = Эта карта лежит в репозитории. Черновик по коду делается только для карт в собственной папке приложения; в репозиторий ничего не записывается.
 pmaps-map-has-steps-now = На этой карте уже есть шаги, поэтому она не перезаписана.
 pmaps-choose-where-map-file = Выберите, где будет файл карты
 pmaps-can-t-find-map = Папка карты не найдена
@@ -2885,7 +2932,7 @@ next-finish-phase-depends-on = Сначала завершите фазу, от 
 next-can-be-reviewed-once = Принять можно, когда все фазы сданы
 
 ## Service: map_updates
-map-updates-map-update-agent-handed = В обновлении карты, сданном агентом, есть то, что Coevon не может прочитать. Попросите агента запустить проверку и исправлять, пока она не пройдёт, а затем сдать.
+map-updates-map-update-agent-handed = В обновлении карты, сданном агентом, есть то, что приложение не может прочитать. Попросите агента запустить проверку и исправлять ошибки, пока она не пройдёт, а затем сдать обновление.
 map-updates-no-map-update-waiting = Обновлений карты, ждущих приёмки, нет
 map-updates-after-accepting-map-check = После принятия проверка карты не проходит: { $first }
 map-updates-map-update-agent-handed-2 = Обновление карты, сданное агентом, не является полным JSON; ошибка около строки { $line }. Попросите агента исправить её и затем сдать.
@@ -2936,7 +2983,7 @@ drill-layers-level-isn-t-recognized = Этот уровень не распоз�
 
 ## Service: code_facts
 code-facts-code-reading-component-installed = Компонент чтения кода, установленный с ArchMap, не найден. Переустановите и попробуйте снова.
-code-facts-project-s-code-folder = Папку кода этого проекта не удаётся прочитать: она должна быть корнем Git-репозитория или не входить ни в один Git-репозиторий.
+code-facts-project-s-code-folder = Не удалось прочитать папку кода проекта. Проверьте доступ к выбранной папке и её репозиторию Git.
 code-facts-code-folder-has-index = В папке кода есть индекс, оставленный другим инструментом; удалите его и попробуйте снова.
 code-facts-reading-code-was-cancelled = Чтение кода отменено.
 code-facts-reading-code-timed-out = Время чтения кода истекло. Так бывает с очень большими проектами; попробуйте позже.
@@ -2983,6 +3030,105 @@ main-unrecognized-request = Нераспознанный запрос: { $e }
 
 ## Service: creating
 creating-code-reading-thread-ended = Поток чтения кода неожиданно завершился.
+
+## Service: first_map
+first-map-summary = Черновик по коду: { $stages ->
+    [one] { $stages } раздел
+    [few] { $stages } раздела
+    [many] { $stages } разделов
+   *[other] { $stages } раздела
+}, { $steps ->
+    [one] { $steps } шаг
+    [few] { $steps } шага
+    [many] { $steps } шагов
+   *[other] { $steps } шага
+}. Пока никто его не проверял.
+first-map-summary-reviewed = Карта по коду: { $stages ->
+    [one] { $stages } раздел
+    [few] { $stages } раздела
+    [many] { $stages } разделов
+   *[other] { $stages } раздела
+}, { $steps ->
+    [one] { $steps } шаг
+    [few] { $steps } шага
+    [many] { $steps } шагов
+   *[other] { $steps } шага
+}. Проверка завершена.
+first-map-version = Черновик
+first-map-stage-and-more = { $name } и другие
+first-map-title-in = { $title } ({ $place })
+first-map-list-sep = ,{" "}
+first-map-lane-main = Основная программа
+first-map-lane-isr = Прерывания
+first-map-lane-task = Задачи и потоки
+first-map-lane-timer = Таймеры
+first-map-lane-frame = Цикл обработки кадров
+first-map-lane-host = Точки расширения хоста
+first-map-context-entry = точка входа
+first-map-context-isr = прерывание
+first-map-context-callback = обратный вызов прерывания
+first-map-context-task = задача или поток
+first-map-context-timer = таймер
+first-map-context-frame = цикл обработки кадров
+first-map-context-host = точка расширения хоста
+first-map-step-where = Файл { $file }, строка { $line }.{" "}
+overview-choose-folder = Выберите папку, чтобы открыть её карту
+overview-folder-only = Этот шаг охватывает файлы текущей папки. Откройте файл по ссылке на код.
+overview-no-index = В обзоре папок нет индекса функций. Откройте карту подпапки для просмотра функций и изменений.
+overview-summary = В дереве исходников { $files } файлов и { $dirs } подпапок. Связи показывают правила Kbuild. Откройте папку для просмотра.
+overview-count = Файлов в группе · { $files }
+overview-lane = Дерево исходников
+overview-root = Файлы в корне
+overview-core = Загрузка и ядро
+overview-memory = Память и библиотеки
+overview-storage = Файловые системы и ввод-вывод
+overview-network = Сеть
+overview-devices = Драйверы и звук
+overview-arch = Архитектуры и виртуализация
+overview-security = Безопасность и криптография
+overview-interfaces = Интерфейсы и примеры
+overview-tools = Средства разработки
+overview-docs = Документация и лицензии
+first-map-direct-call = Прямой вызов
+first-map-step-callers-none = Вызовов этой функции не найдено
+first-map-step-callers = В коде { $count ->
+    [one] { $count } вызов
+    [few] { $count } вызова
+    [many] { $count } вызовов
+   *[other] { $count } вызова
+} этой функции
+first-map-step-callers-outside = В коде { $count ->
+    [one] { $count } вызов
+    [few] { $count } вызова
+    [many] { $count } вызовов
+   *[other] { $count } вызова
+} этой функции, в том числе { $outside ->
+    [one] { $outside } вызов
+    [few] { $outside } вызова
+    [many] { $outside } вызовов
+   *[other] { $outside } вызова
+} в других разделах
+first-map-step-calls-none = ; других функций проекта она не вызывает.{" "}
+first-map-step-calls = ; вызывает { $names }.{" "}
+first-map-step-calls-more = ; всего вызывает { $count ->
+    [one] { $count } функцию
+    [few] { $count } функции
+    [many] { $count } функций
+   *[other] { $count } функции
+}, в том числе { $names }.{" "}
+first-map-step-scanned = По данным сканирования: { $kinds }.
+first-map-module-found = Сканирование обнаружило { $count ->
+    [one] { $count } место использования
+    [few] { $count } места использования
+    [many] { $count } мест использования
+   *[other] { $count } места использования
+} в коде. Этот интерфейс ещё никто не проверял.
+first-map-nothing-to-draw = В коде не нашлось функций для карты. Возможно, проект содержит только тесты, примеры или код на неподдерживаемом языке.
+first-map-malformed = Неверный формат черновика: { $problem }
+first-map-unchecked = Черновик не прошёл проверку карты: { $problems }
+first-map-problems-sep = ;{" "}
+first-map-none-passed = Ни одна функция не прошла проверку карты, поэтому создать черновик не удалось.
+first-map-still-problems = После трёх проверок в черновике остались ошибки.
 
 ## Service: dispatch/prepare
 dispatch-prepare-steps = шаги
@@ -3143,7 +3289,7 @@ integration-task-branch-has-moved = Ветка задачи ушла от заф
 integration-worktree-changed-before-committing = Worktree изменился до коммита
 integration-files-changed-after-staging = Файлы изменились после индексирования; проверьте снова
 integration-commit-hook-changed-content = Хук коммита изменил содержимое; его нужно проверить снова
-integration-committed-but-task-worktree = Зафиксировано, но в worktree задачи ещё есть изменения
+integration-committed-but-task-worktree = Коммит создан, но в worktree задачи ещё есть изменения
 integration-git-checkout-filter-would = Фильтр извлечения Git изменил бы проверенное содержимое { $file }; проверьте его снова в виде целевой рабочей копии
 integration-target-workspace-s-file = Содержимое файлов целевой рабочей области нужно проверить снова. { $path }
 integration-code-merged-external-map = Код слит; внешняя карта ещё не обновлена. { $reason }
@@ -3626,7 +3772,7 @@ repo-group-git-checking-for-updates-didn = Проверка обновлений
 repo-group-git-git-s-answer-can = Ответ Git не удаётся прочитать: { $counts }
 repo-group-git-you-have-uncommitted-changes = У вас есть незафиксированные изменения; зафиксируйте их перед получением.
 repo-group-git-branch-has-no-remote = У этой ветки нет удалённой ветки, поэтому получать неоткуда.
-repo-group-git-both-sides-have-new = С обеих сторон новые коммиты; слейте их в Git. Coevon не сливает за вас.
+repo-group-git-both-sides-have-new = С обеих сторон новые коммиты; слейте их в Git. Автоматическое слияние не выполняется.
 
 ## Library: board/native
 board-native-task-record-out-bounds = Запись задачи выходит за границы
@@ -3738,7 +3884,7 @@ collab-default = По умолчанию
 collab-permission = Доступ
 collab-ro = Только чтение
 collab-ws = Может изменять
-collab-read-only-reason = Claude и Antigravity работают только на чтение и видят лишь материалы от Coevon; только Codex может изменять файлы в изолированной копии.
+collab-read-only-reason = Claude и Antigravity работают только на чтение и видят лишь предоставленные им материалы; только Codex может изменять файлы в изолированной копии.
 collab-allow = Разрешённые пути (по одному на строку)
 collab-deny = Запрещённые пути (по одному на строку)
 collab-maxseconds = Лимит времени (секунды)
@@ -3859,7 +4005,7 @@ collab-returned = Работа возвращена участнику
 
 collab-merge-accept = Подтвердить слияние
 
-collab-project-storage = Команды сохраняются отдельно для каждого проекта в данных Coevon, а не в репозитории.
+collab-project-storage = Команды сохраняются отдельно для каждого проекта в данных приложения, а не в репозитории.
 
 collab-issue-member-id = Участник повторяется или не распознан; добавьте его снова.
 
@@ -3902,3 +4048,95 @@ collab-discard-confirm = Отбросить этот запуск?
 collab-discard-details = Ветка задачи и рабочие копии этого запуска будут удалены вместе с их незафиксированными изменениями. Запись о запуске, события и патчи для изменений за пределами разрешённой области сохранятся.
 collab-discard-accept = Отбросить запуск
 collab-discard-dirty = При удалении в рабочей копии были незафиксированные изменения.
+
+# 收尾一：审图修正（界面）
+flow-module-link = { $how } { $module }
+flow-verb-receive = принимает
+flow-verb-read = читает
+flow-verb-write = пишет
+flow-verb-configure = настраивает
+flow-verb-use = использует
+flow-verb-interrupt = по прерыванию от
+section-summary = { $name }: { $summary }
+section-collapse = свернуть
+section-expand = развернуть
+section-tip = { $summary } ({ $action })
+section-tip-shortcut = { $summary } ({ $action }, Alt+{ $number })
+decision-review-phase = Принять эту фазу
+review-method-manual = Принять вручную
+legend-loop = Цикл
+search-short = Поиск
+selection-ask-button = Спросить
+unit-byte = Б
+unit-kb = КБ
+unit-mb = МБ
+neighbour-none = Нет
+neighbour-no-previous = Нет предыдущего шага
+neighbour-no-next = Нет следующего шага
+model-effort-phrase = глубина { $name }
+delivery-note-delivered = Сдано
+delivery-note-pending = Ещё не сдано
+review-evidence-passed = Пройдено
+review-evidence-returned = Возвращено
+tests-none = Нет
+acceptance-none = Нет
+redline-passed = Пройдено
+redline-expired = Устарело
+test-expired = Устарело
+phase-delivered-awaiting-review = Сдано, ждёт приёмки
+redlines-all-passed = { $total ->
+    [1] Пройдена
+    [one] Все { $total } пройдены
+    [few] Все { $total } пройдены
+    [many] Все { $total } пройдены
+   *[other] Все { $total } пройдены
+}
+redlines-count-passed = Пройдено { $passed } из { $total }
+changed-files-outside = { $files }, есть выход за пределы
+role-name-frontend = Фронтенд
+role-name-design = Дизайн
+pin-breakdown = Закрепить технический разбор, чтобы он не сворачивался при открытии других вкладок
+pane-toggle-name = Правая панель: свойства и чат
+pane-toggle-tip = Правая панель: свойства и чат (Ctrl+I)
+redline-failed = Не пройдено
+redline-unverified = Не проверено
+decision-start-phase = Можно запустить эту фазу
+
+first-map-context-startup = инициализация
+first-map-step-startup = Вызывается при запуске через { $macro }
+first-map-step-registered = Регистрируется через { $member } для вызова извне
+first-map-step-assigned = Присваивается полю { $field } в функции { $owner }
+first-map-step-armed = Настраивается через { $macro } в функции { $owner }
+first-map-step-armed-top = Настраивается через { $macro } на уровне файла
+first-map-step-armed-by = Настраивается через { $macro }
+first-map-step-armed-unnamed = Регистрируется как функция обратного вызова
+
+first-map-step-handed-via = Получает управление от { $owner } через { $via }
+first-map-step-handed-argument = Передаётся как аргумент в { $via } внутри { $owner }
+first-map-step-handed-value = Передаётся как указатель на функцию в { $owner }
+drill-hands-to = Передаёт управление функциям
+drill-handed-from = Получает управление от
+first-map-step-exported = Экспортируется через { $macro }. В проекте вызовы не найдены
+
+drill-no-direct-caller = Прямые вызовы этой функции не найдены
+drill-no-direct-callee = Нет прямых вызовов из этой функции
+drill-handoff-via = через { $via }
+drill-handoff-guess = Возможная цель по типу
+drill-handoff-lines = Пунктир обозначает передачу управления
+drill-handoff-counts = Источники передачи { $from ->
+    [one] { $from } функция
+    [few] { $from } функции
+    [many] { $from } функций
+   *[other] { $from } функции
+} · цели передачи { $to ->
+    [one] { $to } функция
+    [few] { $to } функции
+    [many] { $to } функций
+   *[other] { $to } функции
+}
+drill-handoff-pointer = Указатель на функцию
+drill-direct-lines = Сплошные линии обозначают вызовы
+drill-by-type = По типу
+drill-type-lines = Точечные линии обозначают возможную передачу управления по типу
+drill-unreviewed-links = Связи выведены из кода и пока не проверены
+drill-brief-function = Функция

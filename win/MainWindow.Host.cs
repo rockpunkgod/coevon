@@ -111,8 +111,15 @@ public sealed partial class MainWindow
         switch (scope)
         {
             case "project":
+                strip.Refresh();
                 _ = RefreshTray();
                 var project = Host.Get<ProjectState>("project");
+                if (Data is { } map && map.SetDisplayRoles(project))
+                {
+                    graph.Refresh();
+                    flow.SetData(map);
+                    RequirementMarks();
+                }
                 team.Refresh();
                 DrillForMap(project?.Map);
                 ShowMapEmpty();
@@ -144,6 +151,7 @@ public sealed partial class MainWindow
             case "repo": ShowRepo(); break;
             case "drill": OnDrillState(); break;
             case "mapUpdate": ShowMapUpdate(); break;
+            case "creating": strip.Refresh(); break;
             case "running":
                 var running = Host.Get<RunningState>("running");
                 strip.Refresh();
@@ -216,7 +224,7 @@ public sealed partial class MainWindow
         RepoText.Text = repo.Text;
         RepoIcon.Foreground = RepoText.Foreground;
         RepoIcon.Glyph = repo.Tone switch { "success" => "\uE73E", "warn" => "\uE7BA", "danger" => "\uE783", _ => "\uE946" };
-        var when = repo.CheckedAt is { } at ? Tr.T("hostui-checked", ("fromUnixTimeMilliseconds", DateTimeOffset.FromUnixTimeMilliseconds(at).ToLocalTime().ToString("T", Tr.Culture))) : Tr.T("hostui-not-checked-yet");
+        var when = repo.CheckedAt is { } at ? Tr.T("hostui-checked", ("fromUnixTimeMilliseconds", Tr.Clock(DateTimeOffset.FromUnixTimeMilliseconds(at).ToLocalTime()))) : Tr.T("hostui-not-checked-yet");
         ToolTipService.SetToolTip(RepoBtn, string.Join("\n", new[] { repo.Hint, when, Tr.T("hostui-click-check-again") }.Where(x => x.Length > 0)));
         AutomationProperties.SetName(RepoBtn, Tr.T("hostui-check-again", ("text", repo.Text)));
     }
@@ -295,7 +303,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The host gives Windows' verbatim form (\\?\D:\…); the window keeps the ordinary one. Both name the same place.</summary>
-    static bool SamePath(string? a, string? b)
+    internal static bool SamePath(string? a, string? b)
     {
         static string Plain(string p)
         {
@@ -403,7 +411,11 @@ public sealed partial class MainWindow
         else paneOnWork = on;
         var was = PaneHost.Visibility == Visibility.Visible;
         LayoutPane();
-        if (on && !was) Moves.Enter(PaneHost, x: 32, milliseconds: 220);
+        if (on && !was)
+        {
+            if (PaneTabs.SelectedItem == ChatTab) chat.OnPaneShown();
+            Moves.Enter(PaneHost, x: 32, milliseconds: 220);
+        }
         SaveStateLater();
     }
 
@@ -434,6 +446,7 @@ public sealed partial class MainWindow
     void OnContentSize(object sender, SizeChangedEventArgs e)
     {
         LayoutPane();
+        if (decisionsFlyout.IsOpen) FitDecisions();
         // Narrow windows keep the button and drop its label; its name is still read out.
         BusinessText.Visibility = Root.ActualWidth < 980 ? Visibility.Collapsed : Visibility.Visible;
         ProjectBtn.MaxWidth = Root.ActualWidth < 980 ? 140 : 240;
@@ -454,6 +467,7 @@ public sealed partial class MainWindow
         var showChat = sender.SelectedItem == ChatTab;
         details.Visibility = showChat ? Visibility.Collapsed : Visibility.Visible;
         chat.Visibility = showChat ? Visibility.Visible : Visibility.Collapsed;
+        if (showChat) chat.OnPaneShown();
         Moves.Enter(showChat ? chat : details, x: showChat ? 16 : -16, milliseconds: 167);
     }
 
@@ -476,7 +490,7 @@ public sealed partial class MainWindow
         if (Host.Get<ProjectState>("project") != null) DecisionsChanged(items);
         if (DecisionsBtn.Visibility != Visibility.Visible) decisionsFlyout.Hide();
         // Step titles come from the map, so a reloaded map renames them.
-        var key = DecisionsList.Version(items) + "|" + Data?.MapPath + "|" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Data);
+        var key = Tr.Current + "|" + DecisionsList.Version(items) + "|" + Data?.MapPath + "|" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Data);
         if (key == decisionsKey) return;
         decisionsKey = key;
         // Items the list did not have last time light up once; the first list of a project lights nothing.
@@ -484,11 +498,22 @@ public sealed partial class MainWindow
         decisionsListed = items.Select(i => i.Key).ToHashSet();
         decisionsFlyout.Content = new Border
         {
-            Width = 380, MaxHeight = 480,
+            Width = 380,
             Child = items.Count == 0
                 ? Kit.Empty("\uE7E7", Tr.T("hostui-nothing-waiting-for-you"), Tr.T("hostui-when-something-needs-your"), compact: true)
-                : Kit.Scroll(DecisionsList.Build(this, items, decisionsFlyout.Hide, fresh), new Thickness(0, 0, 12, 0)),
+                : DecisionsList.Popup(this, items, decisionsFlyout.Hide, fresh),
         };
+        if (decisionsFlyout.IsOpen) FitDecisions();
+    }
+
+    void FitDecisions()
+    {
+        // The anchor is in the top row. Include the presenter's padding and the window's bottom margin.
+        if (decisionsFlyout.Content is Border content && Root.XamlRoot != null)
+        {
+            var bottom = DecisionsBtn.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, DecisionsBtn.ActualHeight)).Y;
+            content.MaxHeight = Math.Max(1, Root.ActualHeight - bottom - 48);
+        }
     }
 
     void OnDecisions(object sender, RoutedEventArgs e)
@@ -579,10 +604,20 @@ public sealed partial class MainWindow
     {
         var running = Host.Connected ? Host.Get<RunningState>("running")?.Tasks ?? [] : [];
         var replying = Host.Connected && Host.Get<ChatState>("chat")?.Live != null;
-        if (closeConfirmed || options.Shot != null || (running.Count == 0 && !replying)) return;
+        var creating = Host.Get<CreatingState>("creating");
+        var drafting = draftAside && Host.Connected &&
+            (pendingDraftName != null || creating is { State: "reading" or "stopping" });
+        if (closeConfirmed || options.Shot != null || (running.Count == 0 && !replying && !drafting)) return;
         e.Cancel = true;
         var what = running.Count > 0 ? Tr.T("hostui-still-running", ("count", running.Count)) : Tr.T("hostui-reply-still-being-written");
-        if (!await Confirm(Tr.T("hostui-close-anyway", ("what", what)), Tr.T("hostui-closing-stops-agents-first"), Tr.T("hostui-stop-close"))) return;
+        var body = Tr.T("hostui-closing-stops-agents-first");
+        if (drafting)
+        {
+            var draft = Tr.T("hostui-draft-still-running", ("name", pendingDraftName ?? creating?.Name));
+            what = running.Count > 0 || replying ? string.Join(Tr.T("list-sep"), what, draft) : draft;
+            body = (running.Count > 0 || replying ? body + "\n" : "") + Tr.T("hostui-closing-stops-draft");
+        }
+        if (!await Confirm(Tr.T("hostui-close-anyway", ("what", what)), body, Tr.T("hostui-stop-close"))) return;
         closeConfirmed = true;
         Close();
     }

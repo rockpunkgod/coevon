@@ -36,6 +36,30 @@ type Building = (Arc<AtomicBool>, mpsc::Receiver<Result<Index, String>>);
 /// Indexes of repositories looked at recently are kept, so switching back between the repositories of a group is quick.
 const KEEP: usize = 3;
 
+fn remember<K: PartialEq, V>(kept: &mut Vec<(K, V)>, key: K, index: V) {
+    kept.retain(|(k, _)| *k != key);
+    kept.push((key, index));
+    if kept.len() > KEEP {
+        kept.remove(0);
+    }
+}
+
+fn switch_index<K: PartialEq, V>(
+    kept: &mut Vec<(K, V)>,
+    opening: Option<&K>,
+    leaving: Option<(K, V)>,
+) -> Option<V> {
+    // The requested index may be the oldest one when the cache is full.
+    let next = kept
+        .iter()
+        .position(|(key, _)| Some(key) == opening)
+        .map(|at| kept.remove(at).1);
+    if let Some((key, index)) = leaving {
+        remember(kept, key, index);
+    }
+    next
+}
+
 #[derive(Default)]
 pub struct CodeFacts {
     /// The repository and code root the index belongs to.
@@ -64,7 +88,10 @@ pub(crate) fn plain(e: &str) -> String {
         say("code-facts-reading-code-was-cancelled", &[])
     } else if e.starts_with("TIMEOUT") || e.contains("TIMEOUT") {
         say("code-facts-reading-code-timed-out", &[])
-    } else if !e.starts_with(|c: char| c.is_ascii()) {
+    } else if !e.starts_with(|c: char| c.is_ascii())
+        || archmap_infra::first_map::is_own_reason(e)
+        || archmap_infra::i18n::original(e) != e
+    {
         // Already said for a person (the first map's own reasons).
         e.to_owned()
     } else {
@@ -92,6 +119,15 @@ impl CodeFacts {
         self.index = Some(Arc::new(index));
         self.state = State::Ready;
         self.checked_at = Some(Instant::now());
+    }
+
+    pub fn keep(&mut self, ws: &Workspace, index: Index) {
+        let key = (ws.repo.clone(), ws.source.clone());
+        if self.of.as_ref() == Some(&key) {
+            self.adopt(ws, index);
+        } else {
+            remember(&mut self.kept, key, Arc::new(index));
+        }
     }
 
     /// Asks for a fresh look at the code soon, for example after the person moves to another layer.
@@ -140,17 +176,8 @@ impl CodeFacts {
         if of != self.of {
             // Another project: what was read belongs to the last one, and is kept for a while in case it comes back.
             self.stop();
-            if let (Some(was), Some(index)) = (self.of.take(), self.index.take()) {
-                self.kept.retain(|(k, _)| *k != was);
-                self.kept.push((was, index));
-                if self.kept.len() > KEEP {
-                    self.kept.remove(0);
-                }
-            }
-            self.index = of.as_ref().and_then(|key| {
-                let at = self.kept.iter().position(|(k, _)| k == key)?;
-                Some(self.kept.remove(at).1)
-            });
+            let leaving = self.of.take().zip(self.index.take());
+            self.index = switch_index(&mut self.kept, of.as_ref(), leaving);
             self.state = if self.index.is_some() {
                 State::Ready
             } else {
@@ -248,5 +275,58 @@ impl CodeFacts {
 impl Drop for CodeFacts {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_a_background_draft_reuses_the_oldest_kept_index() {
+        let mut kept = Vec::new();
+        remember(&mut kept, "draft", 10);
+        assert_eq!(
+            switch_index(&mut kept, Some(&"first"), Some(("original", 11))),
+            None
+        );
+        assert_eq!(
+            switch_index(&mut kept, Some(&"second"), Some(("first", 12))),
+            None
+        );
+
+        let mut after_one_more_project = kept.clone();
+        assert_eq!(
+            switch_index(&mut kept, Some(&"draft"), Some(("second", 13))),
+            Some(10)
+        );
+        assert_eq!(kept, [("original", 11), ("first", 12), ("second", 13)]);
+
+        assert_eq!(
+            switch_index(
+                &mut after_one_more_project,
+                Some(&"third"),
+                Some(("second", 13))
+            ),
+            None
+        );
+        assert_eq!(
+            switch_index(
+                &mut after_one_more_project,
+                Some(&"draft"),
+                Some(("third", 14))
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn plain_keeps_the_drafts_reason_and_explains_engine_errors() {
+        let reason = archmap_infra::first_map::nothing_to_draw("en");
+        assert_eq!(plain(&reason), reason);
+        assert_eq!(
+            plain("ENGINE_ERROR: x"),
+            say("code-facts-code-couldn-t-be", &[])
+        );
     }
 }

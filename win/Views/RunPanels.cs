@@ -18,8 +18,8 @@ internal static class RunPanels
         WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    static TextBlock Caption(string text, ElementTheme theme, string brush = "TextFillColorSecondaryBrush") =>
-        Res.Text(text, "AppCaptionTextBlockStyle", Res.Brush(brush, theme));
+    static TextBlock Caption(string text, ElementTheme theme, string brush = "TextFillColorSecondaryBrush", bool ui = false) =>
+        Res.Text(text, "AppCaptionTextBlockStyle", Res.Brush(brush, theme), ui: ui);
 
     static void Say(TextBlock note, string text, bool problem, ElementTheme theme)
     {
@@ -43,8 +43,8 @@ internal static class RunPanels
     {
         var panel = new StackPanel { Spacing = 8 };
         var steps = RunOverlay.Strings(q.Data, "steps");
-        panel.Children.Add(Caption(Tr.T("panels-asked", ("who", Who(q)), ("join", string.Join(Tr.T("list-sep"), steps))) + (task != null ? Tr.T("panels-task", ("of", TaskNames.Of(task.Id))) : "") +
-            $" · {Time(q.At)}", theme));
+        panel.Children.Add(Caption(Tr.T("panels-asked", ("who", Tr.Data(Who(q))), ("join", string.Join(Tr.T("list-sep"), steps.Select(Tr.Data)))) + (task != null ? Tr.T("panels-task", ("of", Tr.Data(TaskNames.Of(task.Id)))) : "") +
+            $" · {Time(q.At)}", theme, ui: true));
         var text = Res.Text(RunOverlay.Text(q.Data, "question"), "AppBodyStrongTextBlockStyle");
         text.IsTextSelectionEnabled = true;
         panel.Children.Add(text);
@@ -342,9 +342,9 @@ internal static class RunPanels
         var items = RunOverlay.ProposalItems(p);
         var name = RunOverlay.Text(p.Data, "proposal");
         var version = RunOverlay.ProposalVersion(p);
-        panel.Children.Add(Res.Text(Tr.T("panels-map-difference-proposal", ("name", name)) + (version > 0 ? Tr.T("panels-version", ("version", version)) : ""), "AppBodyStrongTextBlockStyle"));
-        panel.Children.Add(Caption(Tr.T("panels-submitted-on", ("who", Who(p)), ("join", string.Join(Tr.T("list-sep"), RunOverlay.Strings(p.Data, "steps")))) +
-            (task != null ? Tr.T("panels-task", ("of", TaskNames.Of(task.Id))) : "") + $" · {Time(p.At)}", theme));
+        panel.Children.Add(Res.Text(Tr.T("panels-map-difference-proposal", ("name", Tr.Data(name))) + (version > 0 ? Tr.T("panels-version", ("version", version)) : ""), "AppBodyStrongTextBlockStyle", ui: true));
+        panel.Children.Add(Caption(Tr.T("panels-submitted-on", ("who", Tr.Data(Who(p))), ("join", string.Join(Tr.T("list-sep"), RunOverlay.Strings(p.Data, "steps").Select(Tr.Data)))) +
+            (task != null ? Tr.T("panels-task", ("of", Tr.Data(TaskNames.Of(task.Id)))) : "") + $" · {Time(p.At)}", theme, ui: true));
         var list = new StackPanel { Spacing = 8 };
         var problems = Caption("", theme, "SystemFillColorCriticalBrush");
         var approve = new Button { Content = Tr.T("panels-approve") };

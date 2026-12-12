@@ -111,6 +111,8 @@ public static partial class Markdown
     {
         var block = Res.Text("", style);
         block.IsTextSelectionEnabled = true;
+        // The paragraph is authored content. A localized image placeholder carries its own RTL direction.
+        block.TextReadingOrder = TextReadingOrder.DetectFromContent;
         var at = 0;
         void Plain(string text) { if (text.Length > 0) block.Inlines.Add(new Run { Text = text }); }
         foreach (Match m in Inline().Matches(source))
@@ -118,9 +120,13 @@ public static partial class Markdown
             Plain(source[at..m.Index]);
             at = m.Index + m.Length;
             if (m.Groups["code"] is { Success: true } code)
-                block.Inlines.Add(new Run { Text = code.Value, FontFamily = (FontFamily)Application.Current.Resources["MonoFont"] });
+                block.Inlines.Add(new Run { FlowDirection = FlowDirection.LeftToRight, Text = code.Value, FontFamily = (FontFamily)Application.Current.Resources["MonoFont"] });
             else if (m.Groups["alt"] is { Success: true } alt)
-                Plain(Tr.T("markdown-image-not-loaded", ("alt", (alt.Value.Length > 0 ? alt.Value : Tr.T("markdown-no-description")))));
+                block.Inlines.Add(new Run
+                {
+                    Text = Tr.T("markdown-image-not-loaded", ("alt", alt.Value.Length > 0 ? alt.Value : Tr.T("markdown-no-description"))),
+                    FlowDirection = Tr.Direction,
+                });
             else if (m.Groups["url"] is { Success: true } url)
                 Link(block, m.Groups["text"].Value, url.Value, shell);
             else if (m.Groups["bold"] is { Success: true } bold)
@@ -154,14 +160,13 @@ public static partial class Markdown
 
     static Border Code(string code, string language, IShell shell)
     {
-        var text = Kit.Mono(code, wrap: false);
-        text.TextTrimming = TextTrimming.None;
+        var text = Kit.Code(code, wrap: false);
         var label = Kit.Hint(language.Length is > 0 and <= 24 ? language : Tr.T("details-code-2"), wrap: false);
         label.VerticalAlignment = VerticalAlignment.Center;
         var copy = Kit.IconButton("", Tr.T("markdown-copy-code"), () => shell.CopyText(code, Tr.T("markdown-code-copied")));
         var scroll = new ScrollViewer
         {
-            Content = text, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FlowDirection = FlowDirection.LeftToRight, Content = text, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 0, 12),
         };
         var box = Kit.Inset(Kit.Column(4, Kit.Split(label, copy), scroll));

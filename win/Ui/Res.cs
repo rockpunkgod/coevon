@@ -32,9 +32,10 @@ public static class Res
 
     public static Style Style(string key) => (Style)Application.Current.Resources[key];
 
-    public static TextBlock Text(string text, string style = "AppBodyTextBlockStyle", Brush? fg = null, bool wrap = true)
+    public static TextBlock Text(string text, string style = "AppBodyTextBlockStyle", Brush? fg = null, bool wrap = true, bool ui = false)
     {
         var t = new TextBlock { Text = text, Style = Style(style), TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, IsTextSelectionEnabled = false };
+        t.TextReadingOrder = ui ? TextReadingOrder.UseFlowDirection : TextReadingOrder.DetectFromContent;
         if (!wrap) t.TextTrimming = TextTrimming.CharacterEllipsis;
         if (fg != null) t.Foreground = fg;
         return t;

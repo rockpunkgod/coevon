@@ -63,10 +63,12 @@ public static class RolesDialog
             ComboBox Choice(string label, string value, string[] values, Action<string> set, bool rebuild = false)
             {
                 var known = values.Contains(value) ? values : [.. values, value];
+                var choices = known.Select(x => x switch { "" => Tr.T("tasks-model-default"), "manual" => Tr.T("review-method-manual"), _ => Kit.Provider(x) }).ToList();
+                var width = Math.Max(140, Math.Max(Kit.TextWidth(label) + 4, choices.Max(Kit.TextWidth) + 52));
                 var box = new ComboBox
                 {
-                    Header = label, Width = 140, SelectedIndex = Array.IndexOf(known, value),
-                    ItemsSource = known.Select(x => x switch { "" => Tr.T("tasks-model-default"), "manual" => Tr.T("tasks-review-by-hand"), _ => Kit.Provider(x) }).ToList(),
+                    Header = label, Width = width, SelectedIndex = Array.IndexOf(known, value),
+                    ItemsSource = choices,
                 };
                 box.SelectedIndex = Array.IndexOf(known, value);
                 AutomationProperties.SetName(box, $"{role.Name} {label}");

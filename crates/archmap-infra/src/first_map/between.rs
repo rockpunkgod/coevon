@@ -27,8 +27,13 @@ pub(super) struct Between {
 }
 
 impl Between {
-    /// `assigned` is the step each function went to.
-    pub fn new(input: &Input, code: &Code, assigned: &[Option<String>]) -> Self {
+    pub fn new(
+        input: &Input,
+        code: &Code,
+        steps: &super::steps::Taken,
+        words: &super::Words,
+    ) -> Self {
+        let assigned = &steps.assigned;
         let step_of =
             |file: &str, line: u64| code.around(file, line).and_then(|i| assigned[i].clone());
 
@@ -67,7 +72,7 @@ impl Between {
             let shown: String = name.chars().take(60).collect();
             let mut module = json!({
                 "id": id, "name": shown, "kind": kind, "group": kind,
-                "what": format!("扫描在代码里认出它，有 {} 处用到；还没有人审过。", uses.len()),
+                "what": words.say("first-map-module-found", &[("count", (uses.len() as i64).into())]),
             });
             if identifier_like(name) {
                 module["match"] = json!([name]);
@@ -113,6 +118,23 @@ impl Between {
                 }
             }
         }
+        // A registered entry has no main program to show the path through the
+        // stages. Only link direct calls between the two named functions.
+        if code.start.is_some() {
+            let label = words.say("first-map-direct-call", &[]);
+            for &from in &steps.heads {
+                let Some(w) = &assigned[from] else { continue };
+                for &to in &code.callees[from] {
+                    let Some(r) = &assigned[to] else { continue };
+                    if links.len() < MAX_LINKS
+                        && steps.heads.contains(&to)
+                        && stage_of_step(w) != stage_of_step(r)
+                    {
+                        links.push(json!({"from": w, "to": r, "label": label}));
+                    }
+                }
+            }
+        }
         Self {
             modules,
             links,
@@ -122,16 +144,12 @@ impl Between {
     }
 
     /// Writes onto the stages what they hand off, and onto the steps the interfaces they use.
-    pub fn attach(&self, stages: &mut [Value]) {
+    pub fn attach(&self, stages: &mut [Value], words: &super::Words) {
         for stage in stages.iter_mut() {
             let sid = stage["id"].as_str().unwrap_or_default().to_owned();
             if let Some(names) = self.handoff.get(&sid) {
-                stage["handoff"] = names
-                    .iter()
-                    .take(3)
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join("、")
+                stage["handoff"] = words
+                    .list(&names.iter().take(3).map(String::as_str).collect::<Vec<_>>())
                     .into();
             }
             for node in stage["nodes"].as_array_mut().into_iter().flatten() {

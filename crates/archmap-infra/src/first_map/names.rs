@@ -32,26 +32,64 @@ pub(super) fn last_segment_dot(name: &str) -> &str {
     name.rsplit(['.', ':']).next().unwrap_or(name)
 }
 
+/// Keep the established name if the most widely called member only names a utility.
+/// Library prefixes occur on these files too (for example jutils.c).
+fn utility_name(path: &str) -> bool {
+    let file = last_segment(path);
+    let stem = file
+        .rsplit_once('.')
+        .map_or(file, |(s, _)| s)
+        .to_ascii_lowercase();
+    let word = stem.rsplit(['-', '_']).next().unwrap_or(&stem);
+    matches!(word, "common" | "log" | "logging" | "logs")
+        || ["util", "utils", "helper", "helpers", "logger"]
+            .iter()
+            .any(|suffix| word.ends_with(suffix))
+}
+
 /// A part's name: its biggest folder or file, and "等" when others were put with it.
 pub(super) fn part_names(
     parts: &[Vec<String>],
     weights: &BTreeMap<String, usize>,
+    file_calls: &HashMap<(String, String), usize>,
     project: &str,
+    words: &super::Words,
 ) -> Vec<String> {
     let lead = |part: &Vec<String>| -> String {
-        part.iter()
-            .max_by_key(|p| {
-                (
-                    weights
-                        .iter()
-                        .filter(|(f, _)| under(p, f))
-                        .map(|(_, w)| w)
-                        .sum::<usize>(),
-                    Reverse((*p).clone()),
-                )
-            })
-            .cloned()
-            .unwrap_or_default()
+        let mut sizes = vec![0; part.len()];
+        let mut member = HashMap::new();
+        for (file, weight) in weights {
+            if let Some(i) = part.iter().position(|p| under(p, file)) {
+                sizes[i] += weight;
+                member.insert(file.as_str(), i);
+            }
+        }
+        let rank = |i: usize| (sizes[i], Reverse(&part[i]));
+        let Some(biggest) = (0..part.len()).max_by_key(|&i| rank(i)) else {
+            return String::new();
+        };
+        if part.len() < 3 {
+            return part[biggest].clone();
+        }
+        let mut called_by = vec![HashSet::new(); part.len()];
+        for (from, to) in file_calls.keys() {
+            if let (Some(&a), Some(&b)) = (member.get(from.as_str()), member.get(to.as_str())) {
+                if a != b {
+                    called_by[b].insert(a);
+                }
+            }
+        }
+        let lead = if called_by[biggest].is_empty() {
+            (0..part.len())
+                .max_by_key(|&i| (called_by[i].len(), rank(i)))
+                .filter(|&i| {
+                    !utility_name(&part[i]) && sizes[i] * part.len() >= sizes.iter().sum::<usize>()
+                })
+                .unwrap_or(biggest)
+        } else {
+            biggest
+        };
+        part[lead].clone()
     };
     let plain = |p: &str, depth: usize| -> String {
         if p.is_empty() {
@@ -93,14 +131,17 @@ pub(super) fn part_names(
         .collect();
     for (i, part) in parts.iter().enumerate() {
         if part.len() > 1 {
-            names[i] = format!("{} 等", names[i]);
+            names[i] = words.say(
+                "first-map-stage-and-more",
+                &[("name", names[i].as_str().into())],
+            );
         }
     }
     names
 }
 
 /// A name used by more than one step says which file it is in: "main（cli）", "main（server）".
-pub(super) fn distinct_titles(stages: &mut [Value]) {
+pub(super) fn distinct_titles(stages: &mut [Value], words: &super::Words) {
     let mut titles: HashMap<String, usize> = HashMap::new();
     for node in stages
         .iter()
@@ -136,7 +177,12 @@ pub(super) fn distinct_titles(stages: &mut [Value]) {
                         .copied()
                         .unwrap_or(stem);
                 }
-                node["title"] = format!("{title}（{place}）").into();
+                node["title"] = words
+                    .say(
+                        "first-map-title-in",
+                        &[("title", title.into()), ("place", place.into())],
+                    )
+                    .into();
             }
         }
     }
@@ -195,7 +241,13 @@ mod tests {
             .map(|p| vec![(*p).to_owned()])
             .collect();
         assert_eq!(
-            part_names(&parts, &weights, "x"),
+            part_names(
+                &parts,
+                &weights,
+                &HashMap::new(),
+                "x",
+                &crate::first_map::Words::new("zh-CN")
+            ),
             ["foo/util", "bar/util", "baz/util", "core"]
         );
     }

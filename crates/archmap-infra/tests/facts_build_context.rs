@@ -10,6 +10,48 @@ use std::{fs, process::Command};
 
 #[test]
 #[ignore = "uses the separately installed, SHA-256 pinned CBM 0.9.0"]
+fn attributed_globals_leave_one_verified_anchor_for_c_and_cpp() {
+    for (file, prefix, declaration, symbol) in [
+        ("port.c", "", "slot_count(void)", "slot_count"),
+        (
+            "port.cpp",
+            "struct Queue { int count(); };\n",
+            "Queue::count()",
+            "Queue::count",
+        ),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = dunce::canonicalize(temp.path()).unwrap();
+        let ws = Workspace {
+            source: repo.clone(),
+            repo,
+        };
+        let start = prefix.lines().count() + 2;
+        let src = format!("{prefix}static int slots __attribute__((unused));\nint {declaration}\n{{\n return slots;\n}}\n");
+        fs::write(ws.repo.join(file), src).unwrap();
+        let doc = serde_json::from_value(serde_json::json!({
+            "schema":2, "project":"queues","stages":[{"id":"A","name":"Queues","main":true,"nodes":[
+                {"id":"A1","title":"Count","what":"Count slots","code":[format!("{file}:{symbol}")],
+                 "anchors":[{"id":"slot","kind":"symbol","file":file,"symbol":symbol}]}]}]
+        }))
+        .unwrap();
+        archmap_infra::anchors::with_diagnostics(&doc, &ws, |rows| {
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["status"], "verified", "{rows:?}");
+            assert_eq!(
+                rows[0]["source"]["range"],
+                serde_json::json!({"start_line":start,"end_line":start+3})
+            );
+            let (ok, message) = archmap_infra::check::run_with_diagnostics(&doc, &ws, &rows)?;
+            assert!(ok, "{message}");
+            Ok(())
+        })
+        .unwrap();
+    }
+}
+
+#[test]
+#[ignore = "uses the separately installed, SHA-256 pinned CBM 0.9.0"]
 fn standalone_sources_keep_a_scoped_snapshot_without_git() {
     let temp = tempfile::tempdir().unwrap();
     let repo = dunce::canonicalize(temp.path()).unwrap();

@@ -182,7 +182,11 @@ fn with_project<T>(
         }
         if format != Format::Markdown {
             for role in team["roles"].as_array_mut().into_iter().flatten() {
+                let original = role["label"].clone();
                 archmap_infra::i18n::role_shown(role);
+                if format == Format::Export && role["label"] != original {
+                    role["source_label"] = original;
+                }
             }
         }
         resolved.insert("team".into(), team);
@@ -236,24 +240,45 @@ pub fn export(
     }
     Ok(())
 }
+fn check_page(raw: &Value) -> Result<(), String> {
+    if let Some(issues) = raw["resolved"]["problems"]
+        .as_array()
+        .filter(|a| !a.is_empty())
+    {
+        return Err(format!(
+            "地图和代码对不上：\n  {}",
+            issues.iter().map(text).collect::<Vec<_>>().join("\n  ")
+        ));
+    }
+    Ok(())
+}
+
+fn public_page(mut raw: Value) -> Value {
+    let mut resolved = raw["resolved"].take();
+    raw["module_links"] = resolved["links"].take();
+    raw["edges"] = resolved["edges"].take();
+    raw["built_at"] = chrono::Local::now()
+        .format("%Y-%m-%d %H:%M")
+        .to_string()
+        .into();
+    // Only explicitly selected, validated submaps are included in an offline share.
+    for key in ["activity", "resolved", "revision", "plan", "map", "submaps"] {
+        raw.as_object_mut().unwrap().remove(key);
+    }
+    raw
+}
+
 pub fn build(
     path: &Path,
     doc: &MapDocument,
     bytes: &[u8],
     repo: Option<&Path>,
     html: bool,
+    submaps: &[PathBuf],
 ) -> Result<(), String> {
     let format = if html { Format::Html } else { Format::Markdown };
-    let (md, html_data, count) = with_project(path, doc, bytes, repo, format, |mut raw| {
-        if let Some(issues) = raw["resolved"]["problems"]
-            .as_array()
-            .filter(|a| !a.is_empty())
-        {
-            return Err(format!(
-                "地图和代码对不上：\n  {}",
-                issues.iter().map(text).collect::<Vec<_>>().join("\n  ")
-            ));
-        }
+    let (md, html_data, count) = with_project(path, doc, bytes, repo, format, |raw| {
+        check_page(&raw)?;
         let md = markdown::render(doc, &raw)?;
         let count = raw["resolved"]["links"]
             .as_object()
@@ -263,16 +288,38 @@ pub fn build(
             .map(Map::len)
             .sum::<usize>();
         let html_data = if html {
-            let mut resolved = raw["resolved"].take();
-            raw["module_links"] = resolved["links"].take();
-            raw["edges"] = resolved["edges"].take();
-            raw["built_at"] = chrono::Local::now()
-                .format("%Y-%m-%d %H:%M")
-                .to_string()
-                .into();
-            // Offline shares contain public map content only. Journal/answers and local task events belong to the workbench.
-            for key in ["activity", "resolved", "revision", "plan", "map"] {
-                raw.as_object_mut().unwrap().remove(key);
+            let mut raw = public_page(raw);
+            if !submaps.is_empty() {
+                let parent = Workspace::bind(path, doc, repo)?;
+                let mut pages = Map::new();
+                for file in submaps {
+                    let bytes = fs::read(file).map_err(|e| e.to_string())?;
+                    let child: MapDocument =
+                        serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+                    let ws = Workspace::bind(file, &child, repo)?;
+                    let rel = ws
+                        .source
+                        .strip_prefix(&parent.source)
+                        .map_err(|_| "WORKSPACE_MISMATCH")?
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    if ws.repo != parent.repo
+                        || rel.is_empty()
+                        || !raw["overview"]["tree"][&rel].is_array()
+                        || pages.contains_key(&rel)
+                    {
+                        return Err(format!(
+                            "子图必须对应总览中未重复的目录。{}",
+                            file.display()
+                        ));
+                    }
+                    let page = with_project(file, &child, &bytes, repo, Format::Html, |page| {
+                        check_page(&page)?;
+                        Ok(public_page(page))
+                    })?;
+                    pages.insert(rel, page);
+                }
+                raw["submaps"] = Value::Object(pages);
             }
             Some(super::offline_viewer::render(&doc.project, &raw)?)
         } else {
@@ -314,7 +361,7 @@ pub fn open(
     web: bool,
 ) -> Result<(), String> {
     let mut command = if web {
-        build(path, doc, bytes, repo, true)?;
+        build(path, doc, bytes, repo, true, &[])?;
         let page = location(&path.with_extension("html"))?;
         let mut uri = url::Url::from_file_path(&page).map_err(|_| "无法构造本地地图地址")?;
         uri.set_fragment(select);
@@ -490,5 +537,5 @@ pub fn record(
     println!("已记下：{}", ids.join("、"));
     let new = fs::read(path).map_err(|e| e.to_string())?;
     let doc = serde_json::from_slice(&new).map_err(|e| e.to_string())?;
-    build(path, &doc, &new, repo, false)
+    build(path, &doc, &new, repo, false, &[])
 }

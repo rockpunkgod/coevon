@@ -19,10 +19,25 @@ pub type Ranges = HashMap<String, Vec<(u64, u64)>>;
 pub fn diff_ranges(diff: &str) -> Ranges {
     let mut out: Ranges = HashMap::new();
     let mut file: Option<String> = None;
+    let mut in_hunk = false;
     for line in diff.lines() {
-        if let Some(path) = line.strip_prefix("+++ ") {
+        if line.starts_with("diff --git ") {
+            file = None;
+            in_hunk = false;
+        } else if !in_hunk && line.starts_with("+++ ") {
+            // Git appends a tab after a path containing spaces. Tabs inside
+            // names are escaped in a quoted header, never literal separators.
+            let path = line[4..].trim_end_matches('\t');
+            let decoded;
+            let path = if path.starts_with('"') {
+                decoded = serde_json::from_str::<String>(path).unwrap_or_default();
+                &decoded
+            } else {
+                path
+            };
             file = path.strip_prefix("b/").map(str::to_owned);
         } else if let (Some(f), Some(hunk)) = (&file, line.strip_prefix("@@ ")) {
+            in_hunk = true;
             let Some(new) = hunk.split(' ').find_map(|part| part.strip_prefix('+')) else {
                 continue;
             };
@@ -39,62 +54,54 @@ pub fn diff_ranges(diff: &str) -> Ranges {
     out
 }
 
-/// Lines changed in a checkout since a commit, file names as written (not quoted), so names in any language match.
+fn read_diff(dir: &Path, revisions: &[&str]) -> Ranges {
+    let mut args = vec![
+        "-c",
+        "core.quotePath=false",
+        "--no-optional-locks",
+        "diff",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+    ];
+    args.extend_from_slice(revisions);
+    args.push("--");
+    // Non-UTF-8 source lines must not discard the other files' hunks.
+    crate::git::run(dir, &args)
+        .map(|d| diff_ranges(&String::from_utf8_lossy(&d)))
+        .unwrap_or_default()
+}
+
+/// Lines changed in a checkout since a commit.
 pub fn diff(dir: &Path, base: &str) -> Ranges {
-    crate::git::text(
-        dir,
-        &[
-            "-c",
-            "core.quotePath=false",
-            "--no-optional-locks",
-            "diff",
-            "-U0",
-            "--no-color",
-            "--no-ext-diff",
-            base,
-        ],
-    )
-    .map(|d| diff_ranges(&d))
-    .unwrap_or_default()
+    read_diff(dir, &[base])
 }
 
 /// Lines a range of commits changed (what a pull brought in), as they are in the later commit.
 pub fn between(dir: &Path, from: &str, to: &str) -> Ranges {
-    crate::git::text(
-        dir,
-        &[
-            "-c",
-            "core.quotePath=false",
-            "--no-optional-locks",
-            "diff",
-            "-U0",
-            "--no-color",
-            "--no-ext-diff",
-            from,
-            to,
-            "--",
-        ],
-    )
-    .map(|d| diff_ranges(&d))
-    .unwrap_or_default()
+    read_diff(dir, &[from, to])
 }
 
 /// Everything not yet committed in a checkout: changed lines, and new files in full.
 pub fn uncommitted(repo: &Path) -> Ranges {
     let mut out = diff(repo, "HEAD");
-    if let Ok(new) = crate::git::text(
+    if let Ok(new) = crate::git::run(
         repo,
         &[
-            "-c",
-            "core.quotePath=false",
             "--no-optional-locks",
             "ls-files",
             "--others",
             "--exclude-standard",
+            "-z",
         ],
     ) {
-        for file in new.lines().filter(|l| !l.is_empty()) {
-            out.entry(file.to_owned()).or_default().push((1, u64::MAX));
+        for path in new.split(|b| *b == 0).filter(|p| !p.is_empty()) {
+            if let Ok(file) = std::str::from_utf8(path) {
+                out.entry(file.to_owned()).or_default().push((1, u64::MAX));
+            }
         }
     }
     out
@@ -196,6 +203,16 @@ pub fn by_step(
 mod tests {
     use super::*;
     use crate::facts::End;
+
+    #[test]
+    fn paths_and_source_lines_in_a_hunk_cannot_replace_the_current_file() {
+        let patch = "+++ b/space name.py\t\n@@ -1 +1 @@\n+++ b/other.py\n@@ -5 +5 @@\n\
+                     diff --git a/x b/x\n+++ \"b/quoted\\tfile.c\"\n@@ -9 +9 @@\n";
+        let ranges = diff_ranges(patch);
+        assert_eq!(ranges["space name.py"], [(1, 1), (5, 5)]);
+        assert_eq!(ranges["quoted\tfile.c"], [(9, 9)]);
+        assert_eq!(ranges.len(), 2);
+    }
 
     #[test]
     fn a_diff_gives_the_new_lines_of_each_file() {

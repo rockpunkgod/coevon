@@ -65,8 +65,6 @@ public sealed partial class MainWindow : Window, IShell
     public MainWindow(LaunchOptions options)
     {
         this.options = options;
-        // The language is known before anything is made, so every part says its words in it from the start.
-        EarlyLanguage();
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -89,7 +87,7 @@ public sealed partial class MainWindow : Window, IShell
         details = new DetailsPane(this);
         chat = new ChatPane(this) { Visibility = Visibility.Collapsed };
         strip = new ActivityStrip(this);
-        selection = new SelectionBar(this);
+        selection = new SelectionBar(this, PageHost);
         StripHost.Child = strip;
         SelectionHost.Child = selection;
         pages["graph"] = graph;
@@ -110,7 +108,7 @@ public sealed partial class MainWindow : Window, IShell
         Splitter.Moved += OnSplitter;
         graph.ZoomChanged += z =>
         {
-            var text = $"{Math.Round(z * 100)}%";
+            var text = ZoomLabel(z);
             if (ZoomText.Content as string == text) return;
             ZoomText.Content = text;
             AutomationProperties.SetName(ZoomText, Tr.T("main-zoom-fit-window-2", ("text", text)));
@@ -130,13 +128,40 @@ public sealed partial class MainWindow : Window, IShell
         SetUpNotifications();
         RequirementMarks();
 
+        Search.Loaded += (_, _) =>
+        {
+            if (FindPart<Grid>(AppTitleBar, "PART_ContentPresenterGrid") is { } slot)
+            {
+                slot.SizeChanged += (_, _) => FitSearch();
+                searchSlot = slot;
+            }
+            FitSearch();
+        };
+        Search.SizeChanged += (_, _) => FitSearch();
+        MapHeader.SizeChanged += (_, _) => FitHeader();
+        selection.SizeChanged += (_, _) => FitSelectionSpace();
+        AppTitleBar.SizeChanged += (_, _) => FitCaptionGap();
+        Root.Loaded += (_, _) => { FitCaptionGap(); Root.XamlRoot.Changed += (_, _) => FitCaptionGap(); };
+        graph.LegendHeightChanged += FitSelectionSpace;
+        decisionsFlyout.Opening += (_, _) => FitDecisions();
+        var presenter = new Style(typeof(FlyoutPresenter)) { BasedOn = Res.Style("DefaultFlyoutPresenterStyle") };
+        presenter.Setters.Add(new Setter(FrameworkElement.MaxHeightProperty, double.PositiveInfinity));
+        presenter.Setters.Add(new Setter(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
+        decisionsFlyout.FlyoutPresenterStyle = presenter;
         InitLanguage();
+        LayoutProbe.Start(Root, Environment.GetEnvironmentVariable("ARCHMAP_LAYOUT_PROBE"));
         SetTheme(Environment.GetEnvironmentVariable("ARCHMAP_THEME") ?? savedTheme);
         (Motion.Choice switch { "on" => MotionOn, "reduced" => MotionReduced, _ => MotionSystem }).IsChecked = true;
         SetView(options.View ?? "graph", animate: false);
         PaneTabs.SelectedItem = options.Agent ? ChatTab : DetailsTab;
         if (options.Map != null) _ = OpenMap(options.Map, options.Repo);
         else _ = OpenLast();
+    }
+
+    static string ZoomLabel(double zoom)
+    {
+        var space = Tr.Current switch { "fr" => "\u202F", "ru" or "es" => "\u00A0", _ => "" };
+        return Math.Round(zoom * 100).ToString("0", Tr.Culture) + space + Tr.PlainDisplay(Tr.Culture.NumberFormat.PercentSymbol);
     }
 
     // ------------------------------------------------------------------ window placement
@@ -149,7 +174,7 @@ public sealed partial class MainWindow : Window, IShell
 
     /// <summary>The person's language from last time (or Windows'), and a test's or a screenshot's, which doesn't change
     /// the person's choice.</summary>
-    static void EarlyLanguage()
+    internal static void EarlyLanguage()
     {
         var choice = "";
         try
@@ -162,6 +187,7 @@ public sealed partial class MainWindow : Window, IShell
         Tr.Choose(choice);
         var asked = Environment.GetEnvironmentVariable("ARCHMAP_LANGUAGE");
         if (!string.IsNullOrEmpty(asked)) Tr.Set(asked);
+        Tr.ApplyFrameworkLanguage();
     }
 
     void PlaceWindow()
@@ -319,6 +345,7 @@ public sealed partial class MainWindow : Window, IShell
         var (select, trace) = (options.Select, options.Trace);
         options.Select = options.Trace = null;
         Data = d;
+        d.SetDisplayRoles(Host.Get<ProjectState>("project"));
         lastActivity = null;
         WatchActivity();
         activityTimer.Restart();
@@ -456,7 +483,7 @@ public sealed partial class MainWindow : Window, IShell
         MapHeader.Visibility = OnMap ? Visibility.Visible : Visibility.Collapsed;
         CanvasBack.Visibility = view == "graph" ? Visibility.Visible : Visibility.Collapsed;
         // The map's legend sits along the bottom edge, so the selection bar floats above it.
-        SelectionHost.Margin = new Thickness(16, 16, 16, view == "graph" ? 64 : 16);
+        FitSelectionSpace();
         Grid.SetRow(PageHost, OnMap ? 1 : 0);
         Grid.SetRowSpan(PageHost, OnMap ? 1 : 2);
     }
@@ -523,6 +550,7 @@ public sealed partial class MainWindow : Window, IShell
             _ => "",
         };
         PageSub.Visibility = PageSub.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FitHeader();
         ToolTipService.SetToolTip(PageTitle, view switch
         {
             "graph" => Tr.T("header-graph-tip"),
@@ -554,6 +582,8 @@ public sealed partial class MainWindow : Window, IShell
         foreach (var item in Nav.MenuItems.OfType<NavigationViewItem>()) item.IsEnabled = Data != null;
         RolesItem.IsEnabled = AgentsItem.IsEnabled = ActivityItem.IsEnabled = Data != null && Host.Connected;
         selection.Refresh(OnMap && Data != null && EmptyHost.Visibility != Visibility.Visible);
+        FitHeader();
+        FitSelectionSpace();
         TipForSelection();
     }
 

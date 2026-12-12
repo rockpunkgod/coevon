@@ -261,6 +261,7 @@ public sealed class TeamInfo
 
 public sealed class Role
 {
+    public string? SourceLabel { get; set; }
     public string Id { get; set; } = "";
     public string Label { get; set; } = "";
     public string Agent { get; set; } = "";
@@ -279,6 +280,7 @@ public sealed class Role
         {
             Id = Id,
             Label = Label,
+            SourceLabel = SourceLabel,
             Agent = resolved,
             AgentName = AgentKinds.DisplayName(resolved, AgentName),
             Duty = Duty,
@@ -365,6 +367,13 @@ public sealed class MapData
 
     /// <summary>A step's relation to a module as the person reads it. The map writes it in its own words (收, 读, 写, 配置,
     /// 用, 中断); anything else is shown as written.</summary>
+    public static string FlowLink(string module, string how)
+    {
+        var index = Array.IndexOf(HowOrder, how);
+        var verb = index >= 0 ? Tr.T("flow-verb-" + HowKeys[index]) : Tr.Data(how);
+        return Tr.T("flow-module-link", ("module", module), ("how", verb));
+    }
+
     public static string HowShown(string? how) => Array.IndexOf(HowOrder, how) is var i and >= 0 ? Tr.T("how-" + HowKeys[i]) : how ?? "";
 
     public MapDoc Doc { get; }
@@ -455,6 +464,26 @@ public sealed class MapData
         StageById.TryGetValue(id, out var s) ? s.Name : id;
 
     public Lane LaneOf(string? laneId) => Lanes.FirstOrDefault(l => l.Id == laneId) ?? Lanes[0];
+    IReadOnlyDictionary<string, string> displayRoles = new Dictionary<string, string>();
+
+    public bool SetDisplayRoles(ProjectState? project)
+    {
+        var roles = project != null && MainWindow.SamePath(project.Map, MapPath) ? project.Roles : null;
+        if (displayRoles.Count == (roles?.Count ?? 0)
+            && displayRoles.All(pair => roles?.GetValueOrDefault(pair.Key) == pair.Value)) return false;
+        displayRoles = roles ?? new Dictionary<string, string>();
+        return true;
+    }
+
+    public string DisplayRole(string id) => displayRoles.GetValueOrDefault(id) ?? RoleById(id)?.Label ?? id;
+
+    // A lane named after a project role uses the same name as the role card.
+    public string LaneName(Lane lane)
+    {
+        var role = Team.Roles.FirstOrDefault(r => (r.SourceLabel ?? r.Label) == lane.Label);
+        return role != null ? DisplayRole(role.Id) : lane.Label;
+    }
+
     public int Slot(string? laneId) => laneId != null && LaneSlot.TryGetValue(laneId, out var i) ? i : 0;
 
     public Dictionary<string, LinkInfo> LinksOf(string stepId) =>

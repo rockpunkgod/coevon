@@ -36,6 +36,15 @@ public sealed partial class MainWindow
     {
         var d = Data;
         if (d == null) return;
+        if (Host.Get<ProjectState>("project") is { MapState.Overview: { } folders } project)
+        {
+            var ids = id.StartsWith("stage:", StringComparison.Ordinal) && d.StageById.TryGetValue(id[6..], out var stage)
+                ? stage.Nodes.Select(node => node.Id) : new[] { id };
+            var options = ids.SelectMany(step => (folders.GetValueOrDefault(step) ?? [])
+                .Select(folder => (step, folder))).ToList();
+            _ = OpenOverviewFolder(project, options);
+            return;
+        }
         JsonObject? target = id.StartsWith("stage:", StringComparison.Ordinal) ? new() { ["kind"] = "stage", ["id"] = id[6..] }
             : d.IsStep(id) ? new() { ["kind"] = "step", ["id"] = id }
             : d.IsMod(id) ? Module(d, id)
@@ -92,33 +101,8 @@ public sealed partial class MainWindow
     {
         var d = Data;
         if (d == null || !layer.TryGetProperty("function", out var f)) return;
-        // A side of the layer lists functions alone or in groups; either way, their short names.
-        IEnumerable<string> Names(JsonElement side, params string[] lists)
-        {
-            foreach (var list in lists)
-            {
-                if (side.ValueKind != JsonValueKind.Object || !side.TryGetProperty(list, out var l) || l.ValueKind != JsonValueKind.Array) continue;
-                foreach (var g in l.EnumerateArray())
-                {
-                    var members = g.TryGetProperty("functions", out var fs) && fs.ValueKind == JsonValueKind.Array ? fs.EnumerateArray().ToList() : [g];
-                    foreach (var x in members)
-                        if (Str(x, "short") is { Length: > 0 } n) yield return n;
-                }
-            }
-        }
-        string Said(IEnumerable<string> names)
-        {
-            var all = names.Distinct().ToList();
-            return all.Count == 0 ? "没有" : string.Join("、", all.Take(10)) + (all.Count > 10 ? $" 等 {all.Count} 个" : "");
-        }
-        var callers = layer.TryGetProperty("callers", out var c) ? c : default;
-        var callees = layer.TryGetProperty("callees", out var e) ? e : default;
-        var fn = new List<string>
-        {
-            $"【函数】{Str(f, "name")}（{Str(f, "file")} {Lines(f)}）",
-            $"【谁调用它】{Said(Names(callers, "groups", "tests"))}",
-            $"【它调用的】{Said(Names(callees, "groups", "common"))}",
-        };
+        var fn = new List<string> { $"【{Tr.T("drill-brief-function")}】{Str(f, "name")}（{Str(f, "file")} {Lines(f)}）" };
+        fn.AddRange(FunctionRelations.BriefLines(layer));
         var steps = FunctionSteps(f);
         string text;
         if (steps.Count > 0)
@@ -134,8 +118,8 @@ public sealed partial class MainWindow
             var action = MapData.Actions.FirstOrDefault(a => a.Key == State.Action)?.Line ?? MapData.Actions[0].Line;
             text = string.Join("\n", new[] { $"【改动位置】函数 {Str(f, "short")}（{d.Project} 架构地图，不在地图的任何一步里）", $"【动作】{action}",
                 $"【要改的】{(string.IsNullOrWhiteSpace(State.Note) ? "（见下面我的说明）" : State.Note.Trim())}" }.Concat(fn));
+            text += Tr.ReplyLine();
         }
-        text += Tr.ReplyLine();
         CopyOrder(text, steps, Str(f, "short"), Tr.T("drillin-copied-change-order-for", ("str", Str(f, "short"))), new[] { Str(f, "file") });
     }
 
@@ -262,5 +246,56 @@ public sealed partial class MainWindow
         var path = Path.GetFullPath(Path.Combine(repo, repoFile.Replace('/', Path.DirectorySeparatorChar)));
         if (!File.Exists(path)) { ShowMessage(Tr.T("drillin-file-can-t-be"), error: true); return; }
         Launch(path, line);
+    }
+}
+
+/// The function relations shared by the canvas, its accessible descriptions and the copied order.
+internal static class FunctionRelations
+{
+    static IEnumerable<JsonElement> Items(JsonElement owner, string key) =>
+        owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(key, out var array) && array.ValueKind == JsonValueKind.Array
+            ? array.EnumerateArray() : [];
+
+    static int Count(JsonElement owner, string key) =>
+        owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(key, out var v) && v.TryGetInt32(out var n) ? n : 0;
+
+    static string Name(JsonElement f) => f.GetProperty("short").GetString() ?? "";
+
+    internal static bool IsGuess(JsonElement f) => f.TryGetProperty("guess", out var g) && g.ValueKind == JsonValueKind.True;
+
+    internal static string Detail(JsonElement f, bool compact = false)
+    {
+        var via = string.Join(Tr.T("list-sep"), Items(f, "via").Select(v =>
+            Tr.Culture.TextInfo.IsRightToLeft ? $"\u2066{v.GetString()}\u2069" : v.GetString()));
+        var detail = via.Length > 0 ? Tr.T("drill-handoff-via", ("via", via)) : Tr.T("drill-handoff-pointer");
+        if (!IsGuess(f)) return detail;
+        return compact ? Tr.T("drill-by-type") + " · " + detail : detail + " · " + Tr.T("drill-handoff-guess");
+    }
+
+    internal static IEnumerable<string> BriefLines(JsonElement layer)
+    {
+        foreach (var (direct, transfers, directLabel, transferLabel, noDirect, empty) in new[] {
+            ("callers", "handedFrom", "drill-who-calls", "drill-handed-from", "drill-no-direct-caller", "drill-nobody-found-calling"),
+            ("callees", "handsTo", "drill-what-calls", "drill-hands-to", "drill-no-direct-callee", "drill-calls-no-function-in") })
+        {
+            var side = layer.TryGetProperty(direct, out var found) ? found : default;
+            var handoffs = Items(layer, transfers).Concat(Items(layer, transfers + "Tests"))
+                .Select(f => $"{Name(f)} ({Detail(f)})").ToList();
+            var extra = Count(layer, transfers + "More");
+            if (extra > 0) handoffs.Add(Tr.T("drill-brief-more", ("more", extra)));
+            var names = Items(side, "groups").SelectMany(g => Items(g, "functions"))
+                .Concat(Items(side, "common")).Concat(Items(side, "tests")).Select(Name).Distinct().ToList();
+            var shown = names.Take(10).ToList();
+            var more = names.Count - shown.Count + Count(side, "more");
+            if (more > 0) shown.Add(Tr.T("drill-brief-more", ("more", more)));
+            foreach (var maybe in Items(side, "maybe"))
+                shown.Add(Tr.T("drill-maybe", ("names", string.Join(Tr.T("drill-or"), maybe.EnumerateArray().Select(Name)))));
+            var outside = Count(side, "outside");
+            if (direct == "callees" && outside > 0) shown.Add(Tr.T("drill-brief-outside-calls", ("outside", outside)));
+            if (shown.Count == 0) shown.Add(Tr.T(handoffs.Count > 0 ? noDirect : empty));
+            yield return Tr.PlainDisplay($"【{Tr.T(directLabel)}】{string.Join(Tr.T("list-sep"), shown)}");
+            if (handoffs.Count > 0)
+                yield return Tr.PlainDisplay($"【{Tr.T(transferLabel)}】{string.Join(Tr.T("list-sep"), handoffs)}");
+        }
     }
 }

@@ -292,11 +292,11 @@ public sealed class DetailsPane : UserControl
         if (!string.IsNullOrEmpty(d.Doc.Summary)) p.Children.Add(Caption(d.Doc.Summary!));
         // How many sections, steps and interfaces the map has is the page's subtitle; the card does not repeat it.
         foreach (var l in d.Lanes)
-            p.Children.Add(Caption($"● {l.Label}" + (string.IsNullOrEmpty(l.Note) ? "" : Tr.T("details-text", ("note", l.Note)))));
+            p.Children.Add(Caption($"● {d.LaneName(l)}" + (string.IsNullOrEmpty(l.Note) ? "" : Tr.T("details-text", ("note", l.Note)))));
         return Card(p);
     }
 
-    void Header(string chip, Brush chipBg, Brush chipFg, string title, string sub)
+    void Header(string chip, Brush chipBg, Brush chipFg, string title, string sub, bool uiSubtitle = false)
     {
         var g = new Grid { ColumnSpacing = 12 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -309,7 +309,9 @@ public sealed class DetailsPane : UserControl
         };
         var t = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         t.Children.Add(new TextBlock { Text = title, Style = Res.Style("AppSubtitleTextBlockStyle"), TextWrapping = TextWrapping.Wrap });
-        t.Children.Add(Caption(sub));
+        var subtitle = Caption(sub);
+        if (uiSubtitle) subtitle.TextReadingOrder = TextReadingOrder.UseFlowDirection;
+        t.Children.Add(subtitle);
         Grid.SetColumn(t, 1);
         g.Children.Add(c);
         g.Children.Add(t);
@@ -325,7 +327,7 @@ public sealed class DetailsPane : UserControl
             var s = d.StageOf[id];
             var slot = d.Slot(s.Lane);
             Header(id, new SolidColorBrush(pal.LaneSoftColor(slot)), new SolidColorBrush(pal.LaneColor(slot)), n.Title,
-                $"{s.Id} {s.Name} · {d.LaneOf(s.Lane).Label}" + (string.IsNullOrEmpty(n.Group) ? "" : $" · {n.Group}"));
+                $"{Tr.Data(s.Id + " " + s.Name)} · {Tr.Data(d.LaneName(d.LaneOf(s.Lane)))}" + (string.IsNullOrEmpty(n.Group) ? "" : $" · {Tr.Data(n.Group)}"), uiSubtitle: true);
             what = n.What;
         }
         else
@@ -338,7 +340,7 @@ public sealed class DetailsPane : UserControl
         }
         if (d.Team.Owners.TryGetValue(id, out var owners) && owners.Count > 0)
         {
-            var roles = Kit.Wrap(owners.Select(role => Kit.Role(d.RoleById(role)?.Label ?? role, Tr.T("todo-role-tip"))).ToArray());
+            var roles = Kit.Wrap(owners.Select(role => Kit.Role(d.DisplayRole(role), Tr.T("todo-role-tip"))).ToArray());
             roles.Margin = new Thickness(0, 12, 0, 0);
             stack.Children.Add(roles);
         }
@@ -349,12 +351,20 @@ public sealed class DetailsPane : UserControl
             text.IsTextSelectionEnabled = true;
             stack.Children.Add(text);
         }
-        // Below the map: the functions this step or interface stands for, and what they call.
-        var enter = Kit.Secondary("\uE8A7", d.IsStep(id) ? Tr.T("details-enter-step") : Tr.T("details-enter-interface"), () => host.Enter(id),
-            d.IsStep(id) ? Tr.T("details-see-functions-in-step") : Tr.T("details-see-functions-use-or"));
-        enter.Margin = new Thickness(0, 12, 0, 0);
-        // Already inside it, the way in would only open the same page again.
-        if (!host.Inside(id)) stack.Children.Add(enter);
+        var overview = host.Host.Get<ProjectState>("project")?.MapState?.Overview;
+        if (overview != null && overview.GetValueOrDefault(id) is not { Count: > 0 })
+        {
+            stack.Children.Add(Kit.Hint(Tr.T("overview-folder-only"), wrap: true));
+        }
+        else if (!host.Inside(id))
+        {
+            var enter = overview != null
+                ? Kit.Secondary("\uE8B7", Tr.T("entry-open-map"), () => host.Enter(id), Tr.T("overview-choose-folder"))
+                : Kit.Secondary("\uE8A7", d.IsStep(id) ? Tr.T("details-enter-step") : Tr.T("details-enter-interface"), () => host.Enter(id),
+                    d.IsStep(id) ? Tr.T("details-see-functions-in-step") : Tr.T("details-see-functions-use-or"));
+            enter.Margin = new Thickness(0, 12, 0, 0);
+            stack.Children.Add(enter);
+        }
         // A first map's stage says so until someone has looked at it; looking at it is one click here.
         if (d.StageOf.TryGetValue(id, out var stageOf) && host.Unreviewed.Contains(stageOf.Id))
         {
@@ -420,10 +430,10 @@ public sealed class DetailsPane : UserControl
         if (!layer.TryGetProperty("source", out var source) || source.ValueKind != System.Text.Json.JsonValueKind.Object) return;
         var first = Int(source, "first");
         var lines = source.GetProperty("lines").EnumerateArray().Select((l, i) => $"{first + i,5}  {l.GetString()}").ToList();
-        var code = Kit.Mono(string.Join("\n", lines), wrap: false);
+        var code = Kit.Code(string.Join("\n", lines), wrap: false);
         var scroller = new ScrollViewer
         {
-            Content = code, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FlowDirection = FlowDirection.LeftToRight, Content = code, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 0, 12),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(scroller, Tr.T("details-code", ("str", Str(f, "short"))));
@@ -444,8 +454,11 @@ public sealed class DetailsPane : UserControl
         Button Nav(Step? s, string label, int col)
         {
             var b = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = s != null, Padding = new Thickness(12, 8, 12, 8) };
-            b.Content = Kit.Column(0, Caption(label), new TextBlock { Text = s != null ? $"{s.Id} {s.Title}" : Tr.T("details-none"), TextTrimming = TextTrimming.CharacterEllipsis });
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, s != null ? $"{label} {s.Id} {s.Title}" : Tr.T("details-no", ("label", label)));
+            var title = new TextBlock { Text = s != null ? $"{Tr.Data(s.Id)} {Tr.Data(s.Title)}" : Tr.T("neighbour-none"), TextTrimming = TextTrimming.CharacterEllipsis, TextReadingOrder = TextReadingOrder.UseFlowDirection };
+            b.Content = Kit.Column(0, Caption(label), title);
+            var name = s != null ? $"{label} {s.Id} {s.Title}" : Tr.T(col == 0 ? "neighbour-no-previous" : "neighbour-no-next");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, name);
+            title.IsTextTrimmedChanged += (_, _) => ToolTipService.SetToolTip(b, title.IsTextTrimmed ? name : null);
             if (s != null) b.Click += (_, _) => { host.Select(new[] { s.Id }); host.Reveal(s.Id); };
             Grid.SetColumn(b, col);
             return b;
@@ -501,7 +514,7 @@ public sealed class DetailsPane : UserControl
             var written = RunOverlay.Criteria.Count(c => !string.IsNullOrWhiteSpace(n.Criteria.GetValueOrDefault(c.Key)));
             var total = RunOverlay.Criteria.Length;
             Add("criteria", "\uE9D5", Tr.T("details-acceptance-criteria"), written == 0 ? Tr.T("details-not-written-yet") : written == total ? Tr.T("details-total", ("total", total)) : Tr.T("details-written", ("written", written), ("total", total)), () => CriteriaCard(d, n));
-            Add("tests", "\uE9F9", Tr.T("compare-tests"), run?.Test is { } test ? RunOverlay.TestLabel(test) : n.Tests.Count == 0 ? Tr.T("details-none-2") : Tr.T("details-text-3", ("count", n.Tests.Count)), () => TestsCard(n),
+            Add("tests", "\uE9F9", Tr.T("compare-tests"), run?.Test is { } test ? RunOverlay.TestLabel(test) : n.Tests.Count == 0 ? Tr.T("tests-none") : Tr.T("details-text-3", ("count", n.Tests.Count)), () => TestsCard(n),
                 run?.Test switch { "green" => "success", "red" => "danger", "stale" => "warn", _ => "neutral" }, problem: run?.Test is "red" or "stale");
             var changes = d.Doc.History.Count(h => h.Kind != "decision" && h.Ids.Contains(id));
             var decisions = RunOverlay.Decisions(d, id).Count;
@@ -666,7 +679,7 @@ public sealed class DetailsPane : UserControl
             item.Children.Add(Kit.Wrap(Kit.Selectable(Kit.Strong(r.Goal)), Kit.Hint(Tr.T("details-version", ("version", r.Version)))));
             if (r.Status is { } status)
             {
-                var state = Kit.Wrap(Kit.Pill(status.Tone, status.Text),
+                var state = Kit.Wrap(Kit.StatusPill(status.Tone, status.Text),
                     status.Passed is { } passed && status.Total > 0 ? Kit.Hint(Tr.T("details-item-by-item-review", ("passed", passed), ("total", status.Total))) : null);
                 foreach (var child in state.Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Center;
                 item.Children.Add(state);
@@ -681,11 +694,11 @@ public sealed class DetailsPane : UserControl
             foreach (var t in r.Tasks)
             {
                 // A task goes by what it is about. One the window cannot name yet is described by its version, never by its id.
-                var name = TaskNames.Of(t.Task) is var titled && titled != t.Task ? Tr.T("details-version-2", ("version", t.Version), ("titled", titled)) : Tr.T("details-task-dispatched-from-version", ("version", t.Version));
-                var line = Kit.Hint(name, wrap: false);
+                var name = TaskNames.Of(t.Task) is var titled && titled != t.Task ? Tr.T("details-version-2", ("version", t.Version), ("titled", Tr.Data(titled))) : Tr.T("details-task-dispatched-from-version", ("version", t.Version));
+                var line = Kit.Hint(name, wrap: false, ui: true);
                 line.TextTrimming = TextTrimming.CharacterEllipsis;
                 var open = Kit.Ghost("\uE8A7", Tr.T("details-view-task"), () => host.OpenTask(t.Task));
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, Tr.T("details-view-task-2", ("name", name), ("state", t.State)));
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, Tr.T("details-view-task-2", ("name", Tr.PlainDisplay(name)), ("state", t.State)));
                 item.Children.Add(Kit.Split(Kit.Wrap(Kit.Pill(t.Tone, t.State), line), open));
             }
             p.Children.Add(card);

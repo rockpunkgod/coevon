@@ -4,15 +4,62 @@
 use archmap_core::{MapDocument, Node, anchor_text::split_anchor};
 use archmap_infra::i18n::say;
 use archmap_infra::{
-    facts::{End, Function},
+    facts::{End, Function, HandoffSite},
     first_map::short,
     map_code::{Graph, Owners, in_repo},
 };
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     path::Path,
 };
+
+pub(super) struct Handoff {
+    pub function: Function,
+    pub via: BTreeSet<String>,
+    pub guess: bool,
+}
+
+/// Function-value transfers are only exposed on the function layer.
+pub(super) trait DrillGraph: Graph {
+    fn handoffs_of(&self, key: &str) -> Result<(Vec<Handoff>, Vec<Handoff>), String>;
+}
+
+impl DrillGraph for archmap_infra::facts::Index {
+    fn handoffs_of(&self, key: &str) -> Result<(Vec<Handoff>, Vec<Handoff>), String> {
+        let (mut incoming, mut outgoing) = (BTreeMap::new(), BTreeMap::new());
+        for edge in self.hands_off()? {
+            let (side, other) = if edge.from == key {
+                (&mut outgoing, &edge.to)
+            } else if edge.to == key {
+                (&mut incoming, &edge.from)
+            } else {
+                continue;
+            };
+            let (via, guess) = side
+                .entry(other.as_str())
+                .or_insert_with(|| (BTreeSet::new(), true));
+            if !edge.via.is_empty() {
+                via.insert(edge.via.clone());
+            }
+            *guess &= edge.site == HandoffSite::Dispatch;
+        }
+        let known = |side: BTreeMap<&str, (BTreeSet<String>, bool)>| {
+            let mut functions = Vec::new();
+            for (key, (via, guess)) in side {
+                if let End::Known(function) = self.resolve(key)? {
+                    functions.push(Handoff {
+                        function,
+                        via,
+                        guess,
+                    });
+                }
+            }
+            Ok::<_, String>(functions)
+        };
+        Ok((known(incoming)?, known(outgoing)?))
+    }
+}
 
 /// At most this many functions are drawn on each side of a function; the rest are counted.
 pub(super) const SIDE: usize = 24;
@@ -398,7 +445,7 @@ impl Side {
 
 fn function_layer(
     map: &MapPart,
-    g: &dyn Graph,
+    g: &dyn DrillGraph,
     ctx: &Ctx,
     target: &Value,
 ) -> Result<Value, String> {
@@ -418,6 +465,7 @@ fn function_layer(
         layer["unlinked"] = true.into();
         return Ok(layer);
     }
+    let (incoming, outgoing) = g.handoffs_of(&center.key)?;
     let (mut callers, callees) = g.calls_of(&center.key)?;
     // When more call it than fit, the callers on the map are drawn first, in the map's order.
     let order: HashMap<&str, usize> = map
@@ -426,15 +474,47 @@ fn function_layer(
         .enumerate()
         .map(|(i, n)| (n.id.as_str(), i))
         .collect();
-    callers.sort_by_key(|end| match end {
-        End::Known(f) => ctx
-            .owners
+    let rank = |f: &Function| {
+        ctx.owners
             .of(f)
             .iter()
             .filter_map(|s| order.get(s.as_str()))
             .min()
             .copied()
-            .unwrap_or(usize::MAX),
+            .unwrap_or(usize::MAX)
+    };
+    for (side, mut functions) in [("handedFrom", incoming), ("handsTo", outgoing)] {
+        functions.sort_by(|a, b| {
+            let (a, b) = (&a.function, &b.function);
+            (rank(a), &a.file, a.line, &a.key).cmp(&(rank(b), &b.file, b.line, &b.key))
+        });
+        let mut drawn = Vec::new();
+        let mut tests = Vec::new();
+        let mut more = 0;
+        for handoff in functions {
+            let f = &handoff.function;
+            if f.key == center.key {
+                continue;
+            }
+            let list = if is_test(f) {
+                &mut tests
+            } else if drawn.len() < SIDE {
+                &mut drawn
+            } else {
+                more += 1;
+                continue;
+            };
+            let mut card = ctx.function(f);
+            card["via"] = json!(handoff.via);
+            card["guess"] = handoff.guess.into();
+            list.push(card);
+        }
+        layer[side] = drawn.into();
+        layer[format!("{side}Tests")] = tests.into();
+        layer[format!("{side}More")] = more.into();
+    }
+    callers.sort_by_key(|end| match end {
+        End::Known(f) => rank(f),
         _ => usize::MAX,
     });
     let mut left = Side::default();
@@ -508,7 +588,7 @@ pub(super) fn label(map: &MapPart, target: &Value) -> String {
 /// One layer, for the last place on the path.
 pub(super) fn layer(
     map: &MapPart,
-    g: &dyn Graph,
+    g: &dyn DrillGraph,
     ctx: &Ctx,
     target: &Value,
 ) -> Result<Value, String> {

@@ -142,6 +142,7 @@ public sealed class StepItem : INotifyPropertyChanged
 
 public sealed class StageGroup : ObservableCollection<StepItem>
 {
+    public TextReadingOrder NameOrder { get; init; }
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
     public string Sub { get; init; } = "";
@@ -250,25 +251,29 @@ public sealed partial class FlowView : UserControl
         {
             var slot = d.Slot(s.Lane);
             var lane = new SolidColorBrush(pal.LaneColor(slot));
-            var bits = new List<string> { d.LaneOf(s.Lane).Label, Tr.T("todo-steps", ("count", s.Nodes.Count)) };
+            var bits = new List<string> { Tr.Data(d.LaneName(d.LaneOf(s.Lane))), Tr.T("todo-steps", ("count", s.Nodes.Count)) };
             if (s.Parallel) bits.Add(Tr.T("flow-parallel"));
-            if (!string.IsNullOrEmpty(s.Where)) bits.Add(s.Where!);
-            if (!string.IsNullOrEmpty(s.Handoff)) bits.Add(Tr.T("flow-hands-out", ("handoff", s.Handoff)));
+            if (!string.IsNullOrEmpty(s.Where)) bits.Add(Tr.Data(s.Where));
+            if (!string.IsNullOrEmpty(s.Handoff)) bits.Add(Tr.T("flow-hands-out", ("handoff", Tr.Data(s.Handoff))));
             var g = new StageGroup
             {
-                Id = s.Id, Name = s.Name + (s.Main ? "" : Tr.T("flow-off-main-path")), Sub = string.Join(" · ", bits),
+                Id = s.Id, Name = s.Main ? s.Name : Tr.Data(s.Name) + Tr.T("flow-off-main-path"),
+                NameOrder = s.Main ? TextReadingOrder.DetectFromContent : TextReadingOrder.UseFlowDirection, Sub = string.Join(" · ", bits),
                 LaneBrush = lane, LaneSoftBrush = new SolidColorBrush(pal.LaneSoftColor(slot)),
             };
             string? sub = null;
             foreach (var n in s.Nodes)
             {
                 var links = d.LinksOf(n.Id).OrderBy(kv => Array.IndexOf(MapData.HowOrder, kv.Value.How))
-                    .Select(kv => $"{(d.ModById.TryGetValue(kv.Key, out var m) ? GraphLayout.ShortName(m) : kv.Key)} {MapData.HowShown(kv.Value.How)}");
+                    .Select(kv => (kv.Value.How, Name: Tr.Data(d.ModById.TryGetValue(kv.Key, out var m) ? GraphLayout.ShortName(m) : kv.Key)));
+                var phrases = Tr.Current == "zh-CN" ? links.Select(link => MapData.FlowLink(link.Name, link.How))
+                    : links.GroupBy(link => link.How).Select(group =>
+                        MapData.FlowLink(string.Join(Tr.T("list-sep"), group.Select(link => link.Name)), group.Key));
                 var item = new StepItem
                 {
                     Id = n.Id, Title = n.Title, What = n.What ?? "",
                     SubGroup = !string.IsNullOrEmpty(n.Group) && n.Group != sub ? n.Group! : "",
-                    Modules = string.Join(" · ", links),
+                    Modules = string.Join(" · ", phrases),
                     RecentVisibility = d.Recent.Contains(n.Id) ? Visibility.Visible : Visibility.Collapsed,
                     LaneBrush = lane,
                     Changed = shownChanged.Contains(n.Id),

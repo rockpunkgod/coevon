@@ -9,7 +9,7 @@
         <CollectionViewSource x:Name="Source" IsSourceGrouped="True" />
     </UserControl.Resources>
 
-    <ListView x:Name="List" SelectionMode="Extended" Padding="12,0,12,96" IsMultiSelectCheckBoxEnabled="False"
+    <ListView x:Name="List" SelectionMode="Extended" Padding="12,0,12,12" IsMultiSelectCheckBoxEnabled="False"
               ItemsSource="{x:Bind Source.View, Mode=OneWay}" SelectionChanged="OnSelectionChanged"
               RightTapped="OnRightTapped" DoubleTapped="OnDoubleTapped" ShowsScrollingPlaceholders="False">
         <ListView.ItemContainerStyle>
@@ -34,8 +34,8 @@
                                 <TextBlock Text="{x:Bind Id}" FontWeight="SemiBold" Foreground="{x:Bind LaneBrush}" />
                             </Border>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                <TextBlock Text="{x:Bind Name}" Style="{StaticResource AppBodyStrongTextBlockStyle}" FontSize="16" />
-                                <TextBlock Text="{x:Bind Sub}" Style="{StaticResource AppCaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                <TextBlock Text="{x:Bind Name}" TextReadingOrder="{x:Bind NameOrder}" Style="{StaticResource AppBodyStrongTextBlockStyle}" FontSize="16" />
+                                <TextBlock Text="{x:Bind Sub}" TextReadingOrder="UseFlowDirection" Style="{StaticResource AppCaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Grid>
@@ -67,7 +67,7 @@
                         <TextBlock Text="{x:Bind Title}" Style="{StaticResource AppBodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind What}" Visibility="{x:Bind WhatVisibility}" Style="{StaticResource AppCaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind Modules}" Visibility="{x:Bind ModulesVisibility}" Style="{StaticResource AppCaptionTextBlockStyle}"
+                        <TextBlock Text="{x:Bind Modules}" TextReadingOrder="UseFlowDirection" Visibility="{x:Bind ModulesVisibility}" Style="{StaticResource AppCaptionTextBlockStyle}"
                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Claim, Mode=OneWay}" Visibility="{x:Bind ClaimVisibility, Mode=OneWay}" Style="{StaticResource AppCaptionTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />

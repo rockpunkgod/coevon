@@ -7,9 +7,23 @@ use std::{
     path::{Path, PathBuf},
 };
 /// A first map of a repository from its code alone, with how long it took and how much code it reaches on stderr.
-pub fn first_map(root: Option<PathBuf>, out: Option<PathBuf>) -> Result<(), String> {
-    let root = dunce::canonicalize(root.as_deref().unwrap_or(Path::new(".")))
+pub fn first_map(
+    repo: Option<PathBuf>,
+    root: Option<PathBuf>,
+    out: Option<PathBuf>,
+) -> Result<(), String> {
+    let task = std::env::var_os("ARCHMAP_TASK_REPO").map(PathBuf::from);
+    let base = repo
+        .as_deref()
+        .or(task.as_deref())
+        .unwrap_or(Path::new("."));
+    let root = dunce::canonicalize(base.join(root.as_deref().unwrap_or(Path::new("."))))
         .map_err(|e| e.to_string())?;
+    for bound in [repo, task].into_iter().flatten() {
+        if !root.starts_with(dunce::canonicalize(bound).map_err(|e| e.to_string())?) {
+            return Err("WORKSPACE_MISMATCH".into());
+        }
+    }
     let project = root
         .file_name()
         .and_then(|s| s.to_str())
@@ -22,7 +36,7 @@ pub fn first_map(root: Option<PathBuf>, out: Option<PathBuf>) -> Result<(), Stri
         let words = archmap_infra::i18n::say(&format!("entry-stage-{stage}"), &[]);
         eprintln!("[{}:{:02}] {words}", elapsed / 60, elapsed % 60);
     };
-    let (map, _) = archmap_infra::first_map::build(&root, &project, cancel, &progress)?;
+    let (map, _) = archmap_infra::first_map::build(&root, &project, "zh-CN", cancel, &progress)?;
     let stages = map["stages"].as_array().map_or(0, Vec::len);
     let steps: usize = map["stages"]
         .as_array()
@@ -31,12 +45,21 @@ pub fn first_map(root: Option<PathBuf>, out: Option<PathBuf>) -> Result<(), Stri
         .map(|s| s["nodes"].as_array().map_or(0, Vec::len))
         .sum();
     let coverage = &map["draft"]["coverage"];
-    eprintln!(
-        "草图：{stages} 段、{steps} 步；覆盖 {} 个源文件中的 {} 个；用时 {:.1} 秒",
-        coverage["files"],
-        coverage["covered"],
-        started.elapsed().as_secs_f64()
-    );
+    if let Some(tree) = map.get("overview") {
+        eprintln!(
+            "目录总览共 {stages} 段、{steps} 步，包含 {} 个目录、{} 个文件，用时 {:.1} 秒",
+            tree["directories"],
+            tree["files"],
+            started.elapsed().as_secs_f64()
+        );
+    } else {
+        eprintln!(
+            "草图：{stages} 段、{steps} 步；覆盖 {} 个源文件中的 {} 个；用时 {:.1} 秒",
+            coverage["files"],
+            coverage["covered"],
+            started.elapsed().as_secs_f64()
+        );
+    }
     let text = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
     match out {
         Some(out) => super::publishing::scoped_write(&out, true, text.as_bytes()),

@@ -1,4 +1,4 @@
-use super::Index;
+use super::{handoffs::Additions, Index};
 use archmap_core::{
     facts::{FactProvider, SymbolQuery},
     Direction, Snapshot,
@@ -30,10 +30,11 @@ impl Symbols {
 
 pub(super) struct CallGraph {
     pub(super) edges: Vec<(String, String)>,
+    pub(super) additions: Additions,
     pub(super) incident: HashMap<String, Vec<usize>>,
 }
 impl CallGraph {
-    pub(super) fn new(rows: &[Value]) -> Result<Self, String> {
+    pub(super) fn new(rows: &[Value], additions: Additions) -> Result<Self, String> {
         let mut edges = Vec::with_capacity(rows.len());
         for row in rows {
             let (Some(a), Some(b)) = (row[0].as_str(), row[1].as_str()) else {
@@ -41,6 +42,7 @@ impl CallGraph {
             };
             edges.push((a.to_owned(), b.to_owned()));
         }
+        edges.extend(additions.calls.iter().cloned());
         // The traversal limit makes visiting edges in (from, to) order observable.
         edges.sort_unstable();
         edges.dedup();
@@ -51,7 +53,11 @@ impl CallGraph {
                 incident.entry(b.clone()).or_default().push(i);
             }
         }
-        Ok(Self { edges, incident })
+        Ok(Self {
+            edges,
+            incident,
+            additions,
+        })
     }
 }
 impl Index {
@@ -143,7 +149,8 @@ impl Index {
         };
         let relations: Vec<_> = edges.into_iter().map(|i| {
             let (a, b) = &graph.edges[i];
-            json!({"from":resolve(a),"to":resolve(b),"kind":"calls","evidence":"graph","certainty":"inferred"})
+            let evidence = if graph.additions.calls.contains(&graph.edges[i]) { "adapter" } else { "graph" };
+            json!({"from":resolve(a),"to":resolve(b),"kind":"calls","evidence":evidence,"certainty":"inferred"})
         }).collect();
         let symbols: Vec<_> = reached.into_iter().map(resolve).collect();
         Ok(

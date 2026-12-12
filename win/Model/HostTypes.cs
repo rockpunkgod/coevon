@@ -51,7 +51,8 @@ public sealed record WorkspaceScope(string Label, int Files, long At);
 
 public sealed record RecentMap(string Map, string? Repo, string Label);
 /// <remarks><c>FromCode</c>: the map has no steps and can be drafted from its code, with no model.</remarks>
-public sealed record ProjectMapState(int Steps, bool Empty, int Problems, string? Pending, DraftInfo? Draft = null, bool FromCode = false);
+public sealed record ProjectMapState(int Steps, bool Empty, int Problems, string? Pending, DraftInfo? Draft = null, bool FromCode = false,
+    Dictionary<string, List<string>>? Overview = null);
 /// <summary>A first map made from the code: the stages nobody has looked at yet, and how much code it reaches.</summary>
 public sealed record DraftInfo(List<string>? Unreviewed, DraftCoverage? Coverage);
 /// <remarks><c>Unreadable</c>: files the code reader stopped on, left out of the map (relative to the repository).</remarks>
@@ -62,8 +63,9 @@ public sealed record DraftAside(string Why, int Files);
 /// <summary>A first map being made: <c>State</c> is reading, stopping, done, empty, failed or cancelled; <c>Stage</c> the part
 /// of the reading under way (listing, reading, unreadable, relating, drafting, checking); <c>Retry</c> whether reading
 /// again may go better.</summary>
-public sealed record CreatingState(long Asked, string State, string? Problem, double? Seconds, CreatingSummary? Summary, string? Stage = null, bool Retry = false, bool Opened = false);
-public sealed record CreatingSummary(int Stages, int Steps, int Files, int Covered);
+public sealed record CreatingState(long Asked, string State, string? Problem, double? Seconds, CreatingSummary? Summary, string? Stage = null, bool Retry = false, bool Opened = false,
+    string? Name = null, long Started = 0, bool Aside = false, string? Map = null, string? Repo = null, string? Source = null);
+public sealed record CreatingSummary(int Stages, int Steps, int Files, int Covered, bool Overview = false);
 /// <summary>A map update an agent handed in: the items left to decide, or why the whole update was refused.</summary>
 public sealed record MapUpdateState(List<MapUpdateItem>? Items, string? Problem);
 public sealed record MapUpdateItem(string Key, string Kind, string Title, List<string>? Before, List<string>? After, string? Refused);
@@ -143,7 +145,7 @@ public sealed record OutcomeView(string Text, string Tone, string Kind, string? 
 public sealed record RedlineRow(string Title, string Result, string Tone, string Detail);
 public sealed record RedlineView(string State, string? Error, List<RedlineRow>? Rows, int Passed, int Total, string? Scope);
 public sealed record LogRow(long Seq, string Icon, string Title, string? Detail, bool Code, List<string> Files, int MoreFiles,
-    Labelled? Outcome, bool Live, string Time, string FullTime, LogSource Source, string Facts, string Kind, string Payload, bool PayloadCut);
+    Labelled? Outcome, bool Live, string Time, string FullTime, LogSource Source, string Facts, string Kind, string Payload, bool PayloadCut, string? At = null);
 public sealed record LogSource(string Text, string Tone, string Hint);
 /// <param name="Page">Which page this is, counted from the newest; <paramref name="Pages"/> is how many there are.</param>
 public sealed record LogView(List<LogRow> Rows, bool Newer, bool Older, int Page = 0, int Pages = 0);

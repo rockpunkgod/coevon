@@ -53,9 +53,9 @@ public partial class App : Application
 
     public App()
     {
-        // The interface is Chinese whatever Windows is set to. Otherwise built-in names appear in another language, and one
-        // line of text mixes two fonts because shared characters use that language's font.
-        Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = "zh-CN";
+        // Resolve the window's language before loading any WinUI resources, including framework-owned strings.
+        MainWindow.EarlyLanguage();
+        Tr.Changed += Tr.ApplyFrameworkLanguage;
         InitializeComponent();
         try { SetCurrentProcessExplicitAppUserModelID("ArchMap.Desktop"); } catch { }
         // Off unless a path is given. It records exceptions as they are thrown, including the ones that end the process.

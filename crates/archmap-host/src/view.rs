@@ -61,7 +61,7 @@ fn project(s: &Session) -> Value {
     let steps = p.doc.nodes().count();
     let mut map = json!({"steps":steps, "empty":steps == 0, "problems":p.problems.as_ref().map_or(1, Vec::len)});
     // A map with no steps kept in Coevon's folder can be drafted from its code (no model), as a new project's is.
-    if steps == 0 && !p.path.starts_with(&p.repo) {
+    if steps == 0 && p.map_file == archmap_infra::worktree::EXTERNAL_MAP {
         map["fromCode"] = json!(true);
     }
     // Prefer a dispatched task, then the first map entry in basket order.
@@ -78,6 +78,24 @@ fn project(s: &Session) -> Value {
         });
     if let Some(kind) = pending {
         map["pending"] = json!(kind);
+    }
+    if p.is_overview() {
+        let folders: BTreeMap<_, _> = p
+            .doc
+            .nodes()
+            .map(|node| {
+                let paths: Vec<_> = node
+                    .extra
+                    .get("folders")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect();
+                (&node.id, paths)
+            })
+            .collect();
+        map["overview"] = json!(folders);
     }
     // A first map made from the code says so until the person has looked at it.
     if let Some(draft) = p.doc.extra.get("draft") {
@@ -845,7 +863,7 @@ fn test_view(test: &archmap_runtime::run_host::RequiredTest) -> Value {
         "failed" => (say("tasks-not-passed", &[]), Tone::Danger),
         "running" => (say("run-running", &[]), Tone::Accent),
         "interrupted" => (say("view-interrupted", &[]), Tone::Warn),
-        "stale" => (say("view-expired", &[]), Tone::Warn),
+        "stale" => (say("test-expired", &[]), Tone::Warn),
         "ready" => (say("view-not-run-yet", &[]), Tone::Neutral),
         "unconfigured" => (say("view-no-command-set-yet", &[]), Tone::Warn),
         other => (other.to_string(), Tone::Neutral),
@@ -935,11 +953,11 @@ fn redlines(s: &Session, d: &Detail, running: bool) -> Value {
                 RedlineKind::RequiredTest => say("tasks-required-tests", &[]),
             };
             let (status, result, tone) = match row.result {
-                TestResult::Passed => (say("tasks-passed", &[]), "passed", Tone::Success),
-                TestResult::Failed => (say("run-failed", &[]), "failed", Tone::Danger),
-                TestResult::Stale => (say("graph-expired", &[]), "stale", Tone::Warn),
+                TestResult::Passed => (say("redline-passed", &[]), "passed", Tone::Success),
+                TestResult::Failed => (say("redline-failed", &[]), "failed", Tone::Danger),
+                TestResult::Stale => (say("redline-expired", &[]), "stale", Tone::Warn),
                 TestResult::Unverified => {
-                    (say("view-not-verified", &[]), "unverified", Tone::Neutral)
+                    (say("redline-unverified", &[]), "unverified", Tone::Neutral)
                 }
                 TestResult::NotApplicable => (
                     say("view-not-applicable", &[]),
@@ -1006,6 +1024,7 @@ fn log(s: &Session, d: &Detail) -> Value {
                 "moreFiles": line.more_files,
                 "outcome": line.outcome.as_ref().map(|(text, tone)| json!({"text": text, "tone": tone})),
                 "live": line.started,
+                "at": row.at,
                 "time": timeline::clock(&row.at),
                 "fullTime": timeline::full_time(&row.at),
                 "source": {"text": source, "tone": tone, "hint": hint},

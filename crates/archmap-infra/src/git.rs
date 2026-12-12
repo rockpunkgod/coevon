@@ -38,6 +38,16 @@ pub fn text(repo: &Path, args: &[&str]) -> Result<String, String> {
         .trim_end_matches(['\r', '\n'])
         .into())
 }
+/// The enclosing checkout of a canonical directory, or the directory itself outside Git.
+pub fn checkout_root(dir: &Path) -> Result<PathBuf, String> {
+    match text(dir, &["rev-parse", "--show-toplevel"]) {
+        Ok(path) => dunce::canonicalize(path).map_err(|e| format!("WORKSPACE_MISMATCH: {e}")),
+        Err(_) if dir.ancestors().any(|d| d.join(".git").exists()) => {
+            Err("WORKSPACE_MISMATCH: Git checkout cannot be inspected".into())
+        }
+        Err(_) => Ok(dir.to_owned()),
+    }
+}
 pub fn digest_file(path: &Path) -> Result<String, String> {
     let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut h = Sha256::new();

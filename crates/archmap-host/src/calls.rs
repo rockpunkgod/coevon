@@ -174,9 +174,17 @@ pub enum Call {
     CreateMap {
         repo: PathBuf,
         map: Option<PathBuf>,
+        #[serde(default, rename = "reuseOnly")]
+        reuse_only: bool,
+        #[serde(default)]
+        aside: bool,
     },
     /// Drafts the open map from its code, when it has no steps yet (a map made before first maps came from the code).
-    DraftFromCode {},
+    DraftFromCode {
+        retry: Option<u64>,
+        #[serde(default)]
+        aside: bool,
+    },
     /// Takes these items of the map update an agent handed in (with none named, all of them).
     TakeUpdate {
         #[serde(default)]
@@ -306,6 +314,10 @@ pub enum Call {
         #[serde(default)]
         label: String,
     },
+    CreateMapAside {
+        asked: u64,
+        aside: bool,
+    },
     /// Stops making the first map identified by its reply; what it would have made is
     /// thrown away. The `creating` scope says when it has stopped.
     CancelCreateMap {
@@ -323,6 +335,12 @@ pub enum Call {
     /// The path below the map, last place last; an empty path is the map itself.
     Drill {
         path: Vec<Value>,
+    },
+    OverviewFolder {
+        revision: String,
+        repo: PathBuf,
+        id: String,
+        folder: String,
     },
     /// Reading the code failed; try again.
     DrillRetry {},
@@ -610,61 +628,94 @@ impl crate::Session {
                 self.decision_evidence.replace_overlay(&overlay);
             }
             Call::OpenProject { map, repo } => self.open_project(&map, repo.as_deref())?,
-            Call::CreateMap { repo, map } => {
+            Call::CreateMap {
+                repo,
+                map,
+                aside,
+                reuse_only,
+            } => {
                 use crate::creating::Destination;
-                if self.creating.busy() {
-                    return Err(say("calls-map-being-made-for", &[]));
+                if !repo.is_dir() {
+                    return Err(say("pmaps-choose-repository-folder", &[]));
                 }
-                project::maps::whole_project(&repo)?;
-                // A folder Coevon already keeps a map for gets that map back, not a second one: opened as it is, or
-                // drafted from the code when it has no steps yet.
-                if map.is_none()
-                    && let Some(kept) = project::maps::kept(&repo, &project::settings_path())
-                {
-                    let p = project::Project::open_bound(&kept, Some(&repo))?;
-                    if p.doc.nodes().next().is_some() {
-                        self.use_project(p, &kept);
-                        return Ok(json!({"opened": true}));
+                let ws = archmap_infra::Workspace::for_source(&repo)?;
+                let kept = if map.is_none() {
+                    project::maps::kept(&ws.source, &project::settings_path())
+                        .map(|path| project::Project::open_bound(&path, Some(&ws.repo)))
+                        .transpose()?
+                } else {
+                    None
+                };
+                let kept = match kept {
+                    Some(p) if p.source != ws.source => {
+                        return Err(say("lib-workspace-mismatch-source-folder", &[]));
                     }
-                    let (repo, name, target) = project::maps::redraw_place(&p)?;
-                    let asked = self.creating.start(
-                        repo,
-                        name,
-                        target,
-                        Destination::PickedEmpty,
-                        &self.wake,
-                    );
-                    return Ok(json!({"asked": asked}));
+                    Some(p) if p.doc.nodes().next().is_some() => {
+                        let path = p.path.clone();
+                        self.use_project(p, &path);
+                        return Ok(crate::creating::reply(&ws, json!({"opened": true})));
+                    }
+                    other => other,
+                };
+                if reuse_only || self.creating.busy() {
+                    return Err(say("calls-map-being-made-for", &[]));
                 }
-                let (repo, name, target) =
-                    project::maps::place(&repo, map.as_deref(), &project::settings_path())?;
-                let asked = self
+                let (place, destination) = if let Some(p) = kept {
+                    (
+                        project::maps::redraw_place(&p)?,
+                        Destination::PickedEmpty(p.key),
+                    )
+                } else {
+                    (
+                        project::maps::place(ws, map.as_deref(), &project::settings_path())?,
+                        Destination::New,
+                    )
+                };
+                let (ws, name, target) = place;
+                return Ok(self
                     .creating
-                    .start(repo, name, target, Destination::New, &self.wake);
-                return Ok(json!({"asked": asked}));
+                    .start(ws, name, target, destination, aside, &self.wake));
             }
-            Call::DraftFromCode {} => {
+            Call::DraftFromCode { aside, retry } => {
                 if self.creating.busy() {
                     return Err(say("calls-map-being-made-for", &[]));
                 }
-                let p = self
-                    .project
-                    .as_ref()
-                    .ok_or(say("panels-open-map-first", &[]))?;
-                let (repo, name, target) = project::maps::redraw_place(p)?;
-                let asked = self.creating.start(
-                    repo,
+                let previous;
+                let p = if let Some(asked) = retry {
+                    // Retry the particular failed redraw, even if its custom map is no longer open.
+                    let (map, repo) = self
+                        .creating
+                        .retry_redraw
+                        .as_ref()
+                        .filter(|_| asked == self.creating.asked)
+                        .ok_or_else(|| say("entry-map-wasn-t-made", &[]))?;
+                    previous = project::Project::open_bound(map, Some(repo))?;
+                    &previous
+                } else {
+                    self.project
+                        .as_ref()
+                        .ok_or_else(|| say("panels-open-map-first", &[]))?
+                };
+                let (ws, name, target) = project::maps::redraw_place(p)?;
+                return Ok(self.creating.start(
+                    ws,
                     name,
                     target,
-                    crate::creating::Destination::RedrawOpen,
+                    crate::creating::Destination::RedrawOpen {
+                        key: p.key.clone(),
+                        repo: p.repo.clone(),
+                    },
+                    aside,
                     &self.wake,
-                );
-                return Ok(json!({"asked": asked}));
+                ));
             }
             Call::SetExtension { name, on } => self.extensions.set(&name, on)?,
             Call::SetLanguage { code } => {
                 if !archmap_infra::i18n::set(&code) {
                     return Err(archmap_infra::i18n::tr("host-language-unknown", &[]));
+                }
+                if let Some(project) = &mut self.project {
+                    project.refresh_role_names();
                 }
                 self.team.refresh();
                 return Ok(json!({"language": archmap_infra::i18n::current()}));
@@ -834,6 +885,9 @@ impl crate::Session {
                 self.persist();
                 self.workspace_key.clear();
             }
+            Call::CreateMapAside { asked, aside } => {
+                self.creating.set_aside(asked, aside);
+            }
             Call::CancelCreateMap { asked } => {
                 self.creating.cancel(asked);
             }
@@ -887,16 +941,7 @@ impl crate::Session {
                         // Looked at in full, it is a map like any other: its own words stop calling it a draft.
                         if finished && let Some(map) = doc.as_object_mut() {
                             map.remove("draft");
-                            if let Some(Value::String(summary)) = map.get_mut("summary")
-                                && summary.starts_with("由代码推出的草图")
-                            {
-                                *summary = summary
-                                    .replacen("由代码推出的草图", "由代码推出的地图", 1)
-                                    .replace("还没有人审过。", "已经看过。");
-                            }
-                            if map.get("version").and_then(Value::as_str) == Some("草图") {
-                                map.insert("version".into(), "1".into());
-                            }
+                            archmap_infra::first_map::reviewed(map);
                         }
                         Ok(())
                     },
@@ -928,6 +973,24 @@ impl crate::Session {
                 }
                 self.drill = path;
                 return Ok(Value::Null);
+            }
+            Call::OverviewFolder {
+                revision,
+                repo,
+                id,
+                folder,
+            } => {
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
+                if p.revision != revision || p.repo != repo {
+                    return Err(say("calls-map-was-switched-refresh", &[]));
+                }
+                if self.repos.map_only(&p.repo) {
+                    return Err(crate::repo_group::map_only());
+                }
+                return Ok(json!({"source": p.overview_folder(&id, &folder)?}));
             }
             Call::DrillRetry {} => {
                 self.facts.retry();

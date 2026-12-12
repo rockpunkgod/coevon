@@ -93,7 +93,7 @@ public sealed partial class ReviewView : UserControl
             ("limits", "", () => LimitsCard(r)),
         ]);
         // A card is rebuilt when the models its agents are known to have change too, so a list that arrives late is offered.
-        roles.Show(r.Roles.Select(role => (role.Id, KeyedStack.Version(role.Id, role.Name, role.Setting, role.Limits, role.Steps,
+        roles.Show(r.Roles.Select(role => (role.Id, KeyedStack.Version(Tr.Current, role.Id, role.Name, role.Setting, role.Limits, role.Steps,
                 r.Models?.GetValueOrDefault(role.Setting.Provider ?? ""), r.Models?.GetValueOrDefault(role.Setting.ReviewAgent ?? "")),
             (Func<UIElement>)(() => Role(role)))));
         foreach (var role in r.Roles) strips[role.Id].Show(role.Id, Tags(r, role));
@@ -346,7 +346,7 @@ public sealed partial class ReviewView : UserControl
         var reviewerJob = setting.Reviewer is "human" or "manual" or "user" or "" ? Tr.T("tasks-you")
             : shell.Host.Get<ProjectState>("project")?.RoleName(setting.Reviewer) ?? setting.Reviewer;
         var duty = Kit.Duty(Kit.AgentModel(setting.Provider, setting.Model), reviewerJob, Kit.AgentModel(setting.ReviewAgent, setting.ReviewModel));
-        var panel = Kit.Column(12, head, Kit.Hint(duty));
+        var panel = Kit.Column(12, head, Kit.Hint(duty, ui: true));
         foreach (var limit in role.Limits ?? [])
             panel.Children.Add(Bar(limit.Tone switch { "danger" => InfoBarSeverity.Error, "warn" => InfoBarSeverity.Warning, _ => InfoBarSeverity.Informational },
                 limit.Tone == "danger" ? Tr.T("review-agent-can-t-implement") : Tr.T("review-how-review-works"), limit.Text));
@@ -365,7 +365,7 @@ public sealed partial class ReviewView : UserControl
     // An effort is said the way the chat says it (低、中、高、极高); an agent by its name.
     static string Word(string value) => value switch
     {
-        "" => Tr.T("tasks-model-default"), "manual" => Tr.T("tasks-review-by-hand"), _ when Efforts.Contains(value) => Kit.EffortName(value), _ => Kit.Provider(value),
+        "" => Tr.T("tasks-model-default"), "manual" => Tr.T("review-method-manual"), _ when Efforts.Contains(value) => Kit.EffortName(value), _ => Kit.Provider(value),
     };
 
     /// <summary>Who accepts the work: one of the project's roles by its name, or the user.</summary>
@@ -393,7 +393,9 @@ public sealed partial class ReviewView : UserControl
     {
         // A saved value this version does not offer stays visible instead of silently becoming another one.
         var known = values.Contains(value) ? values : [.. values, value];
-        var box = new ComboBox { Header = label, Width = 160, ItemsSource = known.Select(Word).ToList(), SelectedIndex = Array.IndexOf(known, value) };
+        var choices = known.Select(Word).ToList();
+        var width = Math.Max(160, Math.Max(Kit.TextWidth(label) + 4, choices.Max(Kit.TextWidth) + 52));
+        var box = new ComboBox { Header = label, Width = width, ItemsSource = choices, SelectedIndex = Array.IndexOf(known, value) };
         AutomationProperties.SetName(box, $"{role.Name} {label}");
         box.SelectionChanged += (_, _) =>
         {

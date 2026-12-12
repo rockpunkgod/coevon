@@ -246,6 +246,19 @@ cargo build --release --locked -p archmap-cli
 
 Open the generated `docs/arch-map.html` in any browser — or try Coevon's live pre-built interactive demo at [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/).
 
+#### Exploring a Linux kernel checkout
+
+Run these commands from a separate output directory. The overview groups the source tree by subsystem. Its links show literal Kbuild directory rules. Select a smaller directory for a function map with calls and callbacks.
+
+```bash
+archmap --repo /path/to/linux first-map --out linux.json
+archmap --repo /path/to/linux first-map --root net/ipv4 --out ipv4.json
+archmap --repo /path/to/linux first-map --root kernel/sched --out sched.json
+archmap --map linux.json build --html --submap ipv4.json --submap sched.json
+```
+
+Open `linux.html` to browse the file tree and both embedded maps offline. Each child map must point to a distinct directory within the same checkout. In the desktop app, open a directory from the overview to generate its own map. Large kernel directories stay in overview mode until you select a smaller scope.
+
 ### Option 3: Essential CLI Commands
 
 | Command | Description |

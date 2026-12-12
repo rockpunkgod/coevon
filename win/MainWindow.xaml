@@ -6,6 +6,7 @@
     xmlns:ui="using:ArchMap.Ui"
     Title="架构地图">
 
+    <!-- Keep the content locale for Han glyph selection; WinUI resources use PrimaryLanguageOverride. -->
     <Grid x:Name="Root" Language="zh-CN">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -13,6 +14,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <Grid x:Name="CaptionFrame" FlowDirection="LeftToRight">
         <TitleBar x:Name="AppTitleBar" FontFamily="{StaticResource UiFont}" IsBackButtonVisible="False" IsPaneToggleButtonVisible="True" PaneToggleRequested="OnPaneToggle">
             <TitleBar.LeftHeader>
                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -54,7 +56,7 @@
                         </StackPanel>
                         <Button.KeyboardAccelerators><KeyboardAccelerator Key="N" Modifiers="Control" /></Button.KeyboardAccelerators>
                     </Button>
-                    <ToggleButton x:Name="PaneToggle" Click="OnTogglePane" Background="Transparent" BorderThickness="0"
+                    <ToggleButton x:Name="PaneToggle" AutomationProperties.AutomationId="PaneToggle" Click="OnTogglePane" Background="Transparent" BorderThickness="0"
                                   Padding="8" AutomationProperties.Name="右栏：属性与对话" ToolTipService.ToolTip="右栏：属性与对话（Ctrl+I）">
                         <FontIcon Glyph="&#xE90D;" FontSize="14" />
                         <ToggleButton.KeyboardAccelerators><KeyboardAccelerator Key="I" Modifiers="Control" /></ToggleButton.KeyboardAccelerators>
@@ -64,7 +66,7 @@
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                 <!-- The same two ways in as the start page: a project's folder, or a map kept on its own. -->
-                                <MenuFlyoutItem x:Name="OpenProjectItem" Text="打开项目…" Click="OnCreateMap" ToolTipService.ToolTip="选代码所在的文件夹：有地图就打开，没有就请 Agent 画一张">
+                                <MenuFlyoutItem x:Name="OpenProjectItem" Text="打开项目…" Click="OnCreateMap" ToolTipService.ToolTip="选代码所在的文件夹：有地图就打开，没有就从代码起草一张，不调用模型">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon>
                                     <MenuFlyoutItem.KeyboardAccelerators><KeyboardAccelerator Key="O" Modifiers="Control" /></MenuFlyoutItem.KeyboardAccelerators>
                                 </MenuFlyoutItem>
@@ -124,6 +126,7 @@
                 </StackPanel>
             </TitleBar.RightHeader>
         </TitleBar>
+        </Grid>
 
         <Border x:Name="StripHost" Grid.Row="1" />
 

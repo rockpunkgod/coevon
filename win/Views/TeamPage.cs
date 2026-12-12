@@ -146,6 +146,9 @@ public sealed partial class TeamPage : UserControl
         else if (root.Children.Count == 0 || editor.Parent == null) Render();
     }
 
+    // The probe recognizes the actual team canvas without changing its UI Automation name.
+    internal bool IsLayoutCanvas(FrameworkElement element) => ReferenceEquals(element, canvas);
+
     void Render()
     {
         if (tabs.SelectedItem == runsTab)

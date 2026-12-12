@@ -1,5 +1,5 @@
 //! Legacy projected anchors and schema-2 locations use different evidence to link a changed line.
-use super::{covered, legacy::Blocks, parsed_symbols, Span};
+use super::{c_language, covered, file_symbols, legacy::Blocks, FileSymbols, Span};
 use archmap_core::{anchor_text::split_anchor, MapDocument};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,7 +51,7 @@ fn short(symbol: &str) -> String {
 }
 pub(super) enum Revision<'a> {
     Current,
-    Baseline { surviving: &'a [Span] },
+    Baseline { surviving: Option<&'a FileSymbols> },
 }
 pub(super) struct FileView<'a> {
     pub file: &'a str,
@@ -68,7 +68,7 @@ impl Touched {
         ranges: &Option<Vec<(u64, u64)>>,
         include_unmapped: bool,
         view: FileView<'_>,
-    ) -> Result<Option<Vec<Span>>, String> {
+    ) -> Result<Option<FileSymbols>, String> {
         let FileView {
             file,
             relative,
@@ -77,23 +77,16 @@ impl Touched {
             revision,
         } = view;
         let contents = String::from_utf8_lossy(bytes);
-        let legacy = Blocks::new(file, &contents);
-        let spans = if need_symbols {
-            parsed_symbols(file, bytes)?.or_else(|| legacy.symbols())
+        let mut legacy = Blocks::new(file, &contents);
+        let is_c = c_language(file).is_some();
+        let spans = if need_symbols || is_c {
+            file_symbols(file, bytes, &legacy)?
         } else {
             None
         };
-        let parsed = spans.as_deref();
-        let Blocks {
-            language,
-            lines,
-            definitions: mut blocks,
-        } = legacy;
-        for d in &mut blocks {
-            while d.end > d.line && lines.get(d.end - 1).is_some_and(|s| s.trim().is_empty()) {
-                d.end -= 1;
-            }
-        }
+        let parsed = spans.as_ref().map(|s| s.spans.as_slice());
+        trim_blocks(&mut legacy);
+        let language = legacy.language;
         let mut bound_by_name = BTreeSet::new();
         let mut modern = Vec::new();
         for (oid, refs, fields) in doc
@@ -192,21 +185,45 @@ impl Touched {
                     bound_by_name.extend(parts.iter().map(|s| s.to_string()));
                 }
                 let target = parts.last().copied().unwrap_or("");
-                if target.is_empty()
-                    || language.is_none()
-                    || blocks.iter().any(|d| {
-                        d.name == target
-                            && covered(
-                                ranges,
-                                &Span {
-                                    name: String::new(),
-                                    signature_hash: None,
-                                    lo: d.line as u64,
-                                    hi: d.end as u64,
-                                },
-                            )
+                // Match names as check does. A trusted C type can share its name
+                // with a function, but uses of that type do not extend its range.
+                let trusted = spans.as_ref().filter(|s| is_c && !s.c_fallback);
+                let mut named_blocks = legacy.definitions.iter().filter(|d| d.name == target);
+                let mut type_ranges = trusted
+                    .into_iter()
+                    .flat_map(|s| &s.types)
+                    .filter(|s| s.name == target)
+                    .peekable();
+                let has_type = type_ranges.peek().is_some();
+                let in_reader = trusted.is_some_and(|symbols| {
+                    symbols
+                        .spans
+                        .iter()
+                        .any(|s| short(&s.name) == target && covered(ranges, s))
+                }) || type_ranges.any(|s| covered(ranges, s));
+                let in_range = named_blocks.any(|d| {
+                    if in_reader || has_type {
+                        return in_reader;
+                    }
+                    // A block that starts inside a reader function is that function or a
+                    // mention inside another one, so the reader decides it. A C++ class head
+                    // still counts there (local classes, a head sharing a line with a member).
+                    if trusted.is_some_and(|symbols| {
+                        symbols
+                            .spans
+                            .iter()
+                            .any(|s| s.lo <= d.line as u64 && d.line as u64 <= s.hi)
+                    }) && !(c_language(file) == Some("cpp")
+                        && cpp_class_header(legacy.lines[d.line - 1], target))
+                    {
+                        return false;
+                    }
+                    ranges.as_ref().is_none_or(|r| {
+                        r.iter()
+                            .any(|(lo, hi)| *lo <= d.end as u64 && d.line as u64 <= *hi)
                     })
-                {
+                });
+                if target.is_empty() || language.is_none() || in_range {
                     self.names
                         .entry(oid.clone())
                         .or_default()
@@ -218,9 +235,12 @@ impl Touched {
                 }
             }
         }
-        if !include_unmapped || language.is_none() || blocks.is_empty() {
+        let mixed_readers = matches!(revision, Revision::Baseline { surviving: Some(current) }
+            if spans.as_ref().is_some_and(|old| old.c_fallback != current.c_fallback));
+        if !include_unmapped || language.is_none() || mixed_readers {
             return Ok(spans);
         }
+        let blocks = ownership_blocks(legacy, spans.as_ref(), c_language(file));
         let excluded = doc
             .extra
             .get("excluded_functions")
@@ -267,7 +287,11 @@ impl Touched {
         let surviving = match revision {
             Revision::Current => None,
             Revision::Baseline { surviving } => {
-                let live: BTreeSet<_> = surviving.iter().map(|s| s.name.as_str()).collect();
+                let live: BTreeSet<_> = surviving
+                    .into_iter()
+                    .flat_map(|current| &current.spans)
+                    .map(|s| s.name.as_str())
+                    .collect();
                 Some(
                     parsed
                         .into_iter()
@@ -297,4 +321,79 @@ impl Touched {
             .extend(missing.into_iter().map(|name| format!("{file}: {name}")));
         Ok(spans)
     }
+}
+
+pub(super) fn ownership_blocks(
+    legacy: Blocks<'_>,
+    symbols: Option<&FileSymbols>,
+    language: Option<&str>,
+) -> Vec<crate::source_code::Definition> {
+    if let Some(funcs) = symbols.filter(|s| language.is_some() && !s.c_fallback) {
+        return funcs
+            .spans
+            .iter()
+            .map(|s| crate::source_code::Definition {
+                line: s.lo as usize,
+                end: s.hi as usize,
+                name: short(&s.name),
+                block: true,
+            })
+            .collect();
+    }
+    let Blocks {
+        lines,
+        mut definitions,
+        ..
+    } = legacy;
+    if symbols.is_some_and(|s| s.c_fallback) {
+        filter_c_blocks(&lines, &mut definitions);
+    }
+    definitions
+}
+
+pub(super) fn trim_blocks(legacy: &mut Blocks<'_>) {
+    for d in &mut legacy.definitions {
+        while d.end > d.line
+            && legacy
+                .lines
+                .get(d.end - 1)
+                .is_some_and(|s| s.trim().is_empty())
+        {
+            d.end -= 1;
+        }
+    }
+}
+
+// A step can point to a C++ class as a whole, including all its members.
+fn cpp_class_header(line: &str, target: &str) -> bool {
+    static CLASS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\b(?:class|struct)\s+(\w+)\b\s*(?:final\s*)?(?:\{|:|$)").unwrap()
+    });
+    CLASS.captures_iter(line).any(|m| &m[1] == target)
+}
+
+// Only retained blocks can hide later blocks. A removed tag declaration cannot hide a function.
+fn filter_c_blocks(lines: &[&str], blocks: &mut Vec<crate::source_code::Definition>) {
+    static TAG: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\b(?:struct|union|enum)\s+(\w+)\b").unwrap()
+    });
+    let mut end = 0;
+    blocks.retain(|d| {
+        if d.line <= end
+            || TAG
+                .captures_iter(lines[d.line - 1])
+                .any(|tag| tag[1] == d.name)
+        {
+            return false;
+        }
+        // A .h file can contain C++ classes even when it uses the C grammar.
+        let header = lines[d.line - 1].split('{').next().unwrap_or("");
+        if header.match_indices(&d.name).any(|(i, name)| {
+            !header[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+                && header[i + name.len()..].trim_start().starts_with('(')
+        }) {
+            end = d.end;
+        }
+        true
+    });
 }

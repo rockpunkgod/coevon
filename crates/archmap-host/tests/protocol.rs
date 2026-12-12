@@ -373,6 +373,100 @@ fn dunce(path: &Path) -> std::path::PathBuf {
 }
 
 #[test]
+fn overview_opens_without_a_reader_and_only_resolves_listed_children() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let repo = root.join("kernel-tree");
+    for folder in ["init", "include/linux", "kernel", "drivers"] {
+        fs::create_dir_all(repo.join(folder)).unwrap();
+    }
+    for (path, contents) in [
+        ("Kbuild", "obj-y += init/\n"),
+        ("Makefile", "VERSION = 6\nPATCHLEVEL = 12\n"),
+        ("init/main.c", "void start_kernel(void) {}\n"),
+        ("include/linux/kernel.h", "void start_kernel(void);\n"),
+        ("kernel/work.c", "void work(void) {}\n"),
+        ("drivers/io.c", "void io(void) {}\n"),
+    ] {
+        fs::write(repo.join(path), contents).unwrap();
+    }
+    git(&repo, &["init", "-q", "-b", "main"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "tree"]);
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    host.call("createMap", json!({"repo": repo})).unwrap();
+    host.until("overview completed", |h| {
+        h.state
+            .get("creating")
+            .is_some_and(|c| c["state"] != "reading")
+    });
+    assert_eq!(host.state["creating"]["state"], "done");
+    assert_eq!(host.state["creating"]["summary"]["overview"], true);
+    let project = &host.state["project"];
+    let map = project["map"].clone();
+    let revision = project["revision"].clone();
+    let folders = project["mapState"]["overview"].as_object().unwrap();
+    let id = folders
+        .iter()
+        .find(|(_, paths)| paths.as_array().unwrap().contains(&json!("init")))
+        .unwrap()
+        .0
+        .clone();
+    let mut params = json!({"id": id, "folder": "init", "repo": repo, "revision": revision});
+    let child = host.call("overviewFolder", params.clone()).unwrap();
+    assert_eq!(child["source"], json!(repo.join("init")));
+    fs::create_dir(repo.join("unlisted")).unwrap();
+    params["folder"] = "unlisted".into();
+    assert!(host.call("overviewFolder", params.clone()).is_err());
+    params["folder"] = "..".into();
+    assert!(host.call("overviewFolder", params).is_err());
+    host.call("openProject", json!({"map": map, "repo": repo}))
+        .unwrap();
+    host.call("drill", json!({"path": [{"kind": "step", "id": id}]}))
+        .unwrap();
+    assert_eq!(host.state["drill"]["state"], "unavailable");
+    assert_eq!(
+        host.state["workspace"]["problem"],
+        host.state["drill"]["problem"]
+    );
+    assert!(host.state["workspace"]["problem"].is_string());
+}
+
+#[test]
+fn overview_rejects_escaping_paths_even_when_the_map_lists_them() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let mut body: Value = serde_json::from_slice(&fs::read(&map).unwrap()).unwrap();
+    body["overview"] = json!({"kind": "source_tree"});
+    body["stages"][0]["nodes"][0]["folders"] = json!([
+        ".",
+        "..",
+        "../repo/src",
+        "src/../docs",
+        "src/a.py",
+        "escape",
+        root
+    ]);
+    fs::write(&map, body.to_string()).unwrap();
+    let outside = root.join("outside");
+    fs::create_dir(&outside).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, repo.join("escape")).unwrap();
+    #[cfg(windows)]
+    let _ = std::os::windows::fs::symlink_dir(&outside, repo.join("escape"));
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map": map, "repo": repo}))
+        .unwrap();
+    let revision = host.state["project"]["revision"].clone();
+    for folder in body["stages"][0]["nodes"][0]["folders"].as_array().unwrap() {
+        let params = json!({"id": "A1", "folder": folder, "repo": repo, "revision": revision});
+        assert!(host.call("overviewFolder", params).is_err(), "{folder}");
+    }
+}
+
+#[test]
 fn create_map_opens_an_external_draft_and_keeps_existing_files() {
     use sha2::{Digest, Sha256};
     let tmp = tempfile::tempdir().unwrap();
@@ -509,12 +603,135 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
 }
 
 #[test]
+fn git_subfolder_background_empty_draft_can_be_reopened_and_redrawn() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let first = project(&root);
+    let repo = root.join("repo");
+    let source = repo.join("net").join("ipv4");
+    fs::create_dir_all(&source).unwrap();
+    let kept =
+        archmap_infra::repo_group::file::kept_map(&source, &root.join("state/workspace.json"))
+            .unwrap();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    host.call("openProject", json!({"map": first})).unwrap();
+    let current = host.state["project"]["map"].clone();
+    let reply = host
+        .call("createMap", json!({"repo":source, "aside":true}))
+        .unwrap();
+    assert_eq!(reply, json!({"asked":1, "repo":repo}));
+    host.until("empty draft saved", |h| {
+        h.state["creating"]["state"] == "empty"
+    });
+    let c = &host.state["creating"];
+    assert_eq!(c["aside"], true);
+    assert_eq!(c["opened"], false);
+    assert_eq!(c["name"], "ipv4");
+    assert_eq!(c["repo"], json!(repo));
+    assert_eq!(c["source"], json!(source));
+    assert_eq!(dunce(Path::new(c["map"].as_str().unwrap())), kept);
+    let raw = fs::read(&kept).unwrap();
+    let draft: Value = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(draft["repo"], json!(repo));
+    assert_eq!(draft["root"], "net/ipv4");
+    assert_eq!(host.state["project"]["map"], current);
+    host.call("openProject", json!({"map":kept, "repo":repo}))
+        .unwrap();
+    assert_eq!(
+        dunce(Path::new(host.state["project"]["map"].as_str().unwrap())),
+        kept
+    );
+    assert_eq!(host.state["project"]["repo"], json!(repo));
+    let reply = host.call("draftFromCode", json!({})).unwrap();
+    assert_eq!(reply, json!({"asked":2, "repo":repo}));
+    host.until("redraw finished without a reader", |h| {
+        h.state["creating"]["asked"] == 2 && h.state["creating"]["state"] == "failed"
+    });
+    assert_eq!(host.state["creating"]["source"], json!(source));
+    assert_eq!(fs::read(kept).unwrap(), raw);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn background_picked_empty_leaves_the_file_and_current_project_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let first = project(&root);
+    let repo = root.join("controller");
+    fs::create_dir(&repo).unwrap();
+    let kept = archmap_infra::repo_group::file::kept_map(&repo, &root.join("state/workspace.json"))
+        .unwrap();
+    fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    let original = br#"{"schema":2, "project":"Controller", "stages":[]}"#;
+    fs::write(&kept, original).unwrap();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    host.call("openProject", json!({"map": first})).unwrap();
+    let current = host.state["project"]["map"].clone();
+    host.call("createMap", json!({"repo":repo, "aside":true}))
+        .unwrap();
+    host.until("background redraw finished", |h| {
+        h.state["creating"]["state"] == "failed"
+    });
+    let c = &host.state["creating"];
+    assert_eq!(c["aside"], true);
+    assert_eq!(c["retry"], false);
+    assert_eq!(c["opened"], false);
+    assert_eq!(host.state["project"]["map"], current);
+    assert_eq!(fs::read(kept).unwrap(), original);
+
+    let custom = root.join("state/older-map.json");
+    fs::create_dir(repo.join("src")).unwrap();
+    let original = br#"{"schema":2, "project":"Controller", "root":"src", "stages":[]}"#;
+    fs::write(&custom, original).unwrap();
+    let reader = root.join("broken-reader");
+    fs::write(&reader, b"damaged component").unwrap();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &reader)]);
+    host.call("openProject", json!({"map":custom,"repo":repo}))
+        .unwrap();
+    let request = host.call("draftFromCode", json!({"aside":true})).unwrap();
+    host.until("retryable redraw", |h| h.state["creating"]["retry"] == true);
+    host.call("openProject", json!({"map":first})).unwrap();
+    assert!(host.call("draftFromCode", json!({"retry":99})).is_err());
+    host.call("draftFromCode", json!({"retry":request["asked"]}))
+        .unwrap();
+    host.until("same redraw retried", |h| {
+        h.state["creating"]["asked"] == 2 && h.state["creating"]["retry"] == true
+    });
+    assert_eq!(
+        dunce(Path::new(host.state["creating"]["map"].as_str().unwrap())),
+        custom
+    );
+    assert_eq!(host.state["project"]["map"], current);
+    assert_eq!(fs::read(custom).unwrap(), original);
+}
+
+#[test]
+fn setting_aside_after_completion_leaves_the_result_unchanged() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let repo = root.join("controller");
+    fs::create_dir(&repo).unwrap();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let request = host.call("createMap", json!({"repo":repo})).unwrap();
+    host.until("foreground completion", |h| {
+        h.state["creating"]["state"] == "empty"
+    });
+    assert_eq!(host.state["creating"]["aside"], false);
+    assert_eq!(host.state["creating"]["opened"], true);
+    let before = host.state["creating"].clone();
+    for asked in [json!(99), request["asked"].clone()] {
+        host.call("createMapAside", json!({"asked":asked,"aside":true}))
+            .unwrap();
+        assert_eq!(host.state["creating"], before);
+    }
+}
+
+#[test]
 fn picking_a_project_reuses_its_map_and_failed_reads_keep_the_current_project() {
     use archmap_infra::repo_group::file::kept_map;
     let tmp = tempfile::tempdir().unwrap();
     let root = dunce(tmp.path());
     let first = project(&root);
-    let top = root.join("repo");
     let repo = root.join("controller");
     fs::create_dir(&repo).unwrap();
     let kept = kept_map(&repo, &root.join("state/workspace.json")).unwrap();
@@ -523,13 +740,6 @@ fn picking_a_project_reuses_its_map_and_failed_reads_keep_the_current_project() 
     let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &reader)]);
     host.call("openProject", json!({"map":first})).unwrap();
     let original = host.state["project"]["map"].clone();
-    let before = host.state.get("creating").cloned();
-    let err = host
-        .call("createMap", json!({"repo":top.join("src")}))
-        .unwrap_err();
-    assert!(err.contains("“repo”"), "{err}");
-    assert_eq!(host.state.get("creating"), before.as_ref());
-    assert_eq!(host.state["project"]["map"], original);
     let params = json!({"repo":repo});
     for asked in 1..=2 {
         let reply = host.call("createMap", params.clone()).unwrap();
@@ -1293,6 +1503,104 @@ fn engine() -> Option<std::path::PathBuf> {
 }
 
 #[test]
+fn git_subfolder_first_map_reuses_the_scoped_index_and_keeps_its_own_map() {
+    let Some(engine) = engine() else { return };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let first = project(&root);
+    let repo = root.join("repo");
+    let source = repo.join("net").join("ipv4");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("ip.c"), "int main(void) { return 0; }\n").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "network"]);
+
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let reply = host.call("createMap", json!({"repo":source})).unwrap();
+    assert_eq!(reply, json!({"asked":1, "repo":repo}));
+    host.until("subfolder draft", |h| {
+        h.state["creating"]["state"] != "reading"
+    });
+    assert_eq!(
+        host.state["creating"]["state"], "done",
+        "{}",
+        host.state["creating"]
+    );
+    let path = dunce(Path::new(host.state["creating"]["map"].as_str().unwrap()));
+    let draft: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(draft["repo"], json!(repo));
+    assert_eq!(draft["root"], "net/ipv4");
+    assert_eq!(draft["stages"][0]["nodes"][0]["code"], json!(["ip.c:main"]));
+    assert_eq!(host.state["project"]["mapState"]["problems"], 0);
+    host.call("drill", json!({"path":[{"kind":"step","id":"A1"}]}))
+        .unwrap();
+    assert_eq!(host.state["drill"]["state"], "ready");
+    assert_eq!(
+        host.state["drill"]["layer"]["functions"][0]["file"],
+        "net/ipv4/ip.c"
+    );
+
+    host.call("openProject", json!({"map":first})).unwrap();
+    let reply = host
+        .call("createMap", json!({"repo":source, "reuseOnly":true}))
+        .unwrap();
+    assert_eq!(reply, json!({"opened":true, "repo":repo}));
+    assert_eq!(
+        dunce(Path::new(host.state["project"]["map"].as_str().unwrap())),
+        path
+    );
+    assert_eq!(host.state["project"]["repo"], json!(repo));
+    // The saved scope might predate Git being initialized one directory higher.
+    // It must not silently become a map of the whole checkout.
+    let mut stale = draft;
+    stale["root"] = json!(".");
+    fs::write(&path, serde_json::to_vec(&stale).unwrap()).unwrap();
+    assert!(host.call("createMap", json!({"repo":source})).is_err());
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn an_english_first_map_is_reviewed_in_its_original_language() {
+    let Some(engine) = engine() else {
+        eprintln!("skipped: no code engine on this machine");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let repo = root.join("shop");
+    fs::create_dir(&repo).unwrap();
+    fs::write(repo.join("app.py"), "def main():\n    return 1\n").unwrap();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    host.call("setLanguage", json!({"code": "en"})).unwrap();
+    host.call("createMap", json!({"repo": repo})).unwrap();
+    host.call("setLanguage", json!({"code": "zh-CN"})).unwrap();
+    host.until("draft project", |h| {
+        h.state
+            .get("project")
+            .is_some_and(|p| p["mapState"]["steps"].as_u64().is_some_and(|s| s > 0))
+    });
+    let path = host.state["project"]["map"].as_str().unwrap().to_owned();
+    let read = || serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap();
+    let map = read();
+    assert_eq!(
+        map["summary"],
+        "Draft worked out from the code: 1 stage, 1 step; nobody has reviewed it yet."
+    );
+    assert_eq!(map["version"], "Draft");
+    assert_eq!(map["lanes"][0]["label"], "Main program");
+    host.call("reviewDraft", json!({})).unwrap();
+    host.until("all reviewed", |h| {
+        h.state["project"]["mapState"].get("draft").is_none()
+    });
+    let map = read();
+    assert_eq!(
+        map["summary"],
+        "Map worked out from the code: 1 stage, 1 step; reviewed."
+    );
+    assert_eq!(map["version"], "1");
+}
+
+#[test]
 fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_have_looked_at() {
     let Some(engine) = engine() else {
         eprintln!("skipped: no code engine on this machine");
@@ -1353,6 +1661,10 @@ fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_ha
             .contains("正在")
     );
     assert!(host.call("cancelCreateMap", json!({})).is_err());
+    host.call("createMapAside", json!({"asked":99,"aside":true}))
+        .unwrap();
+    assert_eq!(host.state["creating"]["aside"], false);
+    assert_eq!(host.state["creating"]["state"], "reading");
     host.call("cancelCreateMap", json!({"asked": 99})).unwrap();
     assert!(
         !matches!(
@@ -1370,12 +1682,46 @@ fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_ha
         host.state.get("project").is_none_or(Value::is_null),
         "no project was opened"
     );
-    host.call("createMap", json!({"repo": repo})).unwrap();
+    let first = project(&root);
+    let other = root.join("other");
+    fs::create_dir(&other).unwrap();
+    let kept =
+        archmap_infra::repo_group::file::kept_map(&other, &root.join("state/workspace.json"))
+            .unwrap();
+    fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    fs::copy(first, &kept).unwrap();
+    let request = host.call("createMap", json!({"repo": repo})).unwrap();
+    host.call(
+        "createMapAside",
+        json!({"asked":request["asked"],"aside":true}),
+    )
+    .unwrap();
+    assert_eq!(
+        host.call("createMap", json!({"repo":other})).unwrap(),
+        json!({"opened":true})
+    );
     host.until("the first map", |h| {
-        h.state
-            .get("creating")
-            .is_some_and(|c| c["state"] != "reading")
+        h.state["creating"]["asked"] == request["asked"]
+            && h.state["creating"]["state"] != "reading"
     });
+    assert_eq!(
+        dunce(Path::new(host.state["project"]["map"].as_str().unwrap())),
+        kept
+    );
+    let c = &host.state["creating"];
+    assert_eq!(c["opened"], false);
+    assert_eq!(c["aside"], true);
+    let saved = dunce(Path::new(c["map"].as_str().unwrap()));
+    let recent = host.call("recent", json!({})).unwrap();
+    assert!(
+        recent
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| dunce(Path::new(r["map"].as_str().unwrap())) == saved)
+    );
+    host.call("openProject", json!({"map":saved, "repo":repo}))
+        .unwrap();
     assert_eq!(
         host.state["creating"]["state"], "done",
         "{:?}",
@@ -1405,7 +1751,10 @@ fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_ha
     // Going below the map is ready at once: the index the map was made from is reused.
     host.call("drill", json!({"path": [{"kind": "step", "id": "A1"}]}))
         .unwrap();
-    host.until("the step layer", |h| h.state["drill"]["state"] == "ready");
+    assert_eq!(
+        host.state["drill"]["state"], "ready",
+        "the saved index is reused immediately"
+    );
     // One stage looked at, then all of it.
     host.call("reviewDraft", json!({"stages": [unreviewed[0]]}))
         .unwrap();
@@ -1430,6 +1779,82 @@ fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_ha
 }
 
 #[test]
+fn background_redraw_clears_only_its_own_todo_and_preserves_draft_bytes() {
+    let Some(engine) = engine() else { return };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let repo = root.join("board");
+    fs::create_dir(&repo).unwrap();
+    fs::write(repo.join("app.py"), "def main():\n    return 1\n").unwrap();
+    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    host.call("createMap", json!({"repo": repo})).unwrap();
+    host.until("foreground draft", |h| {
+        h.state["creating"]["state"] != "reading"
+    });
+    assert_eq!(
+        host.state["creating"]["state"], "done",
+        "{}",
+        host.state["creating"]
+    );
+    let foreground = fs::read(host.state["creating"]["map"].as_str().unwrap()).unwrap();
+
+    let target = root.join("state/old-board.json");
+    let other = root.join("state/other.json");
+    for path in [&other, &target] {
+        // Old maps may not name their checkout. Opening them with repo uses a distinct settings key.
+        fs::write(
+            path,
+            r#"{"schema":2,"project":"board","root":".","stages":[]}"#,
+        )
+        .unwrap();
+        host.call("openProject", json!({"map":path, "repo":repo}))
+            .unwrap();
+        host.call("draftMap", json!({})).unwrap();
+    }
+    let request = host.call("draftFromCode", json!({"aside":true})).unwrap();
+    host.call("openProject", json!({"map":other, "repo":repo}))
+        .unwrap();
+    host.until("background redraw", |h| {
+        h.state["creating"]["asked"] == request["asked"]
+            && h.state["creating"]["state"] != "reading"
+    });
+    assert_eq!(
+        host.state["creating"]["state"], "done",
+        "{}",
+        host.state["creating"]
+    );
+    assert_eq!(host.state["creating"]["opened"], false);
+    assert_eq!(
+        dunce(Path::new(host.state["project"]["map"].as_str().unwrap())),
+        other
+    );
+    assert_eq!(host.state["todos"]["items"][0]["map"]["kind"], "draft");
+    assert_eq!(
+        foreground,
+        fs::read(&target).unwrap(),
+        "foreground and background draft bytes"
+    );
+    host.call("openProject", json!({"map":target,"repo":repo}))
+        .unwrap();
+    let settings: Value =
+        serde_json::from_slice(&fs::read(root.join("state/workspace.json")).unwrap()).unwrap();
+    let with_draft: Vec<_> = settings
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, p)| {
+            p["todos"]
+                .as_array()
+                .is_some_and(|todos| todos.iter().any(|t| t["map"]["kind"] == "draft"))
+        })
+        .map(|(key, _)| key)
+        .collect();
+    assert_eq!(with_draft.len(), 1);
+    assert!(Path::new(with_draft[0]).starts_with(other.canonicalize().unwrap()));
+    assert_eq!(host.state["todos"]["items"], json!([]));
+}
+
+#[test]
 fn an_agents_map_update_is_taken_item_by_item_and_a_bad_one_is_refused_whole() {
     let temp = tempfile::tempdir().unwrap();
     let root = dunce(temp.path());
@@ -1447,6 +1872,17 @@ fn an_agents_map_update_is_taken_item_by_item_and_a_bad_one_is_refused_whole() {
         "{order}"
     );
     assert!(order.contains("保留每一步原来的第一个代码位置"));
+    assert!(order.contains("段和步骤起中文名"));
+    host.call("setLanguage", json!({"code": "en"})).unwrap();
+    let english = host.call("improveOrder", json!({})).unwrap();
+    let (body, reply) = english
+        .as_str()
+        .unwrap()
+        .split_once("\n\n【回复语言】")
+        .unwrap();
+    assert_eq!(body, order.replace("段和步骤起中文名", "段和步骤起名"));
+    assert!(reply.contains("英语（English）"));
+    host.call("setLanguage", json!({"code": "zh-CN"})).unwrap();
     // The agent's first move: copy the map. Nothing to decide yet, and the copy stays for it to change.
     fs::copy(&map, &update_file).unwrap();
     host.until("the copy is seen", |h| {

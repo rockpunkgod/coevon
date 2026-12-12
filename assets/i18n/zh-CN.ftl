@@ -1446,6 +1446,8 @@ drill-or = {" "}或{" "}
 drill-maybe = 可能是 { $names }
 drill-function-may-be-code = { $verb }的函数可能是 { $names }，代码里有同名的几个，选一个进入
 drill-more-not-drawn-2 = 还有 { $more } 个没画出来。
+drill-brief-more = 还有 { $more } 个
+drill-brief-outside-calls = 另有 { $outside } 处调用库函数或项目外代码
 drill-more = {" "}等 { $count } 个
 
 ## Dispatch review
@@ -1523,7 +1525,17 @@ entry-background-service-disconnected-map = 后台服务断开了，地图没有
 entry-map-wasn-t-made = 地图没有建成。
 entry-map-wasn-t-made-2 = 地图没有建出来，原因已记在消息里。
 entry-map-was-made-but = 地图建好了，但没能打开。可以从“打开地图”里打开它。
-entry-from-map-you-can = ，从地图能走到 { $files } 个源文件中的 { $covered } 个
+entry-keep-in-background = 在后台继续
+entry-can-keep-working = 可以收起它继续用窗口。画好后不会切走你正在看的项目，会在窗口顶部提示。
+entry-drafting-pill = 正在起草地图
+entry-show-progress = 展开
+entry-draft-ready-pill = 地图画好了
+entry-draft-empty-what = { $name } · 代码里没有找到能画的函数，地图还没有步骤
+entry-draft-failed-pill = 没有建成
+entry-draft-ready-announce = { $name } 的地图画好了，可以从窗口顶部打开。
+entry-drafting-what = { $name } · { $stage }
+entry-draft-ready-what = { $name } · { $stages } 段、{ $steps } 步
+entry-from-map-you-can = ，从地图能走到项目自己的 { $files } 个源文件中的 { $covered } 个
 entry-draft-made-was-worked = 草图建好了：{ $stages } 段、{ $steps } 步{ $share }。它是由代码推出来的，还没有人审过。
 entry-no-function-in-code = 代码里没有找到能画进地图的函数。
 entry-map-with-no-steps = { $why }已经建了一张还没有步骤的地图，可以让 Agent 来画。
@@ -1644,9 +1656,17 @@ drillin-path-too-long-click = 这条路径太长了。点路径条回到前面�
 drillin-file-can-t-be = 找不到这个文件了，可能挪了位置。
 
 ## Drafts
+draft-aside-tests = 测试
+draft-aside-examples = 示例
+draft-aside-others = 第三方
+draft-aside-docs = 文档
+draft-aside-generated = 生成的
+draft-aside-build = 构建脚本
+draft-left-root = （仓库根目录）
+draft-unreadable-root = 仓库根目录
 draft-whole-map-marked-as = 整张地图标为看过了，不再标草图。
 draft-stages-marked-as-reviewed = { $join } 段标为看过了。
-draft-map-s-steps-reach = 从地图上的步骤能走到 { $files } 个源文件中的 { $covered } 个（{ $files2 }%）。
+draft-map-s-steps-reach = 从地图上的步骤能走到项目自己的 { $files } 个源文件中的 { $covered } 个（{ $files2 }%，测试、示例和第三方库不算）。
 draft-not-reviewed-yet = 还有 { $count } 段没看过。
 draft-draft-worked-out-from = 草图：由代码推出，还没有人审过
 draft-open-step-see-its = { $left }{ $reach }点进步骤能看到它的函数和源码。
@@ -1664,11 +1684,16 @@ draft-not-listed = 还有 { $count } 个文件夹没列出。
 draft-not-drawn-into-map = 没画进地图的
 draft-text-2 = { $why } { $files } 个文件
 draft-draw-them-in-add = 要把它们画进来，可以在地图上加步骤，或者让 Agent 改好这张图。
-draft-unreadable = 读代码时有 { $count } 个文件读不了，先跳过了。
+draft-place = { $top } 的 { $name }
+draft-reach-counts = 百分比只算项目自己写了函数的源文件，表示其中有多少能从地图上的步骤走到。测试、示例、第三方库、文档、生成的代码和构建脚本不算，读不了的文件也不算。
+draft-unreadable-in = { $top } { $count } 个
+draft-unreadable = 读代码时有 { $count } 个文件读不了，先跳过了，不算在内（{ $where }）。
 draft-unreadable-title = 读不了、先跳过的文件
 draft-unreadable-why = 读代码的组件一读到这些文件就出错，所以地图先不包括它们。文件本身没有改动。
 
 ## Background service
+hostui-draft-still-running = 还在给 { $name } 起草地图
+hostui-closing-stops-draft = 关闭会停下起草，没画完的地图不会保存。
 hostui-copied = 已复制
 hostui-checked = { $fromUnixTimeMilliseconds } 核对
 hostui-not-checked-yet = 还没有核对
@@ -2173,7 +2198,6 @@ pmaps-can-t-check-whether = 无法核实仓库里是否已有地图
 pmaps-can-t-find-archmap = 无法定位程序数据目录
 pmaps-can-t-read-repository = 无法读取仓库目录名
 pmaps-there-s-already-file = 目标位置已有文件，请选择其他位置
-pmaps-pick-whole-project = 选的是一个项目里的文件夹。请选整个项目的文件夹“{ $top }”。
 pmaps-map-in-repository = 这张地图在仓库里；从代码起草只给放在 Coevon 自己文件夹里的地图用，不往仓库里写。
 pmaps-map-has-steps-now = 这张地图已经有步骤了，没有覆盖它。
 pmaps-choose-where-map-file = 请选择地图文件的位置
@@ -2350,7 +2374,7 @@ drill-layers-level-isn-t-recognized = 不认识这一层。回到全图再试。
 
 ## Service: code_facts
 code-facts-code-reading-component-installed = 找不到随程序安装的读代码组件。重新安装后再试。
-code-facts-project-s-code-folder = 这个项目的代码目录读不了：它要是一个 Git 仓库的根目录，或者不在任何 Git 仓库里。
+code-facts-project-s-code-folder = 无法读取项目的代码目录。请检查所选目录和 Git 仓库的访问权限。
 code-facts-code-folder-has-index = 代码目录里有别的工具留下的索引，先删掉它再试。
 code-facts-reading-code-was-cancelled = 读代码被取消了。
 code-facts-reading-code-timed-out = 读代码超时了。项目很大时会这样，稍后再试。
@@ -2397,6 +2421,60 @@ main-unrecognized-request = 无法识别的请求：{ $e }
 
 ## Service: creating
 creating-code-reading-thread-ended = 读代码的线程意外结束。
+
+## Service: first_map
+first-map-summary = 由代码推出的草图：{ $stages } 段、{ $steps } 步，还没有人审过。
+first-map-summary-reviewed = 由代码推出的地图：{ $stages } 段、{ $steps } 步，已经看过。
+first-map-version = 草图
+first-map-stage-and-more = { $name } 等
+first-map-title-in = { $title }（{ $place }）
+first-map-list-sep = 、
+first-map-lane-main = 主程序
+first-map-lane-isr = 中断
+first-map-lane-task = 任务和线程
+first-map-lane-timer = 定时
+first-map-lane-frame = 帧循环
+first-map-lane-host = 宿主扩展点
+first-map-context-entry = 入口
+first-map-context-isr = 中断
+first-map-context-callback = 中断回调
+first-map-context-task = 任务/线程
+first-map-context-timer = 定时
+first-map-context-frame = 帧循环
+first-map-context-host = 宿主扩展点
+first-map-step-where = 在 { $file } 第 { $line } 行。
+overview-choose-folder = 选择目录以打开子图
+overview-folder-only = 此步骤只包含当前目录下的文件。可以从代码位置打开文件。
+overview-no-index = 目录总览不生成函数索引。请打开子图查看函数和变更。
+overview-summary = 源码树包含 { $dirs } 个目录、{ $files } 个文件。连线表示 Kbuild 的构建规则。打开子目录可继续查看。
+overview-count = 包含 { $files } 个文件。
+overview-lane = 源码目录
+overview-root = 顶层文件
+overview-core = 启动与内核核心
+overview-memory = 内存管理与基础库
+overview-storage = 文件系统与 I/O
+overview-network = 网络协议栈
+overview-devices = 设备驱动与音频
+overview-arch = 处理器架构与虚拟化
+overview-security = 安全与加密
+overview-interfaces = 接口与示例
+overview-tools = 构建与开发工具
+overview-docs = 文档与许可
+first-map-direct-call = 直接调用
+first-map-step-callers-none = 没有找到调用它的地方
+first-map-step-callers = 被 { $count } 处调用
+first-map-step-callers-outside = 被 { $count } 处调用，其中 { $outside } 处在别的段
+first-map-step-calls-none = ；不调用这个项目里的别的函数。
+first-map-step-calls = ；调用 { $names }。
+first-map-step-calls-more = ；调用 { $names } 等 { $count } 个。
+first-map-step-scanned = 扫描认出它是{ $kinds }。
+first-map-module-found = 扫描在代码里认出它，有 { $count } 处用到；还没有人审过。
+first-map-nothing-to-draw = 代码里没有找到能放进地图的函数：可能都是测试、示例或者不支持的语言。
+first-map-malformed = 草图格式不对：{ $problem }
+first-map-unchecked = 草图没有通过核对：{ $problems }
+first-map-problems-sep = ；
+first-map-none-passed = 代码里的函数都没能通过地图核对，草图建不出来。
+first-map-still-problems = 草图核对了三次仍有问题
 
 ## Service: dispatch/prepare
 dispatch-prepare-steps = 步骤
@@ -3251,3 +3329,83 @@ collab-discard-confirm = 丢弃这次运行？
 collab-discard-details = 将删除这次运行的任务分支和工作副本，包括副本中未提交的改动。运行记录、事件和越界补丁会保留。
 collab-discard-accept = 丢弃运行
 collab-discard-dirty = 移除工作副本时有未提交的改动。
+
+# 收尾一：审图修正（界面）
+flow-module-link = { $module } { $how }
+flow-verb-receive = 收
+flow-verb-read = 读
+flow-verb-write = 写
+flow-verb-configure = 配置
+flow-verb-use = 用
+flow-verb-interrupt = 中断
+section-summary = { $name }：{ $summary }
+section-collapse = 收起
+section-expand = 展开
+section-tip = { $summary }（{ $action }）
+section-tip-shortcut = { $summary }（{ $action }，Alt+{ $number }）
+decision-review-phase = 验收这个阶段
+review-method-manual = 人工验收
+legend-loop = 回环
+search-short = 搜索
+selection-ask-button = 问一问
+unit-byte = B
+unit-kb = KB
+unit-mb = MB
+neighbour-none = 无
+neighbour-no-previous = 没有上一步
+neighbour-no-next = 没有下一步
+model-effort-phrase = 推理强度{ $name }
+delivery-note-delivered = 已交付
+delivery-note-pending = 还没交付
+review-evidence-passed = 通过
+review-evidence-returned = 退回
+tests-none = 没有
+acceptance-none = 没有
+redline-passed = 通过
+redline-expired = 过期
+test-expired = 已过期
+phase-delivered-awaiting-review = 已交付，待验收
+redlines-all-passed = { $total } 条都通过
+redlines-count-passed = { $total } 条里 { $passed } 条通过
+changed-files-outside = { $files }，有越界
+role-name-frontend = 前端
+role-name-design = 设计
+pin-breakdown = 固定技术分解，打开其他标签时它也不收起
+pane-toggle-name = 右栏：属性与对话
+pane-toggle-tip = 右栏：属性与对话（Ctrl+I）
+redline-failed = 失败
+redline-unverified = 未验证
+decision-start-phase = 可以启动这个阶段
+
+first-map-context-startup = 启动
+first-map-step-startup = 由 { $macro } 在启动时调用
+first-map-step-registered = 通过 { $member } 注册，由外部调用
+first-map-step-assigned = 在 { $owner } 里赋给 { $field }
+first-map-step-armed = 由 { $macro } 在 { $owner } 里设置
+first-map-step-armed-top = 由 { $macro } 在文件顶层设置
+first-map-step-armed-by = 由 { $macro } 设置
+first-map-step-armed-unnamed = 已设为回调
+
+first-map-step-handed-via = 由 { $owner } 经 { $via } 交来
+first-map-step-handed-argument = 作为参数交给 { $via }（在 { $owner } 里）
+first-map-step-handed-value = 由 { $owner } 作为函数指针传出
+drill-hands-to = 交给
+drill-handed-from = 由这些函数交来
+first-map-step-exported = 经 { $macro } 导出，项目内未发现调用者
+
+drill-no-direct-caller = 未发现直接调用者
+drill-no-direct-callee = 未直接调用项目内函数
+drill-handoff-via = 经 { $via }
+drill-handoff-guess = 按类型匹配，可能不会执行
+drill-handoff-lines = 虚线表示函数交接
+drill-handoff-counts = 交出方 { $from ->
+   *[other] { $from } 个函数
+} · 接收方 { $to ->
+   *[other] { $to } 个函数
+}
+drill-handoff-pointer = 函数指针
+drill-direct-lines = 实线表示直接调用
+drill-by-type = 按类型
+drill-type-lines = 点线表示按类型匹配的可能交接
+drill-unreviewed-links = 从代码推出，还没人审过
+drill-brief-function = 函数

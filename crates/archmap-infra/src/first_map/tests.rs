@@ -98,6 +98,7 @@ fn shop() -> Input {
         )],
         imported: Vec::new(),
         tests: HashSet::new(),
+        ..Input::default()
     }
 }
 
@@ -112,7 +113,7 @@ fn stage_names(map: &Value) -> Vec<String> {
 
 #[test]
 fn the_stages_follow_the_calls_from_the_entry_and_helpers_stand_beside() {
-    let map = compose(&shop(), &mut |_| true);
+    let map = compose(&shop(), "zh-CN", &mut |_| true);
     // The entry file is small, so it goes with the API it calls; the helpers are used from three places.
     assert_eq!(stage_names(&map), ["api 等", "core", "db", "util"]);
     let main: Vec<bool> = map["stages"]
@@ -161,7 +162,7 @@ fn the_stages_follow_the_calls_from_the_entry_and_helpers_stand_beside() {
 
 #[test]
 fn the_api_stage_starts_where_the_entry_comes_in_and_its_steps_say_facts() {
-    let map = compose(&shop(), &mut |_| true);
+    let map = compose(&shop(), "zh-CN", &mut |_| true);
     let api = &map["stages"][0];
     let titles: Vec<&str> = api["nodes"]
         .as_array()
@@ -196,7 +197,7 @@ fn the_api_stage_starts_where_the_entry_comes_in_and_its_steps_say_facts() {
 
 #[test]
 fn interfaces_and_handoffs_land_on_the_steps_that_use_them() {
-    let map = compose(&shop(), &mut |_| true);
+    let map = compose(&shop(), "zh-CN", &mut |_| true);
     let modules = map["modules"].as_array().unwrap();
     assert_eq!(modules.len(), 1);
     assert_eq!(modules[0]["id"], "sqlite3");
@@ -224,7 +225,7 @@ fn interfaces_and_handoffs_land_on_the_steps_that_use_them() {
 
 #[test]
 fn a_location_the_check_would_refuse_never_reaches_the_map() {
-    let map = compose(&shop(), &mut |anchor| !anchor.ends_with(":parse"));
+    let map = compose(&shop(), "zh-CN", &mut |anchor| !anchor.ends_with(":parse"));
     let text = map.to_string();
     assert!(!text.contains("routes.py:parse"));
     assert!(text.contains("routes.py:handle"));
@@ -250,19 +251,8 @@ fn tests_written_inside_source_files_are_found_and_repeated_names_say_their_file
         tests,
         HashSet::from(["checks".to_owned(), "helper".to_owned()])
     );
-    // Two programs' entry points.
-    let input = Input {
-        project: "two".into(),
-        definitions: vec![
-            def("a", "main", "cli/main.rs", 1, 9),
-            def("b", "main", "server/main.rs", 1, 9),
-            def("c", "serve", "server/serve.rs", 1, 9),
-            def("d", "parse", "cli/args.rs", 1, 9),
-        ],
-        calls: vec![("a".into(), "d".into()), ("b".into(), "c".into())],
-        ..Input::default()
-    };
-    let map = compose(&input, &mut |_| true);
+    let input = two_mains();
+    let map = compose(&input, "zh-CN", &mut |_| true);
     let titles: BTreeSet<String> = map["stages"]
         .as_array()
         .unwrap()
@@ -297,15 +287,8 @@ fn tests_are_read_from_each_source_file_on_disk() {
 
 #[test]
 fn stages_whose_steps_run_in_an_interrupt_get_their_own_lane() {
-    let mut input = shop();
-    // The scanner recognised the storage functions as interrupt handlers.
-    input
-        .contexts
-        .push(("中断".into(), "src/db/store.py".into(), 2));
-    input
-        .contexts
-        .push(("中断".into(), "src/db/store.py".into(), 11));
-    let map = compose(&input, &mut |_| true);
+    let input = shop_with_interrupts();
+    let map = compose(&input, "zh-CN", &mut |_| true);
     let db = map["stages"]
         .as_array()
         .unwrap()
@@ -355,7 +338,13 @@ fn a_composed_first_map_passes_the_map_check() {
     let mut input = shop();
     input.repo = repo.to_string_lossy().into_owned();
     let mut valid = settle::validator(&repo).unwrap();
-    let map = settle::settle(compose(&input, &mut valid), &repo).unwrap();
+    let map = settle::settle(
+        compose(&input, "zh-CN", &mut valid),
+        &repo,
+        &repo,
+        &Words::new("zh-CN"),
+    )
+    .unwrap();
     let doc = serde_json::from_value(map.clone()).unwrap();
     assert!(check::problems(&doc, &repo, &repo).unwrap().is_empty());
     let coverage = &map["draft"]["coverage"];
@@ -377,7 +366,7 @@ fn diagnose_unreached_files() {
     let index = Index::refresh(&Index::installed(), &ws).unwrap();
     let input = facts::read(&repo, "diag", &index).unwrap();
     let mut valid = settle::validator(&repo).unwrap();
-    let map = compose(&input, &mut valid);
+    let map = compose(&input, "zh-CN", &mut valid);
     let code = code::Code::new(&input);
     let anchors: HashSet<String> = map["stages"]
         .as_array()
@@ -455,3 +444,105 @@ fn diagnose_unreached_files() {
         eprintln!("  · {s}");
     }
 }
+
+fn two_mains() -> Input {
+    // Two programs' entry points.
+    Input {
+        project: "two".into(),
+        definitions: vec![
+            def("a", "main", "cli/main.rs", 1, 9),
+            def("b", "main", "server/main.rs", 1, 9),
+            def("c", "serve", "server/serve.rs", 1, 9),
+            def("d", "parse", "cli/args.rs", 1, 9),
+        ],
+        calls: vec![("a".into(), "d".into()), ("b".into(), "c".into())],
+        ..Input::default()
+    }
+}
+
+fn shop_with_interrupts() -> Input {
+    let mut input = shop();
+    // The scanner recognised the storage functions as interrupt handlers.
+    input
+        .contexts
+        .push(("中断".into(), "src/db/store.py".into(), 2));
+    input
+        .contexts
+        .push(("中断".into(), "src/db/store.py".into(), 11));
+    input
+}
+
+#[test]
+fn the_chinese_first_map_is_unchanged() {
+    for (input, expected) in [
+        (
+            shop(),
+            r#"{"schema":2,"project":"shop","repo":"shop","root":".","summary":"由代码推出的草图：4 段、7 步，还没有人审过。","version":"草图","lanes":[{"id":"main","label":"主程序"}],"stages":[{"id":"A","name":"api 等","lane":"main","main":true,"nodes":[{"id":"A1","title":"main","what":"在 app.py 第 1 行。没有找到调用它的地方；调用 handle。扫描认出它是入口。","code":["app.py:main"]},{"id":"A2","title":"handle","what":"在 routes.py 第 1 行。被 1 处调用；调用 parse、reply、process 等 4 个。","code":["src/api/routes.py:handle","src/api/routes.py:parse","src/api/views.py:reply"]}],"where":"src/api、app.py","handoff":"orders_queue"},{"id":"B","name":"core","lane":"main","main":true,"nodes":[{"id":"B1","title":"process","what":"在 orders.py 第 1 行。被 1 处调用，其中 1 处在别的段；调用 total、save、log。","code":["src/core/orders.py:process","src/core/orders.py:total"]},{"id":"B2","title":"refund","what":"在 refunds.py 第 1 行。没有找到调用它的地方；调用 save。","code":["src/core/refunds.py:refund"]}],"where":"src/core"},{"id":"C","name":"db","lane":"main","main":true,"nodes":[{"id":"C1","title":"save","what":"在 store.py 第 1 行。被 2 处调用，其中 2 处在别的段；调用 connect、log。","code":["src/db/store.py:save","src/db/pool.py:connect"],"modules":["sqlite3:用"]},{"id":"C2","title":"load","what":"在 store.py 第 10 行。没有找到调用它的地方；调用 connect。","code":["src/db/store.py:load"]}],"where":"src/db"},{"id":"D","name":"util","lane":"main","main":false,"nodes":[{"id":"D1","title":"log","what":"在 log.py 第 1 行。被 3 处调用，其中 3 处在别的段；不调用这个项目里的别的函数。","code":["src/util/log.py:log"]}],"where":"src/util"}],"modules":[{"id":"sqlite3","name":"sqlite3","kind":"数据库","group":"数据库","what":"扫描在代码里认出它，有 1 处用到；还没有人审过。","match":["sqlite3"]}],"links":[{"from":"A2","to":"B1","label":"orders_queue"}],"history":[],"draft":{"by":"code","unreviewed":["A","B","C","D"],"coverage":{"files":9,"covered":9,"anchored":8,"left":[],"left_dirs":0,"aside":[{"why":"测试","files":1},{"why":"示例","files":1}]}},"start":"A1"}"#,
+        ),
+        (
+            shop_with_interrupts(),
+            r#"{"schema":2,"project":"shop","repo":"shop","root":".","summary":"由代码推出的草图：4 段、7 步，还没有人审过。","version":"草图","lanes":[{"id":"main","label":"主程序"},{"id":"isr","label":"中断"}],"stages":[{"id":"A","name":"api 等","lane":"main","main":true,"nodes":[{"id":"A1","title":"main","what":"在 app.py 第 1 行。没有找到调用它的地方；调用 handle。扫描认出它是入口。","code":["app.py:main"]},{"id":"A2","title":"handle","what":"在 routes.py 第 1 行。被 1 处调用；调用 parse、reply、process 等 4 个。","code":["src/api/routes.py:handle","src/api/routes.py:parse","src/api/views.py:reply"]}],"where":"src/api、app.py","handoff":"orders_queue"},{"id":"B","name":"core","lane":"main","main":true,"nodes":[{"id":"B1","title":"process","what":"在 orders.py 第 1 行。被 1 处调用，其中 1 处在别的段；调用 total、save、log。","code":["src/core/orders.py:process","src/core/orders.py:total"]},{"id":"B2","title":"refund","what":"在 refunds.py 第 1 行。没有找到调用它的地方；调用 save。","code":["src/core/refunds.py:refund"]}],"where":"src/core"},{"id":"C","name":"db","lane":"isr","main":true,"nodes":[{"id":"C1","title":"save","what":"在 store.py 第 1 行。被 2 处调用，其中 2 处在别的段；调用 connect、log。扫描认出它是中断。","code":["src/db/store.py:save","src/db/pool.py:connect"],"modules":["sqlite3:用"]},{"id":"C2","title":"load","what":"在 store.py 第 10 行。没有找到调用它的地方；调用 connect。扫描认出它是中断。","code":["src/db/store.py:load"]}],"where":"src/db"},{"id":"D","name":"util","lane":"main","main":false,"nodes":[{"id":"D1","title":"log","what":"在 log.py 第 1 行。被 3 处调用，其中 3 处在别的段；不调用这个项目里的别的函数。","code":["src/util/log.py:log"]}],"where":"src/util"}],"modules":[{"id":"sqlite3","name":"sqlite3","kind":"数据库","group":"数据库","what":"扫描在代码里认出它，有 1 处用到；还没有人审过。","match":["sqlite3"]}],"links":[{"from":"A2","to":"B1","label":"orders_queue"}],"history":[],"draft":{"by":"code","unreviewed":["A","B","C","D"],"coverage":{"files":9,"covered":9,"anchored":8,"left":[],"left_dirs":0,"aside":[{"why":"测试","files":1},{"why":"示例","files":1}]}},"start":"A1"}"#,
+        ),
+        (
+            two_mains(),
+            r#"{"schema":2,"project":"two","repo":"","root":".","summary":"由代码推出的草图：3 段、4 步，还没有人审过。","version":"草图","lanes":[{"id":"main","label":"主程序"}],"stages":[{"id":"A","name":"main","lane":"main","main":true,"nodes":[{"id":"A1","title":"main（server）","what":"在 main.rs 第 1 行。没有找到调用它的地方；调用 serve。","code":["server/main.rs:main"]}],"where":"server/main.rs"},{"id":"B","name":"serve","lane":"main","main":true,"nodes":[{"id":"B1","title":"serve","what":"在 serve.rs 第 1 行。被 1 处调用，其中 1 处在别的段；不调用这个项目里的别的函数。","code":["server/serve.rs:serve"]}],"where":"server/serve.rs"},{"id":"C","name":"args 等","lane":"main","main":false,"nodes":[{"id":"C1","title":"main（cli）","what":"在 main.rs 第 1 行。没有找到调用它的地方；调用 parse。","code":["cli/main.rs:main"]},{"id":"C2","title":"parse","what":"在 args.rs 第 1 行。被 1 处调用；不调用这个项目里的别的函数。","code":["cli/args.rs:parse"]}],"where":"cli/main.rs、cli/args.rs"}],"modules":[],"links":[],"history":[],"draft":{"by":"code","unreviewed":["A","B","C"],"coverage":{"files":4,"covered":4,"anchored":4,"left":[],"left_dirs":0,"aside":[]}},"start":"A1"}"#,
+        ),
+    ] {
+        assert_eq!(
+            serde_json::to_string(&compose(&input, "zh-CN", &mut |_| true)).unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn an_english_first_map_says_its_own_words_and_keeps_its_keys() {
+    let map = compose(&shop_with_interrupts(), "en", &mut |_| true);
+    assert_eq!(map["summary"], Words::new("en").summary(4, 7));
+    assert_eq!(map["version"], "Draft");
+    assert_eq!(stage_names(&map)[0], "api and more");
+    assert_eq!(
+        map["lanes"],
+        json!([{"id":"main","label":"Main program"},{"id":"isr","label":"Interrupts"}])
+    );
+    assert_eq!(map["draft"]["by"], "code");
+    assert_eq!(
+        map["draft"]["coverage"]["aside"],
+        json!([{"why":"测试","files":1},{"why":"示例","files":1}])
+    );
+    let stages = map["stages"].as_array().unwrap();
+    let nodes: Vec<_> = stages
+        .iter()
+        .flat_map(|s| s["nodes"].as_array().unwrap())
+        .collect();
+    let handle = nodes.iter().find(|n| n["title"] == "handle").unwrap();
+    assert!(handle["what"]
+        .as_str()
+        .unwrap()
+        .starts_with("In routes.py, line 1."));
+    assert!(nodes.iter().any(|n| n["modules"] == json!(["sqlite3:用"])));
+    assert_eq!(
+        map["modules"][0]["what"],
+        "The scan found it in the code, used in 1 place; nobody has reviewed it yet."
+    );
+    let displayed = [&map["summary"], &map["version"]]
+        .into_iter()
+        .chain(stages.iter().map(|s| &s["name"]))
+        .chain(map["lanes"].as_array().unwrap().iter().map(|l| &l["label"]))
+        .chain(nodes.iter().flat_map(|n| [&n["title"], &n["what"]]))
+        .chain(
+            map["modules"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| &m["what"]),
+        );
+    for field in displayed {
+        let text = field.as_str().unwrap();
+        assert_eq!(text.trim_end(), text);
+        assert!(!text.chars().any(|c| ('一'..='鿿').contains(&c)), "{text}");
+    }
+}
+
+#[path = "kernel_tests.rs"]
+mod kernel;

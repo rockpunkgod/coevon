@@ -1,5 +1,7 @@
 //! Pinned, one-shot external indexer. No provider DB is opened by ArchMap.
 mod functions;
+mod handoffs;
+pub use handoffs::{HandoffEdge, HandoffEvidence, HandoffSite};
 mod manifest;
 mod relations;
 mod unreadable;
@@ -22,6 +24,7 @@ use std::{
 };
 use tempfile::TempDir;
 const CBM_SHA: &str = "sha256:9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680";
+const MAX_ROWS: u64 = 100_000;
 /// Inputs identify the selected SDK. CBM never runs the driver or consumes its compile flags.
 pub struct BuildContext([PathBuf; 2]);
 impl BuildContext {
@@ -51,6 +54,9 @@ pub struct Index {
     executor: std::sync::Mutex<()>,
     entities_cache: std::sync::OnceLock<relations::Symbols>,
     calls_cache: std::sync::OnceLock<relations::CallGraph>,
+    node_count: Option<u64>,
+    edge_count: Option<u64>,
+    calls_hint: std::sync::OnceLock<Result<Option<u64>, String>>,
     binary: PathBuf,
     cache: TempDir,
     name: String,
@@ -121,13 +127,8 @@ impl Index {
         if ws.source.join(".codebase-memory/graph.db.zst").exists() {
             return Err("INDEX_STALE: shared index present".into());
         }
-        match crate::git::text(&ws.repo, &["rev-parse", "--show-toplevel"]) {
-            Ok(path) if dunce::canonicalize(&path).ok().as_ref() == Some(&ws.repo) => (),
-            Ok(_) => return Err("WORKSPACE_MISMATCH: expected Git checkout root".into()),
-            Err(_) if ws.repo.ancestors().any(|dir| dir.join(".git").exists()) => {
-                return Err("WORKSPACE_MISMATCH: Git checkout cannot be inspected".into())
-            }
-            Err(_) => (),
+        if crate::git::checkout_root(&ws.repo)? != ws.repo {
+            return Err("WORKSPACE_MISMATCH: expected Git checkout root".into());
         }
         let config = build
             .as_ref()
@@ -191,6 +192,9 @@ impl Index {
             executor: Default::default(),
             entities_cache: Default::default(),
             calls_cache: Default::default(),
+            node_count: None,
+            edge_count: None,
+            calls_hint: Default::default(),
             binary: binary.into(),
             cache,
             name,
@@ -279,6 +283,7 @@ impl Index {
         {
             return Err("WORKSPACE_MISMATCH".into());
         }
+        (index.node_count, index.edge_count) = graph_size(&state);
         for field in ["skipped_count", "excluded"] {
             index
                 .snapshot
@@ -316,6 +321,9 @@ impl Index {
     }
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshot
+    }
+    pub fn matches_workspace(&self, ws: &Workspace) -> bool {
+        self.repo == ws.repo && self.source == ws.source
     }
     /// Files the reader crashed on and that were left out, relative to the repository.
     pub fn unreadable(&self) -> Vec<String> {
@@ -408,10 +416,13 @@ impl Index {
         var: &str,
         columns: &[&str],
         wanted: Option<&[&str]>,
+        whole: Option<u64>,
     ) -> Result<Vec<Value>, String> {
-        match self.graph_rows(pattern, columns) {
-            Err(e) if too_large(&e) => (),
-            answer => return answer,
+        if whole_fits(whole) {
+            match self.graph_rows(pattern, columns) {
+                Err(e) if too_large(&e) => (),
+                answer => return answer,
+            }
         }
         let Some(kinds) = self.kinds_in(pattern, var, wanted)? else {
             return self.rows_under(pattern, var, columns, "");
@@ -537,7 +548,7 @@ impl Index {
     fn answered(&self, query: &str, columns: Option<&[&str]>) -> Result<Vec<Value>, String> {
         let q = self.call(
             "query_graph",
-            json!({"project":self.name, "query":query, "max_rows":100000}),
+            json!({"project":self.name, "query":query, "max_rows":MAX_ROWS}),
         )?;
         checked_rows(q, columns)
     }
@@ -564,6 +575,21 @@ impl Index {
         self.ensure_fresh()?;
         Ok(completed)
     }
+    fn call_count_hint(&self) -> Result<Option<u64>, String> {
+        if whole_fits(self.edge_count) {
+            return Ok(None);
+        }
+        self.calls_hint
+            .get_or_init(
+                || match self.call("get_graph_schema", json!({"project":self.name})) {
+                    Ok(schema) => Ok(calls_in_schema(&schema)),
+                    Err(e) if e == "CANCELLED" => Err(e),
+                    Err(_) => Ok(None),
+                },
+            )
+            .clone()
+    }
+
     fn calls(&self) -> Result<&relations::CallGraph, String> {
         if let Some(v) = self.calls_cache.get() {
             return Ok(v);
@@ -571,10 +597,12 @@ impl Index {
         let rows = self.all_rows(
             "MATCH (a)-[:CALLS]->(b)",
             "a",
-            &["a.qualified_name", "b.qualified_name"],
+            &CALL_COLUMNS,
             None,
+            self.call_count_hint()?,
         )?;
-        let graph = relations::CallGraph::new(&rows)?;
+        let additions = handoffs::collect(&self.repo, &self.definitions()?, &rows, &self.cancel)?;
+        let graph = relations::CallGraph::new(&rows, additions)?;
         self.ensure_fresh()?;
         Ok(self.calls_cache.get_or_init(|| graph))
     }
@@ -583,138 +611,219 @@ impl Index {
             return Ok(rows);
         }
 
-        let columns = [
-            "n.qualified_name",
-            "n.name",
-            "n.file_path",
-            "n.start_line",
-            "n.end_line",
-            "labels(n)",
-        ];
-        let rows = self.all_rows("MATCH (n)", "n", &columns, Some(&DEFINITION_KINDS))?;
-        let mut out = Vec::new();
+        let rows = self.all_rows(
+            "MATCH (n)",
+            "n",
+            &DEFINITION_COLUMNS,
+            Some(&DEFINITION_KINDS),
+            self.node_count,
+        )?;
         let parsed = manifest::local_definitions(&self.repo, &self.manifest, &self.cancel)?;
-        let mut by_name = std::collections::HashMap::new();
-        for (file, definitions) in &parsed {
-            for symbol in definitions {
-                if let Some(short) = symbol["qualified_name"]
-                    .as_str()
-                    .and_then(|s| s.rsplit('.').next())
-                {
-                    by_name
-                        .entry((file.as_str(), short))
-                        .or_insert_with(Vec::new)
-                        .push(symbol);
-                }
-            }
-        }
-        let mut linked = std::collections::BTreeSet::new();
-        for row in rows {
-            let (Some(qualified), Some(short), Some(rel)) =
-                (row[0].as_str(), row[1].as_str(), row[2].as_str())
-            else {
-                continue;
-            };
-            let Some(kind) = first_kind(&row[5], Some(&DEFINITION_KINDS))? else {
-                continue;
-            };
-            let root = if self.snapshot.root == "." {
-                ""
-            } else {
-                &self.snapshot.root
-            };
-            let rel = Path::new(root)
-                .join(rel)
-                .to_string_lossy()
-                .replace('\\', "/");
-            if Path::new(&rel)
-                .components()
-                .any(|c| !matches!(c, std::path::Component::Normal(_)))
-            {
-                return Err("WORKSPACE_MISMATCH".into());
-            }
-            if !self.includes(&rel) {
-                continue;
-            }
-            let line_number = |v: &Value| {
-                v.as_u64()
-                    .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-            };
-            let range = line_number(&row[3])
-                .zip(line_number(&row[4]))
-                .filter(|&(lo, hi)| lo > 0 && hi >= lo);
-            let line = range.map_or(0, |(lo, _)| lo);
-            let candidates = by_name
-                .get(&(rel.as_str(), short))
-                .into_iter()
-                .flatten()
-                .copied()
-                .filter(|s| {
-                    s["range"]["start_line"].as_u64().is_some_and(|v| v <= line)
-                        && s["range"]["end_line"].as_u64().is_some_and(|v| v >= line)
-                });
-            let mut matched = false;
-            for candidate in candidates {
-                matched = true;
-                linked.insert((
-                    rel.clone(),
-                    candidate["range"]["start_line"].as_u64(),
-                    candidate["qualified_name"].to_string(),
-                ));
-                out.push((qualified.to_owned(), candidate.clone()));
-            }
-            if matched {
-                continue;
-            }
-            let indexed = Path::new(row[2].as_str().unwrap());
-            let field = indexed
-                .with_extension("")
-                .to_string_lossy()
-                .replace(['/', char::from(92)], ".");
-            let prefix = format!("{}.{field}.", self.name);
-            let lang = match indexed
-                .extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or("unknown")
-            {
-                "cs" => "csharp",
-                "js" => "javascript",
-                "ts" => "typescript",
-                "rs" => "rust",
-                "py" => "python",
-                "h" => "c",
-                "cc" => "cpp",
-                s => s,
-            };
-            let mut symbol = json!({"file":rel,"qualified_name":qualified.strip_prefix(&prefix).unwrap_or(short),"kind":kind.to_lowercase(),"language":lang,"evidence":"graph"});
-            if let Some((lo, hi)) = range {
-                symbol["range"] = json!({"start_line":lo,"end_line":hi})
-            }
-            out.push((qualified.to_owned(), symbol));
-        }
-        for (file, symbols) in parsed {
-            for s in symbols {
-                let key = (
-                    file.clone(),
-                    s["range"]["start_line"].as_u64(),
-                    s["qualified_name"].to_string(),
-                );
-                if !linked.contains(&key) {
-                    out.push((
-                        format!("unlinked:{}:{}:{}", key.0, key.1.unwrap_or(0), key.2),
-                        s,
-                    ));
-                }
-            }
-        }
+        let root = if self.snapshot.root == "." {
+            ""
+        } else {
+            &self.snapshot.root
+        };
+        let symbols = merge_entities(rows, parsed, root, &self.name, |f| self.includes(f))?;
         self.ensure_fresh()?;
-        Ok(self
-            .entities_cache
-            .get_or_init(|| relations::Symbols::new(out)))
+        Ok(self.entities_cache.get_or_init(|| symbols))
     }
 }
+
+fn merge_entities(
+    rows: Vec<Value>,
+    parsed: std::collections::BTreeMap<String, Vec<Value>>,
+    root: &str,
+    project: &str,
+    includes: impl Fn(&str) -> bool,
+) -> Result<relations::Symbols, String> {
+    let mut out = Vec::new();
+    let mut by_name = std::collections::HashMap::new();
+    for (file, definitions) in &parsed {
+        for symbol in definitions {
+            if let Some(short) = symbol["qualified_name"]
+                .as_str()
+                .and_then(|s| s.rsplit('.').next())
+            {
+                by_name
+                    .entry((file.as_str(), short))
+                    .or_insert_with(Vec::new)
+                    .push(symbol);
+            }
+        }
+    }
+    let mut linked = std::collections::BTreeSet::new();
+    let mut counts = std::collections::HashMap::new();
+    for row in &rows {
+        if let (Some(file), Some(key)) = (row[2].as_str(), row[0].as_str()) {
+            *counts.entry((file, key)).or_insert(0usize) += 1;
+        }
+    }
+    for row in &rows {
+        let (Some(qualified), Some(short), Some(indexed_file)) =
+            (row[0].as_str(), row[1].as_str(), row[2].as_str())
+        else {
+            continue;
+        };
+        let Some(kind) = first_kind(&row[5], Some(&DEFINITION_KINDS))? else {
+            continue;
+        };
+        let rel = Path::new(root)
+            .join(indexed_file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if Path::new(&rel)
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+        {
+            return Err("WORKSPACE_MISMATCH".into());
+        }
+        if !includes(&rel) {
+            continue;
+        }
+        let line_number = |v: &Value| {
+            v.as_u64()
+                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        };
+        let range = line_number(&row[3])
+            .zip(line_number(&row[4]))
+            .filter(|&(lo, hi)| lo > 0 && hi >= lo);
+        let line = range.map_or(0, |(lo, _)| lo);
+        let indexed = Path::new(indexed_file);
+        let field = indexed
+            .with_extension("")
+            .to_string_lossy()
+            .replace(['/', char::from(92)], ".");
+        let prefix = format!("{project}.{field}.");
+        let local_name = qualified.strip_prefix(&prefix);
+        let candidates = by_name
+            .get(&(rel.as_str(), short))
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let mut exact = candidates
+            .iter()
+            .copied()
+            .filter(|s| s["kind"] == "function" && s["qualified_name"].as_str() == local_name);
+        let first = exact.next();
+        let unique_key = counts.get(&(indexed_file, qualified)) == Some(&1);
+        let prefer_body = first.is_some_and(|s| s["language"] == "c")
+            && unique_key
+            && kind == "Function"
+            && exact
+                .clone()
+                .any(|s| first.is_some_and(|f| f["branch"] != s["branch"]));
+        let preferred = if prefer_body || kind == "Macro" {
+            first.into_iter().chain(exact).max_by_key(|s| {
+                let lo = s["range"]["start_line"].as_u64().unwrap_or(0);
+                let hi = s["range"]["end_line"].as_u64().unwrap_or(lo);
+                (hi.saturating_sub(lo), std::cmp::Reverse(lo))
+            })
+        } else {
+            None
+        };
+        let contains_start = |s: &Value| {
+            s["range"]["start_line"].as_u64().is_some_and(|v| v <= line)
+                && s["range"]["end_line"].as_u64().is_some_and(|v| v >= line)
+        };
+        let by_start = line == 0 || candidates.iter().any(|s| contains_start(s));
+        let candidates = candidates.iter().copied().filter(|s| match preferred {
+            Some(chosen) => std::ptr::eq(*s, chosen),
+            None if by_start => contains_start(s),
+            // CBM can include the previous declaration's attribute in the node range.
+            None => {
+                s["node_start"].as_u64() == Some(line)
+                    && s["qualified_name"].as_str() == local_name
+                    && s["range"]["end_line"].as_u64() == range.map(|(_, hi)| hi)
+            }
+        });
+        let mut matched = false;
+        for candidate in candidates {
+            matched = true;
+            linked.insert((
+                rel.clone(),
+                candidate["range"]["start_line"].as_u64(),
+                candidate["qualified_name"].to_string(),
+            ));
+            out.push((qualified.to_owned(), candidate.clone()));
+        }
+        if matched {
+            continue;
+        }
+        let lang = match indexed
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("unknown")
+        {
+            "cs" => "csharp",
+            "js" => "javascript",
+            "ts" => "typescript",
+            "rs" => "rust",
+            "py" => "python",
+            "h" => "c",
+            "cc" => "cpp",
+            s => s,
+        };
+        let mut symbol = json!({"file":rel,"qualified_name":qualified.strip_prefix(&prefix).unwrap_or(short),"kind":kind.to_lowercase(),"language":lang,"evidence":"graph"});
+        if let Some((lo, hi)) = range {
+            symbol["range"] = json!({"start_line":lo,"end_line":hi})
+        }
+        out.push((qualified.to_owned(), symbol));
+    }
+    for (file, symbols) in parsed {
+        for s in symbols {
+            let key = (
+                file.clone(),
+                s["range"]["start_line"].as_u64(),
+                s["qualified_name"].to_string(),
+            );
+            if !linked.contains(&key) {
+                out.push((
+                    format!("unlinked:{}:{}:{}", key.0, key.1.unwrap_or(0), key.2),
+                    s,
+                ));
+            }
+        }
+    }
+    for (_, symbol) in &mut out {
+        if let Some(object) = symbol.as_object_mut() {
+            object.shift_remove("branch");
+            object.shift_remove("node_start");
+        }
+    }
+    Ok(relations::Symbols::new(out))
+}
 pub mod c_family;
+#[cfg(test)]
+mod entity_tests;
 pub mod python;
+
+const DEFINITION_COLUMNS: [&str; 6] = [
+    "n.qualified_name",
+    "n.name",
+    "n.file_path",
+    "n.start_line",
+    "n.end_line",
+    "labels(n)",
+];
+const CALL_COLUMNS: [&str; 2] = ["a.qualified_name", "b.qualified_name"];
+
+/// Total nodes and edges in the private index named by this status reply.
+fn graph_size(status: &Value) -> (Option<u64>, Option<u64>) {
+    (status["nodes"].as_u64(), status["edges"].as_u64())
+}
+
+fn calls_in_schema(schema: &Value) -> Option<u64> {
+    let calls = schema["edge_types"]
+        .as_array()?
+        .iter()
+        .find(|edge| edge["type"] == "CALLS")?;
+    calls["count"].as_u64()
+}
+
+/// An unknown count still needs the whole query. At the limit the reply could be truncated.
+fn whole_fits(whole: Option<u64>) -> bool {
+    whole.is_none_or(|n| n < MAX_ROWS)
+}
 
 /// The kinds of node that are definitions: what can become a step.
 const DEFINITION_KINDS: [&str; 9] = [
@@ -747,7 +856,7 @@ fn checked_rows(mut q: Value, columns: Option<&[&str]>) -> Result<Vec<Value>, St
     if !matches {
         return Err("ENGINE_ERROR: unexpected columns".into());
     }
-    if rows.len() >= 100000 {
+    if rows.len() as u64 >= MAX_ROWS {
         return Err("INCOMPLETE_COVERAGE".into());
     }
     if q["total"].as_u64() != Some(rows.len() as u64) {
@@ -865,6 +974,91 @@ fn wait_for_engine(
 mod supervision_tests {
     use super::*;
 
+    fn diagnostic_index() -> Index {
+        let repo = dunce::canonicalize(std::env::var("ARCHMAP_DIAG_REPO").unwrap()).unwrap();
+        let ws = Workspace {
+            source: repo.clone(),
+            repo,
+        };
+        Index::refresh(&Index::installed(), &ws).unwrap()
+    }
+
+    #[test]
+    #[ignore]
+    fn counts_on_the_private_index() {
+        let index = diagnostic_index();
+        let timed = |op| {
+            let start = Instant::now();
+            let reply = index.call(op, json!({"project":index.name})).unwrap();
+            eprintln!("{op} in {:.3} s: {reply}", start.elapsed().as_secs_f64());
+            reply
+        };
+        let status = timed("index_status");
+        let schema = timed("get_graph_schema");
+        let count = |query| {
+            let rows = index.answered(query, None).unwrap();
+            assert_eq!(rows.len(), 1, "{query}");
+            let value = &rows[0][0];
+            let n = value
+                .as_u64()
+                .or_else(|| value.as_str()?.parse().ok())
+                .unwrap();
+            eprintln!("{query}: {n}");
+            n
+        };
+        let nodes = count("MATCH (n) RETURN count(n)");
+        let calls = count("MATCH (a)-[:CALLS]->(b) RETURN count(a)");
+        assert_eq!(graph_size(&status).0, Some(nodes));
+        assert_eq!(index.node_count, Some(nodes));
+        assert_eq!(calls_in_schema(&schema), Some(calls));
+    }
+
+    #[test]
+    #[ignore]
+    fn whole_query_hints_preserve_row_order() {
+        let index = diagnostic_index();
+        let started = Instant::now();
+        let calls = index.call_count_hint().unwrap();
+        eprintln!(
+            "call count hint {calls:?} in {:.3} s",
+            started.elapsed().as_secs_f64()
+        );
+        for (pattern, var, columns, wanted, whole) in [
+            (
+                "MATCH (n)",
+                "n",
+                &DEFINITION_COLUMNS[..],
+                Some(&DEFINITION_KINDS[..]),
+                index.node_count,
+            ),
+            (
+                "MATCH (a)-[:CALLS]->(b)",
+                "a",
+                &CALL_COLUMNS[..],
+                None,
+                calls,
+            ),
+        ] {
+            let started = Instant::now();
+            let hinted = index
+                .all_rows(pattern, var, columns, wanted, whole)
+                .unwrap();
+            let hinted_time = started.elapsed();
+            let started = Instant::now();
+            let original = index.all_rows(pattern, var, columns, wanted, None).unwrap();
+            let original_time = started.elapsed();
+            let equal = hinted == original;
+            eprintln!(
+                "{pattern}: {} rows, hint {whole:?}, hinted {hinted_time:.3?}, no hint {original_time:.3?}, equal {equal}",
+                hinted.len()
+            );
+            assert!(equal, "{pattern}: the rows differ");
+            if wanted.is_none() && original.len() as u64 >= MAX_ROWS {
+                assert_eq!(whole, Some(original.len() as u64));
+            }
+        }
+    }
+
     /// Where the time goes when a large project is read, on ARCHMAP_DIAG_REPO with the reader from ARCHMAP_CBM. Runs only
     /// when asked; prints, asserts nothing.
     #[test]
@@ -930,32 +1124,23 @@ mod supervision_tests {
     #[test]
     #[ignore]
     fn asking_by_kind_brings_what_asking_by_folder_does() {
-        let repo = dunce::canonicalize(std::env::var("ARCHMAP_DIAG_REPO").unwrap()).unwrap();
-        let ws = Workspace {
-            repo: repo.clone(),
-            source: repo.clone(),
-        };
-        let index = Index::refresh(&Index::installed(), &ws).unwrap();
+        let index = diagnostic_index();
         let sorted = |rows: Vec<Value>| {
             let mut rows: Vec<String> = rows.iter().map(Value::to_string).collect();
             rows.sort_unstable();
             rows
         };
-        let columns = [
-            "n.qualified_name",
-            "n.name",
-            "n.file_path",
-            "n.start_line",
-            "n.end_line",
-            "labels(n)",
-        ];
-        let calls = ["a.qualified_name", "b.qualified_name"];
         for (pattern, var, columns, wanted) in [
-            ("MATCH (n)", "n", &columns[..], Some(&DEFINITION_KINDS[..])),
-            ("MATCH (a)-[:CALLS]->(b)", "a", &calls[..], None),
+            (
+                "MATCH (n)",
+                "n",
+                &DEFINITION_COLUMNS[..],
+                Some(&DEFINITION_KINDS[..]),
+            ),
+            ("MATCH (a)-[:CALLS]->(b)", "a", &CALL_COLUMNS[..], None),
         ] {
             let t = Instant::now();
-            let by_kind = index.all_rows(pattern, var, columns, wanted).unwrap();
+            let by_kind = index.all_rows(pattern, var, columns, wanted, None).unwrap();
             let fast = t.elapsed().as_secs_f64();
             let t = Instant::now();
             let mut by_folder = index.rows_under(pattern, var, columns, "").unwrap();
@@ -972,6 +1157,38 @@ mod supervision_tests {
             assert!(by_kind == by_folder, "{pattern}: the rows differ");
         }
     }
+    #[test]
+    fn size_fields_are_independent_unsigned_counts() {
+        assert_eq!(
+            graph_size(&json!({"nodes":10, "edges":20})),
+            (Some(10), Some(20))
+        );
+        assert_eq!(graph_size(&json!({"edges":0})), (None, Some(0)));
+        assert_eq!(graph_size(&json!({"nodes":-1})), (None, None));
+    }
+
+    #[test]
+    fn schema_count_belongs_to_the_calls_edge_type() {
+        let schema = json!({"edge_types":[{"type":"USES","count":8},{"type":"CALLS","count":0}]});
+        assert_eq!(calls_in_schema(&schema), Some(0));
+        for schema in [
+            json!({}),
+            json!({"edge_types":[{"type":"USES","count":8}]}),
+            json!({"edge_types":[{"type":"CALLS"}]}),
+            json!({"edge_types":[{"type":"CALLS","count":"100000"}]}),
+        ] {
+            assert_eq!(calls_in_schema(&schema), None);
+        }
+    }
+
+    #[test]
+    fn only_a_known_count_at_or_above_the_limit_skips_the_whole_query() {
+        assert!(whole_fits(None));
+        assert!(whole_fits(Some(MAX_ROWS - 1)));
+        assert!(!whole_fits(Some(MAX_ROWS)));
+        assert!(!whole_fits(Some(MAX_ROWS + 1)));
+    }
+
     #[test]
     fn only_kind_discovery_accepts_a_reader_chosen_column_name() {
         let reply = json!({"columns":["kind"], "total":1, "rows":[["[\"Field\",\"Method\"]"]]});

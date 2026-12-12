@@ -166,7 +166,7 @@ public sealed partial class ActivityPanel : UserControl
             if (entry.GetProperty("queued").GetBoolean()) panel.Children.Add(Kit.Hint(Tr.T("activity-s-in-do-list")));
             else panel.Children.Add(Kit.Secondary("", Tr.T("activity-add-do-list-again"), () => shell.Ask("recoverApproval", new { @event = Id(row) })));
         }
-        panel.Children.Add(Kit.Disclosure(Tr.T("todo-raw"), () => Kit.Mono(JsonSerializer.Serialize(data, new JsonSerializerOptions(HostClient.Json) { WriteIndented = true }))));
+        panel.Children.Add(Kit.Disclosure(Tr.T("todo-raw"), () => Kit.Code(JsonSerializer.Serialize(data, new JsonSerializerOptions(HostClient.Json) { WriteIndented = true }))));
         return Kit.Card(panel);
     }
 
@@ -197,7 +197,7 @@ public sealed partial class ActivityPanel : UserControl
             if (await Act(new { kind = "classify", code, step })) picks.Remove(code);
         };
         Changed();
-        return Kit.Inset(Kit.Column(8, Kit.Mono(code), Kit.Split(choice, save, 8)));
+        return Kit.Inset(Kit.Column(8, Kit.Code(code), Kit.Split(choice, save, 8)));
     }
 
     /// <summary>This panel already sits in a dialog, and Windows allows one at a time, so the check is a flyout.</summary>
@@ -206,7 +206,7 @@ public sealed partial class ActivityPanel : UserControl
         var done = new TaskCompletionSource<bool>();
         var flyout = new Flyout();
         var yes = Kit.Secondary("", Tr.T("activity-belongs-no-step"), () => { done.TrySetResult(true); flyout.Hide(); });
-        flyout.Content = Kit.Column(8, Kit.Strong(Tr.T("activity-confirm-belongs-no-step")), Kit.Mono(code), Kit.Hint(Tr.T("activity-once-confirmed-map-stops")), yes);
+        flyout.Content = Kit.Column(8, Kit.Strong(Tr.T("activity-confirm-belongs-no-step")), Kit.Code(code), Kit.Hint(Tr.T("activity-once-confirmed-map-stops")), yes);
         flyout.Closed += (_, _) => done.TrySetResult(false);
         flyout.ShowAt(at);
         return done.Task;
@@ -218,7 +218,7 @@ public sealed partial class ActivityPanel : UserControl
         foreach (var row in rows)
         {
             panel.Children.Add(Kit.Selectable(Res.Text(row.Text)));
-            if (row.Raw is { } raw) panel.Children.Add(Kit.Disclosure(Tr.T("todo-raw"), () => Kit.Mono(raw)));
+            if (row.Raw is { } raw) panel.Children.Add(Kit.Disclosure(Tr.T("todo-raw"), () => Kit.Code(raw)));
         }
         return Kit.Card(panel);
     }

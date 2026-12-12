@@ -84,6 +84,11 @@ pub fn set_aside(file: &str) -> Option<&'static str> {
     } else if matches!(lower.as_str(), "build" | "setup" | "noxfile" | "fabfile")
         && matches!(name.rsplit_once('.').map(|(_, e)| e), Some("rs" | "py"))
         && !dir_is(&["src", "lib", "source"])
+        || matches!(*name, "Makefile" | "makefile" | "GNUmakefile" | "Kbuild")
+        || name.starts_with("Makefile.")
+        || name.starts_with("Kconfig")
+        || name.ends_with(".mk")
+        || name.ends_with(".mak")
         || name.ends_with(".cmake")
         || name.eq_ignore_ascii_case("CMakeLists.txt")
     {
@@ -280,6 +285,20 @@ mod tests {
             set_aside("Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_core.c"),
             Some("第三方")
         );
+        for file in [
+            "net/ipv4/Makefile",
+            "Kconfig",
+            "Kconfig.debug",
+            "Makefile.am",
+            "Makefile.in",
+            "Kbuild",
+            "makefile",
+            "GNUmakefile",
+            "rules.mk",
+            "project.mak",
+        ] {
+            assert_eq!(set_aside(file), Some("构建脚本"), "{file}");
+        }
         assert_eq!(set_aside("Core/Src/main.c"), None);
         assert_eq!(set_aside("User/driver/chassis_link.cpp"), None);
     }

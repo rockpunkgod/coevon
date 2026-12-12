@@ -191,7 +191,7 @@
   ],
   "MACRO_DEF": "^\\s*#\\s*define\\s+([A-Za-z_$][\\w$]*)",
   "ASM_ALIAS": "^\\s*\\.(?:thumb_set|set|equ|weakref)\\s+([A-Za-z_$][\\w$]*)\\s*,",
-  "C_NOISE": "__attribute__\\s*\\(\\((?:[^()]|\\([^()]*\\))*\\)\\)|__declspec\\s*\\([^)]*\\)|__ISR\\s*\\([^)]*\\)|\\[\\[[^\\]]*\\]\\]|\\bextern\\s+\"C(?:\\+\\+)?\"|\\b__(?:weak|irq|interrupt|naked|inline|forceinline|ramfunc|STATIC_INLINE|INLINE|WEAK|IRQ|NO_RETURN|USED|RAMFUNC|NOINLINE|task|far|near|reentrant|init|exit)\\b(?:\\s*\\(\\s*\\))?|\\b[A-Z][A-Z0-9_]*_ATTR\\b|\\b(?:RAMFUNC|FORCE_INLINE|STATIC_INLINE|INLINE|NORETURN|WEAK|CODE_SECTION|FAST_FUNC)\\b",
+  "C_NOISE": "__attribute__\\s*\\(\\((?:[^()]|\\([^()]*\\))*\\)\\)|__declspec\\s*\\([^)]*\\)|__ISR\\s*\\([^)]*\\)|\\[\\[[^\\]]*\\]\\]|\\bextern\\s+\"C(?:\\+\\+)?\"|\\b__(?:weak|irq|interrupt|naked|inline|forceinline|ramfunc|STATIC_INLINE|INLINE|WEAK|IRQ|NO_RETURN|USED|RAMFUNC|NOINLINE|task|far|near|reentrant|init|exit)\\b(?:\\s*\\(\\s*\\))?|\\b[A-Z][A-Z0-9_]*_ATTR\\b|\\b(?:RAMFUNC|FORCE_INLINE|STATIC_INLINE|INLINE|NORETURN|WEAK|CODE_SECTION|FAST_FUNC)\\b|(?P<kernel_annotation>\\b(?:__rcu|__net_init|__percpu|__user|__iomem)\\b)",
   "VALUE_DEF": "^(\\s*)(?:export\\s+)?(?:(?:const|let|var|static|final|readonly|constexpr|inline)\\s+)*([A-Za-z_$][\\w$]*)\\s*(?::[^=\\n]*)?=",
   "skip": [
     ".cache",

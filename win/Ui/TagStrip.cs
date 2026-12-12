@@ -14,7 +14,7 @@ namespace ArchMap.Ui;
 /// <param name="Version">Content is rebuilt only when this changes.</param>
 /// <param name="Group">The heading a <see cref="SectionList"/> row sits under.</param>
 public sealed record TagItem(string Id, string Glyph, string Name, string Count, string Tone, bool Problem, string Version, Func<UIElement> Build,
-    string? Group = null);
+    string? Group = null, string? PinTip = null);
 
 /// <summary>
 /// The one way detail is folded away: named tags with a live count. One tag is open at a time, pinned ones stay open, and
@@ -158,6 +158,7 @@ public sealed partial class TagStrip : UserControl
     {
         var open = IsOpen(tag.Id);
         p.Icon.Glyph = tag.Glyph;
+        p.Icon.MirroredWhenRightToLeft = tag.Glyph == "\uE724";
         p.Name.Text = tag.Name;
         p.Arrow.Glyph = open ? Open : Closed;
         p.Button.IsChecked = open;
@@ -185,7 +186,7 @@ public sealed partial class TagStrip : UserControl
         var isPinned = pinned.Contains(tag.Id);
         var title = Kit.Strong(tag.Name, wrap: false);
         title.VerticalAlignment = VerticalAlignment.Center;
-        var pin = Kit.IconButton(isPinned ? Unpin : PinGlyph, isPinned ? Tr.T("tags-unpin", ("name", tag.Name)) : Tr.T("tags-pin-so-stays-open", ("name", tag.Name)), () => Pin(tag.Id));
+        var pin = Kit.IconButton(isPinned ? Unpin : PinGlyph, isPinned ? Tr.T("tags-unpin", ("name", tag.Name)) : tag.PinTip ?? Tr.T("tags-pin-so-stays-open", ("name", tag.Name)), () => Pin(tag.Id));
         var section = Kit.Inset(Kit.Column(8, Kit.Split(title, pin), tag.Build()));
         section.Padding = new Thickness(16, 8, 12, 16);
         section.Loaded += (_, _) => Moves.Enter(section, y: -8, milliseconds: 167);

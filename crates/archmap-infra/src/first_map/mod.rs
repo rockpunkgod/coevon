@@ -24,14 +24,19 @@ mod code;
 mod coverage;
 mod facts;
 mod input;
+mod kernel_tree;
 mod names;
 mod order;
 mod parts;
+pub(crate) mod registrations;
 mod settle;
 mod steps;
+mod words;
+use words::Words;
+pub use words::{is_nothing_to_draw, is_own_reason, nothing_to_draw, reviewed};
 
 pub use aside::set_aside;
-pub use input::{At, Found, Handoff, Input};
+pub use input::{At, Found, Handoff, Input, Registration, RegistrationSite};
 pub use names::short;
 
 use crate::{facts::Index, Workspace};
@@ -50,9 +55,11 @@ pub const MAX_STEPS: usize = 9;
 pub const MAX_CODE: usize = 9;
 
 /// Builds the map from the facts. `valid` says whether a code location passes the map check; only those go on the map.
-pub fn compose(input: &Input, valid: &mut dyn FnMut(&str) -> bool) -> Value {
-    let code = code::Code::new(input);
-    let parts = parts::Parts::new(&code, &input.project);
+pub fn compose(input: &Input, lang: &str, valid: &mut dyn FnMut(&str) -> bool) -> Value {
+    let words = Words::new(lang);
+    let mut code = code::Code::new(input);
+    code.start = code.select_start(valid);
+    let parts = parts::Parts::new(&code, &input.project, &words);
     let order = order::Order::new(&code, &parts);
 
     let mut taken = steps::Taken::new(code.len());
@@ -61,7 +68,7 @@ pub fn compose(input: &Input, valid: &mut dyn FnMut(&str) -> bool) -> Value {
     let letters: Vec<char> = ('A'..='Z').collect();
     for (rank, &p) in order.stages.iter().enumerate() {
         let sid = letters[stages.len()].to_string();
-        let Some(stage) = steps::stage(&code, &parts, p, &sid, &mut taken, valid) else {
+        let Some(stage) = steps::stage(&code, &parts, p, &sid, &mut taken, valid, &words) else {
             continue;
         };
         lanes_used.insert(stage.lane);
@@ -69,15 +76,15 @@ pub fn compose(input: &Input, valid: &mut dyn FnMut(&str) -> bool) -> Value {
             "id": sid, "name": parts.names[p], "lane": stage.lane, "main": order.main.contains(&p) && rank < order.main.len(),
             "nodes": stage.nodes,
         });
-        if let Some(wheres) = parts.where_of(p) {
+        if let Some(wheres) = parts.where_of(p, &words) {
             json["where"] = wheres.into();
         }
         stages.push(json);
     }
 
-    let between = between::Between::new(input, &code, &taken.assigned);
-    names::distinct_titles(&mut stages);
-    between.attach(&mut stages);
+    let between = between::Between::new(input, &code, &taken, &words);
+    names::distinct_titles(&mut stages, &words);
+    between.attach(&mut stages, &words);
     let coverage = coverage::of(input, &code, &stages, &taken.assigned);
     let steps: usize = stages
         .iter()
@@ -85,9 +92,9 @@ pub fn compose(input: &Input, valid: &mut dyn FnMut(&str) -> bool) -> Value {
         .sum();
     let mut map = json!({
         "schema": 2, "project": input.project, "repo": input.repo, "root": ".",
-        "summary": format!("由代码推出的草图：{} 段、{} 步，还没有人审过。", stages.len(), steps),
-        "version": "草图",
-        "lanes": code::lanes(&lanes_used), "stages": stages, "modules": between.modules, "links": between.links, "history": [],
+        "summary": words.summary(stages.len(), steps),
+        "version": words.say("first-map-version", &[]),
+        "lanes": code::lanes(&lanes_used, &words), "stages": stages, "modules": between.modules, "links": between.links, "history": [],
         "draft": {
             "by": "code",
             "unreviewed": [],
@@ -110,33 +117,40 @@ pub fn compose(input: &Input, valid: &mut dyn FnMut(&str) -> bool) -> Value {
     map
 }
 
-/// What a code reader says when there is nothing in the code to draw: no function that can become a step.
-pub const NOTHING_TO_DRAW: &str =
-    "代码里没有找到能放进地图的函数：可能都是测试、示例或者不支持的语言。";
-
 /// The first map from facts already read: the index, and the repository on disk for the scanner and the check.
 pub fn from_index(
     repo: &Path,
     project: &str,
+    lang: &str,
     index: &Index,
     progress: &(dyn Fn(&'static str) + Sync),
 ) -> Result<Value, String> {
-    let repo = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
-    let input = facts::read(&repo, project, index)?;
+    let snapshot = index.snapshot();
+    let checkout = Path::new(&snapshot.repo_path);
+    let source = checkout.join(&snapshot.root);
+    let requested = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
+    if requested != source && requested != checkout {
+        return Err("WORKSPACE_MISMATCH: index belongs to a different source".into());
+    }
+    let input = facts::read(&source, project, index)?;
     progress("drafting");
-    let mut valid = settle::validator(&repo)?;
-    let mut map = compose(&input, &mut valid);
+    let mut valid = settle::validator(&source)?;
+    let mut map = compose(&input, lang, &mut valid);
+    map["root"] = snapshot.root.clone().into();
     // Files the code reader crashed on were left out; the draft names them.
     let unreadable = index.unreadable();
     if !unreadable.is_empty() {
-        map["draft"]["coverage"]["unreadable"] = unreadable.into();
+        map["draft"]["coverage"]["unreadable"] = unreadable
+            .iter()
+            .map(|f| crate::map_code::in_map(&snapshot.root, f))
+            .collect();
     }
     if map["stages"].as_array().is_none_or(Vec::is_empty) {
         index.ensure_fresh()?;
-        return Err(NOTHING_TO_DRAW.into());
+        return Err(nothing_to_draw(lang));
     }
     progress("checking");
-    let map = settle::settle(map, &repo)?;
+    let map = settle::settle(map, checkout, &source, &Words::new(lang))?;
     // Scanning and validating anchors read the live files after the graph was built.
     index.ensure_fresh()?;
     Ok(map)
@@ -148,19 +162,30 @@ pub fn from_index(
 pub fn build(
     repo: &Path,
     project: &str,
+    lang: &str,
     cancel: Arc<AtomicBool>,
     progress: &(dyn Fn(&'static str) + Sync),
-) -> Result<(Value, Index), String> {
-    let repo = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
-    let ws = Workspace {
-        repo: repo.clone(),
-        source: repo.clone(),
-    };
-    let index = Index::refresh_reporting(&Index::installed(), &ws, None, cancel, progress)?;
+) -> Result<(Value, Option<Index>), String> {
+    let ws = Workspace::for_source(repo)?;
+    build_in(&ws, project, lang, cancel, progress)
+}
+
+/// Draw an already bound map without rediscovering or changing its source scope.
+pub fn build_in(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    cancel: Arc<AtomicBool>,
+    progress: &(dyn Fn(&'static str) + Sync),
+) -> Result<(Value, Option<Index>), String> {
+    if let Some(map) = kernel_tree::overview(ws, project, lang, &cancel, progress)? {
+        return Ok((map, None));
+    }
+    let index = Index::refresh_reporting(&Index::installed(), ws, None, cancel, progress)?;
     progress("relating");
     index.warm()?;
-    let map = from_index(&repo, project, &index, progress)?;
-    Ok((map, index))
+    let map = from_index(&ws.source, project, lang, &index, progress)?;
+    Ok((map, Some(index)))
 }
 
 #[cfg(test)]

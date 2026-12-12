@@ -176,6 +176,39 @@ svg.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor
 .view { min-height: 0; overflow: auto; padding: 4px 20px 24px 24px; }
 .view[hidden] { display: none !important; }
 .view.graph-view { padding: 0; overflow: hidden; position: relative; }
+#btn-pane[hidden] { display: none; }
+.source-layout { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+.source-breadcrumb, .source-actions, .source-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.source-breadcrumb span { color: var(--text-2); }
+.source-breadcrumb .btn { height: auto; min-height: 30px; overflow-wrap: anywhere; }
+.source-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
+.source-heading h2, .source-detail h2 { margin: 0; font: 600 22px/1.25 var(--font-display); overflow-wrap: anywhere; }
+.source-heading span, .source-meta { color: var(--text-2); font-size: 12px; }
+.source-mosaic { display: grid; gap: 10px; min-width: 0; }
+.source-treemap { position: relative; height: clamp(310px, 45vh, 500px); }
+.source-tile { position: absolute; border: 0; padding: 0; border-radius: 5px; overflow: hidden; cursor: pointer; color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; line-height: 1.2; font-size: 12px; font-variant-numeric: tabular-nums; }
+.source-tile:hover, .source-tile:focus-visible { filter: brightness(1.14); box-shadow: inset 0 0 0 2px white; }
+.source-tile .mono { line-height: 1.15; }
+.source-tile span { opacity: 0.94; }
+.source-tile .source-category { position: absolute; top: 13px; left: 15px; }
+.source-mosaic .source-meta { overflow-wrap: anywhere; }
+@media (forced-colors: active) { .source-tile { border: 1px solid ButtonText; } }
+.source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; }
+.source-card { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 3px 8px; align-items: center; min-height: 62px; padding: 9px 11px 12px; overflow: hidden; text-align: start; }
+.source-card:hover, .source-row:hover { background: var(--control-hover); box-shadow: var(--shadow-card); }
+.source-card .ic, .source-row .ic { color: var(--accent-fg); }
+.source-card .source-meta { grid-column: 2; }
+.source-card .mono, .source-row .mono { overflow-wrap: anywhere; }
+.source-meter { position: absolute; inset: auto auto 0 0; height: 3px; background: var(--accent); }
+.source-rows { display: grid; gap: 2px; }
+.source-children { grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 4px 8px; }
+.source-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; text-align: start; }
+.source-row .mono { flex: 1; }
+.source-detail { display: grid; gap: 12px; padding: 16px; }
+.source-detail code { overflow-wrap: anywhere; padding: 8px 10px; background: var(--input); border: 1px solid var(--control-stroke); border-radius: 4px; }
+.source-groups .body { display: grid; gap: 12px; }
+.source-group { margin: 0; display: grid; gap: 4px; }
+.source-group .source-row { flex-wrap: wrap; }
 
 /* controls */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 4px;
@@ -492,6 +525,7 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
       <section class="view" id="view-flow" aria-label="流程"></section>
       <section class="view graph-view" id="view-graph" aria-label="全图" hidden><div class="canvas" id="canvas" tabindex="0" aria-label="全图画布：拖动平移，Ctrl+滚轮缩放"></div></section>
       <section class="view" id="view-modules" aria-label="接口" hidden></section>
+      <section class="view" id="view-source" aria-label="源码目录" hidden></section>
       <section class="view" id="view-changes" aria-label="改动" hidden></section>
       <div class="infobar" id="infobar" role="status" hidden>
         <svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8"/></svg>
@@ -532,7 +566,17 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
 <script>
 (() => {
 'use strict';
-const DATA = JSON.parse(document.getElementById('arch-data').textContent);
+const BOOK = JSON.parse(document.getElementById('arch-data').textContent);
+const SUBMAPS = new Map(Object.entries(BOOK.submaps || {}));
+const submap = new URLSearchParams(location.search).get('submap');
+const DATA = SUBMAPS.get(submap) || BOOK;
+function openMapPage(path) {
+  const url = new URL(location.href);
+  url.hash = '';
+  if (path) url.searchParams.set('submap', path);
+  else url.searchParams.delete('submap');
+  location.assign(url.href);
+}
 const $ = id => document.getElementById(id);
 const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -575,6 +619,8 @@ const ICONS = {
   terminal: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4 6l2 2-2 2M8 10.5h4"/>',
   clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
   stage: '<rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5 5.5h6M5 8h6M5 10.5h3.5"/>',
+  folder: '<path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.2L8 4h5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12Z"/>',
+  file: '<path d="M3.5 2h5L12.5 6v8h-9ZM8.5 2v4h4M6 9h4M6 11h4"/>',
   dot: '<circle cx="8" cy="8" r="3"/>'
 };
 const icon = (name, extra = '') => `<svg class="ic ${extra}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name] || ICONS.dot}</svg>`;
@@ -595,6 +641,7 @@ const MODULES = DATA.modules || [];
 const MLINKS = DATA.module_links || {};
 const EDGES = DATA.edges || [];
 const SYSTEMS = DATA.systems || [];
+const SOURCE_TREE = DATA.overview?.kind === 'source_tree' && DATA.overview.tree ? DATA.overview.tree : null;
 const nodes = [], byId = {}, stageById = {}, modById = {};
 for (const s of stages) { stageById[s.id] = s; for (const n of s.nodes) { n.stage = s; nodes.push(n); byId[n.id] = n; } }
 for (const m of MODULES) { modById[m.id] = m; m.users = []; }
@@ -635,13 +682,13 @@ function trace(start, dir) {
 }
 
 // ------------------------------------------------------------------ persistence (per viewer, best effort)
-const KEY = 'archmap:' + (DATA.project || '');
+const KEY = 'archmap:' + (DATA.project || '') + (SOURCE_TREE ? ':source_tree' : '');
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(state.saveable())); } catch (e) { /* storage unavailable */ } };
 
 const state = {
-  view: ['flow', 'graph', 'modules', 'changes'].includes(saved.view) ? saved.view : 'flow',
+  view: ['flow', 'graph', 'modules', 'changes'].includes(saved.view) ? saved.view : SOURCE_TREE ? 'source' : 'flow',
   sel: [], anchor: null, focus: null,
   traceDir: null, traced: new Map(),
   query: '', matches: null,
@@ -691,13 +738,13 @@ function around(ids) {
   const lf = lineOf(first), ll = lineOf(last);
   return [lf[lf.indexOf(first) - 1] || null, ll[ll.indexOf(last) + 1] || null];
 }
-function copyText(text, done) {
+function copyText(text, done, failed = '浏览器没有允许复制：已在右侧预览里显示全文，请手动复制。') {
   const fallback = () => {
     const ta = el('textarea', { style: 'position:fixed;left:-9999px;top:0' });
     ta.value = text; document.body.append(ta); ta.select();
     let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
     ta.remove();
-    info(ok ? done : '浏览器没有允许复制：已在右侧预览里显示全文，请手动复制。');
+    info(ok ? done : failed);
   };
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => info(done), fallback);
@@ -727,6 +774,7 @@ const VIEWS = [
   { id: 'modules', label: '接口', icon: 'plug', key: 'Ctrl+3', sub: () => MODULES.length ? `${MODULES.length} 个接口模块` : '还没有导入接口模块' },
   { id: 'changes', label: '改动', icon: 'changes', key: 'Ctrl+4', sub: () => `改动清单 ${state.basket.length} 条 · 最近改动 ${(DATA.history || []).length} 次` }
 ];
+if (SOURCE_TREE) VIEWS.push({ id: 'source', label: '源码目录', icon: 'folder', sub: sourceSummary });
 function renderNav() {
   const nav = $('nav');
   if (!nav.dataset.built) {
@@ -759,13 +807,25 @@ function renderNav() {
 function applyShell() {
   const shell = $('shell');
   shell.classList.toggle('nav-compact', state.navCompact);
-  shell.classList.toggle('no-details', !state.details);
+  shell.classList.toggle('no-details', !state.details || state.view === 'source');
+  if (SOURCE_TREE) $('btn-pane').hidden = state.view === 'source';
   shell.style.setProperty('--details-w', Math.max(300, Math.min(640, state.detailsW)) + 'px');
 }
 function replay(node, cls) { if (!node) return; node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
 function setView(id) {
-  const changed = state.view !== id;
+  const previous = state.view;
+  const changed = previous !== id;
   state.view = id;
+  if (SOURCE_TREE) {
+    applyShell();
+    if (id === 'source' || previous === 'source') {
+      $('q').placeholder = id === 'source' ? '搜索文件名或目录路径' : '搜索步骤、接口、文件或函数';
+      $('q').value = id === 'source' ? sourceExplorer.query : state.query;
+      $('hits').textContent = id === 'source' || !state.matches ? '' : state.matches.size;
+    }
+    if (id === 'flow' && !$('view-flow').childElementCount) renderFlow();
+    renderStatus();
+  }
   for (const v of VIEWS) $('view-' + v.id).hidden = v.id !== id;
   if (changed) { replay($('view-' + id), 'enter'); replay(document.querySelector('.page-head'), 'enter'); }
   const v = VIEWS.find(x => x.id === id);
@@ -775,6 +835,7 @@ function setView(id) {
   renderNav();
   renderCommands();
   if (id === 'graph') ensureGraph();
+  if (id === 'source') renderSource();
   if (id === 'modules') renderModules();
   if (id === 'changes') renderChanges();
   applyHighlights();
@@ -788,6 +849,12 @@ function cmd(label, iconName, onclick, opts = {}) {
 function renderCommands() {
   const bar = $('commandbar');
   bar.replaceChildren();
+  if (DATA !== BOOK) bar.append(cmd('返回源码总览', 'folder', () => openMapPage(null)));
+  if (state.view === 'source') {
+    bar.append(cmd('源码根目录', 'folder', () => openSourceFolder('.')),
+      cmd('打开流程图', 'flow', () => setView('flow')));
+    return;
+  }
   const none = !state.sel.length;
   bar.append(
     cmd('下游', 'down', () => setTrace('down'), { cls: 'trace-down', pressed: state.traceDir === 'down', disabled: none, tip: '追踪下游：改这里会影响到哪', key: 'D' }),
@@ -1498,6 +1565,277 @@ function renderChanges() {
   }
 }
 
+// ------------------------------------------------------------------ source directory view
+const SOURCE_PAGE_SIZE = 80;
+const sourceCount = new Intl.NumberFormat('zh-CN');
+const sourceExplorer = {
+  dir: '.', file: '', query: '', page: 0, focusRootFiles: false, index: null, searchable: null
+};
+const sourceBase = path => path.slice(path.lastIndexOf('/') + 1);
+const sourceParent = path => path.slice(0, Math.max(0, path.lastIndexOf('/'))) || '.';
+const sourceJoin = (dir, name) => dir === '.' ? name : dir + '/' + name;
+
+function sourceIndex() {
+  if (sourceExplorer.index) return sourceExplorer.index;
+  const dirs = new Map(Object.entries(SOURCE_TREE).map(([path, files]) => [
+    path, { files: Array.isArray(files) ? files : [], children: [], total: 0 }
+  ]));
+  if (!dirs.has('.')) dirs.set('.', { files: [], children: [], total: 0 });
+  for (const path of dirs.keys()) {
+    if (path !== '.') dirs.get(sourceParent(path))?.children.push(path);
+  }
+  const order = ['.'];
+  for (let i = 0; i < order.length; i++) {
+    const children = dirs.get(order[i]).children;
+    children.sort();
+    for (const child of children) order.push(child);
+  }
+  for (let i = order.length - 1; i >= 0; i--) {
+    const dir = dirs.get(order[i]);
+    dir.total = dir.files.length;
+    for (const child of dir.children) dir.total += dirs.get(child).total;
+  }
+  sourceExplorer.index = dirs;
+  return dirs;
+}
+function sourceSummary() {
+  const dirs = sourceIndex();
+  return `${sourceCount.format(dirs.get('.').total)} 个文件 · ${sourceCount.format(dirs.size - 1)} 个目录`;
+}
+function sourceFolders(node) {
+  if (!Array.isArray(node.folders)) return [];
+  return node.folders.length ? uniq(node.folders).filter(path => sourceIndex().has(path)) : ['.'];
+}
+function openSourceFolder(dir, rootFiles = false) {
+  Object.assign(sourceExplorer, { dir, file: '', page: 0, query: '', focusRootFiles: rootFiles });
+  if (state.view !== 'source') return;
+  $('q').value = '';
+  renderSource();
+  if (!rootFiles) $('view-source').querySelector('.source-breadcrumb [aria-current]')?.focus();
+}
+function openSourceFile(file, parent) {
+  Object.assign(sourceExplorer, { dir: parent, file, page: 0, query: '' });
+  $('q').value = '';
+  renderSource();
+  $('view-source').querySelector('.source-detail .cmd')?.focus();
+}
+function runSourceSearch() {
+  Object.assign(sourceExplorer, { query: $('q').value, page: 0 });
+  renderSource();
+}
+function sourceHeading(title, meta) {
+  return el('div', { class: 'source-heading' }, el('h2', { text: title }), meta && el('span', { text: meta }));
+}
+function sourceBreadcrumb(dir) {
+  const breadcrumb = el('nav', { class: 'source-breadcrumb', 'aria-label': '当前目录路径' });
+  const parts = dir === '.' ? [] : dir.split('/');
+  const root = el('button', { class: 'btn subtle', text: '源码根目录',
+    'aria-current': !parts.length ? 'location' : null, onclick: () => openSourceFolder('.') });
+  breadcrumb.append(root);
+  let path = '';
+  for (const part of parts) {
+    path = path ? path + '/' + part : part;
+    const target = path;
+    breadcrumb.append(el('span', { text: '/', 'aria-hidden': 'true' }),
+      el('button', { class: 'btn subtle mono', text: part, 'aria-current': path === dir ? 'location' : null,
+        onclick: () => openSourceFolder(target) }));
+  }
+  return breadcrumb;
+}
+function sourceRow(path, folder, label, parent) {
+  return el('button', { class: 'btn subtle source-row', title: path,
+    onclick: () => folder ? openSourceFolder(path) : openSourceFile(path, parent) },
+    el('span', { html: icon(folder ? 'folder' : 'file') }),
+    el('span', { class: 'mono', text: label }),
+    folder ? el('span', { class: 'source-meta', text: `${sourceCount.format(sourceIndex().get(path).total)} 个文件` }) : null);
+}
+function sourcePagedRows(items, row) {
+  const page = sourceExplorer.page, start = page * SOURCE_PAGE_SIZE;
+  const rows = el('div', { class: 'source-rows' });
+  for (const item of items.slice(start, start + SOURCE_PAGE_SIZE)) rows.append(row(item));
+  if (items.length <= SOURCE_PAGE_SIZE) return rows;
+  const goto = next => {
+    sourceExplorer.page = next;
+    renderSource(false);
+    $('view-source').querySelector('.source-pages button:not(:disabled)')?.focus({ preventScroll: true });
+  };
+  const range = `${sourceCount.format(start + 1)}–${sourceCount.format(Math.min(start + SOURCE_PAGE_SIZE, items.length))} / ${sourceCount.format(items.length)}`;
+  rows.append(el('div', { class: 'source-pages' },
+    el('button', { class: 'btn', text: '上一页', disabled: page === 0, onclick: () => goto(page - 1) }),
+    el('span', { class: 'source-meta', text: range, 'aria-live': 'polite' }),
+    el('button', { class: 'btn', text: '下一页', disabled: start + SOURCE_PAGE_SIZE >= items.length, onclick: () => goto(page + 1) })));
+  return rows;
+}
+function renderSourceSearch(host, terms) {
+  if (!sourceExplorer.searchable) {
+    sourceExplorer.searchable = [];
+    for (const [dir, { files }] of sourceIndex()) {
+      if (dir !== '.') sourceExplorer.searchable.push({ path: dir, folded: dir.toLowerCase(), folder: true });
+      for (const name of files) {
+        const path = sourceJoin(dir, name);
+        sourceExplorer.searchable.push({ path, folded: path.toLowerCase(), dir });
+      }
+    }
+  }
+  const hits = sourceExplorer.searchable.filter(item => terms.every(term => item.folded.includes(term)));
+  $('hits').textContent = sourceCount.format(hits.length);
+  const results = el('div', { class: 'source-results' });
+  results.append(hits.length ? sourcePagedRows(hits, item => sourceRow(item.path, item.folder, item.path, item.dir))
+    : el('p', { class: 'source-meta', text: '没有匹配的文件或目录。' }));
+  host.append(sourceHeading('搜索结果', `${sourceCount.format(hits.length)} 项`), results);
+}
+function renderSourceGroups() {
+  const groupBody = el('div', { class: 'body' });
+  for (const stage of stages) {
+    const folders = uniq(stage.nodes.flatMap(sourceFolders));
+    if (!folders.length) continue;
+    const paths = el('div', { class: 'source-actions' });
+    for (const path of folders) paths.append(el('button', { class: 'btn subtle mono',
+      text: path === '.' ? '根目录文件' : path, onclick: () => openSourceFolder(path, path === '.') }));
+    groupBody.append(el('div', { class: 'source-group' }, el('strong', { text: stage.name }), paths));
+  }
+  if (!groupBody.childElementCount) return null;
+  return el('details', { class: 'expander source-groups' }, el('summary', {},
+    el('span', { html: icon('stage') }), el('strong', { text: '按地图分组浏览' }), el('span', { html: icon('chevron', 'chev') })), groupBody);
+}
+// Binary treemap: split the longest axis near half of the accumulated weight.
+// The same recursive file totals drive the chart, directory list and search.
+let sourceResize;
+function sourceTreemap(dir, current) {
+  const dirs = sourceIndex();
+  const items = current.children.map(path => ({ path, count: dirs.get(path).total })).filter(item => item.count);
+  if (items.length < 3) return null;
+  if (current.files.length) items.push({ path: dir, count: current.files.length, files: true });
+  items.sort((a, b) => b.count - a.count);
+  const colors = ['#605287', '#497349', '#994e55', '#356589', '#17686b', '#335887', '#804a68', '#566685', '#77533c', '#536f56', '#54616e'];
+  const groups = new Map();
+  stages.forEach((stage, i) => {
+    for (const path of stage.nodes.flatMap(sourceFolders)) groups.set(path, i);
+  });
+  const chart = el('div', { class: 'source-treemap' });
+  const heading = sourceHeading('文件分布', '面积表示文件数量，含子目录 · 点击区块进入目录');
+  const caption = heading.lastChild, hint = caption.textContent;
+  items.forEach((item, i) => {
+    const { path, count, files } = item;
+    let root = path;
+    while (root !== '.' && !groups.has(root)) root = sourceParent(root);
+    const group = root === '.' && path !== '.' ? undefined : groups.get(root);
+    const label = files ? '本层文件' : sourceBase(path);
+    const value = sourceCount.format(count);
+    const share = (100 * count / current.total).toFixed(1);
+    const detail = [files ? sourceJoin(path, label) : path, stages[group]?.name, value + ' 个文件', share === '0.0' ? '<0.1%' : share + '%'].filter(Boolean).join(' · ');
+    const show = () => caption.textContent = detail, clear = () => caption.textContent = hint;
+    const tile = el('button', { class: 'source-tile', title: detail, 'aria-label': detail,
+      onmouseenter: show, onmouseleave: clear, onfocus: show, onblur: clear,
+      onclick: () => openSourceFolder(path, !!files) });
+    const color = colors[(group ?? i) % colors.length];
+    tile.style.background = color;
+    if (dir !== '.' && group != null) tile.style.background = `color-mix(in srgb, ${color}, #182336 ${(i % 5) * 8}%)`;
+    Object.assign(item, { tile, label, value, share, category: groups.has(path) ? stages[group]?.name : null });
+    chart.append(tile);
+  });
+  function place(start, end, total, x, y, w, h) {
+    if (end - start > 1) {
+      let mid = start + 1, left = items[start].count;
+      while (mid < end - 1 && 2 * left + items[mid].count < total) left += items[mid++].count;
+      const wide = w >= h, part = (wide ? w : h) * left / total;
+      place(start, mid, left, x, y, wide ? part : w, wide ? h : part);
+      place(mid, end, total - left, wide ? x + part : x, wide ? y : y + part, wide ? w - part : w, wide ? h : h - part);
+      return;
+    }
+    const { tile, label, value, share, category } = items[start];
+    const gap = Math.min(3, w / 7, h / 7);
+    Object.assign(tile.style, { left: x + 'px', top: y + 'px', width: w - gap + 'px', height: h - gap + 'px' });
+    tile.replaceChildren();
+    const size = Math.min(32, Math.max(13, Math.floor(Math.sqrt(w * h) / 14)), Math.floor((w - 14) / (0.63 * units(label))), Math.floor(h / 2));
+    if (size < 12 || h < 26) return;
+    if (category && h >= 152 && w > units(category) * 7 + 40) tile.append(el('span', { class: 'source-category', text: category }));
+    tile.append(el('strong', { class: 'mono', text: label, style: 'font-size:' + size + 'px' }));
+    if (h > size * 1.2 + 35 && w > value.length * 8 + 18) {
+      const text = w > 175 ? value + ' 个文件 · ' + share + '%' : value;
+      tile.append(el('span', { text }));
+    }
+  }
+  sourceResize = new ResizeObserver(([entry]) => {
+    const { width, height } = entry.contentRect;
+    if (width && height) place(0, items.length, current.total, 0, 0, width, height);
+  });
+  sourceResize.observe(chart);
+  return el('section', { class: 'source-mosaic', 'aria-label': '目录文件数量矩形树图' }, heading, chart);
+}
+function renderSource(resetScroll = true) {
+  sourceResize?.disconnect();
+  sourceResize = null;
+  const host = $('view-source');
+  const { dir, file, query, focusRootFiles } = sourceExplorer;
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const layout = el('div', { class: 'source-layout' });
+  host.replaceChildren(layout);
+  if (resetScroll) host.scrollTop = 0;
+  if (terms.length) { renderSourceSearch(layout, terms); return; }
+  $('hits').textContent = '';
+  if (dir !== '.' || file) layout.append(sourceBreadcrumb(dir));
+  if (SUBMAPS.size) {
+    const available = el('div', { class: 'source-actions' });
+    for (const path of SUBMAPS.keys()) {
+      if (dir !== '.' && path !== dir && !path.startsWith(dir + '/')) continue;
+      available.append(el('button', { class: 'btn mono', text: path, onclick: () => openMapPage(path) }));
+    }
+    if (available.childElementCount) {
+      available.prepend(el('strong', { text: '打开子系统地图' }));
+      layout.append(available);
+    }
+  }
+  if (file) {
+    layout.append(el('section', { class: 'source-detail card', 'aria-label': '文件路径' },
+      el('h2', { text: sourceBase(file) }),
+      el('code', { class: 'mono', text: file, 'aria-label': '相对路径' }),
+      el('div', { class: 'source-actions' },
+        cmd('复制相对路径', 'copy', () => copyText(file, '已复制相对路径', '浏览器没有允许复制，可选中文件路径后手动复制。')),
+        el('button', { class: 'btn', text: '返回所在目录', onclick: () => openSourceFolder(dir) }))));
+    return;
+  }
+  const current = sourceIndex().get(dir);
+  if (dir !== '.') layout.append(el('div', { class: 'source-actions' },
+    el('button', { class: 'btn', text: '返回上一级', onclick: () => openSourceFolder(sourceParent(dir)) })));
+  const mosaic = sourceTreemap(dir, current);
+  if (mosaic) layout.append(mosaic);
+  if (dir === '.') {
+    const groups = renderSourceGroups();
+    if (groups) layout.append(groups);
+  }
+  if (current.children.length) {
+    layout.append(sourceHeading(dir === '.' ? '顶级目录' : '子目录', `${sourceCount.format(current.children.length)} 个目录`));
+    if (dir === '.' && current.children.length <= SOURCE_PAGE_SIZE) {
+      const grid = el('div', { class: 'source-grid' });
+      for (const path of current.children) {
+        const count = sourceIndex().get(path).total;
+        const percent = current.total ? (count / current.total) * 100 : 0;
+        grid.append(el('button', { class: 'card source-card', onclick: () => openSourceFolder(path) },
+          el('span', { html: icon('folder') }), el('strong', { class: 'mono', text: path }),
+          el('span', { class: 'source-meta', text: `${sourceCount.format(count)} 个文件` }),
+          el('span', { class: 'source-meter', style: `width:${percent}%`, 'aria-hidden': 'true' })));
+      }
+      layout.append(grid);
+    } else {
+      const children = el('div', { class: 'source-rows source-children' });
+      for (const path of current.children) children.append(sourceRow(path, true, sourceBase(path)));
+      layout.append(children);
+    }
+  }
+  const fileHeading = sourceHeading(dir === '.' ? '根目录文件' : '文件', `${sourceCount.format(current.files.length)} 个文件`);
+  layout.append(fileHeading);
+  if (current.files.length) {
+    layout.append(sourcePagedRows(current.files, name => sourceRow(sourceJoin(dir, name), false, name, dir)));
+  }
+  if (focusRootFiles) {
+    sourceExplorer.focusRootFiles = false;
+    fileHeading.tabIndex = -1;
+    fileHeading.focus();
+    fileHeading.scrollIntoView({ block: 'start' });
+  }
+}
+
 // ------------------------------------------------------------------ selection, tracing, search
 function select(ids, opts = {}) {
   state.sel = sortIds(ids);
@@ -1667,6 +2005,13 @@ function renderDetails() {
   }
   const dl = el('dl', { class: 'props' });
   prop(dl, '代码', codeBlock(uniq(items.flatMap(x => x.code || []))));
+  if (SOURCE_TREE && one?.stage) {
+    const folders = sourceFolders(one);
+    const links = el('div', { class: 'source-actions' });
+    for (const folder of folders) links.append(el('button', { class: 'btn', text: folder === '.' ? '根目录文件' : folder,
+      onclick: () => { openSourceFolder(folder, folder === '.'); setView('source'); } }));
+    if (folders.length) prop(dl, '源码目录', links);
+  }
   if (one && byId[one.id]) {
     const n = one;
     prop(dl, '状态', n.state);
@@ -1846,6 +2191,13 @@ $('menu').addEventListener('keydown', e => {
 
 // ------------------------------------------------------------------ status bar, splitter, dialogs
 function renderStatus() {
+  if (state.view === 'source') {
+    $('st-count').textContent = sourceSummary();
+    $('st-sel').textContent = '';
+    $('st-trace').textContent = '';
+    $('st-ver').textContent = DATA.version ? `代码 ${DATA.version}` : '';
+    return;
+  }
   $('st-count').textContent = `${stages.length} 段 · ${nodes.length} 步 · ${MODULES.length} 个接口`;
   $('st-sel').textContent = state.sel.length ? `已选 ${selLabel(state.sel)}（${state.sel.length} 项）` : '未选择';
   $('st-trace').textContent = state.traceDir ? `${state.traceDir === 'down' ? '下游' : '上游'} ${state.traced.size} 处` : '未追踪';
@@ -1884,6 +2236,12 @@ document.addEventListener('keydown', e => {
   if (!$('dialog').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); closeDialog(); } return; }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); $('q').focus(); $('q').select(); return; }
   if ((e.ctrlKey || e.metaKey) && /^[1-4]$/.test(e.key)) { e.preventDefault(); setView(VIEWS[Number(e.key) - 1].id); return; }
+  if (state.view === 'source' && e.key === 'Escape') {
+    if (sourceExplorer.query || $('q').value) { $('q').value = ''; runSourceSearch(); }
+    else if (sourceExplorer.file) openSourceFolder(sourceExplorer.dir);
+    return;
+  }
+  if (state.view === 'source' && e.key !== 'F6' && e.key !== '?') return;
   if ((e.ctrlKey || e.metaKey) && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); state.details = !state.details; applyShell(); persist(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); addToBasket(); return; }
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'c' || e.key === 'C')) { e.preventDefault(); copyBasket(); return; }
@@ -1891,7 +2249,7 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     const zones = [$('nav').querySelector('[aria-current="page"]') || $('nav').querySelector('button'),
       state.view === 'graph' ? $('canvas') : (document.querySelector(`#view-${state.view} .item[tabindex="0"]`) || $('view-' + state.view)),
-      state.details ? ($('pane-body').querySelector('button, select, textarea') || $('pane-close')) : null].filter(Boolean);
+      state.details && state.view !== 'source' ? ($('pane-body').querySelector('button, select, textarea') || $('pane-close')) : null].filter(Boolean);
     const cur = zones.findIndex(z => z.contains(document.activeElement) || z === document.activeElement || (z.closest && z.closest('nav, main, aside') && z.closest('nav, main, aside').contains(document.activeElement)));
     const next = zones[(cur + (e.shiftKey ? -1 : 1) + zones.length) % zones.length];
     if (next) { if (!next.hasAttribute('tabindex') && !/BUTTON|SELECT|TEXTAREA|INPUT/.test(next.tagName)) next.tabIndex = -1; next.focus(); }
@@ -1911,8 +2269,15 @@ document.addEventListener('keydown', e => {
     if (e.key === '?') { openKeys(); return; }
   }
 });
-$('q').addEventListener('input', runSearch);
+$('q').addEventListener('input', () => {
+  if (state.view === 'source') runSourceSearch();
+  else runSearch();
+});
 $('q').addEventListener('keydown', e => {
+  if (state.view === 'source') {
+    if (e.key === 'Enter') { e.preventDefault(); $('view-source').querySelector('.source-results .source-row')?.click(); }
+    return;
+  }
   if (e.key === 'Enter' && state.matches && state.matches.size) {
     const first = order.find(id => state.matches.has(id));
     select([first], { reveal: true, openPane: true });
@@ -1921,6 +2286,7 @@ $('q').addEventListener('keydown', e => {
 
 // ------------------------------------------------------------------ start
 $('app-project').textContent = [DATA.project, DATA.summary].filter(Boolean).join(' — ');
+if (DATA !== BOOK) document.title = submap + ' · ' + document.title;
 $('btn-keys').innerHTML = icon('keys');
 $('btn-pane').innerHTML = icon('pane');
 $('pane-close').innerHTML = icon('close');
@@ -1932,7 +2298,7 @@ $('btn-pane').addEventListener('click', () => { state.details = !state.details; 
 $('pane-close').addEventListener('click', () => { state.details = false; applyShell(); persist(); });
 $('infobar-close').addEventListener('click', () => { $('infobar').hidden = true; });
 applyShell();
-renderFlow();
+if (!SOURCE_TREE || state.view === 'flow') renderFlow();
 renderStatus();
 const fromHash = () => {
   const ids = decodeURIComponent(location.hash.slice(1)).split('--').filter(id => byId[id] || modById[id]);

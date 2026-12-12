@@ -30,7 +30,8 @@ v4.0 方案第 3 节要求先定术语表，再翻全部文字。中文是原文
 
 | 中文 | English | Français | Español | Русский | العربية |
 |---|---|---|---|---|---|
-| 待办清单 | to-do list | liste à faire | lista de pendientes | список дел | قائمة المهام |
+| 待办清单 | to-do list | liste à faire | lista de pendientes | список дел | قائمة الأعمال |
+| 待办条目 | to-do item | élément de la liste à faire | elemento pendiente | пункт списка дел | عنصر / عناصر |
 | 改动 | changes | modifications | cambios | изменения | التغييرات |
 | 改动单 / 单子 | change order / order | ordre de modification / ordre | orden de cambio / orden | заявка на изменение / заявка | طلب تغيير / طلب |
 | 待你决定 | Waiting for you | En attente de vous | Esperándote | Ждёт вас | بانتظارك |
@@ -41,6 +42,7 @@ v4.0 方案第 3 节要求先定术语表，再翻全部文字。中文是原文
 | Agent | agent | agent | agente | агент | الوكيل |
 | 地图更新 | map update | mise à jour de la carte | actualización del mapa | обновление карты | تحديث الخريطة |
 | 地图提案 | map proposal | proposition de carte | propuesta de mapa | предложение по карте | اقتراح للخريطة |
+| 函数归类 | functions to place | classement des fonctions | clasificación de funciones | размещение функций | تصنيف الدوال |
 | 仓库组 | repo group | groupe de dépôts | grupo de repositorios | группа репозиториев | مجموعة المستودعات |
 | 系统图 | system map | carte du système | mapa del sistema | карта системы | خريطة النظام |
 | 组装 | assembly | assemblage | ensamblaje | сборка | التجميع |
@@ -54,6 +56,7 @@ v4.0 方案第 3 节要求先定术语表，再翻全部文字。中文是原文
 | 任务中心 / 任务 | Tasks / task | Tâches / tâche | Tareas / tarea | Задачи / задача | المهام / مهمة |
 | 派工 | dispatch | répartir | asignar | распределить | الإسناد |
 | 阶段 | phase | phase | fase | фаза | مرحلة |
+| 先后顺序 | Sequence | Séquence | Secuencia | Порядок | الترتيب |
 | 轮 / 轮次 | round | tour | ronda | раунд | جولة |
 | 实施 | implementation | implémentation | implementación | реализация | التنفيذ |
 | 验收 | review | validation | revisión | приёмка | المراجعة |
@@ -62,6 +65,7 @@ v4.0 方案第 3 节要求先定术语表，再翻全部文字。中文是原文
 | 签收 | sign-off | approbation finale | aprobación final | подписание | الاعتماد |
 | 交付单 | delivery note | note de livraison | nota de entrega | отчёт о сдаче | مذكرة التسليم |
 | 退回 | send back | renvoyer | devolver | вернуть | إعادة |
+| 提交（Git） | commit | commit / créer un commit | commit / hacer un commit | коммит / создать коммит | إيداع |
 | 合入 | merge | fusionner | fusionar | слить | دمج |
 | 撤回（合入） | revert | annuler | revertir | откатить | التراجع |
 | 红线 | red lines | lignes rouges | líneas rojas | красные линии | الخطوط الحمراء |

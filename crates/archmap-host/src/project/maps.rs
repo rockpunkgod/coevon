@@ -1,6 +1,7 @@
 use super::{Project, Todo};
 use archmap_infra::i18n::say;
 use archmap_infra::{
+    Workspace,
     activity::{inside, resolved},
     check,
     context::Material,
@@ -31,44 +32,23 @@ pub fn kept(repo: &Path, settings: &Path) -> Option<PathBuf> {
     (kept.is_file() && resolved(&kept).ok().as_ref() == Some(&kept)).then_some(kept)
 }
 
-/// A folder inside a Git repository can't be read on its own: the code is read from the repository's top folder. Said
-/// before anything is read, with the name of the folder to pick instead.
-pub fn whole_project(repo: &Path) -> Result<(), String> {
-    let Ok(top) = archmap_infra::git::text(repo, &["rev-parse", "--show-toplevel"]) else {
-        return Ok(());
-    };
-    let (Ok(top), Ok(chosen)) = (resolved(Path::new(&top)), resolved(repo)) else {
-        return Ok(());
-    };
-    if top == chosen {
-        return Ok(());
-    }
-    let name = top
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    Err(say("pmaps-pick-whole-project", &[("top", &name)]))
-}
 const SKILL: &str = include_str!("../../../../SKILL.md");
 
-/// Where a new map of a repository goes: the repository, its name, and a free place in the program's data folder (never
-/// inside the repository). Nothing is written yet.
 use archmap_infra::repo_group::file::{data_dir, kept_map as kept_for};
 
+/// Different source folders in one checkout have separate maps, all outside that checkout.
 pub fn place(
-    repo: &Path,
+    ws: Workspace,
     requested: Option<&Path>,
     settings: &Path,
-) -> Result<(PathBuf, String, PathBuf), String> {
-    let repo = resolved(repo)
-        .ok()
-        .filter(|p| p.is_dir())
-        .ok_or(say("pmaps-choose-repository-folder", &[]))?;
-    let name = repo
+) -> Result<(Workspace, String, PathBuf), String> {
+    let name = ws
+        .source
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or(say("pmaps-repository-folder-has-no", &[]))?;
-    let internal = repo.join("docs/arch-map.json");
+        .ok_or(say("pmaps-repository-folder-has-no", &[]))?
+        .to_owned();
+    let internal = ws.source.join("docs/arch-map.json");
     let check_internal = || match fs::symlink_metadata(&internal) {
         Ok(_) => Err(say("pmaps-repository-already-has-map", &[])),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -77,11 +57,12 @@ pub fn place(
     check_internal()?;
     let state = std::path::absolute(settings).map_err(|_| say("pmaps-can-t-find-archmap", &[]))?;
     let data = data_dir(settings).ok_or(say("pmaps-can-t-find-archmap", &[]))?;
-    repo.to_str()
+    ws.source
+        .to_str()
         .ok_or(say("pmaps-can-t-read-repository", &[]))?;
     let target = match requested {
         Some(path) => data.join(path),
-        None => kept_for(&repo, settings).ok_or(say("pmaps-can-t-find-archmap", &[]))?,
+        None => kept_for(&ws.source, settings).ok_or(say("pmaps-can-t-find-archmap", &[]))?,
     };
     let exists = say("pmaps-there-s-already-file", &[]);
     if fs::symlink_metadata(&target).is_ok() {
@@ -93,7 +74,7 @@ pub fn place(
             .ok_or(say("pmaps-choose-where-map-file", &[]))?,
     )
     .map_err(|_| say("pmaps-can-t-find-map", &[]))?;
-    if !inside(&parent, &data) || inside(&parent, &repo) {
+    if !inside(&parent, &data) || inside(&parent, &ws.repo) {
         return Err(say("pmaps-choose-place-in-archmap", &[]));
     }
     let target = parent.join(
@@ -111,38 +92,45 @@ pub fn place(
     ) {
         return Err(say("pmaps-place-keeps-project-preferences", &[]));
     }
-    Ok((repo.clone(), name.to_owned(), target))
+    Ok((ws, name, target))
 }
 
 /// A map with no steps yet, only the interfaces the project's configuration names. Whether the import failed is said too.
-pub fn empty_draft(repo: &Path, name: &str) -> (Value, bool) {
-    let imported = importer::draft_modules(repo);
+pub fn empty_draft(ws: &Workspace, name: &str) -> (Value, bool) {
+    let imported = importer::draft_modules(&ws.source);
     let notify = imported.is_err();
-    let draft = json!({"schema":2, "project":name, "repo":repo.to_string_lossy(), "root":".", "stages":[],
+    let root = archmap_infra::map_code::root_of(ws);
+    let draft = json!({"schema":2, "project":name, "repo":ws.repo, "root":if root.is_empty() { "." } else { &root }, "stages":[],
         "modules":imported.unwrap_or_else(|_| json!([])), "history":[]});
     (draft, notify)
 }
 
 /// Where the open map can be drafted from its code: only a map with no steps, kept in Coevon's own folder (a first map
 /// never writes into the repository). The repository, the project's name and the map's file.
-pub fn redraw_place(p: &crate::project::Project) -> Result<(PathBuf, String, PathBuf), String> {
+pub fn redraw_place(p: &Project) -> Result<(Workspace, String, PathBuf), String> {
     if p.doc.nodes().next().is_some() {
         return Err(say("pmaps-map-has-steps-now", &[]));
     }
-    if p.path.starts_with(&p.repo) {
+    let mut ws = p.binding();
+    ws.repo = archmap_infra::git::checkout_root(&ws.repo)?;
+    if !ws.source.starts_with(&ws.repo) {
+        return Err(say("lib-workspace-mismatch-source-folder", &[]));
+    }
+    if p.map_file != archmap_infra::worktree::EXTERNAL_MAP || inside(&resolved(&p.path)?, &ws.repo)
+    {
         return Err(say("pmaps-map-in-repository", &[]));
     }
     let name = Some(p.doc.project.trim())
         .filter(|n| !n.is_empty())
         .map(str::to_owned)
         .or_else(|| {
-            p.repo
+            p.source
                 .file_name()
                 .and_then(|s| s.to_str())
                 .map(str::to_owned)
         })
         .ok_or(say("pmaps-repository-folder-has-no", &[]))?;
-    Ok((p.repo.clone(), name, p.path.clone()))
+    Ok((ws, name, p.path.clone()))
 }
 
 /// Writes a first map over a map that still has no steps; one that got steps meanwhile is left as it is.
@@ -175,8 +163,8 @@ pub fn replace_empty(target: &Path, draft: &Value) -> Result<(), String> {
 }
 
 /// Writes a new map at a place `place` chose, unless someone took the place or gave the repository a map meanwhile.
-pub fn save(repo: &Path, target: &Path, draft: &Value) -> Result<(), String> {
-    let internal = repo.join("docs/arch-map.json");
+pub fn save(ws: &Workspace, target: &Path, draft: &Value) -> Result<(), String> {
+    let internal = ws.source.join("docs/arch-map.json");
     let check_internal = || match fs::symlink_metadata(&internal) {
         Ok(_) => Err(say("pmaps-repository-already-has-map", &[])),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -187,6 +175,9 @@ pub fn save(repo: &Path, target: &Path, draft: &Value) -> Result<(), String> {
     let parent = target
         .parent()
         .ok_or(say("pmaps-choose-where-map-file", &[]))?;
+    if inside(&resolved(parent)?, &ws.repo) {
+        return Err(say("pmaps-map-in-repository", &[]));
+    }
     fs::create_dir_all(parent).map_err(|_| say("pmaps-can-t-make-map", &[]))?;
     let mut tmp =
         tempfile::NamedTempFile::new_in(parent).map_err(|_| say("pmaps-can-t-make-map-2", &[]))?;
@@ -216,9 +207,9 @@ pub fn create(
     requested: Option<&Path>,
     settings: &Path,
 ) -> Result<(PathBuf, bool), String> {
-    let (repo, name, target) = place(repo, requested, settings)?;
-    let (draft, notify) = empty_draft(&repo, &name);
-    save(&repo, &target, &draft)?;
+    let (ws, name, target) = place(Workspace::for_source(repo)?, requested, settings)?;
+    let (draft, notify) = empty_draft(&ws, &name);
+    save(&ws, &target, &draft)?;
     Ok((target, notify))
 }
 
@@ -296,8 +287,8 @@ pub fn material(p: &Project, work: &MapWork, raw: &[u8]) -> Result<String, Strin
                 section("json 结构")?,
             ]
             .join("\n\n");
-            let scan = Scan::run(&p.repo, false).map_err(|_| "未能完成仓库扫描")?;
-            let mut clues = scan.draft(&p.repo);
+            let scan = Scan::run(&p.source, false).map_err(|_| "未能完成仓库扫描")?;
+            let mut clues = scan.draft(&p.source);
             clues["handoffs"] = json!(scan.handoffs);
             clues["files"] = json!(scan.files);
             clues["sizes"] = json!(scan.sizes);
@@ -348,6 +339,17 @@ pub fn material(p: &Project, work: &MapWork, raw: &[u8]) -> Result<String, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_subfolder_map_cannot_be_saved_elsewhere_in_the_same_checkout() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = resolved(tmp.path()).unwrap();
+        let source = repo.join("src");
+        fs::create_dir(&source).unwrap();
+        let settings = repo.join("data/workspace.json");
+        assert!(place(Workspace { repo, source }, None, &settings).is_err());
+        assert!(!settings.parent().unwrap().exists());
+    }
 
     #[test]
     fn simultaneous_creates_publish_one_complete_external_map() {

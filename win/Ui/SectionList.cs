@@ -203,8 +203,11 @@ public sealed partial class SectionList : UserControl
         AutomationProperties.SetName(row.Head, item.Count.Length > 0 ? $"{item.Name} {item.Count}" : item.Name);
         row.Head.Expanded = isOpen;
         // The whole state shows on hover too, for when a narrow pane cuts it short.
-        var said = item.Count.Length > 0 ? $"{item.Name}：{item.Count}" : item.Name;
-        ToolTipService.SetToolTip(row.Head, index < 6 ? $"{said}（{(isOpen ? "收起" : "展开")}，Alt+{index + 1}）" : $"{said}（{(isOpen ? "收起" : "展开")}）");
+        var said = item.Count.Length > 0 ? Tr.T("section-summary", ("name", item.Name), ("summary", item.Count)) : item.Name;
+        var action = Tr.T(isOpen ? "section-collapse" : "section-expand");
+        ToolTipService.SetToolTip(row.Head, index < 6
+            ? Tr.T("section-tip-shortcut", ("summary", said), ("action", action), ("number", index + 1))
+            : Tr.T("section-tip", ("summary", said), ("action", action)));
         if (!isOpen)
         {
             Close(row);

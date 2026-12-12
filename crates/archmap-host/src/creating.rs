@@ -5,7 +5,7 @@
 //! Stopping is asked for and then confirmed: the reading stops at its next step, and only then can another map be made.
 use crate::wake::Wake;
 use archmap_infra::i18n::say;
-use archmap_infra::{facts::Index, first_map};
+use archmap_infra::{Workspace, facts::Index, first_map};
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
@@ -17,20 +17,24 @@ use std::{
     time::Instant,
 };
 
-type Made = Result<(Value, Index), String>;
+type Made = Result<(Value, Option<Index>), String>;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Destination {
     New,
-    PickedEmpty,
-    RedrawOpen,
+    /// The settings key before the empty map is replaced, including its checkout binding.
+    PickedEmpty(PathBuf),
+    RedrawOpen {
+        key: PathBuf,
+        repo: PathBuf,
+    },
 }
 
 struct Job {
-    repo: PathBuf,
+    ws: Workspace,
     name: String,
     target: PathBuf,
     destination: Destination,
+    aside: bool,
     started: Instant,
     cancel: Arc<AtomicBool>,
     /// Which step the reading is at, as `first_map::build` says it.
@@ -41,11 +45,12 @@ struct Job {
 /// What came of a read: the map to save and open (with the index it was made from, when there is one), or why the map
 /// has no steps.
 pub struct Finished {
-    pub repo: PathBuf,
+    pub ws: Workspace,
     pub name: String,
     pub target: PathBuf,
     /// Picking a saved empty map can still open it when there is nothing to draw.
     pub destination: Destination,
+    pub aside: bool,
     pub seconds: f64,
     /// Stopping was asked for: whatever came of the reading is not saved or opened.
     pub stopped: bool,
@@ -54,6 +59,8 @@ pub struct Finished {
 
 #[derive(Default)]
 pub struct Creating {
+    /// The custom map and checkout of the last retryable redraw. A retry never depends on which project is open.
+    pub retry_redraw: Option<(PathBuf, PathBuf)>,
     job: Option<Job>,
     /// Counts the maps asked for, so the window can tell this one from an earlier one.
     pub asked: u64,
@@ -67,22 +74,24 @@ impl Creating {
 
     pub fn start(
         &mut self,
-        repo: PathBuf,
+        ws: Workspace,
         name: String,
         target: PathBuf,
         destination: Destination,
+        aside: bool,
         wake: &Wake,
-    ) -> u64 {
+    ) -> Value {
         let cancel = Arc::new(AtomicBool::new(false));
         let stage = Arc::new(Mutex::new("listing"));
         let (tx, done) = mpsc::channel();
-        let (dir, project, flag, at, wake) = (
-            repo.clone(),
+        let (workspace, project, flag, at, wake) = (
+            ws.clone(),
             name.clone(),
             cancel.clone(),
             stage.clone(),
             wake.clone(),
         );
+        let lang = archmap_infra::i18n::current();
         std::thread::spawn(move || {
             let report = |now: &'static str| {
                 let mut stage = at.lock().unwrap_or_else(|e| e.into_inner());
@@ -91,22 +100,40 @@ impl Creating {
                     wake.now();
                 }
             };
-            let _ = tx.send(first_map::build(&dir, &project, flag, &report));
+            let _ = tx.send(first_map::build_in(
+                &workspace, &project, lang, flag, &report,
+            ));
             wake.now();
         });
+        self.retry_redraw = None;
         self.asked += 1;
-        self.view = json!({"asked": self.asked, "state": "reading", "stage": "listing"});
+        self.view = json!({"asked": self.asked, "state": "reading", "stage": "listing",
+            "name": name, "started": crate::timeline::epoch_millis(), "aside": aside});
+        let response = reply(&ws, json!({"asked": self.asked}));
         self.job = Some(Job {
-            repo,
+            ws,
             name,
             target,
             destination,
+            aside,
             started: Instant::now(),
             cancel,
             stage,
             done,
         });
-        self.asked
+        response
+    }
+
+    pub fn set_aside(&mut self, asked: u64, aside: bool) -> bool {
+        let Some(job) = &mut self.job else {
+            return false;
+        };
+        if asked != self.asked {
+            return false;
+        }
+        job.aside = aside;
+        self.view["aside"] = aside.into();
+        true
     }
 
     /// Asks the read under way to stop, when it is the one meant. It stops at its next
@@ -139,10 +166,11 @@ impl Creating {
         };
         let job = self.job.take()?;
         Some(Finished {
-            repo: job.repo,
+            ws: job.ws,
             name: job.name,
             target: job.target,
             destination: job.destination,
+            aside: job.aside,
             seconds: job.started.elapsed().as_secs_f64(),
             stopped: job.cancel.load(Ordering::Acquire),
             made,
@@ -158,6 +186,23 @@ impl Drop for Creating {
     }
 }
 
+/// The picker names the source folder. Only a nested folder needs a different checkout for opening the map.
+pub fn reply(ws: &Workspace, mut value: Value) -> Value {
+    if ws.repo != ws.source {
+        value["repo"] = json!(ws.repo);
+    }
+    value
+}
+
+pub fn finished(asked: u64, done: &Finished, state: &str) -> Value {
+    let mut view = json!({"asked": asked, "state": state, "name": done.name, "aside": done.aside,
+        "repo": done.ws.repo, "map": done.target, "opened": false});
+    if done.ws.repo != done.ws.source {
+        view["source"] = json!(done.ws.source);
+    }
+    view
+}
+
 /// What the window says about a finished first map: how many stages and steps, and how much code it reaches.
 pub fn summary(map: &Value) -> Value {
     let stages = map["stages"].as_array().map_or(0, Vec::len);
@@ -169,7 +214,9 @@ pub fn summary(map: &Value) -> Value {
         .sum();
     json!({
         "stages": stages, "steps": steps,
-        "files": map["draft"]["coverage"]["files"], "covered": map["draft"]["coverage"]["covered"],
+        "overview": map["overview"]["kind"] == "source_tree",
+        "files": map["draft"]["coverage"]["files"].as_u64().unwrap_or_default(),
+        "covered": map["draft"]["coverage"]["covered"].as_u64().unwrap_or_default(),
     })
 }
 
@@ -178,16 +225,58 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_the_current_read_can_be_set_aside() {
+        let mut creating = Creating::default();
+        let dir = tempfile::tempdir().unwrap();
+        let (_, _, wake) = Wake::channel();
+        let request = creating.start(
+            Workspace::for_source(dir.path()).unwrap(),
+            "board".into(),
+            dir.path().join("map.json"),
+            Destination::New,
+            false,
+            &wake,
+        );
+        let asked = request["asked"].as_u64().unwrap();
+        assert_eq!(creating.view["name"], "board");
+        assert!(creating.view["started"].as_u64().unwrap() > 0);
+        let initial = creating.view.clone();
+        assert!(!creating.set_aside(asked + 1, true));
+        assert_eq!(creating.view, initial);
+        assert!(creating.set_aside(asked, true));
+        assert_eq!(creating.view["aside"], true);
+        assert!(creating.set_aside(asked, false));
+        assert_eq!(creating.view, initial);
+        assert!(creating.set_aside(asked, true));
+        creating.cancel(asked);
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            if let Some(done) = creating.poll() {
+                assert!(done.aside && done.stopped);
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!creating.set_aside(asked, false));
+    }
+
+    #[test]
     fn stopping_keeps_the_job_busy_until_its_result_arrives() {
         let (tx, done) = mpsc::channel();
         let mut creating = Creating {
+            retry_redraw: None,
             asked: 7,
             view: json!({"asked":7, "state":"reading", "stage":"reading"}),
             job: Some(Job {
-                repo: PathBuf::new(),
+                ws: Workspace {
+                    repo: PathBuf::new(),
+                    source: PathBuf::new(),
+                },
                 name: String::new(),
                 target: PathBuf::new(),
                 destination: Destination::New,
+                aside: false,
                 started: Instant::now(),
                 cancel: Arc::default(),
                 stage: Arc::new(Mutex::new("reading")),

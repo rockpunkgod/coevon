@@ -29,11 +29,25 @@ use crate::i18n::say;
 use archmap_core::MapDocument;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+#[derive(Clone)]
 pub struct Workspace {
     pub repo: PathBuf,
     pub source: PathBuf,
 }
 impl Workspace {
+    /// Keep Git identity at the checkout root while indexing only the selected folder.
+    pub fn for_source(path: &Path) -> Result<Self, String> {
+        let source = dunce::canonicalize(path).map_err(|e| e.to_string())?;
+        if !source.is_dir() {
+            return Err("INVALID_ARGUMENT: expected a source directory".into());
+        }
+        let repo = git::checkout_root(&source)?;
+        if !source.starts_with(&repo) {
+            return Err(say("lib-workspace-mismatch-source-folder", &[]));
+        }
+        Ok(Self { repo, source })
+    }
+
     pub fn bind(path: &Path, doc: &MapDocument, requested: Option<&Path>) -> Result<Self, String> {
         let p = dunce::canonicalize(path).map_err(|e| e.to_string())?;
         let dir = p.parent().ok_or(say("map-edit-map-path-has-no", &[]))?;
