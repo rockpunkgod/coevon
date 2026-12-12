@@ -57,11 +57,12 @@
         {
           "id": "H1",
           "title": "读仓库的事实",
-          "what": "代码索引给函数和调用，扫描给入口、执行上下文、接口和交接物，项目配置给更多接口；源文件里写成测试的函数单独认出来。读到的东西是一份数据契约，起草本身不碰磁盘。",
+          "what": "起草时从索引读取函数和调用，从扫描结果和项目配置提取入口、执行上下文、接口和交接物，单独识别测试函数。遇到大型内核源码树时，先按目录和 Kbuild 规则生成总览。",
           "code": [
             "crates/archmap-infra/src/first_map/facts.rs",
             "crates/archmap-infra/src/first_map/input.rs",
-            "crates/archmap-infra/src/facts/functions.rs"
+            "crates/archmap-infra/src/facts/functions.rs",
+            "crates/archmap-infra/src/first_map/kernel_tree.rs"
           ],
           "anchors": [
             {
@@ -78,6 +79,11 @@
               "id": "a3",
               "kind": "file",
               "file": "crates/archmap-infra/src/facts/functions.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/kernel_tree.rs"
             }
           ]
         },
@@ -126,10 +132,12 @@
         {
           "id": "H4",
           "title": "挑步骤、起名字",
-          "what": "每段挑几个函数，让它们的调用合起来走到这一段尽量多的文件（新文件算得最重）；还能多走到两个以上新文件时可以多挑，最多 9 步；名字用代码自己的，重名时说出在哪个文件。",
+          "what": "每段优先挑选能覆盖更多新文件的函数，最多 9 步。通过 C 代码中的注册位置识别回调入口。步骤沿用代码里的名字，重名时标出文件，说明文字采用起草时的界面语言。",
           "code": [
             "crates/archmap-infra/src/first_map/steps.rs",
-            "crates/archmap-infra/src/first_map/names.rs"
+            "crates/archmap-infra/src/first_map/names.rs",
+            "crates/archmap-infra/src/first_map/registrations.rs",
+            "crates/archmap-infra/src/first_map/words.rs"
           ],
           "anchors": [
             {
@@ -141,6 +149,16 @@
               "id": "a2",
               "kind": "file",
               "file": "crates/archmap-infra/src/first_map/names.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/registrations.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/first_map/words.rs"
             }
           ]
         },
@@ -189,12 +207,13 @@
         {
           "id": "H7",
           "title": "在窗口里起草",
-          "what": "打开没有地图的仓库，后台起草，几秒后显示草图和说明条，可以停止。",
+          "what": "打开没有地图的仓库时，窗口在后台起草第一张地图。用户可以收起进度、停止起草，也可以从总览进入子目录单独出图。",
           "code": [
             "crates/archmap-host/src/creating.rs",
             "win/MainWindow.MapEntry.cs",
             "win/MainWindow.Draft.cs",
-            "crates/archmap-cli/src/scan.rs"
+            "crates/archmap-cli/src/scan.rs",
+            "crates/archmap-host/src/project/maps.rs"
           ],
           "anchors": [
             {
@@ -216,6 +235,11 @@
               "id": "a4",
               "kind": "file",
               "file": "crates/archmap-cli/src/scan.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-host/src/project/maps.rs"
             }
           ]
         }
@@ -230,11 +254,12 @@
         {
           "id": "G1",
           "title": "读代码",
-          "what": "项目一打开就在后台读代码，读好的索引留在内存里，代码变了再读。读代码的组件在某个文件上崩溃时，对半查出这个文件，从项目外的私有副本里跳过它再读，并在草图里写明跳过了哪些；结果超过 10 万行时按文件夹分批问。",
+          "what": "打开项目时在后台建立索引，代码变化后再更新。C 和 C++ 解析器补充函数定义并计算指纹。索引器崩溃时，二分定位出错文件，在私有副本里跳过它重试，并在草图中列明。结果超过 10 万行时按目录分批查询。",
           "code": [
             "crates/archmap-host/src/code_facts.rs",
             "crates/archmap-infra/src/facts.rs",
-            "crates/archmap-infra/src/facts/unreadable.rs"
+            "crates/archmap-infra/src/facts/unreadable.rs",
+            "crates/archmap-infra/src/facts/c_family.rs"
           ],
           "anchors": [
             {
@@ -251,6 +276,11 @@
               "id": "a3",
               "kind": "file",
               "file": "crates/archmap-infra/src/facts/unreadable.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts/c_family.rs"
             }
           ]
         },
@@ -272,15 +302,27 @@
         {
           "id": "G3",
           "title": "各层怎么算",
-          "what": "一步、一段、一个文件、一个接口里有哪些函数，一个函数被谁调用、调用了谁，公共函数和测试折起来。",
+          "what": "按步骤、段、文件或接口列出函数，查看函数的调用者和被调用者。下钻时区分直接调用与通过宏、函数指针或注册回调发生的交接。公共函数和测试可以折叠。",
           "code": [
-            "crates/archmap-host/src/drill/layers.rs"
+            "crates/archmap-host/src/drill/layers.rs",
+            "crates/archmap-infra/src/facts/handoffs.rs",
+            "crates/archmap-infra/src/facts/handoffs/prototypes.rs"
           ],
           "anchors": [
             {
               "id": "a1",
               "kind": "file",
               "file": "crates/archmap-host/src/drill/layers.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts/handoffs.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts/handoffs/prototypes.rs"
             }
           ]
         },
@@ -376,10 +418,12 @@
         {
           "id": "J3",
           "title": "改动落到步骤上",
-          "what": "每处改动归到它所在的最里层函数和拥有它的步骤，不属于任何一步的文件列在地图外，按上一张单子分范围内外。",
+          "what": "按地图的源码范围对齐仓库路径，把改动归到最内层函数和对应步骤。没有归属的文件列在地图外，再按上一张单子区分范围内外。",
           "code": [
             "crates/archmap-infra/src/changes.rs",
-            "crates/archmap-host/src/session.rs"
+            "crates/archmap-host/src/session.rs",
+            "crates/archmap-infra/src/change_diff.rs",
+            "crates/archmap-infra/src/change_diff/touched.rs"
           ],
           "anchors": [
             {
@@ -391,6 +435,16 @@
               "id": "a2",
               "kind": "file",
               "file": "crates/archmap-host/src/session.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/change_diff.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/change_diff/touched.rs"
             }
           ]
         },
@@ -2574,6 +2628,20 @@
       "note": "窗口启动时把所运行版本的图标写到安装目录的 Coevon.ico（不同才写），快捷方式的图标指向它，安装、退回后都跟着变",
       "rev": "f1c92ca",
       "by": "Claude Code（claude-opus-5-5）"
+    },
+    {
+      "at": "2026-12-12 14:22",
+      "ids": [
+        "H1",
+        "H4",
+        "H7",
+        "G1",
+        "G3",
+        "J3"
+      ],
+      "note": "补充 Coevon 的源码树总览、子目录地图、多语言起草、C 回调交接和改动归属入口。",
+      "rev": "d95558b",
+      "by": "Codex"
     }
   ]
 }
