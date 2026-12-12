@@ -91,7 +91,11 @@ jobs:
           $zip = "dist\Coevon-$env:VERSION-windows-x86_64.zip"
           python packaging/windows/rehearse_entries.py $zip --scratch-parent "$env:RUNNER_TEMP\test" --report "$env:RUNNER_TEMP\entries.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $cli = "target\x86_64-pc-windows-msvc\release\coevon.exe"
+          # Check the portable distribution with the same bundled indexer users get.
+          $portable = "$env:RUNNER_TEMP\coevon-portable"
+          python -m zipfile -e $zip $portable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $cli = "$portable\payload\coevon.exe"
           & $cli --map docs/arch-map.json --repo . check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $cli --map docs/arch-map.json --repo . where H1
