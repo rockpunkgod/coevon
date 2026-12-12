@@ -2447,6 +2447,9 @@ draft-text-2 = { $why }: { $files ->
 }
 draft-draw-them-in-add = لرسمها، أضف خطوات إلى الخريطة، أو اجعل وكيلًا يحسّن الخريطة.
 draft-place = { $name } في { $top }
+draft-inventory = يستند الحساب إلى قائمة ملفات المصدر. من بين { $indexed } ملفًا تحتوي على دوال، تعرض الخطوات { $anchored } منها ويمكن الوصول إلى { $via } أخرى عبر الاستدعاءات المباشرة.
+draft-without-functions = ملفات بلا دوال مفهرسة ({ $count })
+draft-unreached-functions = ملفات تحتوي على دوال خارج مسارات الاستدعاء ({ $count })
 draft-reach-counts = تبيّن النسبة حصة الملفات التي تصل إليها خطوات الخريطة من مجموع ملفات المصدر الخاصة بالمشروع التي تعرّف دوال. وتُستثنى الاختبارات والأمثلة ومكتبات الجهات الخارجية والوثائق والكود المولّد وبرامج البناء النصية والملفات التي تعذّرت قراءتها.
 draft-unreadable-in = { $top } · { $count ->
     [zero] { $count } ملفات
@@ -3351,6 +3354,8 @@ first-map-context-task = مهمة أو خيط تنفيذ
 first-map-context-timer = مؤقت
 first-map-context-frame = حلقة إطارات
 first-map-context-host = نقطة توسعة المضيف
+first-map-more-files = { $count } ملفات منها { $file }
+first-map-more-files-detail = استكشف هذه الملفات بدءًا من { $names }. لكل ملف دالة تمثله، ولا يدل ترتيبها على سلسلة استدعاءات.
 first-map-step-where = في { $file }، السطر { $line }.{" "}
 overview-choose-folder = اختر مجلدًا لفتح خريطته
 overview-folder-only = تغطي هذه الخطوة ملفات المجلد الحالي. افتح الملف من موقعه في التعليمات البرمجية.

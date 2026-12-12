@@ -87,13 +87,37 @@ impl MapPart<'_> {
         self.node(id)
             .map_or_else(|| id.to_owned(), |n| format!("{} {}", n.id, n.title))
     }
+    /// A draft can remember which of several bodies the step actually used.
+    /// If the chosen line has moved, leave the choice to the user. File and
+    /// function views still expose every definition.
+    fn step_matches(
+        &self,
+        g: &dyn Graph,
+        node: &Node,
+        anchor: &str,
+    ) -> Result<Vec<Function>, String> {
+        let (file, name) = split_anchor(anchor);
+        let mut found = g.find(&self.file(file), name)?;
+        if found.len() > 1
+            && let Some(line) = node
+                .extra
+                .get("code_lines")
+                .and_then(|v| v[anchor].as_u64())
+        {
+            let mut matches = found.iter().enumerate().filter(|(_, f)| f.line == line);
+            if let (Some((i, _)), None) = (matches.next(), matches.next()) {
+                return Ok(vec![found.swap_remove(i)]);
+            }
+        }
+        Ok(found)
+    }
     /// The functions a step's code locations name, in the map's order. A file alone names no function.
     fn step_functions(&self, g: &dyn Graph, node: &Node) -> Result<Vec<Function>, String> {
         let mut out = Vec::new();
         for anchor in &node.code {
-            let (file, name) = split_anchor(anchor);
+            let (_, name) = split_anchor(anchor);
             if !name.is_empty() {
-                out.extend(g.find(&self.file(file), name)?);
+                out.extend(self.step_matches(g, node, anchor)?);
             }
         }
         Ok(out)
@@ -285,7 +309,7 @@ fn step_layer(map: &MapPart, g: &dyn Graph, ctx: &Ctx, id: &str) -> Result<Value
             files.push(json!({"file": file, "functions": g.functions_in(&file)?.len()}));
             continue;
         }
-        let found = g.find(&file, name)?;
+        let found = map.step_matches(g, node, anchor)?;
         match found.as_slice() {
             [] => entries.push(json!({"found": "none", "name": name, "file": file})),
             [one] => {

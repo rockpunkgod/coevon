@@ -44,6 +44,10 @@ pub struct Input {
     /// Folders of other people's code the repository names, each ending in `/`: its git submodules' paths.
     #[serde(default)]
     pub others: Vec<String>,
+    /// Source paths in the snapshot, including files with no indexed definitions.
+    /// Older saved inputs only have the definitions as a lower bound.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub source_files: BTreeSet<String>,
     /// Every definition the index knows; only functions, methods and constructors outside tests become steps.
     pub definitions: Vec<Function>,
     /// Calls between definitions, by their keys.

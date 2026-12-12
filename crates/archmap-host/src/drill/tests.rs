@@ -155,6 +155,32 @@ fn map(doc: &MapDocument) -> MapPart<'_> {
 }
 
 #[test]
+fn a_step_uses_a_unique_line_hint_but_keeps_the_picker_when_it_goes_stale() {
+    let (mut doc, mut g) = (doc(), fake());
+    g.functions.push(f("src/orders.py", "create", 50, 59));
+    let target = json!({"kind": "step", "id": "A1"});
+    assert_eq!(
+        layer_for(&map(&doc), &g, target.clone())["entries"][0]["found"],
+        "many"
+    );
+    doc.stages[0].nodes[0]
+        .extra
+        .insert("code_lines".into(), json!({"orders.py:create":50}));
+    let step = layer_for(&map(&doc), &g, target.clone());
+    assert_eq!(step["entries"][0]["found"], "one");
+    assert_eq!(step["functions"][0]["line"], 50);
+    let stage = layer_for(&map(&doc), &g, json!({"kind":"stage","id":"A"}));
+    assert_eq!(stage["steps"][0]["count"], 1);
+    assert_eq!(stage["functions"][0]["line"], 50);
+    assert_eq!(g.find("src/orders.py", "create").unwrap().len(), 2);
+    g.functions.last_mut().unwrap().line = 52;
+    assert_eq!(
+        layer_for(&map(&doc), &g, target)["entries"][0]["found"],
+        "many"
+    );
+}
+
+#[test]
 fn a_step_shows_its_functions_in_map_order_with_their_calls() {
     let (doc, g) = (doc(), fake());
     let map = map(&doc);

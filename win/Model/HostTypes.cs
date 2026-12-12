@@ -57,7 +57,10 @@ public sealed record ProjectMapState(int Steps, bool Empty, int Problems, string
 public sealed record DraftInfo(List<string>? Unreviewed, DraftCoverage? Coverage);
 /// <remarks><c>Unreadable</c>: files the code reader stopped on, left out of the map (relative to the repository).</remarks>
 public sealed record DraftCoverage(int Files, int Covered, int Anchored, List<DraftLeft>? Left, List<DraftAside>? Aside,
-    [property: System.Text.Json.Serialization.JsonPropertyName("left_dirs")] int LeftDirs = 0, List<string>? Unreadable = null);
+    [property: System.Text.Json.Serialization.JsonPropertyName("left_dirs")] int LeftDirs = 0, List<string>? Unreadable = null,
+    int? Indexed = null, [property: System.Text.Json.Serialization.JsonPropertyName("via_calls")] int ViaCalls = 0,
+    [property: System.Text.Json.Serialization.JsonPropertyName("without_functions")] List<string>? WithoutFunctions = null,
+    List<string>? Unreached = null);
 public sealed record DraftLeft(string Dir, int Files);
 public sealed record DraftAside(string Why, int Files);
 /// <summary>A first map being made: <c>State</c> is reading, stopping, done, empty, failed or cancelled; <c>Stage</c> the part

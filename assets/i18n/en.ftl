@@ -2021,6 +2021,9 @@ draft-text-2 = { $why }: { $files ->
 }
 draft-draw-them-in-add = To draw them in, add steps to the map, or have an agent improve the map.
 draft-place = { $name } in { $top }
+draft-inventory = Counts use the source file inventory. Of the { $indexed } files with functions, steps list { $anchored } directly and reach another { $via } through direct calls.
+draft-without-functions = Files with no indexed function ({ $count })
+draft-unreached-functions = Files with functions outside the call paths ({ $count })
 draft-reach-counts = The percentage counts how many of the project’s own source files that define functions can be reached from map steps. It excludes tests, examples, third-party libraries, documentation, generated code, build scripts and unreadable files.
 draft-unreadable-in = { $top } · { $count ->
     [one] 1 file
@@ -2841,6 +2844,8 @@ first-map-context-task = task or thread
 first-map-context-timer = timer
 first-map-context-frame = frame loop
 first-map-context-host = host extension point
+first-map-more-files = { $count } files including { $file }
+first-map-more-files-detail = Explore these files from { $names }. Each file has one representative function. Their order does not imply a call chain.
 first-map-step-where = In { $file }, line { $line }.{" "}
 overview-choose-folder = Choose a folder to open its map
 overview-folder-only = This step covers files in the current folder. Open a file from its code location.

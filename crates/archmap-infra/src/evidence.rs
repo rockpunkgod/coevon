@@ -181,23 +181,29 @@ pub(crate) fn source_identity(
             .arg(repo)
             .args(args)
             .output()
-            .map_err(err)
     };
     let rel = scope
         .strip_prefix(repo)
         .map_err(err)?
         .to_string_lossy()
         .replace('\\', "/");
-    let head = git(&["rev-parse", "--verify", "HEAD"])?;
-    let commit = if head.status.success() {
-        Some(
+    let commit = match git(&["rev-parse", "--verify", "HEAD"]) {
+        Ok(head) if head.status.success() => Some(
             String::from_utf8(head.stdout)
                 .map_err(err)?
                 .trim()
                 .to_owned(),
-        )
-    } else {
-        None
+        ),
+        Ok(_) => None, // A standalone folder or an unborn HEAD.
+        // An offline install can read a source archive without Git. Never
+        // replace a checkout's tracked/ignored file policy with a disk walk.
+        Err(e)
+            if e.kind() == std::io::ErrorKind::NotFound
+                && !repo.ancestors().any(|p| p.join(".git").exists()) =>
+        {
+            None
+        }
+        Err(e) => return Err(format!("git: {e}")),
     };
     let mut files = BTreeSet::new();
     let mut sparse_dirs = BTreeSet::new();
@@ -212,7 +218,8 @@ pub(crate) fn source_identity(
             "-z",
             "--",
             if rel.is_empty() { "." } else { &rel },
-        ])?;
+        ])
+        .map_err(err)?;
         if !raw.status.success() {
             return Err("Git checkout cannot be inspected".into());
         }

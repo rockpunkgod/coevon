@@ -57,7 +57,7 @@ class CBM:
         self.lock = RLock()
         self.cancel = cancel
         relative = Path("ArchMap/tools/cbm-0.9.0/codebase-memory-mcp.exe")
-        configured = exe or os.getenv("ARCHMAP_CBM")
+        configured = exe or os.getenv("COEVON_CBM") or os.getenv("ARCHMAP_CBM")
         self.exe = Path(configured) if configured else Path(os.getenv("LOCALAPPDATA") or Path.home()) / relative
         if not configured and os.name == "nt" and not self.exe.is_file():
             # MXC uses private LocalAppData but can read the user's installed engine.

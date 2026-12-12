@@ -54,7 +54,7 @@ public sealed partial class MainWindow
             return;
         }
         var c = draft!.Coverage;
-        var key = KeyedStack.Version(Tr.Current, Data?.MapPath, string.Join(",", unreviewed.Order()), c?.Files, c?.Covered, c?.LeftDirs, c?.Left, c?.Aside, c?.Unreadable, Host.Connected);
+        var key = KeyedStack.Version(Tr.Current, Data?.MapPath, string.Join(",", unreviewed.Order()), c?.Files, c?.Covered, c?.Anchored, c?.Indexed, c?.LeftDirs, c?.Left, c?.Aside, c?.Unreadable, Host.Connected);
         draftBar.Visibility = Visibility.Visible;
         if (key == draftKey && draftBar.Child != null) return;
         draftKey = key;
@@ -132,7 +132,19 @@ public sealed partial class MainWindow
     static void ShowLeftOut(FrameworkElement anchor, DraftCoverage? c)
     {
         var list = new StackPanel { Spacing = 6 };
-        list.Children.Add(Kit.Hint(Tr.T("draft-reach-counts")));
+        list.Children.Add(Kit.Hint(c?.Indexed is int indexed
+            ? Tr.T("draft-inventory", ("indexed", indexed), ("anchored", c.Anchored), ("via", c.ViaCalls))
+            : Tr.T("draft-reach-counts")));
+        void ShowPaths(string label, List<string>? paths)
+        {
+            if (paths is not { Count: > 0 }) return;
+            list.Children.Add(Kit.Strong(Tr.T(label, ("count", paths.Count))));
+            foreach (var path in paths.Take(8)) list.Children.Add(Kit.Hint(path));
+            if (paths.Count > 8)
+                list.Children.Add(Kit.Hint(Tr.T("drill-brief-more", ("more", paths.Count - 8))));
+        }
+        ShowPaths("draft-without-functions", c?.WithoutFunctions);
+        ShowPaths("draft-unreached-functions", c?.Unreached);
         var left = c?.Left ?? [];
         if (left.Count == 0) list.Children.Add(Kit.Hint(Tr.T("draft-map-s-steps-reach-2")));
         else

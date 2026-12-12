@@ -112,6 +112,116 @@ fn stage_names(map: &Value) -> Vec<String> {
 }
 
 #[test]
+fn a_step_removed_by_the_final_check_cannot_inflate_coverage() {
+    let input = shop();
+    let (mut map, code, assigned) = layout(&input, "en", &mut |_| true);
+    map["stages"].as_array_mut().unwrap().clear();
+    coverage::attach(&mut map, &code, assigned);
+    assert_eq!(map["draft"]["coverage"]["covered"], 0);
+    assert_eq!(map["draft"]["coverage"]["anchored"], 0);
+}
+
+#[test]
+fn a_draft_records_the_selected_definition_only_for_repeated_names() {
+    let input = Input {
+        preferred_start: Some("full".into()),
+        definitions: vec![
+            def("stub", "receive", "net.c", 2, 4),
+            def("full", "receive", "net.c", 9, 35),
+            def("send", "send", "net.c", 38, 55),
+        ],
+        ..Input::default()
+    };
+    let map = compose(&input, "en", &mut |_| true);
+    let nodes = &map["stages"][0]["nodes"];
+    assert_eq!(nodes[0]["code_lines"], json!({"net.c:receive":9}));
+    assert!(nodes[1].get("code_lines").is_none());
+}
+
+#[test]
+fn the_source_inventory_survives_missing_definitions_and_refused_locations() {
+    let mut input = Input {
+        source_files: ["app.c", "plugin.c", "types.h"].map(String::from).into(),
+        definitions: vec![def("main", "main", "app.c", 1, 12)],
+        ..Input::default()
+    };
+    let before = compose(&input, "en", &mut |_| true);
+    let count = &before["draft"]["coverage"];
+    assert_eq!(count["files"], 3);
+    assert_eq!(count["indexed"], 1);
+    assert_eq!(count["without_functions"], json!(["plugin.c", "types.h"]));
+    input.definitions.push(def("cb", "cb", "plugin.c", 1, 8));
+    let blocked = compose(&input, "en", &mut |s| !s.starts_with("plugin.c:"));
+    let count = &blocked["draft"]["coverage"];
+    assert_eq!(count["files"], 3);
+    assert_eq!(count["indexed"], 2);
+    assert_eq!(count["anchored"], 1);
+    assert_eq!(count["unreached"], json!(["plugin.c"]));
+    assert_eq!(count["without_functions"], json!(["types.h"]));
+    assert_eq!(count["left"][0]["files"], 2);
+
+    let edge = ("main".to_owned(), "cb".to_owned());
+    input.calls.push(edge.clone());
+    input.adapter_calls.insert(edge);
+    let with_call = compose(&input, "en", &mut |s| !s.starts_with("plugin.c:"));
+    let count = &with_call["draft"]["coverage"];
+    assert_eq!(count["covered"], 2);
+    assert_eq!(count["via_calls"], 1);
+    assert_eq!(count["unreached"], json!([]));
+    assert_eq!(count["files"], 3);
+}
+
+#[test]
+fn isolated_callbacks_get_real_locations_without_inventing_links_or_filling_every_stage() {
+    let mut input = Input::default();
+    for file in ["core.c", "store.c", "route.c"] {
+        for n in 0..90 {
+            let name = format!("work{n}");
+            input.definitions.push(def(
+                &format!("{file}.{name}"),
+                &name,
+                file,
+                n * 10 + 1,
+                n * 10 + 9,
+            ));
+        }
+    }
+    for n in 0..26 {
+        let file = format!("plugins/filter{n:02}.c");
+        let name = format!("filter{n:02}");
+        input.definitions.push(def(&name, &name, &file, 1, 7));
+    }
+    input.source_files = input.definitions.iter().map(|f| f.file.clone()).collect();
+    let map = compose(&input, "en", &mut |_| true);
+    assert_eq!(map, compose(&input, "en", &mut |_| true));
+    assert_eq!(map["draft"]["coverage"]["anchored"], 29);
+    assert_eq!(map["draft"]["coverage"]["via_calls"], 0);
+    assert_eq!(map["links"], json!([]));
+    let stages = map["stages"].as_array().unwrap();
+    assert!(stages
+        .iter()
+        .any(|s| s["nodes"].as_array().unwrap().len() < MAX_STEPS));
+    let mut functions = HashSet::new();
+    for stage in stages {
+        let nodes = stage["nodes"].as_array().unwrap();
+        assert!(nodes.len() <= MAX_STEPS);
+        for node in nodes {
+            let locations = node["code"].as_array().unwrap();
+            assert!(locations.len() <= MAX_CODE);
+            for loc in locations {
+                assert!(functions.insert(loc.as_str().unwrap()));
+            }
+            if locations.len() > 1 {
+                assert!(node["what"].as_str().unwrap().contains("call chain"));
+            }
+        }
+    }
+    for n in 0..26 {
+        assert!(functions.contains(format!("plugins/filter{n:02}.c:filter{n:02}").as_str()));
+    }
+}
+
+#[test]
 fn the_stages_follow_the_calls_from_the_entry_and_helpers_stand_beside() {
     let map = compose(&shop(), "zh-CN", &mut |_| true);
     // The entry file is small, so it goes with the API it calls; the helpers are used from three places.
@@ -376,21 +486,10 @@ fn diagnose_unreached_files() {
         .flat_map(|n| n["code"].as_array().unwrap().clone())
         .filter_map(|c| c.as_str().map(str::to_owned))
         .collect();
-    let mut reached: HashSet<usize> = (0..code.len())
-        .filter(|&i| anchors.contains(&code.anchor(i)))
+    let assigned: Vec<_> = (0..code.len())
+        .map(|i| anchors.contains(&code.anchor(i)).then(String::new))
         .collect();
-    let mut queue: Vec<usize> = reached.iter().copied().collect();
-    while let Some(i) = queue.pop() {
-        for &c in &code.callees[i] {
-            if reached.insert(c) {
-                queue.push(c);
-            }
-        }
-    }
-    let reached_files: BTreeSet<&str> = reached
-        .iter()
-        .map(|&i| code.defs[i].file.as_str())
-        .collect();
+    let reached_files = coverage::reached(&code, &assigned);
     let mut nobody = std::collections::BTreeMap::<String, usize>::new();
     let mut only_unreached = std::collections::BTreeMap::<String, usize>::new();
     let mut samples = Vec::new();

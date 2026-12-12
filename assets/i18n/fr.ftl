@@ -2020,6 +2020,9 @@ draft-text-2 = { $why } : { $files ->
 }
 draft-draw-them-in-add = Pour les y dessiner, ajoutez des étapes à la carte, ou faites améliorer la carte par un agent.
 draft-place = { $name } dans { $top }
+draft-inventory = Le calcul repose sur la liste des fichiers sources. Sur les { $indexed } fichiers avec des fonctions, les étapes en indiquent { $anchored } et permettent d’en atteindre { $via } autres par des appels directs.
+draft-without-functions = Fichiers sans fonction indexée ({ $count })
+draft-unreached-functions = Fichiers avec des fonctions hors des chemins d’appel ({ $count })
 draft-reach-counts = Le pourcentage indique quelle part des fichiers source propres au projet qui définissent des fonctions est accessible depuis les étapes de la carte. Les tests, exemples, bibliothèques tierces, documents, fichiers générés, scripts de compilation et fichiers illisibles sont exclus.
 draft-unreadable-in = { $top } · { $count ->
     [one] { $count } fichier
@@ -2844,6 +2847,8 @@ first-map-context-task = tâche ou fil d’exécution
 first-map-context-timer = minuterie
 first-map-context-frame = boucle de rendu
 first-map-context-host = point d’extension de l’hôte
+first-map-more-files = { $count } fichiers dont { $file }
+first-map-more-files-detail = Explorez ces fichiers à partir de { $names }. Chaque fichier est représenté par une fonction. Leur ordre ne décrit pas une chaîne d’appels.
 first-map-step-where = Dans { $file }, ligne { $line }.{" "}
 overview-choose-folder = Choisissez un dossier pour ouvrir sa carte
 overview-folder-only = Cette étape regroupe les fichiers du dossier courant. Ouvrez un fichier depuis son emplacement dans le code.

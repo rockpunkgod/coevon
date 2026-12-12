@@ -2,6 +2,66 @@ use super::*;
 use std::collections::BTreeMap;
 
 #[test]
+fn rows_in_one_file_keep_ambiguous_definitions_in_the_original_order() {
+    let symbols = relations::Symbols::new(
+        [("a.c", 12), ("b.c", 2), ("a.c", 3)]
+            .into_iter()
+            .map(|(file, line)| ("same".into(), json!({"file": file, "line": line})))
+            .collect(),
+    );
+    let lines: Vec<_> = symbols
+        .in_file("a.c")
+        .map(|(_, s)| s["line"].clone())
+        .collect();
+    assert_eq!(lines, [12, 3]);
+    assert_eq!(symbols.in_file("other.c").count(), 0);
+}
+
+#[test]
+fn conditional_c_body_missing_from_the_graph_can_still_call_a_local_function() {
+    let source = b"static void step(void) {}\nstatic int start(void)\n{\n#if FAST\n    if (go) {\n#else\n    if (0) {\n#endif\n        step();\n    }\n    return 0;\n}\n";
+    let repo = tempfile::tempdir().unwrap();
+    std::fs::write(repo.path().join("run.c"), source).unwrap();
+    let repo = dunce::canonicalize(repo.path()).unwrap();
+    let cancel = AtomicBool::new(false);
+    let defs = manifest::local_definitions(
+        &repo,
+        &BTreeMap::from([("run.c".into(), "hash".into())]),
+        &cancel,
+    )
+    .unwrap();
+    let symbols = merge_entities(
+        vec![json!([
+            "p.run.step",
+            "step",
+            "run.c",
+            1,
+            1,
+            "[\"Function\"]"
+        ])],
+        defs,
+        "",
+        "p",
+        |_| true,
+    )
+    .unwrap();
+    let functions: Vec<_> = symbols
+        .rows
+        .iter()
+        .map(|(key, s)| {
+            assert!(s.get("conditional_body").is_none());
+            Function::from_row(key, s)
+        })
+        .collect();
+    let caller = functions.iter().find(|f| f.name == "start").unwrap();
+    assert!(caller.linked);
+    let additions = handoffs::collect(&repo, &functions, &[], &cancel).unwrap();
+    assert!(additions
+        .calls
+        .contains(&(caller.key.clone(), "p.run.step".into())));
+}
+
+#[test]
 fn c_branches_and_macro_aliases_choose_one_body_cpp_methods_keep_their_ranges() {
     let c = b"#if LIVE\nint send(void) {\n\treturn 1;\n}\n#else\nint send(void) { return 0; }\n#endif\nint flush(void) { return 1; }\n#define flush() 0\n#if A\nint tick(void) { return 1; }\n#else\nint tick(void) { return 2; }\n#endif\n";
     let cpp = b"int A::run() { return 1; }\nint B::run() {\n\treturn 2;\n}\n";

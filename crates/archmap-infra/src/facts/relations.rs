@@ -10,17 +10,35 @@ pub(super) struct Symbols {
     pub(super) rows: Vec<(String, Value)>,
     // Multiple definitions sharing a graph identity must resolve as ambiguous.
     pub(super) by_id: HashMap<String, Option<usize>>,
+    // Resolving a map performs hundreds of file-qualified lookups per layer.
+    // Keep the original row order, including alternative definitions.
+    by_file: HashMap<String, Vec<usize>>,
 }
 impl Symbols {
     pub(super) fn new(rows: Vec<(String, Value)>) -> Self {
         let mut by_id = HashMap::new();
-        for (i, (key, _)) in rows.iter().enumerate() {
+        let mut by_file = HashMap::<String, Vec<usize>>::new();
+        for (i, (key, symbol)) in rows.iter().enumerate() {
             by_id
                 .entry(key.clone())
                 .and_modify(|n| *n = None)
                 .or_insert(Some(i));
+            if let Some(file) = symbol["file"].as_str() {
+                by_file.entry(file.to_owned()).or_default().push(i);
+            }
         }
-        Self { rows, by_id }
+        Self {
+            rows,
+            by_id,
+            by_file,
+        }
+    }
+    pub(super) fn in_file(&self, file: &str) -> impl Iterator<Item = &(String, Value)> {
+        self.by_file
+            .get(file)
+            .into_iter()
+            .flatten()
+            .map(|&i| &self.rows[i])
     }
     fn unique(&self, key: &str) -> Option<&Value> {
         let index = self.by_id.get(key).copied().flatten()?;

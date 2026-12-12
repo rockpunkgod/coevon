@@ -2020,6 +2020,9 @@ draft-text-2 = { $why }: { $files ->
 }
 draft-draw-them-in-add = Para dibujarlos, añade pasos al mapa o haz que un agente mejore el mapa.
 draft-place = { $name } en { $top }
+draft-inventory = El cálculo parte de la lista de archivos fuente. De los { $indexed } archivos con funciones, los pasos muestran { $anchored } y permiten llegar a { $via } más mediante llamadas directas.
+draft-without-functions = Archivos sin funciones indexadas ({ $count })
+draft-unreached-functions = Archivos con funciones fuera de las rutas de llamadas ({ $count })
 draft-reach-counts = El porcentaje indica a cuántos de los archivos fuente propios del proyecto que definen funciones se llega desde los pasos del mapa. Se excluyen las pruebas, los ejemplos, las bibliotecas de terceros, la documentación, el código generado, los scripts de compilación y los archivos ilegibles.
 draft-unreadable-in = { $top } · { $count ->
     [one] { $count } archivo
@@ -2844,6 +2847,8 @@ first-map-context-task = tarea o hilo
 first-map-context-timer = temporizador
 first-map-context-frame = bucle de fotogramas
 first-map-context-host = punto de extensión del anfitrión
+first-map-more-files = { $count } archivos, entre ellos { $file }
+first-map-more-files-detail = Explora estos archivos a partir de { $names }. Se indica una función por archivo. El orden no implica una cadena de llamadas.
 first-map-step-where = En { $file }, línea { $line }.{" "}
 overview-choose-folder = Elige una carpeta para abrir su mapa
 overview-folder-only = Este paso abarca archivos de la carpeta actual. Abre un archivo desde su ubicación en el código.

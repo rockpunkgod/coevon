@@ -54,9 +54,12 @@ pub fn first_map(
         );
     } else {
         eprintln!(
-            "草图：{stages} 段、{steps} 步；覆盖 {} 个源文件中的 {} 个；用时 {:.1} 秒",
+            "草图共 {stages} 段、{steps} 步，在 {} 个源文件中可到达 {} 个（直接列出 {} 个，沿调用到达 {} 个），另有 {} 个文件未识别到可下钻函数，用时 {:.1} 秒",
             coverage["files"],
             coverage["covered"],
+            coverage["anchored"],
+            coverage["via_calls"],
+            coverage["without_functions"].as_array().map_or(0, Vec::len),
             started.elapsed().as_secs_f64()
         );
     }

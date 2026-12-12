@@ -430,6 +430,60 @@ void extract(void *p) {
 }
 
 #[test]
+fn inline_route_helpers_follow_typed_assignments_as_possible_transfers() {
+    let mut fx = Fixture::new();
+    fx.file(
+        "route.c",
+        r#"void deliver() {}
+void forward() {}
+void send() {}
+void unrelated() {}
+void register_paths(struct rtable *rt, struct other *different) {
+    rt->dst.input = deliver;
+    if (remote) rt->dst.input = &forward;
+    rt->dst.output = send;
+    different->dst.input = unrelated;
+    rt->queue.input = unrelated;
+    rt->dst.output = choose(unrelated);
+    { void (*deliver)() = 0; rt->dst.output = deliver; }
+}
+"#,
+        &["deliver", "forward", "send", "unrelated", "register_paths"],
+    );
+    fx.file(
+        "packet.c",
+        r#"void receive(struct sk_buff *packet) {
+    dst_input(packet);
+}
+void transmit(struct sk_buff *p) { dst_output(net, sk, p); }
+void wrong_type(struct object *p) { dst_input(p); }
+void shadow(struct sk_buff *p, int (*dst_input)(void *)) { dst_input(p); }
+void wrong_args(struct sk_buff *p) { dst_output(p); }
+"#,
+        &["receive", "transmit", "wrong_type", "shadow", "wrong_args"],
+    );
+    let a = fx.read(&[]);
+    let routes: BTreeSet<_> = a
+        .hands_off
+        .iter()
+        .filter(|e| e.site == HandoffSite::Dispatch)
+        .map(|e| (e.from.as_str(), e.to.as_str(), e.line, e.via.as_str()))
+        .collect();
+    assert_eq!(
+        routes,
+        BTreeSet::from([
+            ("packet.c.receive", "route.c.deliver", 2, "rtable.dst.input"),
+            ("packet.c.receive", "route.c.forward", 2, "rtable.dst.input"),
+            ("packet.c.transmit", "route.c.send", 4, "rtable.dst.output"),
+        ])
+    );
+    assert!(!a
+        .calls
+        .iter()
+        .any(|(from, _)| from.starts_with("packet.c.")));
+}
+
+#[test]
 fn generic_carriers_do_not_dispatch_to_unrelated_subscribers() {
     let mut fx = Fixture::new();
     fx.file(
