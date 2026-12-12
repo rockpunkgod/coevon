@@ -1,7 +1,7 @@
 # Coevon's interface in French. The same ids as zh-CN.ftl, which is the original; the window and the
 # background service read the same file. Translated from the English, with the original beside it.
 
-app-name = ArchMap
+app-name = Coevon
 
 ## Navigation
 nav-explore = Explorer
@@ -933,7 +933,7 @@ tasks-couldn-t-read-test = Impossible de lire les résultats des tests.
 tasks-reading-test-results = Lecture des résultats des tests…
 tasks-exit-code = Code de sortie { $code }
 tasks-report = Rapport { $getFileName }
-tasks-archmap-s-own-map = C'est la vérification de carte propre à ArchMap ; elle s'exécute d'elle-même à la validation, sans commande à remplir.
+tasks-archmap-s-own-map = C'est la vérification de carte propre à Coevon ; elle s'exécute d'elle-même à la validation, sans commande à remplir.
 tasks-saved-command-contains-credentials = La commande enregistrée contient des identifiants, elle n'est donc pas affichée ici. Vous pouvez exécuter la commande d'origine, ou en saisir une nouvelle complète pour la remplacer.
 tasks-program = Programme
 tasks-for-example-python = Par exemple, python
@@ -1025,7 +1025,7 @@ tasks-or-paste-reference-json = Ou collez le JSON de référence
 tasks-external-tracker-reference-2 = Référence de suivi externe
 tasks-save-reference = Enregistrer la référence
 tasks-import-json = Importer du JSON
-tasks-reference-kept-only-on = La référence n'est gardée que sur cet ordinateur et n'est pas synchronisée en ligne. Ce sont toujours les enregistrements d'ArchMap qui décident du verdict de validation.
+tasks-reference-kept-only-on = La référence n'est gardée que sur cet ordinateur et n'est pas synchronisée en ligne. Ce sont toujours les enregistrements d'Coevon qui décident du verdict de validation.
 tasks-task-record = Enregistrement de la tâche
 tasks-copy = Copier
 tasks-copied-what-s-shown = Contenu affiché copié
@@ -1805,7 +1805,7 @@ entry-repository-already-has-map = Ce dépôt a déjà une carte ; elle est ouve
 entry-read-code-draft-map = Lire le code et ébaucher une carte
 entry-open-map = Ouvrir la carte
 entry-make-map-for-repository = Faire une carte du dépôt
-entry-repository-reads-code-only = Dépôt : { $repo }. Lit seulement le code et n'appelle aucun modèle ; la carte est gardée dans le dossier de données d'ArchMap et rien n'est écrit dans le dépôt.
+entry-repository-reads-code-only = Dépôt : { $repo }. Lit seulement le code et n'appelle aucun modèle ; la carte est gardée dans le dossier de données d'Coevon et rien n'est écrit dans le dépôt.
 entry-another-dialog-still-open = Une autre boîte de dialogue est encore ouverte ; fermez-la, puis faites la carte.
 entry-text = { $names }…
 entry-something-unexpected-happened-didn = Un imprévu s'est produit et cela n'a pas abouti. La raison est dans le journal.
@@ -2098,7 +2098,7 @@ strip-waiting-for-you = { $count ->
 strip-switch-task = { $text }, changer de tâche
 
 ## Engine
-engine-installation-incomplete-archmap-exe = L'installation est incomplète : archmap.exe est absent. Réinstallez.
+engine-installation-incomplete-archmap-exe = L'installation est incomplète : coevon.exe est absent. Réinstallez.
 engine-reading-map-failed-engine = La lecture de la carte a échoué : le moteur n'a rien renvoyé.
 engine-map-data-can-t = Les données de la carte sont illisibles : { $message }
 engine-map-switched = La carte a été changée ; rouvrez-la.
@@ -2110,7 +2110,7 @@ engine-map-engine-can-t = Le moteur de carte ne peut pas démarrer.
 engine-map-operation-failed-exit = L'opération sur la carte a échoué (code de sortie { $exitCode })
 
 ## Background service link
-host-installation-incomplete-archmap-host = L'installation est incomplète : archmap-host.exe est absent. Réinstallez.
+host-installation-incomplete-archmap-host = L'installation est incomplète : coevon-host.exe est absent. Réinstallez.
 host-background-service-can-t = Le service d'arrière-plan ne peut pas démarrer. Fermez la fenêtre et rouvrez-la ; si cela ne suffit pas, réinstallez.
 host-background-service-isn-t = Le service d'arrière-plan ne répond pas. Fermez la fenêtre et rouvrez-la.
 host-window-background-service-are = La fenêtre et le service d'arrière-plan ne sont pas de la même version. Réinstallez.
@@ -2168,7 +2168,7 @@ notify-waiting-for-you = En attente de vous : { $count ->
 notify-waiting-for-you-nothing = En attente de vous : rien
 notify-something-new-waiting-for = Du nouveau attend votre décision ({ $count } en tout)
 notify-new-things-are-waiting = { $count } nouvelles choses attendent votre décision ({ $count2 } en tout)
-notify-open-archmap-see = Ouvrez ArchMap pour le voir
+notify-open-archmap-see = Ouvrez Coevon pour le voir
 
 ## Tips
 tips-click-step-try = Cliquez sur une étape pour essayer
@@ -2177,7 +2177,7 @@ tips-once-selected = Après la sélection
 tips-you-can-ask-what = Vous pouvez demander à quoi sert l'élément sélectionné ou soumettre un besoin métier à son sujet.
 
 ## App
-app-something-went-wrong-in = Un problème est survenu dans la fenêtre ; les tâches ne sont pas touchées. La raison est dans le journal et vous pouvez continuer ; si cela se répète, redémarrez ArchMap
+app-something-went-wrong-in = Un problème est survenu dans la fenêtre ; les tâches ne sont pas touchées. La raison est dans le journal et vous pouvez continuer ; si cela se répète, redémarrez Coevon
 
 ## Pane splitter
 splitter-resize-right-pane = Redimensionner le panneau de droite
@@ -2569,14 +2569,14 @@ pmaps-choose-repository-folder = Choisissez un dossier de dépôt
 pmaps-repository-folder-has-no = Le dossier du dépôt n'a pas de nom
 pmaps-repository-already-has-map = Ce dépôt a déjà une carte ; ouvrez-la directement
 pmaps-can-t-check-whether = Impossible de savoir si le dépôt a déjà une carte
-pmaps-can-t-find-archmap = Le dossier de données d'ArchMap est introuvable
+pmaps-can-t-find-archmap = Le dossier de données d'Coevon est introuvable
 pmaps-can-t-read-repository = Le nom du dossier du dépôt est illisible
 pmaps-there-s-already-file = Un fichier existe déjà à cet endroit ; choisissez-en un autre
 pmaps-map-in-repository = Cette carte est dans le dépôt. L'ébauche depuis le code ne sert qu'aux cartes gardées dans le dossier de données de l'application ; rien n'est écrit dans le dépôt.
 pmaps-map-has-steps-now = Cette carte a maintenant des étapes ; elle n'a donc pas été remplacée.
 pmaps-choose-where-map-file = Choisissez où placer le fichier de la carte
 pmaps-can-t-find-map = Le dossier de la carte est introuvable
-pmaps-choose-place-in-archmap = Choisissez un endroit dans le dossier de données d'ArchMap, hors du dépôt
+pmaps-choose-place-in-archmap = Choisissez un endroit dans le dossier de données d'Coevon, hors du dépôt
 pmaps-can-t-find-project = Les préférences du projet sont introuvables
 pmaps-place-keeps-project-preferences = Cet endroit contient les préférences du projet ; choisissez-en un autre
 pmaps-can-t-make-map = Impossible de créer le dossier de la carte
@@ -2759,7 +2759,7 @@ drill-layers-function-can-t-be = Cette fonction est introuvable dans le code ; e
 drill-layers-level-isn-t-recognized = Ce niveau n'est pas reconnu. Revenez à la carte et réessayez.
 
 ## Service: code_facts
-code-facts-code-reading-component-installed = Le composant de lecture du code installé avec ArchMap est introuvable. Réinstallez, puis réessayez.
+code-facts-code-reading-component-installed = Le composant de lecture du code installé avec Coevon est introuvable. Réinstallez, puis réessayez.
 code-facts-project-s-code-folder = Impossible de lire le dossier de code du projet. Vérifiez les droits d’accès au dossier sélectionné et à son dépôt Git.
 code-facts-code-folder-has-index = Le dossier de code contient un index laissé par un autre outil ; supprimez-le, puis réessayez.
 code-facts-reading-code-was-cancelled = La lecture du code a été annulée.

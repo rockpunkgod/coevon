@@ -7,7 +7,7 @@ fn mapless_check_and_release_run_have_no_launcher_or_side_effects() {
     let brief = temp.path().join("brief");
     fs::write(&brief, "do work").unwrap();
     let invoke = |on: &str, args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_archmap"))
+        Command::new(env!("CARGO_BIN_EXE_coevon"))
             .current_dir(&repo)
             .env("ARCHMAP_EXTENSIONS", on)
             .env(

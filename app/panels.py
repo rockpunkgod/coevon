@@ -515,7 +515,7 @@ class ModulesView(QWidget):
         self.pins.setSortingEnabled(False)
         self.pins.setRowCount(0)
         if not d or not d.modules:
-            self.empty.setText('还没有接口模块\n\n让 Agent 运行 archmap import <项目目录或配置文件> --merge，\n'
+            self.empty.setText('还没有接口模块\n\n让 Agent 运行 coevon import <项目目录或配置文件> --merge，\n'
                                '从 CubeMX、扩展或插件清单、package.json 等导入；或按 scan 的结果手写。')
             self.empty.setStyleSheet(f'color: {css(t.text2)};')
             self.stack.setCurrentIndex(0)
@@ -676,7 +676,7 @@ class ChangesView(QScrollArea):
         lay.addWidget(h)
         hist = list(reversed(d.history)) if d else []
         if not hist:
-            lay.addWidget(label('Agent 改完代码后运行 archmap record，这里会出现记录，地图上对应步骤标“改过”。', 13, color=t.text2, wrap=True))
+            lay.addWidget(label('Agent 改完代码后运行 coevon record，这里会出现记录，地图上对应步骤标“改过”。', 13, color=t.text2, wrap=True))
         else:
             tree = QTreeWidget()
             tree.setHeaderLabels(['时间', '编号', '做了什么', '谁 · 提交'])

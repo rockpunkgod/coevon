@@ -15,6 +15,6 @@
 - [ ] `cargo fmt --all -- --check` passes
 - [ ] `cargo clippy --workspace --all-targets -- -D warnings` passes
 - [ ] `cargo test --workspace --locked` passes
-- [ ] `archmap --map docs/arch-map.json --repo . check` passes
+- [ ] `coevon --map docs/arch-map.json --repo . check` passes
 - [ ] If `win/` was modified: `dotnet build win/ArchMap.csproj -c Release -r win-x64 --self-contained true` passes
 - [ ] No silent Git mutations introduced

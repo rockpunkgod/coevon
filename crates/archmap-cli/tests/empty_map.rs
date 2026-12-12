@@ -10,7 +10,7 @@ fn export_and_check_an_empty_external_map() {
     let raw = json!({"schema":2,"project":"空地图","repo":repo,"root":".","stages":[],"modules":[],"history":[]}).to_string();
     fs::write(&map, &raw).unwrap();
     let run = |command: &str| {
-        Command::new(env!("CARGO_BIN_EXE_archmap"))
+        Command::new(env!("CARGO_BIN_EXE_coevon"))
             .env("ARCHMAP_ACTIVITY_ROOT", tmp.path().join("activity"))
             .arg("--map")
             .arg(&map)

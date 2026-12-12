@@ -3,7 +3,7 @@
 ## Security Model
 
 Coevon is designed as a **local-first** engineering workbench:
-- `archmap first-map`, `where`, `impact`, `anchors`, and `build --html` run **100% offline** with zero LLM calls and zero telemetry.
+- `coevon first-map`, `where`, `impact`, `anchors`, and `build --html` run **100% offline** with zero LLM calls and zero telemetry.
 - Git mutations are **never** executed silently (`commit`, `stash`, `reset`, and `rebase` require explicit user confirmation).
 - Agent subprocesses run in isolated Git worktrees with role-based file ownership checks and credential redaction in logs/receipts.
 

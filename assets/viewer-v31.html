@@ -1464,7 +1464,7 @@ function renderModules() {
   host.replaceChildren();
   if (!MODULES.length) {
     host.append(el('div', { class: 'empty', html: `${icon('plug')}<div><b>还没有接口模块</b></div>
-      <div>让 Agent 运行 <code>archmap import &lt;项目目录或配置文件&gt; --merge</code>，<br>从 CubeMX、扩展或插件清单、package.json 等导入；或按 <code>scan</code> 的结果手写。</div>` }));
+      <div>让 Agent 运行 <code>coevon import &lt;项目目录或配置文件&gt; --merge</code>，<br>从 CubeMX、扩展或插件清单、package.json 等导入；或按 <code>scan</code> 的结果手写。</div>` }));
     return;
   }
   const groups = {};
@@ -1552,7 +1552,7 @@ function renderChanges() {
   }
   const hist = (DATA.history || []).slice().reverse();
   host.append(el('h2', { class: 'section-label', text: '最近改动' }));
-  if (!hist.length) host.append(el('p', { class: 'summary-sub', text: 'Agent 改完代码后运行 archmap record，这里会出现记录，地图上相应步骤标“改过”。' }));
+  if (!hist.length) host.append(el('p', { class: 'summary-sub', text: 'Agent 改完代码后运行 coevon record，这里会出现记录，地图上相应步骤标“改过”。' }));
   else {
     const list = el('div', { class: 'history-list card', style: 'margin-top:8px;padding:4px' });
     for (const h of hist) {
@@ -2129,7 +2129,7 @@ function brief(entry) {
   return lines.join('\n');
 }
 function howTo(ids) {
-  const tool = DATA.tool ? `"${DATA.tool}"` : 'archmap';
+  const tool = DATA.tool ? `"${DATA.tool}"` : 'coevon';
   return `【做法】在 ${DATA.repo || '项目目录'} 里先运行 ${tool} where ${ids.length ? selLabel(ids).replace(/、/g, ' ') : '<编号>'} 看这一段，${tool} impact 看波及范围，再读代码。${DATA.rules ? DATA.rules + '。' : ''}改完运行 ${tool} touched，回复里列出动到的步骤和模块编号；流程变了就更新 docs/arch-map.json 并 build，再用 record 记下这次改动。`;
 }
 function copyBrief() { if (!state.sel.length) return; copyText(brief(), '已复制改动单，粘贴给 Agent 即可。'); }

@@ -181,7 +181,7 @@ fn offline_kernel_map_includes_only_requested_maps_in_its_tree() {
     git(&repo, &["init", "-q"]);
     let parent = tmp.path().join("root.json");
     let child = tmp.path().join("child.json");
-    let archmap = || Command::new(env!("CARGO_BIN_EXE_archmap"));
+    let archmap = || Command::new(env!("CARGO_BIN_EXE_coevon"));
     assert!(archmap()
         .arg("--repo")
         .arg(&repo)
@@ -220,7 +220,7 @@ fn offline_kernel_map_includes_only_requested_maps_in_its_tree() {
 }
 
 fn exchange(repo: &std::path::Path, map: &std::path::Path, wire: &[Value]) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_archmap"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_coevon"))
         .env(
             "ARCHMAP_ACTIVITY_ROOT",
             map.parent().unwrap().join("activity"),
@@ -302,7 +302,7 @@ fn advertised_file_symbols_operation_matches_its_cli_alias() {
     let repo = tmp.path();
     fs::write(repo.join("pool.c"), "void release_pool(void) {}\n").unwrap();
     let facts = |args: &[&str]| {
-        let output = Command::new(env!("CARGO_BIN_EXE_archmap"))
+        let output = Command::new(env!("CARGO_BIN_EXE_coevon"))
             .arg("--repo")
             .arg(repo)
             .arg("facts")
@@ -336,7 +336,7 @@ fn first_map_for_agents_stays_chinese_with_an_english_interface() {
     let repo = tmp.path().join("shop");
     fs::create_dir(&repo).unwrap();
     fs::write(repo.join("app.py"), "def main():\n    return 1\n").unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_archmap"))
+    let out = Command::new(env!("CARGO_BIN_EXE_coevon"))
         .env("ARCHMAP_LANGUAGE", "en")
         .env("ARCHMAP_DATA_DIR", tmp.path().join("data"))
         .args(["first-map", "--root"])

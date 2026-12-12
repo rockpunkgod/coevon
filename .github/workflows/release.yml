@@ -55,6 +55,7 @@ jobs:
         env:
           RUSTFLAGS: "-C target-feature=+crt-static"
         run: |
+          $env:COEVON_RELEASE = "${{ steps.meta.outputs.version }}"
           cargo build --locked --release --target x86_64-pc-windows-msvc `
             -p archmap-cli -p archmap-host -p archmap-install
 
@@ -62,7 +63,7 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish win/ArchMap.csproj -c Release -r win-x64 `
-            --self-contained true -p:ContinuousIntegrationBuild=true `
+            --self-contained true -p:ContinuousIntegrationBuild=true -p:Version="${{ steps.meta.outputs.version }}" `
             -o dist/desktop
 
       - name: Assemble portable ZIP and SHA-256 checksum
@@ -70,12 +71,12 @@ jobs:
         run: |
           $version = "${{ steps.meta.outputs.version }}"
           $stage = "dist/Coevon-$version-windows-x86_64"
-          New-Item -ItemType Directory -Force -Path "$stage/desktop" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage" | Out-Null
 
-          Copy-Item "target/x86_64-pc-windows-msvc/release/archmap.exe" "$stage/"
-          Copy-Item "target/x86_64-pc-windows-msvc/release/archmap-host.exe" "$stage/"
-          Copy-Item "target/x86_64-pc-windows-msvc/release/archmap-install.exe" "$stage/"
-          Copy-Item "dist/desktop/*" "$stage/desktop/" -Recurse
+          Copy-Item "target/x86_64-pc-windows-msvc/release/coevon.exe" "$stage/"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/coevon-host.exe" "$stage/"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/coevon-install.exe" "$stage/"
+          Copy-Item "dist/desktop/*" "$stage/" -Recurse
           Copy-Item "LICENSE", "NOTICE", "README.md", "README.zh-CN.md" "$stage/"
 
           $zipPath = "dist/Coevon-$version-windows-x86_64.zip"
@@ -88,9 +89,9 @@ jobs:
       - name: Smoke test CLI binary
         shell: pwsh
         run: |
-          & "target/x86_64-pc-windows-msvc/release/archmap.exe" --version
-          & "target/x86_64-pc-windows-msvc/release/archmap.exe" --map docs/arch-map.json --repo . where H1
-          & "target/x86_64-pc-windows-msvc/release/archmap.exe" --map docs/arch-map.json --repo . impact H1
+          & "target/x86_64-pc-windows-msvc/release/coevon.exe" --version
+          & "target/x86_64-pc-windows-msvc/release/coevon.exe" --map docs/arch-map.json --repo . where H1
+          & "target/x86_64-pc-windows-msvc/release/coevon.exe" --map docs/arch-map.json --repo . impact H1
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

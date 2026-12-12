@@ -4,6 +4,10 @@ version = "1.0.0"
 edition = "2024"
 publish = false
 
+[[bin]]
+name = "coevon-host"
+path = "src/main.rs"
+
 [dependencies]
 archmap-core = { path = "../archmap-core" }
 archmap-infra = { path = "../archmap-infra" }

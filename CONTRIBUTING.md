@@ -59,10 +59,10 @@ tests/              # Contract and smoke tests
 
 ## High-Impact Ways to Contribute
 
-1. **New Project Config Importers**: Help `archmap first-map` auto-detect more ecosystems (e.g., Kubernetes/Helm, Terraform, Bazel, Xcode, Android Gradle, ESP-IDF).
+1. **New Project Config Importers**: Help `coevon first-map` auto-detect more ecosystems (e.g., Kubernetes/Helm, Terraform, Bazel, Xcode, Android Gradle, ESP-IDF).
 2. **UI Translations (`assets/i18n/*.ftl`)**: Coevon uses Mozilla Fluent bundles shared between Rust and WinUI 3. Improving `es.ftl`, `fr.ftl`, `ru.ftl`, `ar.ftl`, `en.ftl`, or `zh-CN.ftl` is a great first PR.
 3. **Cross-Repo Link Extractors**: Extend cross-repo inference (gRPC, GraphQL, Kafka, NATS, MQTT, Redis streams).
-4. **Bug Reports with Minimal Repros**: If `archmap first-map` or `archmap impact` misclassifies a repo, open an issue with the language, directory layout, and command output.
+4. **Bug Reports with Minimal Repros**: If `coevon first-map` or `coevon impact` misclassifies a repo, open an issue with the language, directory layout, and command output.
 
 ---
 
@@ -70,8 +70,8 @@ tests/              # Contract and smoke tests
 
 1. **Fork & branch** from `main` using a descriptive branch name (`fix/...`, `feat/...`, `docs/...`, `i18n/...`).
 2. **Keep changes scoped**: One logical change per PR. Avoid mixing unrelated formatting edits with behavior changes.
-3. **Update `docs/arch-map.json` when adding new modules or stages**: Run `archmap --map docs/arch-map.json --repo . check` to verify all code anchors remain valid.
-4. **Pass all local checks** before opening your PR (`cargo fmt`, `cargo clippy`, `cargo test`, `archmap check`, and `dotnet build` if you touched `win/`).
+3. **Update `docs/arch-map.json` when adding new modules or stages**: Run `coevon --map docs/arch-map.json --repo . check` to verify all code anchors remain valid.
+4. **Pass all local checks** before opening your PR (`cargo fmt`, `cargo clippy`, `cargo test`, `coevon check`, and `dotnet build` if you touched `win/`).
 5. **No silent Git mutations**: Any feature touching Git must preserve Coevon's core invariant — never run silent `commit`, `stash`, `reset`, or `rebase` on a user's workspace.
 
 ---

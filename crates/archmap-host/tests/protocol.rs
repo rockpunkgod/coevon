@@ -25,7 +25,7 @@ impl Host {
     }
 
     fn start_with(root: &Path, extra: &[(&str, &Path)]) -> Self {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_archmap-host"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_coevon-host"));
         // Most of these tests drive the strict workflow, an extension; a test of the core turns it off.
         command
             .env("ARCHMAP_EXTENSIONS", "strict")

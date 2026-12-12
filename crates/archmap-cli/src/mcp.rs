@@ -31,7 +31,7 @@ pub fn configuration(
     let args =
         archmap_infra::activity::stdio_args(&map, repo, agent, journal.activity_root(), read_only)?;
     let executable = executable.to_str().ok_or("MCP 程序路径需要 UTF-8")?;
-    Ok(json!({"mcpServers":{"archmap":{"command":executable,"args":args}}}))
+    Ok(json!({"mcpServers":{"coevon":{"command":executable,"args":args}}}))
 }
 fn available(read_only: bool) -> Value {
     let mut tools = list();
@@ -487,7 +487,7 @@ pub fn serve_with(
                                 })
                                 .unwrap_or("2025-11-25");
                             Ok(
-                                json!({"protocolVersion":ver,"capabilities":{"tools":{}},"serverInfo":{"name":"archmap","version":"1"}}),
+                                json!({"protocolVersion":ver,"capabilities":{"tools":{}},"serverInfo":{"name":"coevon","version":"1"}}),
                             )
                         }
                         "ping" => Ok(json!({})),

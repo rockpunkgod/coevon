@@ -463,13 +463,13 @@ impl TaskHost {
         let cli = std::env::current_exe()
             .map_err(|e| e.to_string())?
             .with_file_name(if cfg!(windows) {
-                "archmap.exe"
+                "coevon.exe"
             } else {
-                "archmap"
+                "coevon"
             });
         if !cli.is_file() {
             return Err(
-                "Native archmap CLI must be installed next to the desktop application".into(),
+                "Native Coevon CLI must be installed next to the desktop application".into(),
             );
         }
         let root = self.folder.join("activity");

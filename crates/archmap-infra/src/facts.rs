@@ -1,4 +1,4 @@
-//! Pinned, one-shot external indexer. No provider DB is opened by ArchMap.
+//! Pinned, one-shot external indexer. No provider DB is opened by Coevon.
 mod functions;
 mod handoffs;
 pub use handoffs::{HandoffEdge, HandoffEvidence, HandoffSite};

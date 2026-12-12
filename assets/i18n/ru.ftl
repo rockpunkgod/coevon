@@ -1,7 +1,7 @@
 # Coevon's interface in Russian. The same ids as zh-CN.ftl, which is the original; the window and the
 # background service read the same file. Translated from the English, with the original beside it.
 
-app-name = ArchMap
+app-name = Coevon
 
 ## Navigation
 nav-explore = Обзор
@@ -1049,7 +1049,7 @@ tasks-couldn-t-read-test = Не удалось прочитать результ
 tasks-reading-test-results = Читаем результаты тестов…
 tasks-exit-code = Код выхода { $code }
 tasks-report = Отчёт { $getFileName }
-tasks-archmap-s-own-map = Это собственная проверка карты в ArchMap; она сама запускается при приёмке, команду указывать не нужно.
+tasks-archmap-s-own-map = Это собственная проверка карты в Coevon; она сама запускается при приёмке, команду указывать не нужно.
 tasks-saved-command-contains-credentials = Сохранённая команда содержит учётные данные, поэтому здесь не показывается. Можно запустить исходную команду или ввести новую целиком, чтобы заменить её.
 tasks-program = Программа
 tasks-for-example-python = Например, python
@@ -1145,7 +1145,7 @@ tasks-or-paste-reference-json = Или вставьте JSON ссылки
 tasks-external-tracker-reference-2 = Ссылка на внешний трекер
 tasks-save-reference = Сохранить ссылку
 tasks-import-json = Импортировать JSON
-tasks-reference-kept-only-on = Ссылка хранится только на этом компьютере и не синхронизируется в сети. Вердикт приёмки всегда определяют записи ArchMap.
+tasks-reference-kept-only-on = Ссылка хранится только на этом компьютере и не синхронизируется в сети. Вердикт приёмки всегда определяют записи Coevon.
 tasks-task-record = Запись задачи
 tasks-copy = Копировать
 tasks-copied-what-s-shown = Показанное скопировано
@@ -1983,7 +1983,7 @@ entry-repository-already-has-map = У этого репозитория уже �
 entry-read-code-draft-map = Прочитать код и набросать карту
 entry-open-map = Открыть карту
 entry-make-map-for-repository = Сделать карту репозитория
-entry-repository-reads-code-only = Репозиторий: { $repo }. Только читает код и не обращается к моделям; карта хранится в папке данных ArchMap, в репозиторий ничего не пишется.
+entry-repository-reads-code-only = Репозиторий: { $repo }. Только читает код и не обращается к моделям; карта хранится в папке данных Coevon, в репозиторий ничего не пишется.
 entry-another-dialog-still-open = Открыт другой диалог; закройте его, затем делайте карту.
 entry-text = { $names }…
 entry-something-unexpected-happened-didn = Произошло непредвиденное, и работа не завершилась. Причина записана в журнал.
@@ -2301,7 +2301,7 @@ strip-waiting-for-you = { $count ->
 strip-switch-task = { $text }, сменить задачу
 
 ## Engine
-engine-installation-incomplete-archmap-exe = Установка неполная: нет archmap.exe. Переустановите.
+engine-installation-incomplete-archmap-exe = Установка неполная: нет coevon.exe. Переустановите.
 engine-reading-map-failed-engine = Не удалось прочитать карту: движок ничего не вернул.
 engine-map-data-can-t = Данные карты не читаются: { $message }
 engine-map-switched = Карта сменилась; откройте её снова.
@@ -2313,7 +2313,7 @@ engine-map-engine-can-t = Движок карты не запускается.
 engine-map-operation-failed-exit = Операция с картой не удалась (код выхода { $exitCode })
 
 ## Background service link
-host-installation-incomplete-archmap-host = Установка неполная: нет archmap-host.exe. Переустановите.
+host-installation-incomplete-archmap-host = Установка неполная: нет coevon-host.exe. Переустановите.
 host-background-service-can-t = Фоновая служба не запускается. Закройте окно и откройте снова; если не поможет, переустановите.
 host-background-service-isn-t = Фоновая служба не отвечает. Закройте окно и откройте снова.
 host-window-background-service-are = Версии окна и фоновой службы различаются. Переустановите.
@@ -2373,7 +2373,7 @@ notify-waiting-for-you = Ждёт вас: { $count ->
 notify-waiting-for-you-nothing = Ждёт вас: ничего
 notify-something-new-waiting-for = Новое ждёт вашего решения (всего { $count })
 notify-new-things-are-waiting = Новых решений ждёт: { $count } (всего { $count2 })
-notify-open-archmap-see = Откройте ArchMap, чтобы посмотреть
+notify-open-archmap-see = Откройте Coevon, чтобы посмотреть
 
 ## Tips
 tips-click-step-try = Щёлкните шаг, чтобы попробовать
@@ -2382,7 +2382,7 @@ tips-once-selected = После выбора шага или интерфейс�
 tips-you-can-ask-what = Можно спросить, что он делает, или подать по нему требование.
 
 ## App
-app-something-went-wrong-in = В окне произошла ошибка; задачи не затронуты. Причина записана в журнал, можно продолжать работу; если повторяется, перезапустите ArchMap
+app-something-went-wrong-in = В окне произошла ошибка; задачи не затронуты. Причина записана в журнал, можно продолжать работу; если повторяется, перезапустите Coevon
 
 ## Pane splitter
 splitter-resize-right-pane = Изменить ширину правой панели
@@ -2784,14 +2784,14 @@ pmaps-choose-repository-folder = Выберите папку репозитор�
 pmaps-repository-folder-has-no = У папки репозитория нет имени
 pmaps-repository-already-has-map = У этого репозитория уже есть карта; откройте её напрямую
 pmaps-can-t-check-whether = Не удаётся проверить, есть ли у репозитория карта
-pmaps-can-t-find-archmap = Папка данных ArchMap не найдена
+pmaps-can-t-find-archmap = Папка данных Coevon не найдена
 pmaps-can-t-read-repository = Не удаётся прочитать имя папки репозитория
 pmaps-there-s-already-file = Там уже есть файл; выберите другое место
 pmaps-map-in-repository = Эта карта лежит в репозитории. Черновик по коду делается только для карт в собственной папке приложения; в репозиторий ничего не записывается.
 pmaps-map-has-steps-now = На этой карте уже есть шаги, поэтому она не перезаписана.
 pmaps-choose-where-map-file = Выберите, где будет файл карты
 pmaps-can-t-find-map = Папка карты не найдена
-pmaps-choose-place-in-archmap = Выберите место в папке данных ArchMap, вне репозитория
+pmaps-choose-place-in-archmap = Выберите место в папке данных Coevon, вне репозитория
 pmaps-can-t-find-project = Настройки проекта не найдены
 pmaps-place-keeps-project-preferences = Здесь хранятся настройки проекта; выберите другое место
 pmaps-can-t-make-map = Не удаётся создать папку карты
@@ -2982,7 +2982,7 @@ drill-layers-function-can-t-be = Эта функция больше не нах�
 drill-layers-level-isn-t-recognized = Этот уровень не распознан. Вернитесь к карте и попробуйте снова.
 
 ## Service: code_facts
-code-facts-code-reading-component-installed = Компонент чтения кода, установленный с ArchMap, не найден. Переустановите и попробуйте снова.
+code-facts-code-reading-component-installed = Компонент чтения кода, установленный с Coevon, не найден. Переустановите и попробуйте снова.
 code-facts-project-s-code-folder = Не удалось прочитать папку кода проекта. Проверьте доступ к выбранной папке и её репозиторию Git.
 code-facts-code-folder-has-index = В папке кода есть индекс, оставленный другим инструментом; удалите его и попробуйте снова.
 code-facts-reading-code-was-cancelled = Чтение кода отменено.

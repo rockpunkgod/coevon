@@ -40,10 +40,10 @@ python -m unittest discover -s tests -p "test_*.py" -v
 
 ## 最欢迎的贡献方向
 
-1. **新增项目配置导入器**：扩展 `archmap first-map` 对更多生态的自动识别（如 Kubernetes/Helm、Gradle、ESP-IDF、Bazel、Xcode 等）。
+1. **新增项目配置导入器**：扩展 `coevon first-map` 对更多生态的自动识别（如 Kubernetes/Helm、Gradle、ESP-IDF、Bazel、Xcode 等）。
 2. **界面多语言翻译（`assets/i18n/*.ftl`）**：Coevon 使用 Mozilla Fluent（Rust 与 WinUI 3 共用同一份 `.ftl`），欢迎完善 `en.ftl`、`zh-CN.ftl`、`es.ftl`、`fr.ftl`、`ru.ftl`、`ar.ftl`。
 3. **跨仓库连接推断器**：扩展 gRPC、GraphQL、Kafka、MQTT、NATS 等跨仓库调用/消息链识别。
-4. **真实仓库的边界用例反馈**：如果 `archmap first-map` 或 `impact` 在某个公开仓库上识别不准，欢迎附语言与复现命令提 Issue。
+4. **真实仓库的边界用例反馈**：如果 `coevon first-map` 或 `impact` 在某个公开仓库上识别不准，欢迎附语言与复现命令提 Issue。
 
 ---
 
@@ -51,6 +51,6 @@ python -m unittest discover -s tests -p "test_*.py" -v
 
 1. 从 `main` 分支切出语义清晰的特性分支（`fix/...`、`feat/...`、`docs/...`、`i18n/...`）。
 2. 保持改动边界清晰，单个 PR 聚焦一件事，不混入无关的格式改动。
-3. 若新增了核心模块或阶段，请同步更新 [`docs/arch-map.json`](docs/arch-map.json) 并运行 `archmap check` 确保全部代码锚点有效。
-4. 提交前确保本地通过 `cargo fmt`、`cargo clippy`、`cargo test` 与 `archmap check`（修改 `win/` 时同步验证 `dotnet build`）。
+3. 若新增了核心模块或阶段，请同步更新 [`docs/arch-map.json`](docs/arch-map.json) 并运行 `coevon check` 确保全部代码锚点有效。
+4. 提交前确保本地通过 `cargo fmt`、`cargo clippy`、`cargo test` 与 `coevon check`（修改 `win/` 时同步验证 `dotnet build`）。
 5. **坚守零静默 Git 原则**：任何涉及 Git 的改动都不得在未经用户显式确认的情况下静默执行 `commit`、`stash`、`reset` 或 `rebase`。

@@ -31,7 +31,7 @@ class FactProvider(Protocol):
                limit: int = 200) -> Result[ImpactGraph]: ...
 ```
 
-locate 是底层 where；原 archmap where / impact 仍是业务步骤/接口查询，不改变含义。所有路径相对实际 Git 根目录；无 Git 项目可浏览（commit = null），不能进入 worktree 派工流程。引用查询和跨仓库能力不是 P0 强制实现；需要时兼容扩展。
+locate 是底层 where；原 coevon where / impact 仍是业务步骤/接口查询，不改变含义。所有路径相对实际 Git 根目录；无 Git 项目可浏览（commit = null），不能进入 worktree 派工流程。引用查询和跨仓库能力不是 P0 强制实现；需要时兼容扩展。
 
 ### 请求与数据对象
 

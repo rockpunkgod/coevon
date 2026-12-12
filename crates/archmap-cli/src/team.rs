@@ -100,7 +100,7 @@ fn test_build_dispatches_the_fixed_fixture_from_cli_arguments() {
     let brief = temp.path().join("brief");
     fs::write(&brief, "edit").unwrap();
     let Command::Team(req) =
-        Args::parse_from(["archmap", "team", "run", "--brief", brief.to_str().unwrap()]).command
+        Args::parse_from(["coevon", "team", "run", "--brief", brief.to_str().unwrap()]).command
     else {
         panic!("team command")
     };

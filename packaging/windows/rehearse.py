@@ -32,6 +32,10 @@ def main():
         untouched.mkdir()
         marker=untouched/"retain.txt"
         marker.write_bytes(b"existing installation sentinel")
+        def stem(payload):
+            return "coevon" if (payload/"coevon.exe").is_file() else "archmap"
+        def manager(folder):
+            return folder/(stem(folder/"payload")+"-install.exe")
         for name,archive in (("a",args.release_a),("b",args.release_b)):
             expected=archive.with_suffix(".zip.sha256").read_text("ascii").split()[0]
             assert digest(archive)==expected
@@ -45,12 +49,13 @@ def main():
                 for notice in entry["notices"]:
                     path = payload/"third-party"/notice["file"]
                     assert digest(path) == path.stem
+            program = stem(payload)
             rows[name].update({
-                "cli_sha256": digest(payload/"archmap.exe"),
-                "desktop_sha256": digest(payload/"archmap-desktop.exe"),
-                "desktop_library_sha256": digest(payload/"archmap-desktop.dll") if (payload/"archmap-desktop.dll").is_file() else None,
-                "host_sha256": digest(payload/"archmap-host.exe") if (payload/"archmap-host.exe").is_file() else None,
-                "installer_sha256": digest(base/name/"archmap-install.exe"),
+                "cli_sha256": digest(payload/f"{program}.exe"),
+                "desktop_sha256": digest(payload/f"{program}-desktop.exe"),
+                "desktop_library_sha256": digest(payload/f"{program}-desktop.dll") if (payload/f"{program}-desktop.dll").is_file() else None,
+                "host_sha256": digest(payload/f"{program}-host.exe") if (payload/f"{program}-host.exe").is_file() else None,
+                "installer_sha256": digest(manager(base/name)),
                 "cbm_sha256": digest(payload/"tools/cbm-0.9.0/codebase-memory-mcp.exe"),
                 "cargo_dependencies_with_notices": len(dependencies),
             })
@@ -58,37 +63,43 @@ def main():
             r=subprocess.run([exe,"--root",root,*cmd],capture_output=True)
             if (r.returncode==0)!=ok:raise RuntimeError(f"Unexpected rc={r.returncode}: {r.stderr.decode(errors='replace')}")
             return r.stdout.decode("utf8")
-        a=base/"a"/"archmap-install.exe"
-        b=base/"b"/"archmap-install.exe"
+        a=manager(base/"a")
+        b=manager(base/"b")
         run(a,untouched,"install",ok=False)
         assert marker.read_bytes()==b"existing installation sentinel" and list(untouched.iterdir())==[marker]
         run(a,root,"install","--expected-manifest-sha256",rows["a"]["manifest_sha256"])
-        mgr=root/"ArchMap Rust.exe"
+        mgr=root/("Coevon.exe" if (root/"Coevon.exe").is_file() else "ArchMap Rust.exe")
         def status():return json.loads(run(mgr,root,"status"))
         assert status()["current"]==rows["a"]["manifest_sha256"]
         run(mgr,root,"verify")
         # Exercise the installed CLI through the same version selector as users.
         rows["cli_a"]=run(mgr,root,"launch","--cli","--","--version").strip()
         run(b,root,"install")
+        # A previously installed format-1 launcher must still open the upgraded CLI.
+        if mgr.name == "ArchMap Rust.exe":
+            assert run(mgr,root,"launch","--cli","--","--version").startswith("coevon ")
+        mgr=root/"Coevon.exe"
         run(mgr,root,"verify")
         assert status()["current"]==rows["b"]["manifest_sha256"] and status()["previous"]==rows["a"]["manifest_sha256"]
         rows["cli_b"]=run(mgr,root,"launch","--cli","--","--version").strip()
         # Two candidates can report the same version, so the selected files must be each package's own.
-        selected = lambda: digest(root/"releases"/status()["current"]/"archmap.exe")
+        def selected():
+            current=root/"releases"/status()["current"]
+            return digest(current/(stem(current)+".exe"))
         assert selected() == rows["b"]["cli_sha256"] != rows["a"]["cli_sha256"]
         if args.desktop_map:
             fixture = base/"gui-fixture"/"docs"/"arch-map.json"
             fixture.parent.mkdir(parents=True)
             shutil.copyfile(args.desktop_map, fixture)
             env = os.environ.copy()
-            # Outside the project: ArchMap refuses to keep its activity inside the code it works on.
+            # Outside the project: Coevon refuses to keep its activity inside the code it works on.
             env["ARCHMAP_DESKTOP_STATE"] = str(base/"gui-state"/"desktop-state.json")
             env["ARCHMAP_LEGACY_DATA_DIR"] = str(base/"gui-state"/"earlier-version")
             env["ARCHMAP_TASK_ROOT"] = str(base/"gui-state"/"tasks")
             env["ARCHMAP_ACTIVITY_ROOT"] = str(base/"gui-state"/"activity")
             start = ["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
                      str(Path(__file__).with_name("desktop-smoke.ps1").resolve()),
-                     str(mgr), str(root/"releases"/rows["b"]["manifest_sha256"]/"archmap-desktop.exe"),
+                     str(mgr), str(root/"releases"/rows["b"]["manifest_sha256"]/"coevon-desktop.exe"),
                      str(fixture)]
             result = subprocess.run(start, cwd=fixture.parent.parent, env=env, capture_output=True,
                                     text=True, encoding="utf8", errors="replace", timeout=40)
@@ -101,7 +112,7 @@ def main():
         assert run(mgr,root,"launch","--cli","--","--version").strip() == rows["cli_a"]
         assert selected() == rows["a"]["cli_sha256"]
         # Corrupt the inactive *fixture* candidate. A failed switch must preserve A.
-        bad=root/"releases"/rows["b"]["manifest_sha256"]/"archmap.exe"
+        bad=root/"releases"/rows["b"]["manifest_sha256"]/"coevon.exe"
         bad.write_bytes(b"damaged test artifact")
         run(mgr,root,"rollback",ok=False)
         assert status()["current"]==rows["a"]["manifest_sha256"]

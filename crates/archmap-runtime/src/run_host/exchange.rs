@@ -1,4 +1,4 @@
-//! Human-mediated links to an external company task board. ArchMap is the status authority.
+//! Human-mediated links to an external company task board. Coevon is the status authority.
 use super::*;
 use archmap_infra::i18n::say;
 

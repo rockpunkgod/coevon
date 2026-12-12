@@ -85,8 +85,17 @@ mod native {
         }
         installed_root(dir)
             .or_else(|| {
-                known_folders::get_known_folder_path(known_folders::KnownFolder::LocalAppData)
-                    .map(|p| p.join("Programs/ArchMap-Rust"))
+                known_folders::get_known_folder_path(known_folders::KnownFolder::LocalAppData).map(
+                    |p| {
+                        let old = p.join("Programs/ArchMap-Rust");
+                        let new = p.join("Programs/Coevon");
+                        if !new.exists() && old.join("archmap-rust.root").is_file() {
+                            old
+                        } else {
+                            new
+                        }
+                    },
+                )
             })
             .ok_or("No Windows per-user application directory".into())
     }
@@ -105,12 +114,17 @@ mod native {
             != Some("ARCHMAP-RUST-INSTALL/1\n")
         {
             return Err(
-                "Rust installation missing; run install-app with the extracted release".into(),
+                "Coevon installation missing; run install-app with the extracted release".into(),
             );
         }
-        let executable = root.join("ArchMap Rust.exe");
+        let preferred = root.join("Coevon.exe");
+        let executable = if preferred.is_file() {
+            preferred
+        } else {
+            root.join("ArchMap Rust.exe")
+        };
         if !executable.is_file() {
-            return Err("Installed Rust launcher is missing".into());
+            return Err("Installed Coevon launcher is missing".into());
         }
         dunce::canonicalize(executable).map_err(|e| e.to_string())
     }
@@ -131,13 +145,13 @@ mod native {
             package.join("payload")
         };
         if !payload.join("manifest.json").is_file() {
-            return Err("Provide an extracted ArchMap Rust release using --package".into());
+            return Err("Provide an extracted Coevon release using --package".into());
         }
         // Only use the trusted manager next to this running CLI or its installed stable launcher.
-        let mut managers = vec![dir.join("archmap-install.exe")];
+        let mut managers = vec![dir.join("coevon-install.exe")];
         if dir.file_name().is_some_and(|p| p == "payload") {
             if let Some(parent) = dir.parent() {
-                managers.push(parent.join("archmap-install.exe"));
+                managers.push(parent.join("coevon-install.exe"));
             }
         }
         if let Some(own_root) = installed_root(&dir) {
@@ -162,7 +176,7 @@ mod native {
         }
         create(&launcher(&root)?, &menu(input.programs_dir.as_deref())?).map_err(|e| {
             format!(
-                "Rust release was installed at {}. Shortcut creation failed: {e}",
+                "Coevon was installed at {}. Shortcut creation failed: {e}",
                 root.display()
             )
         })
@@ -173,10 +187,10 @@ mod native {
         let target = if root.join("archmap-rust.root").exists() || input.install_root.is_some() {
             launcher(&root)?
         } else {
-            let app = dir.join("archmap-desktop.exe");
+            let app = dir.join("coevon-desktop.exe");
             if !app.is_file() {
                 return Err(
-                    "Rust desktop is missing; select an installed root or run install-app".into(),
+                    "Coevon desktop is missing; select an installed root or run install-app".into(),
                 );
             }
             dunce::canonicalize(app).map_err(|e| e.to_string())?
@@ -252,7 +266,7 @@ mod native {
             .ok()
             .map_err(|e| e.to_string())?;
         let _apt = Apartment;
-        let destination = menu.join("ArchMap Rust.lnk");
+        let destination = menu.join("Coevon.lnk");
         let icon = icon_for(target);
         if destination.exists() {
             if is_selected(&destination, target).unwrap_or(false) {
@@ -281,7 +295,7 @@ mod native {
                     .SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))
                     .map_err(|e| e.to_string())?;
                 shell
-                    .SetDescription(&HSTRING::from("ArchMap Rust Edition"))
+                    .SetDescription(&HSTRING::from("Coevon"))
                     .map_err(|e| e.to_string())?;
                 shell
                     .SetIconLocation(&HSTRING::from(icon.as_os_str()), 0)

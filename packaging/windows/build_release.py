@@ -23,6 +23,7 @@ def main():
         parser.error("Supply llvm-readobj from the build toolchain for the Windows PE import check")
     target = "x86_64-pc-windows-msvc"
     settings = os.environ.copy()
+    settings["COEVON_RELEASE"] = args.release
     # Cargo separates host build tools/proc-macros when the explicit target is set.
     flags = settings.pop("CARGO_ENCODED_RUSTFLAGS", "").split("\x1f")
     if flags != [""]:
@@ -39,7 +40,7 @@ def main():
         command.extend(["-p", package])
     subprocess.run(command, env=settings, cwd=root, check=True)
     release_dir = target_dir/target/"release"
-    inputs = [release_dir/n for n in ("archmap.exe", "archmap-host.exe", "archmap-install.exe")]
+    inputs = [release_dir/n for n in ("coevon.exe", "coevon-host.exe", "coevon-install.exe")]
     # The window needs no .NET on the user's computer. An empty source keeps the restore on packages already here.
     desktop_dir = target_dir/"native-window"/"publish"
     if desktop_dir.parent.exists():
@@ -49,10 +50,10 @@ def main():
     work = str(desktop_dir.parent/"work") + os.sep
     subprocess.run(["dotnet", "publish", str(root/"win"/"ArchMap.csproj"), "-c", "Release", "-r", "win-x64",
                     "--self-contained", "true", f"-p:ArchMapBuildRoot={work}", f"-p:RestoreSources={empty}",
-                    "-p:ContinuousIntegrationBuild=true", "-o", str(desktop_dir)],
+                    "-p:ContinuousIntegrationBuild=true", f"-p:Version={args.release}", "-o", str(desktop_dir)],
                    cwd=root, env={**settings, "DOTNET_CLI_TELEMETRY_OPTOUT": "1"}, check=True, stdout=sys.stderr)
     system_imports = {}
-    for binary in [*inputs, desktop_dir/"archmap-desktop.exe", args.cbm_dir/"codebase-memory-mcp.exe"]:
+    for binary in [*inputs, desktop_dir/"coevon-desktop.exe", args.cbm_dir/"codebase-memory-mcp.exe"]:
         result = subprocess.check_output([args.llvm_readobj, "--coff-imports", binary], text=True)
         deps = sorted(set(re.findall(r"(?m)^\s*Name:\s*(\S+\.dll)\s*$", result, re.IGNORECASE)), key=str.lower)
         if not deps:
@@ -71,7 +72,7 @@ def main():
                 "cargo":subprocess.check_output(["cargo","--version"],text=True).strip(),
                 "cargo_lock_sha256":hashlib.sha256((root/"Cargo.lock").read_bytes()).hexdigest(),
                 "dotnet_sdk":subprocess.check_output(["dotnet","--version"],text=True).strip(),
-                "window_runtime":json.loads((desktop_dir/"archmap-desktop.runtimeconfig.json").read_text("utf8"))["runtimeOptions"]["includedFrameworks"],
+                "window_runtime":json.loads((desktop_dir/"coevon-desktop.runtimeconfig.json").read_text("utf8"))["runtimeOptions"]["includedFrameworks"],
                 "static_crt":True,"pe_imports":system_imports}
     report = Path(bundle["archive"]).with_suffix(".build.json")
     report.write_text(json.dumps(evidence,indent=2)+"\n","utf8")

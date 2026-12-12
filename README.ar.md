@@ -51,9 +51,9 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 - **🧩 تجميع وتكييف الوحدات عبر المستودعات**: اختر الوحدات في **صينية التجميع** (*كما هي*، *تعديل*، أو *مرجع*) لتوليد أمر تجميع محدد النطاق مع توثيق الـ commit الأصلي.
 - **🌍 واجهة ثنائية اللغة فورية عبر Mozilla Fluent**: تبديل فوري بين **الصينية والإنجليزية** دون إعادة تشغيل (وباقي لغات الأمم المتحدة الأربع قيد الاستكمال).
 
-- **⚡ خريطة أولى في ثوانٍ بدون نموذج ذكاء اصطناعي (`archmap first-map`)**: تنشئ خريطة كاملة قابلة للتعمّق ومجتازة لفحص `archmap check` خلال **2.8–8.2 ثوانٍ** دون اتصال أو تكلفة (مقاسة على 7 مستودعات حقيقية: `rustls` 2.8s، `pip` 5.0s، `tokio` 5.1s، `libjpeg-turbo` 5.5s، `networkx` 6.8s، `mitmproxy` 8.2s).
+- **⚡ خريطة أولى في ثوانٍ بدون نموذج ذكاء اصطناعي (`coevon first-map`)**: تنشئ خريطة كاملة قابلة للتعمّق ومجتازة لفحص `coevon check` خلال **2.8–8.2 ثوانٍ** دون اتصال أو تكلفة (مقاسة على 7 مستودعات حقيقية: `rustls` 2.8s، `pip` 5.0s، `tokio` 5.1s، `libjpeg-turbo` 5.5s، `networkx` 6.8s، `mitmproxy` 8.2s).
 - **🔬 تعمّق طبقي غير محدود (الخريطة ← المرحلة / الخطوة / الواجهة ← الدالة ← الكود)**: انقر نقراً مزدوجاً للغوص حتى أي دالة ومخطط استدعاءاتها مع شريط مسار (`Esc` / `Alt+←`)، وطيّ ذكي للدوال الشائعة، وإبراز مباشر للدالة قيد التعديل.
-- **✍️ تحسين الخريطة بالوكيل عنصراً بعنصر (`arch-map.update.json`)**: اقبل أو ارفض كل تسمية أو وصف أو تجميع على حدة مع تحقق تلقائي عبر `archmap check`.
+- **✍️ تحسين الخريطة بالوكيل عنصراً بعنصر (`arch-map.update.json`)**: اقبل أو ارفض كل تسمية أو وصف أو تجميع على حدة مع تحقق تلقائي عبر `coevon check`.
 - **🧭 تحكم بشري أدق**: أحكام قبول لكل معيار، مقارنة المخطط بالمُعدَّل، صندوق القرارات المعلّقة، التراجع عن الدمج بنقرة واحدة، وتتبع الاستهلاك والحدود.
 
 ---
@@ -81,13 +81,13 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 - **حفظ صريح ودمج Fast-Forward**: راجع كل Diff في مركز المهام العريض (أو افتح مساحة العمل في VS Code بنقرة واحدة) ثم أكّد الدمج بنفسك.
 
 ### 4. 🖥️ تجربة Windows 11 أصلية × نواة Rust
-معمارية نظيفة من ثلاث عمليات: **`archmap-desktop.exe`** (واجهة WinUI 3 + Win2D)، **`archmap-host.exe`** (القواعد، آلة الحالات، SQLite، وتنقية الأسرار بلغة Rust)، و **`archmap.exe`** (سطر الأوامر + خادم MCP بلغة Rust).
+معمارية نظيفة من ثلاث عمليات: **`coevon-desktop.exe`** (واجهة WinUI 3 + Win2D)، **`coevon-host.exe`** (القواعد، آلة الحالات، SQLite، وتنقية الأسرار بلغة Rust)، و **`coevon.exe`** (سطر الأوامر + خادم MCP بلغة Rust).
 - خامات Mica/Acrylic الأصلية، الوضع الفاتح والداكن، الكشف التدريجي **L0 / L1 / L2**، مساحة قراءة محادثة بنسبة **73%**، ودعم تقليل الحركة والدقة العالية DPI.
-- **صفر متطلبات مسبقة**: حزمة Windows تتضمن كل بيئات التشغيل المطلوبة (لا حاجة لتثبيت Python أو .NET SDK)، مع أداة `archmap-install.exe` للتثبيت المعزول، التحقق بـ SHA-256، والتراجع `rollback` بأمر واحد.
+- **صفر متطلبات مسبقة**: حزمة Windows تتضمن كل بيئات التشغيل المطلوبة (لا حاجة لتثبيت Python أو .NET SDK)، مع أداة `coevon-install.exe` للتثبيت المعزول، التحقق بـ SHA-256، والتراجع `rollback` بأمر واحد.
 
 ### 5. 🔌 خادم MCP أصيل وتصدير HTML دون اتصال
-- اربط **Cursor و Claude Code و Codex** مباشرة عبر `archmap mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` ووضع `--read-only`).
-- صدّر خريطة HTML تفاعلية مستقلة بملف واحد عبر `archmap build --html`.
+- اربط **Cursor و Claude Code و Codex** مباشرة عبر `coevon mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` ووضع `--read-only`).
+- صدّر خريطة HTML تفاعلية مستقلة بملف واحد عبر `coevon build --html`.
 
 ---
 
@@ -152,21 +152,23 @@ flowchart LR
 
 </div>
 
+> هذه الأوامر تخص إصدار Coevon المرشّح. للإصدارات السابقة، راجع ملف OFFLINE.md المرفق.
+
 ```powershell
 # التثبيت في مجلد معزول (بدون الحاجة إلى Python أو .NET SDK)
-.\archmap-install.exe --root D:\Program\ArchMap-Rust install
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+.\coevon-install.exe --root D:\Program\Coevon install
+& 'D:\Program\Coevon\Coevon.exe' verify
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --map .\docs\arch-map.json open
 
 # التراجع الفوري إلى الإصدار السابق
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+& 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # إنشاء خريطة لمشروع جديد
-archmap first-map --root src
-archmap build --html
-archmap open
+coevon first-map --root src
+coevon build --html
+coevon open
 ```
 
 <div dir="rtl">
@@ -180,9 +182,9 @@ archmap open
 ```json
 {
   "mcpServers": {
-    "archmap": {
-      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
-      "args": ["--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
+    "coevon": {
+      "command": "D:/Program/Coevon/Coevon.exe",
+      "args": ["launch", "--cli", "--","--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
     }
   }
 }

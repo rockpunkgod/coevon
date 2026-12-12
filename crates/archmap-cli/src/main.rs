@@ -20,7 +20,7 @@ use std::{
     path::{Path, PathBuf},
 };
 #[derive(Parser)]
-#[command(name = "archmap", version, about = "ArchMap 原生架构地图查询")]
+#[command(name = "coevon", version = option_env!("COEVON_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION")), about = "Coevon 原生架构地图查询")]
 struct Args {
     #[arg(long, global = true)]
     map: Option<PathBuf>,

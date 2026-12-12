@@ -49,7 +49,7 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 - **🧩 Assemblage & adaptation multi-dépôts** : composez un nouveau projet dans le **Plateau d'assemblage** (*tel quel*, *adapter* ou *référence*) avec suivi du commit d'origine.
 - **🌍 Interface bilingue en direct via Mozilla Fluent** : bascule instantanée **Chinois / Anglais** sans redémarrage (les 4 autres langues de l'ONU sont en cours).
 
-- **⚡ Première carte en quelques secondes sans LLM (`archmap first-map`)** : génère hors ligne une carte complète, explorable et validée par `archmap check` en **2,8–8,2 s** (mesuré sur 7 dépôts réels : `rustls` 2,8 s, `pip` 5,0 s, `tokio` 5,1 s, `libjpeg-turbo` 5,5 s, `networkx` 6,8 s, `mitmproxy` 8,2 s).
+- **⚡ Première carte en quelques secondes sans LLM (`coevon first-map`)** : génère hors ligne une carte complète, explorable et validée par `coevon check` en **2,8–8,2 s** (mesuré sur 7 dépôts réels : `rustls` 2,8 s, `pip` 5,0 s, `tokio` 5,1 s, `libjpeg-turbo` 5,5 s, `networkx` 6,8 s, `mitmproxy` 8,2 s).
 - **🔬 Exploration infinie par couches (Carte → Étape / Interface → Fonction → Code)** : double-cliquez pour descendre jusqu'à n'importe quelle fonction et ses appelants/appelés avec fil d'Ariane (`Esc` / `Alt+←`), pliage intelligent des utilitaires courants et mise en évidence en direct des fonctions modifiées.
 - **✍️ Affinage par Agent élément par élément (`arch-map.update.json`)** : acceptez ou refusez chaque renommage, description ou regroupement avec contrôle automatique.
 - **🧭 Pilotage renforcé** : verdicts critère par critère, comparaison prévu vs. modifié, boîte « En attente de décision », annulation d'un merge en un clic et suivi d'usage/limites.
@@ -79,13 +79,13 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 - **Commit explicite & merge fast-forward** : examinez chaque diff dans le Centre de tâches (ou ouvrez le worktree dans VS Code en un clic) puis validez explicitement le merge.
 
 ### 4. 🖥️ Finition native Windows 11 × Cœur Rust
-Architecture propre en trois processus : **`archmap-desktop.exe`** (WinUI 3 + Win2D), **`archmap-host.exe`** (règles, machine à états, SQLite et filtrage des secrets en Rust) et **`archmap.exe`** (CLI + serveur MCP en Rust).
+Architecture propre en trois processus : **`coevon-desktop.exe`** (WinUI 3 + Win2D), **`coevon-host.exe`** (règles, machine à états, SQLite et filtrage des secrets en Rust) et **`coevon.exe`** (CLI + serveur MCP en Rust).
 - Matériaux Mica/Acrylic, thèmes clair/sombre, divulgation progressive **L0 / L1 / L2**, zone de lecture chat de **73 %**, respect de la réduction d'animations et du haut DPI.
-- **Zéro prérequis** : le ZIP Windows embarque tous les runtimes (sans Python ni .NET SDK), avec `archmap-install.exe` pour installation isolée, contrôle SHA-256 et `rollback` en une commande.
+- **Zéro prérequis** : le ZIP Windows embarque tous les runtimes (sans Python ni .NET SDK), avec `coevon-install.exe` pour installation isolée, contrôle SHA-256 et `rollback` en une commande.
 
 ### 5. 🔌 Serveur MCP natif & export HTML hors ligne
-- Connectez **Cursor, Claude Code et Codex** via `archmap mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` et `--read-only`).
-- Exportez une carte HTML interactive autonome avec `archmap build --html`.
+- Connectez **Cursor, Claude Code et Codex** via `coevon mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` et `--read-only`).
+- Exportez une carte HTML interactive autonome avec `coevon build --html`.
 
 ---
 
@@ -144,21 +144,23 @@ Mesures réelles sur la même machine Windows 11 x64 :
 
 ## 🚀 Démarrage rapide
 
+> Ces commandes concernent la version candidate de Coevon. Pour les versions antérieures, consultez le fichier OFFLINE.md fourni.
+
 ```powershell
 # Installation dans un dossier isolé (aucun Python ni .NET SDK requis)
-.\archmap-install.exe --root D:\Program\ArchMap-Rust install
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+.\coevon-install.exe --root D:\Program\Coevon install
+& 'D:\Program\Coevon\Coevon.exe' verify
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --map .\docs\arch-map.json open
 
 # Retour arrière instantané
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+& 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # Cartographier un nouveau projet
-archmap first-map --root src
-archmap build --html
-archmap open
+coevon first-map --root src
+coevon build --html
+coevon open
 ```
 
 ---
@@ -168,9 +170,9 @@ archmap open
 ```json
 {
   "mcpServers": {
-    "archmap": {
-      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
-      "args": ["--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
+    "coevon": {
+      "command": "D:/Program/Coevon/Coevon.exe",
+      "args": ["launch", "--cli", "--","--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
     }
   }
 }

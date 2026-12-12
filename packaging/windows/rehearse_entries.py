@@ -22,6 +22,7 @@ def main():
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--desktop-map", type=Path, help="Also exercise the native project lookup and desktop with System32-only PATH")
     a = parser.parse_args()
+    a.scratch_parent.mkdir(exist_ok=True, parents=True)
     expected = a.archive.with_suffix(".zip.sha256").read_text("ascii").split()[0]
     assert sha(a.archive) == expected
     env = os.environ.copy()
@@ -34,8 +35,8 @@ def main():
         package = area/"release files"
         with zipfile.ZipFile(a.archive) as zip_file:
             zip_file.extractall(package)
-        cli = package/"payload/archmap.exe"
-        root = area/"App Programs"/"ArchMap Rust"
+        cli = package/"payload/coevon.exe"
+        root = area/"App Programs"/"Coevon"
         menu = area/"Start Menu"/"Programs"
         menu.mkdir(parents=True)
         old = menu/"架构地图.lnk"
@@ -45,10 +46,12 @@ def main():
             if (r.returncode == 0) != expected_success:
                 raise RuntimeError((r.stderr+r.stdout).decode("utf8",errors="replace"))
             return r.stdout.decode("utf8",errors="replace")
+        release = json.loads((package/"payload/manifest.json").read_bytes())["release"]
+        assert run(package/"coevon-install.exe", "--version").strip() == f"coevon-install {release}"
         opts = ["--install-root", root, "--programs-dir", menu]
         run(cli, "install-app", *opts, "--expected-manifest-sha256", sha(package/"payload/manifest.json"))
-        manager = root/"ArchMap Rust.exe"
-        link = menu/"ArchMap Rust.lnk"
+        manager = root/"Coevon.exe"
+        link = menu/"Coevon.lnk"
         original = sha(link)
         run(manager, "launch", "--cli", "--", "shortcut", *opts)
         assert sha(link) == original
@@ -56,7 +59,7 @@ def main():
         run(manager, "verify")
         selection = json.loads(run(manager, "status"))
         outcome = run(manager, "launch", "--cli", "--", "--version").strip()
-        assert outcome.startswith("archmap ")
+        assert outcome == f"coevon {release}", outcome
         assert {f.name for f in menu.iterdir()} == {old.name,link.name}
         # Re-read through Windows Script Host, an independent shell-link consumer.
         env["ARCHMAP_FIXTURE_LINK"] = str(link)
@@ -84,7 +87,7 @@ def main():
             env["ARCHMAP_LEGACY_DATA_DIR"] = str(area/"earlier-version")
             env["ARCHMAP_TASK_ROOT"] = str(area/"tasks")
             env["ARCHMAP_ACTIVITY_ROOT"] = str(area/"activity")
-            desktop = root/"releases"/selection["current"]/"archmap-desktop.exe"
+            desktop = root/"releases"/selection["current"]/"coevon-desktop.exe"
             probe = Path(__file__).with_name("desktop-smoke.ps1").resolve()
             rows["desktop"] = json.loads(run(shell, "-NoProfile", "-NonInteractive", "-File", probe, manager, desktop, fixture))
             rows["criteria_from_installed_cli"] = first

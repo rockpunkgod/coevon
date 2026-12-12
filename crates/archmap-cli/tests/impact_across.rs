@@ -82,7 +82,7 @@ fn impact_follows_the_connections_between_a_groups_repositories() {
     .unwrap();
 
     let impact = |dir: &Path, id: &str| -> String {
-        let out = Command::new(env!("CARGO_BIN_EXE_archmap"))
+        let out = Command::new(env!("CARGO_BIN_EXE_coevon"))
             .env("ARCHMAP_DESKTOP_STATE", &settings)
             .env("ARCHMAP_ACTIVITY_ROOT", root.join("activity"))
             .arg("--map")

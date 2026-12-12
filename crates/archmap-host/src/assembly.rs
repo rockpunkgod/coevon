@@ -613,7 +613,7 @@ fn write_order(
         .parent()
         .and_then(Path::parent)
         .map_or_else(String::new, |p| p.to_string_lossy().into_owned());
-    let check = format!("archmap --map \"{}\" check", target.display());
+    let check = format!("coevon --map \"{}\" check", target.display());
     let mut text = order::write(project, &folder, &modules, files, &check);
     // Two modules bringing the same file: settled before anything is copied.
     let mut by_file: BTreeMap<&str, Vec<&str>> = BTreeMap::new();

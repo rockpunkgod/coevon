@@ -382,7 +382,7 @@ pub fn open(
         c
     } else {
         let desktop =
-            tool()?.with_file_name(format!("archmap-desktop{}", std::env::consts::EXE_SUFFIX));
+            tool()?.with_file_name(format!("coevon-desktop{}", std::env::consts::EXE_SUFFIX));
         let mut c = Command::new(desktop);
         c.arg("--map").arg(location(path)?);
         if let Some(r) = repo {

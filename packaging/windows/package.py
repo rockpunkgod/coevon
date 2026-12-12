@@ -98,7 +98,7 @@ def native_parts(desktop, destination):
     """
     home = Path.home() / ".nuget" / "packages"
     texts = destination / "texts"
-    graph = json.loads((desktop / "archmap-desktop.deps.json").read_text("utf8"))
+    graph = json.loads((desktop / "coevon-desktop.deps.json").read_text("utf8"))
     rows = []
     for key, info in sorted(graph["libraries"].items()):
         if info["type"] not in ("package", "runtimepack"):
@@ -128,10 +128,10 @@ def native_parts(desktop, destination):
 
 def copy_desktop(source, payload):
     """Copy the published window. Windows ignores case, so a name may exist only once."""
-    runtime = json.loads((source / "archmap-desktop.runtimeconfig.json").read_text("utf8"))["runtimeOptions"]
+    runtime = json.loads((source / "coevon-desktop.runtimeconfig.json").read_text("utf8"))["runtimeOptions"]
     if "framework" in runtime or "frameworks" in runtime or not runtime.get("includedFrameworks"):
         raise ValueError("The window must include its own .NET runtime")
-    for needed in ("archmap-desktop.exe", "archmap-desktop.dll", "archmap-desktop.pri", "coreclr.dll", "hostfxr.dll",
+    for needed in ("coevon-desktop.exe", "coevon-desktop.dll", "coevon-desktop.pri", "coreclr.dll", "hostfxr.dll",
                    "hostpolicy.dll", "Microsoft.ui.xaml.dll", "Microsoft.Graphics.Canvas.dll"):
         if not (source / needed).is_file():
             raise ValueError(f"The published window is missing {needed}")
@@ -164,7 +164,7 @@ def main():
     if not re.fullmatch(r"[0-9A-Za-z][-0-9A-Za-z.]{0,78}[0-9A-Za-z]",args.release):
         p.error("Unsupported release label")
     args.out.mkdir(parents=True,exist_ok=True)
-    output=args.out/f"ArchMap-Rust-{args.release}-windows-x86_64.zip"
+    output=args.out/f"Coevon-{args.release}-windows-x86_64.zip"
     if output.exists(): p.error(f"Refusing to overwrite {output}")
     cbm=args.cbm_dir/"codebase-memory-mcp.exe"
     if sha(cbm)!="9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680":
@@ -172,12 +172,15 @@ def main():
     roots=[(args.source.resolve()/"Cargo.toml","archmap-cli"),
            ((args.host_source or args.source).resolve()/"Cargo.toml","archmap-host"),
            ((args.manager_source or args.source).resolve()/"Cargo.toml","archmap-install")]
-    with tempfile.TemporaryDirectory(prefix="archmap-package-",dir=args.out) as tmp:
+    with tempfile.TemporaryDirectory(prefix="coevon-package-",dir=args.out) as tmp:
         base=Path(tmp);pkg=base/"files";payload=pkg/"payload";tool=payload/"tools/cbm-0.9.0";tool.mkdir(parents=True)
-        shutil.copyfile(args.manager,pkg/"archmap-install.exe")
-        shutil.copyfile(args.cli,payload/"archmap.exe")
-        shutil.copyfile(args.host,payload/"archmap-host.exe")
+        shutil.copyfile(args.manager,pkg/"coevon-install.exe")
+        shutil.copyfile(args.cli,payload/"coevon.exe")
+        shutil.copyfile(args.host,payload/"coevon-host.exe")
         copy_desktop(args.desktop_dir.resolve(),payload)
+        # Existing format-1 launchers verify these exact names before starting a release.
+        for program in ("", "-desktop"):
+            shutil.copyfile(payload/f"coevon{program}.exe",payload/f"archmap{program}.exe")
         for n in [cbm.name,"LICENSE","THIRD_PARTY_NOTICES.md"]:
             shutil.copyfile(args.cbm_dir/n,tool/n)
         shutil.copyfile(Path(__file__).with_name("OFFLINE.md"),pkg/"OFFLINE.md")

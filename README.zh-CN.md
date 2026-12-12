@@ -58,14 +58,14 @@ https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 - **🧩 多仓库模块组装与改造**：从多个已有仓库挑选现成模块放入**组装托盘**，逐项标记「原样用 / 改造（增删什么）/ 只参考」，生成只列必需代码范围的**组装单**，大幅减少 Agent 瞎读与人工审阅成本，并记录每个模块的来源提交。
 - **🌍 界面多语言架构落地**：基于 Mozilla Fluent（Rust `fluent-bundle` + C# `Linguini` 共用同一份 `.ftl` 文字表，支持 CLDR 单复数），现已支持「更多 › 语言」**中文 / 英文实时热切换（免重启）**，其余 4 种联合国语言界面持续补全中。
 
-- **⚡ 零模型几秒出首张好地图（`archmap first-map`）**：打开任意陌生代码库，**不调模型、不联网、零费用**，Rust 引擎基于真实代码索引、目录与调用图聚类以及配置导入，**2.8–8.2 秒**自动起草完整可下钻、通过 `archmap check` 的架构草图。
+- **⚡ 零模型几秒出首张好地图（`coevon first-map`）**：打开任意陌生代码库，**不调模型、不联网、零费用**，Rust 引擎基于真实代码索引、目录与调用图聚类以及配置导入，**2.8–8.2 秒**自动起草完整可下钻、通过 `coevon check` 的架构草图。
 - **🔬 无限逐层下钻（全图 → 段 / 步骤 / 接口 → 函数 → 源码）**：双击全图上的任意段、步骤或接口直接进入函数调用层，并在函数之间无限追踪调用者与被调用者；顶部路径条随时返回（`Esc` / `Alt+←` 不丢选区和视野）。高频工具函数与测试自动折叠防图炸开；呼吸光环与绿框实时精确落到**正在被修改的单个函数**（不论来自 Coevon 任务还是外部 Agent）。
-- **✍️ 「让 Agent 改好」逐条审阅地图更新**：点击草图上的「让 Agent 改好」，让任意 Agent 在副本 `arch-map.update.json` 中补全中文业务名与说明，回到窗口逐条接受或拒绝，每条自动过 `archmap check` 校验。
+- **✍️ 「让 Agent 改好」逐条审阅地图更新**：点击草图上的「让 Agent 改好」，让任意 Agent 在副本 `arch-map.update.json` 中补全中文业务名与说明，回到窗口逐条接受或拒绝，每条自动过 `coevon check` 校验。
 - **🧭 更顺手的人机协作体验**：逐条验收裁决、计划与实际改动步骤对照、「待你决定」统一收件箱、一键撤销合入、用量与限额监控，以及全界面去除机器哈希/内部编号的自然人话表达。
 
 ### 零模型首图实测基准（7 个真实代码库，不调模型）
 
-| 仓库 | 语言 | 源文件 | 起草耗时 | 段 / 步 | 可下钻覆盖率 | `archmap check` |
+| 仓库 | 语言 | 源文件 | 起草耗时 | 段 / 步 | 可下钻覆盖率 | `coevon check` |
 | --- | --- | ---: | ---: | ---: | ---: | :---: |
 | **rustls** | Rust 库 | 110 | **2.8 秒** | 10 / 86 | 82% | ✅ |
 | **pip** | Python CLI | 405 | **5.0 秒** | 12 / 106 | 78% | ✅ |
@@ -108,12 +108,12 @@ https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 ### 4. 🖥️ 原生 Windows 11 质感 × Rust 硬核内核
 v1.0 彻底告别笨重套壳，采用 **WinUI 3 + Win2D 原生窗口 + Rust 宿主 + Rust CLI** 三层解耦架构：
 - **真·原生桌面体验**：原生 Mica / Acrylic 材质、深浅色自适应、三层按钮主次、**L0 摘要 / L1 折叠标签 / L2 详情**渐进披露、对话阅读区高达 **73%**、完整遵守系统「减少动效」与高 DPI 缩放。
-- **零规则重复，单页异常不崩窗**：所有派工、任务状态机、SQLite 活动台账、凭据脱敏过滤全部收敛在 Rust 宿主（`archmap-host.exe`）中；窗口只负责渲染与交互，单页错误会被安全捕获而不关闭窗口。
-- **开箱即用，零环境负担**：Windows 独立发行包自带所需运行时，**用户无需预装 Python 或 .NET SDK**，附带 `archmap-install.exe` 支持独立目录试用、SHA-256 逐文件核验与一键 `rollback` 回退。
+- **零规则重复，单页异常不崩窗**：所有派工、任务状态机、SQLite 活动台账、凭据脱敏过滤全部收敛在 Rust 宿主（`coevon-host.exe`）中；窗口只负责渲染与交互，单页错误会被安全捕获而不关闭窗口。
+- **开箱即用，零环境负担**：Windows 独立发行包自带所需运行时，**用户无需预装 Python 或 .NET SDK**，附带 `coevon-install.exe` 支持独立目录试用、SHA-256 逐文件核验与一键 `rollback` 回退。
 
 ### 5. 🔌 原生 MCP 接入 & 离线可分享
-- **一行命令接入主流 AI 客户端**：通过 `archmap mcp-config` 把项目架构图与影响追踪以标准 **MCP stdio** 协议暴露给 **Cursor、Claude Code、Codex**。Agent 可直接调用 `where`、`impact`、`owners`、`criteria` 查询架构语义，用 `claim` / `progress` / `question` / `proposal` 回报进度与地图提案（支持 `--read-only` 只读验收模式）。
-- **一键导出离线网页**：`archmap build --html` 生成零依赖单文件 HTML 架构图，发给团队任何人用浏览器即可交互浏览与追踪影响。
+- **一行命令接入主流 AI 客户端**：通过 `coevon mcp-config` 把项目架构图与影响追踪以标准 **MCP stdio** 协议暴露给 **Cursor、Claude Code、Codex**。Agent 可直接调用 `where`、`impact`、`owners`、`criteria` 查询架构语义，用 `claim` / `progress` / `question` / `proposal` 回报进度与地图提案（支持 `--read-only` 只读验收模式）。
+- **一键导出离线网页**：`coevon build --html` 生成零依赖单文件 HTML 架构图，发给团队任何人用浏览器即可交互浏览与追踪影响。
 
 ---
 
@@ -187,9 +187,9 @@ flowchart LR
 
 ```text
 Coevon v1.0
-├── archmap-desktop.exe   # WinUI 3 + Win2D 原生界面（画布、材质、深浅色、动效、交互）
-├── archmap-host.exe      # Rust 宿主（JSONL stdio 通信、待办、终审、任务状态机、脱敏、持久化）
-├── archmap.exe           # Rust CLI + MCP stdio 服务器（地图解析、where/impact、锚点、facts）
+├── coevon-desktop.exe   # WinUI 3 + Win2D 原生界面（画布、材质、深浅色、动效、交互）
+├── coevon-host.exe      # Rust 宿主（JSONL stdio 通信、待办、终审、任务状态机、脱敏、持久化）
+├── coevon.exe           # Rust CLI + MCP stdio 服务器（地图解析、where/impact、锚点、facts）
 └── crates/
     ├── archmap-core      # Schema 2 语义图、稳定 ID、锚点漂移、TeamRun 规则与文件归属
     ├── archmap-infra     # FactProvider (CBM 0.9.0 / clangd)、Git、SQLite 事件库、Agent 适配器
@@ -209,25 +209,27 @@ Coevon v1.0
 
 从 Release 页面下载 [`Coevon-1.0.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0) 并核对 `.sha256` 校验值后解压：
 
+> 以下命令适用于 Coevon 候选版。使用早期版本时，请按压缩包中的 `OFFLINE.md` 操作。
+
 ```powershell
 # 1. 安装到独立目录（省略 --root 则使用默认独立目录）
-.\archmap-install.exe --root D:\Program\Coevon install
+.\coevon-install.exe --root D:\Program\Coevon install
 
 # 2. 逐文件核验安装完整性
-& 'D:\Program\Coevon\ArchMap Rust.exe' verify
+& 'D:\Program\Coevon\Coevon.exe' verify
 
 # 3. 几秒给任意仓库起草架构图（零模型、纯离线）并打开桌面工作台
-archmap first-map --root . --out docs/arch-map.json
-& 'D:\Program\Coevon\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- first-map --root . --out docs/arch-map.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --map .\docs\arch-map.json open
 ```
 
 > 想先拿 **Coevon 自身仓库** 体验？克隆本仓库后直接运行：
 > ```powershell
-> & 'D:\Program\Coevon\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+> & 'D:\Program\Coevon\Coevon.exe' launch --cli -- --map .\docs\arch-map.json open
 > ```
 > 升级后想随时切回上一版？一行命令安全回退：
 > ```powershell
-> & 'D:\Program\Coevon\ArchMap Rust.exe' rollback
+> & 'D:\Program\Coevon\Coevon.exe' rollback
 > ```
 
 ### 方式二：源码编译 Rust CLI + 导出离线交互网页（全平台）
@@ -240,8 +242,8 @@ cd coevon
 cargo build --release --locked -p archmap-cli
 
 # 不调模型，几秒为任意项目生成可下钻架构图并导出独立 HTML
-./target/release/archmap first-map --root /path/to/repo --out docs/arch-map.json
-./target/release/archmap --map docs/arch-map.json --repo /path/to/repo build --html
+./target/release/coevon first-map --root /path/to/repo --out docs/arch-map.json
+./target/release/coevon --map docs/arch-map.json --repo /path/to/repo build --html
 ```
 
 用任意浏览器打开生成的 `docs/arch-map.html` 即可交互体验——也可以直接打开在线部署的交互式演示站 [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/)。
@@ -250,16 +252,16 @@ cargo build --release --locked -p archmap-cli
 
 | 命令 | 作用 |
 | --- | --- |
-| `archmap first-map --root src --out docs/arch-map.json` | 零模型、几秒起草可通过 `check` 的完整架构图 |
-| `archmap build --html` | 校验地图并导出零依赖的单文件交互式 HTML |
-| `archmap where A1 usart3` | 查看指定步骤或接口模块的职责、代码位置、状态、时序与上下游 |
-| `archmap impact A1 [--up]` | 追踪改这里会波及哪些步骤与接口（`--up` 查看上游依赖） |
-| `archmap touched [--since BASE]` | 对比 Git 改动，列出受影响步骤及新增的未归图函数 |
-| `archmap anchors status` | 通过 CBM 0.9.0 / clangd 核对全部 Schema 2 代码锚点状态 |
-| `archmap mcp-config --agent Codex --read-only` | 一键打印 Cursor / Claude Code / Codex 可直接粘贴的 MCP 配置 |
-| `archmap worktask board` | 查看当前项目的全部任务台账、阶段与验收状态 |
-| `archmap import-junit --file results.xml` | 导入 JUnit 测试报告并绑定至对应步骤 |
-| `archmap attach-evidence --module can1 --format CAN --file capture.log` | 为接口模块挂接硬件/协议实测证据 |
+| `coevon first-map --root src --out docs/arch-map.json` | 零模型、几秒起草可通过 `check` 的完整架构图 |
+| `coevon build --html` | 校验地图并导出零依赖的单文件交互式 HTML |
+| `coevon where A1 usart3` | 查看指定步骤或接口模块的职责、代码位置、状态、时序与上下游 |
+| `coevon impact A1 [--up]` | 追踪改这里会波及哪些步骤与接口（`--up` 查看上游依赖） |
+| `coevon touched [--since BASE]` | 对比 Git 改动，列出受影响步骤及新增的未归图函数 |
+| `coevon anchors status` | 通过 CBM 0.9.0 / clangd 核对全部 Schema 2 代码锚点状态 |
+| `coevon mcp-config --agent Codex --read-only` | 一键打印 Cursor / Claude Code / Codex 可直接粘贴的 MCP 配置 |
+| `coevon worktask board` | 查看当前项目的全部任务台账、阶段与验收状态 |
+| `coevon import-junit --file results.xml` | 导入 JUnit 测试报告并绑定至对应步骤 |
+| `coevon attach-evidence --module can1 --format CAN --file capture.log` | 为接口模块挂接硬件/协议实测证据 |
 
 ---
 
@@ -268,9 +270,9 @@ cargo build --release --locked -p archmap-cli
 ```json
 {
   "mcpServers": {
-    "archmap": {
-      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
-      "args": [
+    "coevon": {
+      "command": "D:/Program/Coevon/Coevon.exe",
+      "args": ["launch", "--cli", "--",
         "--map", "D:/Projects/my-app/docs/arch-map.json",
         "--repo", "D:/Projects/my-app",
         "mcp",

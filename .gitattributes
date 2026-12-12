@@ -1,0 +1,2 @@
+# Pinned notices are verified against SHA-256 digests of the Git blobs.
+packaging/windows/notices/*.txt text eol=lf

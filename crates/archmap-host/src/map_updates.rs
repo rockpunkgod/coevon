@@ -226,9 +226,9 @@ fn read(raw: &[u8], p: &Project) -> Result<Value, String> {
 pub fn order(p: &Project) -> Result<String, String> {
     let cli = std::env::current_exe()
         .ok()
-        .and_then(|exe| exe.parent().map(|d| d.join("archmap.exe")))
+        .and_then(|exe| exe.parent().map(|d| d.join("coevon.exe")))
         .filter(|c| c.is_file())
-        .map_or_else(|| "archmap".to_owned(), |c| format!("\"{}\"", c.display()));
+        .map_or_else(|| "coevon".to_owned(), |c| format!("\"{}\"", c.display()));
     let update = map_update::proposal_path(&p.path);
     let first = p.doc.extra.contains_key("draft");
     let guide = crate::project::maps::section("json 结构")?;

@@ -1,7 +1,7 @@
 # Coevon's interface in Arabic. The same ids as zh-CN.ftl, which is the original; the window and the
 # background service read the same file. Translated from the English, with the original beside it.
 
-app-name = ArchMap
+app-name = Coevon
 
 ## Navigation
 nav-explore = استكشاف
@@ -1184,7 +1184,7 @@ tasks-couldn-t-read-test = تعذّرت قراءة نتائج الاختبارا
 tasks-reading-test-results = جارٍ قراءة نتائج الاختبارات…
 tasks-exit-code = رمز الخروج { $code }
 tasks-report = التقرير { $getFileName }
-tasks-archmap-s-own-map = هذا فحص الخريطة الخاص بـ ArchMap؛ يعمل تلقائيًا عند المراجعة دون أمر يُملأ.
+tasks-archmap-s-own-map = هذا فحص الخريطة الخاص بـ Coevon؛ يعمل تلقائيًا عند المراجعة دون أمر يُملأ.
 tasks-saved-command-contains-credentials = الأمر المحفوظ يتضمن بيانات اعتماد، لذا لا يُعرض هنا. يمكنك تشغيل الأمر الأصلي، أو كتابة أمر جديد كامل ليحل محله.
 tasks-program = البرنامج
 tasks-for-example-python = مثلًا: python
@@ -1284,7 +1284,7 @@ tasks-or-paste-reference-json = أو الصق JSON المرجع
 tasks-external-tracker-reference-2 = مرجع في متتبع خارجي
 tasks-save-reference = حفظ المرجع
 tasks-import-json = استيراد JSON
-tasks-reference-kept-only-on = يُحفظ المرجع على هذا الحاسوب فقط ولا يُزامَن عبر الإنترنت. سجلات ArchMap هي التي تقرر حكم المراجعة دائمًا.
+tasks-reference-kept-only-on = يُحفظ المرجع على هذا الحاسوب فقط ولا يُزامَن عبر الإنترنت. سجلات Coevon هي التي تقرر حكم المراجعة دائمًا.
 tasks-task-record = سجل المهمة
 tasks-copy = نسخ
 tasks-copied-what-s-shown = نُسخ المعروض
@@ -2203,7 +2203,7 @@ entry-repository-already-has-map = لهذا المستودع خريطة بالف
 entry-read-code-draft-map = قراءة الكود ورسم مسودة خريطة
 entry-open-map = فتح الخريطة
 entry-make-map-for-repository = إنشاء خريطة للمستودع
-entry-repository-reads-code-only = المستودع: { $repo }. يقرأ الكود فقط ولا يستدعي أي نموذج؛ وتُحفظ الخريطة في مجلد بيانات ArchMap ولا يُكتب شيء في المستودع.
+entry-repository-reads-code-only = المستودع: { $repo }. يقرأ الكود فقط ولا يستدعي أي نموذج؛ وتُحفظ الخريطة في مجلد بيانات Coevon ولا يُكتب شيء في المستودع.
 entry-another-dialog-still-open = لا يزال مربع حوار آخر مفتوحًا؛ أغلقه ثم أنشئ الخريطة.
 entry-text = { $names }…
 entry-something-unexpected-happened-didn = حدث أمر غير متوقع ولم يكتمل. السبب مسجل في السجل.
@@ -2553,7 +2553,7 @@ strip-waiting-for-you = { $count ->
 strip-switch-task = { $text }، تبديل المهمة
 
 ## Engine
-engine-installation-incomplete-archmap-exe = التثبيت ناقص: archmap.exe غير موجود. أعد التثبيت.
+engine-installation-incomplete-archmap-exe = التثبيت ناقص: coevon.exe غير موجود. أعد التثبيت.
 engine-reading-map-failed-engine = فشلت قراءة الخريطة: لم يُرجع المحرك شيئًا.
 engine-map-data-can-t = تعذّرت قراءة بيانات الخريطة: { $message }
 engine-map-switched = بُدّلت الخريطة؛ افتحها مرة أخرى.
@@ -2565,7 +2565,7 @@ engine-map-engine-can-t = لا يمكن تشغيل محرك الخريطة.
 engine-map-operation-failed-exit = فشلت عملية الخريطة (رمز الخروج { $exitCode })
 
 ## Background service link
-host-installation-incomplete-archmap-host = التثبيت ناقص: archmap-host.exe غير موجود. أعد التثبيت.
+host-installation-incomplete-archmap-host = التثبيت ناقص: coevon-host.exe غير موجود. أعد التثبيت.
 host-background-service-can-t = لا يمكن تشغيل الخدمة الخلفية. أغلق النافذة وافتحها مرة أخرى؛ وإن لم يُجدِ ذلك فأعد التثبيت.
 host-background-service-isn-t = الخدمة الخلفية لا تستجيب. أغلق النافذة وافتحها مرة أخرى.
 host-window-background-service-are = إصدار النافذة يختلف عن إصدار الخدمة الخلفية. أعد التثبيت.
@@ -2627,7 +2627,7 @@ notify-waiting-for-you = بانتظارك: { $count ->
 notify-waiting-for-you-nothing = بانتظارك: لا شيء
 notify-something-new-waiting-for = شيء جديد ينتظر قرارك ({ $count } إجمالًا)
 notify-new-things-are-waiting = { $count } أشياء جديدة تنتظر قرارك ({ $count2 } إجمالًا)
-notify-open-archmap-see = افتح ArchMap لتراه
+notify-open-archmap-see = افتح Coevon لتراه
 
 ## Tips
 tips-click-step-try = انقر على خطوة لتجرّب
@@ -2636,7 +2636,7 @@ tips-once-selected = بعد التحديد
 tips-you-can-ask-what = يمكنك أن تسأل عمّا تفعله، أو أن تقدّم متطلب عمل لها.
 
 ## App
-app-something-went-wrong-in = حدث خطأ في النافذة؛ المهام لم تتأثر. السبب مسجل في السجل ويمكنك المتابعة؛ وإن تكرر فأعد تشغيل ArchMap
+app-something-went-wrong-in = حدث خطأ في النافذة؛ المهام لم تتأثر. السبب مسجل في السجل ويمكنك المتابعة؛ وإن تكرر فأعد تشغيل Coevon
 
 ## Pane splitter
 splitter-resize-right-pane = تغيير عرض اللوحة الجانبية
@@ -3048,14 +3048,14 @@ pmaps-choose-repository-folder = اختر مجلد مستودع
 pmaps-repository-folder-has-no = مجلد المستودع بلا اسم
 pmaps-repository-already-has-map = لهذا المستودع خريطة بالفعل؛ افتحها مباشرة
 pmaps-can-t-check-whether = تعذّر التحقق مما إذا كان للمستودع خريطة بالفعل
-pmaps-can-t-find-archmap = تعذّر العثور على مجلد بيانات ArchMap
+pmaps-can-t-find-archmap = تعذّر العثور على مجلد بيانات Coevon
 pmaps-can-t-read-repository = تعذّرت قراءة اسم مجلد المستودع
 pmaps-there-s-already-file = يوجد ملف هناك بالفعل؛ اختر مكانًا آخر
 pmaps-map-in-repository = هذه الخريطة داخل المستودع. إعداد المسودة من الكود متاح فقط للخرائط المحفوظة في مجلد التطبيق الخاص؛ ولا يُكتب شيء في المستودع.
 pmaps-map-has-steps-now = في هذه الخريطة خطوات الآن، لذا لم يُكتب فوقها.
 pmaps-choose-where-map-file = اختر مكان ملف الخريطة
 pmaps-can-t-find-map = تعذّر العثور على مجلد الخريطة
-pmaps-choose-place-in-archmap = اختر مكانًا في مجلد بيانات ArchMap، خارج المستودع
+pmaps-choose-place-in-archmap = اختر مكانًا في مجلد بيانات Coevon، خارج المستودع
 pmaps-can-t-find-project = تعذّر العثور على تفضيلات المشروع
 pmaps-place-keeps-project-preferences = هذا المكان يحفظ تفضيلات المشروع؛ اختر مكانًا آخر
 pmaps-can-t-make-map = تعذّر إنشاء مجلد الخريطة
@@ -3254,7 +3254,7 @@ drill-layers-function-can-t-be = لم يعد العثور على هذه الدا
 drill-layers-level-isn-t-recognized = هذا المستوى غير معروف. عُد إلى الخريطة وحاول مرة أخرى.
 
 ## Service: code_facts
-code-facts-code-reading-component-installed = تعذّر العثور على مكوّن قراءة الكود المثبّت مع ArchMap. أعد التثبيت، ثم حاول مرة أخرى.
+code-facts-code-reading-component-installed = تعذّر العثور على مكوّن قراءة الكود المثبّت مع Coevon. أعد التثبيت، ثم حاول مرة أخرى.
 code-facts-project-s-code-folder = تعذّرت قراءة مجلد كود المشروع. تحقق من صلاحيات الوصول إلى المجلد المحدد ومستودع Git الخاص به.
 code-facts-code-folder-has-index = في مجلد الكود فهرس تركته أداة أخرى؛ احذفه، ثم حاول مرة أخرى.
 code-facts-reading-code-was-cancelled = أُلغيت قراءة الكود.
