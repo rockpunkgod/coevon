@@ -1,6 +1,6 @@
 //! Layers, change marks and change scanning, on a call graph written by hand.
 use super::{
-    layers::{Ctx, MapPart, SIDE, layer, owners},
+    layers::{Ctx, Handoff, MapPart, SIDE, layer, owners},
     marks::mark,
     watch::{Changes, Places, scan},
 };
@@ -37,6 +37,27 @@ impl Fake {
             || End::Outside(key.trim_start_matches("k.").into()),
             |f| End::Known(f.clone()),
         )
+    }
+}
+
+impl super::layers::DrillGraph for Fake {
+    fn handoffs_of(&self, key: &str) -> Result<(Vec<Handoff>, Vec<Handoff>), String> {
+        let functions = |name: &str| {
+            self.functions
+                .iter()
+                .filter(|f| name == "*" || f.name == name)
+                .map(|f| Handoff {
+                    function: f.clone(),
+                    via: ["pipe.send".into()].into(),
+                    guess: true,
+                })
+                .collect()
+        };
+        Ok(match key {
+            "k.fan" => (functions("*"), functions("*")),
+            "k.create" => (functions("total"), functions("log")),
+            _ => (vec![], vec![]),
+        })
     }
 }
 
@@ -188,6 +209,8 @@ fn a_function_folds_shared_helpers_and_tests_and_groups_callers_by_step() {
         json!({"kind": "function", "file": "src/orders.py", "name": "create", "line": 1}),
     );
     assert_eq!(layer["function"]["steps"], json!(["A1"]));
+    assert_eq!(layer["handedFrom"][0]["name"], "total");
+    assert_eq!(layer["handsTo"][0]["name"], "log");
     let callers = &layer["callers"];
     assert_eq!(callers["groups"][0]["title"], "B1 发起支付");
     assert_eq!(callers["groups"][0]["functions"][0]["short"], "Pay.start");
@@ -384,4 +407,83 @@ fn a_function_that_moved_away_says_so() {
     assert!(gone.unwrap_err().contains("找不到这个函数"));
     assert_eq!(short("archmap.view.running_view"), "running_view");
     assert_eq!(short("win.Views.GraphLayout.Place"), "GraphLayout.Place");
+}
+
+#[test]
+fn both_handoff_sides_rank_map_functions_fold_tests_and_count_overflow() {
+    let doc = doc();
+    let map = map(&doc);
+    let mut g = Fake {
+        functions: vec![
+            f("src/all.c", "fan", 1, 1),
+            f("src/orders.py", "total", 5, 5),
+            f("tests/port.c", "test_port", 1, 2),
+        ],
+        calls: vec![],
+    };
+    for i in 0..SIDE + 3 {
+        g.functions.push(f(
+            "src/aa.c",
+            &format!("port_{i}"),
+            i as u64 + 1,
+            i as u64 + 1,
+        ));
+    }
+    let data = layer_for(
+        &map,
+        &g,
+        json!({"kind":"function","file":"src/all.c","name":"fan","line":1}),
+    );
+    for side in ["handedFrom", "handsTo"] {
+        assert_eq!(data[side].as_array().unwrap().len(), SIDE);
+        assert_eq!(data[side][0]["name"], "total");
+        assert_eq!(data[side][0]["via"], json!(["pipe.send"]));
+        assert_eq!(data[side][0]["guess"], true);
+        assert_eq!(data[format!("{side}Tests")][0]["name"], "test_port");
+        assert_eq!(data[format!("{side}More")], 4);
+    }
+}
+
+#[test]
+fn handoff_labels_and_counts_render_in_each_window_language() {
+    use archmap_infra::i18n::{LANGUAGES, tr_in};
+    for (lang, ftl) in LANGUAGES {
+        for id in [
+            "drill-no-direct-caller",
+            "drill-no-direct-callee",
+            "drill-handoff-via",
+            "drill-handoff-guess",
+            "drill-handoff-lines",
+            "drill-direct-lines",
+            "drill-type-lines",
+            "drill-by-type",
+            "drill-brief-function",
+            "drill-unreviewed-links",
+            "drill-handoff-pointer",
+            "drill-handoff-counts",
+        ] {
+            assert!(
+                ftl.lines()
+                    .any(|line| line.starts_with(&format!("{id} = ")))
+            );
+            for n in [0, 1, 2, 3, 11] {
+                let text = tr_in(
+                    lang,
+                    id,
+                    &[
+                        ("via", "net_protocol.handler".into()),
+                        ("from", n.into()),
+                        ("to", (11 - n).into()),
+                    ],
+                );
+                assert!(
+                    !text.is_empty() && !text.contains(id) && !text.contains('$'),
+                    "{lang} {id}: {text}"
+                );
+                if id == "drill-handoff-via" {
+                    assert!(text.contains("net_protocol.handler"));
+                }
+            }
+        }
+    }
 }

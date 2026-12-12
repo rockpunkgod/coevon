@@ -4396,3 +4396,37 @@ first-map-step-armed = تُضبط بواسطة { $macro } داخل { $owner }
 first-map-step-armed-top = تُضبط بواسطة { $macro } على مستوى الملف
 first-map-step-armed-by = تُضبط بواسطة { $macro }
 first-map-step-armed-unnamed = تُسجَّل بوصفها دالة رد نداء
+
+first-map-step-handed-via = تتلقى التحكم من { $owner } عبر { $via }
+first-map-step-handed-argument = تُمرَّر وسيطًا إلى { $via } داخل { $owner }
+first-map-step-handed-value = تُمرَّر كمؤشر دالة في { $owner }
+drill-hands-to = تسلّم التحكم إلى
+drill-handed-from = تتلقى التحكم من
+first-map-step-exported = تُصدَّر عبر { $macro }. لم يُعثر على دالة تستدعيها داخل المشروع
+
+drill-no-direct-caller = لا توجد دالة تستدعيها مباشرةً
+drill-no-direct-callee = لا تستدعي دالة هنا مباشرةً
+drill-handoff-via = عبر { $via }
+drill-handoff-guess = هدف محتمل بحسب النوع
+drill-handoff-lines = تشير الخطوط المتقطعة إلى انتقال التحكم
+drill-handoff-counts = تتلقى التحكم من { $from ->
+    [zero] { $from } دوال
+    [one] دالة واحدة
+    [two] دالتين
+    [few] { $from } دوال
+    [many] { $from } دالة
+   *[other] { $from } دالة
+} · تسلّم التحكم إلى { $to ->
+    [zero] { $to } دوال
+    [one] دالة واحدة
+    [two] دالتين
+    [few] { $to } دوال
+    [many] { $to } دالة
+   *[other] { $to } دالة
+}
+drill-handoff-pointer = مؤشر دالة
+drill-direct-lines = تشير الخطوط المتصلة إلى الاستدعاءات
+drill-by-type = بحسب النوع
+drill-type-lines = تشير الخطوط المنقّطة إلى انتقال محتمل للتحكم بحسب النوع
+drill-unreviewed-links = علاقات مستنتجة من الكود ولم يراجعها أحد بعد
+drill-brief-function = الدالة

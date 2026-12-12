@@ -154,6 +154,7 @@ fn registered_starts_rank_by_reach_then_location_and_skip_refused_anchors() {
             def("leaf", "leaf", "c.c", 1, 5),
             def("deep", "deep", "deep.c", 1, 5),
             def("mid", "mid", "deep.c", 8, 12),
+            def("wire", "wire", "driver.c", 1, 4),
         ],
         calls: vec![
             ("left".into(), "leaf".into()),
@@ -850,4 +851,154 @@ fn tools_do_not_outvote_driver_code_when_choosing_a_registered_start() {
         code.defs[code.select_start(&mut |_| true).unwrap()].key,
         "handle"
     );
+}
+
+#[test]
+fn qualified_receivers_choose_methods_and_go_names_the_setup_statement() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut input = Input::default();
+    for (file, call, method, free) in [
+        ("worker.py", "Thread(target=srv.run)", "Server.run", "run"),
+        (
+            "scene.js",
+            "setInterval(game.tick, 20)",
+            "Game.tick",
+            "tick",
+        ),
+        (
+            "state.rs",
+            "tokio::spawn(server.run())",
+            "Server.run",
+            "run",
+        ),
+        ("boot.go", "go h.Run(ctx)", "Handler.Run", "Run"),
+    ] {
+        std::fs::write(temp.path().join(file), format!("\n\n\n   {call}\n\n")).unwrap();
+        for (name, line, end) in [(free, 1, 1), ("launch", 3, 4), (method, 5, 5)] {
+            input
+                .definitions
+                .push(def(&format!("{file}/{name}"), name, file, line, end));
+        }
+    }
+    facts::scanned(temp.path(), &mut input).unwrap();
+    let keys: BTreeSet<_> = input.armed.keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        BTreeSet::from([
+            "worker.py/Server.run",
+            "scene.js/Game.tick",
+            "state.rs/Server.run",
+            "boot.go/Handler.Run"
+        ])
+    );
+    assert_eq!(input.armed["boot.go/Handler.Run"].0, "go");
+    let replay = compose(&input, "en", &mut |_| true);
+    assert!(!replay.to_string().contains("Set up by Run"));
+}
+
+#[test]
+fn a_transfer_explains_the_target_in_six_languages_without_changing_the_map_layout() {
+    let mut input = Input {
+        definitions: vec![
+            def("sender", "sender", "sender.c", 1, 8),
+            def("target", "target", "target.c", 1, 8),
+        ],
+        ..Default::default()
+    };
+    let layout = |mut map: serde_json::Value| {
+        for stage in map["stages"].as_array_mut().unwrap() {
+            for node in stage["nodes"].as_array_mut().unwrap() {
+                node.as_object_mut().unwrap().remove("what");
+            }
+        }
+        map
+    };
+    let before = layout(compose(&input, "en", &mut |_| true));
+    input.hands_off.push(serde_json::from_value(json!({
+        "kind":"hands_off","from":"sender","to":"target","file":"sender.c","line":3,"evidence":"adapter","site":"registrar","via":"SUBMIT"
+    })).unwrap());
+    assert_eq!(layout(compose(&input, "en", &mut |_| true)), before);
+    let code = Code::new(&input);
+    assert!(code.callers.iter().all(Vec::is_empty));
+    assert!(code.callees.iter().all(Vec::is_empty));
+    assert!(code.file_calls.is_empty());
+    for lang in ["zh-CN", "en", "fr", "es", "ar", "ru"] {
+        let map = compose(&input, lang, &mut |_| true);
+        let target = map["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["nodes"].as_array().unwrap())
+            .find(|n| n["title"] == "target")
+            .unwrap();
+        let text = target["what"].as_str().unwrap();
+        assert!(
+            text.contains("sender") && text.contains("SUBMIT"),
+            "{lang}: {text}"
+        );
+    }
+    let pair = ("sender".into(), "target".into());
+    input.calls.push(pair.clone());
+    input.adapter_calls.insert(pair);
+    let map = compose(&input, "en", &mut |_| true);
+    assert_eq!(layout(map.clone()), before);
+    assert!(!map.to_string().contains("SUBMIT"));
+}
+
+#[test]
+fn argument_expression_and_filtered_senders_do_not_leak_into_step_text() {
+    let mut input = Input {
+        definitions: vec![
+            def("target", "target", "target.c", 1, 2),
+            def("sender", "wire", "sender.c", 1, 4),
+            def("test", "test_setup", "tests/test_sender.c", 1, 4),
+        ],
+        ..Default::default()
+    };
+    let edge = |sender: &str, via: &str| {
+        serde_json::from_value(json!({"kind":"hands_off","from":sender,"to":"target","file":"sender.c","line":2,"evidence":"adapter","site":"argument","via":via})).unwrap()
+    };
+    input
+        .definitions
+        .push(def("vendor", "vendor_setup", "external/setup.c", 1, 4));
+    input.others.push("external/".into());
+    input.hands_off.push(edge("vendor", "register"));
+    input.registrations.insert(
+        "target".into(),
+        vec![Registration {
+            file: "tests/test_sender.c".into(),
+            line: 2,
+            field: "slot".into(),
+            site: RegistrationSite::Assignment {
+                owner: "test_setup".into(),
+            },
+        }],
+    );
+    input.hands_off.push(edge("test", "register"));
+    input.hands_off.push(edge("sender", "b->attach"));
+    for lang in ["ar", "en", "es", "fr", "ru", "zh-CN"] {
+        let words = Words::new(lang);
+        let description = |i: &Input| {
+            let map = compose(i, lang, &mut |_| true);
+            map["stages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|s| s["nodes"].as_array().unwrap())
+                .find(|n| n["title"] == "target")
+                .unwrap()["what"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let what = description(&input);
+        assert!(
+            what.contains(&words.say("first-map-step-handed-value", &[("owner", "wire".into())]))
+        );
+        assert!(!what.contains("b->attach") && !what.contains("test_setup"));
+        let production = input.hands_off.pop().unwrap();
+        let what = description(&input);
+        assert!(what.contains(&words.say("first-map-step-callers-none", &[])));
+        input.hands_off.push(production);
+    }
 }

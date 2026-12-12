@@ -1,5 +1,7 @@
 //! Pinned, one-shot external indexer. No provider DB is opened by ArchMap.
 mod functions;
+mod handoffs;
+pub use handoffs::{HandoffEdge, HandoffEvidence, HandoffSite};
 mod manifest;
 mod relations;
 mod unreadable;
@@ -601,7 +603,8 @@ impl Index {
             None,
             self.call_count_hint()?,
         )?;
-        let graph = relations::CallGraph::new(&rows)?;
+        let additions = handoffs::collect(&self.repo, &self.definitions()?, &rows, &self.cancel)?;
+        let graph = relations::CallGraph::new(&rows, additions)?;
         self.ensure_fresh()?;
         Ok(self.calls_cache.get_or_init(|| graph))
     }

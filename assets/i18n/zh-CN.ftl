@@ -3366,3 +3366,27 @@ first-map-step-armed = 由 { $macro } 在 { $owner } 里设置
 first-map-step-armed-top = 由 { $macro } 在文件顶层设置
 first-map-step-armed-by = 由 { $macro } 设置
 first-map-step-armed-unnamed = 已设为回调
+
+first-map-step-handed-via = 由 { $owner } 经 { $via } 交来
+first-map-step-handed-argument = 作为参数交给 { $via }（在 { $owner } 里）
+first-map-step-handed-value = 由 { $owner } 作为函数指针传出
+drill-hands-to = 交给
+drill-handed-from = 由这些函数交来
+first-map-step-exported = 经 { $macro } 导出，项目内未发现调用者
+
+drill-no-direct-caller = 未发现直接调用者
+drill-no-direct-callee = 未直接调用项目内函数
+drill-handoff-via = 经 { $via }
+drill-handoff-guess = 按类型匹配，可能不会执行
+drill-handoff-lines = 虚线表示函数交接
+drill-handoff-counts = 交出方 { $from ->
+   *[other] { $from } 个函数
+} · 接收方 { $to ->
+   *[other] { $to } 个函数
+}
+drill-handoff-pointer = 函数指针
+drill-direct-lines = 实线表示直接调用
+drill-by-type = 按类型
+drill-type-lines = 点线表示按类型匹配的可能交接
+drill-unreviewed-links = 从代码推出，还没人审过
+drill-brief-function = 函数

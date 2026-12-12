@@ -13,7 +13,7 @@ fn text<'a>(node: Node<'_>, source: &'a [u8]) -> Option<&'a str> {
     node.utf8_text(source).ok()
 }
 
-fn declared_name(mut node: Node<'_>) -> Option<Node<'_>> {
+pub(crate) fn declared_name(mut node: Node<'_>) -> Option<Node<'_>> {
     while !matches!(node.kind(), "identifier" | "type_identifier") {
         node = if node.kind() == "parenthesized_declarator" {
             node.named_child(0)?
@@ -98,7 +98,7 @@ fn variables<'a>(decl: Node<'_>, source: &'a [u8], before: usize) -> Vec<&'a str
         .collect()
 }
 
-fn shadowed(target: Node<'_>, source: &[u8], name: &str) -> bool {
+pub(crate) fn shadowed(target: Node<'_>, source: &[u8], name: &str) -> bool {
     let at = target.start_byte();
     for scope in std::iter::successors(target.parent(), |n| n.parent()) {
         match scope.kind() {
@@ -119,14 +119,16 @@ fn shadowed(target: Node<'_>, source: &[u8], name: &str) -> bool {
                     .and_then(declared_name)
                     .and_then(|id| id.parent())
                     .and_then(|p| p.child_by_field_name("parameters"));
-                return parameters.is_some_and(|params| {
+                if parameters.is_some_and(|params| {
                     let mut cursor = params.walk();
                     let found = params
                         .named_children(&mut cursor)
                         .filter_map(|p| p.child_by_field_name("declarator"))
                         .any(|d| identifier(d, source) == Some(name));
                     found
-                });
+                }) {
+                    return true;
+                }
             }
             _ => {}
         }
@@ -138,12 +140,12 @@ fn shadowed(target: Node<'_>, source: &[u8], name: &str) -> bool {
 /// or a function. In a static initializer only the function designator is a
 /// valid constant. Explicit pointer variables remain objects even there.
 #[derive(Clone, Copy, PartialEq)]
-enum Global {
+pub(crate) enum Global {
     Object,
     ImportedType,
 }
 
-fn file_globals<'a>(root: Node<'_>, source: &'a [u8]) -> HashMap<&'a str, Global> {
+pub(crate) fn file_globals<'a>(root: Node<'_>, source: &'a [u8]) -> HashMap<&'a str, Global> {
     let mut functions = HashSet::new();
     let mut typedefs = HashMap::new();
     let mut cursor = root.walk();
@@ -226,7 +228,7 @@ fn constant_table(node: Node<'_>, site: &RegistrationSite, source: &[u8]) -> boo
     }
 }
 
-fn binding<'a>(
+pub(crate) fn binding<'a>(
     node: Node<'_>,
     source: &'a [u8],
     file: &str,
@@ -304,7 +306,7 @@ fn binding<'a>(
 /// In initializer lists the C grammar sometimes reads the first designator after
 /// #ifdef as a member of the condition. Expose both branches, keeping byte positions.
 /// Consume comments and literals as whole tokens so their contents cannot start directives.
-fn without_conditions(source: &[u8]) -> Cow<'_, [u8]> {
+pub(crate) fn without_conditions(source: &[u8]) -> Cow<'_, [u8]> {
     static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
         r#"(?mx-u) /\*(?s:.*?)\*/ | //[^\r\n]* | "(?:\\[\s\S]|[^"\\])*" | '(?:\\[\s\S]|[^'\\])*' | "#,

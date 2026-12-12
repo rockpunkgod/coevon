@@ -3827,3 +3827,29 @@ first-map-step-armed = Configurée par { $macro } dans { $owner }
 first-map-step-armed-top = Configurée par { $macro } au niveau du fichier
 first-map-step-armed-by = Configurée par { $macro }
 first-map-step-armed-unnamed = Enregistrée comme fonction de rappel
+
+first-map-step-handed-via = Transmise par { $owner } via { $via }
+first-map-step-handed-argument = Passée en argument à { $via } dans { $owner }
+first-map-step-handed-value = Transmise comme pointeur de fonction par { $owner }
+drill-hands-to = Transmet le contrôle à
+drill-handed-from = Reçoit le contrôle de
+first-map-step-exported = Exportée via { $macro }. Aucun appelant trouvé dans le projet
+
+drill-no-direct-caller = Aucun appelant direct
+drill-no-direct-callee = Aucun appel direct ici
+drill-handoff-via = via { $via }
+drill-handoff-guess = Cible possible selon le type
+drill-handoff-lines = Les pointillés indiquent un transfert
+drill-handoff-counts = Transfert reçu de { $from ->
+    [one] { $from } fonction
+   *[other] { $from } fonctions
+} · transfert vers { $to ->
+    [one] { $to } fonction
+   *[other] { $to } fonctions
+}
+drill-handoff-pointer = Pointeur de fonction
+drill-direct-lines = Les traits pleins indiquent un appel
+drill-by-type = Par type
+drill-type-lines = Les lignes de points indiquent un transfert possible selon le type
+drill-unreviewed-links = Ces liens sont déduits du code et personne ne les a encore vérifiés
+drill-brief-function = Fonction

@@ -32,6 +32,10 @@ struct RuleSpec {
     legacy: Option<bool>,
     #[serde(default)]
     future: bool,
+    #[serde(default)]
+    handoff: bool,
+    #[serde(default)]
+    carrier: bool,
 }
 struct Rule {
     spec: RuleSpec,
@@ -48,6 +52,36 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         })
         .collect()
 });
+pub(crate) fn generic_carrier(ty: &str) -> bool {
+    RULES.iter().any(|r| r.spec.carrier && r.rx.is_match(ty))
+}
+
+pub(crate) fn has_handoff_registrar(source: &str) -> bool {
+    static PATTERNS: LazyLock<regex::RegexSet> = LazyLock::new(|| {
+        regex::RegexSet::new(
+            RULES
+                .iter()
+                .filter(|r| r.spec.handoff)
+                .map(|r| r.spec.pattern.as_str()),
+        )
+        .expect("valid registrar patterns")
+    });
+    PATTERNS.is_match(source)
+}
+
+/// Argument positions specified by a registrar rule, shared with the C adapter.
+pub(crate) fn handoff_slots(call: &str) -> Option<Vec<usize>> {
+    let rule = RULES
+        .iter()
+        .find(|r| r.spec.handoff && r.rx.is_match(call))?;
+    Some(
+        rule.spec
+            .target
+            .split(',')
+            .filter_map(|n| n.parse().ok())
+            .collect(),
+    )
+}
 fn collect(
     path: &Path,
     root: &Path,
@@ -231,12 +265,19 @@ fn verb(call: &str) -> &'static str {
     }
 }
 type HandoffUse = (String, String, String, usize, String);
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CallbackForm {
+    Bare,
+    Member,
+    Other,
+}
+
 pub(crate) enum Attribution {
     Line,
     Symbol {
         key: Option<String>,
         future: bool,
-        member: bool,
+        form: CallbackForm,
         setup: Option<String>,
     },
     Startup(String),
@@ -267,10 +308,15 @@ fn inline_callback(arg: &str) -> bool {
             .is_some_and(|(head, _)| head.contains("->"))
 }
 
-fn member_argument(arg: &str) -> bool {
-    static MEMBER: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^&?\s*(?:(?:self|this|cls)\.|[A-Za-z_]\w*::)").unwrap());
-    MEMBER.is_match(arg.trim())
+fn callback_form(arg: &str) -> CallbackForm {
+    static BARE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_]\w*$").unwrap());
+    if BARE.is_match(arg.trim()) {
+        CallbackForm::Bare
+    } else if arg.contains('.') || arg.contains("->") || arg.contains("::") {
+        CallbackForm::Member
+    } else {
+        CallbackForm::Other
+    }
 }
 
 /// Only the name of the setup API is used in the first map. Scan and draft keep the matched text.
@@ -278,11 +324,10 @@ fn setup_name(call: &str) -> String {
     static NAME: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*$").unwrap());
     let prefix = call.split('(').next().unwrap_or("").trim();
-    let prefix = prefix
-        .strip_prefix("go ")
-        .or_else(|| prefix.strip_prefix("new "))
-        .unwrap_or(prefix)
-        .trim();
+    if prefix.split_whitespace().next() == Some("go") {
+        return "go".into();
+    }
+    let prefix = prefix.strip_prefix("new ").unwrap_or(prefix).trim();
     let prefix = match prefix.split_whitespace().next() {
         Some(thread @ ("std::thread" | "std::jthread")) => thread,
         _ => prefix,
@@ -332,7 +377,7 @@ fn after_arguments(args: &str) -> Option<&str> {
 }
 
 /// Parser key for an argument. The legacy report displays ident(arg) independently.
-fn callback_key(arg: &str, future: bool) -> Option<String> {
+fn callback_key(arg: &str, future: bool) -> Option<(String, CallbackForm)> {
     static FIELD_ADDRESS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^&\s*\w+\s*(?:\.|->)").unwrap());
     static CAST: LazyLock<Regex> = LazyLock::new(|| {
@@ -342,6 +387,7 @@ fn callback_key(arg: &str, future: bool) -> Option<String> {
         Regex::new(r"^([A-Za-z_]\w*(?:(?:\.|::|->)[A-Za-z_]\w*)*)\s*(?:::<[^>]*>)?\s*\(").unwrap()
     });
     let mut value = arg.trim();
+    let mut chained = false;
     loop {
         if FIELD_ADDRESS.is_match(value) {
             return None;
@@ -351,7 +397,13 @@ fn callback_key(arg: &str, future: bool) -> Option<String> {
         } else if let Some(m) = CAST.find(value) {
             let rest = &value[m.end()..];
             if rest.is_empty() || rest.starts_with([',', ')']) {
-                return Some(ident(m.as_str()));
+                let value = m
+                    .as_str()
+                    .trim()
+                    .trim_start_matches('(')
+                    .trim_end_matches(')')
+                    .trim();
+                return Some((ident(value), callback_form(value)));
             }
             value = rest;
         } else {
@@ -360,7 +412,7 @@ fn callback_key(arg: &str, future: bool) -> Option<String> {
     }
     while let Some(call) = CALL.captures(value) {
         if let Some(bound) = call[1].strip_suffix(".bind") {
-            return Some(ident(bound));
+            return Some((ident(bound), callback_form(bound)));
         }
         if !future {
             return None;
@@ -376,13 +428,21 @@ fn callback_key(arg: &str, future: bool) -> Option<String> {
                 .map(str::trim_start)
                 .filter(|s| CALL.is_match(s))
             {
+                chained = true;
                 value = next;
                 continue;
             }
         }
-        return Some(callee);
+        return Some((
+            callee,
+            if chained {
+                CallbackForm::Member
+            } else {
+                callback_form(&call[1])
+            },
+        ));
     }
-    Some(ident(value))
+    Some((ident(value), callback_form(value)))
 }
 
 type Hit = (String, usize, String, String);
@@ -643,7 +703,7 @@ impl Scan {
             };
             for r in RULES.iter() {
                 let spec = &r.spec;
-                if spec.legacy.is_some_and(|mode| mode != legacy) {
+                if spec.kind == "hands_off" || spec.legacy.is_some_and(|mode| mode != legacy) {
                     continue;
                 }
                 if !spec.only.is_empty() && !spec.only.contains(&ext) {
@@ -702,7 +762,7 @@ impl Scan {
                         }
                         "context" => {
                             let mut key = None;
-                            let mut member = false;
+                            let mut form = CallbackForm::Other;
                             let mut inline = how == "g1"
                                 && ((call.trim_start().starts_with("go") && cap(&m, 1).is_empty())
                                     || cap(&m, 1) == "lambda");
@@ -714,9 +774,12 @@ impl Scan {
                                         .map(|v| args(l, v.end() - 1))
                                         .unwrap_or_default();
                                 if let Ok(index) = how.parse::<usize>() {
-                                    member = a.get(index).is_some_and(|arg| member_argument(arg));
-                                    key =
-                                        a.get(index).and_then(|arg| callback_key(arg, spec.future));
+                                    if let Some((name, qualified)) =
+                                        a.get(index).and_then(|arg| callback_key(arg, spec.future))
+                                    {
+                                        key = Some(name);
+                                        form = qualified;
+                                    }
                                     inline = a
                                         .get(index)
                                         .copied()
@@ -736,7 +799,7 @@ impl Scan {
                                 }
                             } else {
                                 let symbol = name(&m, how, i, &defs, legacy);
-                                member = member_argument(cap(&m, 1));
+                                form = callback_form(cap(&m, 1));
                                 key = Some(ident(&symbol));
                                 symbol
                             };
@@ -761,7 +824,7 @@ impl Scan {
                                     Attribution::Symbol {
                                         key,
                                         future: spec.future,
-                                        member,
+                                        form,
                                         // Frame methods detected at their declarations have no setup call.
                                         setup: (how != "g1" || spec.category != "帧循环")
                                             .then(|| setup_name(call)),
@@ -876,7 +939,7 @@ mod callback_tests {
             ("std::jthread thread(", "std::jthread"),
             ("g_pump_thread.Create(", "Create"),
             ("pool::spawn::<Slot>(", "pool::spawn"),
-            ("go jobs.poll(", "poll"),
+            ("go jobs.poll(", "go"),
             ("new Worker(", "Worker"),
             ("!?", ""),
         ] {
@@ -911,7 +974,11 @@ mod callback_tests {
             ("&h.shared.m", false, None),
             ("&slot->m", false, None),
         ] {
-            assert_eq!(callback_key(arg, future).as_deref(), target, "{arg}");
+            assert_eq!(
+                callback_key(arg, future).map(|(key, _)| key).as_deref(),
+                target,
+                "{arg}"
+            );
         }
         for arg in [
             "lambda: work(it)",

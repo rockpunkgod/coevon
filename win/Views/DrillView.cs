@@ -35,7 +35,7 @@ public sealed partial class DrillView : UserControl
     readonly Grid surface = new();
     readonly ScrollViewer scroll;
     readonly Border state = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock legend = Kit.Hint(Tr.T("drill-lines-are-calls-worked"), wrap: false);
+    readonly TextBlock legend = Kit.Hint(Tr.T("drill-lines-are-calls-worked"), wrap: true);
     string? shown;
     double width, height;
 
@@ -160,15 +160,23 @@ public sealed partial class DrillView : UserControl
         ["kind"] = "function", ["file"] = Str(f, "file"), ["name"] = Str(f, "name"), ["line"] = Int(f, "line"),
     };
 
-    Button Card(string title, string sub, string name, string? tip, Action? open, bool center = false)
+    Button Card(string title, string sub, string name, string? tip, Action? open, bool center = false, string? detail = null)
     {
         var head = Kit.Strong(title, wrap: false);
         head.TextTrimming = TextTrimming.CharacterEllipsis;
         var below = Kit.Hint(sub, wrap: false);
         below.TextTrimming = TextTrimming.CharacterEllipsis;
+        var content = Kit.Column(4, head, below);
+        var cardHeight = CardH;
+        if (detail != null)
+        {
+            content.Children.Add(Kit.Hint(detail, wrap: true));
+            content.Measure(new Size(CardW - 28, double.PositiveInfinity));
+            cardHeight = Math.Max(CardH, Math.Ceiling(content.DesiredSize.Height) + 20);
+        }
         var b = new Button
         {
-            Content = Kit.Column(4, head, below), Width = CardW, Height = CardH, Padding = new Thickness(12, 8, 12, 8),
+            Content = content, Width = CardW, Height = cardHeight, Padding = new Thickness(12, 8, 12, 8),
             HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center,
             CornerRadius = new CornerRadius(8),
         };
@@ -193,17 +201,26 @@ public sealed partial class DrillView : UserControl
         _ => "",
     };
 
-    Button Function(JsonElement f, bool center = false)
+    Button Function(JsonElement f, bool center = false, string? handoff = null)
     {
         var shortName = Str(f, "short");
         var where = Where(f);
         var changed = Changed(f);
         var modules = string.Join(Tr.T("list-sep"), List(f, "modules").Select(m => shell.Data?.ModById.GetValueOrDefault(m.GetString() ?? "")?.Name).Where(n => n != null));
-        var name = Tr.T("drill-function", ("shortName", shortName), ("where", where)) + (changed.Length > 0 ? Tr.T("drill-text-2", ("changed", changed)) : "") + (center ? "" : Tr.T("drill-enter-see-what-calls"));
+        var name = Tr.T("drill-function", ("shortName", shortName), ("where", where)) + (changed.Length > 0 ? Tr.T("drill-text-2", ("changed", changed)) : "");
         var tip = Tr.T("drill-lines", ("str", Str(f, "name")), ("str2", Str(f, "file")), ("int", Int(f, "line")), ("int2", Int(f, "endLine"))) +
             (modules.Length > 0 ? Tr.T("drill-uses-interfaces", ("modules", modules)) : "") + (changed.Length > 0 ? $"\n{changed}" : "");
-        var card = Card(shortName, where, name, tip, center ? null : () => shell.DrillInto(Target(f)), center);
-        card.Tag = $"{Str(f, "file")}:{Int(f, "line")}";
+        string? detail = null;
+        if (handoff != null)
+        {
+            detail = FunctionRelations.Detail(f, compact: true);
+            var full = FunctionRelations.Detail(f);
+            name += $" · {Tr.T(handoff)} · {full}";
+            tip += $"\n{where}\n{full}";
+        }
+        else if (!center) name += Tr.T("drill-enter-see-what-calls");
+        var card = Card(shortName, where, name, tip, center ? null : () => shell.DrillInto(Target(f)), center, detail);
+        card.Tag = $"{Str(f, "file")}:{Int(f, "line")}{handoff}";
         // Changes not yet committed have the colour the map uses for changed steps; a running task breathes.
         if (Str(f, "changed") == "work" && !center)
         {
@@ -216,14 +233,24 @@ public sealed partial class DrillView : UserControl
     }
 
     /// <summary>A small button that stands for several functions; it opens a list of them to choose from.</summary>
-    Button Folded(string text, string name, IReadOnlyList<JsonElement> functions)
+    Button Folded(string text, string name, IReadOnlyList<JsonElement> functions, string? handoff = null)
     {
         var b = Kit.Ghost("\uE712", text, () => { }, name);
         var list = Kit.Column(4);
         var flyout = new Flyout { Content = Kit.Scroll(list, new Thickness(0, 0, 12, 0)) };
         foreach (var f in functions)
         {
-            var row = Kit.Ghost(null, Tr.T("drill-text-3", ("str", Str(f, "short")), ("where", Where(f))), () => { flyout.Hide(); shell.DrillInto(Target(f)); }, Tr.T("drill-enter", ("str", Str(f, "short"))));
+            var label = Tr.T("drill-text-3", ("str", Str(f, "short")), ("where", Where(f)));
+            var open = Tr.T("drill-enter", ("str", Str(f, "short")));
+            if (handoff != null)
+            {
+                var detail = FunctionRelations.Detail(f);
+                label += " · " + detail;
+                open += $" · {Tr.T(handoff)} · {detail}";
+                if (Changed(f) is { Length: > 0 } changed) open += Tr.T("drill-text-2", ("changed", changed));
+            }
+            var row = Kit.Ghost(null, label, () => { flyout.Hide(); shell.DrillInto(Target(f)); }, open);
+            if (handoff != null) ToolTipService.SetToolTip(row, label);
             row.HorizontalAlignment = HorizontalAlignment.Stretch;
             row.HorizontalContentAlignment = HorizontalAlignment.Left;
             list.Children.Add(row);
@@ -240,7 +267,7 @@ public sealed partial class DrillView : UserControl
         cards.Children.Add(e);
         var w = e is Button { Width: > 0 } b ? b.Width : CardW;
         width = Math.Max(width, x + w + Pad);
-        height = Math.Max(height, y + CardH + Pad);
+        height = Math.Max(height, y + (e is Button { Height: > 0 } card ? card.Height : CardH) + Pad);
     }
 
     TextBlock Heading(string text)
@@ -250,21 +277,23 @@ public sealed partial class DrillView : UserControl
         return t;
     }
 
-    void Line(Point from, Point to)
+    void Line(Point from, Point to, bool handoff = false, bool guess = false)
     {
         var dx = Math.Max(24, Math.Abs(to.X - from.X) / 2);
         var figure = new PathFigure { StartPoint = from };
         figure.Segments.Add(new BezierSegment { Point1 = new Point(from.X + dx, from.Y), Point2 = new Point(to.X - dx, to.Y), Point3 = to });
         var geometry = new PathGeometry();
         geometry.Figures.Add(figure);
-        lines.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+        var path = new Microsoft.UI.Xaml.Shapes.Path
         {
             Data = geometry, StrokeThickness = 1.2, Stroke = Res.Brush("ControlStrongStrokeColorDefaultBrush", ActualTheme),
-        });
+        };
+        if (handoff) path.StrokeDashArray = new DoubleCollection { guess ? 1 : 4, 3 };
+        lines.Children.Add(path);
     }
 
-    static Point Right(FrameworkElement e) => new(Canvas.GetLeft(e) + CardW, Canvas.GetTop(e) + CardH / 2);
-    static Point Left(FrameworkElement e) => new(Canvas.GetLeft(e), Canvas.GetTop(e) + CardH / 2);
+    static Point Right(FrameworkElement e) => new(Canvas.GetLeft(e) + CardW, Canvas.GetTop(e) + e.Height / 2);
+    static Point Left(FrameworkElement e) => new(Canvas.GetLeft(e), Canvas.GetTop(e) + e.Height / 2);
 
     // ------------------------------------------------------------------ layers
 
@@ -292,9 +321,18 @@ public sealed partial class DrillView : UserControl
         surface.Width = cards.Width = lines.Width = halo.Width = Math.Max(width, 200);
         surface.Height = cards.Height = lines.Height = halo.Height = Math.Max(height, 200);
         var accent = Palette.For(ActualTheme).Accent;
-        halo.Show(working.Select(w => (w.Id, new Rect(Canvas.GetLeft(w.Card), Canvas.GetTop(w.Card), CardW, CardH))), accent);
+        halo.Show(working.Select(w => (w.Id, new Rect(Canvas.GetLeft(w.Card), Canvas.GetTop(w.Card), CardW, w.Card.Height))), accent);
         // The legend names the marks on screen and nothing else.
-        var marks = new List<string> { Tr.T("drill-lines-are-calls-worked-2") };
+        var paths = lines.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>();
+        var marks = new List<string>();
+        if (paths.Any(p => p.StrokeDashArray?.Count > 0))
+        {
+            if (paths.Any(p => !(p.StrokeDashArray?.Count > 0))) marks.Add(Tr.T("drill-direct-lines"));
+            if (paths.Any(p => p.StrokeDashArray is { Count: > 0 } dash && dash[0] == 4)) marks.Add(Tr.T("drill-handoff-lines"));
+            if (paths.Any(p => p.StrokeDashArray is { Count: > 0 } dash && dash[0] == 1)) marks.Add(Tr.T("drill-type-lines"));
+            marks.Add(Tr.T("drill-unreviewed-links"));
+        }
+        else marks.Add(Tr.T("drill-lines-are-calls-worked-2"));
         if (working.Count > 0) marks.Add(Tr.T("drill-glow-agent-changing"));
         if (uncommitted > 0) marks.Add(Tr.T("drill-green-frame-uncommitted-changes"));
         legend.Text = string.Join(Tr.T("group-drawn-end"), marks) + Tr.T("group-drawn-end");
@@ -497,7 +535,11 @@ public sealed partial class DrillView : UserControl
             }
         }
         y = Extras(callers, x0, y, Tr.T("drill-calls"));
-        var leftBottom = y;
+        var incoming = new List<(Button Card, bool Guess)>();
+        var outgoing = new List<(Button Card, bool Guess)>();
+        int HandOffCount(string side) => List(layer, side).Count() + List(layer, side + "Tests").Count() + Int(layer, side + "More");
+        int from = HandOffCount("handedFrom"), to = HandOffCount("handsTo");
+        var leftBottom = RenderHandOffs("handedFrom", "drill-handed-from", x0, y, incoming);
         y = top + GroupH;
         var right = new List<Button>();
         foreach (var group in List(callees, "groups"))
@@ -522,13 +564,42 @@ public sealed partial class DrillView : UserControl
             Place(Kit.Hint(Tr.T("drill-library-functions-or-code", ("outside", outside)), ui: true), x2, y);
             y += GroupH;
         }
+        y = RenderHandOffs("handsTo", "drill-hands-to", x2, y == top + GroupH ? top : y, outgoing);
+        double RenderHandOffs(string side, string heading, double x, double at, List<(Button Card, bool Guess)> drawn)
+        {
+            if (HandOffCount(side) == 0) return at;
+            Place(Kit.Hint(Tr.T(heading), ui: true), x, at);
+            at += GroupH;
+            foreach (var f in List(layer, side))
+            {
+                var card = Function(f, handoff: heading);
+                Place(card, x, at);
+                drawn.Add((card, FunctionRelations.IsGuess(f)));
+                at += card.Height + GapY;
+            }
+            var tests = List(layer, side + "Tests").ToList();
+            if (tests.Count > 0)
+            {
+                Place(Folded(Tr.T("drill-tests", ("count", tests.Count)), Tr.T("drill-folded-open-pick-one", ("verb", Tr.T(heading)), ("count", tests.Count)), tests, heading), x, at);
+                at += CardH / 1.5 + GapY;
+            }
+            int more = Int(layer, side + "More");
+            if (more > 0)
+            {
+                Place(Kit.Hint(Tr.T("drill-more-not-drawn-2", ("more", more)), ui: true), x, at);
+                at += GroupH;
+            }
+            return at;
+        }
         // The function in the middle, level with the first function on either side.
         var me = Function(center, center: true);
         var cy = top + GroupH;
         Place(me, x1, cy);
-        Place(Heading(left.Count > 0 || List(callers, "tests").Any() || List(callers, "maybe").Any() ? Tr.T("drill-who-calls") : Tr.T("drill-nobody-found-calling")), x0, Pad);
+        Place(Heading(left.Count > 0 || List(callers, "tests").Any() || List(callers, "maybe").Any() ? Tr.T("drill-who-calls") : Tr.T(from > 0 ? "drill-no-direct-caller" : "drill-nobody-found-calling")), x0, Pad);
         Place(Heading(right.Count > 0 || common.Count > 0 || List(callees, "maybe").Any() || List(callees, "tests").Any()
-            ? Tr.T("drill-what-calls") : Tr.T("drill-calls-no-function-in")), x2, Pad);
+            ? Tr.T("drill-what-calls") : Tr.T(to > 0 ? "drill-no-direct-callee" : "drill-calls-no-function-in")), x2, Pad);
+        foreach (var (card, guess) in incoming) Line(Right(card), Left(me), handoff: true, guess: guess);
+        foreach (var (card, guess) in outgoing) Line(Right(me), Left(card), handoff: true, guess: guess);
         foreach (var card in left) Line(Right(card), Left(me));
         foreach (var card in right) Line(Right(me), Left(card));
         // The interfaces its code uses, as ways into them.
@@ -546,6 +617,7 @@ public sealed partial class DrillView : UserControl
         var callerCount = left.Count + Int(callers, "more") + List(callers, "tests").Count();
         var calleeCount = right.Count + common.Count + Int(callees, "more");
         Summary = unlinked ? Tr.T("drill-code-only-no-calls") : Tr.T("drill-called-from-calls-worked", ("callerCount", callerCount), ("calleeCount", calleeCount));
+        if (from + to > 0) Summary += " · " + Tr.T("drill-handoff-counts", ("from", from), ("to", to));
         height = Math.Max(height, Math.Max(leftBottom, y) + Pad);
     }
 

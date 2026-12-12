@@ -32,10 +32,15 @@ pub(super) struct Code<'a> {
     pub input: &'a Input,
     /// Selected only for a program without an ordinary entry point.
     pub start: Option<usize>,
+    pub by_key: HashMap<&'a str, usize>,
     by_file: HashMap<&'a str, Vec<usize>>,
+    /// Graph used to rank and group steps. Recovered direct calls are added back in step descriptions.
     pub callers: Vec<Vec<usize>>,
     /// In file and line order.
     pub callees: Vec<Vec<usize>>,
+    /// Only the additional direct edges needed when describing a selected step.
+    pub extra_callers: HashMap<usize, Vec<usize>>,
+    pub extra_callees: HashMap<usize, Vec<usize>>,
     /// Calls between files, counted: what puts small parts together.
     pub file_calls: HashMap<(String, String), usize>,
     /// How many functions each file has.
@@ -71,25 +76,37 @@ impl<'a> Code<'a> {
         let n = defs.len();
         let (mut callers, mut callees) = (vec![Vec::new(); n], vec![Vec::new(); n]);
         let mut file_calls: HashMap<(String, String), usize> = HashMap::new();
-        for (a, b) in &input.calls {
-            if let (Some(&x), Some(&y)) = (by_key.get(a.as_str()), by_key.get(b.as_str())) {
-                if x != y && !callees[x].contains(&y) {
-                    callees[x].push(y);
-                    callers[y].push(x);
-                    *file_calls
-                        .entry((defs[x].file.clone(), defs[y].file.clone()))
-                        .or_default() += 1;
-                }
+        let mut extra_callers = HashMap::<_, Vec<_>>::new();
+        let mut extra_callees = HashMap::<_, Vec<_>>::new();
+        for pair @ (from, to) in &input.calls {
+            let (Some(&x), Some(&y)) = (by_key.get(from.as_str()), by_key.get(to.as_str())) else {
+                continue;
+            };
+            if x == y {
+                continue;
+            }
+            if input.adapter_calls.contains(pair) {
+                extra_callers.entry(y).or_default().push(x);
+                extra_callees.entry(x).or_default().push(y);
+            } else if !callees[x].contains(&y) {
+                callees[x].push(y);
+                callers[y].push(x);
+                *file_calls
+                    .entry((defs[x].file.clone(), defs[y].file.clone()))
+                    .or_default() += 1;
             }
         }
-        for list in callees.iter_mut() {
-            list.sort_by_key(|&i| (defs[i].file.clone(), defs[i].line));
+        for list in &mut callees {
+            list.sort_by_key(|&i| (defs[i].file.as_str(), defs[i].line));
         }
         let mut code = Self {
+            extra_callers,
+            extra_callees,
             input,
             start: None,
             defs,
             by_file,
+            by_key,
             callers,
             callees,
             file_calls,

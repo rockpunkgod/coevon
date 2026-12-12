@@ -4083,3 +4083,33 @@ first-map-step-armed = Настраивается через { $macro } в фу�
 first-map-step-armed-top = Настраивается через { $macro } на уровне файла
 first-map-step-armed-by = Настраивается через { $macro }
 first-map-step-armed-unnamed = Регистрируется как функция обратного вызова
+
+first-map-step-handed-via = Получает управление от { $owner } через { $via }
+first-map-step-handed-argument = Передаётся как аргумент в { $via } внутри { $owner }
+first-map-step-handed-value = Передаётся как указатель на функцию в { $owner }
+drill-hands-to = Передаёт управление функциям
+drill-handed-from = Получает управление от
+first-map-step-exported = Экспортируется через { $macro }. В проекте вызовы не найдены
+
+drill-no-direct-caller = Прямые вызовы этой функции не найдены
+drill-no-direct-callee = Нет прямых вызовов из этой функции
+drill-handoff-via = через { $via }
+drill-handoff-guess = Возможная цель по типу
+drill-handoff-lines = Пунктир обозначает передачу управления
+drill-handoff-counts = Источники передачи { $from ->
+    [one] { $from } функция
+    [few] { $from } функции
+    [many] { $from } функций
+   *[other] { $from } функции
+} · цели передачи { $to ->
+    [one] { $to } функция
+    [few] { $to } функции
+    [many] { $to } функций
+   *[other] { $to } функции
+}
+drill-handoff-pointer = Указатель на функцию
+drill-direct-lines = Сплошные линии обозначают вызовы
+drill-by-type = По типу
+drill-type-lines = Точечные линии обозначают возможную передачу управления по типу
+drill-unreviewed-links = Связи выведены из кода и пока не проверены
+drill-brief-function = Функция

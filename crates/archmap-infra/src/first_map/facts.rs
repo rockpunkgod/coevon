@@ -5,7 +5,7 @@ use super::{aside, input::Input, names::last_segment_dot, registrations};
 use crate::{
     facts::{Function, Index},
     importer,
-    scanner::{Attribution, Scan},
+    scanner::{Attribution, CallbackForm, Scan},
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -19,6 +19,9 @@ pub(super) fn read(repo: &Path, project: &str, index: &Index) -> Result<Input, S
         repo: repo.to_string_lossy().into_owned(),
         definitions: index.definitions()?,
         calls: index.call_pairs()?,
+        adapter_calls: index.adapter_calls()?.clone(),
+        exports: index.exported_functions()?.clone(),
+        hands_off: index.hands_off()?.to_vec(),
         ..Input::default()
     };
     scanned(repo, &mut input)?;
@@ -91,7 +94,7 @@ pub(super) fn scanned(repo: &Path, input: &mut Input) -> Result<(), String> {
             Attribution::Symbol {
                 key,
                 future,
-                member,
+                form,
                 setup,
             } => {
                 let Some(candidates) = key.as_deref().and_then(|key| names.get(key)) else {
@@ -99,7 +102,7 @@ pub(super) fn scanned(repo: &Path, input: &mut Input) -> Result<(), String> {
                 };
                 let owner = around(&hit.file, line);
                 let owner_class = owner.and_then(|f| qualifier(&f.name));
-                let prefer_free = !member
+                let prefer_free = form == CallbackForm::Bare
                     && matches!(
                         hit.file.rsplit('.').next(),
                         Some("py" | "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "rs" | "go")
@@ -117,6 +120,7 @@ pub(super) fn scanned(repo: &Path, input: &mut Input) -> Result<(), String> {
                             } else {
                                 !same_class
                             },
+                            form == CallbackForm::Member && qualifier(&f.name).is_none(),
                         )
                     })
                     .or_else(|| {

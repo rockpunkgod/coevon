@@ -3819,3 +3819,29 @@ first-map-step-armed = Set up by { $macro } in { $owner }
 first-map-step-armed-top = Set up by { $macro } at file scope
 first-map-step-armed-by = Set up by { $macro }
 first-map-step-armed-unnamed = Registered as a callback
+
+first-map-step-handed-via = Handed off by { $owner } via { $via }
+first-map-step-handed-argument = Passed to { $via } as an argument in { $owner }
+first-map-step-handed-value = Passed as a function pointer by { $owner }
+drill-hands-to = Hands off to
+drill-handed-from = Handed off by
+first-map-step-exported = Exported via { $macro }. No caller found in this project
+
+drill-no-direct-caller = No direct caller
+drill-no-direct-callee = No direct call here
+drill-handoff-via = via { $via }
+drill-handoff-guess = Matched by type; may not run
+drill-handoff-lines = Dashed lines show handoffs
+drill-handoff-counts = Received from { $from ->
+    [one] one function
+   *[other] { $from } functions
+} · handed off to { $to ->
+    [one] one function
+   *[other] { $to } functions
+}
+drill-handoff-pointer = Function pointer
+drill-direct-lines = Solid lines show calls
+drill-by-type = By type
+drill-type-lines = Dotted lines show possible handoffs matched by type
+drill-unreviewed-links = These links were inferred from the code and nobody has reviewed them
+drill-brief-function = Function

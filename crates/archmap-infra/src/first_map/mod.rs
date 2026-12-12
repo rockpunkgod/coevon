@@ -27,7 +27,7 @@ mod input;
 mod names;
 mod order;
 mod parts;
-mod registrations;
+pub(crate) mod registrations;
 mod settle;
 mod steps;
 mod words;

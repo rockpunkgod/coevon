@@ -212,7 +212,7 @@ fn replay_ipv4_drill_ranges_and_calls() {
         .iter()
         .map(|r| json!([r[0], r[3]]))
         .collect::<Vec<_>>();
-    let graph = relations::CallGraph::new(&edges).unwrap();
+    let graph = relations::CallGraph::new(&edges, Default::default()).unwrap();
     let linked = |other: &str| syms.by_id.get(other).is_some_and(Option::is_some);
     assert_eq!(
         graph

@@ -188,7 +188,15 @@ pub(super) fn stage(
                 queue.extend(code.callees[c].iter().copied());
             }
         }
-        nodes.push(json!({"id": id, "title": short(&defs[i].name), "what": what(code, i, ext_in(i), words), "code": locations}));
+        let extra_outside = code
+            .extra_callers
+            .get(&i)
+            .into_iter()
+            .flatten()
+            .filter(|&&x| part_of[x] != p)
+            .count();
+        let description = what(code, i, ext_in(i) + extra_outside, words);
+        nodes.push(json!({"id": id, "title": short(&defs[i].name), "what": description, "code": locations}));
     }
     Some(Stage {
         nodes,
@@ -200,7 +208,12 @@ pub(super) fn stage(
 /// and what the scanner recognised it as.
 fn what(code: &Code, i: usize, from_other_stages: usize, words: &super::Words) -> String {
     let f = code.defs[i];
-    let names: Vec<String> = code.callees[i]
+    let mut callees = code.callees[i].clone();
+    if let Some(extra) = code.extra_callees.get(&i) {
+        callees.extend(extra);
+        callees.sort_by_key(|&j| (&code.defs[j].file, code.defs[j].line));
+    }
+    let names: Vec<String> = callees
         .iter()
         .map(|&c| short(&code.defs[c].name))
         .take(3)
@@ -212,7 +225,7 @@ fn what(code: &Code, i: usize, from_other_stages: usize, words: &super::Words) -
             ("line", (f.line as i64).into()),
         ],
     );
-    let callers = code.callers[i].len() as i64;
+    let callers = (code.callers[i].len() + code.extra_callers.get(&i).map_or(0, Vec::len)) as i64;
     what += &match (callers, from_other_stages) {
         (0, _) => external_caller(code, i, words),
         (_, 0) => words.say("first-map-step-callers", &[("count", callers.into())]),
@@ -224,7 +237,7 @@ fn what(code: &Code, i: usize, from_other_stages: usize, words: &super::Words) -
             ],
         ),
     };
-    let count = code.callees[i].len();
+    let count = callees.len();
     what += &if names.is_empty() {
         words.say("first-map-step-calls-none", &[])
     } else if count > names.len() {
@@ -266,14 +279,20 @@ fn external_caller(code: &Code, i: usize, words: &super::Words) -> String {
         );
     }
     let Some(reg) = code.input.registrations.get(key).and_then(|sites| {
-        sites.iter().min_by_key(|s| {
-            (
-                matches!(s.site, super::RegistrationSite::Assignment { .. }),
-                s.file != code.defs[i].file,
-                &s.file,
-                s.line,
-            )
-        })
+        sites
+            .iter()
+            .filter(|s| {
+                !matches!(s.site, super::RegistrationSite::Assignment { .. })
+                    || code.around(&s.file, s.line).is_some()
+            })
+            .min_by_key(|s| {
+                (
+                    matches!(s.site, super::RegistrationSite::Assignment { .. }),
+                    s.file != code.defs[i].file,
+                    &s.file,
+                    s.line,
+                )
+            })
     }) else {
         if let Some((title, file, line)) = code.input.armed.get(key) {
             if title.is_empty() {
@@ -300,6 +319,44 @@ fn external_caller(code: &Code, i: usize, words: &super::Words) -> String {
                 }
                 _ => words.say("first-map-step-armed-by", &args),
             };
+        }
+        use crate::facts::HandoffSite;
+        if let Some((edge, owner)) = code
+            .input
+            .hands_off
+            .iter()
+            .filter(|edge| &edge.to == key)
+            .filter_map(|edge| Some((edge, code.defs[*code.by_key.get(edge.from.as_str())?])))
+            .min_by_key(|(edge, _)| {
+                (
+                    edge.site,
+                    edge.file != code.defs[i].file,
+                    &edge.file,
+                    edge.line,
+                )
+            })
+        {
+            let identifier = |s: &str| {
+                s.as_bytes()
+                    .first()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
+                    && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+            };
+            let key = match edge.site {
+                HandoffSite::Registrar | HandoffSite::Dispatch => "first-map-step-handed-via",
+                HandoffSite::Argument if identifier(&edge.via) => "first-map-step-handed-argument",
+                _ => "first-map-step-handed-value",
+            };
+            return words.say(
+                key,
+                &[
+                    ("owner", short(&owner.name).into()),
+                    ("via", edge.via.as_str().into()),
+                ],
+            );
+        }
+        if let Some(api) = code.input.exports.get(key) {
+            return words.say("first-map-step-exported", &[("macro", api.as_str().into())]);
         }
         return words.say("first-map-step-callers-none", &[]);
     };

@@ -3,7 +3,7 @@
 use crate::facts::Function;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// A place in the code: file and line.
 pub type At = (String, u64);
@@ -45,6 +45,15 @@ pub struct Input {
     pub definitions: Vec<Function>,
     /// Calls between definitions, by their keys.
     pub calls: Vec<(String, String)>,
+    /// The subset of calls recovered inside C bodies. They enrich descriptions
+    /// and drill results while the original calls continue to determine the map layout.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub adapter_calls: BTreeSet<(String, String)>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub exports: BTreeMap<String, String>,
+    /// Transfers through function values, kept outside the graph used to choose steps.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hands_off: Vec<crate::facts::HandoffEdge>,
     /// The macro that invokes each startup function, keyed by definition.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub startup: BTreeMap<String, String>,
