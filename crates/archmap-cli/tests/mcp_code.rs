@@ -84,36 +84,7 @@ fn agents_ask_the_map_about_the_code() {
     for (i, (name, args)) in calls.iter().enumerate() {
         wire.push(json!({"jsonrpc":"2.0","id":i + 2,"method":"tools/call","params":{"name":name,"arguments":args}}));
     }
-    let mut child = Command::new(env!("CARGO_BIN_EXE_archmap"))
-        .env("ARCHMAP_ACTIVITY_ROOT", tmp.path().join("activity"))
-        .arg("--map")
-        .arg(&map)
-        .arg("--repo")
-        .arg(&repo)
-        .args(["mcp", "--read-only"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let input: String = wire.iter().map(|r| format!("{r}\n")).collect();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let replies: Vec<Value> = String::from_utf8(out.stdout)
-        .unwrap()
-        .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
-        .collect();
+    let replies = exchange(&repo, &map, &wire);
     let by_id = |id: usize| -> &Value { replies.iter().find(|r| r["id"] == id).unwrap() };
     let text = |id: usize| -> Value {
         let r = &by_id(id)["result"];
@@ -189,6 +160,170 @@ fn agents_ask_the_map_about_the_code() {
     let library = text(9);
     assert_eq!(library["results"][0]["id"], "A2", "{library}");
     assert_eq!(library["results"][0]["code"], json!(["src/store.py:save"]));
+}
+
+#[test]
+fn offline_kernel_map_includes_only_requested_maps_in_its_tree() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("linux");
+    for dir in ["init", "include/linux", "kernel", "drivers"] {
+        fs::create_dir_all(repo.join(dir)).unwrap();
+    }
+    for file in [
+        "Kbuild",
+        "Makefile",
+        "init/main.c",
+        "include/linux/kernel.h",
+        "drivers/device.c",
+    ] {
+        fs::write(repo.join(file), "/* fixture */").unwrap();
+    }
+    git(&repo, &["init", "-q"]);
+    let parent = tmp.path().join("root.json");
+    let child = tmp.path().join("child.json");
+    let archmap = || Command::new(env!("CARGO_BIN_EXE_archmap"));
+    assert!(archmap()
+        .arg("--repo")
+        .arg(&repo)
+        .args(["first-map", "--out"])
+        .arg(&parent)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let doc = json!({"schema":2,"project":"devices","repo":repo,"root":"drivers",
+        "stages":[{"id":"A","name":"drivers","nodes":[{"id":"A1","title":"device entry","what":"device","code":["device.c"]}]}],
+        "activity":{"secret":"local-only"}});
+    fs::write(&child, doc.to_string()).unwrap();
+    let build = |file: &std::path::Path| {
+        archmap()
+            .arg("--map")
+            .arg(&parent)
+            .args(["build", "--html", "--submap"])
+            .arg(file)
+            .output()
+            .unwrap()
+    };
+    let out = build(&child);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let html = fs::read_to_string(parent.with_extension("html")).unwrap();
+    assert!(html.contains("device entry") && !html.contains("local-only"));
+    assert!(!build(&parent).status.success());
+    assert_eq!(
+        html,
+        fs::read_to_string(parent.with_extension("html")).unwrap()
+    );
+}
+
+fn exchange(repo: &std::path::Path, map: &std::path::Path, wire: &[Value]) -> Vec<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_archmap"))
+        .env(
+            "ARCHMAP_ACTIVITY_ROOT",
+            map.parent().unwrap().join("activity"),
+        )
+        .arg("--map")
+        .arg(map)
+        .arg("--repo")
+        .arg(repo)
+        .args(["mcp", "--read-only"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input: String = wire.iter().map(|r| format!("{r}\n")).collect();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+#[test]
+fn scoped_changes_distinguish_identical_names_and_keep_spaces() {
+    if !archmap_infra::facts::Index::installed().is_file() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("repo");
+    fs::create_dir_all(repo.join("sub")).unwrap();
+    let files = ["same.py", "sub/same.py", "sub/space name.py"];
+    for file in files {
+        fs::write(repo.join(file), "def run():\n    return 1\n").unwrap();
+    }
+    git(&repo, &["init", "-q"]);
+    git(&repo, &["config", "diff.noprefix", "true"]);
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-qm", "base"]);
+    for file in files {
+        fs::write(repo.join(file), "def run():\n    return 2\n").unwrap();
+    }
+    let map = tmp.path().join("map.json");
+    fs::write(&map, json!({"schema":2,"project":"example","root":"sub","repo":repo,
+        "stages":[{"id":"A","name":"Main","nodes":[{"id":"A1","title":"Run","what":"Run","code":["space name.py:run"]}]}]}).to_string()).unwrap();
+    let replies = exchange(
+        &repo,
+        &map,
+        &[
+            json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"changes","arguments":{"scope":["space name.py:run","same.py"]}}}),
+        ],
+    );
+    let data: Value =
+        serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(data["steps"]["A1"][0]["file"], "space name.py");
+    assert_eq!(data["steps"]["A1"][0]["inScope"], true);
+    assert_eq!(
+        data["outsideMap"],
+        json!([{"file":"same.py","inScope":false},{"file":"sub/same.py","inScope":true}])
+    );
+    assert_eq!(data["outOfScope"], json!(["same.py"]));
+}
+
+#[test]
+fn advertised_file_symbols_operation_matches_its_cli_alias() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    fs::write(repo.join("pool.c"), "void release_pool(void) {}\n").unwrap();
+    let facts = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_archmap"))
+            .arg("--repo")
+            .arg(repo)
+            .arg("facts")
+            .args(args)
+            .output()
+            .unwrap();
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let caps = facts(&["capabilities"]);
+    assert!(caps["data"]["operations"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("symbols_in_file")));
+    for op in ["symbols", "symbols_in_file"] {
+        assert_eq!(facts(&[op])["error"]["code"], "INVALID_ARGUMENT");
+        if archmap_infra::facts::Index::installed().is_file() {
+            let response = facts(&[op, "--file", "pool.c"]);
+            assert_eq!(response["status"], "ok", "{response}");
+            assert!(response["data"].to_string().contains("release_pool"));
+        }
+    }
 }
 
 #[test]

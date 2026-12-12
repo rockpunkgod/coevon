@@ -27,13 +27,13 @@ pub(super) struct Between {
 }
 
 impl Between {
-    /// `assigned` is the step each function went to.
     pub fn new(
         input: &Input,
         code: &Code,
-        assigned: &[Option<String>],
+        steps: &super::steps::Taken,
         words: &super::Words,
     ) -> Self {
+        let assigned = &steps.assigned;
         let step_of =
             |file: &str, line: u64| code.around(file, line).and_then(|i| assigned[i].clone());
 
@@ -114,6 +114,23 @@ impl Between {
                         if links.len() < MAX_LINKS && !links.contains(&link) {
                             links.push(link);
                         }
+                    }
+                }
+            }
+        }
+        // A registered entry has no main program to show the path through the
+        // stages. Only link direct calls between the two named functions.
+        if code.start.is_some() {
+            let label = words.say("first-map-direct-call", &[]);
+            for &from in &steps.heads {
+                let Some(w) = &assigned[from] else { continue };
+                for &to in &code.callees[from] {
+                    let Some(r) = &assigned[to] else { continue };
+                    if links.len() < MAX_LINKS
+                        && steps.heads.contains(&to)
+                        && stage_of_step(w) != stage_of_step(r)
+                    {
+                        links.push(json!({"from": w, "to": r, "label": label}));
                     }
                 }
             }

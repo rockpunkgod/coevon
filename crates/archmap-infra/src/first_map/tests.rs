@@ -341,6 +341,7 @@ fn a_composed_first_map_passes_the_map_check() {
     let map = settle::settle(
         compose(&input, "zh-CN", &mut valid),
         &repo,
+        &repo,
         &Words::new("zh-CN"),
     )
     .unwrap();

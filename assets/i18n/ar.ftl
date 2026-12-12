@@ -2112,6 +2112,20 @@ drill-or = {" "}أو{" "}
 drill-maybe = ربما { $names }
 drill-function-may-be-code = قد تكون الدالة ({ $verb }) هي { $names }؛ في الكود عدة دوال بهذا الاسم، اختر واحدة للدخول
 drill-more-not-drawn-2 = { $more } أخرى لم تُرسم.
+drill-brief-more = { $more ->
+    [one] دالة أخرى
+    [two] دالتان أخريان
+    [few] { $more } دوال أخرى
+    [many] { $more } دالة أخرى
+   *[other] { $more } دالة أخرى
+    }
+drill-brief-outside-calls = { $outside ->
+    [one] استدعاء واحد
+    [two] استدعاءان
+    [few] { $outside } استدعاءات
+    [many] { $outside } استدعاءً
+   *[other] { $outside } استدعاء
+    } لدوال مكتبة أو شيفرة خارجية
 drill-more = {" "}و{ $count } أخرى
 
 ## Dispatch review
@@ -3037,7 +3051,6 @@ pmaps-can-t-check-whether = تعذّر التحقق مما إذا كان للم�
 pmaps-can-t-find-archmap = تعذّر العثور على مجلد بيانات ArchMap
 pmaps-can-t-read-repository = تعذّرت قراءة اسم مجلد المستودع
 pmaps-there-s-already-file = يوجد ملف هناك بالفعل؛ اختر مكانًا آخر
-pmaps-pick-whole-project = هذا المجلد داخل مشروع. اختر مجلد المشروع كله، «{ $top }».
 pmaps-map-in-repository = هذه الخريطة داخل المستودع. إعداد المسودة من الكود متاح فقط للخرائط المحفوظة في مجلد التطبيق الخاص؛ ولا يُكتب شيء في المستودع.
 pmaps-map-has-steps-now = في هذه الخريطة خطوات الآن، لذا لم يُكتب فوقها.
 pmaps-choose-where-map-file = اختر مكان ملف الخريطة
@@ -3242,7 +3255,7 @@ drill-layers-level-isn-t-recognized = هذا المستوى غير معروف. �
 
 ## Service: code_facts
 code-facts-code-reading-component-installed = تعذّر العثور على مكوّن قراءة الكود المثبّت مع ArchMap. أعد التثبيت، ثم حاول مرة أخرى.
-code-facts-project-s-code-folder = تعذّرت قراءة مجلد كود هذا المشروع: يجب أن يكون جذر مستودع Git، أو ألّا يكون في أي مستودع Git.
+code-facts-project-s-code-folder = تعذّرت قراءة مجلد كود المشروع. تحقق من صلاحيات الوصول إلى المجلد المحدد ومستودع Git الخاص به.
 code-facts-code-folder-has-index = في مجلد الكود فهرس تركته أداة أخرى؛ احذفه، ثم حاول مرة أخرى.
 code-facts-reading-code-was-cancelled = أُلغيت قراءة الكود.
 code-facts-reading-code-timed-out = انتهت مهلة قراءة الكود. يحدث هذا مع المشاريع الكبيرة جدًّا؛ حاول لاحقًا.
@@ -3339,6 +3352,24 @@ first-map-context-timer = مؤقت
 first-map-context-frame = حلقة إطارات
 first-map-context-host = نقطة توسعة المضيف
 first-map-step-where = في { $file }، السطر { $line }.{" "}
+overview-choose-folder = اختر مجلدًا لفتح خريطته
+overview-folder-only = تغطي هذه الخطوة ملفات المجلد الحالي. افتح الملف من موقعه في التعليمات البرمجية.
+overview-no-index = لا تتضمن نظرة المجلدات فهرس الدوال. افتح خريطة فرعية لعرض الدوال والتغييرات.
+overview-summary = تضم الشجرة { $files } من الملفات و{ $dirs } من المجلدات الفرعية. توضح الروابط قواعد Kbuild. افتح مجلدًا لاستكشافه.
+overview-count = ملفات المجموعة · { $files }
+overview-lane = شجرة المصدر
+overview-root = ملفات الجذر
+overview-core = الإقلاع والنواة
+overview-memory = الذاكرة والمكتبات
+overview-storage = أنظمة الملفات والإدخال والإخراج
+overview-network = الشبكات
+overview-devices = برامج التشغيل والصوت
+overview-arch = المعماريات والمحاكاة الافتراضية
+overview-security = الأمان والتشفير
+overview-interfaces = الواجهات والأمثلة
+overview-tools = أدوات التطوير
+overview-docs = الوثائق والتراخيص
+first-map-direct-call = استدعاء مباشر
 first-map-step-callers-none = لم يُعثر على أي استدعاء لهذه الدالة
 first-map-step-callers = تُستدعى هذه الدالة من { $count ->
     [zero] { $count } مواضع

@@ -1735,6 +1735,11 @@ drill-or = {" "}ou{" "}
 drill-maybe = Peut-être { $names }
 drill-function-may-be-code = La fonction ({ $verb }) est peut-être { $names } ; le code en a plusieurs de ce nom, choisissez-en une où entrer
 drill-more-not-drawn-2 = { $more } de plus non dessinées.
+drill-brief-more = { $more } de plus
+drill-brief-outside-calls = { $outside ->
+    [one] { $outside } appel à une bibliothèque ou à du code externe
+   *[other] { $outside } appels à des bibliothèques ou à du code externe
+    }
 drill-more = {" "}et { $count } de plus
 
 ## Dispatch review
@@ -2567,7 +2572,6 @@ pmaps-can-t-check-whether = Impossible de savoir si le dépôt a déjà une cart
 pmaps-can-t-find-archmap = Le dossier de données d'ArchMap est introuvable
 pmaps-can-t-read-repository = Le nom du dossier du dépôt est illisible
 pmaps-there-s-already-file = Un fichier existe déjà à cet endroit ; choisissez-en un autre
-pmaps-pick-whole-project = Ce dossier fait partie d'un projet. Choisissez le dossier du projet entier, « { $top } ».
 pmaps-map-in-repository = Cette carte est dans le dépôt. L'ébauche depuis le code ne sert qu'aux cartes gardées dans le dossier de données de l'application ; rien n'est écrit dans le dépôt.
 pmaps-map-has-steps-now = Cette carte a maintenant des étapes ; elle n'a donc pas été remplacée.
 pmaps-choose-where-map-file = Choisissez où placer le fichier de la carte
@@ -2756,7 +2760,7 @@ drill-layers-level-isn-t-recognized = Ce niveau n'est pas reconnu. Revenez à la
 
 ## Service: code_facts
 code-facts-code-reading-component-installed = Le composant de lecture du code installé avec ArchMap est introuvable. Réinstallez, puis réessayez.
-code-facts-project-s-code-folder = Le dossier de code de ce projet est illisible : il doit être la racine d'un dépôt Git, ou ne faire partie d'aucun dépôt Git.
+code-facts-project-s-code-folder = Impossible de lire le dossier de code du projet. Vérifiez les droits d’accès au dossier sélectionné et à son dépôt Git.
 code-facts-code-folder-has-index = Le dossier de code contient un index laissé par un autre outil ; supprimez-le, puis réessayez.
 code-facts-reading-code-was-cancelled = La lecture du code a été annulée.
 code-facts-reading-code-timed-out = La lecture du code a pris trop de temps. Cela arrive avec les très grands projets ; réessayez plus tard.
@@ -2841,6 +2845,24 @@ first-map-context-timer = minuterie
 first-map-context-frame = boucle de rendu
 first-map-context-host = point d’extension de l’hôte
 first-map-step-where = Dans { $file }, ligne { $line }.{" "}
+overview-choose-folder = Choisissez un dossier pour ouvrir sa carte
+overview-folder-only = Cette étape regroupe les fichiers du dossier courant. Ouvrez un fichier depuis son emplacement dans le code.
+overview-no-index = Cet aperçu ne contient pas d’index de fonctions. Ouvrez un sous-dossier pour explorer ses fonctions et ses modifications.
+overview-summary = L’arborescence contient { $files } fichiers et { $dirs } sous-dossiers. Les liens indiquent les règles Kbuild. Ouvrez un dossier pour l’explorer.
+overview-count = Fichiers dans ce groupe · { $files }
+overview-lane = Arborescence
+overview-root = Fichiers à la racine
+overview-core = Démarrage et cœur du noyau
+overview-memory = Mémoire et bibliothèques
+overview-storage = Systèmes de fichiers et E/S
+overview-network = Réseau
+overview-devices = Pilotes et audio
+overview-arch = Architectures et virtualisation
+overview-security = Sécurité et cryptographie
+overview-interfaces = Interfaces et exemples
+overview-tools = Outils de développement
+overview-docs = Documentation et licences
+first-map-direct-call = Appel direct
 first-map-step-callers-none = Aucun appel à cette fonction n’a été trouvé
 first-map-step-callers = Cette fonction est appelée depuis { $count ->
     [one] { $count } endroit

@@ -33,11 +33,14 @@ pub struct Registration {
     pub site: RegistrationSite,
 }
 
-/// What a first map is made of. Paths are relative to the repository, with forward slashes.
+/// What a first map is made of. Code paths are relative to the selected source folder, with forward slashes.
 #[derive(Default, Serialize, Deserialize)]
 pub struct Input {
     pub project: String,
     pub repo: String,
+    /// A subsystem's known entry, by indexed definition key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred_start: Option<String>,
     /// Folders of other people's code the repository names, each ending in `/`: its git submodules' paths.
     #[serde(default)]
     pub others: Vec<String>,

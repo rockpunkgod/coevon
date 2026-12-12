@@ -446,26 +446,48 @@ static CXX_HEADER: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 fn cxx_header(source: &str, ranges: &[&Function]) -> bool {
-    static NON_CODE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?s)/\*.*?(?:\*/|\z)|//[^\r\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'"#)
-            .unwrap()
+    static HEADER_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r#"(?m)/\*(?s:.*?)(?:\*/|\z)|//[^\r\n]*|"(?:\\[\s\S]|[^"\\])*"|"#,
+            r#"'(?:\\[^\r\n]|[^'\\\r\n])*'|^[\t ]*#(?:\\\r?\n|[^\r\n])*|"#,
+            r"\b[0-9](?:[eEpP][+-]|[\w.]|'[A-Za-z0-9_])*",
+        ))
+        .unwrap()
     });
     static CXX_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"\w::\w|\bclass\s+\w+\s*[\{:]|\btemplate\s*<|\bnamespace\b|extern\s+"C\+\+""#)
             .unwrap()
     });
-    let code = NON_CODE.replace_all(source, |m: &regex::Captures<'_>| {
-        let s = &m[0];
-        if s == "\"C++\"" {
-            return s.to_owned();
+    let blank = |bytes: &mut [u8]| {
+        for b in bytes {
+            if !matches!(b, b'\r' | b'\n') {
+                *b = b' ';
+            }
         }
-        s.chars().map(|c| if c == '\n' { c } else { ' ' }).collect()
-    });
-    CXX_HEADER.is_match(&code)
-        || (ranges
-            .iter()
-            .any(|f| f.kind != "function" || f.name.contains('.'))
-            && CXX_TOKEN.is_match(&code))
+    };
+    let mut code = source.as_bytes().to_vec();
+    let mut literals = Vec::new();
+    for token in HEADER_TOKEN.find_iter(source) {
+        let word = token.as_str();
+        if word.starts_with("//") || word.starts_with("/*") {
+            blank(&mut code[token.range()]);
+        } else if word.starts_with(['"', '\'']) && word != "\"C++\"" {
+            literals.push(token.range());
+        }
+    }
+    if CXX_HEADER.is_match(std::str::from_utf8(&code).unwrap()) {
+        return true;
+    }
+    if !ranges
+        .iter()
+        .any(|f| f.kind != "function" || f.name.contains('.'))
+    {
+        return false;
+    }
+    for literal in literals {
+        blank(&mut code[literal]);
+    }
+    CXX_TOKEN.is_match(std::str::from_utf8(&code).unwrap())
 }
 
 fn body_name(mut decl: Node<'_>) -> Option<Node<'_>> {
@@ -524,7 +546,7 @@ impl FileReader<'_> {
         let c = file.ends_with(".c") || (file.ends_with(".h") && !cxx_header(source, &ranges));
         let scan = c || crate::scanner::has_handoff_registrar(source);
         let src = source.as_bytes();
-        let tree = if scan || source.contains("enum") {
+        let tree = if scan {
             let view = registrations::without_conditions(src);
             let mut parser = Parser::new();
             parser
@@ -620,7 +642,7 @@ impl FileReader<'_> {
         loop {
             let n = cursor.node();
             match n.kind() {
-                "enumerator" => {
+                "enumerator" if c => {
                     if let Some(name) = n.child_by_field_name("name") {
                         sites.enumerators.insert(text(name, src).to_owned());
                     }
@@ -672,9 +694,6 @@ impl FileReader<'_> {
             }
         }
 
-        if !scan {
-            return Ok(sites);
-        }
         let mut slots = HashMap::new();
         let mut line = 1;
         let mut tokens = TOKEN
@@ -724,6 +743,7 @@ impl FileReader<'_> {
             }
             if tokens.peek().is_some_and(|m| m.as_str() == "(") {
                 if c && (!blocked.contains(w) || self.linked.contains_key(&(file, w)))
+                    && globals.get(w) != Some(&registrations::Global::Object)
                     && !registrations::shadowed(n, src, w)
                 {
                     sites.calls.insert((id, w.to_owned()));
@@ -862,16 +882,20 @@ pub(super) fn collect(
                 });
             }
         };
+        let mut prototypes = None;
         for (from, w, line, site, via) in &s.values {
+            let Some(to) = resolve(file, w) else { continue };
             if matches!(site, HandoffSite::Value | HandoffSite::Argument)
                 && enumerators.contains(w.as_str())
                 && !linked.contains_key(&(*file, w.as_str()))
+                && (s.enumerators.contains(w)
+                    || !prototypes
+                        .get_or_insert_with(|| prototypes::visible(repo, file))
+                        .contains(w))
             {
                 continue;
             }
-            if let Some(to) = resolve(file, w) {
-                add(*from, to, *line, *site, via);
-            }
+            add(*from, to, *line, *site, via);
         }
         for (id, ty, field, line) in &s.dispatch {
             for &to in tables.get(&(ty, field)).into_iter().flatten() {
@@ -888,6 +912,8 @@ pub(super) fn collect(
     added.hands_off = transfers.into_iter().collect();
     Ok(added)
 }
+
+mod prototypes;
 
 #[cfg(test)]
 mod tests;

@@ -51,7 +51,8 @@ public sealed record WorkspaceScope(string Label, int Files, long At);
 
 public sealed record RecentMap(string Map, string? Repo, string Label);
 /// <remarks><c>FromCode</c>: the map has no steps and can be drafted from its code, with no model.</remarks>
-public sealed record ProjectMapState(int Steps, bool Empty, int Problems, string? Pending, DraftInfo? Draft = null, bool FromCode = false);
+public sealed record ProjectMapState(int Steps, bool Empty, int Problems, string? Pending, DraftInfo? Draft = null, bool FromCode = false,
+    Dictionary<string, List<string>>? Overview = null);
 /// <summary>A first map made from the code: the stages nobody has looked at yet, and how much code it reaches.</summary>
 public sealed record DraftInfo(List<string>? Unreviewed, DraftCoverage? Coverage);
 /// <remarks><c>Unreadable</c>: files the code reader stopped on, left out of the map (relative to the repository).</remarks>
@@ -63,8 +64,8 @@ public sealed record DraftAside(string Why, int Files);
 /// of the reading under way (listing, reading, unreadable, relating, drafting, checking); <c>Retry</c> whether reading
 /// again may go better.</summary>
 public sealed record CreatingState(long Asked, string State, string? Problem, double? Seconds, CreatingSummary? Summary, string? Stage = null, bool Retry = false, bool Opened = false,
-    string? Name = null, long Started = 0, bool Aside = false, string? Map = null, string? Repo = null);
-public sealed record CreatingSummary(int Stages, int Steps, int Files, int Covered);
+    string? Name = null, long Started = 0, bool Aside = false, string? Map = null, string? Repo = null, string? Source = null);
+public sealed record CreatingSummary(int Stages, int Steps, int Files, int Covered, bool Overview = false);
 /// <summary>A map update an agent handed in: the items left to decide, or why the whole update was refused.</summary>
 public sealed record MapUpdateState(List<MapUpdateItem>? Items, string? Problem);
 public sealed record MapUpdateItem(string Key, string Kind, string Title, List<string>? Before, List<string>? After, string? Refused);

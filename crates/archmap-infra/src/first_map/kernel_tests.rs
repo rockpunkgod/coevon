@@ -213,6 +213,86 @@ fn registered_starts_rank_by_reach_then_location_and_skip_refused_anchors() {
 }
 
 #[test]
+fn kernel_build_programs_do_not_supply_the_subsystems_main() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(tmp.path()).unwrap();
+    for dir in ["include/linux", "kernel/sched", "init", "drivers"] {
+        std::fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    for file in [
+        "include/linux/kernel.h",
+        "Makefile",
+        "Kbuild",
+        "init/main.c",
+    ] {
+        std::fs::write(root.join(file), "").unwrap();
+    }
+    let source = root.join("kernel/sched");
+    for (file, text) in [
+        ("Makefile", "hostprogs := genheaders # utility\n"),
+        ("genheaders.c", "int main(void) {}"),
+        (
+            "offsets.c",
+            "#define COMPILE_OFFSETS\n#include <linux/kbuild.h>\nint main(void) {}",
+        ),
+        ("core.c", "void schedule(void) {}"),
+    ] {
+        std::fs::write(source.join(file), text).unwrap();
+    }
+    let mut input = Input {
+        definitions: vec![
+            def("tool", "main", "genheaders.c", 1, 1),
+            def("offsets", "main", "offsets.c", 3, 3),
+            def("sched", "schedule", "core.c", 1, 1),
+        ],
+        ..Input::default()
+    };
+    input.exports.insert("sched".into(), "EXPORT_SYMBOL".into());
+    kernel_tree::subsystem(&source, &mut input);
+    let code = Code::new(&input);
+    assert_eq!(code.len(), 1);
+    assert_eq!(code.select_start(&mut |_| true), Some(0));
+    assert_eq!(code.select_start(&mut |_| false), None);
+}
+
+#[test]
+fn a_callback_can_enter_a_shared_stage_without_jumping_to_its_indirect_successors() {
+    let input = Input {
+        definitions: vec![
+            def("rx", "receive", "port.c", 1, 7),
+            def("parse", "parse", "input.c", 1, 7),
+            def("aux", "helper", "input.c", 9, 14),
+        ],
+        calls: vec![("rx".into(), "parse".into()), ("rx".into(), "aux".into())],
+        ..Input::default()
+    };
+    let mut code = Code::new(&input);
+    code.start = Some(0);
+    // Part 1 and part 2 are shared. Part 3 is reachable only through part 2.
+    let parts = parts::Parts {
+        list: vec![vec![]; 4],
+        names: vec![String::new(); 4],
+        part_of: vec![0, 1, 1],
+        flow: vec![
+            vec![0, 2, 1, 0],
+            vec![0, 0, 1, 0],
+            vec![0, 1, 0, 1],
+            vec![0, 1, 1, 0],
+        ],
+    };
+    assert_eq!(order::Order::new(&code, &parts).main, [0, 1]);
+    // A call to an auxiliary anchor alone cannot justify a second link to the title.
+    let mut taken = steps::Taken::new(3);
+    taken.assigned = vec![Some("A1".into()), Some("B1".into()), Some("B1".into())];
+    taken.heads = vec![0, 1];
+    let between = between::Between::new(&input, &code, &taken, &Words::new("en"));
+    assert_eq!(
+        between.links,
+        [json!({"from":"A1", "to":"B1", "label":"Direct call"})]
+    );
+}
+
+#[test]
 fn a_stage_uses_distinct_calling_members_and_breaks_ties_by_size() {
     let w = Words::new("zh-CN");
     let parts = vec![["plugin", "core", "small", "util"]

@@ -461,6 +461,8 @@ fn handoff_labels_and_counts_render_in_each_window_language() {
             "drill-unreviewed-links",
             "drill-handoff-pointer",
             "drill-handoff-counts",
+            "drill-brief-more",
+            "drill-brief-outside-calls",
         ] {
             assert!(
                 ftl.lines()
@@ -474,6 +476,8 @@ fn handoff_labels_and_counts_render_in_each_window_language() {
                         ("via", "net_protocol.handler".into()),
                         ("from", n.into()),
                         ("to", (11 - n).into()),
+                        ("more", n.into()),
+                        ("outside", n.into()),
                     ],
                 );
                 assert!(

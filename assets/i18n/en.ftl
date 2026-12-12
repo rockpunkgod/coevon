@@ -1734,6 +1734,11 @@ drill-or = {" "}or{" "}
 drill-maybe = Maybe { $names }
 drill-function-may-be-code = The function ({ $verb }) may be { $names }; the code has several with this name, pick one to enter
 drill-more-not-drawn-2 = { $more } more not drawn.
+drill-brief-more = { $more } more
+drill-brief-outside-calls = { $outside ->
+    [one] { $outside } call to library or external code
+   *[other] { $outside } calls to library or external code
+    }
 drill-more = {" "}and { $count } more
 
 ## Dispatch review
@@ -2568,7 +2573,6 @@ pmaps-can-t-check-whether = Can't check whether the repository already has a map
 pmaps-can-t-find-archmap = Can't find ArchMap's data folder
 pmaps-can-t-read-repository = Can't read the repository folder's name
 pmaps-there-s-already-file = There's already a file there; choose another place
-pmaps-pick-whole-project = This folder is inside a project. Pick the whole project's folder, “{ $top }”.
 pmaps-map-in-repository = This map is in the repository. Drafting from the code is only for maps kept in the application's own folder; nothing is written into the repository.
 pmaps-map-has-steps-now = This map has steps now, so it wasn't drawn over.
 pmaps-choose-where-map-file = Choose where the map file goes
@@ -2757,7 +2761,7 @@ drill-layers-level-isn-t-recognized = This level isn't recognized. Go back to th
 
 ## Service: code_facts
 code-facts-code-reading-component-installed = The code-reading component installed with ArchMap can't be found. Reinstall, then try again.
-code-facts-project-s-code-folder = This project's code folder can't be read: it must be the root of a Git repository, or not in any Git repository.
+code-facts-project-s-code-folder = Cannot read the project’s code folder. Check access to the selected folder and its Git repository.
 code-facts-code-folder-has-index = The code folder has an index another tool left behind; delete it, then try again.
 code-facts-reading-code-was-cancelled = Reading the code was cancelled.
 code-facts-reading-code-timed-out = Reading the code timed out. That happens with very large projects; try again later.
@@ -2838,6 +2842,24 @@ first-map-context-timer = timer
 first-map-context-frame = frame loop
 first-map-context-host = host extension point
 first-map-step-where = In { $file }, line { $line }.{" "}
+overview-choose-folder = Choose a folder to open its map
+overview-folder-only = This step covers files in the current folder. Open a file from its code location.
+overview-no-index = Folder overviews have no function index. Open a submap to explore functions and changes.
+overview-summary = The source tree contains { $files } files in { $dirs } subdirectories. Links show Kbuild rules. Open a folder to explore it.
+overview-count = Files in this group · { $files }
+overview-lane = Source tree
+overview-root = Top-level files
+overview-core = Boot and kernel core
+overview-memory = Memory and libraries
+overview-storage = File systems and I/O
+overview-network = Networking
+overview-devices = Drivers and audio
+overview-arch = Architectures and virtualization
+overview-security = Security and cryptography
+overview-interfaces = Interfaces and samples
+overview-tools = Build and development tools
+overview-docs = Documentation and licenses
+first-map-direct-call = Direct call
 first-map-step-callers-none = Nothing was found that calls it
 first-map-step-callers = Called from { $count ->
     [one] { $count } place

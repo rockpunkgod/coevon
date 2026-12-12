@@ -1735,6 +1735,11 @@ drill-or = {" "}o{" "}
 drill-maybe = Quizá { $names }
 drill-function-may-be-code = La función ({ $verb }) puede ser { $names }; el código tiene varias con este nombre, elige una para entrar
 drill-more-not-drawn-2 = { $more } más sin dibujar.
+drill-brief-more = { $more } más
+drill-brief-outside-calls = { $outside ->
+    [one] { $outside } llamada a una biblioteca o a código externo
+   *[other] { $outside } llamadas a bibliotecas o a código externo
+    }
 drill-more = {" "}y { $count } más
 
 ## Dispatch review
@@ -2567,7 +2572,6 @@ pmaps-can-t-check-whether = No se puede comprobar si el repositorio ya tiene map
 pmaps-can-t-find-archmap = No se encuentra la carpeta de datos de ArchMap
 pmaps-can-t-read-repository = No se puede leer el nombre de la carpeta del repositorio
 pmaps-there-s-already-file = Ya hay un archivo ahí; elige otro lugar
-pmaps-pick-whole-project = Esta carpeta está dentro de un proyecto. Elige la carpeta del proyecto completo, «{ $top }».
 pmaps-map-in-repository = Este mapa está en el repositorio. El borrador desde el código solo es para mapas guardados en la carpeta propia de la aplicación; no se escribe nada en el repositorio.
 pmaps-map-has-steps-now = Este mapa ya tiene pasos, así que no se ha sobrescrito.
 pmaps-choose-where-map-file = Elige dónde va el archivo del mapa
@@ -2756,7 +2760,7 @@ drill-layers-level-isn-t-recognized = Este nivel no se reconoce. Vuelve al mapa 
 
 ## Service: code_facts
 code-facts-code-reading-component-installed = No se encuentra el componente de lectura de código instalado con ArchMap. Reinstala y vuelve a intentarlo.
-code-facts-project-s-code-folder = No se puede leer la carpeta de código de este proyecto: debe ser la raíz de un repositorio Git o no estar en ningún repositorio Git.
+code-facts-project-s-code-folder = No se puede leer la carpeta de código del proyecto. Comprueba el acceso a la carpeta seleccionada y a su repositorio Git.
 code-facts-code-folder-has-index = La carpeta de código tiene un índice que dejó otra herramienta; bórralo y vuelve a intentarlo.
 code-facts-reading-code-was-cancelled = Se canceló la lectura del código.
 code-facts-reading-code-timed-out = La lectura del código superó el tiempo. Pasa con proyectos muy grandes; vuelve a intentarlo más tarde.
@@ -2841,6 +2845,24 @@ first-map-context-timer = temporizador
 first-map-context-frame = bucle de fotogramas
 first-map-context-host = punto de extensión del anfitrión
 first-map-step-where = En { $file }, línea { $line }.{" "}
+overview-choose-folder = Elige una carpeta para abrir su mapa
+overview-folder-only = Este paso abarca archivos de la carpeta actual. Abre un archivo desde su ubicación en el código.
+overview-no-index = Esta vista no tiene índice de funciones. Abre un submapa para ver las funciones y los cambios.
+overview-summary = El árbol contiene { $files } archivos y { $dirs } subcarpetas. Los enlaces muestran las reglas de Kbuild. Abre una carpeta para explorarla.
+overview-count = Archivos del grupo · { $files }
+overview-lane = Árbol de código
+overview-root = Archivos de la raíz
+overview-core = Arranque y núcleo
+overview-memory = Memoria y bibliotecas
+overview-storage = Sistemas de archivos y E/S
+overview-network = Redes
+overview-devices = Controladores y audio
+overview-arch = Arquitecturas y virtualización
+overview-security = Seguridad y criptografía
+overview-interfaces = Interfaces y ejemplos
+overview-tools = Herramientas de desarrollo
+overview-docs = Documentación y licencias
+first-map-direct-call = Llamada directa
 first-map-step-callers-none = No se encontraron llamadas a esta función
 first-map-step-callers = Se llama a esta función desde { $count ->
     [one] { $count } punto

@@ -336,6 +336,12 @@ pub enum Call {
     Drill {
         path: Vec<Value>,
     },
+    OverviewFolder {
+        revision: String,
+        repo: PathBuf,
+        id: String,
+        folder: String,
+    },
     /// Reading the code failed; try again.
     DrillRetry {},
     OpenSource {
@@ -629,19 +635,25 @@ impl crate::Session {
                 reuse_only,
             } => {
                 use crate::creating::Destination;
-                project::maps::whole_project(&repo)?;
+                if !repo.is_dir() {
+                    return Err(say("pmaps-choose-repository-folder", &[]));
+                }
+                let ws = archmap_infra::Workspace::for_source(&repo)?;
                 let kept = if map.is_none() {
-                    project::maps::kept(&repo, &project::settings_path())
-                        .map(|path| project::Project::open_bound(&path, Some(&repo)))
+                    project::maps::kept(&ws.source, &project::settings_path())
+                        .map(|path| project::Project::open_bound(&path, Some(&ws.repo)))
                         .transpose()?
                 } else {
                     None
                 };
                 let kept = match kept {
+                    Some(p) if p.source != ws.source => {
+                        return Err(say("lib-workspace-mismatch-source-folder", &[]));
+                    }
                     Some(p) if p.doc.nodes().next().is_some() => {
                         let path = p.path.clone();
                         self.use_project(p, &path);
-                        return Ok(json!({"opened": true}));
+                        return Ok(crate::creating::reply(&ws, json!({"opened": true})));
                     }
                     other => other,
                 };
@@ -655,15 +667,14 @@ impl crate::Session {
                     )
                 } else {
                     (
-                        project::maps::place(&repo, map.as_deref(), &project::settings_path())?,
+                        project::maps::place(ws, map.as_deref(), &project::settings_path())?,
                         Destination::New,
                     )
                 };
-                let (repo, name, target) = place;
-                let asked = self
+                let (ws, name, target) = place;
+                return Ok(self
                     .creating
-                    .start(repo, name, target, destination, aside, &self.wake);
-                return Ok(json!({"asked": asked}));
+                    .start(ws, name, target, destination, aside, &self.wake));
             }
             Call::DraftFromCode { aside, retry } => {
                 if self.creating.busy() {
@@ -685,16 +696,18 @@ impl crate::Session {
                         .as_ref()
                         .ok_or_else(|| say("panels-open-map-first", &[]))?
                 };
-                let (repo, name, target) = project::maps::redraw_place(p)?;
-                let asked = self.creating.start(
-                    repo,
+                let (ws, name, target) = project::maps::redraw_place(p)?;
+                return Ok(self.creating.start(
+                    ws,
                     name,
                     target,
-                    crate::creating::Destination::RedrawOpen(p.key.clone()),
+                    crate::creating::Destination::RedrawOpen {
+                        key: p.key.clone(),
+                        repo: p.repo.clone(),
+                    },
                     aside,
                     &self.wake,
-                );
-                return Ok(json!({"asked": asked}));
+                ));
             }
             Call::SetExtension { name, on } => self.extensions.set(&name, on)?,
             Call::SetLanguage { code } => {
@@ -960,6 +973,24 @@ impl crate::Session {
                 }
                 self.drill = path;
                 return Ok(Value::Null);
+            }
+            Call::OverviewFolder {
+                revision,
+                repo,
+                id,
+                folder,
+            } => {
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
+                if p.revision != revision || p.repo != repo {
+                    return Err(say("calls-map-was-switched-refresh", &[]));
+                }
+                if self.repos.map_only(&p.repo) {
+                    return Err(crate::repo_group::map_only());
+                }
+                return Ok(json!({"source": p.overview_folder(&id, &folder)?}));
             }
             Call::DrillRetry {} => {
                 self.facts.retry();

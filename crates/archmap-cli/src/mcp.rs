@@ -92,7 +92,7 @@ const CODE_TOOLS: [(&str, &str); 4] = [
     ),
     (
         "changes",
-        "工作区还没提交的改动落在哪些步骤、哪些函数，哪些文件不属于任何一步；给 scope（单子【范围】里的文件）时分范围内外",
+            "查看未提交改动对应的步骤和函数。scope 和步骤中的文件相对地图源码目录，outsideMap 和 outOfScope 中的文件相对仓库根目录。",
     ),
     (
         "first_map",
@@ -204,16 +204,22 @@ fn invoke(
             &Ownership::from_map(&doc)?.owners(&doc, &ws.repo, &ws.source, &ids),
         )),
         "where" => lookup::render(&doc, &ws.repo, &ws.source, &ids),
+        "functions" | "changes"
+            if doc
+                .extra
+                .get("overview")
+                .is_some_and(|v| v["kind"] == "source_tree") =>
+        {
+            Err(archmap_infra::i18n::say("overview-no-index", &[]))
+        }
         "functions" => functions(&doc, &ws, args, code),
         "changes" => changes_now(&doc, &ws, args, code),
         "library" => library(path, &doc.project, args),
         "first_map" => {
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (map, index) =
-                archmap_infra::first_map::build(&ws.repo, &doc.project, "zh-CN", cancel, &|_| ())?;
-            if ws.source == ws.repo {
-                *code = Some(index);
-            }
+                archmap_infra::first_map::build_in(&ws, &doc.project, "zh-CN", cancel, &|_| ())?;
+            *code = index;
             Ok(archmap_infra::python_json(&map))
         }
         "impact" => impact(
@@ -233,7 +239,10 @@ fn invoke(
 
 /// The code index for the workspace, read once and read again when the code changed.
 fn code_index<'a>(ws: &Workspace, code: &'a mut Option<Index>) -> Result<&'a Index, String> {
-    if code.as_ref().is_some_and(|i| i.ensure_fresh().is_err()) {
+    if code
+        .as_ref()
+        .is_some_and(|i| !i.matches_workspace(ws) || i.ensure_fresh().is_err())
+    {
         *code = None;
     }
     if code.is_none() {
@@ -434,13 +443,13 @@ fn changes_now(
         files
             .iter()
             .filter(|f| !s.contains(f.as_str()))
-            .map(|f| map_code::in_map(&root, f))
+            .map(|f| f.to_string())
             .collect()
     });
     Ok(archmap_infra::python_json(&json!({
         "changedFiles": files.len(),
         "steps": steps,
-        "outsideMap": found.outside.iter().map(|f| json!({"file": map_code::in_map(&root, f), "inScope": inside(f)})).collect::<Vec<_>>(),
+        "outsideMap": found.outside.iter().map(|f| json!({"file": f, "inScope": inside(f)})).collect::<Vec<_>>(),
         "outOfScope": out_of_scope,
     })))
 }

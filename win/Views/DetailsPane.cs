@@ -351,12 +351,20 @@ public sealed class DetailsPane : UserControl
             text.IsTextSelectionEnabled = true;
             stack.Children.Add(text);
         }
-        // Below the map: the functions this step or interface stands for, and what they call.
-        var enter = Kit.Secondary("\uE8A7", d.IsStep(id) ? Tr.T("details-enter-step") : Tr.T("details-enter-interface"), () => host.Enter(id),
-            d.IsStep(id) ? Tr.T("details-see-functions-in-step") : Tr.T("details-see-functions-use-or"));
-        enter.Margin = new Thickness(0, 12, 0, 0);
-        // Already inside it, the way in would only open the same page again.
-        if (!host.Inside(id)) stack.Children.Add(enter);
+        var overview = host.Host.Get<ProjectState>("project")?.MapState?.Overview;
+        if (overview != null && overview.GetValueOrDefault(id) is not { Count: > 0 })
+        {
+            stack.Children.Add(Kit.Hint(Tr.T("overview-folder-only"), wrap: true));
+        }
+        else if (!host.Inside(id))
+        {
+            var enter = overview != null
+                ? Kit.Secondary("\uE8B7", Tr.T("entry-open-map"), () => host.Enter(id), Tr.T("overview-choose-folder"))
+                : Kit.Secondary("\uE8A7", d.IsStep(id) ? Tr.T("details-enter-step") : Tr.T("details-enter-interface"), () => host.Enter(id),
+                    d.IsStep(id) ? Tr.T("details-see-functions-in-step") : Tr.T("details-see-functions-use-or"));
+            enter.Margin = new Thickness(0, 12, 0, 0);
+            stack.Children.Add(enter);
+        }
         // A first map's stage says so until someone has looked at it; looking at it is one click here.
         if (d.StageOf.TryGetValue(id, out var stageOf) && host.Unreviewed.Contains(stageOf.Id))
         {

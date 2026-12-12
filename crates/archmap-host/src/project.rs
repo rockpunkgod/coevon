@@ -57,6 +57,42 @@ impl Project {
     pub fn open(path: &Path) -> Result<Self, String> {
         Self::open_bound(path, None)
     }
+    pub fn is_overview(&self) -> bool {
+        self.doc
+            .extra
+            .get("overview")
+            .is_some_and(|overview| overview["kind"] == "source_tree")
+    }
+
+    pub fn overview_folder(&self, id: &str, folder: &str) -> Result<PathBuf, String> {
+        let invalid = || archmap_infra::i18n::say("lib-workspace-mismatch-source-folder", &[]);
+        let listed = self.doc.nodes().any(|node| {
+            node.id == id
+                && node
+                    .extra
+                    .get("folders")
+                    .and_then(Value::as_array)
+                    .is_some_and(|folders| folders.iter().any(|entry| entry == folder))
+        });
+        if !self.is_overview()
+            || !listed
+            || folder.contains(['\\', ':'])
+            || folder
+                .split('/')
+                .any(|part| matches!(part, "" | "." | ".."))
+        {
+            return Err(invalid());
+        }
+        // Use the actual binding, never an absolute path supplied by the map. Reject
+        // junctions or symlinks resolving outside this scope or back to its root.
+        let parent = self.source.canonicalize().map_err(|_| invalid())?;
+        let child = parent.join(folder).canonicalize().map_err(|_| invalid())?;
+        if child == parent || !child.starts_with(&parent) || !child.is_dir() {
+            return Err(invalid());
+        }
+        Ok(archmap_infra::Workspace::for_source(&child)?.source)
+    }
+
     pub fn binding(&self) -> archmap_infra::Workspace {
         archmap_infra::Workspace {
             repo: self.repo.clone(),

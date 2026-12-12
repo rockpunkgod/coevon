@@ -24,6 +24,7 @@ mod code;
 mod coverage;
 mod facts;
 mod input;
+mod kernel_tree;
 mod names;
 mod order;
 mod parts;
@@ -81,7 +82,7 @@ pub fn compose(input: &Input, lang: &str, valid: &mut dyn FnMut(&str) -> bool) -
         stages.push(json);
     }
 
-    let between = between::Between::new(input, &code, &taken.assigned, &words);
+    let between = between::Between::new(input, &code, &taken, &words);
     names::distinct_titles(&mut stages, &words);
     between.attach(&mut stages, &words);
     let coverage = coverage::of(input, &code, &stages, &taken.assigned);
@@ -124,22 +125,32 @@ pub fn from_index(
     index: &Index,
     progress: &(dyn Fn(&'static str) + Sync),
 ) -> Result<Value, String> {
-    let repo = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
-    let input = facts::read(&repo, project, index)?;
+    let snapshot = index.snapshot();
+    let checkout = Path::new(&snapshot.repo_path);
+    let source = checkout.join(&snapshot.root);
+    let requested = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
+    if requested != source && requested != checkout {
+        return Err("WORKSPACE_MISMATCH: index belongs to a different source".into());
+    }
+    let input = facts::read(&source, project, index)?;
     progress("drafting");
-    let mut valid = settle::validator(&repo)?;
+    let mut valid = settle::validator(&source)?;
     let mut map = compose(&input, lang, &mut valid);
+    map["root"] = snapshot.root.clone().into();
     // Files the code reader crashed on were left out; the draft names them.
     let unreadable = index.unreadable();
     if !unreadable.is_empty() {
-        map["draft"]["coverage"]["unreadable"] = unreadable.into();
+        map["draft"]["coverage"]["unreadable"] = unreadable
+            .iter()
+            .map(|f| crate::map_code::in_map(&snapshot.root, f))
+            .collect();
     }
     if map["stages"].as_array().is_none_or(Vec::is_empty) {
         index.ensure_fresh()?;
         return Err(nothing_to_draw(lang));
     }
     progress("checking");
-    let map = settle::settle(map, &repo, &Words::new(lang))?;
+    let map = settle::settle(map, checkout, &source, &Words::new(lang))?;
     // Scanning and validating anchors read the live files after the graph was built.
     index.ensure_fresh()?;
     Ok(map)
@@ -154,17 +165,27 @@ pub fn build(
     lang: &str,
     cancel: Arc<AtomicBool>,
     progress: &(dyn Fn(&'static str) + Sync),
-) -> Result<(Value, Index), String> {
-    let repo = dunce::canonicalize(repo).map_err(|e| e.to_string())?;
-    let ws = Workspace {
-        repo: repo.clone(),
-        source: repo.clone(),
-    };
-    let index = Index::refresh_reporting(&Index::installed(), &ws, None, cancel, progress)?;
+) -> Result<(Value, Option<Index>), String> {
+    let ws = Workspace::for_source(repo)?;
+    build_in(&ws, project, lang, cancel, progress)
+}
+
+/// Draw an already bound map without rediscovering or changing its source scope.
+pub fn build_in(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    cancel: Arc<AtomicBool>,
+    progress: &(dyn Fn(&'static str) + Sync),
+) -> Result<(Value, Option<Index>), String> {
+    if let Some(map) = kernel_tree::overview(ws, project, lang, &cancel, progress)? {
+        return Ok((map, None));
+    }
+    let index = Index::refresh_reporting(&Index::installed(), ws, None, cancel, progress)?;
     progress("relating");
     index.warm()?;
-    let map = from_index(&repo, project, lang, &index, progress)?;
-    Ok((map, index))
+    let map = from_index(&ws.source, project, lang, &index, progress)?;
+    Ok((map, Some(index)))
 }
 
 #[cfg(test)]

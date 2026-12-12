@@ -61,7 +61,7 @@ fn project(s: &Session) -> Value {
     let steps = p.doc.nodes().count();
     let mut map = json!({"steps":steps, "empty":steps == 0, "problems":p.problems.as_ref().map_or(1, Vec::len)});
     // A map with no steps kept in Coevon's folder can be drafted from its code (no model), as a new project's is.
-    if steps == 0 && !p.path.starts_with(&p.repo) {
+    if steps == 0 && p.map_file == archmap_infra::worktree::EXTERNAL_MAP {
         map["fromCode"] = json!(true);
     }
     // Prefer a dispatched task, then the first map entry in basket order.
@@ -78,6 +78,24 @@ fn project(s: &Session) -> Value {
         });
     if let Some(kind) = pending {
         map["pending"] = json!(kind);
+    }
+    if p.is_overview() {
+        let folders: BTreeMap<_, _> = p
+            .doc
+            .nodes()
+            .map(|node| {
+                let paths: Vec<_> = node
+                    .extra
+                    .get("folders")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect();
+                (&node.id, paths)
+            })
+            .collect();
+        map["overview"] = json!(folders);
     }
     // A first map made from the code says so until the person has looked at it.
     if let Some(draft) = p.doc.extra.get("draft") {

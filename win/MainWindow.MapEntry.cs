@@ -40,7 +40,42 @@ public sealed partial class MainWindow
     public void RetryDraft()
     {
         if (!creatingMap && strip.Result is { Retry: true, Repo: { } repo } c)
-            _ = CreateMapGuarded(repo, retryRedraw, retryRedraw ? c.Asked : null);
+            _ = CreateMapGuarded(c.Source ?? repo, retryRedraw, retryRedraw ? c.Asked : null);
+    }
+
+    async Task OpenOverviewFolder(ProjectState project, List<(string Id, string Folder)> options)
+    {
+        if (options.Count == 0)
+        {
+            ShowMessage(Tr.T("overview-folder-only"));
+            return;
+        }
+        try
+        {
+            var index = 0;
+            if (options.Count > 1)
+            {
+                var list = new ListView
+                {
+                    ItemsSource = options.Select(item => item.Folder).ToList(),
+                    SelectionMode = ListViewSelectionMode.Single, SelectedIndex = 0, MaxHeight = 320,
+                };
+                var dialog = new ContentDialog
+                {
+                    Title = Tr.T("overview-choose-folder"), Content = list,
+                    PrimaryButtonText = Tr.T("entry-open-map"), CloseButtonText = Tr.T("assembly-cancel"),
+                    DefaultButton = ContentDialogButton.Primary,
+                };
+                if (await ShowDialog(dialog) != ContentDialogResult.Primary || list.SelectedIndex < 0) return;
+                index = list.SelectedIndex;
+            }
+            var (id, folder) = options[index];
+            var reply = await Host.CallAsync("overviewFolder", new { revision = project.Revision, repo = project.Repo, id, folder });
+            if (reply.GetProperty("source").GetString() is { Length: > 0 } source)
+                await CreateMapGuarded(source);
+        }
+        catch (HostClient.HostError e) { ShowMessage(e.Message, error: true); }
+        catch (Exception e) { App.Problem(e); }
     }
 
     async Task CreateMapGuarded(string? chosen = null, bool redraw = false, long? retry = null)
@@ -56,10 +91,11 @@ public sealed partial class MainWindow
             {
                 // Completion can overtake the picker. This request may only reuse an existing map.
                 var reply = await Host.CallAsync("createMap", new { repo, reuseOnly = true });
+                var checkout = reply.TryGetProperty("repo", out var top) ? top.GetString() ?? repo : repo;
                 if (reply.TryGetProperty("opened", out var opened) && opened.GetBoolean() &&
-                    Host.Get<ProjectState>("project") is { Map: { } map } p && SamePath(p.Repo, repo))
+                    Host.Get<ProjectState>("project") is { Map: { } map } p && SamePath(p.Repo, checkout))
                 {
-                    await OpenMap(Plain(map), repo, openedInHost: true);
+                    await OpenMap(Plain(map), checkout, openedInHost: true);
                     if (Opened(Plain(map))) ShowMessage(Tr.T("entry-repository-already-has-map"));
                 }
             }
@@ -102,6 +138,7 @@ public sealed partial class MainWindow
     async Task CreateMapAsync(string? chosen, bool redraw, long? retry)
     {
         if ((chosen ?? await PickRepoAsync()) is not { Length: > 0 } repo) return;
+        var source = repo;
         var inside = Path.Combine(repo, "docs", "arch-map.json");
         if (!redraw && File.Exists(inside))
         {
@@ -207,7 +244,9 @@ public sealed partial class MainWindow
                 Host.Message += Heard;
                 try
                 {
-                    var reply = redraw ? await Host.CallAsync("draftFromCode", new { aside = draftAside, retry }) : await Host.CallAsync("createMap", new { repo, aside = draftAside });
+                    var reply = redraw ? await Host.CallAsync("draftFromCode", new { aside = draftAside, retry }) : await Host.CallAsync("createMap", new { repo = source, aside = draftAside });
+                    // Reopen by checkout, but retry with the folder the person picked.
+                    if (reply.TryGetProperty("repo", out var top)) repo = top.GetString() ?? repo;
                     pendingDraftName = null;
                     // A folder Coevon already keeps a map for: the host has opened that map.
                     reopened = reply.TryGetProperty("opened", out var o) && o.ValueKind == System.Text.Json.JsonValueKind.True;
@@ -323,7 +362,7 @@ public sealed partial class MainWindow
         // aside and the map is in front.
         if (made) dialog.Hide();
         await shown;
-        if (again) await CreateMapAsync(repo, redraw, redraw ? asked : null);
+        if (again) await CreateMapAsync(source, redraw, redraw ? asked : null);
     }
 
     async Task FinishAside(CreatingState state, string path, string repo, bool redraw)
@@ -354,6 +393,11 @@ public sealed partial class MainWindow
 
     void ShowDraftSummary(CreatingSummary s)
     {
+        if (s.Overview)
+        {
+            ShowMessage(Tr.T("overview-choose-folder"));
+            return;
+        }
         var share = s.Files > 0 ? Tr.T("entry-from-map-you-can", ("files", s.Files), ("covered", s.Covered)) : "";
         ShowMessage(Tr.T("entry-draft-made-was-worked", ("stages", s.Stages), ("steps", s.Steps), ("share", share)));
     }

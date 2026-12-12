@@ -1,5 +1,5 @@
 //! The order of the stages: starting where the entry point is, following the calls breadth first, heaviest first. Parts
-//! that three or more others call are shared helpers: they stand beside the main path, biggest first.
+//! that three or more others call are usually shared helpers, except at a callback's first hop.
 use super::{code::Code, parts::Parts};
 use std::{cmp::Reverse, collections::VecDeque};
 
@@ -44,11 +44,21 @@ impl Order {
             }
         }
         let shared = |p: usize| (0..np).filter(|&q| q != p && flow[q][p] > 0).count() >= 3;
-        let main: Vec<usize> = reached
-            .iter()
-            .copied()
-            .filter(|&p| Some(p) == start || !shared(p))
-            .collect();
+        let mut main: Vec<usize> = Vec::new();
+        for p in reached {
+            if code.start.is_some() {
+                // A callback-driven subsystem often enters shared code immediately.
+                // Keep its strongest successor, but never jump across a discarded part.
+                if let Some(&prev) = main.last() {
+                    if flow[prev][p] == 0 || (main.len() > 1 && shared(p)) {
+                        continue;
+                    }
+                }
+            } else if Some(p) != start && shared(p) {
+                continue;
+            }
+            main.push(p);
+        }
         let mut beside: Vec<usize> = (0..np).filter(|p| !main.contains(p)).collect();
         beside.sort_by_key(|&p| (Reverse(parts.size(p)), p));
         let stages = main.iter().chain(beside.iter()).copied().collect();

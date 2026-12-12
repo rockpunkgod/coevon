@@ -425,8 +425,50 @@ fn signature_start<'a>(node: Node<'a>, src: &[u8]) -> Node<'a> {
     node
 }
 
+// Linux can put "static __always_inline __init" on its own line. C recovery
+// then puts the prefix in a separate declaration with an inserted semicolon.
+fn kernel_attribute_start<'a>(node: Node<'a>, src: &[u8]) -> Option<Node<'a>> {
+    let prefix = node.prev_named_sibling()?;
+    if prefix.kind() != "declaration"
+        || prefix.child_count() != 4
+        || prefix.end_position().row + 1 != node.start_position().row
+        || !src[prefix.end_byte()..node.start_byte()]
+            .iter()
+            .all(u8::is_ascii_whitespace)
+    {
+        return None;
+    }
+    let storage = prefix.child(0)?;
+    let first = prefix.child(1)?;
+    let second = prefix.child(2)?;
+    let semi = prefix.child(3)?;
+    let is_attribute = |n: Node<'_>| {
+        matches!(
+            &src[n.byte_range()],
+            b"__always_inline"
+                | b"__cold"
+                | b"__exit"
+                | b"__init"
+                | b"__maybe_unused"
+                | b"__meminit"
+                | b"__noclone"
+                | b"noinline"
+                | b"notrace"
+        )
+    };
+    (storage.kind() == "storage_class_specifier"
+        && &src[storage.byte_range()] == b"static"
+        && first.kind() == "type_identifier"
+        && second.kind() == "identifier"
+        && semi.kind() == ";"
+        && semi.is_missing()
+        && is_attribute(first)
+        && is_attribute(second))
+    .then_some(prefix)
+}
+
 /// The functions and macros of a file, in order, with an explicit stack instead of recursion.
-fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, for_index: bool) {
+fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, mode: ReadMode) {
     let mut stack = vec![Place {
         node: root,
         scope: Default::default(),
@@ -460,6 +502,28 @@ fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, for_index:
                 std::rc::Rc::make_mut(&mut cond).push(item);
             }
         }
+        // Projected map anchors can refer to a type. Only its definition owns
+        // lines, not declarations of variables that happen to use the type.
+        if mode == ReadMode::Diff
+            && matches!(
+                tag,
+                "class_specifier" | "struct_specifier" | "union_specifier" | "enum_specifier"
+            )
+        {
+            if let (Some(name), Some(body)) = (
+                node.child_by_field_name("name"),
+                node.child_by_field_name("body"),
+            ) {
+                out.push(json!({
+                    "kind": "type",
+                    "qualified_name": String::from_utf8_lossy(&src[name.byte_range()]),
+                    "range": {
+                        "start_line": node.start_position().row + 1,
+                        "end_line": body.end_position().row + 1,
+                    },
+                }));
+            }
+        }
         if matches!(
             tag,
             "namespace_definition" | "class_specifier" | "struct_specifier"
@@ -486,19 +550,27 @@ fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, for_index:
                 let mut scope = (*scope).clone();
                 scope.push(String::from_utf8_lossy(&src[id.byte_range()]).replace("::", "."));
                 let mut cond = (*cond).clone();
-                let branch = for_index.then(|| shape(&array(&cond), lang));
+                let branch = (mode == ReadMode::Index).then(|| shape(&array(&cond), lang));
                 let start = signature_start(node, src);
+                // Expand the location without changing fingerprints already stored in maps.
+                let range_start = prefix.unwrap_or_else(|| {
+                    if lang == "c" && !is_macro && start == node {
+                        kernel_attribute_start(node, src).unwrap_or(start)
+                    } else {
+                        start
+                    }
+                });
                 cond.extend(prefix.and_then(|n| tokens(n, src)));
                 cond.extend(
                     node.children(&mut node.walk())
                         .filter(|c| Some(*c) != body && c.start_byte() >= start.start_byte())
                         .filter_map(|c| tokens(c, src)),
                 );
-                let mut symbol = json!({"qualified_name":scope.join("."),"kind":if is_macro{"macro"}else{"function"},"language":lang,"evidence":"adapter","range":{"start_line":prefix.unwrap_or(start).start_position().row+1,"end_line":node.end_position().row+usize::from(node.end_position().column!=0)}});
+                let mut symbol = json!({"qualified_name":scope.join("."),"kind":if is_macro{"macro"}else{"function"},"language":lang,"evidence":"adapter","range":{"start_line":range_start.start_position().row+1,"end_line":node.end_position().row+usize::from(node.end_position().column!=0)}});
                 if let Some(branch) = branch {
                     symbol["branch"] = branch.into();
                     let node_start = node.start_position().row;
-                    if prefix.unwrap_or(start).start_position().row != node_start {
+                    if range_start.start_position().row != node_start {
                         symbol["node_start"] = (node_start + 1).into();
                     }
                 }
@@ -553,7 +625,7 @@ fn read(src: &[u8], lang: &str, mode: ReadMode) -> Result<(Vec<Value>, bool), St
         return Ok((Vec::new(), false));
     }
     let mut out = vec![];
-    walk(root, src, lang, &mut out, mode == ReadMode::Index);
+    walk(root, src, lang, &mut out, mode);
     Ok((out, complete || mode == ReadMode::Diff))
 }
 #[cfg(test)]
@@ -581,6 +653,52 @@ mod tests {
         for key in ["signature_hash", "body_hash"] {
             assert_eq!(a.0[0][key], b.0[0][key]);
             assert_ne!(a.0[0][key], c.0[0][key])
+        }
+    }
+
+    #[test]
+    fn split_kernel_attributes_own_the_first_line_of_the_function() {
+        // Shape used by align_mod in arch/mips/kernel/r4k-bugs64.c.
+        let source = b"static __always_inline __init\nvoid align_mod(const int align, const int mod)\n{\n\tasm volatile(\"nop\");\n}\n";
+        let plain = &source["static __always_inline __init\n".len()..];
+        let legacy = definitions(plain, "c").unwrap().0;
+        for mode in [ReadMode::Definitions, ReadMode::Index, ReadMode::Diff] {
+            let (defs, trusted) = read(source, "c", mode).unwrap();
+            assert_eq!(defs.len(), 1);
+            assert_eq!(defs[0]["qualified_name"], "align_mod");
+            assert_eq!(defs[0]["range"], json!({"start_line":1,"end_line":5}));
+            assert_eq!(defs[0]["signature_hash"], legacy[0]["signature_hash"]);
+            assert_eq!(defs[0]["body_hash"], legacy[0]["body_hash"]);
+            if mode == ReadMode::Diff {
+                assert!(trusted);
+            }
+            if mode == ReadMode::Index {
+                assert_eq!(defs[0]["node_start"], 2);
+            }
+        }
+        for (before, line) in [
+            ("static state_t previous\n", 2),
+            ("static __always_inline __init;\n", 2),
+            (
+                "static __always_inline __init\n/* another declaration */\n",
+                3,
+            ),
+            ("static __always_inline __init\n\n", 3),
+            ("static __always_inline __init\n#ifdef OTHER\n", 3),
+        ] {
+            let end = if before.contains("#ifdef") {
+                "#endif\n"
+            } else {
+                ""
+            };
+            let source = format!("{before}void align_mod(void) {{}}\n{end}");
+            let defs = definitions(source.as_bytes(), "c").unwrap().0;
+            assert_eq!(defs.len(), 1, "{source}");
+            assert_eq!(
+                defs[0]["range"],
+                json!({"start_line":line,"end_line":line}),
+                "{source}"
+            );
         }
     }
 

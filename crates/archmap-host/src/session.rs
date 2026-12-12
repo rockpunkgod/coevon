@@ -135,6 +135,11 @@ impl Session {
             self.workspace_key.clear();
             return;
         }
+        if self.project.as_ref().is_some_and(Project::is_overview) {
+            self.workspace = json!({"problem": say("overview-no-index", &[])});
+            self.workspace_key.clear();
+            return;
+        }
         let Some(index) = self.facts.index.clone() else {
             // Not read yet, or it cannot be read: the page says which, instead of waiting for ever.
             self.workspace = match self.facts.status() {
@@ -254,12 +259,14 @@ impl Session {
                 .as_ref()
                 .is_some_and(|p| done.target.canonicalize().as_ref().ok() != Some(&p.path));
         let redraw_key = match &done.destination {
-            Destination::PickedEmpty(key) | Destination::RedrawOpen(key) => Some(key.as_path()),
+            Destination::PickedEmpty(key) | Destination::RedrawOpen { key, .. } => {
+                Some(key.as_path())
+            }
             Destination::New => None,
         };
         let mut view = crate::creating::finished(asked, &done, "failed");
         let (map, index) = match done.made {
-            Ok((map, index)) => (map, Some(index)),
+            Ok(result) => result,
             Err(e) => {
                 let empty = nothing_to_draw(&e);
                 view["problem"] = crate::code_facts::plain(&e).into();
@@ -269,18 +276,23 @@ impl Session {
                         && matches!(done.destination, Destination::PickedEmpty(_))
                         && !elsewhere
                     {
-                        match self.open_project(&done.target, Some(&done.repo)) {
+                        match self.open_project(&done.target, Some(&done.ws.repo)) {
                             Ok(()) => view["opened"] = true.into(),
                             Err(error) => view["problem"] = error.into(),
                         }
                     }
                     if !empty && redraw_key.is_some() {
-                        self.creating.retry_redraw = Some((done.target, done.repo));
+                        // Until the replacement is saved the old map still uses its original binding.
+                        let repo = match done.destination {
+                            Destination::RedrawOpen { repo, .. } => repo,
+                            _ => done.ws.repo,
+                        };
+                        self.creating.retry_redraw = Some((done.target, repo));
                     }
                     self.creating.view = view;
                     return;
                 }
-                let (map, notify) = project::maps::empty_draft(&done.repo, &done.name);
+                let (map, notify) = project::maps::empty_draft(&done.ws, &done.name);
                 if notify {
                     self.notice = project::maps::import_notice();
                 }
@@ -290,18 +302,22 @@ impl Session {
         let saved = if redraw_key.is_some() {
             project::maps::replace_empty(&done.target, &map)
         } else {
-            project::maps::save(&done.repo, &done.target, &map)
+            project::maps::save(&done.ws, &done.target, &map)
         };
-        let has_steps = index.is_some();
+        let has_steps = map["stages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|stage| stage["nodes"].as_array().is_some_and(|n| !n.is_empty()));
         if let Err(e) = saved {
             view["problem"] = e.into();
             self.creating.view = view;
             return;
         }
         if elsewhere {
-            self.keep_aside(&done.target, &done.repo, index, redraw_key);
+            self.keep_aside(&done.target, &done.ws.repo, index, redraw_key);
         } else {
-            if let Err(e) = self.open_project(&done.target, Some(&done.repo)) {
+            if let Err(e) = self.open_project(&done.target, Some(&done.ws.repo)) {
                 view["problem"] = e.into();
                 self.creating.view = view;
                 return;
@@ -627,11 +643,11 @@ impl Session {
         self.repo_status
             .poll(self.project.as_ref().map(|p| p.repo.as_path()), &wake);
         // An open project's code is read and its changes watched from the start: the changes page and the marks on the
-        // map need them, not only going below the map. A repository set to "map only" is never read.
+        // map need them. A directory overview deliberately skips both until a smaller submap is opened.
         let read = self
             .project
             .as_ref()
-            .filter(|p| !self.repos.map_only(&p.repo));
+            .filter(|p| !p.is_overview() && !self.repos.map_only(&p.repo));
         self.facts
             .poll(read.map(|p| p.binding()), read.is_some(), &wake);
         let places = read.map(|p| crate::drill::places(self, &p.repo));

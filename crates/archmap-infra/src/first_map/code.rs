@@ -161,6 +161,16 @@ impl<'a> Code<'a> {
     }
 
     pub fn select_start(&self, valid: &mut dyn FnMut(&str) -> bool) -> Option<usize> {
+        if let Some(&i) = self
+            .input
+            .preferred_start
+            .as_deref()
+            .and_then(|key| self.by_key.get(key))
+        {
+            if valid(&self.anchor(i)) {
+                return Some(i);
+            }
+        }
         // Test and set-aside code is already excluded from defs. Build tools can have
         // their own stages, but do not determine the implementation language of the project.
         let mut c = 0;

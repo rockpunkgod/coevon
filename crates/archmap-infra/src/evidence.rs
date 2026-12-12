@@ -156,6 +156,20 @@ pub(crate) struct SourceIdentity {
     pub gaps: Vec<String>,
     pub manifest: Map<String, Value>,
 }
+// Win32 may normalize a standalone directory differently from the same
+// component in a longer Git path. Fall back to the full path in that case.
+fn sparse_prefix(file: &str) -> Option<&str> {
+    let (dir, _) = file.split_once('/')?;
+    if cfg!(windows)
+        && (dir.ends_with([' ', '.'])
+            || file.contains(['\\', ':'])
+            || file.split('/').any(|part| part == ".."))
+    {
+        return None;
+    }
+    Some(dir)
+}
+
 pub(crate) fn source_identity(
     repo: &Path,
     scope: &Path,
@@ -186,9 +200,12 @@ pub(crate) fn source_identity(
         None
     };
     let mut files = BTreeSet::new();
+    let mut sparse_dirs = BTreeSet::new();
     if repo.join(".git").exists() || commit.is_some() {
         let raw = git(&[
+            "--literal-pathspecs",
             "ls-files",
+            "-t",
             "--cached",
             "--others",
             "--exclude-standard",
@@ -199,8 +216,17 @@ pub(crate) fn source_identity(
         if !raw.status.success() {
             return Err("Git checkout cannot be inspected".into());
         }
-        for f in raw.stdout.split(|b| *b == 0).filter(|f| !f.is_empty()) {
-            files.insert(std::str::from_utf8(f).map_err(err)?.to_owned());
+        for entry in raw.stdout.split(|b| *b == 0).filter(|f| !f.is_empty()) {
+            let [tag, b' ', path @ ..] = entry else {
+                return Err("Unexpected Git file listing".into());
+            };
+            let file = std::str::from_utf8(path).map_err(err)?;
+            if *tag == b'S' {
+                if let Some(dir) = sparse_prefix(file) {
+                    sparse_dirs.insert(dir.to_owned());
+                }
+            }
+            files.insert(file.to_owned());
         }
     } else {
         list_fs(repo, scope, &mut files)?;
@@ -225,6 +251,17 @@ pub(crate) fn source_identity(
         Hashed(Value),
         Unplaced,
     }
+    // A skip-worktree entry can still exist on disk. Only skip the per-file
+    // probes under a missing directory, keeping each null in the fingerprint.
+    let absent = |dir: &str| {
+        fs::symlink_metadata(repo.join(dir))
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    };
+    let canonical_root = || dunce::canonicalize(repo).is_ok_and(|real| real == repo);
+    sparse_dirs.retain(|dir| absent(dir));
+    if !sparse_dirs.is_empty() && !canonical_root() {
+        sparse_dirs.clear();
+    }
     let files: Vec<String> = files.into_iter().collect();
     // Thousands of files are checked and hashed a few at a time on several threads; the result is the same.
     let seen = crate::parallel::map(&files, |f| {
@@ -239,6 +276,10 @@ pub(crate) fn source_identity(
             || PRODUCTS.split_whitespace().any(|s| s == suffix)
         {
             return Seen::NotSource;
+        }
+        if !sparse_dirs.is_empty() && sparse_prefix(f).is_some_and(|dir| sparse_dirs.contains(dir))
+        {
+            return Seen::Hashed(Value::Null);
         }
         let full = repo.join(f);
         let metadata = fs::metadata(&full).ok();
@@ -265,6 +306,10 @@ pub(crate) fn source_identity(
             Seen::Hashed(Value::Null)
         }
     });
+    if !sparse_dirs.is_empty() && (!canonical_root() || sparse_dirs.iter().any(|dir| !absent(dir)))
+    {
+        return Err("SOURCE_CHANGED: sparse checkout changed during inspection".into());
+    }
     let (mut manifest, mut gaps) = (Map::new(), vec![]);
     for (f, seen) in files.into_iter().zip(seen) {
         match seen {
@@ -523,6 +568,73 @@ mod packed_tests {
 #[cfg(test)]
 mod snapshot_tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn sparse_shortcut_requires_unambiguous_windows_paths() {
+        assert_eq!(sparse_prefix("drivers/usb/core.c"), Some("drivers"));
+        for path in [
+            "ghost /file.c",
+            "ghost./file.c",
+            r"ghost/..\live/file.c",
+            "ghost/../live/file.c",
+            "C:/file.c",
+        ] {
+            assert_eq!(sparse_prefix(path), None);
+        }
+    }
+
+    #[test]
+    fn a_source_directory_is_a_literal_git_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = dunce::canonicalize(tmp.path()).unwrap();
+        crate::git::run(&repo, &["init", "-q"]).unwrap();
+        let scope = repo.join("ipv[4]");
+        for dir in [&scope, &repo.join("ipv4")] {
+            fs::create_dir(dir).unwrap();
+            fs::write(dir.join("ip.c"), "int ip;").unwrap();
+        }
+        let snapshot = source_identity(&repo, &scope, None).unwrap();
+        assert_eq!(
+            snapshot.manifest.keys().collect::<Vec<_>>(),
+            ["ipv[4]/ip.c"]
+        );
+    }
+
+    #[test]
+    fn sparse_directories_keep_missing_entries_and_detect_materialized_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = dunce::canonicalize(tmp.path()).unwrap();
+        let git = |args: &[&str]| crate::git::run(&repo, args).unwrap();
+        git(&["init", "-q"]);
+        let path = "drivers/sub/dev.c";
+        let file = repo.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "old").unwrap();
+        git(&["add", "--", path]);
+        fs::remove_file(&file).unwrap();
+        fs::remove_dir(file.parent().unwrap()).unwrap();
+        fs::remove_dir(repo.join("drivers")).unwrap();
+        fs::write(repo.join("local.c"), "untracked").unwrap();
+        let snapshot = || source_identity(&repo, &repo, Some("cfg")).unwrap();
+        let ordinary = snapshot();
+        git(&["update-index", "--skip-worktree", "--", path]);
+        let missing = snapshot();
+        assert_eq!(missing.manifest.get(path), Some(&Value::Null));
+        assert_eq!(missing.manifest, ordinary.manifest);
+        assert_eq!(missing.gaps, ordinary.gaps);
+        assert_eq!(missing.workspace_snapshot, ordinary.workspace_snapshot);
+
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "new").unwrap();
+        let restored = snapshot();
+        assert_eq!(restored.manifest[path], digest(b"new"));
+        assert_ne!(restored.workspace_snapshot, missing.workspace_snapshot);
+        fs::write(&file, "edit").unwrap();
+        assert_ne!(snapshot().workspace_snapshot, restored.workspace_snapshot);
+        fs::remove_file(&file).unwrap();
+        assert_eq!(snapshot().workspace_snapshot, missing.workspace_snapshot);
+    }
 
     #[test]
     fn parallel_snapshots_match_a_serial_manifest_including_deletions_and_gaps() {

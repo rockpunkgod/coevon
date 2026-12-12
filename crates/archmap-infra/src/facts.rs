@@ -127,13 +127,8 @@ impl Index {
         if ws.source.join(".codebase-memory/graph.db.zst").exists() {
             return Err("INDEX_STALE: shared index present".into());
         }
-        match crate::git::text(&ws.repo, &["rev-parse", "--show-toplevel"]) {
-            Ok(path) if dunce::canonicalize(&path).ok().as_ref() == Some(&ws.repo) => (),
-            Ok(_) => return Err("WORKSPACE_MISMATCH: expected Git checkout root".into()),
-            Err(_) if ws.repo.ancestors().any(|dir| dir.join(".git").exists()) => {
-                return Err("WORKSPACE_MISMATCH: Git checkout cannot be inspected".into())
-            }
-            Err(_) => (),
+        if crate::git::checkout_root(&ws.repo)? != ws.repo {
+            return Err("WORKSPACE_MISMATCH: expected Git checkout root".into());
         }
         let config = build
             .as_ref()
@@ -326,6 +321,9 @@ impl Index {
     }
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshot
+    }
+    pub fn matches_workspace(&self, ws: &Workspace) -> bool {
+        self.repo == ws.repo && self.source == ws.source
     }
     /// Files the reader crashed on and that were left out, relative to the repository.
     pub fn unreadable(&self) -> Vec<String> {

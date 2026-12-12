@@ -17,6 +17,7 @@ const MORE_FILES: usize = 2;
 /// What the stages so far have taken: the step each function went to, and the code locations used.
 pub(super) struct Taken {
     pub assigned: Vec<Option<String>>,
+    pub heads: Vec<usize>,
     used: HashSet<String>,
 }
 
@@ -24,6 +25,7 @@ impl Taken {
     pub fn new(functions: usize) -> Self {
         Self {
             assigned: vec![None; functions],
+            heads: Vec::new(),
             used: HashSet::new(),
         }
     }
@@ -66,12 +68,31 @@ pub(super) fn stage(
             (i, seen)
         })
         .collect();
+    let defs = &code.defs;
+    // With an inferred entry, give an unreached file the same weight as an entry.
+    // Otherwise many callbacks into one large implementation crowd out whole files.
+    let file_weight = if code.start.is_some() { 10.0 } else { 3.0 };
     let bonus = |i: usize| -> f64 {
-        2.0 * ((1 + ext_in(i)) as f64).ln()
+        let incoming = ext_in(i);
+        // Independent callbacks often converge on the same implementation. Keep
+        // credit for its reach even after another callback has covered its files.
+        let boundary = code.start.is_some()
+            && (incoming > 0
+                || code
+                    .input
+                    .registrations
+                    .get(&defs[i].key)
+                    .is_some_and(|sites| sites.iter().any(|site| site.file != defs[i].file)));
+        let reach_bonus = if boundary {
+            1.5 * (reach[&i].len() as f64).log2()
+        } else {
+            0.0
+        };
+        reach_bonus
+            + 2.0 * ((1 + incoming) as f64).ln()
             + 5.0 * code.scored_contexts(i) as f64
             + 10.0 * f64::from(u8::from(code.start == Some(i) || code.entries.contains(&i)))
     };
-    let defs = &code.defs;
     let size = |i: usize| defs[i].end_line.saturating_sub(defs[i].line);
     let want = ((members.len() as f64).sqrt().round() as usize)
         .clamp(2, MAX_STEPS)
@@ -93,22 +114,23 @@ pub(super) fn stage(
         };
         let gain = |i: usize| {
             let functions = reach[&i].iter().filter(|f| !covered.contains(f)).count();
-            3.0 * new_files(i) as f64 + (functions as f64).sqrt()
+            file_weight * new_files(i) as f64 + (functions as f64).sqrt()
         };
         let best = members
             .iter()
             .copied()
             .filter(|i| !picks.contains(i) && !refused.contains(i) && taken.assigned[*i].is_none())
             .filter(|&i| size(i) > 2 || !code.callees[i].is_empty() || picks.len() + 1 < 2)
-            .max_by(|&a, &b| {
+            .map(|i| (i, gain(i) + bonus(i)))
+            .max_by(|&(a, score_a), &(b, score_b)| {
                 (code.start == Some(a))
                     .cmp(&(code.start == Some(b)))
-                    .then_with(|| (gain(a) + bonus(a)).total_cmp(&(gain(b) + bonus(b))))
+                    .then_with(|| score_a.total_cmp(&score_b))
                     .then_with(|| size(a).cmp(&size(b)))
                     .then_with(|| (&defs[b].file, defs[b].line).cmp(&(&defs[a].file, defs[a].line)))
             });
-        let Some(i) = best else { break };
-        if gain(i) == 0.0 && bonus(i) == 0.0 && picks.len() >= 2 {
+        let Some((i, score)) = best else { break };
+        if score == 0.0 && picks.len() >= 2 {
             break;
         }
         // Past the stage's usual size, a step has to bring in files no step reaches yet.
@@ -164,6 +186,7 @@ pub(super) fn stage(
     let mut nodes = Vec::new();
     for (k, &i) in picks.iter().enumerate() {
         let id = format!("{sid}{}", k + 1);
+        taken.heads.push(i);
         taken.assigned[i] = Some(id.clone());
         let mut locations = vec![code.anchor(i)];
         // With it, what it calls inside the stage that is no other step, in call order.

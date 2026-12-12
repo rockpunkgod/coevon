@@ -59,15 +59,7 @@ pub fn run(request: Request, repo: &Path) -> Result<bool, String> {
         if !source.is_dir() {
             return Err("INVALID_ARGUMENT: Source directory does not exist".into());
         }
-        let repo = match git::text(&base, &["rev-parse", "--show-toplevel"]) {
-            Ok(path) => {
-                dunce::canonicalize(path).map_err(|e| format!("WORKSPACE_MISMATCH: {e}"))?
-            }
-            Err(_) if base.ancestors().any(|d| d.join(".git").exists()) => {
-                return Err("WORKSPACE_MISMATCH: Git checkout cannot be inspected".into())
-            }
-            Err(_) => base,
-        };
+        let repo = git::checkout_root(&base)?;
         let scope = source
             .strip_prefix(&repo)
             .map_err(|_| "WORKSPACE_MISMATCH")?
@@ -87,15 +79,13 @@ pub fn run(request: Request, repo: &Path) -> Result<bool, String> {
             answer["data"] = json!({"api_version":1,"engine_version":"0.9.0","operations":["refresh","locate","symbols_in_file","callers","callees","impact"],"languages":["python","c","cpp","csharp","javascript","typescript","go","rust","java"],"fingerprints":["python","c","cpp"],"normalizer_by_language":{"python":"rustpython-ast-v1","c":"token-v1","cpp":"token-v1"},"build_context":false,"coverage_report":true});
             return Ok(());
         }
-        if ![
-            "refresh", "locate", "symbols", "callers", "callees", "impact",
-        ]
-        .contains(&request.operation.as_str())
-        {
-            return Err("UNSUPPORTED".into());
-        }
-        if (request.operation == "symbols" && request.file.as_deref().is_none_or(str::is_empty))
-            || (!matches!(request.operation.as_str(), "refresh" | "symbols")
+        let op = match request.operation.as_str() {
+            "symbols_in_file" | "symbols" => "symbols",
+            name @ ("refresh" | "locate" | "callers" | "callees" | "impact") => name,
+            _ => return Err("UNSUPPORTED".into()),
+        };
+        if (op == "symbols" && request.file.as_deref().is_none_or(str::is_empty))
+            || (!matches!(op, "refresh" | "symbols")
                 && request.symbol.as_deref().is_none_or(str::is_empty))
         {
             return Err("INVALID_ARGUMENT".into());
@@ -125,7 +115,6 @@ pub fn run(request: Request, repo: &Path) -> Result<bool, String> {
             kind: request.kind,
             signature_hash: request.signature_hash,
         };
-        let op = request.operation.as_str();
         let data = match op {
             "refresh" => snapshot.clone(),
             "symbols" => {

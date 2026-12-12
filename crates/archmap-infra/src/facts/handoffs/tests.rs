@@ -14,7 +14,9 @@ impl Fixture {
         }
     }
     fn file(&mut self, file: &str, source: &str, names: &[&str]) {
-        std::fs::write(self.dir.path().join(file), source).unwrap();
+        let path = self.dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
         let lines: Vec<_> = source.lines().collect();
         for &name in names {
             let (i, line) = lines
@@ -99,6 +101,30 @@ void pump(void) {
         ])
     );
     assert!(result.hands_off.is_empty());
+}
+
+#[test]
+fn file_scope_callback_objects_do_not_call_unrelated_external_functions() {
+    let mut fx = Fixture::new();
+    fx.file(
+        "lib.c",
+        "void hook(void) {}\nvoid notify(void) {}\nvoid flush(void) {}\n",
+        &["hook", "notify", "flush"],
+    );
+    fx.file(
+        "app.c",
+        "static void actual(void) {}\n\
+         static void (*hook)(void) = actual;\n\
+         typedef void (*callback)(void);\n\
+         static callback notify = actual;\n\
+         extern void flush(void);\n\
+         void run(void) { hook(); notify(); flush(); }\n",
+        &["actual", "run"],
+    );
+    assert_eq!(
+        fx.read(&[]).calls,
+        BTreeSet::from([("app.c.run".into(), "lib.c.flush".into())])
+    );
 }
 
 #[test]
@@ -463,6 +489,41 @@ fn c_headers_require_cpp_source_evidence_for_a_qualified_index_row() {
 }
 
 #[test]
+fn apostrophes_do_not_hide_cpp_header_evidence() {
+    let mut fx = Fixture::new();
+    fx.file("lib.c", "void on_tick(void) {}\n", &["on_tick"]);
+    for (file, prefix, body) in [
+        (
+            "sep.h",
+            "constexpr unsigned ticks = 48'000;",
+            "*slot = on_tick; EACH(i) { on_tick(); }",
+        ),
+        (
+            "err.h",
+            "#error this header won't build as C \\\n or without a C++ compiler",
+            "*slot = on_tick; EACH(i) { on_tick(); }",
+        ),
+        (
+            "cbk.h",
+            "constexpr unsigned width = 1'024;",
+            "for (fn_t on_tick : table) { *slot = on_tick; } EACH(i) { on_tick(); }",
+        ),
+    ] {
+        let source = format!(
+            "{prefix}\nnamespace board {{ int ticks; }}\n// The board's timer.\n\
+             typedef void (*fn_t)(void);\nfn_t table[1];\n\
+             static inline void arm(fn_t *slot) {{ {body} }}\n"
+        );
+        assert!(cxx_header(&source, &[]), "{file}");
+        fx.file(file, &source, &["arm"]);
+    }
+    assert!(!cxx_header("char marker = '\\''; // namespace x {\n", &[]));
+    let result = fx.read(&[]);
+    assert!(result.calls.is_empty(), "{:?}", result.calls);
+    assert!(result.hands_off.is_empty(), "{:?}", result.hands_off);
+}
+
+#[test]
 fn closing_an_open_conditional_keeps_the_rest_of_the_function() {
     let mut fx = Fixture::new();
     let source = "void step() {}\nvoid choose(int n) {\n#ifdef FIRST\n if(n)\n#else\n if (n) {\n#endif\n n++;\n#ifndef FIRST\n }\n#endif\n EACH(i){ step(); }\n}\n";
@@ -543,5 +604,98 @@ fn an_enumerator_prevents_cross_file_value_resolution_but_keeps_a_local_function
     assert_eq!(
         (a.hands_off[0].from.as_str(), a.hands_off[0].to.as_str()),
         ("engine.c.register_engine", "engine.c.running")
+    );
+}
+
+#[test]
+fn prototypes_in_the_source_or_a_direct_include_keep_cross_file_function_values() {
+    let mut fx = Fixture::new();
+    fx.file(
+        "fw_a/state.h",
+        "typedef enum { idle, running } state;\n",
+        &[],
+    );
+    fx.defs.push(Function {
+        file: "fw_a/state.h".into(),
+        name: "state".into(),
+        key: "state".into(),
+        kind: "type".into(),
+        linked: false,
+        line: 1,
+        end_line: 1,
+    });
+    fx.file(
+        "fw_b/fn.c",
+        "int running(void) { return 0; }\n",
+        &["running"],
+    );
+    fx.file("fw_b/fn.h", "extern int running(void);\n", &[]);
+    fx.file("fw_b/forwarded.h", "#include \"fn.h\"\n", &[]);
+    fx.file("fw_b/object.h", "extern int (*running)(void);\n", &[]);
+    for (file, prefix) in [
+        ("fw_a/use.c", "#include \"state.h\""),
+        ("fw_b/use.c", "#include \"fn.h\""),
+        ("fw_b/source.c", "int running(void);"),
+        ("fw_b/indirect.c", "#include \"forwarded.h\""),
+        ("fw_b/object.c", "#include \"object.h\""),
+        ("fw_a/missing.c", "#include \"fn.h\""),
+    ] {
+        fx.file(
+            file,
+            &format!("{prefix}\nvoid install(void) {{ callback = running; consume(running); }}\n"),
+            &["install"],
+        );
+    }
+    let edges = fx.read(&[]).hands_off;
+    assert_eq!(
+        edges
+            .iter()
+            .map(|e| (e.file.as_str(), e.site))
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            ("fw_b/source.c", HandoffSite::Value),
+            ("fw_b/source.c", HandoffSite::Argument),
+            ("fw_b/use.c", HandoffSite::Value),
+            ("fw_b/use.c", HandoffSite::Argument),
+        ])
+    );
+    assert!(edges.iter().all(|e| e.to == "fw_b/fn.c.running"));
+}
+
+#[test]
+fn cpp_enums_do_not_suppress_c_function_values() {
+    let mut fx = Fixture::new();
+    fx.file(
+        "motor.c",
+        "void start(void) {}\nvoid stop(void) {}\nvoid fast(void) {}\nvoid slow(void) {}\n",
+        &["start", "stop", "fast", "slow"],
+    );
+    fx.file(
+        "panel.cpp",
+        "enum class Cmd { start, stop };\nenum Mode { fast };\nvoid panel() {}\n",
+        &["panel"],
+    );
+    fx.file(
+        "mode.h",
+        "enum class Speed { slow };\nvoid controller() {}\n",
+        &["controller"],
+    );
+    fx.file(
+        "app.c",
+        "void wire(void) { callback = start; register_cb(stop); callback = fast; callback = slow; }\n",
+        &["wire"],
+    );
+    assert_eq!(
+        fx.read(&[])
+            .hands_off
+            .iter()
+            .map(|e| (e.to.as_str(), e.site))
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            ("motor.c.start", HandoffSite::Value),
+            ("motor.c.stop", HandoffSite::Argument),
+            ("motor.c.fast", HandoffSite::Value),
+            ("motor.c.slow", HandoffSite::Value),
+        ])
     );
 }

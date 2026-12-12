@@ -185,19 +185,25 @@ impl Touched {
                     bound_by_name.extend(parts.iter().map(|s| s.to_string()));
                 }
                 let target = parts.last().copied().unwrap_or("");
-                // Names on projected anchors use the same lexer as check. Resolve the
-                // extent with the trusted C reader if it found that function.
+                // Match names as check does. A trusted C type can share its name
+                // with a function, but uses of that type do not extend its range.
                 let trusted = spans.as_ref().filter(|s| is_c && !s.c_fallback);
                 let mut named_blocks = legacy.definitions.iter().filter(|d| d.name == target);
+                let mut type_ranges = trusted
+                    .into_iter()
+                    .flat_map(|s| &s.types)
+                    .filter(|s| s.name == target)
+                    .peekable();
+                let has_type = type_ranges.peek().is_some();
                 let in_reader = trusted.is_some_and(|symbols| {
                     symbols
                         .spans
                         .iter()
                         .any(|s| short(&s.name) == target && covered(ranges, s))
-                });
+                }) || type_ranges.any(|s| covered(ranges, s));
                 let in_range = named_blocks.any(|d| {
-                    if in_reader {
-                        return true;
+                    if in_reader || has_type {
+                        return in_reader;
                     }
                     // A block that starts inside a reader function is that function or a
                     // mention inside another one, so the reader decides it. A C++ class head

@@ -36,6 +36,15 @@ public sealed partial class MainWindow
     {
         var d = Data;
         if (d == null) return;
+        if (Host.Get<ProjectState>("project") is { MapState.Overview: { } folders } project)
+        {
+            var ids = id.StartsWith("stage:", StringComparison.Ordinal) && d.StageById.TryGetValue(id[6..], out var stage)
+                ? stage.Nodes.Select(node => node.Id) : new[] { id };
+            var options = ids.SelectMany(step => (folders.GetValueOrDefault(step) ?? [])
+                .Select(folder => (step, folder))).ToList();
+            _ = OpenOverviewFolder(project, options);
+            return;
+        }
         JsonObject? target = id.StartsWith("stage:", StringComparison.Ordinal) ? new() { ["kind"] = "stage", ["id"] = id[6..] }
             : d.IsStep(id) ? new() { ["kind"] = "step", ["id"] = id }
             : d.IsMod(id) ? Module(d, id)
@@ -265,28 +274,28 @@ internal static class FunctionRelations
 
     internal static IEnumerable<string> BriefLines(JsonElement layer)
     {
-        foreach (var (direct, transfers, directLabel, transferLabel, empty) in new[] {
-            ("callers", "handedFrom", "drill-who-calls", "drill-handed-from", "drill-no-direct-caller"),
-            ("callees", "handsTo", "drill-what-calls", "drill-hands-to", "drill-no-direct-callee") })
+        foreach (var (direct, transfers, directLabel, transferLabel, noDirect, empty) in new[] {
+            ("callers", "handedFrom", "drill-who-calls", "drill-handed-from", "drill-no-direct-caller", "drill-nobody-found-calling"),
+            ("callees", "handsTo", "drill-what-calls", "drill-hands-to", "drill-no-direct-callee", "drill-calls-no-function-in") })
         {
             var side = layer.TryGetProperty(direct, out var found) ? found : default;
             var handoffs = Items(layer, transfers).Concat(Items(layer, transfers + "Tests"))
                 .Select(f => $"{Name(f)} ({Detail(f)})").ToList();
             var extra = Count(layer, transfers + "More");
-            if (extra > 0) handoffs.Add(Tr.T("drill-more-not-drawn-2", ("more", extra)));
+            if (extra > 0) handoffs.Add(Tr.T("drill-brief-more", ("more", extra)));
             var names = Items(side, "groups").SelectMany(g => Items(g, "functions"))
                 .Concat(Items(side, "common")).Concat(Items(side, "tests")).Select(Name).Distinct().ToList();
             var shown = names.Take(10).ToList();
             var more = names.Count - shown.Count + Count(side, "more");
-            if (more > 0) shown.Add(Tr.T("drill-more-not-drawn-2", ("more", more)));
+            if (more > 0) shown.Add(Tr.T("drill-brief-more", ("more", more)));
             foreach (var maybe in Items(side, "maybe"))
                 shown.Add(Tr.T("drill-maybe", ("names", string.Join(Tr.T("drill-or"), maybe.EnumerateArray().Select(Name)))));
             var outside = Count(side, "outside");
-            if (outside > 0) shown.Add(Tr.T("drill-library-functions-or-code", ("outside", outside)));
-            if (shown.Count == 0) shown.Add(Tr.T(handoffs.Count > 0 ? empty : "details-none"));
-            yield return $"【{Tr.T(directLabel)}】{string.Join(Tr.T("list-sep"), shown)}";
+            if (direct == "callees" && outside > 0) shown.Add(Tr.T("drill-brief-outside-calls", ("outside", outside)));
+            if (shown.Count == 0) shown.Add(Tr.T(handoffs.Count > 0 ? noDirect : empty));
+            yield return Tr.PlainDisplay($"【{Tr.T(directLabel)}】{string.Join(Tr.T("list-sep"), shown)}");
             if (handoffs.Count > 0)
-                yield return $"【{Tr.T(transferLabel)}】{string.Join(Tr.T("list-sep"), handoffs)}";
+                yield return Tr.PlainDisplay($"【{Tr.T(transferLabel)}】{string.Join(Tr.T("list-sep"), handoffs)}");
         }
     }
 }

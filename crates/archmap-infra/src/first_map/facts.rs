@@ -16,7 +16,7 @@ use std::{
 pub(super) fn read(repo: &Path, project: &str, index: &Index) -> Result<Input, String> {
     let mut input = Input {
         project: project.to_owned(),
-        repo: repo.to_string_lossy().into_owned(),
+        repo: index.snapshot().repo_path.clone(),
         definitions: index.definitions()?,
         calls: index.call_pairs()?,
         adapter_calls: index.adapter_calls()?.clone(),
@@ -24,12 +24,29 @@ pub(super) fn read(repo: &Path, project: &str, index: &Index) -> Result<Input, S
         hands_off: index.hands_off()?.to_vec(),
         ..Input::default()
     };
+    // Graph keys stay stable. Scanner hits and map locations use source-relative paths.
+    let root = &index.snapshot().root;
+    if root != "." {
+        for f in &mut input.definitions {
+            f.file = crate::map_code::in_map(root, &f.file);
+        }
+        for edge in &mut input.hands_off {
+            edge.file = crate::map_code::in_map(root, &edge.file);
+        }
+    }
+    super::kernel_tree::subsystem(repo, &mut input);
     scanned(repo, &mut input)?;
     input.tests = written_as_tests(repo, &input.definitions);
+    let prefix = if root == "." {
+        String::new()
+    } else {
+        format!("{root}/")
+    };
     input.others = aside::submodules(
         index
             .files()
             .filter(|f| f.rsplit('/').next() == Some(".gitmodules"))
+            .filter_map(|f| f.strip_prefix(&prefix))
             .filter_map(|f| Some((f, std::fs::read_to_string(repo.join(f)).ok()?))),
     );
     Ok(input)

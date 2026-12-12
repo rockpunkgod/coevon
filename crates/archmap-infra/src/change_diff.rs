@@ -86,23 +86,27 @@ fn c_language(file: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-fn parsed_symbols(file: &str, bytes: &[u8]) -> Result<Option<Vec<Span>>, String> {
+fn parsed_symbols(file: &str, bytes: &[u8]) -> Result<Option<FileSymbols>, String> {
+    let mut result = FileSymbols::default();
     if let Some(lang) = c_language(file) {
         let (defs, ok) = c_family::definitions_for_diff(bytes, lang)?;
         if !ok {
             return Ok(None);
         }
-        return Ok(Some(
-            defs.into_iter()
-                .filter(|s| s["kind"] == "function")
-                .map(|s| Span {
-                    name: s["qualified_name"].as_str().unwrap_or("").into(),
-                    signature_hash: s["signature_hash"].as_str().map(Into::into),
-                    lo: s["range"]["start_line"].as_u64().unwrap_or(0),
-                    hi: s["range"]["end_line"].as_u64().unwrap_or(0),
-                })
-                .collect(),
-        ));
+        for s in defs {
+            let spans = match s["kind"].as_str() {
+                Some("function") => &mut result.spans,
+                Some("type") => &mut result.types,
+                _ => continue,
+            };
+            spans.push(Span {
+                name: s["qualified_name"].as_str().unwrap_or("").into(),
+                signature_hash: s["signature_hash"].as_str().map(Into::into),
+                lo: s["range"]["start_line"].as_u64().unwrap_or(0),
+                hi: s["range"]["end_line"].as_u64().unwrap_or(0),
+            });
+        }
+        return Ok(Some(result));
     }
     let suffix = Path::new(file)
         .extension()
@@ -126,12 +130,13 @@ fn parsed_symbols(file: &str, bytes: &[u8]) -> Result<Option<Vec<Span>>, String>
     if tree.root_node().has_error() {
         return Ok(None);
     }
-    let mut result = vec![];
-    walk_ast(tree.root_node(), bytes, &[], &mut result);
+    walk_ast(tree.root_node(), bytes, &[], &mut result.spans);
     Ok(Some(result))
 }
+#[derive(Default)]
 struct FileSymbols {
     spans: Vec<Span>,
+    types: Vec<Span>,
     c_fallback: bool,
 }
 
@@ -140,15 +145,13 @@ fn file_symbols(
     bytes: &[u8],
     legacy: &legacy::Blocks<'_>,
 ) -> Result<Option<FileSymbols>, String> {
-    if let Some(spans) = parsed_symbols(file, bytes)? {
-        return Ok(Some(FileSymbols {
-            spans,
-            c_fallback: false,
-        }));
+    if let Some(symbols) = parsed_symbols(file, bytes)? {
+        return Ok(Some(symbols));
     }
     Ok(legacy.symbols().map(|spans| FileSymbols {
         spans,
         c_fallback: c_language(file).is_some(),
+        ..Default::default()
     }))
 }
 

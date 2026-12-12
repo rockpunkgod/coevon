@@ -1902,6 +1902,16 @@ drill-or = {" "}или{" "}
 drill-maybe = Возможно, { $names }
 drill-function-may-be-code = Функция ({ $verb }) может быть { $names }; в коде несколько функций с таким именем, выберите одну, чтобы войти
 drill-more-not-drawn-2 = Ещё { $more } не нарисовано.
+drill-brief-more = ещё { $more ->
+    [one] { $more } функция
+    [few] { $more } функции
+   *[other] { $more } функций
+    }
+drill-brief-outside-calls = { $outside ->
+    [one] { $outside } вызов
+    [few] { $outside } вызова
+   *[other] { $outside } вызовов
+    } функций библиотеки или внешнего кода
 drill-more = {" "}и ещё { $count }
 
 ## Dispatch review
@@ -2777,7 +2787,6 @@ pmaps-can-t-check-whether = Не удаётся проверить, есть л�
 pmaps-can-t-find-archmap = Папка данных ArchMap не найдена
 pmaps-can-t-read-repository = Не удаётся прочитать имя папки репозитория
 pmaps-there-s-already-file = Там уже есть файл; выберите другое место
-pmaps-pick-whole-project = Эта папка находится внутри проекта. Выберите папку всего проекта — «{ $top }».
 pmaps-map-in-repository = Эта карта лежит в репозитории. Черновик по коду делается только для карт в собственной папке приложения; в репозиторий ничего не записывается.
 pmaps-map-has-steps-now = На этой карте уже есть шаги, поэтому она не перезаписана.
 pmaps-choose-where-map-file = Выберите, где будет файл карты
@@ -2974,7 +2983,7 @@ drill-layers-level-isn-t-recognized = Этот уровень не распоз�
 
 ## Service: code_facts
 code-facts-code-reading-component-installed = Компонент чтения кода, установленный с ArchMap, не найден. Переустановите и попробуйте снова.
-code-facts-project-s-code-folder = Папку кода этого проекта не удаётся прочитать: она должна быть корнем Git-репозитория или не входить ни в один Git-репозиторий.
+code-facts-project-s-code-folder = Не удалось прочитать папку кода проекта. Проверьте доступ к выбранной папке и её репозиторию Git.
 code-facts-code-folder-has-index = В папке кода есть индекс, оставленный другим инструментом; удалите его и попробуйте снова.
 code-facts-reading-code-was-cancelled = Чтение кода отменено.
 code-facts-reading-code-timed-out = Время чтения кода истекло. Так бывает с очень большими проектами; попробуйте позже.
@@ -3063,6 +3072,24 @@ first-map-context-timer = таймер
 first-map-context-frame = цикл обработки кадров
 first-map-context-host = точка расширения хоста
 first-map-step-where = Файл { $file }, строка { $line }.{" "}
+overview-choose-folder = Выберите папку, чтобы открыть её карту
+overview-folder-only = Этот шаг охватывает файлы текущей папки. Откройте файл по ссылке на код.
+overview-no-index = В обзоре папок нет индекса функций. Откройте карту подпапки для просмотра функций и изменений.
+overview-summary = В дереве исходников { $files } файлов и { $dirs } подпапок. Связи показывают правила Kbuild. Откройте папку для просмотра.
+overview-count = Файлов в группе · { $files }
+overview-lane = Дерево исходников
+overview-root = Файлы в корне
+overview-core = Загрузка и ядро
+overview-memory = Память и библиотеки
+overview-storage = Файловые системы и ввод-вывод
+overview-network = Сеть
+overview-devices = Драйверы и звук
+overview-arch = Архитектуры и виртуализация
+overview-security = Безопасность и криптография
+overview-interfaces = Интерфейсы и примеры
+overview-tools = Средства разработки
+overview-docs = Документация и лицензии
+first-map-direct-call = Прямой вызов
 first-map-step-callers-none = Вызовов этой функции не найдено
 first-map-step-callers = В коде { $count ->
     [one] { $count } вызов

@@ -9,11 +9,16 @@ use std::{
 };
 
 /// Takes out of a composed map every step the map check still finds a problem with, so the first map passes the check.
-pub(super) fn settle(mut map: Value, repo: &Path, words: &Words) -> Result<Value, String> {
+pub(super) fn settle(
+    mut map: Value,
+    repo: &Path,
+    source: &Path,
+    words: &Words,
+) -> Result<Value, String> {
     for _ in 0..3 {
         let doc = serde_json::from_value(map.clone())
             .map_err(|e| words.say("first-map-malformed", &[("problem", e.to_string().into())]))?;
-        let problems = check::problems(&doc, repo, repo)?;
+        let problems = check::problems(&doc, repo, source)?;
         if problems.is_empty() {
             return Ok(map);
         }

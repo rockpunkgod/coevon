@@ -86,6 +86,7 @@ enum Command {
     },
     /// 不调模型，用代码事实给仓库起一张草图地图；只写到 --out 或标准输出，不往仓库里写
     FirstMap {
+        /// 只读取这个目录。相对路径从 --repo 指定的仓库或当前目录开始
         #[arg(long)]
         root: Option<PathBuf>,
         #[arg(long)]
@@ -100,6 +101,9 @@ enum Command {
     Build {
         #[arg(long)]
         html: bool,
+        /// 将同一仓库的子目录地图嵌入离线总览，可多次指定
+        #[arg(long, requires = "html")]
+        submap: Vec<PathBuf>,
     },
     Export {
         #[arg(long)]
@@ -419,7 +423,7 @@ fn run(args: Args) -> Result<(), String> {
         Command::Draft { root, out } => {
             return scan::run(args.map, args.repo, root, false, true, out, false)
         }
-        Command::FirstMap { root, out } => return scan::first_map(root, out),
+        Command::FirstMap { root, out } => return scan::first_map(args.repo, root, out),
         _ => {}
     }
     let path = find_map(args.map)?;
@@ -493,8 +497,8 @@ fn run(args: Args) -> Result<(), String> {
                 std::io::stdout().lock(),
             );
         }
-        Command::Build { html } => {
-            return publishing::build(&full, &doc, &bytes, args.repo.as_deref(), html)
+        Command::Build { html, submap } => {
+            return publishing::build(&full, &doc, &bytes, args.repo.as_deref(), html, &submap)
         }
         Command::Export { out } => {
             return publishing::export(&full, &doc, &bytes, args.repo.as_deref(), out.as_deref())
