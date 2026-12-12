@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.0
+# 🗺️ Coevon v1.1
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · **العربية**
 
@@ -12,7 +12,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#البدء-السريع)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-ضوابط-هندسية-صارمة-لا-تعتمد-على-التمني)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 وكلاء الذكاء الاصطناعي يكتبون الكود بسرعة، لكن بمجرد أن يكبر المشروع تظهر المشكلات الحقيقية:
 
-| البرمجة التقليدية بالذكاء الاصطناعي | مع Coevon v1.0 |
+| البرمجة التقليدية بالذكاء الاصطناعي | مع Coevon v1.1 |
 | --- | --- |
 | المخططات المعمارية تصبح قديمة في اليوم نفسه | **مراسي كود Schema 2**: كل خطوة وواجهة مربوطة بالرموز الفعلية ومخطط الاستدعاءات، ويُكتشف أي انحراف تلقائياً |
 | تعديل دالة واحدة يخفي نطاق التأثير الحقيقي | **تحليل الأثر الفوري (`impact`)**: يبرز الخطوات المتأثرة والواجهات وقواعد البيانات والعتاد وأصحاب الأدوار بنقرة واحدة |
@@ -44,7 +44,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 
-## 🚀 أبرز ميزات v1.0
+## 🚀 أبرز ميزات v1.1
 
 - **🪶 الوضع الخفيف افتراضياً + أي وكيل برمجة**: انسخ أوامر تعديل محددة النطاق لـ Claude Code أو Codex أو Cursor؛ التعديلات غير المحفوظة تضيء فوراً على الخريطة وفي صفحة **التعديلات** (داخل/خارج النطاق)، بينما يُفعَّل المسار الصارم كإضافة اختيارية.
 - **🌐 خريطة النظام متعددة المستودعات ومكتبة الوحدات**: تربط عدة مستودعات باستنتاج 6 أنواع من الروابط من الكود (HTTP، الرسائل، IPC، ملفات `.proto`، الحزم، وإطارات CAN/التسلسلي) مع تتبع الأثر عبر المستودعات ومقارنة الوحدات.
@@ -152,23 +152,23 @@ flowchart LR
 
 </div>
 
-> هذه الأوامر تخص إصدار Coevon المرشّح. للإصدارات السابقة، راجع ملف OFFLINE.md المرفق.
+[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # التثبيت في مجلد معزول (بدون الحاجة إلى Python أو .NET SDK)
 .\coevon-install.exe --root D:\Program\Coevon install
 & 'D:\Program\Coevon\Coevon.exe' verify
-& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --map .\docs\arch-map.json open
 
 # التراجع الفوري إلى الإصدار السابق
-& 'D:\Program\Coevon\Coevon.exe' rollback
+# & 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # إنشاء خريطة لمشروع جديد
-coevon first-map --root src
-coevon build --html
-coevon open
+$project = 'D:/Projects/my-app'
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project first-map --out my-app.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json build --html
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json open
 ```
 
 <div dir="rtl">

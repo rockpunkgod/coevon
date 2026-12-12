@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -96,7 +97,7 @@ def native_parts(desktop, destination):
 
     A few Microsoft packages contain only a license address. They are listed with it and marked, never left out.
     """
-    home = Path.home() / ".nuget" / "packages"
+    home = Path(os.environ.get("NUGET_PACKAGES") or Path.home() / ".nuget" / "packages")
     texts = destination / "texts"
     graph = json.loads((desktop / "coevon-desktop.deps.json").read_text("utf8"))
     rows = []
@@ -184,6 +185,8 @@ def main():
         for n in [cbm.name,"LICENSE","THIRD_PARTY_NOTICES.md"]:
             shutil.copyfile(args.cbm_dir/n,tool/n)
         shutil.copyfile(Path(__file__).with_name("OFFLINE.md"),pkg/"OFFLINE.md")
+        for name in ("LICENSE", "NOTICE"):
+            shutil.copyfile(args.source/name, pkg/name)
         n=licenses(roots,payload/"third-party")
         native=native_parts(args.desktop_dir.resolve(),payload/"third-party")
         files={f.relative_to(payload).as_posix():sha(f) for f in sorted(payload.rglob("*")) if f.is_file()}
@@ -199,7 +202,7 @@ def main():
                         shutil.copyfileobj(src,dst,1024*1024)
         stage.rename(output)
         checksum=sha(output)
-        output.with_suffix(".zip.sha256").write_text(f"{checksum}  {output.name}\n","ascii")
+        output.with_suffix(".zip.sha256").write_text(f"{checksum}  {output.name}\n","ascii",newline="\n")
         print(json.dumps({"archive":str(output),"zip_sha256":checksum,"manifest_sha256":sha(manifest),
                           "payload_files":len(files),"dependencies":n,"native_parts":len(native),
                           "license_address_only":[f'{r["name"]} {r["version"]}' for r in native if not r["license_text_bundled"]]}))

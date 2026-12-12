@@ -1,104 +1,130 @@
 name: Release
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/release.yml"
+      - "Cargo.toml"
+      - "packaging/windows/**"
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0.1)"
+        description: "Existing release tag (e.g. v1.1.0)"
         required: true
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 env:
-  CARGO_TERM_COLOR: always
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  PYTHONUTF8: "1"
 
 jobs:
   build-windows:
-    name: Build & Publish Windows x64 Release
+    name: Build and verify the Windows x64 offline package
     runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Resolve release version
-        id: meta
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check version against the source and tag
+        id: version
         shell: pwsh
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
-          $version = $tag -replace '^v', ''
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Releasing Coevon $tag (version $version)"
+          $version = python -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])"
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw 'Invalid workspace version' }
+          if (([xml](Get-Content win/ArchMap.csproj -Raw)).Project.PropertyGroup.Version -cne $version) {
+            throw "Desktop version differs from $version"
+          }
+          if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -and $env:TAG -cne "v$version") {
+            throw "Expected tag v$version"
+          }
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+          "VERSION=$version" >> $env:GITHUB_ENV
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
           targets: x86_64-pc-windows-msvc
-
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2
-
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
 
-      - name: Build Rust binaries (static CRT)
-        shell: pwsh
-        env:
-          RUSTFLAGS: "-C target-feature=+crt-static"
-        run: |
-          $env:COEVON_RELEASE = "${{ steps.meta.outputs.version }}"
-          cargo build --locked --release --target x86_64-pc-windows-msvc `
-            -p archmap-cli -p archmap-host -p archmap-install
-
-      - name: Publish self-contained WinUI 3 desktop app
+      - name: Restore dependencies and verify the pinned code indexer
         shell: pwsh
         run: |
-          dotnet publish win/ArchMap.csproj -c Release -r win-x64 `
-            --self-contained true -p:ContinuousIntegrationBuild=true -p:Version="${{ steps.meta.outputs.version }}" `
-            -o dist/desktop
+          cargo fetch --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet restore win/ArchMap.csproj -r win-x64 -p:SelfContained=true -p:Configuration=Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $archive = "$env:RUNNER_TEMP\cbm.zip"
+          $url = 'https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.9.0/codebase-memory-mcp-windows-amd64.zip'
+          Invoke-WebRequest $url -OutFile $archive -MaximumRetryCount 3
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '92f96896f952e539f0d6cb34d7892a25064b677ccbf808b8f8310ad897e86f2c') {
+            throw 'Unexpected CBM 0.9.0 archive'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath "$env:RUNNER_TEMP\cbm"
 
-      - name: Assemble portable ZIP and SHA-256 checksum
+      - name: Build with the offline installer, manifest and native runtime
         shell: pwsh
         run: |
-          $version = "${{ steps.meta.outputs.version }}"
-          $stage = "dist/Coevon-$version-windows-x86_64"
-          New-Item -ItemType Directory -Force -Path "$stage" | Out-Null
+          $llvm = Get-Command llvm-readobj.exe -ErrorAction SilentlyContinue
+          $reader = if ($llvm) { $llvm.Source } else { "$env:ProgramFiles\LLVM\bin\llvm-readobj.exe" }
+          python packaging/windows/build_release.py --release $env:VERSION --target-dir "$PWD\target" --cbm-dir "$env:RUNNER_TEMP\cbm" --llvm-readobj $reader --out "$PWD\dist"
 
-          Copy-Item "target/x86_64-pc-windows-msvc/release/coevon.exe" "$stage/"
-          Copy-Item "target/x86_64-pc-windows-msvc/release/coevon-host.exe" "$stage/"
-          Copy-Item "target/x86_64-pc-windows-msvc/release/coevon-install.exe" "$stage/"
-          Copy-Item "dist/desktop/*" "$stage/" -Recurse
-          Copy-Item "LICENSE", "NOTICE", "README.md", "README.zh-CN.md" "$stage/"
-
-          $zipPath = "dist/Coevon-$version-windows-x86_64.zip"
-          Compress-Archive -Path "$stage/*" -DestinationPath $zipPath -Force
-
-          $hash = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.ToLowerInvariant()
-          "$hash  Coevon-$version-windows-x86_64.zip" | Out-File -FilePath "$zipPath.sha256" -Encoding ascii -NoNewline
-          Write-Host "SHA256: $hash"
-
-      - name: Smoke test CLI binary
+      - name: Verify the actual ZIP in a private installation
         shell: pwsh
         run: |
-          & "target/x86_64-pc-windows-msvc/release/coevon.exe" --version
-          & "target/x86_64-pc-windows-msvc/release/coevon.exe" --map docs/arch-map.json --repo . where H1
-          & "target/x86_64-pc-windows-msvc/release/coevon.exe" --map docs/arch-map.json --repo . impact H1
+          $zip = "dist\Coevon-$env:VERSION-windows-x86_64.zip"
+          python packaging/windows/rehearse_entries.py $zip --scratch-parent "$env:RUNNER_TEMP\test" --report "$env:RUNNER_TEMP\entries.json"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $cli = "target\x86_64-pc-windows-msvc\release\coevon.exe"
+          & $cli --map docs/arch-map.json --repo . check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $cli --map docs/arch-map.json --repo . where H1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $cli --map docs/arch-map.json --repo . impact H1
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: Coevon ${{ steps.meta.outputs.tag }}
-          generate_release_notes: true
-          files: |
-            dist/Coevon-${{ steps.meta.outputs.version }}-windows-x86_64.zip
-            dist/Coevon-${{ steps.meta.outputs.version }}-windows-x86_64.zip.sha256
+          name: offline-windows
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+
+  publish:
+    name: Publish the verified archive
+    if: github.event_name != 'pull_request'
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-windows
+      - name: Check the transferred ZIP and publish the tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build-windows.outputs.tag }}
+        run: |
+          sha256sum --check --strict *.zip.sha256
+          gh release create "$TAG" *.zip *.zip.sha256 --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "Coevon $TAG" --generate-notes \
+            --notes 'Windows x64 · Verify the ZIP with its SHA-256 file, extract the whole archive and run coevon-install.exe install. See OFFLINE.md for portable use and upgrades.'

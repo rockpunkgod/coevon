@@ -682,9 +682,10 @@ function trace(start, dir) {
 }
 
 // ------------------------------------------------------------------ persistence (per viewer, best effort)
-const KEY = 'archmap:' + (DATA.project || '') + (SOURCE_TREE ? ':source_tree' : '');
+const storageId = (DATA.project || '') + (SOURCE_TREE ? ':source_tree' : '');
+const KEY = 'coevon:' + storageId;
 let saved = {};
-try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+try { saved = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('archmap:' + storageId) || '{}') || {}; } catch (e) { saved = {}; }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(state.saveable())); } catch (e) { /* storage unavailable */ } };
 
 const state = {

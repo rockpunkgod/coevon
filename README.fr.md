@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.0
+# 🗺️ Coevon v1.1
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · **Français** · [Русский](README.ru.md) · [العربية](README.ar.md)
 
@@ -12,7 +12,7 @@ Pointez une étape métier ou une interface matériel/API sur la carte, décrive
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#démarrage-rapide)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-garde-fous-dingénierie-réels-pas-des-voeux-de-prompt)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèmes surgissent :
 
-| Codage IA traditionnel | Avec Coevon v1.0 |
+| Codage IA traditionnel | Avec Coevon v1.1 |
 | --- | --- |
 | Les schémas d'architecture deviennent obsolètes dès le premier jour | **Ancres de code Schema 2** : chaque étape/interface est liée aux symboles réels et graphes d'appels ; toute dérive est détectée automatiquement |
 | Modifier une fonction cache son rayon d'impact réel | **Analyse d'impact en direct (`impact`)** : met en évidence étapes amont/aval, périphériques, bases de données, APIs et responsables |
@@ -42,7 +42,7 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 
 ---
 
-## 🚀 Points forts de la v1.0
+## 🚀 Points forts de la v1.1
 
 - **🪶 Mode léger par défaut + tout Agent** : copiez des fiches de modification cadrées pour Claude Code, Codex ou Cursor ; les modifications non commitées s'allument sur la carte et dans la page **Modifications** (dans/hors périmètre). Le flux strict avec worktrees devient une extension activable.
 - **🌐 Carte système multi-dépôts & Bibliothèque de modules** : relie plusieurs dépôts via 6 types de liens inférés du code (HTTP, files/sujets, IPC, `.proto`/en-têtes, paquets, trames CAN/série), trace l'impact inter-dépôts et compare les modules côte à côte.
@@ -144,23 +144,23 @@ Mesures réelles sur la même machine Windows 11 x64 :
 
 ## 🚀 Démarrage rapide
 
-> Ces commandes concernent la version candidate de Coevon. Pour les versions antérieures, consultez le fichier OFFLINE.md fourni.
+[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # Installation dans un dossier isolé (aucun Python ni .NET SDK requis)
 .\coevon-install.exe --root D:\Program\Coevon install
 & 'D:\Program\Coevon\Coevon.exe' verify
-& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --map .\docs\arch-map.json open
 
 # Retour arrière instantané
-& 'D:\Program\Coevon\Coevon.exe' rollback
+# & 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # Cartographier un nouveau projet
-coevon first-map --root src
-coevon build --html
-coevon open
+$project = 'D:/Projects/my-app'
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project first-map --out my-app.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json build --html
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json open
 ```
 
 ---

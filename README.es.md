@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.0
+# 🗺️ Coevon v1.1
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **Español** · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
@@ -12,7 +12,7 @@ Señala un paso de negocio o una interfaz de hardware/API en el mapa, describe l
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#inicio-rápido)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-barreras-de-ingeniería-reales-sin-depender-de-prompts)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece aparecen los problemas reales:
 
-| Programación tradicional con IA | Con Coevon v1.0 |
+| Programación tradicional con IA | Con Coevon v1.1 |
 | --- | --- |
 | Los diagramas de arquitectura quedan obsoletos el mismo día | **Anclas de código Schema 2**: cada paso e interfaz se vincula a símbolos reales y grafos de llamadas; la deriva se detecta automáticamente |
 | Cambiar una función oculta su radio de impacto real | **Análisis de impacto en vivo (`impact`)**: resalta pasos aguas arriba/abajo, periféricos, bases de datos, APIs y responsables en un clic |
@@ -42,7 +42,7 @@ Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece ap
 
 ---
 
-## 🚀 Destacados de v1.0
+## 🚀 Destacados de v1.1
 
 - **🪶 Modo ligero por defecto + cualquier Agent**: copia órdenes de cambio con alcance exacto para Claude Code, Codex o Cursor; los cambios del workspace se iluminan al instante en el mapa y en la página **Cambios** (dentro/fuera de alcance). El flujo estricto con worktrees se activa como extensión opcional.
 - **🌐 Mapa de sistema multi-repositorio y Biblioteca de módulos**: conecta múltiples repositorios deduciendo 6 tipos de enlaces entre repos (HTTP, colas/temas, IPC, `.proto`/headers, paquetes, tramas CAN/serie), traza el impacto entre repos y compara módulos lado a lado.
@@ -144,23 +144,23 @@ Mediciones reales en la misma máquina Windows 11 x64:
 
 ## 🚀 Inicio rápido
 
-> Estos comandos corresponden a la versión candidata de Coevon. Para versiones anteriores, consulta el archivo OFFLINE.md incluido.
+[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # Instalación en directorio aislado (sin Python ni .NET SDK previos)
 .\coevon-install.exe --root D:\Program\Coevon install
 & 'D:\Program\Coevon\Coevon.exe' verify
-& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --map .\docs\arch-map.json open
 
 # Reversión instantánea a la versión anterior
-& 'D:\Program\Coevon\Coevon.exe' rollback
+# & 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # Mapear un proyecto nuevo
-coevon first-map --root src
-coevon build --html
-coevon open
+$project = 'D:/Projects/my-app'
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project first-map --out my-app.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json build --html
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json open
 ```
 
 ---

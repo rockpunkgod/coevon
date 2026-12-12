@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.0
+# 🗺️ Coevon v1.1
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Français](README.fr.md) · **Русский** · [العربية](README.ar.md)
 
@@ -12,7 +12,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#быстрый-старт)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-жёсткие-инженерные-ограничения-не-просьбы-в-промпте)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ИИ-агенты быстро генерируют код, но в реальных проектах сразу возникают системные проблемы:
 
-| Обычная разработка с ИИ | С Coevon v1.0 |
+| Обычная разработка с ИИ | С Coevon v1.1 |
 | --- | --- |
 | Архитектурные схемы устаревают в день создания | **Якоря кода Schema 2**: каждый шаг и интерфейс привязан к реальным символам и графам вызовов — дрейф виден сразу |
 | Непонятно, что сломается при правке одной функции | **Анализ влияния (`impact`)**: мгновенно показывает зависимые шаги, периферию, БД, API и владельцев ролей |
@@ -42,7 +42,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 
-## 🚀 Главное в v1.0
+## 🚀 Главное в v1.1
 
 - **🪶 Лёгкий режим по умолчанию + любой Agent**: копируйте задания с точными границами для Claude Code, Codex или Cursor; незакоммиченные правки мгновенно подсвечиваются на карте и на странице **Изменения** (в рамках / вне рамок). Строгий режим с worktree включается как расширение.
 - **🌐 Мультирепозиторная карта системы и Библиотека модулей**: объединяет несколько репозиториев с автоопределением 6 типов связей (HTTP, очереди/топики, IPC, `.proto`/заголовки, пакеты, кадры CAN/UART), считает кросс-репозиторное влияние и сравнивает модули бок о бок.
@@ -144,23 +144,23 @@ flowchart LR
 
 ## 🚀 Быстрый старт
 
-> Команды ниже предназначены для релиз-кандидата Coevon. Для предыдущих версий см. файл OFFLINE.md в архиве.
+[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # Установка в отдельный каталог (без Python и .NET SDK)
 .\coevon-install.exe --root D:\Program\Coevon install
 & 'D:\Program\Coevon\Coevon.exe' verify
-& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --map .\docs\arch-map.json open
 
 # Мгновенный откат к предыдущей версии
-& 'D:\Program\Coevon\Coevon.exe' rollback
+# & 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # Создание карты нового проекта
-coevon first-map --root src
-coevon build --html
-coevon open
+$project = 'D:/Projects/my-app'
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project first-map --out my-app.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json build --html
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json open
 ```
 
 ---

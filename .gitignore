@@ -3,7 +3,7 @@ __pycache__/
 [Bb]in/
 [Oo]bj/
 .vs/
-# ArchMap renders this view with the current checkout and engine paths.
+# Coevon renders this view with the current checkout and engine paths.
 /docs/arch-map.md
 
 /target/
