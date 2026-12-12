@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.0
+# 🗺️ Coevon v1.1
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · **Français** · [Русский](README.ru.md) · [العربية](README.ar.md)
 
@@ -12,7 +12,7 @@ Pointez une étape métier ou une interface matériel/API sur la carte, décrive
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#démarrage-rapide)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-garde-fous-dingénierie-réels-pas-des-voeux-de-prompt)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèmes surgissent :
 
-| Codage IA traditionnel | Avec Coevon v1.0 |
+| Codage IA traditionnel | Avec Coevon v1.1 |
 | --- | --- |
 | Les schémas d'architecture deviennent obsolètes dès le premier jour | **Ancres de code Schema 2** : chaque étape/interface est liée aux symboles réels et graphes d'appels ; toute dérive est détectée automatiquement |
 | Modifier une fonction cache son rayon d'impact réel | **Analyse d'impact en direct (`impact`)** : met en évidence étapes amont/aval, périphériques, bases de données, APIs et responsables |
@@ -42,14 +42,14 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 
 ---
 
-## 🚀 Points forts de la v1.0
+## 🚀 Points forts de la v1.1
 
 - **🪶 Mode léger par défaut + tout Agent** : copiez des fiches de modification cadrées pour Claude Code, Codex ou Cursor ; les modifications non commitées s'allument sur la carte et dans la page **Modifications** (dans/hors périmètre). Le flux strict avec worktrees devient une extension activable.
 - **🌐 Carte système multi-dépôts & Bibliothèque de modules** : relie plusieurs dépôts via 6 types de liens inférés du code (HTTP, files/sujets, IPC, `.proto`/en-têtes, paquets, trames CAN/série), trace l'impact inter-dépôts et compare les modules côte à côte.
 - **🧩 Assemblage & adaptation multi-dépôts** : composez un nouveau projet dans le **Plateau d'assemblage** (*tel quel*, *adapter* ou *référence*) avec suivi du commit d'origine.
 - **🌍 Interface bilingue en direct via Mozilla Fluent** : bascule instantanée **Chinois / Anglais** sans redémarrage (les 4 autres langues de l'ONU sont en cours).
 
-- **⚡ Première carte en quelques secondes sans LLM (`archmap first-map`)** : génère hors ligne une carte complète, explorable et validée par `archmap check` en **2,8–8,2 s** (mesuré sur 7 dépôts réels : `rustls` 2,8 s, `pip` 5,0 s, `tokio` 5,1 s, `libjpeg-turbo` 5,5 s, `networkx` 6,8 s, `mitmproxy` 8,2 s).
+- **⚡ Première carte en quelques secondes sans LLM (`coevon first-map`)** : génère hors ligne une carte complète, explorable et validée par `coevon check` en **2,8–8,2 s** (mesuré sur 7 dépôts réels : `rustls` 2,8 s, `pip` 5,0 s, `tokio` 5,1 s, `libjpeg-turbo` 5,5 s, `networkx` 6,8 s, `mitmproxy` 8,2 s).
 - **🔬 Exploration infinie par couches (Carte → Étape / Interface → Fonction → Code)** : double-cliquez pour descendre jusqu'à n'importe quelle fonction et ses appelants/appelés avec fil d'Ariane (`Esc` / `Alt+←`), pliage intelligent des utilitaires courants et mise en évidence en direct des fonctions modifiées.
 - **✍️ Affinage par Agent élément par élément (`arch-map.update.json`)** : acceptez ou refusez chaque renommage, description ou regroupement avec contrôle automatique.
 - **🧭 Pilotage renforcé** : verdicts critère par critère, comparaison prévu vs. modifié, boîte « En attente de décision », annulation d'un merge en un clic et suivi d'usage/limites.
@@ -79,13 +79,13 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 - **Commit explicite & merge fast-forward** : examinez chaque diff dans le Centre de tâches (ou ouvrez le worktree dans VS Code en un clic) puis validez explicitement le merge.
 
 ### 4. 🖥️ Finition native Windows 11 × Cœur Rust
-Architecture propre en trois processus : **`archmap-desktop.exe`** (WinUI 3 + Win2D), **`archmap-host.exe`** (règles, machine à états, SQLite et filtrage des secrets en Rust) et **`archmap.exe`** (CLI + serveur MCP en Rust).
+Architecture propre en trois processus : **`coevon-desktop.exe`** (WinUI 3 + Win2D), **`coevon-host.exe`** (règles, machine à états, SQLite et filtrage des secrets en Rust) et **`coevon.exe`** (CLI + serveur MCP en Rust).
 - Matériaux Mica/Acrylic, thèmes clair/sombre, divulgation progressive **L0 / L1 / L2**, zone de lecture chat de **73 %**, respect de la réduction d'animations et du haut DPI.
-- **Zéro prérequis** : le ZIP Windows embarque tous les runtimes (sans Python ni .NET SDK), avec `archmap-install.exe` pour installation isolée, contrôle SHA-256 et `rollback` en une commande.
+- **Zéro prérequis** : le ZIP Windows embarque tous les runtimes (sans Python ni .NET SDK), avec `coevon-install.exe` pour installation isolée, contrôle SHA-256 et `rollback` en une commande.
 
 ### 5. 🔌 Serveur MCP natif & export HTML hors ligne
-- Connectez **Cursor, Claude Code et Codex** via `archmap mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` et `--read-only`).
-- Exportez une carte HTML interactive autonome avec `archmap build --html`.
+- Connectez **Cursor, Claude Code et Codex** via `coevon mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` et `--read-only`).
+- Exportez une carte HTML interactive autonome avec `coevon build --html`.
 
 ---
 
@@ -144,21 +144,23 @@ Mesures réelles sur la même machine Windows 11 x64 :
 
 ## 🚀 Démarrage rapide
 
+[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+
 ```powershell
 # Installation dans un dossier isolé (aucun Python ni .NET SDK requis)
-.\archmap-install.exe --root D:\Program\ArchMap-Rust install
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+.\coevon-install.exe --root D:\Program\Coevon install
+& 'D:\Program\Coevon\Coevon.exe' verify
 
 # Retour arrière instantané
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+# & 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # Cartographier un nouveau projet
-archmap first-map --root src
-archmap build --html
-archmap open
+$project = 'D:/Projects/my-app'
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project first-map --out my-app.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json build --html
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json open
 ```
 
 ---
@@ -168,9 +170,9 @@ archmap open
 ```json
 {
   "mcpServers": {
-    "archmap": {
-      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
-      "args": ["--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
+    "coevon": {
+      "command": "D:/Program/Coevon/Coevon.exe",
+      "args": ["launch", "--cli", "--","--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
     }
   }
 }

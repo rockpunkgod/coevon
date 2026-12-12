@@ -40,7 +40,7 @@ public static class Engine
     {
         var chosen = Environment.GetEnvironmentVariable("ARCHMAP_CLI");
         if (!string.IsNullOrWhiteSpace(chosen) && Path.IsPathFullyQualified(chosen) && File.Exists(chosen)) return chosen;
-        var bundled = Path.Combine(AppContext.BaseDirectory, "archmap.exe");
+        var bundled = Path.Combine(AppContext.BaseDirectory, "coevon.exe");
         return File.Exists(bundled) ? bundled : throw new LoadError(Tr.T("engine-installation-incomplete-archmap-exe"));
     }
 

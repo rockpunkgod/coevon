@@ -16,7 +16,7 @@ body:
       label: Steps to reproduce
       description: Exact commands or UI clicks to reproduce the issue.
       placeholder: |
-        1. Run `archmap first-map --root src --out docs/arch-map.json`
+        1. Run `coevon first-map --root src --out docs/arch-map.json`
         2. Open the generated map in Coevon desktop
         3. ...
     validations:

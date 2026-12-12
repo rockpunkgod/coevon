@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.0
+# 🗺️ Coevon v1.1
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Français](README.fr.md) · **Русский** · [العربية](README.ar.md)
 
@@ -12,7 +12,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#быстрый-старт)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-жёсткие-инженерные-ограничения-не-просьбы-в-промпте)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ИИ-агенты быстро генерируют код, но в реальных проектах сразу возникают системные проблемы:
 
-| Обычная разработка с ИИ | С Coevon v1.0 |
+| Обычная разработка с ИИ | С Coevon v1.1 |
 | --- | --- |
 | Архитектурные схемы устаревают в день создания | **Якоря кода Schema 2**: каждый шаг и интерфейс привязан к реальным символам и графам вызовов — дрейф виден сразу |
 | Непонятно, что сломается при правке одной функции | **Анализ влияния (`impact`)**: мгновенно показывает зависимые шаги, периферию, БД, API и владельцев ролей |
@@ -42,16 +42,16 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 
-## 🚀 Главное в v1.0
+## 🚀 Главное в v1.1
 
 - **🪶 Лёгкий режим по умолчанию + любой Agent**: копируйте задания с точными границами для Claude Code, Codex или Cursor; незакоммиченные правки мгновенно подсвечиваются на карте и на странице **Изменения** (в рамках / вне рамок). Строгий режим с worktree включается как расширение.
 - **🌐 Мультирепозиторная карта системы и Библиотека модулей**: объединяет несколько репозиториев с автоопределением 6 типов связей (HTTP, очереди/топики, IPC, `.proto`/заголовки, пакеты, кадры CAN/UART), считает кросс-репозиторное влияние и сравнивает модули бок о бок.
 - **🧩 Сборка и адаптация из нескольких репозиториев**: собирайте модули в **Лоток сборки** (*как есть*, *доработать* или *как образец*) с фиксацией исходного коммита.
 - **🌍 Переключение языка интерфейса на лету через Mozilla Fluent**: мгновенное переключение **Китайский / Английский** без перезапуска (остальные 4 языка ООН в работе).
 
-- **⚡ Первая карта за секунды без LLM (`archmap first-map`)**: строит полную, детализируемую и проходящую `archmap check` карту за **2,8–8,2 с** без вызова моделей и интернета (замерено на 7 реальных проектах: `rustls` 2,8 с, `pip` 5,0 с, `tokio` 5,1 с, `libjpeg-turbo` 5,5 с, `networkx` 6,8 с, `mitmproxy` 8,2 с).
+- **⚡ Первая карта за секунды без LLM (`coevon first-map`)**: строит полную, детализируемую и проходящую `coevon check` карту за **2,8–8,2 с** без вызова моделей и интернета (замерено на 7 реальных проектах: `rustls` 2,8 с, `pip` 5,0 с, `tokio` 5,1 с, `libjpeg-turbo` 5,5 с, `networkx` 6,8 с, `mitmproxy` 8,2 с).
 - **🔬 Бесконечное погружение по слоям (Карта → Этап / Шаг / Интерфейс → Функция → Код)**: двойной клик открывает функции и граф вызовов с хлебными крошками (`Esc` / `Alt+←`), умным сворачиванием частых утилит и живой подсветкой изменяемых функций.
-- **✍️ Пошаговая доработка карты агентом (`arch-map.update.json`)**: принимайте или отклоняйте каждое переименование и описание по отдельности с автопроверкой `archmap check`.
+- **✍️ Пошаговая доработка карты агентом (`arch-map.update.json`)**: принимайте или отклоняйте каждое переименование и описание по отдельности с автопроверкой `coevon check`.
 - **🧭 Расширенный контроль**: вердикты по каждому критерию, сравнение плана с фактом, список ожидающих решений, откат слияния в один клик и учёт лимитов.
 
 ---
@@ -79,13 +79,13 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 - **Явный коммит и fast-forward слияние**: просмотр diff в широкоэкранном Центре задач (или открытие worktree в VS Code в один клик) и явное подтверждение слияния.
 
 ### 4. 🖥️ Нативный Windows 11 × Ядро на Rust
-Чистая трёхпроцессная архитектура: **`archmap-desktop.exe`** (WinUI 3 + Win2D), **`archmap-host.exe`** (правила, конечный автомат, SQLite, маскирование секретов на Rust) и **`archmap.exe`** (CLI + MCP-сервер на Rust).
+Чистая трёхпроцессная архитектура: **`coevon-desktop.exe`** (WinUI 3 + Win2D), **`coevon-host.exe`** (правила, конечный автомат, SQLite, маскирование секретов на Rust) и **`coevon.exe`** (CLI + MCP-сервер на Rust).
 - Нативные материалы Mica/Acrylic, светлая/тёмная темы, прогрессивное раскрытие **L0 / L1 / L2**, **73%** области чтения в чате, поддержка уменьшения анимации и высокого DPI.
-- **Ноль предварительных зависимостей**: портативный ZIP для Windows содержит все рантаймы (Python и .NET SDK не требуются), а `archmap-install.exe` обеспечивает установку в отдельный каталог, проверку SHA-256 и откат `rollback` одной командой.
+- **Ноль предварительных зависимостей**: портативный ZIP для Windows содержит все рантаймы (Python и .NET SDK не требуются), а `coevon-install.exe` обеспечивает установку в отдельный каталог, проверку SHA-256 и откат `rollback` одной командой.
 
 ### 5. 🔌 Нативный MCP-сервер и оффлайн-экспорт HTML
-- Подключение **Cursor, Claude Code и Codex** через `archmap mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` и `--read-only`).
-- Экспорт автономной интерактивной HTML-карты командой `archmap build --html`.
+- Подключение **Cursor, Claude Code и Codex** через `coevon mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` и `--read-only`).
+- Экспорт автономной интерактивной HTML-карты командой `coevon build --html`.
 
 ---
 
@@ -144,21 +144,23 @@ flowchart LR
 
 ## 🚀 Быстрый старт
 
+[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+
 ```powershell
 # Установка в отдельный каталог (без Python и .NET SDK)
-.\archmap-install.exe --root D:\Program\ArchMap-Rust install
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+.\coevon-install.exe --root D:\Program\Coevon install
+& 'D:\Program\Coevon\Coevon.exe' verify
 
 # Мгновенный откат к предыдущей версии
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+# & 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # Создание карты нового проекта
-archmap first-map --root src
-archmap build --html
-archmap open
+$project = 'D:/Projects/my-app'
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project first-map --out my-app.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json build --html
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json open
 ```
 
 ---
@@ -168,9 +170,9 @@ archmap open
 ```json
 {
   "mcpServers": {
-    "archmap": {
-      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
-      "args": ["--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
+    "coevon": {
+      "command": "D:/Program/Coevon/Coevon.exe",
+      "args": ["launch", "--cli", "--","--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
     }
   }
 }

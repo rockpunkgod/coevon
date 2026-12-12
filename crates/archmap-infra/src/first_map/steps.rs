@@ -8,7 +8,10 @@ use super::{
     MAX_CODE, MAX_STEPS,
 };
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+};
 
 /// A stage takes more steps than its size suggests, up to `MAX_STEPS`, while another step still reaches this many files
 /// no step reaches yet.
@@ -94,8 +97,17 @@ pub(super) fn stage(
             + 10.0 * f64::from(u8::from(code.start == Some(i) || code.entries.contains(&i)))
     };
     let size = |i: usize| defs[i].end_line.saturating_sub(defs[i].line);
+    // Hundreds of helpers in a single implementation used to fill every
+    // available slot. Grow the usual budget with the breadth of the part;
+    // a pick reaching several new files can still earn an extra slot.
+    let breadth = members
+        .iter()
+        .map(|&i| &defs[i].file)
+        .collect::<HashSet<_>>()
+        .len();
     let want = ((members.len() as f64).sqrt().round() as usize)
         .clamp(2, MAX_STEPS)
+        .min(4 + breadth.ilog2() as usize)
         .min(members.len());
     // A few functions whose calls together reach most of the stage's files: what it does, not its small helpers. A new
     // file counts most; more functions in files already reached count a little.
@@ -134,7 +146,15 @@ pub(super) fn stage(
             break;
         }
         // Past the stage's usual size, a step has to bring in files no step reaches yet.
-        if picks.len() >= want && new_files(i) < MORE_FILES {
+        let fresh = new_files(i);
+        if picks.len() >= want && fresh < MORE_FILES {
+            break;
+        }
+        // Leave room for files with no path from the main selections, while
+        // keeping at least half of a very broad part for the principal steps.
+        let remaining = breadth - files.len() - fresh;
+        let reserve = remaining.div_ceil(MAX_CODE).min(MAX_STEPS / 2);
+        if picks.len() + reserve >= MAX_STEPS {
             break;
         }
         let anchor = code.anchor(i);
@@ -225,6 +245,134 @@ pub(super) fn stage(
         nodes,
         lane: code.lane(&picks),
     })
+}
+
+/// Independent callbacks and isolated modules often have no direct path from a
+/// main step. Give them their own code locations, grouped within their part.
+/// They are not callees of the preceding step or of each other.
+pub(super) fn include_missing_files(
+    code: &Code,
+    parts: &Parts,
+    stage_parts: &[usize],
+    stages: &mut [Value],
+    taken: &mut Taken,
+    valid: &mut dyn FnMut(&str) -> bool,
+    words: &super::Words,
+) {
+    let reached = super::coverage::reached(code, &taken.assigned);
+    if reached.len() == code.weights.len() {
+        return;
+    }
+    let mut missing = vec![BTreeMap::<&str, Vec<usize>>::new(); parts.len()];
+    for (i, f) in code.defs.iter().enumerate() {
+        if !reached.contains(f.file.as_str()) {
+            missing[parts.part_of[i]]
+                .entry(&f.file)
+                .or_default()
+                .push(i);
+        }
+    }
+    let targets: HashSet<_> = code.input.hands_off.iter().map(|e| e.to.as_str()).collect();
+    for (stage, &p) in stages.iter_mut().zip(stage_parts) {
+        let sid = stage["id"].as_str().unwrap().to_owned();
+        let nodes = stage["nodes"].as_array_mut().unwrap();
+        let capacity = (MAX_STEPS - nodes.len()) * MAX_CODE;
+        let mut selected = Vec::new();
+        for choices in missing[p].values_mut() {
+            if selected.len() == capacity {
+                break;
+            }
+            choices.sort_by_key(|&i| {
+                let f = code.defs[i];
+                (
+                    Reverse(
+                        code.input.registrations.contains_key(&f.key)
+                            || code.input.startup.contains_key(&f.key)
+                            || code.input.exports.contains_key(&f.key)
+                            || targets.contains(f.key.as_str()),
+                    ),
+                    Reverse(code.scored_contexts(i)),
+                    Reverse(code.callees[i].len()),
+                    Reverse(f.end_line.saturating_sub(f.line)),
+                    f.line,
+                    &f.name,
+                )
+            });
+            for &i in choices.iter() {
+                let anchor = code.anchor(i);
+                if !taken.used.contains(&anchor) && valid(&anchor) {
+                    taken.used.insert(anchor.clone());
+                    selected.push((i, anchor));
+                    break;
+                }
+            }
+        }
+        for chunk in selected.chunks(MAX_CODE) {
+            let id = format!("{sid}{}", nodes.len() + 1);
+            for (i, _) in chunk {
+                taken.assigned[*i] = Some(id.clone());
+            }
+            let first = code.defs[chunk[0].0];
+            let title = if chunk.len() == 1 {
+                short(&first.name)
+            } else {
+                words.say(
+                    "first-map-more-files",
+                    &[
+                        ("file", last_segment(&first.file).into()),
+                        ("count", (chunk.len() as i64).into()),
+                    ],
+                )
+            };
+            let locations: Vec<_> = chunk.iter().map(|(_, anchor)| anchor).collect();
+            let names: Vec<_> = chunk
+                .iter()
+                .take(3)
+                .map(|(i, _)| short(&code.defs[*i].name))
+                .collect();
+            let what = words.say(
+                "first-map-more-files-detail",
+                &[("names", words.list(&names).into())],
+            );
+            nodes.push(json!({"id": id, "title": title, "what": what, "code": locations}));
+        }
+    }
+}
+
+/// A file and a name can denote multiple definitions, for instance the two
+/// arms of an #ifdef. Remember only the choices a name alone cannot express.
+pub(super) fn remember_definitions(code: &Code, taken: &Taken, stages: &mut [Value]) {
+    let mut counts = HashMap::new();
+    for f in &code.input.definitions {
+        *counts.entry((&f.file, &f.name)).or_insert(0usize) += 1;
+    }
+    let mut choices = HashMap::new();
+    for (i, step) in taken.assigned.iter().enumerate() {
+        let f = code.defs[i];
+        if step.is_some() && counts[&(&f.file, &f.name)] > 1 {
+            choices.insert(code.anchor(i), f.line);
+        }
+    }
+    if choices.is_empty() {
+        return;
+    }
+    for node in stages
+        .iter_mut()
+        .flat_map(|s| s["nodes"].as_array_mut().unwrap())
+    {
+        let hints: serde_json::Map<_, _> = node["code"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|s| {
+                let key = s.as_str()?;
+                Some((key.to_owned(), (*choices.get(key)?).into()))
+            })
+            .collect();
+        if !hints.is_empty() {
+            node["code_lines"] = Value::Object(hints);
+        }
+    }
 }
 
 /// What a step does, in facts only: where it is, who calls it (and how many of them from other stages), what it calls,

@@ -179,7 +179,7 @@ mod tests {
                 license: Some(&gpl),
             }],
             240,
-            "archmap check",
+            "coevon check",
         );
         assert!(
             text.contains("Agent 要读 1 个文件、约 40 行；来源仓库一共 240 个源文件"),

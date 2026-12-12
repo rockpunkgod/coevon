@@ -17,10 +17,7 @@ const CBM: &str = "tools/cbm-0.9.0/codebase-memory-mcp.exe";
 const ICON: &str = "Coevon.ico";
 const RELEASE_ICON: &str = "Assets/archmap.ico";
 #[derive(Parser)]
-#[command(
-    version,
-    about = "ArchMap Rust Edition offline per-user installation manager"
-)]
+#[command(name = "coevon-install", version = option_env!("COEVON_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION")), about = "Coevon offline per-user installation manager")]
 struct Args {
     #[arg(long, global = true)]
     root: Option<PathBuf>,
@@ -141,7 +138,7 @@ impl Install {
             temp.persist_noclobber(&marker)?;
         }
         if fs::read_to_string(package::checked_file(&root, "archmap-rust.root")?)? != MARKER {
-            return Err("Directory is not an ArchMap Rust installation".into());
+            return Err("Directory is not a Coevon installation".into());
         }
         Ok(Self { root })
     }
@@ -222,7 +219,7 @@ impl Install {
         }
         // The small first-install launcher remains the compatible entry point for
         // format 1. Both product binaries and all app assets are release-local.
-        let launcher = self.root.join("ArchMap Rust.exe");
+        let launcher = self.root.join("Coevon.exe");
         if !launcher.exists() {
             let mut tmp = tempfile::NamedTempFile::new_in(&self.root)?;
             std::io::copy(&mut File::open(std::env::current_exe()?)?, &mut tmp)?;
@@ -250,24 +247,25 @@ impl Install {
     }
     fn launch(&self, cli: bool, args: &[OsString]) -> R<ExitCode> {
         let (p, m) = self.release(&self.active()?.current)?;
-        let name = if cli {
-            "archmap.exe"
-        } else {
-            "archmap-desktop.exe"
-        };
-        let path = package::checked_file(&p, name)?;
-        // The window is a small launcher. Its code, the task host and the engine are separate files, so all of them
-        // are checked. Older releases list only some of these.
-        let parts: &[&str] = if cli {
-            &["archmap.exe"]
-        } else {
-            &[
+        let modern = m.files.contains_key("coevon.exe");
+        let parts: &[&str] = match (modern, cli) {
+            (true, true) => &["coevon.exe"],
+            (true, false) => &[
+                "coevon-desktop.exe",
+                "coevon-desktop.dll",
+                "coevon-host.exe",
+                "coevon.exe",
+            ],
+            (false, true) => &["archmap.exe"],
+            (false, false) => &[
                 "archmap-desktop.exe",
                 "archmap-desktop.dll",
                 "archmap-host.exe",
                 "archmap.exe",
-            ]
+            ],
         };
+        let path = package::checked_file(&p, parts[0])?;
+        // Some early releases list only the launcher and CLI.
         for part in parts {
             let Some(expected) = m.files.get(*part) else {
                 continue;
@@ -297,10 +295,18 @@ fn run() -> R<ExitCode> {
     let root = match args.root {
         Some(p) => p,
         None if installed => home.to_owned(),
-        None => PathBuf::from(
-            std::env::var_os("LOCALAPPDATA").ok_or("Pass --root or set LOCALAPPDATA")?,
-        )
-        .join("Programs/ArchMap-Rust"),
+        None => {
+            let base = PathBuf::from(
+                std::env::var_os("LOCALAPPDATA").ok_or("Pass --root or set LOCALAPPDATA")?,
+            );
+            let old = base.join("Programs/ArchMap-Rust");
+            let new = base.join("Programs/Coevon");
+            if !new.exists() && old.join("archmap-rust.root").is_file() {
+                old
+            } else {
+                new
+            }
+        }
     };
     match args.command {
         Some(Action::Install {
@@ -351,7 +357,7 @@ fn run() -> R<ExitCode> {
 }
 fn main() -> ExitCode {
     run().unwrap_or_else(|e| {
-        eprintln!("ArchMap installer: {e}");
+        eprintln!("Coevon installer: {e}");
         ExitCode::FAILURE
     })
 }

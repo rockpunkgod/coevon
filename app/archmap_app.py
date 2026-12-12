@@ -47,7 +47,7 @@ def main():
     args = parser.parse_args()
     if sys.platform == 'win32':
         try:
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('ArchMap.Desktop')
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Coevon.Desktop')
         except Exception:
             pass
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)

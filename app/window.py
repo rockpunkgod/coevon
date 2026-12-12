@@ -802,7 +802,7 @@ class MainWindow(QMainWindow):
         if not self.data or not self.data.problems:
             return
         self.info.show_message('地图和代码对不上：' + '；'.join(self.data.problems[:4]) + (' 等' if len(self.data.problems) > 4 else '') +
-                               '。让 Agent 运行 archmap check 修好。', 9000)
+                               '。让 Agent 运行 coevon check 修好。', 9000)
 
     # ------------------------------------------------------------------ change notes and the change list
     def copy(self, text, msg):

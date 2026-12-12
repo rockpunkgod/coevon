@@ -24,7 +24,7 @@ public static class FixtureWindow {
    if(p!=processId || !IsWindowVisible(h)) return true;
    var cls=new StringBuilder(128);var text=new StringBuilder(512);
    GetClassName(h,cls,cls.Capacity);GetWindowText(h,text,text.Capacity);
-   if(cls.ToString()!="WinUIDesktopWin32WindowClass" || !text.ToString().Contains("\u67b6\u6784\u5730\u56fe"))return true;
+   if(cls.ToString()!="WinUIDesktopWin32WindowClass" || !text.ToString().Contains("Coevon"))return true;
    found=h;return false;
   },IntPtr.Zero);return found;
  }
@@ -37,9 +37,9 @@ if([string]::IsNullOrWhiteSpace($selected)){throw 'Fixture requires one business
 if([string]::IsNullOrWhiteSpace($env:ARCHMAP_DESKTOP_STATE) -or (Test-Path -LiteralPath $env:ARCHMAP_DESKTOP_STATE)){throw 'A fresh private workspace state path is required by this rehearsal'}
 $windowData=Join-Path (Split-Path -Parent $env:ARCHMAP_DESKTOP_STATE) 'window'
 if(Test-Path -LiteralPath $windowData){throw 'A fresh private window data path is required by this rehearsal'}
-$windowTitle=-join([char[]](0x67b6,0x6784,0x5730,0x56fe))
+$windowTitle='Coevon'
 $expected=(Get-Item -LiteralPath $ExpectedExecutable).FullName
-$priorIds=@(Get-Process -Name archmap-desktop -ErrorAction SilentlyContinue | Where-Object Path -eq $expected | Select-Object -ExpandProperty Id)
+$priorIds=@(Get-Process -Name coevon-desktop -ErrorAction SilentlyContinue | Where-Object Path -eq $expected | Select-Object -ExpandProperty Id)
 $owned=$null
 $nativeProcess=[intptr]::Zero
 try {
@@ -48,7 +48,7 @@ try {
  $deadline=[DateTime]::UtcNow.AddSeconds(16)
  $handle=[intptr]::Zero
  do {
-  $owned=Get-Process -Name archmap-desktop -ErrorAction SilentlyContinue |
+  $owned=Get-Process -Name coevon-desktop -ErrorAction SilentlyContinue |
    Where-Object {$_.Path -eq $expected -and $_.Id -notin $priorIds} | Select-Object -First 1
   if($owned) { $handle=[FixtureWindow]::Find($owned.Id) }
   if($handle -ne [intptr]::Zero){break}
@@ -67,8 +67,8 @@ try {
   $root=$ae::FromHandle($handle)
   $rootPid=$root.Current.ProcessId; $rootHwnd=[int64]$root.Current.NativeWindowHandle; $rootName=[string]$root.Current.Name
   if($rootPid -ne $owned.Id -or $rootHwnd -ne $handle.ToInt64()){throw ("UIA root did not match owned HWND/PID: pid {0}/{1} hwnd {2}/{3}" -f $rootPid,$owned.Id,$rootHwnd,$handle.ToInt64())}
-  # The title changes once the map is read ("架构地图" to "<project> — 架构地图"). A name read across that change comes back
-  # cut to the old length ("Arch"), so a name that does not match yet is read again until the deadline.
+  # The title changes once the map is read ("Coevon" to "<project> — Coevon"). A name read across that change comes back
+  # cut to the old length ("Coe"), so a name that does not match yet is read again until the deadline.
   if($rootName -notlike "*$windowTitle*"){$lastName=$rootName; Start-Sleep -Milliseconds 140; continue}
   $lastName=$null
   $items=$root.FindAll($scope,$cond)
@@ -89,7 +89,7 @@ try {
   Start-Sleep -Milliseconds 100
  } while([DateTime]::UtcNow -lt $deadline)
  if(!$saved){throw 'The native --select business ID was not persisted under the private window data path'}
- $hostExe=Join-Path (Split-Path -Parent $expected) 'archmap-host.exe'
+ $hostExe=Join-Path (Split-Path -Parent $expected) 'coevon-host.exe'
  $taskHost=@(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($owned.Id)" | Where-Object {$_.ExecutablePath -eq $hostExe})
  if($taskHost.Count -ne 1){throw "Expected one installed task host under the window, found $($taskHost.Count)"}
  [uint32]$ownerId=0

@@ -24,7 +24,7 @@ pub struct Function {
 }
 
 impl Function {
-    fn from_row(key: &str, v: &Value) -> Self {
+    pub(super) fn from_row(key: &str, v: &Value) -> Self {
         Self {
             key: key.to_owned(),
             name: v["qualified_name"].as_str().unwrap_or_default().to_owned(),
@@ -60,14 +60,12 @@ impl Index {
     /// `module::function` or a bare name). More than one means the name is not unique in that file.
     pub fn find(&self, file: &str, name: &str) -> Result<Vec<Function>, String> {
         let query = SymbolQuery {
-            file: Some(file.to_owned()),
             symbol: Some(name.to_owned()),
             ..Default::default()
         };
         Ok(self
             .entities()?
-            .rows
-            .iter()
+            .in_file(file)
             .filter(|(_, v)| query.matches(v))
             .map(|(k, v)| Function::from_row(k, v))
             .collect())
@@ -77,9 +75,7 @@ impl Index {
     pub fn functions_in(&self, file: &str) -> Result<Vec<Function>, String> {
         let mut out: Vec<_> = self
             .entities()?
-            .rows
-            .iter()
-            .filter(|(_, v)| v["file"] == file)
+            .in_file(file)
             .map(|(k, v)| Function::from_row(k, v))
             .collect();
         out.sort_by_key(|f| (f.line, f.name.clone()));

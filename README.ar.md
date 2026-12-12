@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.0
+# 🗺️ Coevon v1.1
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · **العربية**
 
@@ -12,7 +12,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#البدء-السريع)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-ضوابط-هندسية-صارمة-لا-تعتمد-على-التمني)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 وكلاء الذكاء الاصطناعي يكتبون الكود بسرعة، لكن بمجرد أن يكبر المشروع تظهر المشكلات الحقيقية:
 
-| البرمجة التقليدية بالذكاء الاصطناعي | مع Coevon v1.0 |
+| البرمجة التقليدية بالذكاء الاصطناعي | مع Coevon v1.1 |
 | --- | --- |
 | المخططات المعمارية تصبح قديمة في اليوم نفسه | **مراسي كود Schema 2**: كل خطوة وواجهة مربوطة بالرموز الفعلية ومخطط الاستدعاءات، ويُكتشف أي انحراف تلقائياً |
 | تعديل دالة واحدة يخفي نطاق التأثير الحقيقي | **تحليل الأثر الفوري (`impact`)**: يبرز الخطوات المتأثرة والواجهات وقواعد البيانات والعتاد وأصحاب الأدوار بنقرة واحدة |
@@ -44,16 +44,16 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 
-## 🚀 أبرز ميزات v1.0
+## 🚀 أبرز ميزات v1.1
 
 - **🪶 الوضع الخفيف افتراضياً + أي وكيل برمجة**: انسخ أوامر تعديل محددة النطاق لـ Claude Code أو Codex أو Cursor؛ التعديلات غير المحفوظة تضيء فوراً على الخريطة وفي صفحة **التعديلات** (داخل/خارج النطاق)، بينما يُفعَّل المسار الصارم كإضافة اختيارية.
 - **🌐 خريطة النظام متعددة المستودعات ومكتبة الوحدات**: تربط عدة مستودعات باستنتاج 6 أنواع من الروابط من الكود (HTTP، الرسائل، IPC، ملفات `.proto`، الحزم، وإطارات CAN/التسلسلي) مع تتبع الأثر عبر المستودعات ومقارنة الوحدات.
 - **🧩 تجميع وتكييف الوحدات عبر المستودعات**: اختر الوحدات في **صينية التجميع** (*كما هي*، *تعديل*، أو *مرجع*) لتوليد أمر تجميع محدد النطاق مع توثيق الـ commit الأصلي.
 - **🌍 واجهة ثنائية اللغة فورية عبر Mozilla Fluent**: تبديل فوري بين **الصينية والإنجليزية** دون إعادة تشغيل (وباقي لغات الأمم المتحدة الأربع قيد الاستكمال).
 
-- **⚡ خريطة أولى في ثوانٍ بدون نموذج ذكاء اصطناعي (`archmap first-map`)**: تنشئ خريطة كاملة قابلة للتعمّق ومجتازة لفحص `archmap check` خلال **2.8–8.2 ثوانٍ** دون اتصال أو تكلفة (مقاسة على 7 مستودعات حقيقية: `rustls` 2.8s، `pip` 5.0s، `tokio` 5.1s، `libjpeg-turbo` 5.5s، `networkx` 6.8s، `mitmproxy` 8.2s).
+- **⚡ خريطة أولى في ثوانٍ بدون نموذج ذكاء اصطناعي (`coevon first-map`)**: تنشئ خريطة كاملة قابلة للتعمّق ومجتازة لفحص `coevon check` خلال **2.8–8.2 ثوانٍ** دون اتصال أو تكلفة (مقاسة على 7 مستودعات حقيقية: `rustls` 2.8s، `pip` 5.0s، `tokio` 5.1s، `libjpeg-turbo` 5.5s، `networkx` 6.8s، `mitmproxy` 8.2s).
 - **🔬 تعمّق طبقي غير محدود (الخريطة ← المرحلة / الخطوة / الواجهة ← الدالة ← الكود)**: انقر نقراً مزدوجاً للغوص حتى أي دالة ومخطط استدعاءاتها مع شريط مسار (`Esc` / `Alt+←`)، وطيّ ذكي للدوال الشائعة، وإبراز مباشر للدالة قيد التعديل.
-- **✍️ تحسين الخريطة بالوكيل عنصراً بعنصر (`arch-map.update.json`)**: اقبل أو ارفض كل تسمية أو وصف أو تجميع على حدة مع تحقق تلقائي عبر `archmap check`.
+- **✍️ تحسين الخريطة بالوكيل عنصراً بعنصر (`arch-map.update.json`)**: اقبل أو ارفض كل تسمية أو وصف أو تجميع على حدة مع تحقق تلقائي عبر `coevon check`.
 - **🧭 تحكم بشري أدق**: أحكام قبول لكل معيار، مقارنة المخطط بالمُعدَّل، صندوق القرارات المعلّقة، التراجع عن الدمج بنقرة واحدة، وتتبع الاستهلاك والحدود.
 
 ---
@@ -81,13 +81,13 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 - **حفظ صريح ودمج Fast-Forward**: راجع كل Diff في مركز المهام العريض (أو افتح مساحة العمل في VS Code بنقرة واحدة) ثم أكّد الدمج بنفسك.
 
 ### 4. 🖥️ تجربة Windows 11 أصلية × نواة Rust
-معمارية نظيفة من ثلاث عمليات: **`archmap-desktop.exe`** (واجهة WinUI 3 + Win2D)، **`archmap-host.exe`** (القواعد، آلة الحالات، SQLite، وتنقية الأسرار بلغة Rust)، و **`archmap.exe`** (سطر الأوامر + خادم MCP بلغة Rust).
+معمارية نظيفة من ثلاث عمليات: **`coevon-desktop.exe`** (واجهة WinUI 3 + Win2D)، **`coevon-host.exe`** (القواعد، آلة الحالات، SQLite، وتنقية الأسرار بلغة Rust)، و **`coevon.exe`** (سطر الأوامر + خادم MCP بلغة Rust).
 - خامات Mica/Acrylic الأصلية، الوضع الفاتح والداكن، الكشف التدريجي **L0 / L1 / L2**، مساحة قراءة محادثة بنسبة **73%**، ودعم تقليل الحركة والدقة العالية DPI.
-- **صفر متطلبات مسبقة**: حزمة Windows تتضمن كل بيئات التشغيل المطلوبة (لا حاجة لتثبيت Python أو .NET SDK)، مع أداة `archmap-install.exe` للتثبيت المعزول، التحقق بـ SHA-256، والتراجع `rollback` بأمر واحد.
+- **صفر متطلبات مسبقة**: حزمة Windows تتضمن كل بيئات التشغيل المطلوبة (لا حاجة لتثبيت Python أو .NET SDK)، مع أداة `coevon-install.exe` للتثبيت المعزول، التحقق بـ SHA-256، والتراجع `rollback` بأمر واحد.
 
 ### 5. 🔌 خادم MCP أصيل وتصدير HTML دون اتصال
-- اربط **Cursor و Claude Code و Codex** مباشرة عبر `archmap mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` ووضع `--read-only`).
-- صدّر خريطة HTML تفاعلية مستقلة بملف واحد عبر `archmap build --html`.
+- اربط **Cursor و Claude Code و Codex** مباشرة عبر `coevon mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` ووضع `--read-only`).
+- صدّر خريطة HTML تفاعلية مستقلة بملف واحد عبر `coevon build --html`.
 
 ---
 
@@ -152,21 +152,23 @@ flowchart LR
 
 </div>
 
+[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+
 ```powershell
 # التثبيت في مجلد معزول (بدون الحاجة إلى Python أو .NET SDK)
-.\archmap-install.exe --root D:\Program\ArchMap-Rust install
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+.\coevon-install.exe --root D:\Program\Coevon install
+& 'D:\Program\Coevon\Coevon.exe' verify
 
 # التراجع الفوري إلى الإصدار السابق
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+# & 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # إنشاء خريطة لمشروع جديد
-archmap first-map --root src
-archmap build --html
-archmap open
+$project = 'D:/Projects/my-app'
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project first-map --out my-app.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json build --html
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json open
 ```
 
 <div dir="rtl">
@@ -180,9 +182,9 @@ archmap open
 ```json
 {
   "mcpServers": {
-    "archmap": {
-      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
-      "args": ["--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
+    "coevon": {
+      "command": "D:/Program/Coevon/Coevon.exe",
+      "args": ["launch", "--cli", "--","--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
     }
   }
 }

@@ -1,3 +1,6 @@
 [workspace]
 resolver = "2"
 members = ["crates/archmap-core", "crates/archmap-cli", "crates/archmap-runtime", "crates/archmap-infra", "crates/archmap-host", "crates/archmap-install"]
+
+[workspace.package]
+version = "1.1.0"

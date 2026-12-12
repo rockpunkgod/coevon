@@ -29,6 +29,9 @@ class NativeQueries(unittest.TestCase):
             manifest.parent.mkdir(parents=True)
             manifest.touch()
             self.assertEqual(native.engine(root), [release])
+            current = release.with_name("coevon" + release.suffix)
+            current.touch()
+            self.assertEqual(native.engine(root), [current])
             with patch.dict(os.environ, ARCHMAP_CLI=str(root / name)):
                 self.assertEqual(native.engine(root), [root / name])
                 with patch.dict(os.environ, ARCHMAP_PYTHON_ONLY="1"):

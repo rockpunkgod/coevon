@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "project": "ArchMap",
+  "project": "Coevon",
   "summary": "原生 WinUI 3 窗口和 Rust 宿主。核心：不调模型从代码起草第一张地图，下钻到函数和调用，待办合成带范围的单子交给任何 Agent，谁改的改动都实时落到图上，Agent 交来的地图更新逐条审，Agent 通过 MCP 查地图。扩展“严格流程”（默认关）：业务需求和方案、终审派工、冻结到独立工作树、核对红线和测试、逐条验收、合入和撤回。",
   "root": ".",
   "start": "H1",
@@ -57,7 +57,7 @@
         {
           "id": "H1",
           "title": "读仓库的事实",
-          "what": "起草时从索引读取函数和调用，从扫描结果和项目配置提取入口、执行上下文、接口和交接物，单独识别测试函数。遇到大型内核源码树时，先按目录和 Kbuild 规则生成总览。",
+          "what": "起草时从同一份快照读取源文件清单、函数和调用，按所选子目录换算路径。从扫描结果和项目配置提取入口、执行上下文、接口和交接物。大型内核源码树先按目录和 Kbuild 规则生成总览。",
           "code": [
             "crates/archmap-infra/src/first_map/facts.rs",
             "crates/archmap-infra/src/first_map/input.rs",
@@ -132,7 +132,7 @@
         {
           "id": "H4",
           "title": "挑步骤、起名字",
-          "what": "每段优先挑选能覆盖更多新文件的函数，最多 9 步。通过 C 代码中的注册位置识别回调入口。步骤沿用代码里的名字，重名时标出文件，说明文字采用起草时的界面语言。",
+          "what": "按每段的函数数和文件分布挑选主步骤，最多 9 步。给其余无法沿调用到达的文件留出位置，分组列出可下钻函数，不推断组内调用关系。文件内同名定义用行号区分。",
           "code": [
             "crates/archmap-infra/src/first_map/steps.rs",
             "crates/archmap-infra/src/first_map/names.rs",
@@ -165,7 +165,7 @@
         {
           "id": "H5",
           "title": "接口、交接和覆盖",
-          "what": "接口挂到用它的步骤上，一段写、另一段读的交接物画成连线；算出地图走得到多少代码、哪些没走到。",
+          "what": "把接口挂到使用它的步骤上，连接不同段之间的读写交接。按最终保留的步骤统计直接列出和沿直接调用可达的文件，分开列出没有可下钻函数的文件和有函数却仍未到达的文件。",
           "code": [
             "crates/archmap-infra/src/first_map/between.rs",
             "crates/archmap-infra/src/first_map/coverage.rs"
@@ -207,13 +207,14 @@
         {
           "id": "H7",
           "title": "在窗口里起草",
-          "what": "打开没有地图的仓库时，窗口在后台起草第一张地图。用户可以收起进度、停止起草，也可以从总览进入子目录单独出图。",
+          "what": "窗口在后台起草第一张地图，可以收起进度、停止起草，或从总览进入子目录单独出图。覆盖详情显示文件总数、直接定位和调用可达的数量，以及尚未覆盖的路径。",
           "code": [
             "crates/archmap-host/src/creating.rs",
             "win/MainWindow.MapEntry.cs",
             "win/MainWindow.Draft.cs",
             "crates/archmap-cli/src/scan.rs",
-            "crates/archmap-host/src/project/maps.rs"
+            "crates/archmap-host/src/project/maps.rs",
+            "win/Model/HostTypes.cs"
           ],
           "anchors": [
             {
@@ -240,6 +241,11 @@
               "id": "a5",
               "kind": "file",
               "file": "crates/archmap-host/src/project/maps.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Model/HostTypes.cs"
             }
           ]
         }
@@ -254,12 +260,15 @@
         {
           "id": "G1",
           "title": "读代码",
-          "what": "打开项目时在后台建立索引，代码变化后再更新。C 和 C++ 解析器补充函数定义并计算指纹。索引器崩溃时，二分定位出错文件，在私有副本里跳过它重试，并在草图中列明。结果超过 10 万行时按目录分批查询。",
+          "what": "按文件缓存符号并维护索引。普通源码文件夹可在没有 Git 时读取，Git 工作区按仓库边界和忽略规则取文件。C 解析器按条件编译分支核对函数边界。整表与分批查询采用相同的类型筛选。索引器崩溃时在私有副本中定位并跳过出错文件。",
           "code": [
             "crates/archmap-host/src/code_facts.rs",
             "crates/archmap-infra/src/facts.rs",
             "crates/archmap-infra/src/facts/unreadable.rs",
-            "crates/archmap-infra/src/facts/c_family.rs"
+            "crates/archmap-infra/src/facts/c_family.rs",
+            "crates/archmap-infra/src/facts/c_family/conditional.rs",
+            "crates/archmap-infra/src/facts/relations.rs",
+            "crates/archmap-infra/src/evidence.rs"
           ],
           "anchors": [
             {
@@ -281,6 +290,21 @@
               "id": "a4",
               "kind": "file",
               "file": "crates/archmap-infra/src/facts/c_family.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts/c_family/conditional.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts/relations.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/evidence.rs"
             }
           ]
         },
@@ -302,7 +326,7 @@
         {
           "id": "G3",
           "title": "各层怎么算",
-          "what": "按步骤、段、文件或接口列出函数，查看函数的调用者和被调用者。下钻时区分直接调用与通过宏、函数指针或注册回调发生的交接。公共函数和测试可以折叠。",
+          "what": "按步骤、段、文件或接口列出函数，区分直接调用与宏、函数指针和注册回调的可能交接。路由跳转按包类型和目标赋值识别。同名函数按地图留存的行号定位，行号失效时提供候选项。",
           "code": [
             "crates/archmap-host/src/drill/layers.rs",
             "crates/archmap-infra/src/facts/handoffs.rs",
@@ -801,8 +825,8 @@
       "nodes": [
         {
           "id": "F1",
-          "title": "ArchMap MCP 服务",
-          "what": "Rust CLI 用 stdio JSON-RPC 提供 ArchMap MCP 服务与外部客户端接入配置（mcp-config），支持 Claude Code、Codex 和 Cursor 读写同一张地图。只读模式（验收阶段）仅开放 where、impact、owners、criteria；读写模式额外开放 claim、progress、question、proposal、test_result、module_evidence，事件按地图隔离存入工作区外事件库（ARCHMAP_ACTIVITY_ROOT），Codex 沙箱回合由桌面宿主转发持久化。",
+          "title": "Coevon MCP 服务",
+          "what": "Rust CLI 用 stdio JSON-RPC 提供 Coevon MCP 服务与外部客户端接入配置（mcp-config），支持 Claude Code、Codex 和 Cursor 读写同一张地图。只读模式（验收阶段）仅开放 where、impact、owners、criteria；读写模式额外开放 claim、progress、question、proposal、test_result、module_evidence，事件按地图隔离存入工作区外事件库（ARCHMAP_ACTIVITY_ROOT），Codex 沙箱回合由桌面宿主转发持久化。",
           "code": [
             "scripts/map_mcp.py",
             "scripts/map_activity.py",
@@ -2641,6 +2665,31 @@
       ],
       "note": "补充 Coevon 的源码树总览、子目录地图、多语言起草、C 回调交接和改动归属入口。",
       "rev": "d95558b",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-12 14:53",
+      "ids": [
+        "F1",
+        "F4",
+        "M1"
+      ],
+      "note": "统一 Coevon 的命令、MCP 服务、桌面、安装入口和六种界面语言。保留既有安装、地图和任务数据的兼容入口。",
+      "rev": "d69065a",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-12 15:53",
+      "ids": [
+        "H1",
+        "H4",
+        "H5",
+        "H7",
+        "G1",
+        "G3"
+      ],
+      "note": "按文件清单核对首图覆盖，补全条件编译函数和路由交接。按文件索引符号，保留同名函数的定义行，支持无 Git 的普通目录。",
+      "rev": "43d4297",
       "by": "Codex"
     }
   ]

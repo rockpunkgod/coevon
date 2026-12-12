@@ -1,6 +1,6 @@
 //! C calls missed by the indexer and transfers through function values. Only direct
 //! calls join the traversal graph. Both kinds use the merged caller's graph identity.
-use super::{Function, Index};
+use super::{c_family::TOKEN, Function, Index};
 use crate::first_map::{registrations, RegistrationSite};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -336,20 +336,58 @@ fn dispatch<'a>(node: Node<'_>, src: &'a [u8]) -> Option<(&'a str, &'a str)> {
     Some((ty, text(node.child_by_field_name("field")?, src)))
 }
 
+// Linux's inline dst_input/dst_output wrappers can live outside a scoped
+// checkout. Require both the packet type at the call and an actual assignment
+// to the corresponding embedded destination. These remain possible dispatches,
+// never direct calls. The project supplies the target names.
+const ROUTE: &str = "rtable.dst";
+
+fn route_assignment(node: Node<'_>, src: &[u8]) -> Option<()> {
+    let lhs = node.child_by_field_name("left")?;
+    if lhs.kind() != "field_expression"
+        || lhs.child_by_field_name("operator")?.kind() != "."
+        || !matches!(
+            text(lhs.child_by_field_name("field")?, src),
+            "input" | "output"
+        )
+    {
+        return None;
+    }
+    let dst = lhs.child_by_field_name("argument")?;
+    let object = dst.child_by_field_name("argument")?;
+    (dst.kind() == "field_expression"
+        && dst.child_by_field_name("operator")?.kind() == "->"
+        && text(dst.child_by_field_name("field")?, src) == "dst"
+        && object.kind() == "identifier"
+        && pointer_type(node, text(object, src), src)? == "rtable")
+        .then_some(())
+}
+
+fn route_dispatch<'a>(node: Node<'_>, src: &'a [u8]) -> Option<(&'a str, &'static str)> {
+    let callee = node.child_by_field_name("function")?;
+    if callee.kind() != "identifier" {
+        return None;
+    }
+    let name = text(callee, src);
+    let (field, arity) = match name {
+        "dst_input" => ("input", 1),
+        "dst_output" => ("output", 3),
+        _ => return None,
+    };
+    let args = node.child_by_field_name("arguments")?;
+    let packet = args.named_child(arity - 1)?;
+    (args.named_child_count() == arity
+        && packet.kind() == "identifier"
+        && pointer_type(node, text(packet, src), src)? == "sk_buff"
+        && !registrations::shadowed(callee, src, name))
+    .then_some((name, field))
+}
+
 struct FileReader<'a> {
     defs: &'a [Function],
     linked: &'a HashMap<(&'a str, &'a str), usize>,
     names: &'a HashSet<&'a str>,
 }
-
-/// Scan source tokens independently of the parser's ownership. In particular a
-/// single-argument iterator can be parsed as a nested function declaration.
-static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(concat!(
-    r#"(?mx) /\*(?s:.*?)(?:\*/|\z) | //[^\r\n]* | "(?:\\[\s\S]|[^"\\])*" | '(?:\\[\s\S]|[^'\\])*' | "#,
-    r"^[\t\ ]*\#(?:\\\r?\n|[^\r\n])* | [A-Za-z_]\w* | -> | :: | \S"
-)).unwrap()
-});
 
 /// Use the first branch for brace accounting: alternative arms can open the same block.
 fn body_span(
@@ -658,6 +696,25 @@ impl FileReader<'_> {
                     }
                     if let Some(id) = n.child_by_field_name("name") {
                         blocked.insert(text(id, src));
+                    }
+                }
+                "assignment_expression" if c && route_assignment(n, src).is_some() => {
+                    if let Some((name, reg)) =
+                        registrations::binding(n, src, file, &ranges, &globals)
+                    {
+                        sites.tables.push((ROUTE.into(), reg.field, name.into()));
+                    }
+                }
+                "call_expression" if c => {
+                    if let Some((name, field)) = route_dispatch(n, src) {
+                        let line = n.start_position().row + 1;
+                        if !self.linked.contains_key(&(file, name)) && !globals.contains_key(name) {
+                            if let Some(id) = owner_at(n, line, n.start_byte(), n.end_byte()) {
+                                sites
+                                    .dispatch
+                                    .push((id, ROUTE.into(), field.into(), line as u64));
+                            }
+                        }
                     }
                 }
                 "initializer_pair" if c => {

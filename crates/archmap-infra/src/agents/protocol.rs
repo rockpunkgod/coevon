@@ -109,7 +109,7 @@ impl Reply {
                         self.text = s("/item/text").map(str::to_owned);
                     }
                     Some("mcp_tool_call") => {
-                        if s("/item/server") == Some("archmap") {
+                        if matches!(s("/item/server"), Some("coevon" | "archmap")) {
                             if let Some(result) =
                                 v.pointer("/item/result/content").and_then(Value::as_array)
                             {

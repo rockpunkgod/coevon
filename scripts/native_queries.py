@@ -50,20 +50,23 @@ def engine(root):
     if chosen.is_absolute() and chosen.is_file():
         return [chosen]
     suffix = '.exe' if os.name == 'nt' else ''
-    name = 'archmap' + suffix
-    # The old Windows GUI also called itself ArchMap.exe. Only the Rust bundle
-    # ships the separate host beside the CLI. Paths below are relative to this script.
-    if (root / ('archmap-host' + suffix)).is_file() and (root / name).is_file():
-        return [root / name]
-    release = root / 'target' / 'release' / name
-    if (root / 'crates/archmap-cli/Cargo.toml').is_file() and release.is_file():
-        return [release]
-    local = Path(os.environ.get('LOCALAPPDATA', ''))
-    if os.name == 'nt' and local.is_absolute():
-        install = local / 'Programs/ArchMap-Rust'
-        launcher = install / 'ArchMap Rust.exe'
-        if (install / 'archmap-rust.root').is_file() and launcher.is_file():
-            return [launcher, 'launch', '--cli', '--']
+    # Require a matching host to distinguish the original Windows GUI from the CLI.
+    for stem in ("coevon", "archmap"):
+        name = stem + suffix
+        if (root / (stem + "-host" + suffix)).is_file() and (root / name).is_file():
+            return [root / name]
+        release = root / "target" / "release" / name
+        if (root / "crates/archmap-cli/Cargo.toml").is_file() and release.is_file():
+            return [release]
+    local = Path(os.environ.get("LOCALAPPDATA", ""))
+    if os.name == "nt" and local.is_absolute():
+        for folder in ("Coevon", "ArchMap-Rust"):
+            install = local / "Programs" / folder
+            if (install / "archmap-rust.root").is_file():
+                for name in ("Coevon.exe", "ArchMap Rust.exe"):
+                    launcher = install / name
+                    if launcher.is_file():
+                        return [launcher, "launch", "--cli", "--"]
     return None
 
 

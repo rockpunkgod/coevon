@@ -57,7 +57,7 @@ public partial class App : Application
         MainWindow.EarlyLanguage();
         Tr.Changed += Tr.ApplyFrameworkLanguage;
         InitializeComponent();
-        try { SetCurrentProcessExplicitAppUserModelID("ArchMap.Desktop"); } catch { }
+        try { SetCurrentProcessExplicitAppUserModelID("Coevon.Desktop"); } catch { }
         // Off unless a path is given. It records exceptions as they are thrown, including the ones that end the process.
         if (Environment.GetEnvironmentVariable("ARCHMAP_TRACE") is { Length: > 0 } trace && Path.IsPathFullyQualified(trace))
             AppDomain.CurrentDomain.FirstChanceException += (_, e) =>

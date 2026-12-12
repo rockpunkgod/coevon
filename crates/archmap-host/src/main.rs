@@ -1,4 +1,4 @@
-//! ArchMap's task host. The native window starts one per process and talks to it in JSON lines:
+//! Coevon's task host. The native window starts one per process and talks to it in JSON lines:
 //! requests and replies by id, plus state scopes whenever they change. When the window goes
 //! away, stdin closes and the host stops its work and exits.
 mod activity_work;

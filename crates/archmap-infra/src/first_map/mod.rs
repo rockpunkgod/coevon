@@ -56,6 +56,16 @@ pub const MAX_CODE: usize = 9;
 
 /// Builds the map from the facts. `valid` says whether a code location passes the map check; only those go on the map.
 pub fn compose(input: &Input, lang: &str, valid: &mut dyn FnMut(&str) -> bool) -> Value {
+    let (mut map, code, assigned) = layout(input, lang, valid);
+    coverage::attach(&mut map, &code, assigned);
+    map
+}
+
+fn layout<'a>(
+    input: &'a Input,
+    lang: &str,
+    valid: &mut dyn FnMut(&str) -> bool,
+) -> (Value, code::Code<'a>, Vec<Option<String>>) {
     let words = Words::new(lang);
     let mut code = code::Code::new(input);
     code.start = code.select_start(valid);
@@ -64,6 +74,7 @@ pub fn compose(input: &Input, lang: &str, valid: &mut dyn FnMut(&str) -> bool) -
 
     let mut taken = steps::Taken::new(code.len());
     let mut stages = Vec::new();
+    let mut stage_parts = Vec::new();
     let mut lanes_used: BTreeSet<&str> = BTreeSet::new();
     let letters: Vec<char> = ('A'..='Z').collect();
     for (rank, &p) in order.stages.iter().enumerate() {
@@ -80,12 +91,22 @@ pub fn compose(input: &Input, lang: &str, valid: &mut dyn FnMut(&str) -> bool) -
             json["where"] = wheres.into();
         }
         stages.push(json);
+        stage_parts.push(p);
     }
 
+    steps::include_missing_files(
+        &code,
+        &parts,
+        &stage_parts,
+        &mut stages,
+        &mut taken,
+        valid,
+        &words,
+    );
+    steps::remember_definitions(&code, &taken, &mut stages);
     let between = between::Between::new(input, &code, &taken, &words);
     names::distinct_titles(&mut stages, &words);
     between.attach(&mut stages, &words);
-    let coverage = coverage::of(input, &code, &stages, &taken.assigned);
     let steps: usize = stages
         .iter()
         .map(|s| s["nodes"].as_array().map_or(0, Vec::len))
@@ -98,7 +119,6 @@ pub fn compose(input: &Input, lang: &str, valid: &mut dyn FnMut(&str) -> bool) -
         "draft": {
             "by": "code",
             "unreviewed": [],
-            "coverage": coverage,
         },
     });
     let ids: Vec<Value> = map["stages"]
@@ -114,7 +134,7 @@ pub fn compose(input: &Input, lang: &str, valid: &mut dyn FnMut(&str) -> bool) -
     {
         map["start"] = first.into();
     }
-    map
+    (map, code, taken.assigned)
 }
 
 /// The first map from facts already read: the index, and the repository on disk for the scanner and the check.
@@ -135,8 +155,15 @@ pub fn from_index(
     let input = facts::read(&source, project, index)?;
     progress("drafting");
     let mut valid = settle::validator(&source)?;
-    let mut map = compose(&input, lang, &mut valid);
+    let (mut map, code, assigned) = layout(&input, lang, &mut valid);
     map["root"] = snapshot.root.clone().into();
+    if map["stages"].as_array().is_none_or(Vec::is_empty) {
+        index.ensure_fresh()?;
+        return Err(nothing_to_draw(lang));
+    }
+    progress("checking");
+    let mut map = settle::settle(map, checkout, &source, &Words::new(lang))?;
+    coverage::attach(&mut map, &code, assigned);
     // Files the code reader crashed on were left out; the draft names them.
     let unreadable = index.unreadable();
     if !unreadable.is_empty() {
@@ -145,12 +172,6 @@ pub fn from_index(
             .map(|f| crate::map_code::in_map(&snapshot.root, f))
             .collect();
     }
-    if map["stages"].as_array().is_none_or(Vec::is_empty) {
-        index.ensure_fresh()?;
-        return Err(nothing_to_draw(lang));
-    }
-    progress("checking");
-    let map = settle::settle(map, checkout, &source, &Words::new(lang))?;
     // Scanning and validating anchors read the live files after the graph was built.
     index.ensure_fresh()?;
     Ok(map)

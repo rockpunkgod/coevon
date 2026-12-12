@@ -63,12 +63,14 @@ class HashTests(unittest.TestCase):
             installed.parent.mkdir(parents=True)
             installed.touch()
             with patch.object(Path, "home", return_value=user), patch.dict(
-                os.environ, LOCALAPPDATA=str(private), ARCHMAP_CBM=""
+                os.environ, LOCALAPPDATA=str(private), COEVON_CBM="", ARCHMAP_CBM=""
             ):
                 self.assertEqual(CBM().exe, installed)
                 chosen = user / "configured.exe"
                 with patch.dict(os.environ, ARCHMAP_CBM=str(chosen)):
                     self.assertEqual(CBM().exe, chosen)
+                    with patch.dict(os.environ, COEVON_CBM=str(installed)):
+                        self.assertEqual(CBM().exe, installed)
                 sandbox_engine = private / relative
                 sandbox_engine.parent.mkdir(parents=True)
                 sandbox_engine.touch()

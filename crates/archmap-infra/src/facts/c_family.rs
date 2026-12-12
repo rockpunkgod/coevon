@@ -8,6 +8,17 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
 use tree_sitter::{Node, Parser};
+mod conditional;
+
+/// Scan source tokens independently of the parser's ownership. In particular a
+/// single-argument iterator can be parsed as a nested function declaration.
+pub(super) static TOKEN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(concat!(
+        r#"(?mx) /\*(?s:.*?)(?:\*/|\z) | //[^\r\n]* | "(?:\\[\s\S]|[^"\\])*" | '(?:\\[\s\S]|[^'\\])*' | "#,
+        r"^[\t\ ]*\#(?:\\\r?\n|[^\r\n])* | [A-Za-z_]\w* | -> | :: | \S"
+    )).unwrap()
+});
+
 fn parser(language: &str) -> Result<Parser, String> {
     let lang = match language {
         "c" => tree_sitter_c::LANGUAGE,
@@ -469,6 +480,7 @@ fn kernel_attribute_start<'a>(node: Node<'a>, src: &[u8]) -> Option<Node<'a>> {
 
 /// The functions and macros of a file, in order, with an explicit stack instead of recursion.
 fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, mode: ReadMode) {
+    let mut recovered = false;
     let mut stack = vec![Place {
         node: root,
         scope: Default::default(),
@@ -483,6 +495,11 @@ fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, mode: Read
         let tag = node.kind();
         let mut scope = scope;
         let mut cond = conditions;
+        if node.is_error() && lang == "c" && mode != ReadMode::Diff {
+            let before = out.len();
+            conditional::append(node, src, &cond, mode, out);
+            recovered |= out.len() > before;
+        }
         if ["preproc_if", "preproc_elif", "preproc_else"]
             .iter()
             .any(|p| tag.starts_with(p))
@@ -596,6 +613,9 @@ fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, mode: Read
                 conditions: cond.clone(),
             });
         }
+    }
+    if recovered {
+        out.sort_by_key(|s| s["range"]["start_line"].as_u64());
     }
 }
 pub fn definitions(src: &[u8], lang: &str) -> Result<(Vec<Value>, bool), String> {

@@ -261,8 +261,11 @@ fn public_page(mut raw: Value) -> Value {
         .format("%Y-%m-%d %H:%M")
         .to_string()
         .into();
-    // Only explicitly selected, validated submaps are included in an offline share.
-    for key in ["activity", "resolved", "revision", "plan", "map", "submaps"] {
+    // The portable viewer uses relative code paths and the recipient's CLI.
+    // Never embed the publisher's checkout, executable or unvalidated submaps.
+    for key in [
+        "activity", "resolved", "revision", "plan", "map", "repo", "tool", "submaps",
+    ] {
         raw.as_object_mut().unwrap().remove(key);
     }
     raw
@@ -382,7 +385,7 @@ pub fn open(
         c
     } else {
         let desktop =
-            tool()?.with_file_name(format!("archmap-desktop{}", std::env::consts::EXE_SUFFIX));
+            tool()?.with_file_name(format!("coevon-desktop{}", std::env::consts::EXE_SUFFIX));
         let mut c = Command::new(desktop);
         c.arg("--map").arg(location(path)?);
         if let Some(r) = repo {
@@ -538,4 +541,17 @@ pub fn record(
     let new = fs::read(path).map_err(|e| e.to_string())?;
     let doc = serde_json::from_slice(&new).map_err(|e| e.to_string())?;
     build(path, &doc, &new, repo, false, &[])
+}
+
+#[test]
+fn an_offline_page_keeps_the_relative_scope_without_publisher_paths() {
+    let shared = public_page(serde_json::json!({
+        "project": "Demo", "root": "src",
+        "repo": "D:/private/checkout", "tool": "D:/private/coevon.exe",
+        "map": "D:/private/map.json", "submaps": {"src": {"repo": "D:/private"}},
+        "resolved": {"links": {}, "edges": []}
+    }));
+    assert_eq!(shared["root"], "src");
+    assert!(!shared.to_string().contains("D:/private"));
+    assert!(shared.get("submaps").is_none());
 }

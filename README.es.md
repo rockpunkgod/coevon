@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.0
+# 🗺️ Coevon v1.1
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **Español** · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
@@ -12,7 +12,7 @@ Señala un paso de negocio o una interfaz de hardware/API en el mapa, describe l
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.0-2EA44F?style=flat-square)](#inicio-rápido)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-barreras-de-ingeniería-reales-sin-depender-de-prompts)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece aparecen los problemas reales:
 
-| Programación tradicional con IA | Con Coevon v1.0 |
+| Programación tradicional con IA | Con Coevon v1.1 |
 | --- | --- |
 | Los diagramas de arquitectura quedan obsoletos el mismo día | **Anclas de código Schema 2**: cada paso e interfaz se vincula a símbolos reales y grafos de llamadas; la deriva se detecta automáticamente |
 | Cambiar una función oculta su radio de impacto real | **Análisis de impacto en vivo (`impact`)**: resalta pasos aguas arriba/abajo, periféricos, bases de datos, APIs y responsables en un clic |
@@ -42,14 +42,14 @@ Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece ap
 
 ---
 
-## 🚀 Destacados de v1.0
+## 🚀 Destacados de v1.1
 
 - **🪶 Modo ligero por defecto + cualquier Agent**: copia órdenes de cambio con alcance exacto para Claude Code, Codex o Cursor; los cambios del workspace se iluminan al instante en el mapa y en la página **Cambios** (dentro/fuera de alcance). El flujo estricto con worktrees se activa como extensión opcional.
 - **🌐 Mapa de sistema multi-repositorio y Biblioteca de módulos**: conecta múltiples repositorios deduciendo 6 tipos de enlaces entre repos (HTTP, colas/temas, IPC, `.proto`/headers, paquetes, tramas CAN/serie), traza el impacto entre repos y compara módulos lado a lado.
 - **🧩 Ensamblaje y adaptación multi-repositorio**: selecciona módulos en la **Bandeja de ensamblaje** (*usar tal cual*, *adaptar* o *referencia*) y genera una orden acotada registrando el commit de origen.
 - **🌍 Interfaz bilingüe en vivo con Mozilla Fluent**: cambio instantáneo **Chino / Inglés** sin reiniciar (las otras 4 lenguas de la ONU están en curso).
 
-- **⚡ Primer mapa en segundos sin LLM (`archmap first-map`)**: genera un mapa completo, explorable y verificado por `archmap check` en **2,8–8,2 s** sin llamadas a modelos ni internet (verificado en 7 repositorios reales: `rustls` 2,8 s, `pip` 5,0 s, `tokio` 5,1 s, `libjpeg-turbo` 5,5 s, `networkx` 6,8 s, `mitmproxy` 8,2 s).
+- **⚡ Primer mapa en segundos sin LLM (`coevon first-map`)**: genera un mapa completo, explorable y verificado por `coevon check` en **2,8–8,2 s** sin llamadas a modelos ni internet (verificado en 7 repositorios reales: `rustls` 2,8 s, `pip` 5,0 s, `tokio` 5,1 s, `libjpeg-turbo` 5,5 s, `networkx` 6,8 s, `mitmproxy` 8,2 s).
 - **🔬 Desglose infinito por capas (Mapa → Etapa / Paso / Interfaz → Función → Código)**: haz doble clic para bajar hasta cualquier función y su grafo de llamadas con barra de ruta (`Esc` / `Alt+←`), plegado inteligente de utilidades frecuentes y resaltado en vivo de cada función modificada.
 - **✍️ Refinamiento paso a paso por Agent (`arch-map.update.json`)**: revisa, acepta o rechaza cada cambio de nombre, descripción o agrupación con validación automática.
 - **🧭 Control total**: veredictos por criterio, comparación planificado vs. modificado, bandeja de decisiones pendientes, reversión de merge en un clic y control de uso/límites.
@@ -79,13 +79,13 @@ Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece ap
 - **Commit explícito y merge fast-forward**: revisa cada diff en el Centro de Tareas (o abre el worktree en VS Code con un clic) y confirma el merge explícitamente.
 
 ### 4. 🖥️ Experiencia nativa Windows 11 × Núcleo Rust
-Arquitectura limpia en tres procesos: **`archmap-desktop.exe`** (WinUI 3 + Win2D), **`archmap-host.exe`** (reglas, estado, SQLite y filtrado de credenciales en Rust) y **`archmap.exe`** (CLI + servidor MCP en Rust).
+Arquitectura limpia en tres procesos: **`coevon-desktop.exe`** (WinUI 3 + Win2D), **`coevon-host.exe`** (reglas, estado, SQLite y filtrado de credenciales en Rust) y **`coevon.exe`** (CLI + servidor MCP en Rust).
 - Materiales nativos Mica/Acrylic, modo claro/oscuro, divulgación progresiva **L0 / L1 / L2**, panel de chat con **73%** de área de lectura, soporte de movimiento reducido y alto DPI.
-- **Cero dependencias previas**: el ZIP de Windows incluye todos los runtimes (sin instalar Python ni .NET SDK), junto con `archmap-install.exe` para instalación aislada, verificación SHA-256 y `rollback` en un comando.
+- **Cero dependencias previas**: el ZIP de Windows incluye todos los runtimes (sin instalar Python ni .NET SDK), junto con `coevon-install.exe` para instalación aislada, verificación SHA-256 y `rollback` en un comando.
 
 ### 5. 🔌 Servidor MCP nativo y exportación HTML offline
-- Conecta **Cursor, Claude Code y Codex** mediante `archmap mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` y `--read-only`).
-- Exporta mapas interactivos offline de un solo archivo con `archmap build --html`.
+- Conecta **Cursor, Claude Code y Codex** mediante `coevon mcp-config` (`where`, `impact`, `owners`, `criteria`, `claim`, `progress`, `question`, `proposal` y `--read-only`).
+- Exporta mapas interactivos offline de un solo archivo con `coevon build --html`.
 
 ---
 
@@ -144,21 +144,23 @@ Mediciones reales en la misma máquina Windows 11 x64:
 
 ## 🚀 Inicio rápido
 
+[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+
 ```powershell
 # Instalación en directorio aislado (sin Python ni .NET SDK previos)
-.\archmap-install.exe --root D:\Program\ArchMap-Rust install
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' verify
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+.\coevon-install.exe --root D:\Program\Coevon install
+& 'D:\Program\Coevon\Coevon.exe' verify
 
 # Reversión instantánea a la versión anterior
-& 'D:\Program\ArchMap-Rust\ArchMap Rust.exe' rollback
+# & 'D:\Program\Coevon\Coevon.exe' rollback
 ```
 
 ```powershell
 # Mapear un proyecto nuevo
-archmap first-map --root src
-archmap build --html
-archmap open
+$project = 'D:/Projects/my-app'
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project first-map --out my-app.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json build --html
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json open
 ```
 
 ---
@@ -168,9 +170,9 @@ archmap open
 ```json
 {
   "mcpServers": {
-    "archmap": {
-      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
-      "args": ["--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
+    "coevon": {
+      "command": "D:/Program/Coevon/Coevon.exe",
+      "args": ["launch", "--cli", "--","--map", "D:/Projects/my-app/docs/arch-map.json", "--repo", "D:/Projects/my-app", "mcp", "--agent", "Codex", "--read-only"]
     }
   }
 }

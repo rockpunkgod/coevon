@@ -73,11 +73,25 @@ pub fn load(folder: &Path) -> R<(String, Manifest)> {
             return Err(format!("Invalid release entry {name:?}").into());
         }
     }
-    for required in [
-        "archmap.exe",
-        "archmap-desktop.exe",
-        "third-party/dependencies.json",
-    ] {
+    let programs: &[&str] = if m
+        .files
+        .keys()
+        .any(|key| key.starts_with("coevon-") || key == "coevon.exe")
+    {
+        &[
+            "coevon.exe",
+            "coevon-desktop.exe",
+            "coevon-desktop.dll",
+            "coevon-host.exe",
+        ]
+    } else {
+        &["archmap.exe", "archmap-desktop.exe"]
+    };
+    for required in programs
+        .iter()
+        .copied()
+        .chain(["third-party/dependencies.json"])
+    {
         if !m.files.contains_key(required) {
             return Err(format!("Missing required release asset {required}").into());
         }

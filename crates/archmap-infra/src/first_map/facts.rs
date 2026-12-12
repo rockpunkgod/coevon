@@ -49,6 +49,13 @@ pub(super) fn read(repo: &Path, project: &str, index: &Index) -> Result<Input, S
             .filter_map(|f| f.strip_prefix(&prefix))
             .filter_map(|f| Some((f, std::fs::read_to_string(repo.join(f)).ok()?))),
     );
+    input.source_files = index
+        .files()
+        .chain(index.unreadable().iter().map(String::as_str))
+        .filter_map(|f| f.strip_prefix(&prefix))
+        .filter(|f| crate::facts::is_source_file(f) && aside::why(f, &input.others).is_none())
+        .map(str::to_owned)
+        .collect();
     Ok(input)
 }
 

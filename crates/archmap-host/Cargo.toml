@@ -1,8 +1,12 @@
 [package]
 name = "archmap-host"
-version = "1.0.0"
+version.workspace = true
 edition = "2024"
 publish = false
+
+[[bin]]
+name = "coevon-host"
+path = "src/main.rs"
 
 [dependencies]
 archmap-core = { path = "../archmap-core" }

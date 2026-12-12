@@ -1,4 +1,4 @@
-//! Pinned, one-shot external indexer. No provider DB is opened by ArchMap.
+//! Pinned, one-shot external indexer. No provider DB is opened by Coevon.
 mod functions;
 mod handoffs;
 pub use handoffs::{HandoffEdge, HandoffEvidence, HandoffSite};
@@ -23,6 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tempfile::TempDir;
+pub(crate) use unreadable::parsed as is_source_file;
 const CBM_SHA: &str = "sha256:9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680";
 const MAX_ROWS: u64 = 100_000;
 /// Inputs identify the selected SDK. CBM never runs the driver or consumes its compile flags.
@@ -70,7 +71,9 @@ pub struct Index {
 }
 impl Index {
     pub fn installed() -> PathBuf {
-        std::env::var_os("ARCHMAP_CBM")
+        std::env::var_os("COEVON_CBM")
+            .filter(|path| !path.is_empty())
+            .or_else(|| std::env::var_os("ARCHMAP_CBM").filter(|path| !path.is_empty()))
             .map(PathBuf::from)
             .or_else(|| {
                 let exe = std::env::current_exe().ok()?;
@@ -418,15 +421,6 @@ impl Index {
         wanted: Option<&[&str]>,
         whole: Option<u64>,
     ) -> Result<Vec<Value>, String> {
-        if whole_fits(whole) {
-            match self.graph_rows(pattern, columns) {
-                Err(e) if too_large(&e) => (),
-                answer => return answer,
-            }
-        }
-        let Some(kinds) = self.kinds_in(pattern, var, wanted)? else {
-            return self.rows_under(pattern, var, columns, "");
-        };
         let labels = format!("labels({var})");
         let mut asked = columns.to_vec();
         let at = match columns.iter().position(|c| *c == labels) {
@@ -436,19 +430,26 @@ impl Index {
                 asked.len() - 1
             }
         };
+        // The fast path needs labels only for a filtered query. The split
+        // queries always need them to deduplicate multi-label nodes.
+        let whole_columns = if wanted.is_some() { &asked } else { columns };
+        let select = |rows, kind: Option<&str>| select_rows(rows, at, columns.len(), wanted, kind);
+        if whole_fits(whole) {
+            match self.graph_rows(pattern, whole_columns) {
+                Ok(rows) => return select(rows, None),
+                Err(e) if too_large(&e) => (),
+                Err(e) => return Err(e),
+            }
+        }
+        let Some(kinds) = self.kinds_in(pattern, var, wanted)? else {
+            return select(self.rows_under(pattern, var, whole_columns, "")?, None);
+        };
         let node = format!("({var})");
         let mut rows = Vec::new();
         for kind in kinds {
             let narrowed = pattern.replacen(&node, &format!("({var}:{kind})"), 1);
-            for mut row in self.rows_under(&narrowed, var, &asked, "")? {
-                if first_kind(&row[at], wanted)?.as_deref() != Some(kind.as_str()) {
-                    continue;
-                }
-                if asked.len() > columns.len() {
-                    row.as_array_mut().ok_or("ENGINE_ERROR: row shape")?.pop();
-                }
-                rows.push(row);
-            }
+            let batch = self.rows_under(&narrowed, var, &asked, "")?;
+            rows.extend(select(batch, Some(&kind))?);
         }
         Ok(rows)
     }
@@ -777,8 +778,15 @@ fn merge_entities(
                 s["qualified_name"].to_string(),
             );
             if !linked.contains(&key) {
+                // A recovered, file-local C body has no CBM identity. The C
+                // reader can still attach direct calls to its own unique key.
+                let source = if s["conditional_body"] == true {
+                    "adapter"
+                } else {
+                    "unlinked"
+                };
                 out.push((
-                    format!("unlinked:{}:{}:{}", key.0, key.1.unwrap_or(0), key.2),
+                    format!("{source}:{}:{}:{}", key.0, key.1.unwrap_or(0), key.2),
                     s,
                 ));
             }
@@ -788,6 +796,7 @@ fn merge_entities(
         if let Some(object) = symbol.as_object_mut() {
             object.shift_remove("branch");
             object.shift_remove("node_start");
+            object.shift_remove("conditional_body");
         }
     }
     Ok(relations::Symbols::new(out))
@@ -869,6 +878,33 @@ fn checked_rows(mut q: Value, columns: Option<&[&str]>) -> Result<Vec<Value>, St
         return Err("ENGINE_ERROR: row shape".into());
     }
     Ok(rows)
+}
+
+/// All query plans must apply the same requested node kinds and projection.
+fn select_rows(
+    rows: Vec<Value>,
+    labels: usize,
+    width: usize,
+    wanted: Option<&[&str]>,
+    batch: Option<&str>,
+) -> Result<Vec<Value>, String> {
+    if wanted.is_none() && batch.is_none() {
+        return Ok(rows);
+    }
+    let mut selected = Vec::with_capacity(rows.len());
+    for mut row in rows {
+        let Some(kind) = first_kind(&row[labels], wanted)? else {
+            continue;
+        };
+        if batch.is_some_and(|asked| asked != kind) {
+            continue;
+        }
+        if labels == width {
+            row.as_array_mut().ok_or("ENGINE_ERROR: row shape")?.pop();
+        }
+        selected.push(row);
+    }
+    Ok(selected)
 }
 
 /// A node's first kind among `wanted` (any kind when none are given), from the reader's `labels(...)` column.
@@ -1119,8 +1155,23 @@ mod supervision_tests {
         lap("calls from the graph", t);
     }
 
-    /// On ARCHMAP_DIAG_REPO, asking kind by kind brings exactly the rows asking folder by folder does, in a fraction
-    /// of the time. Needs the pinned reader (ARCHMAP_CBM), so it only runs when asked.
+    #[test]
+    fn fast_and_split_queries_apply_the_same_filter_and_projection() {
+        let rows = vec![
+            json!(["A", r#"["File","Function","Method"]"#]),
+            json!(["B", r#"["File"]"#]),
+            json!(["C", r#"["Method"]"#]),
+        ];
+        let kinds = ["Function", "Method"];
+        let select = |batch| select_rows(rows.clone(), 1, 1, Some(&kinds), batch).unwrap();
+        assert_eq!(select(None), [json!(["A"]), json!(["C"])]);
+        assert_eq!(select(Some("Function")), [json!(["A"])]);
+        assert_eq!(select(Some("Method")), [json!(["C"])]);
+        assert_eq!(select_rows(rows.clone(), 1, 2, None, None).unwrap(), rows);
+        assert!(select_rows(vec![json!(["A", "broken"])], 1, 1, Some(&kinds), None).is_err());
+    }
+
+    /// Force the split path even when the fixture fits in a single response.
     #[test]
     #[ignore]
     fn asking_by_kind_brings_what_asking_by_folder_does() {
@@ -1140,7 +1191,10 @@ mod supervision_tests {
             ("MATCH (a)-[:CALLS]->(b)", "a", &CALL_COLUMNS[..], None),
         ] {
             let t = Instant::now();
-            let by_kind = index.all_rows(pattern, var, columns, wanted, None).unwrap();
+            let whole = index.all_rows(pattern, var, columns, wanted, None).unwrap();
+            let by_kind = index
+                .all_rows(pattern, var, columns, wanted, Some(MAX_ROWS))
+                .unwrap();
             let fast = t.elapsed().as_secs_f64();
             let t = Instant::now();
             let mut by_folder = index.rows_under(pattern, var, columns, "").unwrap();
@@ -1154,7 +1208,11 @@ mod supervision_tests {
                 by_kind.len(),
                 by_folder.len()
             );
-            assert!(by_kind == by_folder, "{pattern}: the rows differ");
+            assert!(
+                sorted(whole) == by_folder,
+                "{pattern}: whole and folder differ"
+            );
+            assert!(by_kind == by_folder, "{pattern}: kind and folder differ");
         }
     }
     #[test]

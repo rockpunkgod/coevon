@@ -306,8 +306,8 @@ fn remove_claude_overrides(cmd: &mut Command) {
     }
 }
 
-/// `agy` can start its own updater in the background. The download would keep ArchMap waiting, and afterwards the program
-/// would no longer be the build whose permissions were checked. This affects only the copies that ArchMap starts.
+/// `agy` can start its own updater in the background. The download would keep Coevon waiting, and afterwards the program
+/// would no longer be the build whose permissions were checked. This affects only the copies that Coevon starts.
 /// See https://www.antigravity.google/docs/cli/troubleshooting
 fn agy_command(exe: &Path) -> Command {
     let mut cmd = Command::new(exe);
@@ -448,7 +448,7 @@ fn arguments(cmd: &mut Command, t: &Turn<'_>) -> Result<(), String> {
         if t.provider == Provider::Claude {
             cmd.arg("--mcp-config")
                 .arg(
-                    json!({"mcpServers":{"archmap":{"command":m.executable,"args":args}}})
+                    json!({"mcpServers":{"coevon":{"command":m.executable,"args":args}}})
                         .to_string(),
                 )
                 .arg("--allowedTools");
@@ -461,11 +461,11 @@ fn arguments(cmd: &mut Command, t: &Turn<'_>) -> Result<(), String> {
         } else {
             cmd.arg("-c")
                 .arg(format!(
-                    "mcp_servers.archmap.command={}",
+                    "mcp_servers.coevon.command={}",
                     json!(m.executable)
                 ))
                 .arg("-c")
-                .arg(format!("mcp_servers.archmap.args={}", json!(args)));
+                .arg(format!("mcp_servers.coevon.args={}", json!(args)));
         }
     }
     if !map.starts_with(&repo) {

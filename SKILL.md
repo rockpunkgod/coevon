@@ -1,24 +1,24 @@
 ---
 name: arch-map
-description: 架构地图：把任何程序翻译成可视化架构图——执行线、各段、编号步骤，以及外设、总线、引脚、DMA、中断、外部服务、数据库、宿主扩展点、消息通道等接口模块，每一处都对应真实的文件和函数，并能核对地图和代码是否还一致、追踪改动会波及哪里。用户在“架构地图”桌面程序里选出要优化的环节、一段流程或一个接口，复制“改动单”或整张“改动清单”交给 Agent。适用于应用、服务、嵌入式固件（裸机、RTOS、嵌入式 Linux、CubeMX 工程）和各种插件（浏览器扩展、VS Code、Claude Code 插件与 MCP、Figma、Obsidian、WordPress、Electron）。用于：为项目建立或更新架构地图、把程序画成架构图；用户贴来以“【改动位置】”或“【改动清单】”开头的内容，或用编号（如 C10、B5–B7、模块 usart3）指位置；在有架构地图的项目里改完代码后报告动到了哪些步骤和接口并记到地图上。
+description: 架构地图：把任何程序翻译成可视化架构图——执行线、各段、编号步骤，以及外设、总线、引脚、DMA、中断、外部服务、数据库、宿主扩展点、消息通道等接口模块，每一处都对应真实的文件和函数，并能核对地图和代码是否还一致、追踪改动会波及哪里。用户在Coevon 桌面程序里选出要优化的环节、一段流程或一个接口，复制“改动单”或整张“改动清单”交给 Agent。适用于应用、服务、嵌入式固件（裸机、RTOS、嵌入式 Linux、CubeMX 工程）和各种插件（浏览器扩展、VS Code、Claude Code 插件与 MCP、Figma、Obsidian、WordPress、Electron）。用于：为项目建立或更新架构地图、把程序画成架构图；用户贴来以“【改动位置】”或“【改动清单】”开头的内容，或用编号（如 C10、B5–B7、模块 usart3）指位置；在有架构地图的项目里改完代码后报告动到了哪些步骤和接口并记到地图上。
 ---
 
 # 架构地图
 
 ## v3.1 Rust 桌面与 CLI
 
-在项目副本目录内运行解压包中的 `payload/archmap.exe open`。安装后可用版本目录中的 `archmap.exe` 启动同一桌面。地图保存在项目的 `docs/arch-map.json`，事实查询、MCP 和任务台账都由 Rust CLI 提供。安装方式、数据备份、旧 Python 符号指纹转换及回退步骤见 [Windows 迁移指南](migration/WINDOWS-MIGRATION.md)。
+在项目副本目录内运行解压包中的 `payload/coevon.exe open`。安装后可用版本目录中的 `coevon.exe` 启动同一桌面。地图保存在项目的 `docs/arch-map.json`，事实查询、MCP 和任务台账都由 Rust CLI 提供。安装方式、数据备份、旧 Python 符号指纹转换及回退步骤见 [Windows 迁移指南](migration/WINDOWS-MIGRATION.md)。
 
 - 在全图选择步骤或接口，加入待办，在右栏填写业务目标或提出反馈。审阅选中的条目、文件、角色、模型和验收条件后，可确认派工。每个任务使用独立的 Git 工作树。
 - 在任务中心读活动记录、核对差异和验收情况，也可以用 VS Code 打开该任务的工作树。合入时由用户填写提交说明并显式确认。
 - 全图的画法：主路的段从左到右排成列，步骤在列里按顺序排在一条线上；主路之外的段放在各自那一列下面；每个接口模块挂在最常用它的那一段下面，板外设备挨着它走的总线；几乎每步都用的公共模块（如数据库）只画一次，不在每行上标。连线平时只画段之间的交接、回路和出口，悬停、选中或追踪时才画出步骤和接口之间的线。所以 `main`、`parallel`、`handoff`、`via`、`loops`、`exits` 写得准，图才清楚。
 - Agent 读 `docs/arch-map.md`（`build` 生成），用命令行查、核对、追踪、记录。
 
-下表中的 `archmap` 代表当前所选版本的 CLI。在同时保留两版的机器上，使用发行包里的 `archmap.exe` 完整路径即可指定 Rust 版。在项目目录外运行时可传 `--map` 指定地图。
+下表中的 `coevon` 代表当前所选版本的 CLI。在同时保留两版的机器上，使用发行包里的 `coevon.exe` 完整路径即可指定 Rust 版。在项目目录外运行时可传 `--map` 指定地图。
 
 ### 原版行为对照
 
-要复现旧安装的行为，在旧源码目录执行 `python scripts/archmap.py <命令>`。该版本的桌面入口为旧源码里的 WinUI 3，备用入口为 `app/` 中的 PyQt6 和离线网页。本目录 `win/` 是 v3.1 的窗口，需要和 `archmap-host.exe`、`archmap.exe` 成套使用，不能用旧命令单独编译安装。
+要复现旧安装的行为，在旧源码目录执行 `python scripts/archmap.py <命令>`。该版本的桌面入口为旧源码里的 WinUI 3，备用入口为 `app/` 中的 PyQt6 和离线网页。本目录 `win/` 是 v3.1 的窗口，需要和 `coevon-host.exe`、`coevon.exe` 成套使用，不能用旧命令单独编译安装。
 
 ### 命令
 
@@ -88,7 +88,7 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
 
 改动清单是多条改动单加一个总的【做法】，按顺序做。
 
-1. 先 `archmap where <编号>`，`archmap impact <编号>` 看波及范围，再读【代码】里的函数。编号是固定名字，不代表位置；以地图和代码为准。
+1. 先 `coevon where <编号>`，`coevon impact <编号>` 看波及范围，再读【代码】里的函数。编号是固定名字，不代表位置；以地图和代码为准。
 2. 按【动作】做：
    - 优化这一段：保持这一段交给下一段的东西不变（看【前后】、状态和【涉及接口】），改进内部做法。
    - 改做法、在前面或后面加一步、去掉：先说明会影响哪些相邻步骤和接口（`impact` 的结果），再动手。
@@ -96,13 +96,13 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
    - 先问清楚：只解释，不改代码。
 3. 【目标】是验收标准：动手前说怎么衡量，做完给改前改后的对比。【时序】里的周期、优先级、时限在改动后必须仍然成立。
 4. 项目自己的规矩（AGENTS.md、CLAUDE.md、【做法】里的规则）优先于这里。
-5. 改完：`archmap touched`，回复里写“动到的步骤和接口：C10、usart3”；流程或接口变了就改 json 再 `archmap build`（不通过不算完成）；`archmap record --ids … --note … --by …`。用户没让提交时，只记录不提交。
+5. 改完：`coevon touched`，回复里写“动到的步骤和接口：C10、usart3”；流程或接口变了就改 json 再 `coevon build`（不通过不算完成）；`coevon record --ids … --note … --by …`。用户没让提交时，只记录不提交。
 
 ## 为一个项目建立地图
 
 目标：用户看一眼就知道“一件事从进来到出去经过哪些环节、碰到哪些接口”，能指着任何一个环节或接口说“这里要优化”，并看清改了会波及哪里。
 
-1. 读项目说明（README、AGENTS.md、CLAUDE.md、docs），运行 `archmap scan --root 代码目录` 和 `archmap import 项目目录`（先不加 `--merge` 看看认出了什么），再从入口读代码，跟着主数据走一遍。以代码为准，scan 和 import 只作线索。
+1. 读项目说明（README、AGENTS.md、CLAUDE.md、docs），运行 `coevon scan --root 代码目录` 和 `coevon import 项目目录`（先不加 `--merge` 看看认出了什么），再从入口读代码，跟着主数据走一遍。以代码为准，scan 和 import 只作线索。
 2. 执行线（lanes）：谁在执行。主线程 / 线程池 / 后台服务 / 中断 / RTOS 任务 / 定时器 / 扩展后台页 / 内容脚本 / Webview / 钩子进程……最多六条，颜色按顺序分配；更多时把相近的归成一条。几个独立系统（多块板子、前后端、多个服务）用 `systems` 分组。
 3. 段（stages）：在交接点切开（换执行线、状态变化、进队列、跨进程）。主路的段 `main: true`，按执行顺序；看护、监控、定时、配置、存储、接入层放旁路段。段里各步并行运行（多个传感器、多个独立消费者）时写 `parallel: true`，追踪时它们各自接上一段、交给下一段。段编号 A、B、C…
 4. 步骤（nodes）：按执行顺序，一段 2 到 17 步；一步是用户会想单独改的一个环节。编号是段字母加数字。每步写：
@@ -114,9 +114,9 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
    - 自动连接不看注释、文档字符串、import 行和日志文字里的名字；按名字取设备或服务（`FindOrExit`、`device_get_binding`）、构造封装对象、init 函数里的一切都算“配置”。所以“收数据”这类关系常常要手写：接收器件数据的步骤写 `"modules": ["dt7:收"]`，发出指令的写 `"can1:写"`。写完用 `impact <器件>` 看信号是否从器件经过主路一直走到输出，而不是漏进启动步骤。
    - `build` 会列出没连上任何步骤的模块；系统类模块（时钟、NVIC 表）没连上是正常的。
 6. 主路之外的走向：`loops`（回路，什么时候走回去）、`exits`（出口）、`links`（任意两处之间的额外连接，带 `label`）。
-7. `archmap build` 直到通过；用 `where` 和 `impact` 抽查几处，确认顺序、关系和波及范围说得通。
+7. `coevon build` 直到通过；用 `where` 和 `impact` 抽查几处，确认顺序、关系和波及范围说得通。
 8. 在项目的 AGENTS.md 或 CLAUDE.md 加一行：这个项目有架构地图，用户会用编号指位置，改完要 `touched`、更新地图、`record`。
-9. `archmap open` 给用户打开桌面程序；这台电脑还没装时，请用户使用 Windows 发布包安装，不用 .NET SDK。
+9. `coevon open` 给用户打开桌面程序；这台电脑还没装时，请用户使用 Windows 发布包安装，不用 .NET SDK。
 
 ## 嵌入式项目
 
@@ -143,7 +143,7 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
 - 不手改 `arch-map.md`（和 `--html` 的网页），只改 json，再 `build`。
 - 编号一旦给出就不改。新步骤取本段下一个没用过的数字，按执行顺序放进数组；删掉的步骤移到 `retired`，写上去向，编号不再用。模块 id 同理。
 - `version` 写成“日期 · 分支 提交号”。
-- 一份地图描述一个分支；要看另一个分支，`archmap check --repo 那个工作树`。
+- 一份地图描述一个分支；要看另一个分支，`coevon check --repo 那个工作树`。
 
 ## json 结构
 
@@ -190,7 +190,7 @@ schema 2 的步骤可增加 `"criteria":{"io":"输入输出","invariants":"不�
 
 ## MCP、任务范围和运行证据
 
-在 Cursor 的 MCP 配置中合并 `mcp-config --agent Cursor` 输出的 `mcpServers.archmap`。Claude Code 可以加载同一个配置。Codex 的 `mcp_servers.archmap` 使用其中的 `command` 和 `args`。查看他人的交付时用 `--read-only` 生成配置。ArchMap 桌面派工会为每个角色传入专用配置。
+在 Cursor 的 MCP 配置中合并 `mcp-config --agent Cursor` 输出的 `mcpServers.coevon`。Claude Code 可以加载同一个配置。Codex 的 `mcp_servers.coevon` 使用其中的 `command` 和 `args`。查看他人的交付时用 `--read-only` 生成配置。Coevon 桌面派工会为每个角色传入专用配置。
 
 Agent 用 `claim`、`progress`、`question` 或 `proposal` 提交带步骤编号的事件。问题可以有多个步骤和可选项；在该工作区继续独立工作，并把待答问题写进交付单。重新派工时用 `where` 查询人的回答。
 

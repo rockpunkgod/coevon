@@ -1,7 +1,7 @@
 # Coevon 的界面文字，中文是原文。每种语言一个文件，编号相同；窗口和后台服务读同一份。
 # 写法：说人话，说清怎么办（v3.4 第五批的文案规矩）。
 
-app-name = 架构地图
+app-name = Coevon
 
 ## 导航
 nav-explore = 架构探索
@@ -833,7 +833,7 @@ tasks-or-paste-reference-json = 或者粘贴引用 JSON
 tasks-external-tracker-reference-2 = 外部台账引用
 tasks-save-reference = 保存引用
 tasks-import-json = 导入 JSON
-tasks-reference-kept-only-on = 只在本机保存引用，不会联网同步。验收结论始终以 ArchMap 的记录为准。
+tasks-reference-kept-only-on = 只在本机保存引用，不会联网同步。验收结论始终以 Coevon 的记录为准。
 tasks-task-record = 任务记录
 tasks-copy = 复制
 tasks-copied-what-s-shown = 已复制所示内容
@@ -1685,6 +1685,9 @@ draft-not-drawn-into-map = 没画进地图的
 draft-text-2 = { $why } { $files } 个文件
 draft-draw-them-in-add = 要把它们画进来，可以在地图上加步骤，或者让 Agent 改好这张图。
 draft-place = { $top } 的 { $name }
+draft-inventory = 按项目源文件清单统计。{ $indexed } 个文件有可下钻函数，其中 { $anchored } 个在步骤中直接列出，另有 { $via } 个可沿直接调用到达。
+draft-without-functions = 未识别到可下钻函数的文件（{ $count }）
+draft-unreached-functions = 有函数但还走不到的文件（{ $count }）
 draft-reach-counts = 百分比只算项目自己写了函数的源文件，表示其中有多少能从地图上的步骤走到。测试、示例、第三方库、文档、生成的代码和构建脚本不算，读不了的文件也不算。
 draft-unreadable-in = { $top } { $count } 个
 draft-unreadable = 读代码时有 { $count } 个文件读不了，先跳过了，不算在内（{ $where }）。
@@ -1742,7 +1745,7 @@ strip-waiting-for-you = { $count } 个任务等你处理
 strip-switch-task = { $text }，切换任务
 
 ## Engine
-engine-installation-incomplete-archmap-exe = 安装不完整，缺少 archmap.exe。请重新安装。
+engine-installation-incomplete-archmap-exe = 安装不完整，缺少 coevon.exe。请重新安装。
 engine-reading-map-failed-engine = 读取地图失败，引擎返回了空数据。
 engine-map-data-can-t = 地图数据读不懂：{ $message }
 engine-map-switched = 地图已切换，请重新打开。
@@ -1754,7 +1757,7 @@ engine-map-engine-can-t = 无法启动地图引擎。
 engine-map-operation-failed-exit = 地图操作失败（退出码 { $exitCode }）
 
 ## Background service link
-host-installation-incomplete-archmap-host = 安装不完整，缺少 archmap-host.exe。请重新安装。
+host-installation-incomplete-archmap-host = 安装不完整，缺少 coevon-host.exe。请重新安装。
 host-background-service-can-t = 后台服务启动不了。关掉窗口重新打开；还不行就重新安装。
 host-background-service-isn-t = 后台服务没有响应。关掉窗口重新打开。
 host-window-background-service-are = 窗口和后台服务的版本不一致，请重新安装。
@@ -1809,7 +1812,7 @@ notify-waiting-for-you = 待你决定，{ $count } 项
 notify-waiting-for-you-nothing = 待你决定，暂无
 notify-something-new-waiting-for = 新来一件事等你决定（共 { $count } 件）
 notify-new-things-are-waiting = 新来 { $count } 件事等你决定（共 { $count2 } 件）
-notify-open-archmap-see = 打开架构地图查看
+notify-open-archmap-see = 打开 Coevon 查看
 
 ## Tips
 tips-click-step-try = 点一个步骤看看
@@ -1818,7 +1821,7 @@ tips-once-selected = 选中以后
 tips-you-can-ask-what = 可以问一问它在做什么，或者为它提一个业务需求。
 
 ## App
-app-something-went-wrong-in = 界面出错了，任务不受影响。原因已经记录在日志里，可以继续使用；如果反复出现，请重启 ArchMap
+app-something-went-wrong-in = 界面出错了，任务不受影响。原因已经记录在日志里，可以继续使用；如果反复出现，请重启 Coevon
 
 ## Pane splitter
 splitter-resize-right-pane = 调整右栏宽度
@@ -2442,6 +2445,8 @@ first-map-context-task = 任务/线程
 first-map-context-timer = 定时
 first-map-context-frame = 帧循环
 first-map-context-host = 宿主扩展点
+first-map-more-files = { $file } 等 { $count } 个文件
+first-map-more-files-detail = 从 { $names } 可分别下钻到这些文件。每个文件列出一个函数，排列顺序不代表调用关系。
 first-map-step-where = 在 { $file } 第 { $line } 行。
 overview-choose-folder = 选择目录以打开子图
 overview-folder-only = 此步骤只包含当前目录下的文件。可以从代码位置打开文件。

@@ -1,8 +1,12 @@
 [package]
 name = "archmap-install"
-version = "1.0.0"
+version.workspace = true
 edition = "2021"
 publish = false
+
+[[bin]]
+name = "coevon-install"
+path = "src/main.rs"
 
 [dependencies]
 clap = {version="4", features=["derive"]}

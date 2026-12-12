@@ -1,17 +1,17 @@
 <div align="center">
 
-# 🗺️ Coevon v1.0
+# 🗺️ Coevon v1.1
 
 **English** · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
 ### A shared world for human and AI — pioneering **Shared Model Interaction (SMI)**, starting with software engineering.
 
 *Understand together. Create together. Evolve together.*  
-**Coevon for Engineering (v1.0)** is a local-first codebase architecture navigator & AI engineering workbench — built for scaling Vibe Coding projects into real repos and for professional engineers reading, editing, and reviewing large codebases. Generate a drillable architecture map in **2.8 s with zero LLM calls**, trace blast radius to exact functions and source lines, hand scoped change orders to any coding agent (Cursor / Claude Code / Codex), or enable strict isolated Git worktrees with independent read-only review and explicit fast-forward merge.
+**Coevon for Engineering (v1.1)** is a local-first codebase architecture navigator & AI engineering workbench — built for scaling Vibe Coding projects into real repos and for professional engineers reading, editing, and reviewing large codebases. Generate a drillable architecture map in **2.8 s with zero LLM calls**, trace blast radius to exact functions and source lines, hand scoped change orders to any coding agent (Cursor / Claude Code / Codex), or enable strict isolated Git worktrees with independent read-only review and explicit fast-forward merge.
 
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v1.0.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Rust%20CLI-0078D6?style=flat-square&logo=windows)](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Rust%20CLI-0078D6?style=flat-square&logo=windows)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
@@ -24,7 +24,7 @@
 
 https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
-> **Try it in 60 seconds:** [Download Windows x64 v1.0.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0) (zero prerequisites) · [Open Live Interactive Demo](https://rockpunkgod.github.io/coevon/) (13 stages, 50 steps, zero install) · [Jump to Quick Start](#-quick-start)
+> **Try it in 60 seconds:** [Download Windows x64 v1.1.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0) (zero prerequisites) · [Open Live Interactive Demo](https://rockpunkgod.github.io/coevon/) (13 stages, 50 steps, zero install) · [Jump to Quick Start](#-quick-start)
 
 ---
 
@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 Whether you're **transitioning from Vibe Coding toy repos to a real project** or a **professional engineer onboarding onto an unfamiliar codebase, writing features, or reviewing large PRs**, the same engineering pain points hit hard:
 
-| Everyday Pain Point | With Coevon v1.0 |
+| Everyday Pain Point | With Coevon v1.1 |
 | --- | --- |
 | Architecture diagrams go stale the day they're drawn | **Schema 2 Code Anchors**: every step & interface binds to real symbols and call graphs — code drift is flagged automatically |
 | Changing one function or reviewing a big PR risks hidden blast radius | **Infinite Drill-Down + Impact Analysis (`impact`)**: double-click from system stages to functions & source; trace upstream/downstream blast radius in one click |
@@ -46,26 +46,26 @@ Whether you're **transitioning from Vibe Coding toy repos to a real project** or
 
 The breakthrough of the GUI was letting you **point at a file** instead of describing it. AI Chat dragged us back into describing everything in prose — which repo, what architecture, what to change, what not to touch, and what "done" means.
 
-**Coevon** (*Co-evolution*) explores **Shared Model Interaction (SMI)**: `CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`. Guided by seven principles — *Point not describe · Intent not instruction · State not transcripts · Preview not speculate · Decide not micromanage · Evidence not claims · Evolve not reset* — Coevon v1.0 proves SMI in software engineering first (*Phase 1: Coevon for Engineering*).  
+**Coevon** (*Co-evolution*) explores **Shared Model Interaction (SMI)**: `CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`. Guided by seven principles — *Point not describe · Intent not instruction · State not transcripts · Preview not speculate · Decide not micromanage · Evidence not claims · Evolve not reset* — Coevon v1.1 proves SMI in software engineering first (*Phase 1: Coevon for Engineering*).
 Read the full vision, 8-step loop, and 3-space UI north star (*World · Decisions · Evolution*) in **[The Coevon Manifesto](MANIFESTO.md)**.
 
 ---
 
-## 🚀 Highlights in v1.0
+## 🚀 Highlights in v1.1
 
 - **🪶 Lightweight Core by Default + Any Coding Agent**: Open a repo, drill to any function, and click **"Copy for Agent"** to hand a **scoped change order** (`【Scope】` files & functions) to *any* agent (Claude Code, Codex, Cursor). Uncommitted edits light up on the map & exact functions within seconds, split into **In Scope** vs **Out of Scope** on the new **Changes** page. Toggle **More → Extensions → Strict Workflow** anytime for isolated Git worktrees, frozen specs, and formal read-only acceptance.
 - **🌐 Multi-Repo System Map & Module Library**: Group multiple repos (local folders or Git URLs, shareable workspace file) into one **System Map**. Automatically infers 6 cross-repo link types from code (HTTP routes ↔ callers, pub/sub topics, IPC channels, `.proto`/shared headers, package deps, CAN/serial frame IDs), traces **cross-repo impact**, and searches/compares modules side-by-side offline.
 - **🧩 Multi-Repo Assembly & Adaptation**: Pick proven modules across repos into the **Assembly Tray** (*use as-is*, *adapt*, or *reference only*) to generate a scoped **Assembly Order** — agents only read what's needed and you only review the target modules, with origin commits tracked.
 - **🌍 Live Bilingual UI via Mozilla Fluent**: Instant runtime switching between **Chinese & English** under **More → Language** (no restart, shared `.ftl` bundles across Rust host & WinUI 3 with CLDR plural rules; remaining 4 UN UI languages in progress).
 
-- **⚡ Zero-Model First Map in Seconds (`archmap first-map`)**: Open any unfamiliar codebase and get a complete, drillable, `archmap check`-passing architecture map in **2.8–8.2 seconds** — **no LLM calls, no internet, zero cost**. Powered purely by Rust code facts, directory/call-graph clustering, and real config importers.
+- **⚡ Zero-Model First Map in Seconds (`coevon first-map`)**: Open any unfamiliar codebase and get a complete, drillable, `coevon check`-passing architecture map in **2.8–8.2 seconds** — **no LLM calls, no internet, zero cost**. Powered purely by Rust code facts, directory/call-graph clustering, and real config importers.
 - **🔬 Infinite Layered Drill-Down (Map → Stage / Step / Interface → Function → Source)**: Double-click any stage, step, or interface on the map to descend into its functions and inferred call graph, then keep drilling caller/callee layers infinitely with breadcrumb navigation (`Esc` / `Alt+←` back without losing selection or viewport). Smart folding keeps hot utilities (>8 callers) and tests clean, while live halos & green frames highlight the exact function being modified — by Coevon tasks *or* any external agent.
-- **✍️ Item-by-Item Agent Map Polish**: Click **"Let Agent Polish"** on a drafted map to have any agent refine business names, descriptions, and stage grouping into `arch-map.update.json` — then accept or reject each change individually with automatic `archmap check` gating.
+- **✍️ Item-by-Item Agent Map Polish**: Click **"Let Agent Polish"** on a drafted map to have any agent refine business names, descriptions, and stage grouping into `arch-map.update.json` — then accept or reject each change individually with automatic `coevon check` gating.
 - **🧭 Human-Centric Control Center**: Per-item acceptance verdicts, planned-vs-changed step comparison, a **"Waiting on You"** decision inbox, one-click **merge revert**, usage & limits tracking, and clean human-readable UI wording throughout.
 
 ### Zero-Model First-Map Benchmark (7 Real Codebases, Zero LLM)
 
-| Repository | Language | Source Files | Draft Time | Stages / Steps | Reachable Files | `archmap check` |
+| Repository | Language | Source Files | Draft Time | Stages / Steps | Reachable Files | `coevon check` |
 | --- | --- | ---: | ---: | ---: | ---: | :---: |
 | **rustls** | Rust | 110 | **2.8 s** | 10 / 86 | 82% | ✅ |
 | **pip** | Python | 405 | **5.0 s** | 12 / 106 | 78% | ✅ |
@@ -106,14 +106,14 @@ Read the full vision, 8-step loop, and 3-space UI north star (*World · Decision
 - **Explicit commit & fast-forward merge**: never runs silent `commit`, `stash`, `reset`, or `rebase`. Inspect stage-by-stage diffs in the widescreen Task Center (or click **Open Worktree in VS Code**), write your commit message, and explicitly confirm ff-only merge. External maps require separate confirmation with automatic backups.
 
 ### 4. 🖥️ Native Windows 11 Craft × Rust Core
-v1.0 replaces heavy wrappers with a clean three-process architecture (**WinUI 3 + Win2D** UI + **Rust Host** + **Rust CLI**):
+The desktop app uses three processes, the **WinUI 3 + Win2D** interface, the **Rust host** and the **Rust CLI**.
 - **Genuine native UI**: Windows 11 Mica/Acrylic materials, light/dark themes, 3-tier button hierarchy, **L0 / L1 / L2** progressive disclosure, **73%** reading-area chat pane, full reduced-motion & high-DPI support.
-- **Zero duplicated rules, fault-isolated UI**: all dispatch, state machines, SQLite activity ledgers, and credential redaction live in `archmap-host.exe`; a view error is caught and reported without crashing the window.
-- **Self-contained, zero runtime setup**: Windows portable ZIP bundles all required runtimes — **no Python or .NET SDK needed**. Includes `archmap-install.exe` for isolated-folder install, SHA-256 verification, and one-command `rollback`.
+- **Zero duplicated rules, fault-isolated UI**: all dispatch, state machines, SQLite activity ledgers, and credential redaction live in `coevon-host.exe`; a view error is caught and reported without crashing the window.
+- **Self-contained, zero runtime setup**: Windows portable ZIP bundles all required runtimes — **no Python or .NET SDK needed**. Includes `coevon-install.exe` for isolated-folder install, SHA-256 verification, and one-command `rollback`.
 
 ### 5. 🔌 Native MCP Server & Offline HTML Export
-- **Plug into your favorite AI IDE**: `archmap mcp-config` exposes your live architecture map over standard **MCP stdio** to **Cursor, Claude Code, and Codex** (`where`, `impact`, `owners`, `criteria`, plus `claim`, `progress`, `question`, `proposal`, or `--read-only` for reviewers).
-- **One-command offline sharing**: `archmap build --html` exports a standalone, zero-dependency interactive HTML map for anyone on your team.
+- **Plug into your favorite AI IDE**: `coevon mcp-config` exposes your live architecture map over standard **MCP stdio** to **Cursor, Claude Code, and Codex** (`where`, `impact`, `owners`, `criteria`, plus `claim`, `progress`, `question`, `proposal`, or `--read-only` for reviewers).
+- **One-command offline sharing**: `coevon build --html` exports a standalone, zero-dependency interactive HTML map for anyone on your team.
 
 ---
 
@@ -186,10 +186,10 @@ All numbers measured on the same Windows 11 x64 machine (honest methodology, no 
 ## 🏗️ Architecture
 
 ```text
-Coevon v1.0
-├── archmap-desktop.exe   # WinUI 3 + Win2D native UI (canvas, Mica/Acrylic, themes, motion)
-├── archmap-host.exe      # Rust host (JSONL stdio, todos, final review, task state machine, redaction)
-├── archmap.exe           # Rust CLI + MCP stdio server (map engine, where/impact, anchors, facts)
+Coevon v1.1
+├── coevon-desktop.exe   # WinUI 3 + Win2D native UI (canvas, Mica/Acrylic, themes, motion)
+├── coevon-host.exe      # Rust host (JSONL stdio, todos, final review, task state machine, redaction)
+├── coevon.exe           # Rust CLI + MCP stdio server (map engine, where/impact, anchors, facts)
 └── crates/
     ├── archmap-core      # Schema 2 semantic graph, stable IDs, anchor drift, TeamRun & ownership
     ├── archmap-infra     # FactProvider (CBM 0.9.0 / clangd), Git, SQLite ledger, agent adapters
@@ -207,72 +207,75 @@ Choose the fastest path for your setup:
 
 ### Option 1: Windows Desktop App (Zero Prerequisites — Recommended)
 
-Download [`Coevon-1.0.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/tag/v1.0.0) and its `.sha256` from Releases, extract, and run:
+[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # 1. Install to an isolated folder (omit --root for the default directory)
-.\archmap-install.exe --root D:\Program\Coevon install
+.\coevon-install.exe --root D:\Program\Coevon install
 
 # 2. Verify SHA-256 integrity of every installed file
-& 'D:\Program\Coevon\ArchMap Rust.exe' verify
+& 'D:\Program\Coevon\Coevon.exe' verify
 
-# 3. Map any repo in seconds (zero LLM, offline) and open the desktop workbench
-archmap first-map --root . --out docs/arch-map.json
-& 'D:\Program\Coevon\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+# 3. Set the source directory, generate a map and open it
+$project = 'D:/Projects/my-app'
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project first-map --out my-app.json
+& 'D:\Program\Coevon\Coevon.exe' launch --cli -- --repo $project --map my-app.json open
 ```
 
 > Want to try Coevon on **itself** first? Clone this repo and run:
 > ```powershell
-> & 'D:\Program\Coevon\ArchMap Rust.exe' launch --cli -- --map .\docs\arch-map.json open
+> & 'D:\Program\Coevon\Coevon.exe' launch --cli -- --map .\docs\arch-map.json open
 > ```
 > Need to revert after an upgrade? One command rolls back safely:
 > ```powershell
-> & 'D:\Program\Coevon\ArchMap Rust.exe' rollback
+> & 'D:\Program\Coevon\Coevon.exe' rollback
 > ```
 
-### Option 2: Build the Rust CLI & Generate an Offline HTML Map (Any OS)
+### Option 2. Build the Rust CLI on Windows x64
 
-Only need the fast CLI (`first-map`, `where`, `impact`, `touched`, `mcp`) and shareable interactive HTML maps? Build `archmap-cli` directly with Cargo:
+The release ZIP includes the pinned CBM 0.9.0 reader. To generate a new function map with a locally built CLI, point `COEVON_CBM` at the reader in the extracted ZIP. Set the paths below to the extracted folder and the project you want to explore. Git is required for a Git checkout. A standalone source folder works without Git.
 
-```bash
+```powershell
 git clone https://github.com/rockpunkgod/coevon.git
 cd coevon
 cargo build --release --locked -p archmap-cli
-
-# Generate a drillable map for any repo (zero LLM) and export standalone HTML
-./target/release/archmap first-map --root /path/to/repo --out docs/arch-map.json
-./target/release/archmap --map docs/arch-map.json --repo /path/to/repo build --html
+$env:COEVON_CBM = 'D:/Downloads/Coevon/payload/tools/cbm-0.9.0/codebase-memory-mcp.exe'
+$project = 'D:/Projects/my-app'
+./target/release/coevon.exe --repo $project first-map --out my-app.json
+./target/release/coevon.exe --repo $project --map my-app.json build --html
 ```
 
-Open the generated `docs/arch-map.html` in any browser — or try Coevon's live pre-built interactive demo at [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/).
+Open the generated `my-app.html` in any browser — or try Coevon's live pre-built interactive demo at [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/).
 
 #### Exploring a Linux kernel checkout
 
-Run these commands from a separate output directory. The overview groups the source tree by subsystem. Its links show literal Kbuild directory rules. Select a smaller directory for a function map with calls and callbacks.
+Run these commands in PowerShell from a separate output directory with the CLI on your PATH. The overview groups the source tree by subsystem. Its links show literal Kbuild directory rules. Select a smaller directory for a function map with calls and callbacks.
 
-```bash
-archmap --repo /path/to/linux first-map --out linux.json
-archmap --repo /path/to/linux first-map --root net/ipv4 --out ipv4.json
-archmap --repo /path/to/linux first-map --root kernel/sched --out sched.json
-archmap --map linux.json build --html --submap ipv4.json --submap sched.json
+```powershell
+coevon --repo D:/src/linux first-map --out linux.json
+coevon --repo D:/src/linux first-map --root net/ipv4 --out ipv4.json
+coevon --repo D:/src/linux first-map --root kernel/sched --out sched.json
+coevon --map linux.json build --html --submap ipv4.json --submap sched.json
 ```
 
 Open `linux.html` to browse the file tree and both embedded maps offline. Each child map must point to a distinct directory within the same checkout. In the desktop app, open a directory from the overview to generate its own map. Large kernel directories stay in overview mode until you select a smaller scope.
+
+In the `net/ipv4` map, indirect route transfers are possible destinations. Coverage counts each source file once. The `draft.coverage` section separates files listed in steps, files reached by direct calls, files without an indexed function and files still outside the map.
 
 ### Option 3: Essential CLI Commands
 
 | Command | Description |
 | --- | --- |
-| `archmap first-map --root src --out docs/arch-map.json` | Draft a complete, `check`-passing architecture map in seconds (zero LLM, offline) |
-| `archmap build --html` | Validate the map and export a zero-dependency interactive HTML viewer |
-| `archmap where A1 usart3` | Show role, code bindings, state, timing, and neighbors for a step or module |
-| `archmap impact A1 [--up]` | Trace downstream blast radius (`--up` for upstream dependencies) |
-| `archmap touched [--since BASE]` | Diff against Git to list impacted steps and newly unmapped functions |
-| `archmap anchors status` | Verify all Schema 2 code anchors via CBM 0.9.0 / clangd |
-| `archmap mcp-config --agent Codex --read-only` | Print ready-to-paste MCP server configuration for Cursor / Claude Code / Codex |
-| `archmap worktask board` | View project task ledger, stages, and acceptance status |
-| `archmap import-junit --file results.xml` | Import JUnit XML test results bound to steps |
-| `archmap attach-evidence --module can1 --format CAN --file capture.log` | Attach hardware/protocol capture evidence to an interface module |
+| `coevon first-map --root src --out docs/arch-map.json` | Draft a complete, `check`-passing architecture map in seconds (zero LLM, offline) |
+| `coevon build --html` | Validate the map and export a zero-dependency interactive HTML viewer |
+| `coevon where A1 usart3` | Show role, code bindings, state, timing, and neighbors for a step or module |
+| `coevon impact A1 [--up]` | Trace downstream blast radius (`--up` for upstream dependencies) |
+| `coevon touched [--since BASE]` | Diff against Git to list impacted steps and newly unmapped functions |
+| `coevon anchors status` | Verify all Schema 2 code anchors via CBM 0.9.0 / clangd |
+| `coevon mcp-config --agent Codex --read-only` | Print ready-to-paste MCP server configuration for Cursor / Claude Code / Codex |
+| `coevon worktask board` | View project task ledger, stages, and acceptance status |
+| `coevon import-junit --file results.xml` | Import JUnit XML test results bound to steps |
+| `coevon attach-evidence --module can1 --format CAN --file capture.log` | Attach hardware/protocol capture evidence to an interface module |
 
 ---
 
@@ -281,9 +284,9 @@ Open `linux.html` to browse the file tree and both embedded maps offline. Each c
 ```json
 {
   "mcpServers": {
-    "archmap": {
-      "command": "D:/Program/ArchMap-Rust/releases/1.0.0/archmap.exe",
-      "args": [
+    "coevon": {
+      "command": "D:/Program/Coevon/Coevon.exe",
+      "args": ["launch", "--cli", "--",
         "--map", "D:/Projects/my-app/docs/arch-map.json",
         "--repo", "D:/Projects/my-app",
         "mcp",

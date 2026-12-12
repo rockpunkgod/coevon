@@ -1,9 +1,9 @@
 [package]
 name = "archmap-cli"
-version = "1.0.0"
+version.workspace = true
 edition = "2021"
 [[bin]]
-name = "archmap"
+name = "coevon"
 path = "src/main.rs"
 [dependencies]
 archmap-runtime = { path="../archmap-runtime" }

@@ -1,7 +1,7 @@
 # Coevon's interface in English. The same ids as zh-CN.ftl, which is the original; the window and the background
 # service read the same file. Plain words that say what to do.
 
-app-name = ArchMap
+app-name = Coevon
 
 ## Navigation
 nav-explore = Explore
@@ -932,7 +932,7 @@ tasks-couldn-t-read-test = Couldn't read the test results.
 tasks-reading-test-results = Reading test results…
 tasks-exit-code = Exit code { $code }
 tasks-report = Report { $getFileName }
-tasks-archmap-s-own-map = This is ArchMap's own map check; it runs by itself at review, with no command to fill in.
+tasks-archmap-s-own-map = This is Coevon's own map check; it runs by itself at review, with no command to fill in.
 tasks-saved-command-contains-credentials = The saved command contains credentials, so it isn't shown here. You can run the original command, or type a complete new one to replace it.
 tasks-program = Program
 tasks-for-example-python = For example, python
@@ -1024,7 +1024,7 @@ tasks-or-paste-reference-json = Or paste the reference JSON
 tasks-external-tracker-reference-2 = External tracker reference
 tasks-save-reference = Save reference
 tasks-import-json = Import JSON
-tasks-reference-kept-only-on = The reference is kept only on this computer and isn't synced online. ArchMap's own records always decide the review verdict.
+tasks-reference-kept-only-on = The reference is kept only on this computer and isn't synced online. Coevon's own records always decide the review verdict.
 tasks-task-record = Task record
 tasks-copy = Copy
 tasks-copied-what-s-shown = Copied what's shown
@@ -1804,7 +1804,7 @@ entry-repository-already-has-map = This repository already has a map; it's open.
 entry-read-code-draft-map = Read the code and draft a map
 entry-open-map = Open the map
 entry-make-map-for-repository = Make a map for the repository
-entry-repository-reads-code-only = Repository: { $repo }. Reads the code only and calls no model; the map is kept in ArchMap's own data folder and nothing is written into the repository.
+entry-repository-reads-code-only = Repository: { $repo }. Reads the code only and calls no model; the map is kept in Coevon's own data folder and nothing is written into the repository.
 entry-another-dialog-still-open = Another dialog is still open; close it, then make the map.
 entry-text = { $names }…
 entry-something-unexpected-happened-didn = Something unexpected happened and it didn't finish. The reason is in the log.
@@ -2021,6 +2021,9 @@ draft-text-2 = { $why }: { $files ->
 }
 draft-draw-them-in-add = To draw them in, add steps to the map, or have an agent improve the map.
 draft-place = { $name } in { $top }
+draft-inventory = Counts use the source file inventory. Of the { $indexed } files with functions, steps list { $anchored } directly and reach another { $via } through direct calls.
+draft-without-functions = Files with no indexed function ({ $count })
+draft-unreached-functions = Files with functions outside the call paths ({ $count })
 draft-reach-counts = The percentage counts how many of the project’s own source files that define functions can be reached from map steps. It excludes tests, examples, third-party libraries, documentation, generated code, build scripts and unreadable files.
 draft-unreadable-in = { $top } · { $count ->
     [one] 1 file
@@ -2099,7 +2102,7 @@ strip-waiting-for-you = { $count ->
 strip-switch-task = { $text }, switch task
 
 ## Engine
-engine-installation-incomplete-archmap-exe = The installation is incomplete: archmap.exe is missing. Please reinstall.
+engine-installation-incomplete-archmap-exe = The installation is incomplete: coevon.exe is missing. Please reinstall.
 engine-reading-map-failed-engine = Reading the map failed: the engine returned nothing.
 engine-map-data-can-t = The map data can't be read: { $message }
 engine-map-switched = The map was switched; open it again.
@@ -2111,7 +2114,7 @@ engine-map-engine-can-t = The map engine can't start.
 engine-map-operation-failed-exit = The map operation failed (exit code { $exitCode })
 
 ## Background service link
-host-installation-incomplete-archmap-host = The installation is incomplete: archmap-host.exe is missing. Please reinstall.
+host-installation-incomplete-archmap-host = The installation is incomplete: coevon-host.exe is missing. Please reinstall.
 host-background-service-can-t = The background service can't start. Close the window and open it again; if that doesn't help, reinstall.
 host-background-service-isn-t = The background service isn't responding. Close the window and open it again.
 host-window-background-service-are = The window and the background service are different versions. Please reinstall.
@@ -2169,7 +2172,7 @@ notify-waiting-for-you = Waiting for you: { $count ->
 notify-waiting-for-you-nothing = Waiting for you: nothing
 notify-something-new-waiting-for = Something new is waiting for your decision ({ $count } in all)
 notify-new-things-are-waiting = { $count } new things are waiting for your decision ({ $count2 } in all)
-notify-open-archmap-see = Open ArchMap to see it
+notify-open-archmap-see = Open Coevon to see it
 
 ## Tips
 tips-click-step-try = Click a step to try it
@@ -2178,7 +2181,7 @@ tips-once-selected = After selecting a step or interface
 tips-you-can-ask-what = You can ask what it does or raise a requirement for it.
 
 ## App
-app-something-went-wrong-in = Something went wrong in the window; tasks aren't affected. The reason is in the log and you can keep going; if it keeps happening, restart ArchMap
+app-something-went-wrong-in = Something went wrong in the window; tasks aren't affected. The reason is in the log and you can keep going; if it keeps happening, restart Coevon
 
 ## Pane splitter
 splitter-resize-right-pane = Resize the right pane
@@ -2570,14 +2573,14 @@ pmaps-choose-repository-folder = Choose a repository folder
 pmaps-repository-folder-has-no = The repository folder has no name
 pmaps-repository-already-has-map = This repository already has a map; open it directly
 pmaps-can-t-check-whether = Can't check whether the repository already has a map
-pmaps-can-t-find-archmap = Can't find ArchMap's data folder
+pmaps-can-t-find-archmap = Can't find Coevon's data folder
 pmaps-can-t-read-repository = Can't read the repository folder's name
 pmaps-there-s-already-file = There's already a file there; choose another place
 pmaps-map-in-repository = This map is in the repository. Drafting from the code is only for maps kept in the application's own folder; nothing is written into the repository.
 pmaps-map-has-steps-now = This map has steps now, so it wasn't drawn over.
 pmaps-choose-where-map-file = Choose where the map file goes
 pmaps-can-t-find-map = Can't find the map's folder
-pmaps-choose-place-in-archmap = Choose a place in ArchMap's data folder, outside the repository
+pmaps-choose-place-in-archmap = Choose a place in Coevon's data folder, outside the repository
 pmaps-can-t-find-project = Can't find the project preferences
 pmaps-place-keeps-project-preferences = This place keeps the project preferences; choose another
 pmaps-can-t-make-map = Can't make the map's folder
@@ -2760,7 +2763,7 @@ drill-layers-function-can-t-be = This function can't be found in the code any mo
 drill-layers-level-isn-t-recognized = This level isn't recognized. Go back to the map and try again.
 
 ## Service: code_facts
-code-facts-code-reading-component-installed = The code-reading component installed with ArchMap can't be found. Reinstall, then try again.
+code-facts-code-reading-component-installed = The code-reading component installed with Coevon can't be found. Reinstall, then try again.
 code-facts-project-s-code-folder = Cannot read the project’s code folder. Check access to the selected folder and its Git repository.
 code-facts-code-folder-has-index = The code folder has an index another tool left behind; delete it, then try again.
 code-facts-reading-code-was-cancelled = Reading the code was cancelled.
@@ -2841,6 +2844,8 @@ first-map-context-task = task or thread
 first-map-context-timer = timer
 first-map-context-frame = frame loop
 first-map-context-host = host extension point
+first-map-more-files = { $count } files including { $file }
+first-map-more-files-detail = Explore these files from { $names }. Each file has one representative function. Their order does not imply a call chain.
 first-map-step-where = In { $file }, line { $line }.{" "}
 overview-choose-folder = Choose a folder to open its map
 overview-folder-only = This step covers files in the current folder. Open a file from its code location.

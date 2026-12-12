@@ -49,7 +49,7 @@ public sealed class HostClient : IDisposable
     {
         var chosen = Environment.GetEnvironmentVariable("ARCHMAP_HOST");
         if (!string.IsNullOrWhiteSpace(chosen) && Path.IsPathFullyQualified(chosen) && File.Exists(chosen)) return chosen;
-        var bundled = Path.Combine(AppContext.BaseDirectory, "archmap-host.exe");
+        var bundled = Path.Combine(AppContext.BaseDirectory, "coevon-host.exe");
         return File.Exists(bundled) ? bundled : throw new HostError(Tr.T("host-installation-incomplete-archmap-host"));
     }
 
