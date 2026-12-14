@@ -6,6 +6,7 @@ mod facts;
 mod interrupt;
 mod lookup;
 mod mcp;
+mod mcp_config;
 mod offline_viewer;
 mod publishing;
 mod scan;
@@ -215,13 +216,9 @@ enum Command {
     },
     Facts(facts::Request),
     Overlay,
-    /// Print the stdio configuration for an external MCP client without installing it.
-    McpConfig {
-        #[arg(long, default_value = "external")]
-        agent: String,
-        #[arg(long)]
-        read_only: bool,
-    },
+    /// 把 Coevon 的 MCP 接进 Claude Code、Codex、Cursor 的用户级配置（先列出要改的地方，确认后再改）；在有地图的项目里不带新选项时，照旧打印这张地图的配置
+    McpConfig(mcp_config::Request),
+    /// MCP 服务（stdio）。不给 --map 时用 Agent 所在项目的地图，没有地图就在第一次调用时现画一张（只读）
     Mcp {
         #[arg(long)]
         host_events: bool,
@@ -436,6 +433,31 @@ fn run(args: Args) -> Result<(), String> {
             return scan::run(args.map, args.repo, root, false, true, out, false)
         }
         Command::FirstMap { root, out } => return scan::first_map(args.repo, root, out),
+        // Without --map the server works in any project: it is bound and its map found when first needed.
+        Command::Mcp {
+            ref agent,
+            read_only,
+            host_events,
+            ref activity_root,
+        } if args.map.is_none() => {
+            return mcp::serve_anywhere(
+                args.repo.as_deref(),
+                &mcp::McpAccess {
+                    actor: archmap_infra::activity::Assignment::external(agent),
+                    read_only,
+                    host_events,
+                    activity_root: activity_root.as_deref(),
+                },
+                std::io::stdin().lock(),
+                std::io::stdout().lock(),
+            );
+        }
+        // Setting up the agents needs no map; without the new options and with a map, the map's configuration as before.
+        Command::McpConfig(ref request)
+            if !request.legacy() || (args.map.is_none() && find_map(None).is_err()) =>
+        {
+            return mcp_config::run(request);
+        }
         _ => {}
     }
     let path = find_map(args.map)?;
@@ -480,12 +502,18 @@ fn run(args: Args) -> Result<(), String> {
         | Command::SetCriteria(_)
         | Command::BindTests(_)
         | Command::Decision(_) => unreachable!(),
-        Command::McpConfig { agent, read_only } => {
+        Command::McpConfig(request) => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
             println!(
                 "{}",
-                mcp::configuration(&full, &ws.repo, &agent, read_only)?
+                mcp::configuration(
+                    &full,
+                    &ws.repo,
+                    request.agent.as_deref().unwrap_or("external"),
+                    request.read_only
+                )?
             );
+            mcp_config::legacy_hint();
             return Ok(());
         }
         Command::Mcp {
