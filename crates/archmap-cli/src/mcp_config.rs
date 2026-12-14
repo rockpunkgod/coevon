@@ -241,7 +241,9 @@ fn quote(word: &str, powershell: bool) -> String {
                 "-_./:=@%+,".contains(c)
             }
     };
-    if !word.is_empty() && word.chars().all(safe) {
+    // A bare `--` ends PowerShell's own parameters: it is taken away before a script (npm's claude.ps1) sees it.
+    let token = powershell && word == "--";
+    if !word.is_empty() && !token && word.chars().all(safe) {
         return word.to_owned();
     }
     if powershell {
@@ -401,7 +403,10 @@ fn describe(plans: &[Plan], removing: bool, out: &mut dyn Write) -> io::Result<(
 /// What the client's settings need, to be added by hand.
 fn snippet(client: Client, entry: &Entry) -> String {
     match client {
-        Client::Claude => command_line(&claude::add(entry, None), cfg!(windows)),
+        Client::Claude => command_line(
+            &claude::add_by_hand(entry, None, cfg!(windows)),
+            cfg!(windows),
+        ),
         Client::Codex => codex::snippet(entry),
         Client::Cursor => cursor::snippet(entry),
     }
@@ -498,12 +503,12 @@ fn report(
 }
 
 /// The run itself, with the computer given (see `Env`): `interactive` when a person can answer at a terminal, `ask`
-/// reads their answer.
+/// reads their answer (None at the end of the input).
 pub(crate) fn run_with(
     request: &Request,
     env: &Env,
     interactive: bool,
-    ask: &mut dyn FnMut() -> io::Result<String>,
+    ask: &mut dyn FnMut() -> io::Result<Option<String>>,
     out: &mut dyn Write,
 ) -> Result<(), String> {
     if let Some(scope) = request.scope.as_deref().filter(|s| *s != "user") {
@@ -576,8 +581,17 @@ pub(crate) fn run_with(
         writeln!(out).map_err(written)?;
         write!(out, "{} ", say("mcp-config-ask", &[])).map_err(written)?;
         out.flush().map_err(written)?;
-        let answer = ask().unwrap_or_default().trim().to_lowercase();
-        if !matches!(answer.as_str(), "" | "y" | "yes") {
+        // Only an answer is a yes: the end of the input (Ctrl-D, Ctrl-Z) or a failed read is how people stop here.
+        let answer = ask();
+        let agreed = match &answer {
+            Ok(Some(text)) => matches!(text.trim().to_lowercase().as_str(), "" | "y" | "yes"),
+            Ok(None) | Err(_) => false,
+        };
+        if !agreed {
+            if !matches!(answer, Ok(Some(_))) {
+                // Their terminal did not end the question's line.
+                writeln!(out).map_err(written)?;
+            }
             writeln!(out, "{}", say("mcp-config-nothing-changed", &[])).map_err(written)?;
             return Ok(());
         }
@@ -626,7 +640,10 @@ pub fn run(request: &Request) -> Result<(), String> {
     let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
     let mut ask = || {
         let mut line = String::new();
-        io::stdin().lock().read_line(&mut line).map(|_| line)
+        io::stdin()
+            .lock()
+            .read_line(&mut line)
+            .map(|read| (read > 0).then_some(line))
     };
     run_with(
         request,

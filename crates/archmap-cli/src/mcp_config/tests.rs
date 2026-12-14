@@ -82,11 +82,22 @@ impl Machine {
         interactive: bool,
         answer: &str,
     ) -> (Result<(), String>, String) {
+        self.run_answering(env, request, interactive, || Ok(Some(answer.to_owned())))
+    }
+
+    /// As `run_in`, with what reading the person's answer gives.
+    fn run_answering(
+        &self,
+        env: &Env,
+        request: &Request,
+        interactive: bool,
+        mut reply: impl FnMut() -> io::Result<Option<String>>,
+    ) -> (Result<(), String>, String) {
         let mut out = Vec::new();
         let mut asked = false;
         let mut ask = || {
             asked = true;
-            Ok(answer.to_owned())
+            reply()
         };
         let result = run_with(request, env, interactive, &mut ask, &mut out);
         let text = String::from_utf8(out).unwrap();
@@ -264,6 +275,35 @@ fn command_lines_are_quoted_for_the_shell() {
         command_line(&["it\u{2019}s".to_owned()], true),
         "'it\u{2019}\u{2019}s'"
     );
+    // PowerShell's end of its own parameters is quoted to reach the program; POSIX sh passes it on as it is.
+    let dashes = ["a".to_owned(), "--".into(), "--scope".into()];
+    assert_eq!(command_line(&dashes, true), "a '--' --scope");
+    assert_eq!(command_line(&dashes, false), "a -- --scope");
+}
+
+/// What Windows prints for Claude Code works pasted into Windows PowerShell or PowerShell 7, through npm's claude.ps1
+/// or claude.cmd: no argument carries a double quote, which those would hand on unescaped.
+#[test]
+fn claude_codes_command_for_powershell_has_no_double_quotes() {
+    let wanted = entry(
+        Client::Claude,
+        r"C:\Program Files\Coevon\bin\coevon.exe",
+        None,
+        true,
+    );
+    let env = json!({"COEVON_HOME": r"D:\Coevon data"});
+    let line = command_line(&claude::add_by_hand(&wanted, Some(&env), true), true);
+    assert_eq!(
+        line,
+        r"claude mcp add coevon --scope user -e 'COEVON_HOME=D:\Coevon data' '--' 'C:\Program Files\Coevon\bin\coevon.exe' mcp --agent 'Claude Code' --read-only"
+    );
+    assert!(!line.contains('"'), "{line}");
+    // A POSIX shell keeps add-json's JSON whole in single quotes.
+    let line = command_line(&claude::add_by_hand(&wanted, None, false), false);
+    assert!(
+        line.starts_with("claude mcp add-json coevon '{\"type\":\"stdio\""),
+        "{line}"
+    );
 }
 
 #[test]
@@ -278,6 +318,7 @@ fn claude_code_is_changed_only_through_its_own_commands() {
         Some(settings.clone()),
         Some(&wanted),
         false,
+        false,
     );
     assert!(matches!(step, Step::Missing), "{step:?}");
     // Asked for by name: the commands to run once it is there.
@@ -286,18 +327,26 @@ fn claude_code_is_changed_only_through_its_own_commands() {
         Some(settings.clone()),
         Some(&wanted),
         true,
+        false,
     );
     assert!(
         matches!(&step, Step::Manual { commands } if commands.len() == 1),
         "{step:?}"
     );
-    let (_, step) = claude::plan_with(claude::Cli::Missing, Some(settings.clone()), None, true);
+    let (_, step) = claude::plan_with(
+        claude::Cli::Missing,
+        Some(settings.clone()),
+        None,
+        true,
+        false,
+    );
     assert!(matches!(step, Step::Missing), "nothing to remove: {step:?}");
     // Installed without a coevon entry: added.
     let (now, step) = claude::plan_with(
         claude::Cli::Runs(program.clone()),
         Some(settings.clone()),
         Some(&wanted),
+        false,
         false,
     );
     assert_eq!(now, Now::Absent);
@@ -319,7 +368,7 @@ fn claude_code_is_changed_only_through_its_own_commands() {
     )
     .unwrap();
     for cli in [claude::Cli::Runs(program.clone()), claude::Cli::Missing] {
-        let (_, step) = claude::plan_with(cli, Some(settings.clone()), Some(&wanted), false);
+        let (_, step) = claude::plan_with(cli, Some(settings.clone()), Some(&wanted), false, false);
         assert!(matches!(step, Step::Same), "{step:?}");
     }
     // Another entry: removed first (add-json refuses a taken name), its env kept.
@@ -332,6 +381,7 @@ fn claude_code_is_changed_only_through_its_own_commands() {
         claude::Cli::Runs(program.clone()),
         Some(settings.clone()),
         Some(&wanted),
+        false,
         false,
     );
     assert_eq!(now, Now::Present("/old/coevon".into(), vec!["mcp".into()]));
@@ -349,22 +399,62 @@ fn claude_code_is_changed_only_through_its_own_commands() {
     );
     let server: Value = serde_json::from_str(&commands[1][4]).unwrap();
     assert_eq!(server["env"], json!({"COEVON_HOME": "/data"}));
-    // Only a script (npm's claude.cmd on Windows): the person runs the same commands.
+    // Only a script (npm's claude.cmd on Windows): the person runs the same commands, in PowerShell without JSON.
     let (_, step) = claude::plan_with(
         claude::Cli::Script,
         Some(settings.clone()),
         Some(&wanted),
+        false,
         false,
     );
     let Step::Manual { commands: manual } = step else {
         panic!()
     };
     assert_eq!(manual, commands);
+    let (_, step) = claude::plan_with(
+        claude::Cli::Script,
+        Some(settings.clone()),
+        Some(&wanted),
+        false,
+        true,
+    );
+    let Step::Manual { commands: manual } = step else {
+        panic!()
+    };
+    assert_eq!(manual[0], claude::remove());
+    assert_eq!(
+        manual[1],
+        [
+            "claude",
+            "mcp",
+            "add",
+            "coevon",
+            "--scope",
+            "user",
+            "-e",
+            "COEVON_HOME=/data",
+            "--",
+            "/opt/coevon/bin/coevon",
+            "mcp",
+            "--agent",
+            "Claude Code"
+        ]
+    );
+    // A program is still given add-json's argument list, which reaches it whole.
+    let (_, step) = claude::plan_with(
+        claude::Cli::Runs(program.clone()),
+        Some(settings.clone()),
+        Some(&wanted),
+        false,
+        true,
+    );
+    assert!(matches!(&step, Step::Run { commands: run, .. } if *run == commands));
     // Removing: only an entry that is there, or might be.
     let (_, step) = claude::plan_with(
         claude::Cli::Runs(program.clone()),
         Some(settings.clone()),
         None,
+        false,
         false,
     );
     assert!(
@@ -376,11 +466,18 @@ fn claude_code_is_changed_only_through_its_own_commands() {
         Some(settings.clone()),
         None,
         false,
+        false,
     );
     assert_eq!(now, Now::Unknown);
     assert!(matches!(step, Step::Run { unsure: true, .. }));
     fs::write(&settings, "{}").unwrap();
-    let (_, step) = claude::plan_with(claude::Cli::Runs(program), Some(settings), None, false);
+    let (_, step) = claude::plan_with(
+        claude::Cli::Runs(program),
+        Some(settings),
+        None,
+        false,
+        false,
+    );
     assert!(matches!(step, Step::Same));
 }
 
@@ -661,11 +758,22 @@ fn the_printed_cursor_entry_has_exactly_the_keys_agents_read() {
     let mut claude_only = request(&[Choice::Claude]);
     claude_only.print = true;
     let (_, text) = machine.run(&claude_only, false, "");
-    assert!(
-        text.starts_with("claude mcp add-json coevon '{\"type\":\"stdio\""),
-        "{text}"
-    );
-    assert!(text.trim_end().ends_with("' --scope user"), "{text}");
+    if cfg!(windows) {
+        // For PowerShell, without JSON (see `claude::add_typed`).
+        let program = command_line(&[machine.program.to_str().unwrap().to_owned()], true);
+        assert_eq!(
+            text,
+            format!(
+                "claude mcp add coevon --scope user '--' {program} mcp --agent 'Claude Code'\n"
+            )
+        );
+    } else {
+        assert!(
+            text.starts_with("claude mcp add-json coevon '{\"type\":\"stdio\""),
+            "{text}"
+        );
+        assert!(text.trim_end().ends_with("' --scope user"), "{text}");
+    }
     // All three, each under its name; nothing was written anywhere.
     let mut all = request(&[]);
     all.print = true;
@@ -724,6 +832,40 @@ fn a_person_at_a_terminal_is_asked_first() {
         text.contains(&say("mcp-config-done-same", &[("client", &"Codex")])),
         "{text}"
     );
+}
+
+/// Ending the input at the question (Ctrl-D, Ctrl-Z) or an input that can't be read is no answer, so not a yes.
+#[test]
+fn no_answer_at_the_question_changes_nothing() {
+    let machine = Machine::new();
+    let codex = machine.codex();
+    let cursor = machine.cursor();
+    let mut remove = request(&[]);
+    remove.remove = true;
+    let set_up = r#"{"mcpServers": {"coevon": {"command": "/old/coevon", "args": ["mcp"]}}}"#;
+    for (request, before) in [(request(&[]), CURSOR_FILE), (remove, set_up)] {
+        fs::write(&cursor, before).unwrap();
+        let replies: [fn() -> io::Result<Option<String>>; 2] =
+            [|| Ok(None), || Err(io::Error::other("closed"))];
+        for reply in replies {
+            let (result, text) = machine.run_answering(&machine.env(), &request, true, reply);
+            result.unwrap();
+            assert!(
+                text.ends_with(&format!("\n{}\n", say("mcp-config-nothing-changed", &[]))),
+                "{text}"
+            );
+            assert!(!codex.exists());
+            assert_eq!(fs::read_to_string(&cursor).unwrap(), before);
+            assert!(machine.backups(&cursor).is_empty());
+        }
+    }
+    // A last line without its end is still an answer.
+    let (result, _) =
+        machine.run_answering(&machine.env(), &request(&[Choice::Codex]), true, || {
+            Ok(Some("y".into()))
+        });
+    result.unwrap();
+    assert!(codex.is_file());
 }
 
 #[test]

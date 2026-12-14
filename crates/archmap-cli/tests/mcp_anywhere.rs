@@ -452,6 +452,84 @@ fn the_projects_own_map_or_the_one_kept_for_it_is_used() {
     server.finish();
 }
 
+/// The line `functions` gives for step A1's function, as the code reader finds it.
+fn line_of_a1(server: &mut Server) -> Value {
+    let found = server.call("functions", json!({"step": "A1"}), Duration::from_secs(120));
+    assert_ne!(found["isError"], true, "{found}");
+    let parsed: Value = serde_json::from_str(text(&found, 0)).unwrap();
+    parsed["code"][0]["functions"][0]["line"].clone()
+}
+
+/// A project's own map records the folder it was drawn in; in another worktree, or where that folder is not there, the
+/// server still reads the code of the checkout the agent works in.
+#[test]
+fn an_own_map_is_read_in_the_agents_checkout_not_the_one_it_names() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(temp.path()).unwrap();
+    let shop = root.join("shop");
+    fs::create_dir_all(shop.join("docs")).unwrap();
+    let mut map: Value = serde_json::from_str(&map_text("店里的地图")).unwrap();
+    map["repo"] = shop.to_str().unwrap().into();
+    fs::write(shop.join("docs/arch-map.json"), map.to_string()).unwrap();
+    fs::write(shop.join("sensor.c"), "int read_value(void){return 3;}\n").unwrap();
+    git(&shop, &["init", "-q"]);
+    git(&shop, &["add", "-A"]);
+    git(&shop, &["commit", "-qm", "shop"]);
+    // A second worktree of the same project, where the function moved down.
+    let worktree = root.join("shop-wt");
+    git(
+        &shop,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "moved",
+            worktree.to_str().unwrap(),
+        ],
+    );
+    fs::write(
+        worktree.join("sensor.c"),
+        "\n\n\n\nint read_value(void){return 3;}\n",
+    )
+    .unwrap();
+    git(&worktree, &["commit", "-qam", "moved"]);
+    // A clone whose map names a folder this computer does not have.
+    let clone = root.join("clone");
+    fs::create_dir_all(clone.join("docs")).unwrap();
+    map["repo"] = root.join("gone").join("shop").to_str().unwrap().into();
+    fs::write(clone.join("docs/arch-map.json"), map.to_string()).unwrap();
+    fs::write(
+        clone.join("sensor.c"),
+        "\n\nint read_value(void){return 3;}\n",
+    )
+    .unwrap();
+    git(&clone, &["init", "-q"]);
+    git(&clone, &["add", "-A"]);
+    git(&clone, &["commit", "-qm", "clone"]);
+    let elsewhere = root.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    let reads = reader().is_some();
+    for (project, line) in [(&worktree, 5), (&clone, 3)] {
+        let by_folder = (project.as_path(), vec!["mcp"]);
+        let by_repo = (
+            elsewhere.as_path(),
+            vec!["mcp", "--repo", project.to_str().unwrap()],
+        );
+        for (cwd, args) in [by_folder, by_repo] {
+            let mut server = Server::start(cwd, &root, &args, &[]);
+            server.start_up();
+            let found = server.call("where", json!({"ids": ["A1"]}), Duration::from_secs(30));
+            assert_ne!(found["isError"], true, "{project:?} {args:?}: {found}");
+            assert!(text(&found, 0).contains("店里的地图"), "{found}");
+            if reads {
+                assert_eq!(line_of_a1(&mut server), line, "{project:?} {args:?}");
+            }
+            server.finish();
+        }
+    }
+}
+
 /// `coevon mcp-config` with a cleared environment: its own home, PATH and nothing else of this computer's.
 fn mcp_config(
     root: &Path,
@@ -610,7 +688,7 @@ fn claude_code_is_set_up_through_its_own_command() {
             "{out}"
         );
         assert!(
-            out.contains("claude mcp add-json coevon '{\"type\":\"stdio\""),
+            out.contains("    claude mcp add coevon --scope user '--' "),
             "{out}"
         );
         assert!(!log.exists(), "the script was not run");
@@ -659,6 +737,110 @@ fn claude_code_is_set_up_through_its_own_command() {
             fs::read_to_string(&log).unwrap().trim_end(),
             "mcp|remove|coevon|--scope|user|"
         );
+    }
+}
+
+/// The words of `git rev-parse --sq-quote` output: each argument in single quotes.
+#[cfg(windows)]
+fn sq_words(text: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut parts = text.trim().split('\'');
+    // Between the quotes: outside, inside, outside, ...; arguments here hold no quote of their own.
+    parts.next();
+    while let (Some(inside), _) = (parts.next(), parts.next()) {
+        words.push(inside.to_owned());
+    }
+    words
+}
+
+/// What `mcp-config --print --client claude` prints on Windows, pasted into Windows PowerShell (and PowerShell 7 when it
+/// is here) with stand-ins shaped like npm's `claude.ps1` and `claude.cmd`: Claude Code gets every argument whole. The
+/// stand-ins hand their arguments to `git rev-parse --sq-quote`, a program that says what it received; PATH holds only
+/// them, Git and Windows, so no real Claude Code is reached.
+#[cfg(windows)]
+#[test]
+fn the_printed_claude_code_command_works_pasted_into_powershell() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(temp.path()).unwrap();
+    let entry = root.join("Coevon Apps").join("bin").join("coevon.exe");
+    fs::create_dir_all(entry.parent().unwrap()).unwrap();
+    fs::write(&entry, "shim").unwrap();
+    let (ok, line, err) = mcp_config(
+        &root,
+        &root,
+        &["mcp-config", "--print", "--client", "claude", "--read-only"],
+        &[("COEVON_ENTRY", entry.as_os_str())],
+    );
+    assert!(ok, "{err}");
+    let expected = [
+        "mcp",
+        "add",
+        "coevon",
+        "--scope",
+        "user",
+        "--",
+        entry.to_str().unwrap(),
+        "mcp",
+        "--agent",
+        "Claude Code",
+        "--read-only",
+    ];
+    let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .find(|dir| dir.join("git.exe").is_file())
+        .expect("Git on PATH");
+    let windows = std::env::var_os("SystemRoot").map_or_else(
+        || PathBuf::from(r"C:\Windows\System32"),
+        |r| PathBuf::from(r).join("System32"),
+    );
+    let shims = [
+        (
+            "claude.ps1",
+            "& git rev-parse --sq-quote $args\r\nexit $LASTEXITCODE\r\n",
+        ),
+        ("claude.cmd", "@git rev-parse --sq-quote %*\r\n"),
+    ];
+    let shells: Vec<&str> = ["powershell", "pwsh"]
+        .into_iter()
+        .filter(|shell| {
+            Command::new(shell)
+                .args(["-NoProfile", "-Command", "exit 0"])
+                .output()
+                .is_ok_and(|o| o.status.success())
+        })
+        .collect();
+    assert!(shells.contains(&"powershell"), "Windows PowerShell");
+    for (name, body) in shims {
+        let bin = root.join(name.replace('.', "-"));
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join(name), body).unwrap();
+        let path = std::env::join_paths([&bin, &git, &windows]).unwrap();
+        let script = root.join(format!("paste-{name}.ps1"));
+        let text = format!(
+            "\u{feff}$env:PATH = '{}'\r\n{}\r\n",
+            path.to_str().unwrap().replace('\'', "''"),
+            line.trim_end()
+        );
+        fs::write(&script, text).unwrap();
+        for shell in &shells {
+            let out = Command::new(shell)
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                ])
+                .arg(&script)
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                out.status.success(),
+                "{shell} {name}: {said} {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert_eq!(sq_words(&said), expected, "{shell} {name}: {line}");
+        }
     }
 }
 

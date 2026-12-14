@@ -283,10 +283,15 @@ impl super::Maps for Anywhere {
         access: &McpAccess,
         code: &mut Option<Index>,
     ) -> (Result<String, String>, Option<String>) {
-        // The reader's and the binding's codes (WORKSPACE_MISMATCH, ENGINE_ERROR, ...) are not for the agent's person.
-        let answer =
-            self.answer(name, args, access, code)
-                .map_err(|e| if coded(&e) { plain(&e) } else { e });
+        // The reader's and the binding's codes (WORKSPACE_MISMATCH, ENGINE_ERROR, ...) and the system's error numbers
+        // are not for the agent's person.
+        let answer = self.answer(name, args, access, code).map_err(|e| {
+            if coded(&e) {
+                plain(&e)
+            } else {
+                without_number(&e)
+            }
+        });
         let note = std::mem::take(&mut self.untold).then(|| say("mcp-draft-note", &[]));
         (answer, note)
     }
@@ -314,12 +319,13 @@ fn found(bound: &Bound) -> Result<Option<Serving>, String> {
         .start
         .ancestors()
         .take_while(|dir| dir.starts_with(&bound.folder))
-        .map(|dir| dir.join("docs/arch-map.json"))
-        .find(|map| map.is_file());
-    let (map, kept) = match own {
-        Some(map) => (map, false),
+        .map(|dir| (dir, dir.join("docs/arch-map.json")))
+        .find(|(_, map)| map.is_file());
+    // The project's own map and the folder holding its docs/, or the kept map (no such folder).
+    let (map, holder) = match own {
+        Some((dir, map)) => (map, Some(dir.to_owned())),
         None => match kept_map(&bound.folder, &settings_path()).filter(|m| m.is_file()) {
-            Some(map) => (map, true),
+            Some(map) => (map, None),
             None => return Ok(None),
         },
     };
@@ -327,8 +333,13 @@ fn found(bound: &Bound) -> Result<Option<Serving>, String> {
     let bytes = fs::read(&full).map_err(|e| format!("{}: {}", full.display(), plain_io(&e)))?;
     let doc: MapDocument =
         serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", full.display()))?;
-    // A project's own map says where its code is, as with `--map`; a kept map is the project's by where it is filed.
-    let ws = Workspace::bind(&full, &doc, kept.then_some(bound.folder.as_path()))?;
+    // The code read is this session's project, whatever folder the map was drawn in: a kept map is the project's by
+    // where it is filed, the project's own by where it sits (see `own_repo`).
+    let requested = match &holder {
+        None => Some(bound.folder.clone()),
+        Some(holder) => own_repo(bound, holder, &doc, task_bound()),
+    };
+    let ws = Workspace::bind(&full, &doc, requested.as_deref()).map_err(|e| without_number(&e))?;
     let writes = archmap_infra::map_edit::check_scope(&full, Some(&ws.repo));
     Ok(Some(Serving {
         map: full,
@@ -336,6 +347,50 @@ fn found(bound: &Bound) -> Result<Option<Serving>, String> {
         writes,
         _draft: None,
     }))
+}
+
+/// Whether a task binds this session to its checkout: `Workspace::bind` then reads the task's own.
+fn task_bound() -> bool {
+    std::env::var_os("ARCHMAP_TASK_REPO").is_some_and(|v| !v.is_empty())
+}
+
+/// The folder whose code the project's own map describes, in this session's checkout. A map records the folder it was
+/// drawn in (`repo`, an absolute path); in another worktree or clone, or on another computer, that is another
+/// checkout's folder or none, and reading it would answer from code the agent is not working on. So the recorded folder
+/// counts only when it is the folder holding `docs/` or one above it here. Otherwise the map is read where it sits:
+/// maps record the Git top with their code folder (`root`) under it, so this checkout's top when that folder is there,
+/// else the folder holding `docs/`. A map that records no folder already reads where it sits, and a task's checkout is
+/// `Workspace::bind`'s to choose: both get None.
+fn own_repo(bound: &Bound, holder: &Path, doc: &MapDocument, task: bool) -> Option<PathBuf> {
+    let recorded = doc
+        .extra
+        .get("repo")
+        .and_then(Value::as_str)
+        .filter(|r| !task && !r.is_empty())
+        .map(Path::new)?;
+    // From the folder holding docs/ up to the project's top.
+    let places: Vec<&Path> = holder
+        .ancestors()
+        .take_while(|dir| dir.starts_with(&bound.folder))
+        .collect();
+    if let Ok(same) = dunce::canonicalize(recorded) {
+        if places.contains(&same.as_path()) {
+            return Some(same);
+        }
+    }
+    let root = Path::new(doc.extra.get("root").and_then(Value::as_str).unwrap_or("."));
+    let root = if root.is_absolute() {
+        root.strip_prefix(recorded).unwrap_or(Path::new("."))
+    } else {
+        root
+    };
+    let place = places
+        .iter()
+        .rev()
+        .find(|dir| dir.join(root).is_dir())
+        .copied()
+        .unwrap_or(holder);
+    Some(place.to_owned())
 }
 
 /// Whether an error starts with one of the program's codes (`WORKSPACE_MISMATCH: ...`, `CANCELLED`) rather than words.
@@ -362,10 +417,14 @@ fn plain(e: &str) -> String {
 
 /// An error from the file system, without the system's error number.
 fn plain_io(e: &std::io::Error) -> String {
-    let text = e.to_string();
+    without_number(&e.to_string())
+}
+
+/// A message that ends with the system's error number (`... (os error 3)`), without it.
+fn without_number(text: &str) -> String {
     match text.rfind(" (os error ") {
         Some(at) if text.ends_with(')') => text[..at].to_owned(),
-        _ => text,
+        _ => text.to_owned(),
     }
 }
 
@@ -660,6 +719,72 @@ mod tests {
         assert_eq!(bound(home).unwrap_err(), refusal(home));
     }
 
+    /// The project's own map is read in this checkout, whichever folder it records.
+    #[test]
+    fn an_own_map_reads_the_code_of_the_checkout_it_sits_in() {
+        let temp = tempfile::tempdir().unwrap();
+        let [main, here, sub, _] = &folders(
+            temp.path(),
+            &["main", "here", "here/services/api", "here/code"],
+        )[..] else {
+            unreachable!()
+        };
+        let bound = Bound {
+            start: sub.clone(),
+            folder: here.clone(),
+        };
+        let map = |repo: Option<&Path>, root: &str| -> MapDocument {
+            let mut doc = serde_json::json!({"stages": [], "root": root});
+            if let Some(repo) = repo {
+                doc["repo"] = repo.to_str().unwrap().into();
+            }
+            serde_json::from_value(doc).unwrap()
+        };
+        let gone = temp.path().join("elsewhere/shop");
+        // At the top: another checkout (a worktree's main one), a folder not on this computer, or this one.
+        for recorded in [main, &gone, here] {
+            assert_eq!(
+                own_repo(&bound, here, &map(Some(recorded), "."), false).as_ref(),
+                Some(here),
+                "{recorded:?}"
+            );
+        }
+        assert_eq!(
+            own_repo(&bound, here, &map(Some(main), "code"), false).as_ref(),
+            Some(here)
+        );
+        // In a sub-folder: the Git top with the code folder under it, or the sub-folder that records itself.
+        assert_eq!(
+            own_repo(&bound, sub, &map(Some(&gone), "services/api"), false).as_ref(),
+            Some(here)
+        );
+        assert_eq!(
+            own_repo(&bound, sub, &map(Some(sub), "."), false).as_ref(),
+            Some(sub)
+        );
+        let deep = gone.join("services/api");
+        assert_eq!(
+            own_repo(&bound, sub, &map(Some(&deep), "src"), false).as_ref(),
+            Some(sub),
+            "the code folder is under neither: where the map sits"
+        );
+        // An absolute code folder (older maps) is taken under the recorded one.
+        let absolute = gone.join("code");
+        assert_eq!(
+            own_repo(
+                &bound,
+                here,
+                &map(Some(&gone), absolute.to_str().unwrap()),
+                false
+            )
+            .as_ref(),
+            Some(here)
+        );
+        // No folder recorded, or a task's checkout: Workspace::bind's own rules.
+        assert_eq!(own_repo(&bound, here, &map(None, "."), false), None);
+        assert_eq!(own_repo(&bound, here, &map(Some(main), "."), true), None);
+    }
+
     #[test]
     fn tools_of_a_project_without_a_map_say_the_first_call_draws_one() {
         let listed = drawn_on_first_use(available(true));
@@ -692,6 +817,11 @@ mod tests {
         let e = std::io::Error::from_raw_os_error(2);
         assert!(!plain_io(&e).contains("os error"), "{}", plain_io(&e));
         assert_eq!(plain_io(&std::io::Error::other("plain")), "plain");
+        assert_eq!(
+            without_number("系统找不到指定的路径。 (os error 3)"),
+            "系统找不到指定的路径。"
+        );
+        assert_eq!(without_number("(os error 3) said"), "(os error 3) said");
     }
 
     #[test]

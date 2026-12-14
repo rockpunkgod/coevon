@@ -95,6 +95,36 @@ pub(crate) fn add(entry: &Entry, env: Option<&Value>) -> Vec<String> {
     .to_vec()
 }
 
+/// `claude mcp add coevon --scope user [-e KEY=VALUE]... -- <command> <args>...`, the program's name first: the same
+/// entry, for a person to type into PowerShell. `add-json`'s JSON does not get through there: Windows PowerShell, and
+/// PowerShell 7 running npm's `claude.cmd`, hand its double quotes on unescaped, and Claude Code reads
+/// `{type:stdio,...}`. This form has no double quotes; its `--` is quoted when shown (see `quote`).
+pub(crate) fn add_typed(entry: &Entry, env: Option<&Value>) -> Vec<String> {
+    let mut words: Vec<String> = ["claude", "mcp", "add", "coevon", "--scope", "user"]
+        .map(str::to_owned)
+        .to_vec();
+    for (key, value) in env.and_then(Value::as_object).into_iter().flatten() {
+        let value = value
+            .as_str()
+            .map_or_else(|| value.to_string(), str::to_owned);
+        words.extend(["-e".to_owned(), format!("{key}={value}")]);
+    }
+    words.push("--".into());
+    words.push(entry.command.clone());
+    words.extend(entry.args.iter().cloned());
+    words
+}
+
+/// The command that sets the entry up, as a person types it: `add-json` in a POSIX shell, `add` in PowerShell (see
+/// `add_typed`).
+pub(crate) fn add_by_hand(entry: &Entry, env: Option<&Value>, powershell: bool) -> Vec<String> {
+    if powershell {
+        add_typed(entry, env)
+    } else {
+        add(entry, env)
+    }
+}
+
 /// `claude mcp remove coevon --scope user`, the program's name first.
 pub(crate) fn remove() -> Vec<String> {
     ["claude", "mcp", "remove", "coevon", "--scope", "user"]
@@ -110,32 +140,40 @@ pub(super) fn plan(env: &Env, entry: Option<&Entry>, named: bool) -> (Now, Step)
         settings(env),
         entry,
         named,
+        cfg!(windows),
     )
 }
 
+/// `powershell` when commands for the person are shown for PowerShell (Windows), not a POSIX shell.
 pub(crate) fn plan_with(
     cli: Cli,
     settings: Option<PathBuf>,
     entry: Option<&Entry>,
     named: bool,
+    powershell: bool,
 ) -> (Now, Step) {
     let (now, env) = current(settings.as_deref());
     let installed = cli != Cli::Missing || settings.as_deref().is_some_and(Path::is_file);
     if !installed && !(named && entry.is_some()) {
         return (now, Step::Missing);
     }
+    let by_hand = !matches!(cli, Cli::Runs(_));
     let commands = match entry {
         Some(entry) => {
             if matches!(&now, Now::Present(command, args) if *command == entry.command && *args == entry.args)
             {
                 return (now, Step::Same);
             }
-            // `add-json` refuses a name that is taken, so an entry that may be there goes first.
+            // Adding refuses a name that is taken, so an entry that may be there goes first.
             let mut commands = Vec::new();
             if now != Now::Absent {
                 commands.push(remove());
             }
-            commands.push(add(entry, env.as_ref()));
+            commands.push(if by_hand {
+                add_by_hand(entry, env.as_ref(), powershell)
+            } else {
+                add(entry, env.as_ref())
+            });
             commands
         }
         None if now == Now::Absent => return (now, Step::Same),
