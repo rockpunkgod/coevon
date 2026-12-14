@@ -2020,6 +2020,13 @@ const cutOf = i => (DRILL.cut && DRILL.cut[i]) || [0, 0];
 const callerCount = i => DX.callers[i].length + cutOf(i)[0];
 const calleeCount = i => DRILL.c[i].filter(j => j !== i).length + cutOf(i)[1];
 const stepRank = i => Math.min(Infinity, ...DX.stepsOf[i].map(id => DX.rank.get(id) ?? Infinity));
+// A function's callers as the window orders them: by the first step they belong to, in the map's order, then by place.
+const callersOf = i => DX.callers[i].slice().sort((a, b) => stepRank(a) - stepRank(b) || DRILL.f[a] - DRILL.f[b] || DRILL.l[a] - DRILL.l[b] || a - b);
+// What it calls, same file first as the data has it: its own helpers, then shared ones (called from many places).
+const calleesOf = i => {
+  const all = DRILL.c[i].filter(j => j !== i);
+  return { own: all.filter(j => (DRILL.deg[j] || 0) < COMMON), helpers: all.filter(j => (DRILL.deg[j] || 0) >= COMMON) };
+};
 const ownSteps = i => DX.stepsOf[i].filter(id => byId[id]);
 const stepFns = id => uniq((DRILL.own[id] || []).map(String)).map(Number);
 function drillSub() {
@@ -2389,7 +2396,7 @@ function fnLayer(wrap, i, path) {
   layout.append(svg);
   // Callers.
   const left = el('div', { class: 'col' }, el('h3', { text: say('drill-who-calls') }));
-  const callers = DX.callers[i].slice().sort((a, b) => stepRank(a) - stepRank(b) || DRILL.f[a] - DRILL.f[b] || DRILL.l[a] - DRILL.l[b] || a - b);
+  const callers = callersOf(i);
   const groups = new Map();
   // A side opens up to twice its usual width, so a layer stays near a hundred cards.
   const WIDE = SIDE * 2;
@@ -2423,8 +2430,7 @@ function fnLayer(wrap, i, path) {
   const middle = el('div', { class: 'col' }, main);
   // Callees: shared helpers (called from many places) are folded, so what is particular to this function stands out.
   const right = el('div', { class: 'col' }, el('h3', { text: say('drill-what-calls') }));
-  const callees = DRILL.c[i].filter(j => j !== i);
-  const helpers = callees.filter(j => (DRILL.deg[j] || 0) >= COMMON), own = callees.filter(j => (DRILL.deg[j] || 0) < COMMON);
+  const { own, helpers } = calleesOf(i);
   for (const f of own.slice(0, Math.min(more.out, WIDE))) right.append(fnCard(f, { base: path, cls: 'side-out' }));
   if (own.length > more.out && more.out < WIDE) {
     const rest = Math.min(own.length, WIDE) - more.out;
@@ -2437,7 +2443,7 @@ function fnLayer(wrap, i, path) {
     fold.addEventListener('toggle', () => drawAround(layout));
     right.append(fold);
   }
-  if (!callees.length && !cutOf(i)[1]) right.append(el('div', { class: 'drill-note', text: say('drill-calls-no-function-in') }));
+  if (!own.length && !helpers.length && !cutOf(i)[1]) right.append(el('div', { class: 'drill-note', text: say('drill-calls-no-function-in') }));
   if (cutOf(i)[1]) right.append(el('div', { class: 'drill-note', text: say('viewer-not-in-page', { count: cutOf(i)[1] }) }));
   layout.append(left, middle, right);
   wrap.append(layout, el('p', { class: 'drill-note', text: say('viewer-lines-note') }));
@@ -2458,9 +2464,13 @@ function drawAround(layout) {
 window.addEventListener('resize', () => { const a = document.querySelector('#view-drill .around'); if (a) drawAround(a); });
 
 // The order for one function, as the window copies it: where it is and what it calls and what calls it, inside the
-// order of the steps it belongs to; for a function on no step, the function itself.
+// order of the steps it belongs to; for a function on no step, the function itself. The page carries short names only
+// (`Class.method`, not the module path), to stay small; the file and lines beside the name say which function it is.
 function copyFunctionBrief(i) {
-  const lines = DRILL.e[i] > DRILL.l[i] ? say('drillin-lines', { int: DRILL.l[i], int2: DRILL.e[i] }) : say('drillin-line', { int: DRILL.l[i] });
+  // Line numbers go in as text: grouped digits (12.345 in Spanish) would read as other numbers to the agent.
+  const lines = DRILL.e[i] > DRILL.l[i]
+    ? say('drillin-lines', { int: String(DRILL.l[i]), int2: String(DRILL.e[i]) })
+    : say('drillin-line', { int: String(DRILL.l[i]) });
   const fn = [`【${say('drill-brief-function')}】${DRILL.n[i]}（${fullPath(fnFile(i))} ${lines}）`];
   const side = (list, more, label, empty) => {
     const names = uniq(list.map(j => DRILL.n[j]));
@@ -2469,8 +2479,10 @@ function copyFunctionBrief(i) {
     if (rest > 0) shown.push(say('drill-brief-more', { more: rest }));
     fn.push(`【${say(label)}】${shown.length ? shown.join(SEP) : say(empty)}`);
   };
-  side(DX.callers[i], cutOf(i)[0], 'drill-who-calls', 'drill-nobody-found-calling');
-  side(DRILL.c[i].filter(j => j !== i), cutOf(i)[1], 'drill-what-calls', 'drill-calls-no-function-in');
+  // In the order the function view draws them, as the window's order lists them.
+  const { own, helpers } = calleesOf(i);
+  side(callersOf(i), cutOf(i)[0], 'drill-who-calls', 'drill-nobody-found-calling');
+  side(own.concat(helpers), cutOf(i)[1], 'drill-what-calls', 'drill-calls-no-function-in');
   let steps = ownSteps(i);
   if (!steps.length) { const first = state.drill.find(p => p.k === 'step'); if (first) steps = [first.id]; }
   let text;
@@ -3082,8 +3094,13 @@ const fromHash = () => {
 window.addEventListener('hashchange', fromHash);
 setView(state.view);
 if (!fromHash()) {
-  const start = DATA.start && (byId[DATA.start] || modById[DATA.start]) ? DATA.start : (mainNodes[0] || nodes[0] || {}).id;
-  if (start) select([start], { keepFocus: true }); else renderDetails();
+  // The selection `open --select` keeps in the page, for openers that drop the address's fragment: in the address's
+  // own form (ids joined by '--'), read as the address is.
+  const stored = [].concat(DATA.start || []).flatMap(s => String(s).split('--')).filter(id => byId[id] || modById[id]);
+  const first = (mainNodes[0] || nodes[0] || {}).id;
+  if (stored.length) select(stored, { reveal: true });
+  else if (first) select([first], { keepFocus: true });
+  else renderDetails();
 }
 })();
 </script>

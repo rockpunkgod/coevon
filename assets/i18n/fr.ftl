@@ -4206,7 +4206,7 @@ viewer-drill-landing = Choisissez une section ou une étape pour voir ses foncti
 viewer-drill-landing-hint = Vous pouvez aussi double-cliquer sur une étape dans Flux, ou taper un nom de fonction dans la recherche.
 
 ## Command line: pages that go down to functions
-build-drill-unavailable = Impossible de lire les fonctions et les appels ({ $problem }) : cette page s'arrête donc aux étapes.
+build-drill-unavailable = Impossible de lire les fonctions et les appels : cette page s'arrête donc aux étapes. { $problem }
 build-drill-included = La page contient { $count ->
     [one] { $count } fonction
    *[other] { $count } fonctions

@@ -3650,5 +3650,5 @@ viewer-drill-landing = 选一段或一步，看它的函数
 viewer-drill-landing-hint = 也可以双击流程里的步骤，或在搜索框里输入函数名。
 
 ## 命令行：网页带函数下钻
-build-drill-unavailable = 没能读到函数和调用关系（{ $problem }），这次的网页先不带函数下钻。
+build-drill-unavailable = 没能读到函数和调用关系，这次的网页先不带函数下钻。{ $problem }
 build-drill-included = 网页里带了 { $count } 个函数和它们的调用关系，可以从步骤一路点到函数。

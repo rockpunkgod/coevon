@@ -4526,7 +4526,7 @@ viewer-drill-landing = Выберите раздел или шаг, чтобы �
 viewer-drill-landing-hint = Можно также дважды щёлкнуть по шагу в «Потоке» или ввести имя функции в поиске.
 
 ## Command line: pages that go down to functions
-build-drill-unavailable = Не удалось прочитать функции и вызовы ({ $problem }), поэтому эта страница не идёт глубже шагов.
+build-drill-unavailable = Не удалось прочитать функции и вызовы, поэтому эта страница не идёт глубже шагов. { $problem }
 build-drill-included = На странице { $count ->
     [one] { $count } функция
     [few] { $count } функции

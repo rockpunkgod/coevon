@@ -347,7 +347,7 @@ pub struct PageOptions<'a> {
     pub submaps: &'a [PathBuf],
     /// Read the code and put its functions and calls in the page, so it goes below the steps.
     pub drill: bool,
-    /// The step or interface the page opens on.
+    /// The steps and interfaces the page opens on, joined by `--` as in the page's address.
     pub start: Option<&'a str>,
 }
 
@@ -365,22 +365,7 @@ pub fn build(
         start,
     } = *options;
     let format = if html { Format::Html } else { Format::Markdown };
-    // Read before the map is checked, so a page without the functions still gets written when the code reader is missing.
-    let mut functions = None;
-    if html && drill {
-        match drill_data(path, doc, repo) {
-            Ok(data) => functions = Some(data),
-            Err(problem) => eprintln!(
-                "{}",
-                archmap_infra::i18n::say("build-drill-unavailable", &[("problem", &problem)])
-            ),
-        }
-    }
-    let drawn = functions
-        .as_ref()
-        .and_then(|d| d["n"].as_array())
-        .map(Vec::len);
-    let (md, html_data, count) = with_project(path, doc, bytes, repo, format, |raw| {
+    let (md, raw, count) = with_project(path, doc, bytes, repo, format, |raw| {
         check_page(&raw)?;
         let md = markdown::render(doc, &raw)?;
         let count = raw["resolved"]["links"]
@@ -390,24 +375,45 @@ pub fn build(
             .filter_map(Value::as_object)
             .map(Map::len)
             .sum::<usize>();
-        let lang = archmap_infra::i18n::current();
-        let html_data = if html {
-            Some(finish_page(raw, &doc.project, true, lang, |raw| {
+        Ok((md, html.then_some(raw), count))
+    })?;
+    // The functions are read only once the map is known to match its code: a map that no longer does is refused above
+    // without a second read of the code.
+    let mut functions = None;
+    if raw.is_some() && drill {
+        match drill_data(path, doc, repo) {
+            Ok(data) => functions = Some(data),
+            Err(problem) => {
+                let say = archmap_infra::i18n::say;
+                let problem = archmap_infra::facts::plain_failure(&problem)
+                    .unwrap_or_else(|| say("code-facts-code-couldn-t-be", &[]));
+                eprintln!(
+                    "{}",
+                    say("build-drill-unavailable", &[("problem", &problem)])
+                )
+            }
+        }
+    }
+    let drawn = functions
+        .as_ref()
+        .and_then(|d| d["n"].as_array())
+        .map(Vec::len);
+    let lang = archmap_infra::i18n::current();
+    let html_data = raw
+        .map(|raw| {
+            finish_page(raw, &doc.project, true, lang, |raw| {
                 add_submaps(path, doc, repo, submaps, raw)?;
                 if let Some(functions) = functions {
                     raw["drill"] = functions;
                 }
-                if let Some(id) = start {
+                if let Some(ids) = start {
                     // Openers that drop a file address's fragment still open on the selection.
-                    raw["start"] = id.into();
+                    raw["start"] = ids.into();
                 }
                 Ok(())
-            })?)
-        } else {
-            None
-        };
-        Ok((md, html_data, count))
-    })?;
+            })
+        })
+        .transpose()?;
     let md_path = path.with_extension("md");
     let html_path = path.with_extension("html");
     if [md_path.as_path(), html_path.as_path()].contains(&path) {
@@ -482,6 +488,42 @@ fn add_submaps(
     raw["submaps"] = Value::Object(pages);
     Ok(())
 }
+/// The steps and interfaces a `--select` names, read as the window reads it: ids separated by commas or spaces, a range
+/// of steps (`C6-C9`, `C6--C9`, `C6..C9`, `C6~C9`, `C6–C9`) or a stage's id for all of its steps. What the map doesn't
+/// have is left out.
+fn selection(doc: &MapDocument, spec: &str) -> Vec<String> {
+    let steps: Vec<&str> = doc.nodes().map(|n| n.id.as_str()).collect();
+    let has = |id: &str| steps.contains(&id) || doc.modules.iter().any(|m| m.id == id);
+    let place = |id: &str| steps.iter().position(|s| *s == id);
+    let mut ids: Vec<String> = Vec::new();
+    for token in spec
+        .split([',', ' ', '，', '、'])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        let joined = token.replace(['–', '~'], "--").replace("..", "--");
+        let mut parts: Vec<&str> = joined.split("--").collect();
+        // A single hyphen separates a range only when the whole is not itself an id (an interface may be `rx-dma`).
+        if parts.len() != 2 && token.matches('-').count() == 1 && !has(token) {
+            parts = token.split('-').collect();
+        }
+        let range = match parts[..] {
+            [first, last] => place(first).zip(place(last)),
+            _ => None,
+        };
+        if let Some((a, b)) = range {
+            ids.extend(steps[a.min(b)..=a.max(b)].iter().map(|s| s.to_string()));
+        } else if has(token) {
+            ids.push(token.to_owned());
+        } else if let Some(stage) = doc.stages.iter().find(|s| s.id == token) {
+            ids.extend(stage.nodes.iter().map(|n| n.id.clone()));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    ids.retain(|id| seen.insert(id.clone()));
+    ids
+}
+
 pub fn open(
     path: &Path,
     doc: &MapDocument,
@@ -489,17 +531,28 @@ pub fn open(
     repo: Option<&Path>,
     select: Option<&str>,
     web: bool,
+    drill: bool,
 ) -> Result<(), String> {
     let mut command = if web {
+        let page = path.with_extension("html");
+        // A page made with the functions keeps them when it is opened again (read afresh, so they match the code).
+        let drill = drill
+            || fs::read_to_string(&page)
+                .is_ok_and(|html| super::offline_viewer::carries_functions(&html));
+        // In the page's own form, so the address and the page data name the same places.
+        let start = select
+            .map(|spec| selection(doc, spec).join("--"))
+            .filter(|ids| !ids.is_empty());
         let options = PageOptions {
             html: true,
-            start: select,
+            drill,
+            start: start.as_deref(),
             ..PageOptions::default()
         };
         build(path, doc, bytes, repo, &options)?;
-        let page = location(&path.with_extension("html"))?;
+        let page = location(&page)?;
         let mut uri = url::Url::from_file_path(&page).map_err(|_| "无法构造本地地图地址")?;
-        uri.set_fragment(select);
+        uri.set_fragment(start.as_deref());
         // Pass the URI, including the selected business ID, as a single argument.
         #[cfg(windows)]
         let mut c = {
@@ -771,6 +824,27 @@ mod tests {
         .unwrap();
         assert_eq!(heard[0], "A1 的代码位置 server.py:gone 找不到");
         assert!(!html.contains("server.py:gone"));
+    }
+
+    #[test]
+    fn a_selection_is_read_as_the_window_reads_it() {
+        let doc: MapDocument = serde_json::from_value(json!({
+            "project": "Demo",
+            "stages": [
+                {"id": "A", "nodes": [{"id": "A1", "title": "a"}, {"id": "A2", "title": "b"}, {"id": "A3", "title": "c"}]},
+                {"id": "B", "nodes": [{"id": "B1", "title": "d"}]},
+            ],
+            "modules": [{"id": "rx-dma", "name": "DMA"}],
+        }))
+        .unwrap();
+        let ids = |spec| selection(&doc, spec);
+        assert_eq!(ids("A1-A3"), ["A1", "A2", "A3"]);
+        assert_eq!(ids("A3..A2"), ["A2", "A3"]);
+        assert_eq!(ids("A1--A2"), ["A1", "A2"]);
+        assert_eq!(ids("A2–B1"), ["A2", "A3", "B1"]);
+        assert_eq!(ids("B1, rx-dma、A1，A1"), ["B1", "rx-dma", "A1"]);
+        assert_eq!(ids("A"), ["A1", "A2", "A3"]);
+        assert!(ids("Z9").is_empty());
     }
 
     #[test]

@@ -4201,7 +4201,7 @@ viewer-drill-landing = Choose a stage or a step to see its functions
 viewer-drill-landing-hint = You can also double-click a step in Flow, or type a function name in the search box.
 
 ## Command line: pages that go down to functions
-build-drill-unavailable = Couldn't read the functions and calls ({ $problem }), so this page goes no further than the steps.
+build-drill-unavailable = Couldn't read the functions and calls, so this page goes no further than the steps. { $problem }
 build-drill-included = The page carries { $count ->
     [one] 1 function
    *[other] { $count } functions

@@ -38,6 +38,14 @@ fn a_page_without_a_code_reader_is_still_written_without_functions() {
         stderr.contains("Couldn't read the functions and calls"),
         "{stderr}"
     );
+    // What to do, not the reader's own code and words.
+    assert!(
+        stderr.contains("The code-reading component installed with Coevon can't be found."),
+        "{stderr}"
+    );
+    for internal in ["ENGINE_UNAVAILABLE", "CBM", "amd64"] {
+        assert!(!stderr.contains(internal), "{stderr}");
+    }
     let html = fs::read_to_string(repo.join("docs/arch-map.html")).unwrap();
     assert!(html.starts_with("<html lang=\"en\" dir=\"ltr\">"));
     assert!(html.contains("<title>Demo architecture map</title>"));

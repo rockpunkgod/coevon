@@ -4206,7 +4206,7 @@ viewer-drill-landing = Elige una sección o un paso para ver sus funciones
 viewer-drill-landing-hint = También puedes hacer doble clic en un paso de Flujo o escribir el nombre de una función en la búsqueda.
 
 ## Command line: pages that go down to functions
-build-drill-unavailable = No se pudieron leer las funciones y llamadas ({ $problem }), así que esta página no baja más allá de los pasos.
+build-drill-unavailable = No se pudieron leer las funciones y llamadas, así que esta página no baja más allá de los pasos. { $problem }
 build-drill-included = La página incluye { $count ->
     [one] { $count } función
    *[other] { $count } funciones

@@ -4912,7 +4912,7 @@ viewer-drill-landing = اختر قسمًا أو خطوة لترى دوالها
 viewer-drill-landing-hint = يمكنك أيضًا النقر نقرًا مزدوجًا على خطوة في التدفق، أو كتابة اسم دالة في مربع البحث.
 
 ## Command line: pages that go down to functions
-build-drill-unavailable = تعذّرت قراءة الدوال والاستدعاءات ({ $problem })، لذا لا تنزل هذه الصفحة أبعد من الخطوات.
+build-drill-unavailable = تعذّرت قراءة الدوال والاستدعاءات، لذا لا تنزل هذه الصفحة أبعد من الخطوات. { $problem }
 build-drill-included = تحمل الصفحة { $count ->
     [zero] { $count } دوال
     [one] دالة واحدة

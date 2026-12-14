@@ -11,6 +11,17 @@ fn script_json(value: &Value) -> Result<String, String> {
         .replace('>', r"\u003e"))
 }
 
+/// Whether a page written before goes down to functions: its data, in its own element, has them. A page that can't be
+/// read this way (another program's, or damaged) has none.
+pub fn carries_functions(html: &str) -> bool {
+    const OPEN: &str = r#"<script type="application/json" id="arch-data">"#;
+    // The data can't hold `</script>`: `<` is written escaped (see `script_json`).
+    html.split_once(OPEN)
+        .and_then(|(_, rest)| rest.split_once("</script>"))
+        .and_then(|(data, _)| serde_json::from_str::<Value>(data).ok())
+        .is_some_and(|page| page["drill"].is_object())
+}
+
 /// The page for a map. `lang` is one of the interface languages (an unknown one reads as English): it picks the page's
 /// words, its title and its direction; the map's own text stays as written.
 pub fn render(project: &str, page: &Value, lang: &str) -> Result<String, String> {
@@ -78,6 +89,10 @@ mod tests {
         let unknown = render("Demo", &page, "xx").unwrap();
         assert!(unknown.starts_with("<html lang=\"en\" dir=\"ltr\">"));
         assert!(unknown.contains("<title>Demo architecture map</title>"));
+        assert!(!carries_functions(&zh));
+        let drill = json!({"project": "</script>", "drill": {"v": 1, "n": ["run"]}});
+        assert!(carries_functions(&render("Demo", &drill, "en").unwrap()));
+        assert!(!carries_functions("<html>not a map page</html>"));
         for html in [&zh, &ar, &unknown] {
             for slot in [
                 "__ARCH_LANG__",
