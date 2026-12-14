@@ -82,14 +82,18 @@ pub(crate) fn chosen(choices: &[Choice]) -> Vec<Client> {
     let all = choices.is_empty() || choices.contains(&Choice::All);
     Client::ALL
         .into_iter()
-        .filter(|client| {
-            all || choices.contains(&match client {
-                Client::Claude => Choice::Claude,
-                Client::Codex => Choice::Codex,
-                Client::Cursor => Choice::Cursor,
-            })
-        })
+        .filter(|client| all || named(choices, *client))
         .collect()
+}
+
+/// Whether the person named this client, rather than all of them.
+fn named(choices: &[Choice], client: Client) -> bool {
+    !choices.contains(&Choice::All)
+        && choices.contains(&match client {
+            Client::Claude => Choice::Claude,
+            Client::Codex => Choice::Codex,
+            Client::Cursor => Choice::Cursor,
+        })
 }
 
 /// The server entry a client starts: Coevon's command and its arguments.
@@ -318,9 +322,10 @@ impl Plan {
     }
 }
 
-fn plan(client: Client, env: &Env, entry: Option<&Entry>) -> Plan {
+/// `named` when the person asked for this client by name, not through `all`.
+fn plan(client: Client, env: &Env, entry: Option<&Entry>, named: bool) -> Plan {
     let (now, step) = match client {
-        Client::Claude => claude::plan(env, entry),
+        Client::Claude => claude::plan(env, entry, named),
         Client::Codex => codex::plan(env, entry),
         Client::Cursor => cursor::plan(env, entry),
     };
@@ -505,7 +510,7 @@ pub(crate) fn run_with(
         return Err(say("mcp-config-scope-unsupported", &[("scope", &scope)]));
     }
     let clients = chosen(&request.client);
-    let written = |e: io::Error| e.to_string();
+    let written = |e: io::Error| file::plain_io(&e);
     // Removing needs no command, so it works even when this program cannot say where it is.
     let entries: Vec<Option<Entry>> = if request.remove {
         vec![None; clients.len()]
@@ -540,7 +545,10 @@ pub(crate) fn run_with(
     let plans: Vec<Plan> = clients
         .iter()
         .zip(&entries)
-        .map(|(client, entry)| plan(*client, env, entry.as_ref()))
+        .map(|(client, entry)| {
+            let named = named(&request.client, *client);
+            plan(*client, env, entry.as_ref(), named)
+        })
         .collect();
     if !request.remove && plans.iter().all(|p| matches!(p.step, Step::Missing)) {
         writeln!(out, "{}", say("mcp-config-none-found", &[])).map_err(written)?;

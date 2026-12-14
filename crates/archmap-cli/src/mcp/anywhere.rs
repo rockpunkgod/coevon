@@ -86,6 +86,20 @@ fn only_folder(value: &OsStr) -> Option<PathBuf> {
 /// The project for a place. A home folder, a folder above it or a drive's root is no project: drawing it would read
 /// everything the person has, so the session refuses to (the error says what to do).
 pub(crate) fn bind(place: &Place) -> Result<Bound, String> {
+    // A task binds its agent to its checkout; a --repo naming another folder is refused, as with --map.
+    let given = |value: Option<OsString>| {
+        value
+            .filter(|v| !v.is_empty() && !unexpanded(v))
+            .and_then(|v| dunce::canonicalize(place.cwd.join(v)).ok())
+    };
+    if let (Some(repo), Some(task)) = (
+        given(place.repo.map(OsStr::to_owned)),
+        given((place.var)("ARCHMAP_TASK_REPO")),
+    ) {
+        if repo != task {
+            return Err(say("mcp-task-elsewhere", &[("folder", &repo.display())]));
+        }
+    }
     let named = start_folder(place)?;
     let start = dunce::canonicalize(&named)
         .map_err(|_| say("mcp-folder-missing", &[("folder", &named.display())]))?;
@@ -155,7 +169,7 @@ impl Anywhere {
         let repo = self.repo.as_deref();
         self.bound
             .get_or_insert_with(|| {
-                let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+                let cwd = std::env::current_dir().map_err(|e| plain_io(&e))?;
                 let home = home_folder();
                 bind(&Place {
                     repo: repo.map(Path::as_os_str),
@@ -269,7 +283,10 @@ impl super::Maps for Anywhere {
         access: &McpAccess,
         code: &mut Option<Index>,
     ) -> (Result<String, String>, Option<String>) {
-        let answer = self.answer(name, args, access, code);
+        // The reader's and the binding's codes (WORKSPACE_MISMATCH, ENGINE_ERROR, ...) are not for the agent's person.
+        let answer =
+            self.answer(name, args, access, code)
+                .map_err(|e| if coded(&e) { plain(&e) } else { e });
         let note = std::mem::take(&mut self.untold).then(|| say("mcp-draft-note", &[]));
         (answer, note)
     }
@@ -319,6 +336,12 @@ fn found(bound: &Bound) -> Result<Option<Serving>, String> {
         writes,
         _draft: None,
     }))
+}
+
+/// Whether an error starts with one of the program's codes (`WORKSPACE_MISMATCH: ...`, `CANCELLED`) rather than words.
+fn coded(e: &str) -> bool {
+    let head = e.split(':').next().unwrap_or_default();
+    head.len() >= 4 && head.chars().all(|c| c.is_ascii_uppercase() || c == '_')
 }
 
 /// A failed read of the code in plain words, without the reader's codes.
@@ -545,6 +568,25 @@ mod tests {
     }
 
     #[test]
+    fn a_repo_other_than_the_tasks_is_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        let [task, other] = &folders(temp.path(), &["task", "other"])[..] else {
+            unreachable!()
+        };
+        let env = vars(&[("ARCHMAP_TASK_REPO", task.as_os_str())]);
+        let bound = |repo: &Path| bind(&place_in(temp.path(), Some(repo.as_os_str()), None, &env));
+        assert_eq!(
+            bound(other).unwrap_err(),
+            say("mcp-task-elsewhere", &[("folder", &other.display())])
+        );
+        assert_eq!(&bound(task).unwrap().folder, task);
+        assert_eq!(
+            &bound(Path::new("${workspaceFolder}")).unwrap().folder,
+            task
+        );
+    }
+
+    #[test]
     fn cursor_folders_count_only_when_they_are_clearly_one_existing_folder() {
         let temp = tempfile::tempdir().unwrap();
         let [one, two] = &folders(temp.path(), &["one", "two"])[..] else {
@@ -650,6 +692,27 @@ mod tests {
         let e = std::io::Error::from_raw_os_error(2);
         assert!(!plain_io(&e).contains("os error"), "{}", plain_io(&e));
         assert_eq!(plain_io(&std::io::Error::other("plain")), "plain");
+    }
+
+    #[test]
+    fn coded_errors_are_told_from_words() {
+        for e in [
+            "WORKSPACE_MISMATCH: x",
+            "CANCELLED",
+            "INDEX_STALE",
+            "ENGINE_ERROR: 3",
+        ] {
+            assert!(coded(e), "{e}");
+        }
+        for e in [
+            "代码位置越界",
+            "src/a.c: no such step",
+            "Unknown tool",
+            "OK",
+            "C:\\x: y",
+        ] {
+            assert!(!coded(e), "{e}");
+        }
     }
 
     #[test]

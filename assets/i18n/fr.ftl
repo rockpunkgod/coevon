@@ -4218,6 +4218,7 @@ viewer-drill-landing-hint = Vous pouvez aussi double-cliquer sur une étape dans
 ## Command line: MCP in any project, connecting agents
 mcp-open-a-project = Coevon n'a aucun projet à regarder : { $folder } est votre dossier personnel ou la racine d'un disque, que Coevon ne dessine pas. Ouvrez votre agent dans un dossier de projet, ou ajoutez --repo et le dossier du projet à coevon mcp dans ses réglages MCP.
 mcp-folder-missing = Le dossier du projet à ouvrir est introuvable : { $folder }
+mcp-task-elsewhere = Cet agent travaille sur une tâche et ne peut consulter que le worktree de cette tâche, mais --repo désigne { $folder }.
 mcp-draft-note = Cette carte vient d'être dessinée à partir du code. Elle n'est pas enregistrée et, dans cette session, elle peut seulement être consultée. Lancez coevon map dans le projet pour l'enregistrer et l'ouvrir dans votre navigateur.
 mcp-draft-tools = (Ce projet n'a pas encore de carte : le premier appel en dessine une à partir du code, ce qui prend de quelques secondes à une minute ; cette session peut seulement la consulter.)
 mcp-draft-read-only = Ce projet n'a pas de carte enregistrée : cette session peut seulement consulter, sans suivi, questions ni propositions. Lancez coevon map dans le projet pour enregistrer la carte, puis reconnectez Coevon.

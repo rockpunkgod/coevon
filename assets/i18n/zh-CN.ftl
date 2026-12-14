@@ -3662,6 +3662,7 @@ viewer-drill-landing-hint = 也可以双击流程里的步骤，或在搜索框�
 ## 命令行：MCP 随处可用、接入 Agent
 mcp-open-a-project = Coevon 没有项目可看：{ $folder } 是主目录或者磁盘的根目录，Coevon 不画它。请在项目文件夹里打开你的 Agent，或者在它的 MCP 设置里给 coevon mcp 加上 --repo 和项目文件夹。
 mcp-folder-missing = 找不到要打开的项目文件夹：{ $folder }
+mcp-task-elsewhere = 这个 Agent 正在做一个任务，只能看任务自己的工作树，但 --repo 指向了 { $folder }。
 mcp-draft-note = 这张地图是刚才从代码里现画的草图，没有保存，这次会话里只能查看。在项目里运行 coevon map 可以把它保存下来，并在浏览器里打开。
 mcp-draft-tools = （这个项目还没有地图：第一次调用时从代码现画一张，要几秒到一分钟；这次会话只能查看。）
 mcp-draft-read-only = 这个项目还没有保存的地图，这次会话只能查看，不能记录、提问或提方案。在项目里运行 coevon map 保存地图，再重新连接 Coevon 就可以了。

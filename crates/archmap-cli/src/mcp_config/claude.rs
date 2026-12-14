@@ -102,18 +102,26 @@ pub(crate) fn remove() -> Vec<String> {
         .to_vec()
 }
 
-pub(super) fn plan(env: &Env, entry: Option<&Entry>) -> (Now, Step) {
+/// `named` when the person asked for Claude Code by name: when it can't be found, they get the commands to run once
+/// it is there, instead of a note that it was skipped.
+pub(super) fn plan(env: &Env, entry: Option<&Entry>, named: bool) -> (Now, Step) {
     plan_with(
         cli(env.path.as_deref(), cfg!(windows)),
         settings(env),
         entry,
+        named,
     )
 }
 
-pub(crate) fn plan_with(cli: Cli, settings: Option<PathBuf>, entry: Option<&Entry>) -> (Now, Step) {
+pub(crate) fn plan_with(
+    cli: Cli,
+    settings: Option<PathBuf>,
+    entry: Option<&Entry>,
+    named: bool,
+) -> (Now, Step) {
     let (now, env) = current(settings.as_deref());
     let installed = cli != Cli::Missing || settings.as_deref().is_some_and(Path::is_file);
-    if !installed {
+    if !installed && !(named && entry.is_some()) {
         return (now, Step::Missing);
     }
     let commands = match entry {

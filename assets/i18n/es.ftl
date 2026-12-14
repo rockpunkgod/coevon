@@ -4218,6 +4218,7 @@ viewer-drill-landing-hint = También puedes hacer doble clic en un paso de Flujo
 ## Command line: MCP in any project, connecting agents
 mcp-open-a-project = Coevon no tiene ningún proyecto que mirar: { $folder } es tu carpeta personal o la raíz de una unidad, y Coevon no la dibuja. Abre tu agente en la carpeta de un proyecto, o añade --repo y la carpeta del proyecto a coevon mcp en su configuración MCP.
 mcp-folder-missing = No se encuentra la carpeta del proyecto: { $folder }
+mcp-task-elsewhere = Este agente está trabajando en una tarea y solo puede consultar el worktree de esa tarea, pero --repo indica { $folder }.
 mcp-draft-note = Este mapa se acaba de dibujar a partir del código. No está guardado y en esta sesión solo se puede consultar. Ejecuta coevon map en el proyecto para guardarlo y abrirlo en el navegador.
 mcp-draft-tools = (Este proyecto aún no tiene mapa: la primera llamada dibuja uno a partir del código, lo que tarda de unos segundos a un minuto; esta sesión solo puede consultarlo.)
 mcp-draft-read-only = Este proyecto no tiene un mapa guardado, así que esta sesión solo puede consultar: sin registros, preguntas ni propuestas. Ejecuta coevon map en el proyecto para guardar el mapa y vuelve a conectar Coevon.

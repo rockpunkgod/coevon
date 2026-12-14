@@ -273,13 +273,32 @@ fn claude_code_is_changed_only_through_its_own_commands() {
     let wanted = entry_for(Client::Claude);
     let program = machine.bin.join("claude");
     // Not installed: neither its command nor its settings.
-    let (_, step) = claude::plan_with(claude::Cli::Missing, Some(settings.clone()), Some(&wanted));
+    let (_, step) = claude::plan_with(
+        claude::Cli::Missing,
+        Some(settings.clone()),
+        Some(&wanted),
+        false,
+    );
     assert!(matches!(step, Step::Missing), "{step:?}");
+    // Asked for by name: the commands to run once it is there.
+    let (_, step) = claude::plan_with(
+        claude::Cli::Missing,
+        Some(settings.clone()),
+        Some(&wanted),
+        true,
+    );
+    assert!(
+        matches!(&step, Step::Manual { commands } if commands.len() == 1),
+        "{step:?}"
+    );
+    let (_, step) = claude::plan_with(claude::Cli::Missing, Some(settings.clone()), None, true);
+    assert!(matches!(step, Step::Missing), "nothing to remove: {step:?}");
     // Installed without a coevon entry: added.
     let (now, step) = claude::plan_with(
         claude::Cli::Runs(program.clone()),
         Some(settings.clone()),
         Some(&wanted),
+        false,
     );
     assert_eq!(now, Now::Absent);
     let Step::Run { commands, .. } = step else {
@@ -300,7 +319,7 @@ fn claude_code_is_changed_only_through_its_own_commands() {
     )
     .unwrap();
     for cli in [claude::Cli::Runs(program.clone()), claude::Cli::Missing] {
-        let (_, step) = claude::plan_with(cli, Some(settings.clone()), Some(&wanted));
+        let (_, step) = claude::plan_with(cli, Some(settings.clone()), Some(&wanted), false);
         assert!(matches!(step, Step::Same), "{step:?}");
     }
     // Another entry: removed first (add-json refuses a taken name), its env kept.
@@ -313,6 +332,7 @@ fn claude_code_is_changed_only_through_its_own_commands() {
         claude::Cli::Runs(program.clone()),
         Some(settings.clone()),
         Some(&wanted),
+        false,
     );
     assert_eq!(now, Now::Present("/old/coevon".into(), vec!["mcp".into()]));
     let Step::Run {
@@ -330,7 +350,12 @@ fn claude_code_is_changed_only_through_its_own_commands() {
     let server: Value = serde_json::from_str(&commands[1][4]).unwrap();
     assert_eq!(server["env"], json!({"COEVON_HOME": "/data"}));
     // Only a script (npm's claude.cmd on Windows): the person runs the same commands.
-    let (_, step) = claude::plan_with(claude::Cli::Script, Some(settings.clone()), Some(&wanted));
+    let (_, step) = claude::plan_with(
+        claude::Cli::Script,
+        Some(settings.clone()),
+        Some(&wanted),
+        false,
+    );
     let Step::Manual { commands: manual } = step else {
         panic!()
     };
@@ -340,6 +365,7 @@ fn claude_code_is_changed_only_through_its_own_commands() {
         claude::Cli::Runs(program.clone()),
         Some(settings.clone()),
         None,
+        false,
     );
     assert!(
         matches!(&step, Step::Run { commands, unsure: false, .. } if *commands == [claude::remove()])
@@ -349,11 +375,12 @@ fn claude_code_is_changed_only_through_its_own_commands() {
         claude::Cli::Runs(program.clone()),
         Some(settings.clone()),
         None,
+        false,
     );
     assert_eq!(now, Now::Unknown);
     assert!(matches!(step, Step::Run { unsure: true, .. }));
     fs::write(&settings, "{}").unwrap();
-    let (_, step) = claude::plan_with(claude::Cli::Runs(program), Some(settings), None);
+    let (_, step) = claude::plan_with(claude::Cli::Runs(program), Some(settings), None, false);
     assert!(matches!(step, Step::Same));
 }
 

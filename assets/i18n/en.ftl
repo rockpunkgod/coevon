@@ -4213,6 +4213,7 @@ viewer-drill-landing-hint = You can also double-click a step in Flow, or type a 
 ## Command line: MCP in any project, connecting agents
 mcp-open-a-project = Coevon has no project to look at: { $folder } is your home folder or the root of a drive, which Coevon doesn't draw. Open your agent in a project folder, or add --repo and the project folder to coevon mcp in its MCP settings.
 mcp-folder-missing = The project folder to open isn't there: { $folder }
+mcp-task-elsewhere = This agent is working on a task and can only look at the task's own worktree, but --repo names { $folder }.
 mcp-draft-note = This map was drawn just now from the code. It isn't saved, and in this session it can only be read. Run coevon map in the project to save it and open it in your browser.
 mcp-draft-tools = (This project has no map yet: the first call draws one from the code, which takes a few seconds to a minute; this session can only read it.)
 mcp-draft-read-only = This project has no saved map, so this session can only read: no records, questions or proposals. Run coevon map in the project to save the map, then reconnect Coevon.
