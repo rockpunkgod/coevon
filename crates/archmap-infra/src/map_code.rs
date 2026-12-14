@@ -1,12 +1,17 @@
 //! Where the map meets the code: the code index as the map's tools ask it, files as the map writes them and as the
-//! repository has them, and which steps own which functions. Going below the map, the changes page and the agents' MCP
-//! tools all use this, so the three say the same thing about the same code.
+//! repository has them, and which steps own which functions. Going below the map (in the window and in a shared page),
+//! the changes page and the agents' MCP tools all use this, so they say the same thing about the same code.
 use crate::{
     facts::{End, Function, Index},
     Workspace,
 };
-use archmap_core::{anchor_text::split_anchor, MapDocument};
-use std::collections::HashMap;
+use archmap_core::{anchor_text::split_anchor, MapDocument, Node};
+use std::{collections::HashMap, path::Path};
+
+/// At most this many functions are drawn on each side of a function; the rest are counted.
+pub const SIDE: usize = 24;
+/// A function called from at least this many places is a shared helper: it is folded, not drawn among the others.
+pub const COMMON: usize = 8;
 
 /// What the map's tools need from the code index. The index implements it; tests use a small graph of their own.
 pub trait Graph {
@@ -60,6 +65,64 @@ pub fn in_map(root: &str, file: &str) -> String {
         .and_then(|rest| rest.strip_prefix('/'))
         .unwrap_or(file)
         .to_owned()
+}
+
+/// The functions one of a step's code locations names. A draft can remember which of several bodies the step actually
+/// used (`code_lines`); if the chosen line has moved, every candidate is kept and the person chooses. File and function
+/// views still show every definition. `root` is the map's code root relative to the repository.
+pub fn step_matches(
+    g: &dyn Graph,
+    root: &str,
+    node: &Node,
+    anchor: &str,
+) -> Result<Vec<Function>, String> {
+    let (file, name) = split_anchor(anchor);
+    let mut found = g.find(&in_repo(root, file), name)?;
+    let chosen = node
+        .extra
+        .get("code_lines")
+        .and_then(|v| v[anchor].as_u64());
+    if let (true, Some(line)) = (found.len() > 1, chosen) {
+        let mut matches = found.iter().enumerate().filter(|(_, f)| f.line == line);
+        if let (Some((i, _)), None) = (matches.next(), matches.next()) {
+            return Ok(vec![found.swap_remove(i)]);
+        }
+    }
+    Ok(found)
+}
+
+/// The functions a step's code locations name, in the map's order. A file alone names no function.
+pub fn step_functions(g: &dyn Graph, root: &str, node: &Node) -> Result<Vec<Function>, String> {
+    let mut out = Vec::new();
+    for anchor in &node.code {
+        let (_, name) = split_anchor(anchor);
+        if !name.is_empty() {
+            out.extend(step_matches(g, root, node, anchor)?);
+        }
+    }
+    Ok(out)
+}
+
+/// Test code: a test directory or file, or a test function. It is folded so it does not crowd what the program does.
+pub fn is_test(f: &Function) -> bool {
+    let file = f.file.to_ascii_lowercase();
+    let named = Path::new(&f.file)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let stem = named.to_ascii_lowercase();
+    file.split('/')
+        .any(|part| matches!(part, "test" | "tests" | "__tests__" | "spec"))
+        || stem.starts_with("test_")
+        || stem.ends_with("_test")
+        || stem.ends_with("_tests")
+        || stem.ends_with(".test")
+        || stem.ends_with(".spec")
+        || named.ends_with("Tests")
+        || named.ends_with("Test")
+        || f.name
+            .split('.')
+            .any(|part| part == "tests" || part.starts_with("test_"))
 }
 
 /// Which steps own which functions. A step owns the functions its code locations name; a location that names a whole
@@ -171,5 +234,43 @@ mod tests {
         assert_eq!(owners.of_file("src/util.py"), ["A1"]);
         assert_eq!(in_repo("src", "a\\b.py"), "src/a/b.py");
         assert_eq!(in_map("src", "src/a/b.py"), "a/b.py");
+    }
+
+    #[test]
+    fn a_step_names_the_body_it_remembers_and_otherwise_every_candidate() {
+        let at = |line| Function {
+            line,
+            ..f("run", "src/x.c")
+        };
+        let fake = Fake(vec![at(10), at(40), f("log", "src/util.c")]);
+        let doc: MapDocument = serde_json::from_value(serde_json::json!({
+            "stages": [{"id": "A", "nodes": [
+                {"id": "A1", "title": "x", "code": ["x.c:run", "util.c"], "code_lines": {"x.c:run": 40}},
+                {"id": "A2", "title": "y", "code": ["x.c:run", "util.c:log"], "code_lines": {"x.c:run": 99}},
+            ]}],
+        }))
+        .unwrap();
+        let nodes: Vec<_> = doc.nodes().collect();
+        let lines = |n| {
+            step_functions(&fake, "src", n)
+                .unwrap()
+                .iter()
+                .map(|f| (f.name.clone(), f.line))
+                .collect::<Vec<_>>()
+        };
+        // The remembered body wins; a file alone names nothing.
+        assert_eq!(lines(nodes[0]), [("run".to_owned(), 40)]);
+        // The remembered line moved: both bodies stay, for the person to choose.
+        assert_eq!(
+            lines(nodes[1]),
+            [
+                ("run".to_owned(), 10),
+                ("run".to_owned(), 40),
+                ("log".to_owned(), 1)
+            ]
+        );
+        assert!(is_test(&f("check", "src/tests/x.py")));
+        assert!(is_test(&f("Parser.test_empty", "src/parser.py")));
+        assert!(!is_test(&f("contest", "src/contest.py")));
     }
 }
