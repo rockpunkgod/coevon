@@ -1,0 +1,51 @@
+{
+  "name": "codebase-memory-mcp",
+  "version": "0.9.0",
+  "license": "MIT",
+  "repository": "https://github.com/DeusData/codebase-memory-mcp",
+  "release": "https://github.com/DeusData/codebase-memory-mcp/releases/tag/v0.9.0",
+  "folder": "tools/cbm-0.9.0",
+  "notices": ["LICENSE", "THIRD_PARTY_NOTICES.md"],
+  "platforms": {
+    "darwin-arm64": {
+      "coevon": "macos-arm64",
+      "rust_targets": ["aarch64-apple-darwin"],
+      "url": "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.9.0/codebase-memory-mcp-darwin-arm64.tar.gz",
+      "archive_sha256": "faa02f0404230c451a9812230394481948f80183801fa5bf67044b41c2f25ed4",
+      "binary": "codebase-memory-mcp",
+      "binary_sha256": "d9fbdd7d8570a77b2fb32453e00bd52a02627281309cd56003a4eccfcfe878d6"
+    },
+    "darwin-amd64": {
+      "coevon": "macos-x86_64",
+      "rust_targets": ["x86_64-apple-darwin"],
+      "url": "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.9.0/codebase-memory-mcp-darwin-amd64.tar.gz",
+      "archive_sha256": "6af3d02a27f589901fa763d3971089337bc8c9838bbed5d0cf543ca9f1a9e543",
+      "binary": "codebase-memory-mcp",
+      "binary_sha256": "04ee3048810c19099502adc8bb83039423f02f2553d17677892a7f03b924e01f"
+    },
+    "linux-amd64-portable": {
+      "coevon": "linux-x86_64",
+      "rust_targets": ["x86_64-unknown-linux-musl", "x86_64-unknown-linux-gnu"],
+      "url": "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.9.0/codebase-memory-mcp-linux-amd64-portable.tar.gz",
+      "archive_sha256": "8459d5c9d1457f2c82de3de307ffc7641ecbba2dde893427be1e62eca8ef9b25",
+      "binary": "codebase-memory-mcp",
+      "binary_sha256": "8d019ca9372e5e0d60650648f3740673db7f84d1e38fd14fa4b0e823ee7220dc"
+    },
+    "linux-arm64-portable": {
+      "coevon": "linux-arm64",
+      "rust_targets": ["aarch64-unknown-linux-musl", "aarch64-unknown-linux-gnu"],
+      "url": "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.9.0/codebase-memory-mcp-linux-arm64-portable.tar.gz",
+      "archive_sha256": "b0a43fdaf534073c16707d72726b73b149d4c1212034b281ee8b7b2dac755107",
+      "binary": "codebase-memory-mcp",
+      "binary_sha256": "5636efebea2afdcb4783014f8c8eb7d319c48b63e9ecdccbbf12911837a7cacd"
+    },
+    "windows-amd64": {
+      "coevon": "windows-x86_64",
+      "rust_targets": ["x86_64-pc-windows-msvc"],
+      "url": "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.9.0/codebase-memory-mcp-windows-amd64.zip",
+      "archive_sha256": "92f96896f952e539f0d6cb34d7892a25064b677ccbf808b8f8310ad897e86f2c",
+      "binary": "codebase-memory-mcp.exe",
+      "binary_sha256": "9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680"
+    }
+  }
+}

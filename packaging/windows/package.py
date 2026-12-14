@@ -32,7 +32,11 @@ def documents(entry, root):
     return sorted(f for f in paths if f.is_file())
 
 
-def licenses(workspaces, destination):
+def licenses(workspaces, destination, platform="x86_64-pc-windows-msvc"):
+    """Collect the license texts of every non-dev Rust dependency the products use on one target platform.
+
+    packaging/unix/package.py calls this with its own target; the Windows ZIP keeps the default.
+    """
     texts = destination / "texts"
     texts.mkdir(parents=True)
     supplements = Path(__file__).with_name("notices")
@@ -40,7 +44,7 @@ def licenses(workspaces, destination):
     entries = {}
     for manifest, product in workspaces:
         command = ["cargo", "metadata", "--offline", "--locked", "--format-version", "1",
-                   "--filter-platform", "x86_64-pc-windows-msvc", "--manifest-path", str(manifest)]
+                   "--filter-platform", platform, "--manifest-path", str(manifest)]
         meta = json.loads(subprocess.check_output(command))
         nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
         packages = {p["id"]: p for p in meta["packages"]}
