@@ -641,7 +641,12 @@ fn claude_code_is_set_up_through_its_own_command() {
         assert_eq!(fields[fields.len() - 2..], ["--scope", "user"]);
         let server: Value = serde_json::from_str(fields[3]).unwrap();
         assert_eq!(server["args"], json!(["mcp", "--agent", "Claude Code"]));
-        // Removing: Claude Code's own removal.
+        // Removing: Claude Code's own removal, of the entry its settings now have (the stand-in keeps none).
+        fs::write(
+            root.join("home/.claude.json"),
+            json!({"mcpServers": {"coevon": server}}).to_string(),
+        )
+        .unwrap();
         fs::remove_file(&log).unwrap();
         let (ok, _, err) = mcp_config(
             &root,
