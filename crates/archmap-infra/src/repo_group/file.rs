@@ -27,18 +27,26 @@ pub fn settings_path() -> PathBuf {
 }
 
 /// Where the program keeps its settings: the state folder (see `paths`), unless `ARCHMAP_DESKTOP_STATE` names another
-/// place for tests and other tools. Without a home folder it is a place nothing can be written, so saving fails with an
-/// error instead of landing in the shared /tmp.
+/// place for tests and other tools. The error says why there is no such place (no home folder, or the folder can't be
+/// made); commands that save settings use this and show it.
+#[cfg(not(windows))]
+pub fn try_settings_path() -> Result<PathBuf, String> {
+    match std::env::var_os("ARCHMAP_DESKTOP_STATE") {
+        Some(path) => Ok(PathBuf::from(path)),
+        None => Ok(crate::paths::state_dir()?.join("workspace.json")),
+    }
+}
+
+/// Where the program keeps its settings (see `try_settings_path`). Without a state folder the reason is said once on
+/// stderr, and the path is one nothing can be written to: saving fails instead of landing in the shared /tmp, and
+/// commands that only read settings go on without them.
 #[cfg(not(windows))]
 pub fn settings_path() -> PathBuf {
-    std::env::var_os("ARCHMAP_DESKTOP_STATE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            crate::paths::state_dir().map_or_else(
-                |_| PathBuf::from("/dev/null/coevon/workspace.json"),
-                |dir| dir.join("workspace.json"),
-            )
-        })
+    try_settings_path().unwrap_or_else(|error| {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| eprintln!("{error}"));
+        PathBuf::from("/dev/null/coevon/workspace.json")
+    })
 }
 
 /// The repo group file and where its repositories are on this computer, beside the settings.

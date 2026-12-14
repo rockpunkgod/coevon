@@ -145,6 +145,19 @@ mod here {
 
     /// Whether `binary` is the reader pinned for this platform, and can run. Errors say what is wrong and how to fix it.
     pub(in crate::facts) fn check(binary: &Path) -> Result<(), String> {
+        checked(binary, || {
+            crate::paths::cache_dir()
+                .ok()
+                .map(|dir| dir.join("cbm-digest.json"))
+        })
+    }
+
+    /// `check`, keeping checked digests in `store` (asked for only when the file has to be hashed, since finding the
+    /// cache folder creates it).
+    pub(super) fn checked(
+        binary: &Path,
+        store: impl FnOnce() -> Option<PathBuf>,
+    ) -> Result<(), String> {
         let Some(pin) = PIN else {
             let platform = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
             return Err(format!(
@@ -172,7 +185,7 @@ mod here {
                 said("cbm-not-executable")
             ));
         }
-        if !pinned(binary, pin.sha)? {
+        if !pinned(binary, pin.sha, store())? {
             return Err(format!("ENGINE_ERROR: {}", said("cbm-unverified")));
         }
         Ok(())
@@ -191,13 +204,11 @@ mod here {
     }
 
     /// Whether the file is the pinned build. Hashing the 270 MB reader takes a good part of a second, so a digest that
-    /// matched is kept in the cache folder (`cbm-digest.json`) with the file's key and reused while the key is the same.
-    fn pinned(binary: &Path, pin: &str) -> Result<bool, String> {
+    /// matched is kept in `store` (`cbm-digest.json` in the cache folder) with the file's key and reused while the key
+    /// is the same.
+    fn pinned(binary: &Path, pin: &str, store: Option<PathBuf>) -> Result<bool, String> {
         let path = dunce::canonicalize(binary).map_err(|e| format!("ENGINE_ERROR: {e}"))?;
         let file = key(&path)?;
-        let store = crate::paths::cache_dir()
-            .ok()
-            .map(|dir| dir.join("cbm-digest.json"));
         let kept = store
             .as_deref()
             .and_then(|store| fs::read(store).ok())
@@ -312,10 +323,13 @@ mod tests {
     fn a_missing_or_unrunnable_reader_says_how_to_get_it() {
         use std::os::unix::fs::PermissionsExt;
         let temp = tempfile::tempdir().unwrap();
+        // The digests go to a store of the test's own, so the user's cache folder is never made.
+        let store = temp.path().join("store/cbm-digest.json");
+        let check = |binary: &Path| here::checked(binary, || Some(store.clone()));
         let missing = temp.path().join("codebase-memory-mcp");
         let error = check(&missing).unwrap_err();
         assert!(error.starts_with("ENGINE_UNAVAILABLE: "), "{error}");
-        if PIN.is_some() {
+        if let Some(pin) = PIN {
             assert!(
                 error.contains(INSTALL) && error.contains("COEVON_CBM"),
                 "{error}"
@@ -324,12 +338,18 @@ mod tests {
             std::fs::set_permissions(&missing, std::fs::Permissions::from_mode(0o644)).unwrap();
             let error = check(&missing).unwrap_err();
             assert!(error.starts_with("ENGINE_UNAVAILABLE: ") && error.contains(INSTALL));
+            assert!(error.contains(pin.label), "{error}");
             std::fs::set_permissions(&missing, std::fs::Permissions::from_mode(0o755)).unwrap();
             let error = check(&missing).unwrap_err();
             assert!(
                 error.starts_with("ENGINE_ERROR: "),
                 "not the pinned build: {error}"
             );
+            assert!(
+                error.contains("COEVON_CBM") && error.contains(INSTALL),
+                "a reader named by COEVON_CBM is not fixed by the installer alone: {error}"
+            );
+            assert!(!store.exists(), "a digest that did not match is not kept");
             assert!(check(Path::new("relative/codebase-memory-mcp"))
                 .unwrap_err()
                 .starts_with("ENGINE_UNAVAILABLE: "));
