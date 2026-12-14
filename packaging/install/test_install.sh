@@ -4,12 +4,15 @@
 # shellcheck disable=SC2317,SC2329
 #
 # Tests for install.sh that need no network and no real release: platform detection, version and argument checks,
-# the latest-release lookup, archive checks, install, re-install, upgrade, PATH line and uninstall, all against fake
-# releases in a temporary folder. uname, sysctl, curl and wget are replaced by shell functions.
+# the latest-release lookup, archive checks, install, re-install, upgrade, undoing a failed install, PATH lines on
+# Linux and macOS, and uninstall, all against fake releases in a temporary folder. uname, sysctl, curl and wget are
+# replaced by shell functions.
 #   sh packaging/install/test_install.sh      (CI also runs it with dash, bash and busybox sh)
 # PYTHON names a Python 3 for the archive cases that need odd tar entries (default python3; skipped without one).
 set -u
 unset COEVON_VERSION COEVON_PREFIX COEVON_HOME COEVON_MAPS COEVON_NO_MODIFY_PATH COEVON_DOWNLOAD_BASE
+# The startup-file and data folder choices follow these; CI runners set some of them.
+unset ZDOTDIR XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME
 
 here=$(cd "$(dirname "$0")" && pwd)
 script=$here/install.sh
@@ -66,6 +69,19 @@ absent() {
             return 1
         fi
     done
+}
+same_file() {
+    [ "$(hash_of "$1")" = "$(hash_of "$2")" ]
+}
+# snapshot DIR: every path under DIR, with the SHA-256 of each file, to show that a failed install changed nothing.
+snapshot() {
+    (cd "$1" && find . | LC_ALL=C sort | while IFS= read -r snap_path; do
+        if [ -f "$snap_path" ]; then
+            printf '%s %s\n' "$(hash_of "$snap_path")" "$snap_path"
+        else
+            printf 'folder %s\n' "$snap_path"
+        fi
+    done)
 }
 
 if [ "$(tail -n 1 "$script")" != 'main "$@"' ]; then
@@ -193,17 +209,19 @@ for tool in sha256sum shasum openssl; do
 done
 
 # --- fake releases ------------------------------------------------------------------------------------------------
-# make_release DIR VERSION LABEL [CBM_FOLDER]: a release laid out like packaging/unix/package.py makes it.
+# make_release DIR VERSION LABEL [CBM_FOLDER [REPORTED_VERSION]]: a release laid out like packaging/unix/package.py
+# makes it. Its coevon reports REPORTED_VERSION (default VERSION); another value stands for a build that cannot run.
 make_release() {
     mr_top=Coevon-$2-$3
     mr_root=$1/src-$2-$3
     mr_dir=$mr_root/$mr_top
     mr_cbm=${4:-cbm-0.9.0}
+    mr_reports=${5:-$2}
     rm -rf "$mr_root"
     mkdir -p "$mr_dir/tools/$mr_cbm" "$mr_dir/third-party/texts"
     # The stand-in coevon answers --version and logs mcp-config calls.
     # shellcheck disable=SC2016
-    printf '%s\n' '#!/bin/sh' 'case ${1:-} in' "--version) echo \"coevon $2\" ;;" \
+    printf '%s\n' '#!/bin/sh' 'case ${1:-} in' "--version) echo \"coevon $mr_reports\" ;;" \
         'mcp-config) echo "$*" >>"${COEVON_TEST_LOG:-/dev/null}" ;;' 'esac' >"$mr_dir/coevon"
     printf 'reader %s\n' "$2" >"$mr_dir/tools/$mr_cbm/codebase-memory-mcp"
     printf 'MIT\n' >"$mr_dir/tools/$mr_cbm/LICENSE"
@@ -234,12 +252,17 @@ home=$work/home
 mkdir -p "$home"
 printf '# my settings\nalias ll="ls -l"\n' >"$home/.bashrc"
 prefix=$home/.local
-# install_as ARGS...: runs install.sh in the fake home as a Linux x86_64 computer whose login shell is bash.
-install_as() {
+# install_with ENTRY ARGS...: runs ENTRY (main, or a stand-in that breaks something first and then calls main) in the
+# fake home as a Linux x86_64 computer whose login shell is bash.
+install_with() {
     (
         export HOME="$home" SHELL=/bin/bash COEVON_TEST_LOG="$work/log"
-        run Linux x86_64 0 main "$@" </dev/null
+        run Linux x86_64 0 "$@" </dev/null
     )
+}
+# install_as ARGS...: runs install.sh like install_with main.
+install_as() {
+    install_with main "$@"
 }
 
 out=$(install_as --archive "$rel/Coevon-9.9.9-linux-x86_64.tar.gz" 2>&1)
@@ -339,6 +362,44 @@ EOF
 else
     printf 'skip  odd tar entries (no Python 3)\n'
 fi
+
+# A release whose coevon does not run here changes nothing: not the installation that is there, not a new prefix.
+make_release "$bad" 9.9.19 linux-x86_64 cbm-0.9.2 9.9.0
+before=$(snapshot "$home")
+refused "a coevon that does not run here is refused" "does not run on this computer" \
+    install_as --archive "$bad/Coevon-9.9.19-linux-x86_64.tar.gz"
+expect "the refused upgrade left every installed file as it was" [ "$(snapshot "$home")" = "$before" ]
+mkdir -p "$work/fresh"
+refused "a coevon that does not run here is refused in an empty prefix" "does not run on this computer" \
+    install_as --prefix "$work/fresh" --archive "$bad/Coevon-9.9.19-linux-x86_64.tar.gz"
+expect "the refused install left the empty prefix empty" [ -z "$(ls -A "$work/fresh")" ]
+refused "a coevon that does not run here is refused in a new prefix" "does not run on this computer" \
+    install_as --prefix "$work/fresh2/deeper" --archive "$bad/Coevon-9.9.19-linux-x86_64.tar.gz"
+expect "the refused install created no folders" absent "$work/fresh2"
+
+# A failure after the shared files were put (here the final rename of coevon) puts everything back as it was.
+swap_fails() {
+    mv() {
+        if [ "${3:-}" = "$BIN_DIR/coevon" ]; then
+            printf 'mv: no space left on device\n' >&2
+            return 1
+        fi
+        command mv "$@"
+    }
+    main "$@"
+}
+# Same code reader folder as the installed 9.9.10 but other bytes, so the undo has a replaced file to put back.
+make_release "$bad" 9.9.20 linux-x86_64 cbm-0.9.1
+before=$(snapshot "$home")
+refused "a failure at the last step is reported" "could not put the new coevon" \
+    install_with swap_fails --archive "$bad/Coevon-9.9.20-linux-x86_64.tar.gz"
+expect "the undone upgrade put back every replaced file and removed every new one" [ "$(snapshot "$home")" = "$before" ]
+cp "$home/.bashrc" "$work/bashrc.before"
+refused "a failure at the last step is reported for a new prefix" "could not put the new coevon" \
+    install_with swap_fails --prefix "$work/fresh3" --archive "$rel/Coevon-9.9.9-linux-x86_64.tar.gz"
+expect "the undone install had written a PATH line" contains "$out" "to PATH in"
+expect "the undone install took its PATH line out again" same_file "$home/.bashrc" "$work/bashrc.before"
+expect "the undone install left no folders" absent "$work/fresh3"
 expect "failed installs left the installation alone" [ "$(hash_of "$prefix/bin/coevon")" = "$bin_hash" ]
 
 # A coevon this script did not install is not overwritten.
@@ -350,8 +411,13 @@ refused "someone else's coevon is not replaced" "not installed by this script" \
 expect "someone else's coevon is unchanged" grep -qx mine "$other/bin/coevon"
 
 # --- uninstall ----------------------------------------------------------------------------------------------------
-refused "uninstall without a terminal needs --yes" "--yes" install_as --uninstall
-expect "the refused uninstall removed nothing" [ -f "$prefix/bin/coevon" ]
+# install.sh asks on /dev/tty whenever it can open it, so this case only means something without a terminal.
+if (: </dev/tty) 2>/dev/null; then
+    printf 'skip  uninstall without a terminal (this run has one)\n'
+else
+    refused "uninstall without a terminal needs --yes" "--yes" install_as --uninstall
+    expect "the refused uninstall removed nothing" [ -f "$prefix/bin/coevon" ]
+fi
 rm -f "$work/log"
 out=$(install_as --uninstall --yes 2>&1)
 status=$?
@@ -388,6 +454,78 @@ if HOME=$home COEVON_HOME=$work/data run Linux x86_64 0 purge_check "$work/data"
 else
     pass "--purge keeps a COEVON_HOME folder whose name is not Coevon's"
 fi
+
+# --- PATH lines on macOS ------------------------------------------------------------------------------------------
+make_release "$rel" 9.9.9 macos-arm64
+mac_archive=$rel/Coevon-9.9.9-macos-arm64.tar.gz
+# mac_install HOME SHELL ARGS...: runs install.sh on a pretend Apple silicon Mac whose login shell is SHELL.
+mac_install() {
+    (
+        export HOME="$1" SHELL="$2" COEVON_TEST_LOG="$work/log"
+        shift 2
+        run Darwin arm64 0 main "$@" </dev/null
+    )
+}
+# shellcheck disable=SC2016
+sh_line='export PATH="$HOME/.local/bin:$PATH" # added by Coevon installer'
+# shellcheck disable=SC2016
+fish_line='contains -- "$HOME/.local/bin" $PATH; or set -gx PATH "$HOME/.local/bin" $PATH # added by Coevon installer'
+
+# A bash login shell reads only the first of ~/.bash_profile, ~/.bash_login and ~/.profile that exists.
+mac=$work/mac-profile
+mkdir -p "$mac"
+printf 'export EDITOR=vi\n' >"$mac/.profile"
+cp "$mac/.profile" "$work/profile.before"
+out=$(mac_install "$mac" /bin/bash --archive "$mac_archive" 2>&1)
+expect "macOS bash: the PATH line goes into the ~/.profile bash reads" grep -qxF "$sh_line" "$mac/.profile"
+expect "macOS bash: no ~/.bash_profile appears to hide ~/.profile" absent "$mac/.bash_profile"
+out=$(mac_install "$mac" /bin/bash --uninstall --yes 2>&1)
+expect "macOS bash: uninstall gives ~/.profile back as it was" same_file "$mac/.profile" "$work/profile.before"
+
+mac=$work/mac-login
+mkdir -p "$mac"
+: >"$mac/.bash_login"
+printf 'export EDITOR=vi\n' >"$mac/.profile"
+out=$(mac_install "$mac" /bin/bash --archive "$mac_archive" 2>&1)
+expect "macOS bash: ~/.bash_login comes before ~/.profile" grep -qxF "$sh_line" "$mac/.bash_login"
+expect "macOS bash: ~/.profile is left alone then" same_file "$mac/.profile" "$work/profile.before"
+expect "macOS bash: still no ~/.bash_profile" absent "$mac/.bash_profile"
+out=$(mac_install "$mac" /bin/bash --uninstall --yes 2>&1)
+expect "macOS bash: uninstall keeps the user's own empty ~/.bash_login" [ -f "$mac/.bash_login" ]
+
+mac=$work/mac-bash
+mkdir -p "$mac"
+out=$(mac_install "$mac" /bin/bash --archive "$mac_archive" 2>&1)
+expect "macOS bash: ~/.bash_profile is created when bash has no startup file" grep -qxF "$sh_line" "$mac/.bash_profile"
+expect "macOS bash: the receipt notes that the installer created it" \
+    grep -qx 'rc_created=1' "$mac/.local/share/coevon/receipt"
+out=$(mac_install "$mac" /bin/bash --archive "$mac_archive" --force 2>&1)
+expect "macOS bash: a reinstall keeps that note" grep -qx 'rc_created=1' "$mac/.local/share/coevon/receipt"
+out=$(mac_install "$mac" /bin/bash --uninstall --yes 2>&1)
+expect "macOS bash: uninstall deletes the ~/.bash_profile it created" absent "$mac/.bash_profile"
+
+mac=$work/mac-zsh
+mkdir -p "$mac"
+out=$(mac_install "$mac" /bin/zsh --archive "$mac_archive" 2>&1)
+expect "macOS zsh: the PATH line goes into ~/.zshrc" grep -qxF "$sh_line" "$mac/.zshrc"
+out=$(mac_install "$mac" /bin/zsh --uninstall --yes 2>&1)
+expect "macOS zsh: uninstall deletes the ~/.zshrc it created" absent "$mac/.zshrc"
+out=$(
+    export ZDOTDIR="$mac/zdot"
+    mac_install "$mac" /bin/zsh --archive "$mac_archive" 2>&1
+)
+expect "macOS zsh: with ZDOTDIR the PATH line goes into \$ZDOTDIR/.zshrc" grep -qxF "$sh_line" "$mac/zdot/.zshrc"
+expect "macOS zsh: with ZDOTDIR ~/.zshrc stays untouched" absent "$mac/.zshrc"
+out=$(mac_install "$mac" /bin/zsh --uninstall --yes 2>&1)
+expect "macOS zsh: uninstall deletes \$ZDOTDIR/.zshrc it created" absent "$mac/zdot/.zshrc"
+
+mac=$work/mac-fish
+mkdir -p "$mac"
+out=$(mac_install "$mac" /opt/homebrew/bin/fish --archive "$mac_archive" 2>&1)
+expect "macOS fish: the PATH line goes into conf.d/coevon.fish" \
+    grep -qxF "$fish_line" "$mac/.config/fish/conf.d/coevon.fish"
+out=$(mac_install "$mac" /opt/homebrew/bin/fish --uninstall --yes 2>&1)
+expect "macOS fish: uninstall deletes conf.d/coevon.fish" absent "$mac/.config/fish/conf.d/coevon.fish"
 
 printf '\n%s checks, %s failed\n' "$checks" "$failures"
 [ "$failures" -eq 0 ]

@@ -19,7 +19,7 @@ sh Coevon-<version>-<platform>/install.sh --archive Coevon-<version>-<platform>.
 
 Options: `--version X` installs a given release, `--prefix DIR` installs somewhere other than `~/.local`, and `--no-modify-path` leaves your shell's startup file alone (or set `COEVON_NO_MODIFY_PATH=1`). Where github.com is slow or blocked, set `COEVON_DOWNLOAD_BASE` to a mirror of the release downloads (files under `<base>/v<version>/`) and give `--version`. Run `install.sh --help` for the full list.
 
-The installer checks the archive against its SHA-256 file and every file inside against `SHA256SUMS`. Only then does it replace anything. If your shell does not find `coevon` yet, it adds one line marked `# added by Coevon installer` to `~/.zshrc`, `~/.bashrc` (`~/.bash_profile` on macOS), fish's `conf.d/coevon.fish` or `~/.profile`. Open a new terminal afterwards.
+The installer checks the archive against its SHA-256 file and every file inside against `SHA256SUMS`, and tries the new `coevon` once. Only then does it replace anything; if it stops half way, it puts the previous installation back. If your shell does not find `coevon` yet, it adds one line marked `# added by Coevon installer` to `~/.zshrc`, `~/.bashrc`, fish's `conf.d/coevon.fish` or `~/.profile`. For bash on macOS it uses the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists, the one bash reads, and creates `~/.bash_profile` only when there is none. Open a new terminal afterwards.
 
 ## Use
 
@@ -66,4 +66,4 @@ curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstal
 sh ~/.local/share/coevon/install.sh --uninstall
 ```
 
-The uninstaller first removes the `coevon` entry from your coding agents' settings (`coevon mcp-config --remove`). It then removes only the files its receipt lists, plus the PATH line it added. Your saved maps, settings and caches stay unless you add `--purge`.
+The uninstaller first removes the `coevon` entry from your coding agents' settings (`coevon mcp-config --remove`). It then removes only the files its receipt lists, plus the PATH line it added (and the startup file itself if the installer created it and nothing else is in it). Your saved maps, settings and caches stay unless you add `--purge`.

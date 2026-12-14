@@ -7,7 +7,8 @@
 #   curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstall
 #
 # It puts coevon in ~/.local/bin and the pinned code reader in ~/.local/share/coevon, without sudo. Every file is
-# checked against the release's SHA-256 checksums before anything is replaced, and running it again is safe.
+# checked against the release's SHA-256 checksums before anything is replaced, an install that stops half way is
+# undone, and running it again is safe.
 # Written for POSIX sh (dash, bash, busybox ash, macOS sh). All work happens in main, called on the last line, so a
 # download that breaks off half way runs nothing.
 
@@ -30,7 +31,13 @@ VERBOSE=0
 TMP=
 LOCK=
 CUR_TMP=
+NEW_BIN=
+UNDO=0
+SAVED=0
 RC_FILE=
+RC_LINE=
+RC_ADDED=0
+RC_CREATED=0
 PATH_NOTE=
 
 usage() {
@@ -68,21 +75,81 @@ detail() {
     fi
 }
 
-# Called only from the traps set in main.
+# Called only from the traps set in main. An install that stops before the new coevon took its place is undone here,
+# so the user keeps the old installation, or an empty prefix.
 # shellcheck disable=SC2317
 cleanup() {
+    set +e
+    cleanup_undo=$UNDO
+    UNDO=0
+    if [ "$cleanup_undo" = 1 ]; then
+        undo_files
+    fi
     if [ -n "$CUR_TMP" ]; then
         rm -f "$CUR_TMP"
+    fi
+    if [ -n "$NEW_BIN" ]; then
+        rm -f "$NEW_BIN"
+    fi
+    if [ -n "$LOCK" ]; then
+        rmdir "$LOCK" 2>/dev/null
+    fi
+    if [ "$cleanup_undo" = 1 ]; then
+        undo_dirs
     fi
     if [ -n "$TMP" ]; then
         rm -rf "$TMP"
     fi
-    if [ -n "$LOCK" ]; then
-        rmdir "$LOCK" 2>/dev/null || :
-    fi
     CUR_TMP=
+    NEW_BIN=
     TMP=
     LOCK=
+}
+
+# Removes the files the unfinished install added, puts back the ones it replaced and takes out the PATH line it wrote.
+# shellcheck disable=SC2317
+undo_files() {
+    if [ -f "$TMP/added" ]; then
+        while IFS= read -r undo_rel; do
+            rm -f "$SHARE_DIR/$undo_rel"
+        done <"$TMP/added"
+    fi
+    if [ -f "$TMP/saved" ]; then
+        undo_n=0
+        while IFS= read -r undo_rel; do
+            undo_n=$((undo_n + 1))
+            if cp -p "$TMP/saved.d/$undo_n" "$SHARE_DIR/$undo_rel.coevon-old.$$"; then
+                mv -f "$SHARE_DIR/$undo_rel.coevon-old.$$" "$SHARE_DIR/$undo_rel"
+            else
+                warn "could not put back $SHARE_DIR/$undo_rel"
+            fi
+        done <"$TMP/saved"
+    fi
+    if [ "$RC_ADDED" = 1 ] && [ -f "$RC_FILE" ]; then
+        drop_path_line "$RC_FILE" "$RC_CREATED" "$RC_LINE"
+    fi
+}
+
+# Removes the folders the unfinished install created, deepest first, where they are empty again.
+# shellcheck disable=SC2317
+undo_dirs() {
+    if [ -z "$TMP" ] || [ ! -f "$TMP/new_dirs" ]; then
+        return 0
+    fi
+    # A folder's path is always longer than its parent's, so sorting by length puts children first.
+    awk '{ print length($0) " " $0 }' "$TMP/new_dirs" | sort -rn | cut -d' ' -f2- >"$TMP/new_dirs.sorted"
+    while IFS= read -r undo_dir; do
+        rmdir "$undo_dir" 2>/dev/null
+    done <"$TMP/new_dirs.sorted"
+}
+
+# note_new_dirs DIR: remembers the folders on the way to DIR that do not exist yet, for undo_dirs.
+note_new_dirs() {
+    new_dir=$1
+    while [ ! -e "$new_dir" ] && [ ! -L "$new_dir" ] && [ "$new_dir" != / ] && [ "$new_dir" != . ]; do
+        printf '%s\n' "$new_dir" >>"$TMP/new_dirs"
+        new_dir=$(dirname "$new_dir")
+    done
 }
 
 parse_args() {
@@ -471,6 +538,7 @@ take_lock() {
 # file it started from, and nobody ever sees half a file.
 put_file() {
     put_dir=$(dirname "$2")
+    note_new_dirs "$put_dir"
     mkdir -p "$put_dir"
     CUR_TMP=$put_dir/.coevon-new.$$
     cp "$1" "$CUR_TMP"
@@ -479,7 +547,31 @@ put_file() {
     CUR_TMP=
 }
 
+# put_share REL SOURCE MODE [SHA256]: puts one file under share/coevon and keeps what an undo needs: a new file is
+# listed, a file it replaces is saved first. A file that already has the wanted bytes is left in place, so upgrades
+# that keep the same code reader neither copy nor save it.
+put_share() {
+    share_dest=$SHARE_DIR/$1
+    if [ -f "$share_dest" ]; then
+        if [ -n "${4:-}" ] && [ "$(sha256_of "$share_dest")" = "$4" ] && chmod "$3" "$share_dest" 2>/dev/null; then
+            return 0
+        fi
+        mkdir -p "$TMP/saved.d"
+        cp -p "$share_dest" "$TMP/saved.d/$((SAVED + 1))"
+        SAVED=$((SAVED + 1))
+        printf '%s\n' "$1" >>"$TMP/saved"
+    else
+        printf '%s\n' "$1" >>"$TMP/added"
+    fi
+    put_file "$2" "$share_dest" "$3"
+}
+
+# Tries the new coevon, then puts the shared files in place. Until commit_install renames the new coevon over the old
+# one, any exit undoes all of this (see cleanup).
 install_files() {
+    UNDO=1
+    note_new_dirs "$BIN_DIR"
+    note_new_dirs "$SHARE_DIR"
     if ! mkdir -p "$BIN_DIR" "$SHARE_DIR" 2>/dev/null || [ ! -w "$BIN_DIR" ] || [ ! -w "$SHARE_DIR" ]; then
         die "cannot write to $PREFIX. Choose a folder you own with --prefix DIR (no sudo needed)."
     fi
@@ -487,22 +579,53 @@ install_files() {
     if [ ! -f "$RECEIPT" ] && [ -e "$BIN_DIR/coevon" ] && [ "$FORCE" = 0 ]; then
         die "$BIN_DIR/coevon exists but was not installed by this script. Remove it, choose another --prefix, or use --force to replace it."
     fi
+
+    # Try the new coevon in the folder it will run from before anything else changes, so a build that cannot run
+    # here (another platform, a home folder mounted noexec) leaves everything as it was. --version needs no reader.
+    NEW_BIN=$BIN_DIR/.coevon-new.$$
+    cp "$PAYLOAD/coevon" "$NEW_BIN"
+    chmod 755 "$NEW_BIN"
+    if [ "$OS" = macos ]; then
+        xattr -d com.apple.quarantine "$NEW_BIN" 2>/dev/null || :
+    fi
+    started=$("$NEW_BIN" --version </dev/null 2>&1 || :)
+    if [ "$started" != "coevon $VERSION" ]; then
+        die "the new coevon does not run on this computer: $started. Nothing was changed."
+    fi
+
+    if [ -f "$RECEIPT" ]; then
+        cp "$RECEIPT" "$TMP/old_receipt"
+    fi
     : >"$TMP/installed"
-    while IFS= read -r rel; do
+    while IFS= read -r line; do
+        rel=${line#*  }
         if [ "$rel" = coevon ]; then
             continue
         fi
         if [ "$rel" = "$CBM_REL" ]; then
-            put_file "$PAYLOAD/$rel" "$SHARE_DIR/$rel" 755
+            put_share "$rel" "$PAYLOAD/$rel" 755 "${line%%  *}"
         else
-            put_file "$PAYLOAD/$rel" "$SHARE_DIR/$rel" 644
+            put_share "$rel" "$PAYLOAD/$rel" 644 "${line%%  *}"
         fi
         printf 'file=share/coevon/%s\n' "$rel" >>"$TMP/installed"
-    done <"$TMP/files"
+    done <"$PAYLOAD/SHA256SUMS"
     printf 'file=bin/coevon\n' >>"$TMP/installed"
-    # Files an older release installed and this one no longer has.
-    if [ -f "$RECEIPT" ]; then
-        grep '^file=share/coevon/' "$RECEIPT" >"$TMP/old" || :
+    if [ "$OS" = macos ]; then
+        # Only matters for an archive downloaded in a browser. The code reader is never re-signed: Coevon checks its bytes.
+        xattr -dr com.apple.quarantine "$SHARE_DIR" 2>/dev/null || :
+    fi
+}
+
+# The new coevon takes the old one's place in one rename, and from then on the install stands. Files the previous
+# release had and this one does not are removed only after that.
+commit_install() {
+    if ! mv -f "$NEW_BIN" "$BIN_DIR/coevon"; then
+        die "could not put the new coevon in $BIN_DIR. Nothing was changed."
+    fi
+    NEW_BIN=
+    UNDO=0
+    if [ -f "$TMP/old_receipt" ]; then
+        grep '^file=share/coevon/' "$TMP/old_receipt" >"$TMP/old" || :
         while IFS= read -r old; do
             case /$old/ in
             */../*) continue ;;
@@ -513,32 +636,18 @@ install_files() {
         done <"$TMP/old"
         (cd "$SHARE_DIR" && find . -depth -type d -exec rmdir {} \; 2>/dev/null) || :
     fi
-    if [ "$OS" = macos ]; then
-        # Only matters for an archive downloaded in a browser. The code reader is never re-signed: Coevon checks its bytes.
-        xattr -dr com.apple.quarantine "$SHARE_DIR" 2>/dev/null || :
-    fi
-
-    # Try the new coevon before it replaces the old one, so a build that cannot run here changes nothing.
-    CUR_TMP=$BIN_DIR/.coevon-new.$$
-    cp "$PAYLOAD/coevon" "$CUR_TMP"
-    chmod 755 "$CUR_TMP"
-    if [ "$OS" = macos ]; then
-        xattr -d com.apple.quarantine "$CUR_TMP" 2>/dev/null || :
-    fi
-    started=$("$CUR_TMP" --version </dev/null 2>&1 || :)
-    if [ "$started" != "coevon $VERSION" ]; then
-        die "the new coevon does not run on this computer: $started"
-    fi
-    mv -f "$CUR_TMP" "$BIN_DIR/coevon"
-    CUR_TMP=
 }
 
 # Adds the bin folder to PATH in the startup file of the user's shell, once, with a marked line.
 ensure_path() {
     if [ -f "$RECEIPT" ]; then
         RC_FILE=$(receipt_get rc_file)
+        RC_CREATED=$(receipt_get rc_created)
         if [ -n "$RC_FILE" ] && { [ ! -f "$RC_FILE" ] || ! grep -qF "$MARK" "$RC_FILE"; }; then
             RC_FILE=
+        fi
+        if [ -z "$RC_FILE" ] || [ "$RC_CREATED" != 1 ]; then
+            RC_CREATED=0
         fi
     fi
     case ":${PATH:-}:" in
@@ -562,7 +671,15 @@ ensure_path() {
         ;;
     */bash)
         if [ "$OS" = macos ]; then
+            # Terminal starts login shells, and a bash login shell reads only the first of these files that exists;
+            # creating ~/.bash_profile next to a ~/.profile would make bash skip the user's ~/.profile.
             rc_target=$HOME/.bash_profile
+            for rc_try in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+                if [ -f "$rc_try" ]; then
+                    rc_target=$rc_try
+                    break
+                fi
+            done
         else
             rc_target=$HOME/.bashrc
         fi
@@ -578,15 +695,53 @@ ensure_path() {
         ;;
     esac
     if [ -f "$rc_target" ] && grep -qxF "$rc_line" "$rc_target"; then
+        if [ "$RC_FILE" != "$rc_target" ]; then
+            RC_CREATED=0
+        fi
         RC_FILE=$rc_target
         return 0
     fi
+    rc_new=0
+    if [ ! -e "$rc_target" ]; then
+        rc_new=1
+    fi
+    note_new_dirs "$(dirname "$rc_target")"
     if ! mkdir -p "$(dirname "$rc_target")" 2>/dev/null || ! printf '\n%s\n' "$rc_line" >>"$rc_target" 2>/dev/null; then
         warn "could not update $rc_target"
         return 0
     fi
+    # Recorded so that an undone install takes the line out again, and uninstall deletes a file it created.
     RC_FILE=$rc_target
+    RC_LINE=$rc_line
+    RC_ADDED=1
+    RC_CREATED=$rc_new
     say "Added $BIN_DIR to PATH in $rc_target (the line marked '$MARK')."
+}
+
+# drop_path_line FILE CREATED [LINE]: removes LINE, or every line with the mark, and the blank line put before it,
+# writing FILE back in place to keep links and modes. A file the installer created is deleted once nothing else is
+# in it, so ~/.bash_profile does not stay behind to hide ~/.profile from bash.
+drop_path_line() {
+    case $1 in
+    */fish/conf.d/coevon.fish)
+        rm -f "$1"
+        return 0
+        ;;
+    esac
+    if awk -v mark="$MARK" -v line="${3:-}" '
+        (line != "" && $0 == line) || (line == "" && index($0, mark) > 0) { held = 0; next }
+        held { print ""; held = 0 }
+        $0 == "" { held = 1; next }
+        { print }
+        END { if (held) print "" }' "$1" >"$TMP/rc"; then
+        cat "$TMP/rc" >"$1"
+    else
+        warn "could not edit $1; remove the line marked '$MARK' yourself"
+        return 0
+    fi
+    if [ "$2" = 1 ] && [ ! -s "$1" ]; then
+        rm -f "$1"
+    fi
 }
 
 write_receipt() {
@@ -595,13 +750,14 @@ write_receipt() {
         printf 'version=%s\n' "$VERSION"
         printf 'platform=%s\n' "$LABEL"
         printf 'prefix=%s\n' "$PREFIX"
-        printf 'bin_sha256=%s\n' "$(sha256_of "$BIN_DIR/coevon")"
+        printf 'bin_sha256=%s\n' "$(sha256_of "$NEW_BIN")"
         printf 'cbm=share/coevon/%s\n' "$CBM_REL"
         printf 'cbm_sha256=%s\n' "$(sha256_of "$SHARE_DIR/$CBM_REL")"
         printf 'rc_file=%s\n' "$RC_FILE"
+        printf 'rc_created=%s\n' "$RC_CREATED"
         cat "$TMP/installed"
     } >"$TMP/receipt"
-    put_file "$TMP/receipt" "$RECEIPT" 644
+    put_share receipt "$TMP/receipt" 644
 }
 
 check_environment() {
@@ -720,6 +876,7 @@ uninstall() {
         return 0
     fi
     RC_FILE=$(receipt_get rc_file)
+    RC_CREATED=$(receipt_get rc_created)
     say "This removes Coevon from $PREFIX:"
     say "  $BIN_DIR/coevon"
     say "  $SHARE_DIR"
@@ -762,22 +919,7 @@ uninstall() {
     rmdir "$LOCK" 2>/dev/null || :
     LOCK=
     if [ -n "$RC_FILE" ] && [ -f "$RC_FILE" ]; then
-        case $RC_FILE in
-        */fish/conf.d/coevon.fish) rm -f "$RC_FILE" ;;
-        *)
-            # Drop the marked line and the blank line put before it; write back in place to keep links and modes.
-            if awk -v mark="$MARK" '
-                index($0, mark) > 0 { held = 0; next }
-                held { print ""; held = 0 }
-                $0 == "" { held = 1; next }
-                { print }
-                END { if (held) print "" }' "$RC_FILE" >"$TMP/rc"; then
-                cat "$TMP/rc" >"$RC_FILE"
-            else
-                warn "could not edit $RC_FILE; remove the line marked '$MARK' yourself"
-            fi
-            ;;
-        esac
+        drop_path_line "$RC_FILE" "$RC_CREATED"
     fi
     data_dirs >"$TMP/data"
     while IFS= read -r data; do
@@ -845,6 +987,7 @@ main() {
     install_files
     ensure_path
     write_receipt
+    commit_install
     check_environment
     next_steps
 }
