@@ -218,9 +218,10 @@ make_release() {
     mv "$mr_root/sums" "$mr_dir/SHA256SUMS"
     seal_release "$1" "$2" "$3"
 }
-# seal_release DIR VERSION LABEL: tar the release folder and write its .sha256 file.
+# seal_release DIR VERSION LABEL: tar the release folder and write its .sha256 file. COPYFILE_DISABLE keeps macOS tar
+# from adding ._ files for extended attributes.
 seal_release() {
-    (cd "$1/src-$2-$3" && tar -czf "../Coevon-$2-$3.tar.gz" "Coevon-$2-$3")
+    (cd "$1/src-$2-$3" && COPYFILE_DISABLE=1 tar -czf "../Coevon-$2-$3.tar.gz" "Coevon-$2-$3")
     printf '%s  %s\n' "$(hash_of "$1/Coevon-$2-$3.tar.gz")" "Coevon-$2-$3.tar.gz" >"$1/Coevon-$2-$3.tar.gz.sha256"
 }
 
