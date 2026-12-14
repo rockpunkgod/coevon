@@ -3,6 +3,7 @@ pub mod agents;
 pub mod anchors;
 pub mod app_state;
 pub mod assembly;
+pub mod cancel;
 pub mod change_diff;
 pub mod changes;
 pub mod check;
@@ -19,6 +20,9 @@ pub mod module_edit;
 pub mod module_links;
 pub mod overlay;
 pub mod parallel;
+// Windows keeps its long-standing folders; the pure layout is built for tests everywhere.
+#[cfg(any(not(windows), test))]
+pub mod paths;
 pub mod preview;
 pub mod proposal;
 pub mod redact;

@@ -1,11 +1,12 @@
 use archmap_core::{graph::BusinessGraph, team::Ownership, Direction, MapDocument};
 use archmap_infra::{activity::Journal, anchors, evidence, git, map_edit, Workspace};
 use serde_json::{json, Map, Value};
+#[cfg(windows)]
+use std::process::Command;
 use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    process::Command,
 };
 mod markdown;
 fn text(v: &Value) -> &str {
@@ -355,6 +356,7 @@ pub fn build(
     }
     Ok(())
 }
+#[cfg(windows)]
 pub fn open(
     path: &Path,
     doc: &MapDocument,
@@ -369,18 +371,11 @@ pub fn open(
         let mut uri = url::Url::from_file_path(&page).map_err(|_| "无法构造本地地图地址")?;
         uri.set_fragment(select);
         // Pass the URI, including the selected business ID, as a single argument.
-        #[cfg(windows)]
         let mut c = {
             let mut c = Command::new("rundll32");
             c.arg("url.dll,FileProtocolHandler");
             c
         };
-        #[cfg(not(windows))]
-        let mut c = Command::new(if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
-        });
         c.arg(uri.as_str());
         c
     } else {
@@ -397,6 +392,30 @@ pub fn open(
         c
     };
     command.spawn().map_err(|e| format!("无法打开地图：{e}"))?;
+    Ok(())
+}
+/// On macOS and Linux there is no desktop window: the map opens as its web page, with or without `--web`. A page no
+/// browser could open (an SSH session, a container) is still written; where it is is said, and that is not an error.
+#[cfg(not(windows))]
+pub fn open(
+    path: &Path,
+    doc: &MapDocument,
+    bytes: &[u8],
+    repo: Option<&Path>,
+    select: Option<&str>,
+    _web: bool,
+) -> Result<(), String> {
+    build(path, doc, bytes, repo, true, &[])?;
+    let page = location(&path.with_extension("html"))?;
+    let mut uri = url::Url::from_file_path(&page).map_err(|_| "无法构造本地地图地址")?;
+    uri.set_fragment(select);
+    if !super::browser::open_in_browser(uri.as_str())? {
+        let page = page.display();
+        println!(
+            "{}",
+            archmap_infra::i18n::say("open-no-browser", &[("path", &page)])
+        );
+    }
     Ok(())
 }
 pub fn touched(

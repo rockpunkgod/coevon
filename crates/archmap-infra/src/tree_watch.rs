@@ -190,7 +190,8 @@ mod windows {
     }
 }
 
-#[cfg(test)]
+// The native watcher is Windows-only; elsewhere `start` returns None and callers poll, so there is nothing to test.
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use std::sync::{
@@ -198,7 +199,6 @@ mod tests {
         Arc,
     };
 
-    #[cfg(windows)]
     #[test]
     fn a_change_deep_in_the_tree_is_told_and_dropping_the_watch_stops_it() {
         let temp = tempfile::tempdir().unwrap();

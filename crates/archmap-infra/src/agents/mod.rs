@@ -1,7 +1,11 @@
 //! Official CLI adapters. Events identify observed protocol output; the caller
 //! binds them to its frozen task/attempt/role and performs scope checks.
-#[cfg(windows)]
+// Agents run only under the Windows host and its verified permissions; elsewhere most of this module is kept compiling
+// for the shared event types but is never called.
+#![cfg_attr(not(windows), allow(dead_code))]
 mod action;
+// The MXC probes run Windows PowerShell inside Codex's Windows sandbox; every caller is Windows-only.
+#[cfg(windows)]
 mod confinement;
 pub use action::Action;
 #[cfg(windows)]
@@ -267,7 +271,7 @@ fn installed(provider: Provider, legacy_search: bool) -> Result<PathBuf, String>
     }
     #[cfg(not(windows))]
     {
-        let _ = provider;
+        let _ = (provider, legacy_search);
         Err("Agents require the Windows host and its verified permissions".into())
     }
 }
@@ -317,6 +321,8 @@ fn agy_command(exe: &Path) -> Command {
 
 fn guarded_command(provider: Provider, cancel: &AtomicBool) -> Result<Command, String> {
     let exe = executable(provider)?;
+    // Only the Windows-only blocks below change the command.
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut cmd = match provider {
         Provider::Gemini => agy_command(&exe),
         _ => Command::new(&exe),
@@ -456,7 +462,8 @@ fn arguments(cmd: &mut Command, t: &Turn<'_>) -> Result<(), String> {
                 .iter()
                 .chain(if read { [].iter() } else { WRITE.iter() })
             {
-                cmd.arg(format!("mcp__archmap__{tool}"));
+                // Claude names a server's tools after the key in --mcp-config above.
+                cmd.arg(format!("mcp__coevon__{tool}"));
             }
         } else {
             cmd.arg("-c")

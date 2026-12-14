@@ -3,6 +3,9 @@ mod functions;
 mod handoffs;
 pub use handoffs::{HandoffEdge, HandoffEvidence, HandoffSite};
 mod manifest;
+// The pinned reader on macOS and Linux; its pure parts are tested everywhere.
+#[cfg(any(not(windows), test))]
+mod reader;
 mod relations;
 mod unreadable;
 use crate::{evidence::source_identity, git::digest_file, Workspace};
@@ -24,7 +27,13 @@ use std::{
 };
 use tempfile::TempDir;
 pub(crate) use unreadable::parsed as is_source_file;
+#[cfg(windows)]
 const CBM_SHA: &str = "sha256:9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680";
+/// The one-line installer for macOS and Linux, which also brings the pinned reader.
+#[cfg(not(windows))]
+pub use reader::INSTALL as INSTALL_COMMAND;
+#[cfg(not(windows))]
+pub(crate) use reader::PIN;
 const MAX_ROWS: u64 = 100_000;
 /// Inputs identify the selected SDK. CBM never runs the driver or consumes its compile flags.
 pub struct BuildContext([PathBuf; 2]);
@@ -70,22 +79,33 @@ pub struct Index {
     copy: Option<TempDir>,
 }
 impl Index {
+    /// The code reader to use: `COEVON_CBM`, then `ARCHMAP_CBM`, then the one installed with this program. On macOS and
+    /// Linux that is in `tools` beside the program or under `../share/coevon` (see `reader`); when there is none, the
+    /// place it belongs, so the error names it.
     pub fn installed() -> PathBuf {
-        std::env::var_os("COEVON_CBM")
+        let named = std::env::var_os("COEVON_CBM")
             .filter(|path| !path.is_empty())
             .or_else(|| std::env::var_os("ARCHMAP_CBM").filter(|path| !path.is_empty()))
-            .map(PathBuf::from)
-            .or_else(|| {
-                let exe = std::env::current_exe().ok()?;
-                let path = exe
-                    .parent()?
-                    .join("tools/cbm-0.9.0/codebase-memory-mcp.exe");
-                path.is_file().then_some(path)
-            })
-            .unwrap_or_else(|| {
-                PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-                    .join("ArchMap/tools/cbm-0.9.0/codebase-memory-mcp.exe")
-            })
+            .map(PathBuf::from);
+        #[cfg(windows)]
+        {
+            named
+                .or_else(|| {
+                    let exe = std::env::current_exe().ok()?;
+                    let path = exe
+                        .parent()?
+                        .join("tools/cbm-0.9.0/codebase-memory-mcp.exe");
+                    path.is_file().then_some(path)
+                })
+                .unwrap_or_else(|| {
+                    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+                        .join("ArchMap/tools/cbm-0.9.0/codebase-memory-mcp.exe")
+                })
+        }
+        #[cfg(not(windows))]
+        {
+            named.unwrap_or_else(reader::installed)
+        }
     }
     pub fn refresh(binary: &Path, ws: &Workspace) -> Result<Self, String> {
         Self::refresh_with_context(binary, ws, None)
@@ -95,7 +115,8 @@ impl Index {
         ws: &Workspace,
         build: Option<BuildContext>,
     ) -> Result<Self, String> {
-        Self::refresh_controlled(binary, ws, build, Arc::default())
+        // The program's own flag: never raised on Windows; on macOS and Linux Ctrl-C raises it (see `cancel`).
+        Self::refresh_controlled(binary, ws, build, crate::cancel::flag())
     }
     pub fn refresh_controlled(
         binary: &Path,
@@ -118,12 +139,17 @@ impl Index {
             return Err("CANCELLED".into());
         }
         progress("listing");
-        if !binary.is_absolute() || matches!(binary.try_exists(), Ok(false)) {
-            return Err("ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0".into());
+        #[cfg(windows)]
+        {
+            if !binary.is_absolute() || matches!(binary.try_exists(), Ok(false)) {
+                return Err("ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0".into());
+            }
+            if digest_file(binary).as_deref() != Ok(CBM_SHA) {
+                return Err("ENGINE_ERROR: cannot verify the installed code reader".into());
+            }
         }
-        if digest_file(binary).as_deref() != Ok(CBM_SHA) {
-            return Err("ENGINE_ERROR: cannot verify the installed code reader".into());
-        }
+        #[cfg(not(windows))]
+        reader::check(binary)?;
         if !ws.source.starts_with(&ws.repo) {
             return Err("WORKSPACE_MISMATCH: scope outside repository".into());
         }
@@ -944,6 +970,7 @@ fn regex_escaped(text: &str) -> String {
     out
 }
 
+#[cfg(windows)]
 fn private_cache(repo: &Path) -> Result<TempDir, String> {
     let mut base =
         dunce::canonicalize(std::env::temp_dir()).map_err(|e| format!("ENGINE_ERROR: {e}"))?;
@@ -964,6 +991,102 @@ fn private_cache(repo: &Path) -> Result<TempDir, String> {
         .prefix("archmap-v31-")
         .tempdir_in(base)
         .map_err(|e| format!("ENGINE_ERROR: {e}"))
+}
+
+/// What private reading folders are named; on macOS and Linux the process id follows, then a random part.
+#[cfg(any(not(windows), test))]
+const CACHE_PREFIX: &str = "archmap-v31-";
+
+/// A private folder for one reading of the code, outside the repository. On Linux it is in the cache folder, on disk:
+/// /tmp is often memory (tmpfs), too small for a large index, and files there cannot be linked from a repository on
+/// another disk. macOS's temporary folder is the person's own and on disk already. A folder a killed run left behind is
+/// removed once it is a day old; the process id in the name keeps a running reading's folder.
+#[cfg(not(windows))]
+fn private_cache(repo: &Path) -> Result<TempDir, String> {
+    let cache = || {
+        crate::paths::cache_dir()
+            .and_then(|dir| crate::paths::private_under(&dir.join("fact-cache")))
+    };
+    let temp = || Ok(std::env::temp_dir());
+    let places: [&dyn Fn() -> Result<PathBuf, String>; 2] = if cfg!(target_os = "macos") {
+        [&temp, &cache]
+    } else {
+        [&cache, &temp]
+    };
+    let mut failure = String::from("INVALID_ARGUMENT: index cache inside worktree");
+    for place in places {
+        let base = match place().and_then(|dir| dunce::canonicalize(dir).map_err(|e| e.to_string()))
+        {
+            Ok(base) if !base.starts_with(repo) => base,
+            Ok(_) => continue,
+            Err(e) => {
+                failure = format!("ENGINE_ERROR: {e}");
+                continue;
+            }
+        };
+        sweep(&base);
+        return tempfile::Builder::new()
+            .prefix(&format!("{CACHE_PREFIX}{}-", std::process::id()))
+            .tempdir_in(base)
+            .map_err(|e| format!("ENGINE_ERROR: {e}"));
+    }
+    Err(failure)
+}
+
+/// Removes, once per folder and process, the reading folders killed runs left there (see `left_behind`).
+#[cfg(not(windows))]
+fn sweep(base: &Path) {
+    use std::os::unix::fs::MetadataExt;
+    static SWEPT: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    if !SWEPT
+        .lock()
+        .is_ok_and(|mut swept| swept.insert(base.to_owned()))
+    {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(base) else {
+        return;
+    };
+    let me = nix::unistd::geteuid().as_raw();
+    let running = |pid: u32| {
+        // Signal 0 only asks whether the process exists; EPERM means it does, under another user.
+        let pid = nix::unistd::Pid::from_raw(pid as i32);
+        !matches!(
+            nix::sys::signal::kill(pid, None),
+            Err(nix::errno::Errno::ESRCH)
+        )
+    };
+    for entry in entries.flatten() {
+        // Not following links: only a real folder of this user's is removed.
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        let age = meta.modified().ok().and_then(|t| t.elapsed().ok());
+        let name = entry.file_name();
+        if meta.is_dir() && meta.uid() == me && left_behind(&name.to_string_lossy(), age, running) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Whether a folder named so, last changed `age` ago, is a reading folder a killed run left behind: older than a day,
+/// and not of a process still running (folders from before the process id was in the name go by age alone).
+#[cfg(any(not(windows), test))]
+fn left_behind(name: &str, age: Option<Duration>, running: impl Fn(u32) -> bool) -> bool {
+    let Some(rest) = name.strip_prefix(CACHE_PREFIX) else {
+        return false;
+    };
+    if age.is_none_or(|age| age < Duration::from_secs(24 * 3600)) {
+        return false;
+    }
+    match rest
+        .split_once('-')
+        .and_then(|(pid, _)| pid.parse::<u32>().ok())
+    {
+        Some(pid) => pid != std::process::id() && !running(pid),
+        None => true,
+    }
 }
 
 fn spawn_engine(command: Command) -> std::io::Result<Box<dyn ChildWrapper>> {
@@ -1216,6 +1339,30 @@ mod supervision_tests {
         }
     }
     #[test]
+    fn only_old_reading_folders_of_no_running_process_are_left_behind() {
+        let day = Some(Duration::from_secs(24 * 3600));
+        let hour = Some(Duration::from_secs(3600));
+        let none_running = |_| false;
+        assert!(left_behind("archmap-v31-4242-AbC123", day, none_running));
+        assert!(
+            left_behind("archmap-v31-AbC123", day, none_running),
+            "old naming"
+        );
+        assert!(!left_behind("archmap-v31-4242-AbC123", hour, none_running));
+        assert!(!left_behind("archmap-v31-4242-AbC123", None, none_running));
+        assert!(!left_behind("archmap-v31-4242-AbC123", day, |pid| pid == 4242));
+        let mine = format!("archmap-v31-{}-AbC123", std::process::id());
+        assert!(!left_behind(&mine, day, none_running));
+        for other in [
+            "unreadable-cbm-0.9.0.json",
+            "archmap-v3-1-x",
+            "cbm-digest.json",
+        ] {
+            assert!(!left_behind(other, day, none_running), "{other}");
+        }
+    }
+
+    #[test]
     fn size_fields_are_independent_unsigned_counts() {
         assert_eq!(
             graph_size(&json!({"nodes":10, "edges":20})),
@@ -1332,5 +1479,30 @@ mod supervision_tests {
             );
             assert!(child.try_wait().unwrap().is_some());
         }
+    }
+
+    /// On macOS and Linux the reader runs in a process group of its own, which the terminal's Ctrl-C does not reach.
+    /// Dropping it, as a cancelled reading does while it unwinds, must end the whole group, helpers included.
+    #[cfg(unix)]
+    #[test]
+    fn dropping_the_engine_kills_its_whole_process_group() {
+        use nix::{errno::Errno, sys::signal::killpg, unistd::Pid};
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", "sleep 30 & sleep 30"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let child = spawn_engine(command).unwrap();
+        let group = Pid::from_raw(child.id() as i32);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(killpg(group, None), Ok(()), "the group runs");
+        drop(child);
+        // The helper was the shell's child: its parent's parent reaps it, which can take a moment.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while killpg(group, None) != Err(Errno::ESRCH) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(killpg(group, None), Err(Errno::ESRCH), "nothing left");
     }
 }

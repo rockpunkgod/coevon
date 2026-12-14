@@ -1,6 +1,10 @@
 //! Claude Code material-only conversations. The provider receives no project path.
-use super::{models, process, usage::ClaudeUsage, AgentEvent, MaterialReview, ModelInfo, Provider};
-use serde_json::{json, Value};
+#[cfg(windows)]
+use super::process;
+use super::{models, usage::ClaudeUsage, AgentEvent, MaterialReview, ModelInfo, Provider};
+#[cfg(any(windows, test))]
+use serde_json::json;
+use serde_json::Value;
 use std::{collections::HashSet, path::Path, sync::atomic::AtomicBool, time::Duration};
 
 #[cfg(windows)]

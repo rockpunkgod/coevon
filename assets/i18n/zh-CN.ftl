@@ -3414,3 +3414,13 @@ drill-by-type = 按类型
 drill-type-lines = 点线表示按类型匹配的可能交接
 drill-unreviewed-links = 从代码推出，还没人审过
 drill-brief-function = 函数
+
+## Command line on macOS and Linux
+paths-not-absolute = { $name } 需要是绝对路径（以 / 开头）。
+paths-no-home = 找不到主目录。请设置 HOME，或者用 COEVON_HOME 指定 Coevon 存放文件的文件夹。
+paths-cannot-create = 无法创建文件夹 { $path }：{ $error }
+cbm-no-build = Coevon 还没有适用于这个平台（{ $platform }）的读代码组件，在这里读不了代码。目前支持 macOS（arm64、x86_64）、Linux（x86_64、arm64）和 Windows（x64）。
+cbm-missing = 没找到读代码的组件（CBM { $platform } 0.9.0），它应该在 { $path }。可以设置 COEVON_CBM 指向它，或者重新运行安装命令：{ $install }
+cbm-not-executable = 读代码的组件 { $path }（CBM { $platform } 0.9.0）运行不了：它没有执行权限。可以用 chmod +x 给它加上执行权限，或者重新运行安装命令：{ $install }
+cbm-unverified = { $path } 不是 Coevon 锁定的读代码组件（CBM { $platform } 0.9.0），为了安全没有运行它。如果设置了 COEVON_CBM 或 ARCHMAP_CBM，请去掉它，或者让它指向锁定的组件；否则请重新运行安装命令：{ $install }
+open-no-browser = 没能打开浏览器。请在浏览器里打开地图网页：{ $path }

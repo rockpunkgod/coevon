@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(windows)]
 use std::{fs, sync::atomic::AtomicBool};
 use tempfile::tempdir;
 

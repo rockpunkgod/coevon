@@ -1,6 +1,9 @@
 mod across;
+mod browser;
 mod check;
 mod facts;
+#[cfg(unix)]
+mod interrupt;
 mod lookup;
 mod mcp;
 mod offline_viewer;
@@ -45,7 +48,10 @@ enum Command {
     Models {
         provider: String,
     },
+    // Windows-only (the desktop app and its Start menu entry): left out of the help elsewhere.
+    #[cfg_attr(not(windows), command(hide = true))]
     InstallApp(windows_entry::InstallApp),
+    #[cfg_attr(not(windows), command(hide = true))]
     Shortcut(windows_entry::Shortcut),
     Import {
         path: PathBuf,
@@ -721,7 +727,15 @@ fn main() {
     if let Ok(code) = std::env::var("ARCHMAP_LANGUAGE") {
         archmap_infra::i18n::set(&code);
     }
-    if let Err(e) = run(Args::parse()) {
+    #[cfg(unix)]
+    interrupt::install();
+    let result = run(Args::parse());
+    #[cfg(unix)]
+    if archmap_infra::cancel::requested() {
+        // Stopped by Ctrl-C or a request to stop: the reader is stopped and its folders removed by now.
+        std::process::exit(interrupt::STOPPED);
+    }
+    if let Err(e) = result {
         eprintln!("{e}");
         std::process::exit(1)
     }

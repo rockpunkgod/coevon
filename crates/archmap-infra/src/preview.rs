@@ -131,8 +131,20 @@ fn facts(
                 return vec![json!({"status":"partial","reason":e})];
             };
             let (code, detail) = e.split_once(": ").unwrap_or(("INDEX_ERROR", &e));
+            #[cfg(not(windows))]
+            let expected = match crate::facts::PIN {
+                Some(pin) => format!("Expected the pinned CBM {} 0.9.0 binary", pin.label),
+                None => "No pinned CBM 0.9.0 binary exists for this platform".to_owned(),
+            };
             let detail = if code == "ENGINE_UNAVAILABLE" {
-                "Expected the pinned CBM Windows amd64 0.9.0 binary"
+                #[cfg(windows)]
+                {
+                    "Expected the pinned CBM Windows amd64 0.9.0 binary"
+                }
+                #[cfg(not(windows))]
+                {
+                    expected.as_str()
+                }
             } else {
                 detail
             };

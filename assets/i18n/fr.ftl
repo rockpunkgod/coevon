@@ -3880,3 +3880,13 @@ drill-by-type = Par type
 drill-type-lines = Les lignes de points indiquent un transfert possible selon le type
 drill-unreviewed-links = Ces liens sont déduits du code et personne ne les a encore vérifiés
 drill-brief-function = Fonction
+
+## Command line on macOS and Linux
+paths-not-absolute = { $name } doit être un chemin absolu (commençant par /).
+paths-no-home = Dossier personnel introuvable. Définissez HOME, ou indiquez dans COEVON_HOME le dossier où Coevon doit garder ses fichiers.
+paths-cannot-create = Impossible de créer le dossier { $path } : { $error }
+cbm-no-build = Coevon n'a pas de lecteur de code pour cette plateforme ({ $platform }) ; il ne peut donc pas lire le code ici. Plateformes prises en charge : macOS (arm64, x86_64), Linux (x86_64, arm64) et Windows (x64).
+cbm-missing = Lecteur de code (CBM { $platform } 0.9.0) introuvable ; il doit se trouver ici : { $path }. Indiquez son chemin dans COEVON_CBM, ou relancez l'installation : { $install }
+cbm-not-executable = Le lecteur de code { $path } (CBM { $platform } 0.9.0) ne peut pas s'exécuter : il n'a pas le droit d'exécution. Rendez-le exécutable avec chmod +x, ou relancez l'installation : { $install }
+cbm-unverified = { $path } n'est pas le lecteur de code fixé par Coevon (CBM { $platform } 0.9.0) ; par sécurité, il n'a pas été lancé. Si la variable COEVON_CBM ou ARCHMAP_CBM est définie, supprimez-la ou faites-la pointer vers le lecteur fixé ; sinon, relancez l'installation : { $install }
+open-no-browser = Impossible d'ouvrir un navigateur. Ouvrez la page de la carte dans un navigateur : { $path }

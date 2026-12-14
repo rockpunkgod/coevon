@@ -3872,3 +3872,13 @@ drill-by-type = By type
 drill-type-lines = Dotted lines show possible handoffs matched by type
 drill-unreviewed-links = These links were inferred from the code and nobody has reviewed them
 drill-brief-function = Function
+
+## Command line on macOS and Linux
+paths-not-absolute = { $name } must be an absolute path (starting with /).
+paths-no-home = Can't find your home folder. Set HOME, or set COEVON_HOME to the folder where Coevon should keep its files.
+paths-cannot-create = Can't create the folder { $path }: { $error }
+cbm-no-build = Coevon has no code reader for this platform ({ $platform }), so it can't read code here. Supported: macOS (arm64, x86_64), Linux (x86_64, arm64) and Windows (x64).
+cbm-missing = The code reader (CBM { $platform } 0.9.0) wasn't found; it belongs at { $path }. Set COEVON_CBM to the reader, or run the installer again: { $install }
+cbm-not-executable = The code reader at { $path } (CBM { $platform } 0.9.0) can't run because it isn't executable. Make it executable with chmod +x, or run the installer again: { $install }
+cbm-unverified = { $path } is not the code reader Coevon pins (CBM { $platform } 0.9.0), so for safety it wasn't run. If COEVON_CBM or ARCHMAP_CBM is set, unset it or point it at the pinned reader; otherwise run the installer again: { $install }
+open-no-browser = Couldn't open a browser. Open the map page in a browser: { $path }

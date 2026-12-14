@@ -104,7 +104,9 @@ def verify(old_root, exe, cbm):
         before = private_state()
         for tool in tools:
             for options, cwd, chosen in ((["--map",repo],other,path),([],path.parent,path),(["--map",external],other,external)):
-                conf=json.loads(run([*tool,*options,"mcp-config"],cwd,profile_env))["mcpServers"]["archmap"]
+                servers=json.loads(run([*tool,*options,"mcp-config"],cwd,profile_env))["mcpServers"]
+                # The legacy Python tool names the server "archmap"; Coevon names it "coevon".
+                conf=servers["coevon" if tool==[str(exe)] else "archmap"]
                 args=conf["args"]
                 assert Path(args[args.index("--map")+1]).samefile(chosen)
                 assert Path(args[args.index("--repo")+1]).samefile(repo)

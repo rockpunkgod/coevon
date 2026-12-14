@@ -4466,3 +4466,13 @@ drill-by-type = بحسب النوع
 drill-type-lines = تشير الخطوط المنقّطة إلى انتقال محتمل للتحكم بحسب النوع
 drill-unreviewed-links = علاقات مستنتجة من الكود ولم يراجعها أحد بعد
 drill-brief-function = الدالة
+
+## Command line on macOS and Linux
+paths-not-absolute = يجب أن يكون { $name } مسارًا مطلقًا (يبدأ بـ /).
+paths-no-home = تعذّر العثور على المجلد الرئيسي. عيّن HOME، أو عيّن COEVON_HOME إلى المجلد الذي يحفظ فيه Coevon ملفاته.
+paths-cannot-create = تعذّر إنشاء المجلد { $path }: { $error }
+cbm-no-build = لا يتوفر لدى Coevon قارئ كود لهذه المنصة ({ $platform })، لذا لا يمكنه قراءة الكود هنا. المنصات المدعومة: macOS (arm64 وx86_64) وLinux (x86_64 وarm64) وWindows (x64).
+cbm-missing = لم يُعثر على قارئ الكود (CBM { $platform } 0.9.0)؛ مكانه: { $path }. عيّن COEVON_CBM إلى مسار القارئ، أو أعد تشغيل أمر التثبيت: { $install }
+cbm-not-executable = لا يمكن تشغيل قارئ الكود { $path } (CBM { $platform } 0.9.0) لأنه بلا إذن تنفيذ. امنحه إذن التنفيذ بالأمر chmod +x، أو أعد تشغيل أمر التثبيت: { $install }
+cbm-unverified = الملف { $path } ليس قارئ الكود المعتمد في Coevon (CBM { $platform } 0.9.0)، لذا لم يُشغَّل حفاظًا على الأمان. إذا كان المتغير COEVON_CBM أو ARCHMAP_CBM مضبوطًا، فاحذفه أو اجعله يشير إلى القارئ المعتمد؛ وإلا فأعد تشغيل أمر التثبيت: { $install }
+open-no-browser = تعذّر فتح متصفح. افتح صفحة الخريطة في متصفح: { $path }
