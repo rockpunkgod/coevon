@@ -68,6 +68,8 @@ detail() {
     fi
 }
 
+# Called only from the traps set in main.
+# shellcheck disable=SC2317
 cleanup() {
     if [ -n "$CUR_TMP" ]; then
         rm -f "$CUR_TMP"
