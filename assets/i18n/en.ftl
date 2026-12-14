@@ -3882,3 +3882,337 @@ cbm-missing = The code reader (CBM { $platform } 0.9.0) wasn't found; it belongs
 cbm-not-executable = The code reader at { $path } (CBM { $platform } 0.9.0) can't run because it isn't executable. Make it executable with chmod +x, or run the installer again: { $install }
 cbm-unverified = { $path } is not the code reader Coevon pins (CBM { $platform } 0.9.0), so for safety it wasn't run. If COEVON_CBM or ARCHMAP_CBM is set, unset it or point it at the pinned reader; otherwise run the installer again: { $install }
 open-no-browser = Couldn't open a browser. Open the map page in a browser: { $path }
+
+## Shared page (the offline map build --html writes)
+viewer-app-name = Architecture map
+viewer-title = { $project } architecture map
+viewer-search-placeholder = Search steps, interfaces, files or functions
+viewer-search-source-placeholder = Search file names or folder paths
+viewer-search = Search
+viewer-keys = Keyboard shortcuts
+viewer-pane-toggle = Show or hide the properties pane
+viewer-pane = Properties pane
+viewer-views = Views
+viewer-commands = Commands
+viewer-source = Source folders
+viewer-functions = Functions
+viewer-close = Close
+viewer-splitter = Resize the properties pane
+viewer-properties = Properties
+viewer-pane-close = Close the properties pane
+viewer-zoom-out = Zoom out
+viewer-zoom = Zoom
+viewer-zoom-in = Zoom in
+viewer-canvas-label = Map canvas: drag to pan, Ctrl+wheel to zoom
+viewer-copy-blocked = The browser didn't allow copying. The full text is in the preview on the right; copy it from there.
+viewer-nav-toggle = Expand or collapse navigation
+viewer-flow-sub = { $counts }, in the order they run
+viewer-graph-sub = Every link between stages, steps and interfaces
+viewer-no-modules-yet = No interfaces imported yet
+viewer-changes-sub-list = { $count ->
+    [one] 1 item in the change list
+   *[other] { $count } items in the change list
+}
+viewer-changes-sub-history = { $count ->
+    [one] 1 recent change
+   *[other] { $count } recent changes
+}
+viewer-n-stages = { $count ->
+    [one] 1 stage
+   *[other] { $count } stages
+}
+viewer-n-steps = { $count ->
+    [one] 1 step
+   *[other] { $count } steps
+}
+viewer-n-modules = { $count ->
+    [one] 1 interface
+   *[other] { $count } interfaces
+}
+viewer-n-mods = { $count ->
+    [one] 1 module
+   *[other] { $count } modules
+}
+viewer-n-interfaces = { $count ->
+    [one] 1 interface
+   *[other] { $count } interfaces
+}
+viewer-n-interfaces-short = { $count ->
+    [one] 1 interface
+   *[other] { $count } interfaces
+}
+viewer-n-files = { $count ->
+    [one] 1 file
+   *[other] { $count } files
+}
+viewer-n-dirs = { $count ->
+    [one] 1 folder
+   *[other] { $count } folders
+}
+viewer-n-items = { $count ->
+    [one] 1 item
+   *[other] { $count } items
+}
+viewer-n-functions = { $count ->
+    [one] 1 function
+   *[other] { $count } functions
+}
+viewer-functions-found = { $count ->
+    [one] 1 function
+   *[other] { $count } functions
+}
+viewer-n-hops = { $count ->
+    [one] 1 hop
+   *[other] { $count } hops
+}
+viewer-n-pins = { $count ->
+    [one] 1 pin
+   *[other] { $count } pins
+}
+viewer-n-selected = { $count ->
+    [one] 1 item selected
+   *[other] { $count } items selected
+}
+viewer-selected = Selected { $label } ({ $count ->
+    [one] 1 item
+   *[other] { $count } items
+})
+viewer-nothing-selected = Nothing selected
+viewer-not-tracing = Not tracing
+viewer-downstream-n = Downstream: { $count ->
+    [one] 1 place
+   *[other] { $count } places
+}
+viewer-upstream-n = Upstream: { $count ->
+    [one] 1 place
+   *[other] { $count } places
+}
+viewer-code-version = Code { $version }
+viewer-back-to-overview = Back to the source overview
+viewer-source-root = Source root
+viewer-open-flow = Open the flow
+viewer-downstream = Downstream
+viewer-downstream-tip = Trace downstream: what a change here affects
+viewer-upstream = Upstream
+viewer-upstream-tip = Trace upstream: where its data and conditions come from
+viewer-clear = Clear
+viewer-clear-tip = Clear the selection, tracing and search
+viewer-hide-overview = Hide overview
+viewer-show-overview = Show overview
+viewer-fit = Fit to window
+viewer-collapse-stages = Collapse by stage
+viewer-interface-modules = Interfaces
+viewer-all-edges = All links
+viewer-all-edges-tip = Links between steps and interfaces are normally faint
+viewer-copy-all = Copy all ({ $count })
+viewer-copy-all-tip = Copy the whole change list for your agent
+viewer-clear-list = Empty the list
+viewer-add-to-list = Add to list
+viewer-add-to-list-tip = Put the selection and the change you wrote into the change list
+viewer-copy-order = Copy change order
+viewer-main-path = Main path: { $path }
+viewer-hands-over = , hands over { $what }
+viewer-semi = ;{" "}
+viewer-colon = :{" "}
+viewer-paren = ({ $text })
+viewer-jump-to = Go to { $name }
+viewer-main-path-overview = Main path overview
+viewer-main-path-legend = Each band is a line of execution; arrows carry what is handed over; red dashed lines are loops
+viewer-select-stage = Whole stage
+viewer-select-stage-tip = Select every step of this stage
+viewer-open-stage-functions = See this stage's functions
+viewer-uses-modules = Interfaces it uses: { $names }
+viewer-exit = Exit: { $exit }
+viewer-side-and-base = Side paths and foundations
+viewer-group-other = Other
+viewer-no-steps = The map has no steps yet.
+viewer-graph-label = Map: { $counts }
+viewer-stage-steps = { $steps }: { $titles }
+viewer-name-kind = { $name } ({ $kind })
+viewer-no-modules-title = No interfaces yet
+viewer-no-modules-how = Have your agent run { $command } to import them from CubeMX, an extension or plugin manifest, package.json and the like, or write them by hand from what { $scan } finds.
+viewer-import-target = project folder or config file
+viewer-irq = IRQ { $priorities }
+viewer-used-in-steps = Used in { $count ->
+    [one] 1 step
+   *[other] { $count } steps
+}
+viewer-not-linked = Not linked to a step
+viewer-pin-table = All pins
+viewer-col-pin = Pin
+viewer-col-signal = Signal
+viewer-col-label = Label
+viewer-col-module = Module
+viewer-col-mode = Mode
+viewer-sort-hint = click a column heading to sort
+viewer-change-list = Change list
+viewer-list-empty = The list is empty
+viewer-list-empty-how = Pick a place in Flow, Map or Interfaces, write how to change it, then choose “Add to list”.
+viewer-list-empty-how-2 = Once you have a few, copy them all here for your agent.
+viewer-item-note = Note for item { $n }
+viewer-goals = Goals: { $goals }
+viewer-move-up = Move up
+viewer-move-down = Move down
+viewer-remove = Remove
+viewer-remove-tip = Remove this item
+viewer-copy-whole-list = Copy the whole list ({ $count ->
+    [one] 1 item
+   *[other] { $count } items
+})
+viewer-recent-changes = Recent changes
+viewer-history-empty = After your agent changes the code it runs coevon record; the record shows up here and the steps it touched are marked “changed” on the map.
+viewer-recent-mark = changed
+viewer-folder-path = Current folder path
+viewer-prev-page = Previous page
+viewer-next-page = Next page
+viewer-source-no-match = No file or folder matches.
+viewer-search-results = Search results
+viewer-root-files = Files at the root
+viewer-browse-by-map = Browse by the map's groups
+viewer-file-distribution = Where the files are
+viewer-treemap-hint = Area is the number of files, subfolders included · click a block to open its folder
+viewer-files-here = Files here
+viewer-treemap-label = Treemap of files per folder
+viewer-open-submap = Open a subsystem map
+viewer-file-path = File path
+viewer-relative-path = Relative path
+viewer-copy-relative-path = Copy relative path
+viewer-copied-relative-path = Copied the relative path
+viewer-copy-path-blocked = The browser didn't allow copying; select the file path and copy it yourself.
+viewer-back-to-folder = Back to its folder
+viewer-up-one-level = Up one level
+viewer-top-folders = Top folders
+viewer-subfolders = Subfolders
+viewer-files = Files
+viewer-pick-something = Choose a step or an interface
+viewer-pick-how = Shift selects a run of steps; Ctrl adds them one at a time.
+viewer-pick-how-2 = Right-click to trace, copy or add to the list.
+viewer-interface-module = Interface
+viewer-remove-id = Remove { $id }
+viewer-remove-from-selection = Remove from the selection
+viewer-prop-code = Code
+viewer-prop-state = State
+viewer-prop-timing = Timing
+viewer-prop-settings = Settings
+viewer-prop-records = Records
+viewer-auto-found = Found automatically: { $at }
+viewer-written-in-map = Written in the map
+viewer-prop-config = Configuration
+viewer-prop-irq = Interrupts
+viewer-irq-priority = preemption { $priority }
+viewer-irq-sub = sub { $sub }
+viewer-prop-via = Via
+viewer-prop-used-by = Used by
+viewer-prop-match = Names it goes by
+viewer-prev-step = Previous step
+viewer-before-this = Before this part
+viewer-next-step = Next step
+viewer-after-this = After this part
+viewer-reach = Reach
+viewer-reach-sub = traced along data and control flow
+viewer-how-to-change = How to change it
+viewer-goals-label = Goals
+viewer-note-placeholder = What's wrong now and what it should become (you can leave it empty and add it after copying)
+viewer-change-order = Change order
+viewer-goals-pick = Goals (choose any)
+viewer-note = Note
+viewer-copy-order-tip = Copy it for your agent
+viewer-add-to-list-later = Collect a few and hand them over together
+viewer-preview = Preview
+viewer-copied-order = Copied the change order; paste it to your agent.
+viewer-added-to-list = Added to the change list ({ $count ->
+    [one] 1 item
+   *[other] { $count } items
+}). Copy them all from Changes.
+viewer-copied-list = Copied the whole change list ({ $count ->
+    [one] 1 item
+   *[other] { $count } items
+}).
+viewer-open-functions = See its functions
+viewer-trace-down = Trace downstream
+viewer-trace-up = Trace upstream
+viewer-add-to-change-list = Add to the change list
+viewer-copy-ids = Copy IDs
+viewer-copied = Copied: { $text }
+viewer-copy-code-locations = Copy code locations
+viewer-copied-code-locations = Copied the code locations
+viewer-copy-code-location = Copy the code location
+viewer-copy-x = Copy { $text }
+viewer-show-in-flow = Show in Flow
+viewer-show-in-modules = Show in Interfaces
+viewer-show-in-graph = Show on the Map
+viewer-select-whole-stage = Select the whole stage
+viewer-key-esc = Clear search, tracing and selection; close menus
+viewer-key-move = Move between steps
+viewer-key-range-keys = Shift+Arrow keys / Shift+click
+viewer-key-range = Select a run of steps
+viewer-key-add-keys = Ctrl+click / Ctrl+Space
+viewer-key-add = Add one at a time
+viewer-key-trace = Trace downstream / upstream
+viewer-copy-whole-change-list = Copy the whole change list
+viewer-key-f6 = Move between navigation, content and the properties pane
+viewer-key-menu-keys = Shift+F10 / Menu key
+viewer-key-menu = Context menu
+viewer-key-pan-keys = Map: drag / wheel
+viewer-key-pan = Pan
+viewer-key-zoom-keys = Map: Ctrl+wheel, + / -, 0
+viewer-key-zoom = Zoom, fit to window
+viewer-key-drill-in-keys = Double-click a step
+viewer-key-drill-in = See the step's functions
+viewer-key-drill-up = Go up one level in the functions view
+viewer-drill-inferred = worked out from the code
+viewer-drill-near = many functions: this page carries only those on the map and their nearest callers and callees
+viewer-drill-path = Where you are in the functions view
+viewer-crumb-map = Map
+viewer-back = Up a level
+viewer-copy-location = Copy location
+viewer-called-from-n = { $count ->
+    [one] Called from 1 place
+   *[other] Called from { $count } places
+}
+viewer-calls-n = { $count ->
+    [one] calls 1 function
+   *[other] calls { $count } functions
+}
+viewer-shared-helpers = { $count ->
+    [one] 1 shared helper
+   *[other] { $count } shared helpers
+}: called from many places, so folded
+viewer-show-more = Show { $count } more
+viewer-not-in-page = { $count ->
+    [one] 1 more isn't in this page
+   *[other] { $count } more aren't in this page
+}
+viewer-more-not-drawn = { $count ->
+    [one] 1 more not drawn.
+   *[other] { $count } more not drawn.
+}
+viewer-stage-more = This stage has { $count ->
+    [one] 1 more function
+   *[other] { $count } more functions
+} not drawn; enter one of its steps to see all of its functions.
+viewer-step-no-functions = This step has no code location down to a function.
+viewer-whole-file = Whole file
+viewer-whole-file-n = Whole file · { $count ->
+    [one] 1 function
+   *[other] { $count } functions
+}
+viewer-file-more = This file has { $count ->
+    [one] 1 more function
+   *[other] { $count } more functions
+} not drawn; you can reach them from the functions that call them.
+viewer-function-gone = This page has no such place; the code may have changed.
+viewer-belongs-to = Its steps
+viewer-copy-fn-order-tip = Copy a change order for this function, to paste to your agent
+viewer-lines-note = The lines are calls worked out from the code; nobody has reviewed them.
+viewer-open-step-functions = See this step's functions
+viewer-first-n = showing the first { $count }
+viewer-drill-landing = Choose a stage or a step to see its functions
+viewer-drill-landing-hint = You can also double-click a step in Flow, or type a function name in the search box.
+
+## Command line: pages that go down to functions
+build-drill-unavailable = Couldn't read the functions and calls, so this page goes no further than the steps. { $problem }
+build-drill-included = The page carries { $count ->
+    [one] 1 function
+   *[other] { $count } functions
+} and the calls among them, so you can go from a step down to any function.

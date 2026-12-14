@@ -4476,3 +4476,458 @@ cbm-missing = لم يُعثر على قارئ الكود (CBM { $platform } 0.9.
 cbm-not-executable = لا يمكن تشغيل قارئ الكود { $path } (CBM { $platform } 0.9.0) لأنه بلا إذن تنفيذ. امنحه إذن التنفيذ بالأمر chmod +x، أو أعد تشغيل أمر التثبيت: { $install }
 cbm-unverified = الملف { $path } ليس قارئ الكود المعتمد في Coevon (CBM { $platform } 0.9.0)، لذا لم يُشغَّل حفاظًا على الأمان. إذا كان المتغير COEVON_CBM أو ARCHMAP_CBM مضبوطًا، فاحذفه أو اجعله يشير إلى القارئ المعتمد؛ وإلا فأعد تشغيل أمر التثبيت: { $install }
 open-no-browser = تعذّر فتح متصفح. افتح صفحة الخريطة في متصفح: { $path }
+
+## Shared page (the offline map build --html writes)
+viewer-app-name = خريطة البنية
+viewer-title = { $project } — خريطة البنية
+viewer-search-placeholder = ابحث في الخطوات والواجهات والملفات والدوال
+viewer-search-source-placeholder = ابحث عن أسماء الملفات أو مسارات المجلدات
+viewer-search = بحث
+viewer-keys = اختصارات لوحة المفاتيح
+viewer-pane-toggle = إظهار لوحة الخصائص أو إخفاؤها
+viewer-pane = لوحة الخصائص
+viewer-views = طرق العرض
+viewer-commands = الأوامر
+viewer-source = مجلدات المصدر
+viewer-functions = الدوال
+viewer-close = إغلاق
+viewer-splitter = تغيير عرض لوحة الخصائص
+viewer-properties = الخصائص
+viewer-pane-close = إغلاق لوحة الخصائص
+viewer-zoom-out = تصغير
+viewer-zoom = التكبير
+viewer-zoom-in = تكبير
+viewer-canvas-label = لوحة الخريطة: اسحب للتحريك، وCtrl+العجلة للتكبير
+viewer-copy-blocked = لم يسمح المتصفح بالنسخ. النص الكامل في لوحة المعاينة؛ انسخه من هناك.
+viewer-nav-toggle = توسيع شريط التنقل أو طيّه
+viewer-flow-sub = { $counts }، بترتيب التنفيذ
+viewer-graph-sub = كل الروابط بين الأقسام والخطوات والواجهات
+viewer-no-modules-yet = لم تُستورد أي واجهات بعد
+viewer-changes-sub-list = في قائمة التغييرات { $count ->
+    [zero] لا بنود
+    [one] بند واحد
+    [two] بندان
+    [few] { $count } بنود
+    [many] { $count } بندًا
+   *[other] { $count } بند
+}
+viewer-changes-sub-history = { $count ->
+    [zero] لا تغييرات حديثة
+    [one] تغيير حديث واحد
+    [two] تغييران حديثان
+    [few] { $count } تغييرات حديثة
+    [many] { $count } تغييرًا حديثًا
+   *[other] { $count } تغيير حديث
+}
+viewer-n-stages = { $count ->
+    [zero] { $count } أقسام
+    [one] قسم واحد
+    [two] قسمان
+    [few] { $count } أقسام
+    [many] { $count } قسمًا
+   *[other] { $count } قسم
+}
+viewer-n-steps = { $count ->
+    [zero] { $count } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $count } خطوات
+    [many] { $count } خطوةً
+   *[other] { $count } خطوة
+}
+viewer-n-modules = { $count ->
+    [zero] { $count } واجهات
+    [one] واجهة واحدة
+    [two] واجهتان
+    [few] { $count } واجهات
+    [many] { $count } واجهةً
+   *[other] { $count } واجهة
+}
+viewer-n-mods = { $count ->
+    [zero] { $count } وحدات
+    [one] وحدة واحدة
+    [two] وحدتان
+    [few] { $count } وحدات
+    [many] { $count } وحدةً
+   *[other] { $count } وحدة
+}
+viewer-n-interfaces = { $count ->
+    [zero] { $count } واجهات
+    [one] واجهة واحدة
+    [two] واجهتان
+    [few] { $count } واجهات
+    [many] { $count } واجهةً
+   *[other] { $count } واجهة
+}
+viewer-n-interfaces-short = { $count ->
+    [zero] { $count } واجهات
+    [one] واجهة واحدة
+    [two] واجهتان
+    [few] { $count } واجهات
+    [many] { $count } واجهةً
+   *[other] { $count } واجهة
+}
+viewer-n-files = { $count ->
+    [zero] { $count } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $count } ملفات
+    [many] { $count } ملفًا
+   *[other] { $count } ملف
+}
+viewer-n-dirs = { $count ->
+    [zero] { $count } مجلدات
+    [one] مجلد واحد
+    [two] مجلدان
+    [few] { $count } مجلدات
+    [many] { $count } مجلدًا
+   *[other] { $count } مجلد
+}
+viewer-n-items = { $count ->
+    [zero] { $count } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $count } عناصر
+    [many] { $count } عنصرًا
+   *[other] { $count } عنصر
+}
+viewer-n-functions = { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+}
+viewer-functions-found = { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+}
+viewer-n-hops = { $count ->
+    [zero] { $count } قفزات
+    [one] قفزة واحدة
+    [two] قفزتان
+    [few] { $count } قفزات
+    [many] { $count } قفزةً
+   *[other] { $count } قفزة
+}
+viewer-n-pins = { $count ->
+    [zero] { $count } أطراف
+    [one] طرف واحد
+    [two] طرفان
+    [few] { $count } أطراف
+    [many] { $count } طرفًا
+   *[other] { $count } طرف
+}
+viewer-n-selected = { $count ->
+    [zero] لم يُحدَّد شيء
+    [one] عنصر واحد محدد
+    [two] عنصران محددان
+    [few] { $count } عناصر محددة
+    [many] { $count } عنصرًا محددًا
+   *[other] { $count } عنصر محدد
+}
+viewer-selected = المحدد: { $label } ({ $count ->
+    [zero] { $count } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $count } عناصر
+    [many] { $count } عنصرًا
+   *[other] { $count } عنصر
+})
+viewer-nothing-selected = لا شيء محدد
+viewer-not-tracing = لا تتبّع
+viewer-downstream-n = باتجاه المصب: { $count ->
+    [zero] لا مواضع
+    [one] موضع واحد
+    [two] موضعان
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+}
+viewer-upstream-n = باتجاه المنبع: { $count ->
+    [zero] لا مواضع
+    [one] موضع واحد
+    [two] موضعان
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+}
+viewer-code-version = الكود { $version }
+viewer-back-to-overview = العودة إلى نظرة المصدر العامة
+viewer-source-root = جذر المصدر
+viewer-open-flow = فتح التدفق
+viewer-downstream = باتجاه المصب
+viewer-downstream-tip = تتبّع باتجاه المصب: ما الذي يتأثر بتغيير هنا
+viewer-upstream = باتجاه المنبع
+viewer-upstream-tip = تتبّع باتجاه المنبع: من أين تأتي بياناته وشروطه
+viewer-clear = مسح
+viewer-clear-tip = مسح التحديد والتتبّع والبحث
+viewer-hide-overview = إخفاء النظرة العامة
+viewer-show-overview = إظهار النظرة العامة
+viewer-fit = ملاءمة النافذة
+viewer-collapse-stages = طيّ حسب القسم
+viewer-interface-modules = الواجهات
+viewer-all-edges = كل الروابط
+viewer-all-edges-tip = تظهر الروابط بين الخطوات والواجهات باهتة عادةً
+viewer-copy-all = نسخ الكل ({ $count })
+viewer-copy-all-tip = نسخ قائمة التغييرات كاملة لوكيلك
+viewer-clear-list = إفراغ القائمة
+viewer-add-to-list = إضافة إلى القائمة
+viewer-add-to-list-tip = ضع التحديد والتغيير الذي كتبته في قائمة التغييرات
+viewer-copy-order = نسخ طلب التغيير
+viewer-main-path = المسار الرئيسي: { $path }
+viewer-hands-over = ، يسلّم { $what }
+viewer-semi = ؛{" "}
+viewer-colon = :{" "}
+viewer-paren = ({ $text })
+viewer-jump-to = الانتقال إلى { $name }
+viewer-main-path-overview = نظرة عامة على المسار الرئيسي
+viewer-main-path-legend = كل شريط خطّ تنفيذ؛ وتحمل الأسهم ما يُسلَّم؛ والخطوط الحمراء المتقطعة حلقات
+viewer-select-stage = القسم كله
+viewer-select-stage-tip = تحديد كل خطوات هذا القسم
+viewer-open-stage-functions = عرض دوال هذا القسم
+viewer-uses-modules = الواجهات التي يستخدمها: { $names }
+viewer-exit = المخرج: { $exit }
+viewer-side-and-base = المسارات الجانبية والأساس
+viewer-group-other = أخرى
+viewer-no-steps = لا خطوات في الخريطة بعد.
+viewer-graph-label = الخريطة: { $counts }
+viewer-stage-steps = { $steps }: { $titles }
+viewer-name-kind = { $name } ({ $kind })
+viewer-no-modules-title = لا واجهات بعد
+viewer-no-modules-how = اطلب من وكيلك تشغيل { $command } لاستيرادها من CubeMX أو بيان إضافة أو ملحق أو package.json ونحوها، أو اكتبها يدويًا مما يجده { $scan }.
+viewer-import-target = مجلد المشروع أو ملف الإعداد
+viewer-irq = المقاطعة { $priorities }
+viewer-used-in-steps = تُستخدم في { $count ->
+    [zero] { $count } خطوات
+    [one] خطوة واحدة
+    [two] خطوتين
+    [few] { $count } خطوات
+    [many] { $count } خطوةً
+   *[other] { $count } خطوة
+}
+viewer-not-linked = غير مرتبطة بأي خطوة
+viewer-pin-table = كل الأطراف
+viewer-col-pin = الطرف
+viewer-col-signal = الإشارة
+viewer-col-label = التسمية
+viewer-col-module = الوحدة
+viewer-col-mode = الوضع
+viewer-sort-hint = انقر عنوان عمود للفرز
+viewer-change-list = قائمة التغييرات
+viewer-list-empty = القائمة فارغة
+viewer-list-empty-how = اختر موضعًا في التدفق أو الخريطة أو الواجهات، واكتب كيف تغيّره، ثم اختر «إضافة إلى القائمة».
+viewer-list-empty-how-2 = حين تجمع عدة بنود، انسخها كلها هنا لوكيلك.
+viewer-item-note = ملاحظة البند { $n }
+viewer-goals = الأهداف: { $goals }
+viewer-move-up = نقل لأعلى
+viewer-move-down = نقل لأسفل
+viewer-remove = إزالة
+viewer-remove-tip = إزالة هذا البند
+viewer-copy-whole-list = نسخ القائمة كاملة ({ $count ->
+    [zero] لا بنود
+    [one] بند واحد
+    [two] بندان
+    [few] { $count } بنود
+    [many] { $count } بندًا
+   *[other] { $count } بند
+})
+viewer-recent-changes = التغييرات الأخيرة
+viewer-history-empty = بعد أن يغيّر وكيلك الكود يشغّل coevon record، فيظهر السجل هنا وتُعلَّم الخطوات التي مسّها بـ«تغيّرت» على الخريطة.
+viewer-recent-mark = تغيّرت
+viewer-folder-path = مسار المجلد الحالي
+viewer-prev-page = الصفحة السابقة
+viewer-next-page = الصفحة التالية
+viewer-source-no-match = لا ملف ولا مجلد مطابق.
+viewer-search-results = نتائج البحث
+viewer-root-files = ملفات الجذر
+viewer-browse-by-map = تصفّح حسب مجموعات الخريطة
+viewer-file-distribution = توزيع الملفات
+viewer-treemap-hint = المساحة تمثل عدد الملفات بما فيها المجلدات الفرعية · انقر كتلة لفتح مجلدها
+viewer-files-here = الملفات هنا
+viewer-treemap-label = مخطط شجري لعدد الملفات في كل مجلد
+viewer-open-submap = فتح خريطة نظام فرعي
+viewer-file-path = مسار الملف
+viewer-relative-path = المسار النسبي
+viewer-copy-relative-path = نسخ المسار النسبي
+viewer-copied-relative-path = نُسخ المسار النسبي
+viewer-copy-path-blocked = لم يسمح المتصفح بالنسخ؛ حدّد مسار الملف وانسخه بنفسك.
+viewer-back-to-folder = العودة إلى مجلده
+viewer-up-one-level = مستوى واحد لأعلى
+viewer-top-folders = المجلدات العليا
+viewer-subfolders = المجلدات الفرعية
+viewer-files = الملفات
+viewer-pick-something = اختر خطوة أو واجهة
+viewer-pick-how = Shift يحدد سلسلة من الخطوات، وCtrl يضيفها واحدة تلو الأخرى.
+viewer-pick-how-2 = انقر بزر الفأرة الأيمن للتتبّع أو النسخ أو الإضافة إلى القائمة.
+viewer-interface-module = واجهة
+viewer-remove-id = إزالة { $id }
+viewer-remove-from-selection = إزالة من التحديد
+viewer-prop-code = الكود
+viewer-prop-state = الحالة
+viewer-prop-timing = التوقيت
+viewer-prop-settings = الإعدادات
+viewer-prop-records = السجلات
+viewer-auto-found = عُثر عليها تلقائيًا: { $at }
+viewer-written-in-map = مكتوب في الخريطة
+viewer-prop-config = الإعداد
+viewer-prop-irq = المقاطعات
+viewer-irq-priority = الأسبقية { $priority }
+viewer-irq-sub = الفرعية { $sub }
+viewer-prop-via = عبر
+viewer-prop-used-by = تستخدمها
+viewer-prop-match = الأسماء التي تُعرف بها
+viewer-prev-step = الخطوة السابقة
+viewer-before-this = قبل هذا الجزء
+viewer-next-step = الخطوة التالية
+viewer-after-this = بعد هذا الجزء
+viewer-reach = النطاق المتأثر
+viewer-reach-sub = متتبَّع عبر البيانات وتدفق التحكم
+viewer-how-to-change = كيف تغيّره
+viewer-goals-label = الأهداف
+viewer-note-placeholder = ما الخطأ الآن وما الذي يجب أن يصبح عليه (يمكنك تركه فارغًا وإكماله بعد النسخ)
+viewer-change-order = طلب التغيير
+viewer-goals-pick = الأهداف (يمكن اختيار عدة)
+viewer-note = ملاحظة
+viewer-copy-order-tip = نسخه لوكيلك
+viewer-add-to-list-later = اجمع عدة بنود وسلّمها معًا
+viewer-preview = معاينة
+viewer-copied-order = نُسخ طلب التغيير؛ الصقه لوكيلك.
+viewer-added-to-list = أُضيف إلى قائمة التغييرات ({ $count ->
+    [zero] لا بنود
+    [one] بند واحد
+    [two] بندان
+    [few] { $count } بنود
+    [many] { $count } بندًا
+   *[other] { $count } بند
+}). انسخها كلها من التغييرات.
+viewer-copied-list = نُسخت قائمة التغييرات كاملة ({ $count ->
+    [zero] لا بنود
+    [one] بند واحد
+    [two] بندان
+    [few] { $count } بنود
+    [many] { $count } بندًا
+   *[other] { $count } بند
+}).
+viewer-open-functions = عرض دوالها
+viewer-trace-down = تتبّع باتجاه المصب
+viewer-trace-up = تتبّع باتجاه المنبع
+viewer-add-to-change-list = إضافة إلى قائمة التغييرات
+viewer-copy-ids = نسخ المعرّفات
+viewer-copied = نُسخ: { $text }
+viewer-copy-code-locations = نسخ مواضع الكود
+viewer-copied-code-locations = نُسخت مواضع الكود
+viewer-copy-code-location = نسخ موضع الكود
+viewer-copy-x = نسخ { $text }
+viewer-show-in-flow = إظهار في التدفق
+viewer-show-in-modules = إظهار في الواجهات
+viewer-show-in-graph = إظهار على الخريطة
+viewer-select-whole-stage = تحديد القسم كله
+viewer-key-esc = مسح البحث والتتبّع والتحديد؛ إغلاق القوائم
+viewer-key-move = التنقل بين الخطوات
+viewer-key-range-keys = Shift+الأسهم / Shift+نقرة
+viewer-key-range = تحديد سلسلة من الخطوات
+viewer-key-add-keys = Ctrl+نقرة / Ctrl+مسافة
+viewer-key-add = الإضافة واحدًا تلو الآخر
+viewer-key-trace = تتبّع باتجاه المصب / المنبع
+viewer-copy-whole-change-list = نسخ قائمة التغييرات كاملة
+viewer-key-f6 = التنقل بين شريط التنقل والمحتوى ولوحة الخصائص
+viewer-key-menu-keys = Shift+F10 / مفتاح القائمة
+viewer-key-menu = قائمة السياق
+viewer-key-pan-keys = الخريطة: سحب / العجلة
+viewer-key-pan = التحريك
+viewer-key-zoom-keys = الخريطة: Ctrl+العجلة، + / -، 0
+viewer-key-zoom = التكبير، ملاءمة النافذة
+viewer-key-drill-in-keys = نقر مزدوج على خطوة
+viewer-key-drill-in = عرض دوال الخطوة
+viewer-key-drill-up = الصعود مستوى واحدًا في عرض الدوال
+viewer-drill-inferred = مستنتج من الكود
+viewer-drill-near = دوال كثيرة: تحمل هذه الصفحة دوال الخريطة وأقرب مستدعيها وما تستدعيه فقط
+viewer-drill-path = موقعك في عرض الدوال
+viewer-crumb-map = الخريطة
+viewer-back = مستوى أعلى
+viewer-copy-location = نسخ الموضع
+viewer-called-from-n = { $count ->
+    [zero] لا يستدعيها شيء
+    [one] تُستدعى من موضع واحد
+    [two] تُستدعى من موضعين
+    [few] تُستدعى من { $count } مواضع
+    [many] تُستدعى من { $count } موضعًا
+   *[other] تُستدعى من { $count } موضع
+}
+viewer-calls-n = { $count ->
+    [zero] لا تستدعي أي دالة
+    [one] تستدعي دالة واحدة
+    [two] تستدعي دالتين
+    [few] تستدعي { $count } دوال
+    [many] تستدعي { $count } دالةً
+   *[other] تستدعي { $count } دالة
+}
+viewer-shared-helpers = { $count ->
+    [zero] لا دوال مساعدة مشتركة
+    [one] دالة مساعدة مشتركة واحدة
+    [two] دالتان مساعدتان مشتركتان
+    [few] { $count } دوال مساعدة مشتركة
+    [many] { $count } دالةً مساعدة مشتركة
+   *[other] { $count } دالة مساعدة مشتركة
+}: تُستدعى من مواضع كثيرة فطُويت
+viewer-show-more = إظهار { $count } أخرى
+viewer-not-in-page = { $count ->
+    [zero] لا شيء آخر خارج هذه الصفحة
+    [one] واحدة أخرى ليست في هذه الصفحة
+    [two] اثنتان أخريان ليستا في هذه الصفحة
+    [few] { $count } أخرى ليست في هذه الصفحة
+    [many] { $count } أخرى ليست في هذه الصفحة
+   *[other] { $count } أخرى ليست في هذه الصفحة
+}
+viewer-more-not-drawn = { $count } أخرى لم تُرسم.
+viewer-stage-more = في هذا القسم { $count ->
+    [zero] لا دوال أخرى
+    [one] دالة أخرى لم تُرسم
+    [two] دالتان أخريان لم تُرسما
+    [few] { $count } دوال أخرى لم تُرسم
+    [many] { $count } دالةً أخرى لم تُرسم
+   *[other] { $count } دالة أخرى لم تُرسم
+}؛ ادخل إحدى خطواته لترى كل دوالها.
+viewer-step-no-functions = لا موضع كود لهذه الخطوة على مستوى الدالة.
+viewer-whole-file = الملف كاملًا
+viewer-whole-file-n = الملف كاملًا · { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+}
+viewer-file-more = في هذا الملف { $count ->
+    [zero] لا دوال أخرى
+    [one] دالة أخرى لم تُرسم
+    [two] دالتان أخريان لم تُرسما
+    [few] { $count } دوال أخرى لم تُرسم
+    [many] { $count } دالةً أخرى لم تُرسم
+   *[other] { $count } دالة أخرى لم تُرسم
+}؛ يمكنك الوصول إليها من الدوال التي تستدعيها.
+viewer-function-gone = لا يوجد هذا الموضع في هذه الصفحة؛ ربما تغيّر الكود.
+viewer-belongs-to = خطواتها
+viewer-copy-fn-order-tip = نسخ طلب تغيير لهذه الدالة للصقه لوكيلك
+viewer-lines-note = الخطوط استدعاءات مستنتجة من الكود؛ لم يراجعها أحد.
+viewer-open-step-functions = عرض دوال هذه الخطوة
+viewer-first-n = تظهر أول { $count }
+viewer-drill-landing = اختر قسمًا أو خطوة لترى دوالها
+viewer-drill-landing-hint = يمكنك أيضًا النقر نقرًا مزدوجًا على خطوة في التدفق، أو كتابة اسم دالة في مربع البحث.
+
+## Command line: pages that go down to functions
+build-drill-unavailable = تعذّرت قراءة الدوال والاستدعاءات، لذا لا تنزل هذه الصفحة أبعد من الخطوات. { $problem }
+build-drill-included = تحمل الصفحة { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة
+    [two] دالتين
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+} والاستدعاءات بينها، فتنزل من خطوة إلى أي دالة.

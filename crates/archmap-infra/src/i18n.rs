@@ -125,11 +125,253 @@ fn language_for_agents(code: &str) -> Option<&'static str> {
 /// The one line a prompt or an order gets when the interface isn't in Chinese: the agent replies in the person's
 /// language, and writes the map's new names and descriptions in it. Empty in Chinese.
 pub fn reply_line() -> String {
-    language_for_agents(current()).map_or_else(String::new, |name| {
+    reply_line_in(current())
+}
+
+/// The reply line for a named language; a shared page in that language puts it under the orders it copies.
+pub fn reply_line_in(code: &str) -> String {
+    language_for_agents(code).map_or_else(String::new, |name| {
         format!(
             "\n\n【回复语言】用{name}写你的回复、方案、交付单和退回单；写进地图的名字和说明也用{name}。代码、文件名和命令保持原样。"
         )
     })
+}
+
+/// The direction a language is written in, for a page's `dir`.
+pub fn direction(code: &str) -> &'static str {
+    if code == "ar" {
+        "rtl"
+    } else {
+        "ltr"
+    }
+}
+
+/// The window's words a shared page shows besides its own (`viewer-*`), so both say the same things the same way.
+const PAGE_SHARED: &[&str] = &[
+    "nav-flow",
+    "nav-graph",
+    "nav-modules",
+    "nav-changes",
+    "action-optimize",
+    "action-change",
+    "action-before",
+    "action-after",
+    "action-config",
+    "action-remove",
+    "action-ask",
+    "goal-accurate",
+    "goal-faster",
+    "goal-cheaper",
+    "goal-steadier",
+    "goal-lighter",
+    "goal-maintainable",
+    "how-receive",
+    "how-read",
+    "how-write",
+    "how-configure",
+    "how-use",
+    "how-interrupt",
+    "list-sep",
+    "drill-brief-function",
+    "drill-who-calls",
+    "drill-what-calls",
+    "drill-nobody-found-calling",
+    "drill-calls-no-function-in",
+    "drill-brief-more",
+    "drill-layers-not-on-map",
+    "drill-function-can-t-be",
+    "drillin-line",
+    "drillin-lines",
+    "drillin-copied-change-order-for",
+];
+
+/// Stands for a number while a page's word is said, so the page can put its own in.
+const NUMBER: &str = "\u{e000}";
+/// Which plural category a number falls in, by the language's own rules (CLDR, as Fluent applies them).
+const PLURAL_PROBE: &str = "coevon-plural-probe = { $n ->\n    [zero] zero\n    [one] one\n    [two] two\n    [few] few\n    [many] many\n   *[other] other\n}\n";
+
+fn number_mark<M>(value: &FluentValue, _: &M) -> Option<String> {
+    matches!(value, FluentValue::Number(_)).then(|| NUMBER.to_owned())
+}
+
+/// The words of a shared page in a language: every `viewer-*` word and the window's words it shares, by id, with each
+/// argument left as `{name}` for the page to put in. A word whose form depends on a number is an object: the argument
+/// that picks the form under `"#"`, the text for each plural category the language has (`one`, `few`, `other` …), and
+/// under `"=0"` or `"=1"` the text for exactly that number when the language says it differently. The page picks the
+/// category with `Intl.PluralRules`, which follows the same rules. A word missing in the language falls back to English,
+/// then Chinese, like the window's.
+pub fn page_words(code: &str) -> serde_json::Map<String, serde_json::Value> {
+    let original = messages(LANGUAGES[0].1);
+    let languages: Vec<PageLanguage> = [code, "en", "zh-CN"]
+        .into_iter()
+        .filter_map(PageLanguage::new)
+        .collect();
+    let mut out = serde_json::Map::new();
+    let wanted = ids()
+        .into_iter()
+        .filter(|id| id.starts_with("viewer-"))
+        .chain(PAGE_SHARED.iter().map(|id| (*id).to_owned()));
+    for id in wanted {
+        if out.contains_key(&id) {
+            continue;
+        }
+        let names = original.get(&id).map(|t| variables(t)).unwrap_or_default();
+        if let Some(word) = languages.iter().find_map(|l| l.word(&id, &names)) {
+            out.insert(id, word);
+        }
+    }
+    out
+}
+
+/// One language's words as a page says them: numbers marked, plural categories known.
+struct PageLanguage {
+    bundle: FluentBundle<FluentResource>,
+    texts: HashMap<String, String>,
+    /// A number for each plural category the language has, the largest of 0–200 (so no word's own text for 0 or 1
+    /// stands in for a whole category), then 1.5 for a category only fractions reach.
+    samples: Vec<(String, FluentValue<'static>)>,
+}
+
+impl PageLanguage {
+    fn new(code: &str) -> Option<Self> {
+        let (code, text) = LANGUAGES.iter().find(|(c, _)| *c == code)?;
+        let id: LanguageIdentifier = code.parse().ok()?;
+        let mut bundle = FluentBundle::new_concurrent(vec![id]);
+        bundle.set_use_isolating(false);
+        bundle.set_formatter(Some(number_mark));
+        let resource = FluentResource::try_new((*text).to_owned()).unwrap_or_else(|(r, _)| r);
+        bundle.add_resource(resource).ok()?;
+        bundle
+            .add_resource(FluentResource::try_new(PLURAL_PROBE.to_owned()).ok()?)
+            .ok()?;
+        let mut language = Self {
+            bundle,
+            texts: messages(text),
+            samples: Vec::new(),
+        };
+        let numbers = (0..=200)
+            .rev()
+            .map(FluentValue::from)
+            .chain([FluentValue::from(1.5)]);
+        for n in numbers {
+            let category = language.category(&n);
+            if !language.samples.iter().any(|(c, _)| *c == category) {
+                language.samples.push((category, n));
+            }
+        }
+        Some(language)
+    }
+
+    fn say(&self, id: &str, args: &FluentArgs) -> Option<String> {
+        let pattern = self.bundle.get_message(id)?.value()?;
+        let mut errors = Vec::new();
+        Some(
+            self.bundle
+                .format_pattern(pattern, Some(args), &mut errors)
+                .into_owned(),
+        )
+    }
+
+    fn category(&self, n: &FluentValue) -> String {
+        let mut args = FluentArgs::new();
+        args.set("n", n.clone());
+        self.say("coevon-plural-probe", &args)
+            .unwrap_or_else(|| "other".into())
+    }
+
+    /// A word with its arguments left in, or its forms when a number picks one.
+    fn word(&self, id: &str, names: &[String]) -> Option<serde_json::Value> {
+        let text = self.texts.get(id)?;
+        let chooser = selectors(text).into_iter().next();
+        let args = |n: Option<&FluentValue<'static>>| {
+            let mut args: FluentArgs<'static> = FluentArgs::new();
+            for name in names.iter().chain(chooser.as_ref()) {
+                match n {
+                    Some(n) if Some(name) == chooser.as_ref() => args.set(name.clone(), n.clone()),
+                    _ => args.set(name.clone(), format!("{{{name}}}")),
+                }
+            }
+            args
+        };
+        let Some(chooser) = chooser.clone() else {
+            return self.say(id, &args(None)).map(Into::into);
+        };
+        let place = format!("{{{chooser}}}");
+        let said = |n: &FluentValue<'static>| {
+            self.say(id, &args(Some(n)))
+                .map(|s| s.replace(NUMBER, &place))
+        };
+        let mut forms = serde_json::Map::new();
+        forms.insert("#".into(), chooser.clone().into());
+        for (category, n) in &self.samples {
+            forms.insert(category.clone(), said(n)?.into());
+        }
+        for exact in [0, 1] {
+            let n = FluentValue::from(exact);
+            let text = said(&n)?;
+            if forms.get(&self.category(&n)).and_then(|v| v.as_str()) != Some(text.as_str()) {
+                forms.insert(format!("={exact}"), text.into());
+            }
+        }
+        Some(forms.into())
+    }
+}
+
+/// Each message's text in a file: its first line and the lines that continue it.
+fn messages(text: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let mut current: Option<String> = None;
+    for line in text.lines() {
+        if let Some((id, rest)) = line.split_once(" =").filter(|(id, _)| {
+            !id.is_empty()
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        }) {
+            out.insert(id.to_owned(), rest.to_owned());
+            current = Some(id.to_owned());
+        } else if line.starts_with(' ') || line.starts_with('}') {
+            if let Some(id) = &current {
+                if let Some(t) = out.get_mut(id) {
+                    t.push_str(line)
+                }
+            }
+        } else {
+            current = None;
+        }
+    }
+    out
+}
+
+/// The arguments a message's text puts in or picks a form by.
+fn variables(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = text
+        .split('$')
+        .skip(1)
+        .map(|rest| {
+            rest.chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                .collect()
+        })
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// The arguments a message's text picks a form by (`{ $count -> … }`), in order.
+fn selectors(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for rest in text.split('$').skip(1) {
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        if rest[name.len()..].trim_start().starts_with("->") && !found.contains(&name) {
+            found.push(name);
+        }
+    }
+    found
 }
 
 /// A prompt with the reply line added, when the interface isn't in Chinese.
@@ -236,45 +478,58 @@ mod tests {
         }
     }
 
-    /// Each message's text in a file: its first line and the lines that continue it.
-    fn messages(text: &str) -> HashMap<String, String> {
-        let mut out = HashMap::new();
-        let mut current: Option<String> = None;
-        for line in text.lines() {
-            if let Some((id, rest)) = line.split_once(" =").filter(|(id, _)| {
-                !id.is_empty()
-                    && id
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-            }) {
-                out.insert(id.to_owned(), rest.to_owned());
-                current = Some(id.to_owned());
-            } else if line.starts_with(' ') || line.starts_with('}') {
-                if let Some(id) = &current {
-                    if let Some(t) = out.get_mut(id) {
-                        t.push_str(line)
-                    }
-                }
-            } else {
-                current = None;
-            }
+    #[test]
+    fn a_page_says_its_words_with_the_numbers_and_names_left_for_it() {
+        let en = page_words("en");
+        assert_eq!(en["nav-flow"], "Flow");
+        assert_eq!(en["drillin-lines"], "lines {int}–{int2}");
+        assert_eq!(en["viewer-title"], "{project} architecture map");
+        let steps = &en["viewer-n-steps"];
+        assert_eq!(steps["#"], "count");
+        assert_eq!(steps["one"], "1 step");
+        assert_eq!(steps["other"], "{count} steps");
+        assert!(steps.get("=0").is_none() && steps.get("=1").is_none());
+        // Other arguments stay for the page around the form a number picks.
+        assert_eq!(
+            en["viewer-selected"]["other"],
+            "Selected {label} ({count} items)"
+        );
+        let ru = page_words("ru");
+        let forms = &ru["viewer-n-steps"];
+        assert_eq!(
+            [&forms["one"], &forms["few"], &forms["many"]],
+            ["{count} шаг", "{count} шага", "{count} шагов"]
+        );
+        // The window's own words pick their form by their own argument.
+        assert_eq!(ru["drill-brief-more"]["#"], "more");
+        let ar = page_words("ar");
+        let forms = ar["viewer-n-steps"].as_object().unwrap();
+        for category in ["zero", "one", "two", "few", "many", "other"] {
+            assert!(forms.contains_key(category), "{category}");
         }
-        out
-    }
-
-    fn variables(text: &str) -> Vec<String> {
-        let mut found: Vec<String> = text
-            .split("$")
-            .skip(1)
-            .map(|rest| {
-                rest.chars()
-                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-                    .collect()
-            })
-            .collect();
-        found.sort();
-        found.dedup();
-        found
+        assert_eq!(page_words("zh-CN")["viewer-n-steps"], "{count} 步");
+        // A language that says exactly 0 differently keeps that form for the page.
+        let zh = PageLanguage::new("zh-CN").unwrap();
+        let decisions = zh
+            .word("title-decisions-count", &["count".to_owned()])
+            .unwrap();
+        assert_eq!(decisions["=0"], "待你决定，暂无");
+        assert_eq!(decisions["other"], "待你决定，{count} 项");
+        assert!(decisions.get("=1").is_none());
+        for (code, _) in LANGUAGES {
+            let words = page_words(code);
+            for id in ids().into_iter().filter(|id| id.starts_with("viewer-")) {
+                assert!(words.contains_key(&id), "{code} {id}");
+            }
+            for id in PAGE_SHARED {
+                assert!(words.contains_key(*id), "{code} {id}");
+            }
+            let all = serde_json::Value::Object(words).to_string();
+            assert!(!all.contains(NUMBER) && !all.contains("{$"), "{code}");
+        }
+        assert_eq!(direction("ar"), "rtl");
+        assert_eq!(direction("fr"), "ltr");
+        assert!(reply_line_in("zh-CN").is_empty() && reply_line_in("es").contains("西班牙语"));
     }
 
     #[test]

@@ -78,27 +78,11 @@ pub struct CodeFacts {
 
 /// What failed, said so that the person knows what to do.
 pub(crate) fn plain(e: &str) -> String {
-    if e.starts_with("ENGINE_UNAVAILABLE") {
-        say("code-facts-code-reading-component-installed", &[])
-    } else if e.starts_with("WORKSPACE_MISMATCH") {
-        say("code-facts-project-s-code-folder", &[])
-    } else if e.starts_with("INDEX_STALE") {
-        say("code-facts-code-folder-has-index", &[])
-    } else if e == "CANCELLED" {
-        say("code-facts-reading-code-was-cancelled", &[])
-    } else if e.starts_with("TIMEOUT") || e.contains("TIMEOUT") {
-        say("code-facts-reading-code-timed-out", &[])
-    } else if !e.starts_with(|c: char| c.is_ascii())
-        || archmap_infra::first_map::is_own_reason(e)
-        || archmap_infra::i18n::original(e) != e
-    {
-        // Already said for a person (the first map's own reasons).
-        e.to_owned()
-    } else {
+    archmap_infra::facts::plain_failure(e).unwrap_or_else(|| {
         // The engine's own words stay in the log; the page says what to do.
         eprintln!("code index: {e}");
         say("code-facts-code-couldn-t-be", &[])
-    }
+    })
 }
 
 impl CodeFacts {

@@ -254,6 +254,73 @@ fn check_page(raw: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// The shareable page for a map: the map with its interfaces and links resolved against the code, without the
+/// publisher's paths, in `lang`. `strict` refuses a map the code no longer matches. Otherwise the page is made anyway (a
+/// draft) and `extend` finds the problems under `"problems"`, to say them; they are not written into the page. `extend`
+/// adds what the caller has (subdirectory maps, functions to go down to, where to start) before the page is rendered.
+// `build` shares `finish_page` within its own pass (it also writes the Markdown); the one-shot map command renders a
+// draft through this.
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn html_page(
+    path: &Path,
+    doc: &MapDocument,
+    bytes: &[u8],
+    repo: Option<&Path>,
+    strict: bool,
+    lang: &str,
+    extend: impl FnOnce(&mut Value) -> Result<(), String>,
+) -> Result<String, String> {
+    with_project(path, doc, bytes, repo, Format::Html, |raw| {
+        finish_page(raw, &doc.project, strict, lang, extend)
+    })
+}
+
+fn finish_page(
+    raw: Value,
+    project: &str,
+    strict: bool,
+    lang: &str,
+    extend: impl FnOnce(&mut Value) -> Result<(), String>,
+) -> Result<String, String> {
+    let problems = raw["resolved"]["problems"].clone();
+    if strict {
+        check_page(&raw)?;
+    }
+    let mut page = public_page(raw);
+    let told = !strict && problems.as_array().is_some_and(|p| !p.is_empty());
+    if told {
+        page["problems"] = problems;
+    }
+    extend(&mut page)?;
+    if told {
+        if let Some(fields) = page.as_object_mut() {
+            fields.remove("problems");
+        }
+    }
+    super::offline_viewer::render(project, &page, lang)
+}
+
+/// The functions and calls a page can go down to, from a fresh read of the map's code. A first map's index already
+/// holds them; `build --html --drill` reads the code again.
+fn drill_data(path: &Path, doc: &MapDocument, repo: Option<&Path>) -> Result<Value, String> {
+    use archmap_infra::{
+        facts::Index,
+        map_code::root_of,
+        offline_drill::{offline_drill, DrillBudget},
+    };
+    let ws = Workspace::bind(path, doc, repo)?;
+    let index = Index::refresh(&Index::installed(), &ws)?;
+    index.warm()?;
+    offline_drill(
+        doc,
+        &root_of(&ws),
+        &index.definitions()?,
+        &index.call_pairs()?,
+        &index,
+        &DrillBudget::default(),
+    )
+}
+
 fn public_page(mut raw: Value) -> Value {
     let mut resolved = raw["resolved"].take();
     raw["module_links"] = resolved["links"].take();
@@ -272,16 +339,34 @@ fn public_page(mut raw: Value) -> Value {
     raw
 }
 
+/// What `build` makes besides the Markdown.
+#[derive(Default)]
+pub struct PageOptions<'a> {
+    /// Write the shareable web page too.
+    pub html: bool,
+    /// Maps of subdirectories of the same repository, for an overview page.
+    pub submaps: &'a [PathBuf],
+    /// Read the code and put its functions and calls in the page, so it goes below the steps.
+    pub drill: bool,
+    /// The steps and interfaces the page opens on, joined by `--` as in the page's address.
+    pub start: Option<&'a str>,
+}
+
 pub fn build(
     path: &Path,
     doc: &MapDocument,
     bytes: &[u8],
     repo: Option<&Path>,
-    html: bool,
-    submaps: &[PathBuf],
+    options: &PageOptions,
 ) -> Result<(), String> {
+    let PageOptions {
+        html,
+        submaps,
+        drill,
+        start,
+    } = *options;
     let format = if html { Format::Html } else { Format::Markdown };
-    let (md, html_data, count) = with_project(path, doc, bytes, repo, format, |raw| {
+    let (md, raw, count) = with_project(path, doc, bytes, repo, format, |raw| {
         check_page(&raw)?;
         let md = markdown::render(doc, &raw)?;
         let count = raw["resolved"]["links"]
@@ -291,46 +376,45 @@ pub fn build(
             .filter_map(Value::as_object)
             .map(Map::len)
             .sum::<usize>();
-        let html_data = if html {
-            let mut raw = public_page(raw);
-            if !submaps.is_empty() {
-                let parent = Workspace::bind(path, doc, repo)?;
-                let mut pages = Map::new();
-                for file in submaps {
-                    let bytes = fs::read(file).map_err(|e| e.to_string())?;
-                    let child: MapDocument =
-                        serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-                    let ws = Workspace::bind(file, &child, repo)?;
-                    let rel = ws
-                        .source
-                        .strip_prefix(&parent.source)
-                        .map_err(|_| "WORKSPACE_MISMATCH")?
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    if ws.repo != parent.repo
-                        || rel.is_empty()
-                        || !raw["overview"]["tree"][&rel].is_array()
-                        || pages.contains_key(&rel)
-                    {
-                        return Err(format!(
-                            "子图必须对应总览中未重复的目录。{}",
-                            file.display()
-                        ));
-                    }
-                    let page = with_project(file, &child, &bytes, repo, Format::Html, |page| {
-                        check_page(&page)?;
-                        Ok(public_page(page))
-                    })?;
-                    pages.insert(rel, page);
-                }
-                raw["submaps"] = Value::Object(pages);
-            }
-            Some(super::offline_viewer::render(&doc.project, &raw)?)
-        } else {
-            None
-        };
-        Ok((md, html_data, count))
+        Ok((md, html.then_some(raw), count))
     })?;
+    // The functions are read only once the map is known to match its code: a map that no longer does is refused above
+    // without a second read of the code.
+    let mut functions = None;
+    if raw.is_some() && drill {
+        match drill_data(path, doc, repo) {
+            Ok(data) => functions = Some(data),
+            Err(problem) => {
+                let say = archmap_infra::i18n::say;
+                let problem = archmap_infra::facts::plain_failure(&problem)
+                    .unwrap_or_else(|| say("code-facts-code-couldn-t-be", &[]));
+                eprintln!(
+                    "{}",
+                    say("build-drill-unavailable", &[("problem", &problem)])
+                )
+            }
+        }
+    }
+    let drawn = functions
+        .as_ref()
+        .and_then(|d| d["n"].as_array())
+        .map(Vec::len);
+    let lang = archmap_infra::i18n::current();
+    let html_data = raw
+        .map(|raw| {
+            finish_page(raw, &doc.project, true, lang, |raw| {
+                add_submaps(path, doc, repo, submaps, raw)?;
+                if let Some(functions) = functions {
+                    raw["drill"] = functions;
+                }
+                if let Some(ids) = start {
+                    // Openers that drop a file address's fragment still open on the selection.
+                    raw["start"] = ids.into();
+                }
+                Ok(())
+            })
+        })
+        .transpose()?;
     let md_path = path.with_extension("md");
     let html_path = path.with_extension("html");
     if [md_path.as_path(), html_path.as_path()].contains(&path) {
@@ -354,7 +438,122 @@ pub fn build(
     if html {
         println!("已写入 {}（网页版，可分享）", html_path.display())
     }
+    if let Some(count) = drawn {
+        println!(
+            "{}",
+            archmap_infra::i18n::say("build-drill-included", &[("count", &count)])
+        );
+    }
     Ok(())
+}
+
+/// Subdirectory maps of the same repository, each checked and made shareable, under the overview's folders.
+fn add_submaps(
+    path: &Path,
+    doc: &MapDocument,
+    repo: Option<&Path>,
+    submaps: &[PathBuf],
+    raw: &mut Value,
+) -> Result<(), String> {
+    if submaps.is_empty() {
+        return Ok(());
+    }
+    let parent = Workspace::bind(path, doc, repo)?;
+    let mut pages = Map::new();
+    for file in submaps {
+        let bytes = fs::read(file).map_err(|e| e.to_string())?;
+        let child: MapDocument = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let ws = Workspace::bind(file, &child, repo)?;
+        let rel = ws
+            .source
+            .strip_prefix(&parent.source)
+            .map_err(|_| "WORKSPACE_MISMATCH")?
+            .to_string_lossy()
+            .replace('\\', "/");
+        if ws.repo != parent.repo
+            || rel.is_empty()
+            || !raw["overview"]["tree"][&rel].is_array()
+            || pages.contains_key(&rel)
+        {
+            return Err(format!(
+                "子图必须对应总览中未重复的目录。{}",
+                file.display()
+            ));
+        }
+        let page = with_project(file, &child, &bytes, repo, Format::Html, |page| {
+            check_page(&page)?;
+            Ok(public_page(page))
+        })?;
+        pages.insert(rel, page);
+    }
+    raw["submaps"] = Value::Object(pages);
+    Ok(())
+}
+/// The steps and interfaces a `--select` names, read as the window reads it: ids separated by commas or spaces, a range
+/// of steps (`C6-C9`, `C6--C9`, `C6..C9`, `C6~C9`, `C6–C9`) or a stage's id for all of its steps. What the map doesn't
+/// have is left out.
+fn selection(doc: &MapDocument, spec: &str) -> Vec<String> {
+    let steps: Vec<&str> = doc.nodes().map(|n| n.id.as_str()).collect();
+    let has = |id: &str| steps.contains(&id) || doc.modules.iter().any(|m| m.id == id);
+    let place = |id: &str| steps.iter().position(|s| *s == id);
+    let mut ids: Vec<String> = Vec::new();
+    for token in spec
+        .split([',', ' ', '，', '、'])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        let joined = token.replace(['–', '~'], "--").replace("..", "--");
+        let mut parts: Vec<&str> = joined.split("--").collect();
+        // A single hyphen separates a range only when the whole is not itself an id (an interface may be `rx-dma`).
+        if parts.len() != 2 && token.matches('-').count() == 1 && !has(token) {
+            parts = token.split('-').collect();
+        }
+        let range = match parts[..] {
+            [first, last] => place(first).zip(place(last)),
+            _ => None,
+        };
+        if let Some((a, b)) = range {
+            ids.extend(steps[a.min(b)..=a.max(b)].iter().map(|s| s.to_string()));
+        } else if has(token) {
+            ids.push(token.to_owned());
+        } else if let Some(stage) = doc.stages.iter().find(|s| s.id == token) {
+            ids.extend(stage.nodes.iter().map(|n| n.id.clone()));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    ids.retain(|id| seen.insert(id.clone()));
+    ids
+}
+
+/// Writes the map's web page for `open` and gives its `file://` address. A page made with the functions keeps them when
+/// it is opened again (read afresh, so they match the code). The selection is expanded into the page's own form, so the
+/// address and the page data name the same places.
+fn web_page(
+    path: &Path,
+    doc: &MapDocument,
+    bytes: &[u8],
+    repo: Option<&Path>,
+    select: Option<&str>,
+    drill: bool,
+) -> Result<(PathBuf, url::Url), String> {
+    let page = path.with_extension("html");
+    let drill = drill
+        || fs::read_to_string(&page)
+            .is_ok_and(|html| super::offline_viewer::carries_functions(&html));
+    let start = select
+        .map(|spec| selection(doc, spec).join("--"))
+        .filter(|ids| !ids.is_empty());
+    let options = PageOptions {
+        html: true,
+        drill,
+        start: start.as_deref(),
+        ..PageOptions::default()
+    };
+    build(path, doc, bytes, repo, &options)?;
+    let page = location(&page)?;
+    let mut uri = url::Url::from_file_path(&page).map_err(|_| "无法构造本地地图地址")?;
+    uri.set_fragment(start.as_deref());
+    Ok((page, uri))
 }
 #[cfg(windows)]
 pub fn open(
@@ -364,19 +563,13 @@ pub fn open(
     repo: Option<&Path>,
     select: Option<&str>,
     web: bool,
+    drill: bool,
 ) -> Result<(), String> {
     let mut command = if web {
-        build(path, doc, bytes, repo, true, &[])?;
-        let page = location(&path.with_extension("html"))?;
-        let mut uri = url::Url::from_file_path(&page).map_err(|_| "无法构造本地地图地址")?;
-        uri.set_fragment(select);
+        let (_, uri) = web_page(path, doc, bytes, repo, select, drill)?;
         // Pass the URI, including the selected business ID, as a single argument.
-        let mut c = {
-            let mut c = Command::new("rundll32");
-            c.arg("url.dll,FileProtocolHandler");
-            c
-        };
-        c.arg(uri.as_str());
+        let mut c = Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler").arg(uri.as_str());
         c
     } else {
         let desktop =
@@ -404,11 +597,9 @@ pub fn open(
     repo: Option<&Path>,
     select: Option<&str>,
     _web: bool,
+    drill: bool,
 ) -> Result<(), String> {
-    build(path, doc, bytes, repo, true, &[])?;
-    let page = location(&path.with_extension("html"))?;
-    let mut uri = url::Url::from_file_path(&page).map_err(|_| "无法构造本地地图地址")?;
-    uri.set_fragment(select);
+    let (page, uri) = web_page(path, doc, bytes, repo, select, drill)?;
     if !super::browser::open_in_browser(uri.as_str())? {
         let page = page.display();
         println!(
@@ -559,18 +750,146 @@ pub fn record(
     println!("已记下：{}", ids.join("、"));
     let new = fs::read(path).map_err(|e| e.to_string())?;
     let doc = serde_json::from_slice(&new).map_err(|e| e.to_string())?;
-    build(path, &doc, &new, repo, false, &[])
+    build(path, &doc, &new, repo, &PageOptions::default())
 }
 
-#[test]
-fn an_offline_page_keeps_the_relative_scope_without_publisher_paths() {
-    let shared = public_page(serde_json::json!({
-        "project": "Demo", "root": "src",
-        "repo": "D:/private/checkout", "tool": "D:/private/coevon.exe",
-        "map": "D:/private/map.json", "submaps": {"src": {"repo": "D:/private"}},
-        "resolved": {"links": {}, "edges": []}
-    }));
-    assert_eq!(shared["root"], "src");
-    assert!(!shared.to_string().contains("D:/private"));
-    assert!(shared.get("submaps").is_none());
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use archmap_infra::{
+        facts::{End, Function},
+        map_code::Graph,
+        offline_drill::{offline_drill, DrillBudget},
+    };
+
+    /// The code as the index would name it: one file's definitions, no calls.
+    struct Code(Vec<Function>);
+    impl Graph for Code {
+        fn find(&self, file: &str, name: &str) -> Result<Vec<Function>, String> {
+            Ok(self
+                .0
+                .iter()
+                .filter(|f| f.file == file && f.name.rsplit('.').next() == Some(name))
+                .cloned()
+                .collect())
+        }
+        fn functions_in(&self, file: &str) -> Result<Vec<Function>, String> {
+            Ok(self.0.iter().filter(|f| f.file == file).cloned().collect())
+        }
+        fn calls_of(&self, _: &str) -> Result<(Vec<End>, Vec<End>), String> {
+            Ok((Vec::new(), Vec::new()))
+        }
+        fn callers_count(&self, _: &str) -> Result<usize, String> {
+            Ok(0)
+        }
+    }
+
+    fn private_page() -> Value {
+        json!({
+            "project": "Demo", "root": "src",
+            "repo": "D:/private/checkout", "tool": "D:/private/coevon.exe",
+            "map": "D:/private/map.json", "submaps": {"src": {"repo": "D:/private"}},
+            "resolved": {"links": {}, "edges": [], "problems": []}
+        })
+    }
+
+    #[test]
+    fn an_offline_page_keeps_the_relative_scope_without_publisher_paths() {
+        let shared = public_page(private_page());
+        assert_eq!(shared["root"], "src");
+        assert!(!shared.to_string().contains("D:/private"));
+        assert!(shared.get("submaps").is_none());
+
+        // The functions a page goes down to name their files relative to the map's code root, as the map does.
+        let run = Function {
+            key: "demo.server.Server.run".into(),
+            name: "Server.run".into(),
+            file: "src/server.py".into(),
+            kind: "method".into(),
+            line: 3,
+            end_line: 9,
+            linked: true,
+        };
+        let doc: MapDocument = serde_json::from_value(json!({
+            "project": "Demo", "root": "src",
+            "stages": [{"id": "A", "nodes": [{"id": "A1", "title": "x", "code": ["server.py:run"]}]}],
+        }))
+        .unwrap();
+        let drill = offline_drill(
+            &doc,
+            "src",
+            std::slice::from_ref(&run),
+            &[],
+            &Code(vec![run.clone()]),
+            &DrillBudget::default(),
+        )
+        .unwrap();
+        let html = finish_page(private_page(), "Demo", true, "en", |page| {
+            page["drill"] = drill;
+            page["start"] = "A1".into();
+            Ok(())
+        })
+        .unwrap();
+        assert!(!html.contains("D:/private") && !html.contains("D:\\private"));
+        assert!(html.contains(r#""files":["server.py"]"#), "{html}");
+        assert!(html.contains(r#""own":{"A1":[0]}"#));
+        assert!(html.contains(r#""start":"A1""#));
+    }
+
+    #[test]
+    fn a_draft_page_is_made_anyway_and_only_its_caller_hears_what_does_not_match() {
+        let mut raw = private_page();
+        raw["resolved"]["problems"] = json!(["A1 的代码位置 server.py:gone 找不到"]);
+        assert!(finish_page(raw.clone(), "Demo", true, "zh-CN", |_| Ok(())).is_err());
+        let mut heard = Value::Null;
+        let html = finish_page(raw, "Demo", false, "zh-CN", |page| {
+            heard = page["problems"].clone();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(heard[0], "A1 的代码位置 server.py:gone 找不到");
+        assert!(!html.contains("server.py:gone"));
+    }
+
+    #[test]
+    fn a_selection_is_read_as_the_window_reads_it() {
+        let doc: MapDocument = serde_json::from_value(json!({
+            "project": "Demo",
+            "stages": [
+                {"id": "A", "nodes": [{"id": "A1", "title": "a"}, {"id": "A2", "title": "b"}, {"id": "A3", "title": "c"}]},
+                {"id": "B", "nodes": [{"id": "B1", "title": "d"}]},
+            ],
+            "modules": [{"id": "rx-dma", "name": "DMA"}],
+        }))
+        .unwrap();
+        let ids = |spec| selection(&doc, spec);
+        assert_eq!(ids("A1-A3"), ["A1", "A2", "A3"]);
+        assert_eq!(ids("A3..A2"), ["A2", "A3"]);
+        assert_eq!(ids("A1--A2"), ["A1", "A2"]);
+        assert_eq!(ids("A2–B1"), ["A2", "A3", "B1"]);
+        assert_eq!(ids("B1, rx-dma、A1，A1"), ["B1", "rx-dma", "A1"]);
+        assert_eq!(ids("A"), ["A1", "A2", "A3"]);
+        assert!(ids("Z9").is_empty());
+    }
+
+    #[test]
+    fn a_page_is_made_from_a_map_file_in_a_plain_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        fs::create_dir_all(repo.join("docs")).unwrap();
+        fs::write(repo.join("main.py"), "def run():\n    return 1\n").unwrap();
+        let map = repo.join("docs/arch-map.json");
+        let text = json!({
+            "schema": 2, "project": "Demo", "root": ".",
+            "stages": [{"id": "A", "name": "start", "main": true,
+                "nodes": [{"id": "A1", "title": "run", "what": "runs", "code": ["main.py:run"]}]}],
+        })
+        .to_string();
+        fs::write(&map, &text).unwrap();
+        let doc: MapDocument = serde_json::from_str(&text).unwrap();
+        let html = html_page(&map, &doc, text.as_bytes(), None, true, "fr", |_| Ok(())).unwrap();
+        assert!(html.starts_with("<html lang=\"fr\" dir=\"ltr\">"));
+        let private = repo.to_string_lossy().replace('\\', "/");
+        assert!(!html.replace('\\', "/").contains(&private));
+    }
 }

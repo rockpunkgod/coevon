@@ -827,6 +827,60 @@ fn merge_entities(
     }
     Ok(relations::Symbols::new(out))
 }
+
+/// What a failed read of the code means for a person, in the interface language: what to do about it. The window and
+/// the command line say the same; the reader's own codes and words are not for people. `None` when those words name
+/// nothing a person can act on: the caller then says `code-facts-code-couldn-t-be` and keeps the words for its log.
+pub fn plain_failure(e: &str) -> Option<String> {
+    let say = |id| crate::i18n::say(id, &[]);
+    Some(if e.starts_with("ENGINE_UNAVAILABLE") {
+        say("code-facts-code-reading-component-installed")
+    } else if e.starts_with("WORKSPACE_MISMATCH") {
+        say("code-facts-project-s-code-folder")
+    } else if e.starts_with("INDEX_STALE") {
+        say("code-facts-code-folder-has-index")
+    } else if e == "CANCELLED" {
+        say("code-facts-reading-code-was-cancelled")
+    } else if e.contains("TIMEOUT") {
+        say("code-facts-reading-code-timed-out")
+    } else if !e.starts_with(|c: char| c.is_ascii())
+        || crate::first_map::is_own_reason(e)
+        || crate::i18n::original(e) != e
+    {
+        // Already said for a person (the first map's own reasons).
+        e.to_owned()
+    } else {
+        return None;
+    })
+}
+
+#[cfg(test)]
+mod plain_failure_tests {
+    use super::plain_failure;
+    use crate::i18n::say;
+
+    #[test]
+    fn a_failed_read_is_said_without_the_readers_codes() {
+        let missing =
+            plain_failure("ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0").unwrap();
+        assert_eq!(
+            missing,
+            say("code-facts-code-reading-component-installed", &[])
+        );
+        assert!(!missing.contains("ENGINE_UNAVAILABLE") && !missing.contains("CBM"));
+        assert_eq!(
+            plain_failure("TIMEOUT: deadline"),
+            Some(say("code-facts-reading-code-timed-out", &[]))
+        );
+        assert_eq!(
+            plain_failure("ENGINE_ERROR: cannot verify the installed code reader"),
+            None
+        );
+        // Words already meant for a person pass through.
+        assert_eq!(plain_failure("找不到地图").as_deref(), Some("找不到地图"));
+    }
+}
+
 pub mod c_family;
 #[cfg(test)]
 mod entity_tests;

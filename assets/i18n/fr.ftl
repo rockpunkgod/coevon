@@ -3890,3 +3890,334 @@ cbm-missing = Lecteur de code (CBM { $platform } 0.9.0) introuvable ; il doit se
 cbm-not-executable = Le lecteur de code { $path } (CBM { $platform } 0.9.0) ne peut pas s'exécuter : il n'a pas le droit d'exécution. Rendez-le exécutable avec chmod +x, ou relancez l'installation : { $install }
 cbm-unverified = { $path } n'est pas le lecteur de code fixé par Coevon (CBM { $platform } 0.9.0) ; par sécurité, il n'a pas été lancé. Si la variable COEVON_CBM ou ARCHMAP_CBM est définie, supprimez-la ou faites-la pointer vers le lecteur fixé ; sinon, relancez l'installation : { $install }
 open-no-browser = Impossible d'ouvrir un navigateur. Ouvrez la page de la carte dans un navigateur : { $path }
+
+## Shared page (the offline map build --html writes)
+viewer-app-name = Carte d'architecture
+viewer-title = { $project } — carte d'architecture
+viewer-search-placeholder = Rechercher des étapes, interfaces, fichiers ou fonctions
+viewer-search-source-placeholder = Rechercher un nom de fichier ou un chemin de dossier
+viewer-search = Rechercher
+viewer-keys = Raccourcis clavier
+viewer-pane-toggle = Afficher ou masquer le volet des propriétés
+viewer-pane = Volet des propriétés
+viewer-views = Vues
+viewer-commands = Commandes
+viewer-source = Dossiers source
+viewer-functions = Fonctions
+viewer-close = Fermer
+viewer-splitter = Redimensionner le volet des propriétés
+viewer-properties = Propriétés
+viewer-pane-close = Fermer le volet des propriétés
+viewer-zoom-out = Zoom arrière
+viewer-zoom = Zoom
+viewer-zoom-in = Zoom avant
+viewer-canvas-label = Canevas de la carte : faites glisser pour vous déplacer, Ctrl+molette pour zoomer
+viewer-copy-blocked = Le navigateur n'a pas autorisé la copie. Le texte complet est dans l'aperçu à droite ; copiez-le depuis là.
+viewer-nav-toggle = Développer ou réduire la navigation
+viewer-flow-sub = { $counts }, dans l'ordre d'exécution
+viewer-graph-sub = Tous les liens entre sections, étapes et interfaces
+viewer-no-modules-yet = Aucune interface importée pour l'instant
+viewer-changes-sub-list = { $count ->
+    [one] { $count } élément dans la liste de modifications
+   *[other] { $count } éléments dans la liste de modifications
+}
+viewer-changes-sub-history = { $count ->
+    [one] { $count } modification récente
+   *[other] { $count } modifications récentes
+}
+viewer-n-stages = { $count ->
+    [one] { $count } section
+   *[other] { $count } sections
+}
+viewer-n-steps = { $count ->
+    [one] { $count } étape
+   *[other] { $count } étapes
+}
+viewer-n-modules = { $count ->
+    [one] { $count } interface
+   *[other] { $count } interfaces
+}
+viewer-n-mods = { $count ->
+    [one] { $count } module
+   *[other] { $count } modules
+}
+viewer-n-interfaces = { $count ->
+    [one] { $count } interface
+   *[other] { $count } interfaces
+}
+viewer-n-interfaces-short = { $count ->
+    [one] { $count } interface
+   *[other] { $count } interfaces
+}
+viewer-n-files = { $count ->
+    [one] { $count } fichier
+   *[other] { $count } fichiers
+}
+viewer-n-dirs = { $count ->
+    [one] { $count } dossier
+   *[other] { $count } dossiers
+}
+viewer-n-items = { $count ->
+    [one] { $count } élément
+   *[other] { $count } éléments
+}
+viewer-n-functions = { $count ->
+    [one] { $count } fonction
+   *[other] { $count } fonctions
+}
+viewer-functions-found = { $count ->
+    [one] { $count } fonction
+   *[other] { $count } fonctions
+}
+viewer-n-hops = { $count ->
+    [one] { $count } saut
+   *[other] { $count } sauts
+}
+viewer-n-pins = { $count ->
+    [one] { $count } broche
+   *[other] { $count } broches
+}
+viewer-n-selected = { $count ->
+    [one] { $count } élément sélectionné
+   *[other] { $count } éléments sélectionnés
+}
+viewer-selected = Sélection : { $label } ({ $count ->
+    [one] { $count } élément
+   *[other] { $count } éléments
+})
+viewer-nothing-selected = Aucune sélection
+viewer-not-tracing = Aucun traçage
+viewer-downstream-n = Aval : { $count ->
+    [one] { $count } endroit
+   *[other] { $count } endroits
+}
+viewer-upstream-n = Amont : { $count ->
+    [one] { $count } endroit
+   *[other] { $count } endroits
+}
+viewer-code-version = Code { $version }
+viewer-back-to-overview = Retour à la vue d'ensemble du code
+viewer-source-root = Racine du code
+viewer-open-flow = Ouvrir le flux
+viewer-downstream = Aval
+viewer-downstream-tip = Tracer l'aval : ce qu'une modification ici touche
+viewer-upstream = Amont
+viewer-upstream-tip = Tracer l'amont : d'où viennent ses données et ses conditions
+viewer-clear = Effacer
+viewer-clear-tip = Effacer la sélection, le traçage et la recherche
+viewer-hide-overview = Masquer la vue d'ensemble
+viewer-show-overview = Afficher la vue d'ensemble
+viewer-fit = Ajuster à la fenêtre
+viewer-collapse-stages = Replier par section
+viewer-interface-modules = Interfaces
+viewer-all-edges = Tous les liens
+viewer-all-edges-tip = Les liens entre étapes et interfaces sont normalement estompés
+viewer-copy-all = Tout copier ({ $count })
+viewer-copy-all-tip = Copier toute la liste de modifications pour votre agent
+viewer-clear-list = Vider la liste
+viewer-add-to-list = Ajouter à la liste
+viewer-add-to-list-tip = Mettre la sélection et la modification rédigée dans la liste de modifications
+viewer-copy-order = Copier l'ordre de modification
+viewer-main-path = Chemin principal : { $path }
+viewer-hands-over = , transmet { $what }
+viewer-semi = {" "};{" "}
+viewer-colon = {" "}:{" "}
+viewer-paren = ({ $text })
+viewer-jump-to = Aller à { $name }
+viewer-main-path-overview = Vue d'ensemble du chemin principal
+viewer-main-path-legend = Chaque bande est une ligne d’exécution ; les flèches portent ce qui est transmis ; les pointillés rouges sont des boucles
+viewer-select-stage = Section entière
+viewer-select-stage-tip = Sélectionner toutes les étapes de cette section
+viewer-open-stage-functions = Voir les fonctions de cette section
+viewer-uses-modules = Interfaces utilisées : { $names }
+viewer-exit = Sortie : { $exit }
+viewer-side-and-base = Chemins annexes et socle
+viewer-group-other = Autres
+viewer-no-steps = La carte n'a pas encore d'étapes.
+viewer-graph-label = Carte : { $counts }
+viewer-stage-steps = { $steps } : { $titles }
+viewer-name-kind = { $name } ({ $kind })
+viewer-no-modules-title = Pas encore d'interfaces
+viewer-no-modules-how = Demandez à votre agent d'exécuter { $command } pour les importer depuis CubeMX, un manifeste d'extension ou de plugin, package.json, etc., ou écrivez-les à la main d'après ce que trouve { $scan }.
+viewer-import-target = dossier du projet ou fichier de configuration
+viewer-irq = IRQ { $priorities }
+viewer-used-in-steps = Utilisée dans { $count ->
+    [one] { $count } étape
+   *[other] { $count } étapes
+}
+viewer-not-linked = Reliée à aucune étape
+viewer-pin-table = Toutes les broches
+viewer-col-pin = Broche
+viewer-col-signal = Signal
+viewer-col-label = Libellé
+viewer-col-module = Module
+viewer-col-mode = Mode
+viewer-sort-hint = cliquez sur un en-tête de colonne pour trier
+viewer-change-list = Liste de modifications
+viewer-list-empty = La liste est vide
+viewer-list-empty-how = Choisissez un endroit dans Flux, Carte ou Interfaces, écrivez comment le modifier, puis choisissez « Ajouter à la liste ».
+viewer-list-empty-how-2 = Une fois que vous en avez plusieurs, copiez-les toutes ici pour votre agent.
+viewer-item-note = Note de l'élément { $n }
+viewer-goals = Objectifs : { $goals }
+viewer-move-up = Monter
+viewer-move-down = Descendre
+viewer-remove = Retirer
+viewer-remove-tip = Retirer cet élément
+viewer-copy-whole-list = Copier toute la liste ({ $count ->
+    [one] { $count } élément
+   *[other] { $count } éléments
+})
+viewer-recent-changes = Modifications récentes
+viewer-history-empty = Après avoir modifié le code, votre agent exécute coevon record ; l'enregistrement apparaît ici et les étapes touchées sont marquées « modifiée » sur la carte.
+viewer-recent-mark = modifiée
+viewer-folder-path = Chemin du dossier actuel
+viewer-prev-page = Page précédente
+viewer-next-page = Page suivante
+viewer-source-no-match = Aucun fichier ni dossier ne correspond.
+viewer-search-results = Résultats de recherche
+viewer-root-files = Fichiers à la racine
+viewer-browse-by-map = Parcourir par groupes de la carte
+viewer-file-distribution = Répartition des fichiers
+viewer-treemap-hint = La surface indique le nombre de fichiers, sous-dossiers compris · cliquez sur un bloc pour ouvrir son dossier
+viewer-files-here = Fichiers ici
+viewer-treemap-label = Carte proportionnelle des fichiers par dossier
+viewer-open-submap = Ouvrir la carte d'un sous-système
+viewer-file-path = Chemin du fichier
+viewer-relative-path = Chemin relatif
+viewer-copy-relative-path = Copier le chemin relatif
+viewer-copied-relative-path = Chemin relatif copié
+viewer-copy-path-blocked = Le navigateur n'a pas autorisé la copie ; sélectionnez le chemin du fichier et copiez-le vous-même.
+viewer-back-to-folder = Retour à son dossier
+viewer-up-one-level = Remonter d'un niveau
+viewer-top-folders = Dossiers de premier niveau
+viewer-subfolders = Sous-dossiers
+viewer-files = Fichiers
+viewer-pick-something = Choisissez une étape ou une interface
+viewer-pick-how = Maj sélectionne une suite d’étapes ; Ctrl les ajoute une par une.
+viewer-pick-how-2 = Clic droit pour tracer, copier ou ajouter à la liste.
+viewer-interface-module = Interface
+viewer-remove-id = Retirer { $id }
+viewer-remove-from-selection = Retirer de la sélection
+viewer-prop-code = Code
+viewer-prop-state = État
+viewer-prop-timing = Cadence
+viewer-prop-settings = Paramètres
+viewer-prop-records = Enregistrements
+viewer-auto-found = Trouvée automatiquement : { $at }
+viewer-written-in-map = Écrit dans la carte
+viewer-prop-config = Configuration
+viewer-prop-irq = Interruptions
+viewer-irq-priority = préemption { $priority }
+viewer-irq-sub = sous-priorité { $sub }
+viewer-prop-via = Via
+viewer-prop-used-by = Utilisée par
+viewer-prop-match = Noms qui la désignent
+viewer-prev-step = Étape précédente
+viewer-before-this = Avant cette partie
+viewer-next-step = Étape suivante
+viewer-after-this = Après cette partie
+viewer-reach = Portée
+viewer-reach-sub = tracée le long des données et du contrôle
+viewer-how-to-change = Comment le modifier
+viewer-goals-label = Objectifs
+viewer-note-placeholder = Ce qui ne va pas et ce que cela doit devenir (vous pouvez laisser vide et compléter après la copie)
+viewer-change-order = Ordre de modification
+viewer-goals-pick = Objectifs (plusieurs possibles)
+viewer-note = Note
+viewer-copy-order-tip = Copier pour votre agent
+viewer-add-to-list-later = En réunir plusieurs et les transmettre ensemble
+viewer-preview = Aperçu
+viewer-copied-order = Ordre de modification copié ; collez-le à votre agent.
+viewer-added-to-list = Ajouté à la liste de modifications ({ $count ->
+    [one] { $count } élément
+   *[other] { $count } éléments
+}). Copiez tout depuis Modifications.
+viewer-copied-list = Liste de modifications copiée en entier ({ $count ->
+    [one] { $count } élément
+   *[other] { $count } éléments
+}).
+viewer-open-functions = Voir ses fonctions
+viewer-trace-down = Tracer l'aval
+viewer-trace-up = Tracer l'amont
+viewer-add-to-change-list = Ajouter à la liste de modifications
+viewer-copy-ids = Copier les identifiants
+viewer-copied = Copié : { $text }
+viewer-copy-code-locations = Copier les emplacements de code
+viewer-copied-code-locations = Emplacements de code copiés
+viewer-copy-code-location = Copier l'emplacement du code
+viewer-copy-x = Copier { $text }
+viewer-show-in-flow = Afficher dans Flux
+viewer-show-in-modules = Afficher dans Interfaces
+viewer-show-in-graph = Afficher sur la Carte
+viewer-select-whole-stage = Sélectionner toute la section
+viewer-key-esc = Effacer la recherche, le traçage et la sélection ; fermer les menus
+viewer-key-move = Passer d'une étape à l'autre
+viewer-key-range-keys = Maj+flèches / Maj+clic
+viewer-key-range = Sélectionner une suite d'étapes
+viewer-key-add-keys = Ctrl+clic / Ctrl+Espace
+viewer-key-add = Ajouter un par un
+viewer-key-trace = Tracer l'aval / l'amont
+viewer-copy-whole-change-list = Copier toute la liste de modifications
+viewer-key-f6 = Passer entre navigation, contenu et volet des propriétés
+viewer-key-menu-keys = Maj+F10 / touche Menu
+viewer-key-menu = Menu contextuel
+viewer-key-pan-keys = Carte : glisser / molette
+viewer-key-pan = Se déplacer
+viewer-key-zoom-keys = Carte : Ctrl+molette, + / -, 0
+viewer-key-zoom = Zoomer, ajuster à la fenêtre
+viewer-key-drill-in-keys = Double-clic sur une étape
+viewer-key-drill-in = Voir les fonctions de l'étape
+viewer-key-drill-up = Remonter d'un niveau dans la vue des fonctions
+viewer-drill-inferred = déduit du code
+viewer-drill-near = beaucoup de fonctions : cette page ne contient que celles de la carte et leurs appelants et appelées les plus proches
+viewer-drill-path = Position dans la vue des fonctions
+viewer-crumb-map = Carte
+viewer-back = Niveau supérieur
+viewer-copy-location = Copier l'emplacement
+viewer-called-from-n = { $count ->
+    [one] Appelée depuis { $count } endroit
+   *[other] Appelée depuis { $count } endroits
+}
+viewer-calls-n = { $count ->
+    [one] appelle { $count } fonction
+   *[other] appelle { $count } fonctions
+}
+viewer-shared-helpers = { $count ->
+    [one] { $count } fonction utilitaire partagée
+   *[other] { $count } fonctions utilitaires partagées
+} : appelées de beaucoup d’endroits, donc repliées
+viewer-show-more = Afficher { $count } de plus
+viewer-not-in-page = { $count ->
+    [one] { $count } autre n'est pas dans cette page
+   *[other] { $count } autres ne sont pas dans cette page
+}
+viewer-more-not-drawn = { $count } de plus non dessinées.
+viewer-stage-more = Cette section a { $count ->
+    [one] { $count } fonction de plus non dessinée
+   *[other] { $count } fonctions de plus non dessinées
+} ; entrez dans une de ses étapes pour voir toutes ses fonctions.
+viewer-step-no-functions = Cette étape n'a pas d'emplacement de code jusqu'à une fonction.
+viewer-whole-file = Fichier entier
+viewer-whole-file-n = Fichier entier · { $count ->
+    [one] { $count } fonction
+   *[other] { $count } fonctions
+}
+viewer-file-more = Ce fichier a { $count ->
+    [one] { $count } fonction de plus non dessinée
+   *[other] { $count } fonctions de plus non dessinées
+} ; vous pouvez les atteindre depuis les fonctions qui les appellent.
+viewer-function-gone = Cette page ne contient pas cet emplacement ; le code a peut-être changé.
+viewer-belongs-to = Ses étapes
+viewer-copy-fn-order-tip = Copier un ordre de modification pour cette fonction, à coller à votre agent
+viewer-lines-note = Les lignes sont des appels déduits du code ; personne ne les a relus.
+viewer-open-step-functions = Voir les fonctions de cette étape
+viewer-first-n = les { $count } premières affichées
+viewer-drill-landing = Choisissez une section ou une étape pour voir ses fonctions
+viewer-drill-landing-hint = Vous pouvez aussi double-cliquer sur une étape dans Flux, ou taper un nom de fonction dans la recherche.
+
+## Command line: pages that go down to functions
+build-drill-unavailable = Impossible de lire les fonctions et les appels : cette page s'arrête donc aux étapes. { $problem }
+build-drill-included = La page contient { $count ->
+    [one] { $count } fonction
+   *[other] { $count } fonctions
+} et leurs appels : on peut descendre d’une étape jusqu’à n’importe quelle fonction.
