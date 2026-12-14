@@ -17,6 +17,7 @@ pub mod map_edit;
 pub mod map_update;
 pub mod module_edit;
 pub mod module_links;
+pub mod offline_drill;
 pub mod overlay;
 pub mod parallel;
 pub mod preview;
