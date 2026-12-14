@@ -190,10 +190,12 @@ fn a_checkout_is_left_as_it_was_and_its_own_map_is_used_as_it_is() {
     assert_eq!(said(&place.map(&repo, &[]))["kind"], "overview");
     assert_eq!(status(), before);
 
+    // A1's location is an anchor, which only the code reader can check: without one it is not a mismatch.
     let own = json!({
         "schema": 2, "project": "Shop", "root": ".",
         "stages": [{"id": "A", "name": "Orders", "main": true, "nodes": [
-            {"id": "A1", "title": "Create", "what": "Creates an order", "code": ["orders.py:create"]},
+            {"id": "A1", "title": "Create", "what": "Creates an order", "code": ["orders.py"],
+                "anchors": [{"id": "a1", "kind": "file", "file": "orders.py"}]},
             {"id": "A2", "title": "Gone", "what": "Was here once", "code": ["orders.py:gone"]},
         ]}],
     });
@@ -216,6 +218,7 @@ fn a_checkout_is_left_as_it_was_and_its_own_map_is_used_as_it_is() {
     // What no longer matches is said briefly; the page is made anyway.
     assert!(told.contains("don't match in 1 place"), "{told}");
     assert!(told.contains("orders.py:gone"), "{told}");
+    assert!(!told.contains("ENGINE_"), "no machine words: {told}");
     assert_eq!(status(), before, "nothing written into the repository");
 }
 
@@ -463,6 +466,75 @@ fn the_reader_draws_a_first_map_whose_page_goes_down_to_functions() {
     assert_eq!(git(&repo, &["status", "--porcelain", "--ignored"]), before);
     // Drawn again while nobody has touched it.
     assert_eq!(said(&run())["kind"], "draft");
+
+    // A folder's own map is used with the functions read once, its anchors checked against them; in a tree too large
+    // to read, the code is not read at all.
+    let own = place.root.join("own");
+    write(
+        &own,
+        &[
+            ("types.h", "typedef int count_t;\n"),
+            (
+                "util.c",
+                "#include \"types.h\"\ncount_t next(count_t value) { return value + 1; }\n",
+            ),
+            (
+                "docs/arch-map.json",
+                &json!({
+                    "schema": 2, "project": "Own", "root": ".",
+                    "stages": [{"id": "A", "name": "Start", "main": true, "nodes": [
+                        {"id": "A1", "title": "Next", "what": "Adds one", "code": ["util.c"],
+                            "anchors": [{"id": "a1", "kind": "file", "file": "util.c"}]},
+                    ]}],
+                })
+                .to_string(),
+            ),
+        ],
+    );
+    let before = listing(&own);
+    let out = place
+        .coevon()
+        .env("COEVON_TIMINGS", "1")
+        .args(["map", "own", "--no-open", "--json"])
+        .output()
+        .unwrap();
+    let done = said(&out);
+    let told = stderr(&out);
+    assert_eq!(done["kind"], "existing", "{told}");
+    assert!(!told.contains("don't match"), "{told}");
+    let page = fs::read_to_string(done["html"].as_str().unwrap()).unwrap();
+    assert!(page.contains(r#""drill":{"#), "{told}");
+    let phases = |told: &str| -> Vec<String> {
+        told.lines()
+            .skip_while(|l| !l.starts_with("coevon timings"))
+            .skip(1)
+            .filter_map(|l| l.split_whitespace().next().map(str::to_owned))
+            .collect()
+    };
+    assert!(phases(&told).contains(&"index".to_owned()), "{told}");
+    let out = place
+        .coevon()
+        .env("COEVON_TIMINGS", "1")
+        .env("COEVON_MAP_MOST_CODE", "1")
+        .args(["map", "own", "--no-open", "--json"])
+        .output()
+        .unwrap();
+    let done = said(&out);
+    let told = stderr(&out);
+    assert_eq!(done["kind"], "existing", "{told}");
+    assert!(
+        told.contains("too large to read all of its functions"),
+        "{told}"
+    );
+    assert!(!told.contains("don't match"), "{told}");
+    let read = phases(&told);
+    assert!(
+        read.contains(&"count".to_owned())
+            && !read.contains(&"index".to_owned())
+            && !read.contains(&"list".to_owned()),
+        "the code is not read: {told}"
+    );
+    assert_eq!(listing(&own), before, "nothing written into the folder");
 }
 
 /// On macOS and Linux the page is opened with `$BROWSER`; a stand-in says what it was asked to open.

@@ -23,11 +23,11 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
 };
-// A path where a command would go is `coevon map <PATH>`; the map flags then come with it. A command named alone, or
-// nothing at all, is read as before.
+// A path where a command would go is `coevon map <PATH>`, and the map's flags come with it. A command's name is always
+// the command (a folder named like one is written ./check); nothing at all prints the help, as before.
 #[derive(Parser)]
 #[command(name = "coevon", version = option_env!("COEVON_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION")), about = "Coevon 原生架构地图查询")]
-#[command(args_conflicts_with_subcommands = true, arg_required_else_help = true)]
+#[command(arg_required_else_help = true)]
 struct Args {
     #[arg(long, global = true)]
     map: Option<PathBuf>,
@@ -51,20 +51,35 @@ struct Parsed {
 
 impl Args {
     /// The command, with `coevon <PATH>` read as `coevon map <PATH>`. Options without a command or a path ask for one,
-    /// as they always have.
+    /// as they always have; a path or the map's flags go with no other command.
     fn parsed(self) -> Result<Parsed, clap::Error> {
+        use clap::{error::ErrorKind, CommandFactory};
+        let mut cli = Args::command();
         let command = match (self.command, self.path) {
-            (Some(command), _) => command,
+            (Some(_), Some(path)) => {
+                return Err(cli.error(
+                    ErrorKind::ArgumentConflict,
+                    format!(
+                        "a folder ({}) and a command go one at a time: `coevon <PATH>` is `coevon map <PATH>`",
+                        path.display()
+                    ),
+                ))
+            }
+            (Some(_), None) if self.map_flags != oneshot::Flags::default() => {
+                return Err(cli.error(
+                    ErrorKind::ArgumentConflict,
+                    "--no-open, --refresh, --lang, --json, --full and --out go with `coevon map` or `coevon <PATH>`",
+                ))
+            }
+            (Some(command), None) => command,
             (None, Some(path)) => Command::Map(oneshot::Request {
                 path: Some(path),
                 flags: self.map_flags,
             }),
             (None, None) => {
-                use clap::CommandFactory;
-                let mut cli = Args::command();
                 let name = cli.get_name().to_owned();
                 return Err(cli.error(
-                    clap::error::ErrorKind::MissingSubcommand,
+                    ErrorKind::MissingSubcommand,
                     format!("'{name}' requires a subcommand but one was not provided"),
                 ));
             }
@@ -865,7 +880,7 @@ mod tests {
             map_request(&["./check"]).path.as_deref(),
             Some(Path::new("./check"))
         );
-        // A command's name is the command; --repo goes with any command.
+        // A command's name is the command, also after the options every command takes.
         assert!(matches!(
             parse(&["check"]),
             Ok(Parsed {
@@ -875,7 +890,14 @@ mod tests {
         ));
         let repo = parse(&["--repo", "shop", "map"]).ok().unwrap();
         assert_eq!(repo.repo.as_deref(), Some(Path::new("shop")));
-        assert!(matches!(repo.command, Command::Map(_)));
+        assert!(matches!(repo.command, Command::Map(ref r) if r.path.is_none()));
+        assert!(matches!(
+            parse(&["--map", "m.json", "--repo", "shop", "export"]),
+            Ok(Parsed {
+                command: Command::Export { .. },
+                ..
+            })
+        ));
         assert!(matches!(
             parse(&["first-map", "--out", "draft.json"]),
             Ok(Parsed {
@@ -883,8 +905,7 @@ mod tests {
                 ..
             })
         ));
-        // Nothing, or options alone, ask for a command as before. The map's flags don't go with another command: after
-        // them a command's name is a folder's.
+        // Nothing, or options alone, ask for a command as before. A folder or the map's flags go with no other command.
         assert_eq!(
             parse(&[]).err(),
             Some(ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand)
@@ -893,11 +914,12 @@ mod tests {
             parse(&["--repo", "shop"]).err(),
             Some(ErrorKind::MissingSubcommand)
         );
-        assert_eq!(
-            map_request(&["--json", "check"]).path.as_deref(),
-            Some(Path::new("check"))
-        );
-        assert!(parse(&["shop", "check"]).is_err());
-        assert!(parse(&["check", "--json"]).is_err());
+        for args in [
+            &["--json", "check"][..],
+            &["shop", "check"],
+            &["check", "--json"],
+        ] {
+            assert!(parse(args).is_err(), "{args:?}");
+        }
     }
 }

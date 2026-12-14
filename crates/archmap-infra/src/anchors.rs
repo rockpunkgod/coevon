@@ -353,14 +353,26 @@ pub fn with_diagnostics<T>(
     ws: &Workspace,
     prepare: impl FnOnce(Vec<Value>) -> Result<T, String>,
 ) -> Result<T, String> {
-    with_diagnostics_using(doc, ws, None, prepare)
+    with_diagnostics_using(doc, ws, Code::Read, prepare)
 }
-/// `with_diagnostics` with the code already read: `read`, when it is an index of this workspace, is used instead of
-/// reading the code again for the anchors.
+/// The code a map's anchors are checked against.
+#[derive(Clone, Copy)]
+pub enum Code<'a> {
+    /// Read now, for the check.
+    Read,
+    /// Read already: an index of the workspace, used instead of reading the code again (another workspace's index is
+    /// not, and the code is read now). An index read for a command that checks at its end that the code did not change
+    /// (`Index::read_once`) leaves that check to the command.
+    Index(&'a Index),
+    /// Not read, on purpose (too much code, or no code reader): the anchors are not checked and give no rows, and the
+    /// caller says why.
+    Unread,
+}
+/// `with_diagnostics` against the code as `code` says.
 pub fn with_diagnostics_using<T>(
     doc: &MapDocument,
     ws: &Workspace,
-    read: Option<&Index>,
+    code: Code,
     prepare: impl FnOnce(Vec<Value>) -> Result<T, String>,
 ) -> Result<T, String> {
     let owners = doc
@@ -415,9 +427,10 @@ pub fn with_diagnostics_using<T>(
         return prepare(out);
     }
     let fresh;
-    let index = match read.filter(|index| index.matches_workspace(ws)) {
-        Some(index) => Ok(index),
-        None => {
+    let index = match code {
+        Code::Unread => return prepare(out),
+        Code::Index(index) if index.matches_workspace(ws) => Ok(index),
+        Code::Index(_) | Code::Read => {
             fresh = Index::refresh(&Index::installed(), ws);
             fresh.as_ref().map_err(Clone::clone)
         }
@@ -445,10 +458,10 @@ pub fn with_diagnostics_using<T>(
                 vec![]
             };
             for (owner, a) in pending {
-                out.push(diagnose(owner, a, &index, ws, &symbols)?)
+                out.push(diagnose(owner, a, index, ws, &symbols)?)
             }
             let view = prepare(out)?;
-            index.ensure_fresh()?;
+            index.checkpoint()?;
             Ok(view)
         }
     }

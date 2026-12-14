@@ -60,6 +60,7 @@ impl BuildContext {
 }
 /// A code reader found to be the build Coevon pins, and allowed to run. Checking hashes the whole reader (270 MB), so a
 /// command that reads the code once can check it while it does other things and read with it later.
+#[derive(Clone, Debug)]
 pub struct Reader {
     path: PathBuf,
 }
@@ -122,6 +123,8 @@ pub struct Index {
     snapshot: Snapshot,
     /// The private copy the reader read instead of the folder, when it crashed on a file there (see `unreadable`).
     copy: Option<TempDir>,
+    /// Whether the code is checked to be unchanged only at the end, by the command (see `read_once`).
+    checked_at_end: bool,
 }
 impl Index {
     /// The code reader to use: `COEVON_CBM`, then `ARCHMAP_CBM`, then the one installed with this program. On macOS and
@@ -185,30 +188,43 @@ impl Index {
         }
         progress("listing");
         let reader = Reader::check(binary)?;
-        Self::read_with(&reader, ws, build, cancel, progress)
+        Self::read_with(
+            &|| Ok(reader.clone()),
+            ws,
+            build,
+            cancel,
+            progress,
+            false,
+            None,
+        )
     }
-    /// `refresh_reporting` with a reader already checked, so the check (hashing the whole reader) is not done again.
-    pub fn refresh_checked(
-        reader: &Reader,
+    /// Reads the code once, for a command that checks when it is done (`ensure_fresh`) that the code did not change
+    /// while it worked, instead of after each part of the reading as `refresh` does. `reader` gives the checked reader
+    /// (see `Reader`): it is asked for once the files are listed, so a check under way on another thread goes on
+    /// meanwhile, and nothing runs the reader before it has passed. `alongside` runs on a thread of its own while the
+    /// reader reads: it starts once the files are listed, so what it reads of them is what the final check covers.
+    pub fn read_once(
+        reader: &(dyn Fn() -> Result<Reader, String> + Sync),
         ws: &Workspace,
-        build: Option<BuildContext>,
         cancel: Arc<AtomicBool>,
         progress: &(dyn Fn(&'static str) + Sync),
+        alongside: Option<&(dyn Fn() + Sync)>,
     ) -> Result<Self, String> {
         if cancel.load(Ordering::Acquire) {
             return Err("CANCELLED".into());
         }
         progress("listing");
-        Self::read_with(reader, ws, build, cancel, progress)
+        Self::read_with(reader, ws, None, cancel, progress, true, alongside)
     }
     fn read_with(
-        reader: &Reader,
+        reader: &(dyn Fn() -> Result<Reader, String> + Sync),
         ws: &Workspace,
         build: Option<BuildContext>,
         cancel: Arc<AtomicBool>,
         progress: &(dyn Fn(&'static str) + Sync),
+        checked_at_end: bool,
+        alongside: Option<&(dyn Fn() + Sync)>,
     ) -> Result<Self, String> {
-        let binary = reader.path();
         crate::timings::mark("list");
         if !ws.source.starts_with(&ws.repo) {
             return Err("WORKSPACE_MISMATCH: scope outside repository".into());
@@ -225,6 +241,8 @@ impl Index {
             .transpose()
             .map_err(|e| format!("SOURCE_CHANGED: {e}"))?;
         let contents = source_identity(&ws.repo, &ws.source, config.as_deref())?;
+        let reader = reader()?;
+        let binary = reader.path();
         let cache = private_cache(&ws.repo)?;
         // CBM treats an existing directory passed as a project name as a path.
         let name = format!(
@@ -293,14 +311,38 @@ impl Index {
             cancel,
             snapshot,
             copy: None,
+            checked_at_end,
         };
+        match alongside {
+            None => index.read_code(ws, &files, &prefix, progress)?,
+            Some(work) => std::thread::scope(|scope| {
+                let side = scope.spawn(work);
+                let read = index.read_code(ws, &files, &prefix, progress);
+                if let Err(panic) = side.join() {
+                    std::panic::resume_unwind(panic);
+                }
+                read
+            })?,
+        }
+        index.checkpoint()?;
+        Ok(index)
+    }
+    /// Has the reader read the listed `files`, leaving out any it crashes on, and checks what it made.
+    fn read_code(
+        &mut self,
+        ws: &Workspace,
+        files: &[unreadable::File],
+        prefix: &str,
+        progress: &(dyn Fn(&'static str) + Sync),
+    ) -> Result<(), String> {
+        let index = self;
         // A file the reader crashes on is left out, and the rest read from a private copy without it.
-        let mut left_out = unreadable::known(&files);
+        let mut left_out = unreadable::known(files);
         if left_out.len() > unreadable::MOST_LEFT_OUT {
             return Err("ENGINE_ERROR: too many unreadable files".into());
         }
         if !left_out.is_empty() {
-            index.copy = Some(unreadable::copy_without(&ws.repo, &files, &left_out)?);
+            index.copy = Some(unreadable::copy_without(&ws.repo, files, &left_out)?);
         }
         progress("reading");
         crate::timings::mark("index");
@@ -324,7 +366,7 @@ impl Index {
                         match unreadable::find(
                             &index.binary,
                             &ws.repo,
-                            &files,
+                            files,
                             &left_out,
                             &index.cancel,
                         )? {
@@ -333,7 +375,7 @@ impl Index {
                         }
                         progress("reading");
                     }
-                    index.copy = Some(unreadable::copy_without(&ws.repo, &files, &left_out)?);
+                    index.copy = Some(unreadable::copy_without(&ws.repo, files, &left_out)?);
                     // A fresh cache, so nothing the crashed run left there is read again.
                     index.cache = private_cache(&ws.repo)?;
                     index.name = format!(
@@ -380,8 +422,18 @@ impl Index {
                 .coverage_details
                 .insert(field.into(), summary[field].clone());
         }
-        index.ensure_fresh()?;
-        Ok(index)
+        Ok(())
+    }
+    /// After each part of the reading, and of what is made from it: the code must not have changed meanwhile
+    /// (`ensure_fresh`), unless the command checks that once at its end (`read_once`); stopping is still noticed at once.
+    pub(crate) fn checkpoint(&self) -> Result<(), String> {
+        if !self.checked_at_end {
+            return self.ensure_fresh();
+        }
+        if self.cancel.load(Ordering::Acquire) {
+            return Err("CANCELLED".into());
+        }
+        Ok(())
     }
     pub fn ensure_fresh(&self) -> Result<(), String> {
         if self.cancel.load(Ordering::Acquire) {
@@ -691,7 +743,7 @@ impl Index {
         )?;
         let additions = handoffs::collect(&self.repo, &self.definitions()?, &rows, &self.cancel)?;
         let graph = relations::CallGraph::new(&rows, additions)?;
-        self.ensure_fresh()?;
+        self.checkpoint()?;
         Ok(self.calls_cache.get_or_init(|| graph))
     }
     fn entities(&self) -> Result<&relations::Symbols, String> {
@@ -713,7 +765,7 @@ impl Index {
             &self.snapshot.root
         };
         let symbols = merge_entities(rows, parsed, root, &self.name, |f| self.includes(f))?;
-        self.ensure_fresh()?;
+        self.checkpoint()?;
         Ok(self.entities_cache.get_or_init(|| symbols))
     }
 }

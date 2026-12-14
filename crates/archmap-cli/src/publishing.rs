@@ -116,7 +116,7 @@ fn with_project<T>(
     let bound = Bound {
         ws: &ws,
         bytes,
-        read: None,
+        code: anchors::Code::Read,
         checked: false,
         rebind_root: requested.is_some(),
     };
@@ -128,8 +128,8 @@ pub struct Bound<'a> {
     pub ws: &'a Workspace,
     /// The map file as it is on disk.
     pub bytes: &'a [u8],
-    /// The code already read (an index of `ws`): the anchors are checked against it instead of reading the code again.
-    pub read: Option<&'a archmap_infra::facts::Index>,
+    /// The code the anchors are checked against: read now, read already (an index of `ws`), or not read.
+    pub code: anchors::Code<'a>,
     /// The map was drawn and checked against the code just now, so it is not checked again.
     pub checked: bool,
     /// The map's code root is said relative to `ws`, which was asked for instead of the map's own place.
@@ -154,7 +154,7 @@ fn project_page<T>(
     let owners = Ownership::from_map(doc)?.owners(doc, &ws.repo, &ws.source, &ids);
     let mut team = archmap_core::team::profile(doc, Some(&ws.repo))?;
     team["owners"] = owners;
-    anchors::with_diagnostics_using(doc, ws, bound.read, |rows| {
+    anchors::with_diagnostics_using(doc, ws, bound.code, |rows| {
         let (links, warning) = match archmap_infra::module_links::resolve(doc, ws, &rows) {
             Ok(v) => (v, None),
             Err(e) => (json!({}), Some(format!("连接接口模块时出错：{e}"))),
@@ -933,7 +933,7 @@ mod tests {
         let bound = Bound {
             ws: &ws,
             bytes: text.as_bytes(),
-            read: None,
+            code: anchors::Code::Read,
             checked: false,
             rebind_root: false,
         };

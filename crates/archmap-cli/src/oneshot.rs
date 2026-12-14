@@ -10,6 +10,7 @@ use super::publishing::{self, Bound};
 use archmap_core::MapDocument;
 use archmap_infra::{
     activity::{inside, Journal},
+    anchors::Code,
     cancel, evidence,
     facts::{plain_failure, Index, Reader},
     first_map,
@@ -19,6 +20,7 @@ use archmap_infra::{
     repo_group::file as kept,
     timings, Workspace,
 };
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -158,20 +160,10 @@ pub fn run(request: Request, repo: Option<&Path>) -> Result<(), String> {
     let ws = Workspace::for_source(&folder).map_err(|e| plain(&e))?;
     let project = project_name(&ws.source);
     let place = find_place(&ws, flags.out.as_deref())?;
-    let plan = plan(&ws, &place, flags.refresh);
-    let plan = match plan {
-        Ok(plan) => plan,
-        Err(Kept::Unreadable) => {
-            return Err(say(
-                "oneshot-kept-unreadable",
-                &[("path", &place.map.display())],
-            ))
-        }
-        Err(_) => unreachable!("only an unreadable map stops the plan"),
-    };
+    let plan = plan(&ws, &place, flags.refresh)?;
     let cancel = cancel::flag();
     // The reader is checked (its whole file hashed) while the page opens and the files are counted.
-    let reader = check_reader();
+    let reader = Checking::start();
     let page = Arc::new(Page::new(place.page.clone(), &project, lang));
     let mut opened = None;
     if !flags.no_open {
@@ -268,8 +260,8 @@ struct Work<'a> {
     asked: &'a Path,
     place: &'a Place,
     page: &'a Page,
-    /// The reader being checked, when one is installed.
-    reader: Option<JoinHandle<Result<Reader, String>>>,
+    /// The reader, being checked.
+    reader: Checking,
     say: &'a (dyn Fn(&'static str) + Sync),
 }
 
@@ -298,32 +290,17 @@ impl Work<'_> {
         Ok(count.over)
     }
 
-    /// The checked reader, or what is wrong with it in the person's words.
-    fn reader(&mut self) -> Result<Reader, String> {
-        let binary = Index::installed();
-        match self.reader.take() {
-            None => Err(Reader::problem(
-                &Reader::check(&binary).err().unwrap_or_default(),
-            )),
-            Some(checking) => match checking.join() {
-                Ok(Ok(reader)) => Ok(reader),
-                Ok(Err(e)) => Err(Reader::problem(&e)),
-                Err(_) => Err(say("code-facts-code-couldn-t-be", &[])),
-            },
-        }
-    }
-
     /// A first map drawn from the code, or an overview of the folders when the code can't be read in detail.
-    fn draw(mut self, backup: bool) -> Result<Done, String> {
+    fn draw(self, backup: bool) -> Result<Done, String> {
         if self.too_large()? {
             let example = self.asked.display().to_string();
             return self.overview(backup, Fallback::Large(example));
         }
-        let reader = match self.reader() {
-            Ok(reader) => reader,
-            Err(problem) => return self.overview(backup, Fallback::NoReader(problem)),
-        };
+        if let Some(problem) = self.reader.failed() {
+            return self.overview(backup, Fallback::NoReader(problem));
+        }
         let progress = |stage| (self.say)(stage);
+        let reader = || self.reader.get();
         let drawn = first_map::build_with(
             self.ws,
             self.project,
@@ -334,6 +311,11 @@ impl Work<'_> {
         );
         let (map, index) = match drawn {
             Ok(drawn) => drawn,
+            // The check of the reader, done while the files were listed, failed.
+            Err(_) if self.reader.failed().is_some() => {
+                let problem = self.reader.failed().unwrap_or_default();
+                return self.overview(backup, Fallback::NoReader(problem));
+            }
             Err(e) if first_map::is_nothing_to_draw(&e) => {
                 return self.overview(backup, Fallback::NoCode)
             }
@@ -393,7 +375,7 @@ impl Work<'_> {
         }
         write_atomically(&self.place.map, &bytes)?;
         mark_drawn(&self.place.map, &bytes);
-        let doc: MapDocument = serde_json::from_value(map.clone()).map_err(|e| e.to_string())?;
+        let doc = MapDocument::deserialize(&map).map_err(|e| e.to_string())?;
         let files = map["overview"]["files"]
             .as_u64()
             .or_else(|| map["draft"]["coverage"]["files"].as_u64())
@@ -401,18 +383,14 @@ impl Work<'_> {
         let bound = Bound {
             ws: self.ws,
             bytes: &bytes,
-            read: index.as_ref(),
+            code: index.as_ref().map_or(Code::Unread, Code::Index),
             checked: true,
             rebind_root: false,
         };
-        self.page_of(
-            &self.place.map,
-            &doc,
-            map.clone(),
-            &bound,
-            index.as_ref(),
-            self.ws,
-        )?;
+        // Drawing checked at its end that the code did not change while it was read; the page adds nothing from the
+        // code but the functions and calls already read.
+        let page = self.page_of(&self.place.map, &doc, map, &bound, index.as_ref(), self.ws)?;
+        self.put(page)?;
         Ok(Done {
             kind,
             map: self.place.map.clone(),
@@ -423,7 +401,7 @@ impl Work<'_> {
     }
 
     /// The map that was there (`requested`: bound to the folder mapped, for a kept map), with the functions read now.
-    fn existing(mut self, map: &Path, requested: Option<&Path>) -> Result<Done, String> {
+    fn existing(self, map: &Path, requested: Option<&Path>) -> Result<Done, String> {
         let unreadable = |e: &dyn std::fmt::Display| {
             say(
                 "oneshot-map-unreadable",
@@ -431,43 +409,73 @@ impl Work<'_> {
             )
         };
         let bytes = fs::read(map).map_err(|e| unreadable(&e))?;
-        let doc: MapDocument = serde_json::from_slice(&bytes).map_err(|e| unreadable(&e))?;
         let raw: Value = serde_json::from_slice(&bytes).map_err(|e| unreadable(&e))?;
+        let doc = MapDocument::deserialize(&raw).map_err(|e| unreadable(&e))?;
         let ws = Workspace::bind(map, &doc, requested).map_err(|e| plain(&e))?;
         let code = Workspace::for_source(&ws.source).map_err(|e| plain(&e))?;
+        let unread = |problem: &str| {
+            eprintln!(
+                "{}",
+                say("build-drill-unavailable", &[("problem", &problem)])
+            )
+        };
         let mut index = None;
         if self.too_large()? {
             eprintln!("{}", say("oneshot-large-no-drill", &[]));
+        } else if let Some(problem) = self.reader.failed() {
+            unread(&problem);
         } else {
-            match self.reader() {
-                Err(problem) => eprintln!(
-                    "{}",
-                    say("build-drill-unavailable", &[("problem", &problem)])
-                ),
-                Ok(reader) => {
-                    let progress = |stage| (self.say)(stage);
-                    let read =
-                        Index::refresh_checked(&reader, &code, None, cancel::flag(), &progress)
-                            .and_then(|index| {
-                                progress("relating");
-                                timings::mark("relate");
-                                index.warm().map(|()| index)
-                            });
-                    match read {
-                        Ok(read) => index = Some(read),
-                        Err(e) if e == "CANCELLED" => return Err(plain(&e)),
-                        Err(e) => {
-                            let problem = plain_failure(&e)
-                                .unwrap_or_else(|| say("code-facts-code-couldn-t-be", &[]));
-                            eprintln!(
-                                "{}",
-                                say("build-drill-unavailable", &[("problem", &problem)])
-                            );
-                        }
-                    }
-                }
+            let progress = |stage| (self.say)(stage);
+            let reader = || self.reader.get();
+            // Read once; whether the code changed meanwhile is checked once the page is made from it.
+            let read = Index::read_once(&reader, &code, cancel::flag(), &progress, None).and_then(
+                |index| {
+                    progress("relating");
+                    timings::mark("relate");
+                    index.warm()?;
+                    Ok(index)
+                },
+            );
+            match read {
+                Ok(read) => index = Some(read),
+                Err(e) if e == "CANCELLED" => return Err(plain(&e)),
+                Err(e) => unread(&self.reader.failed().unwrap_or_else(|| plain(&e))),
             }
         }
+        let bound = Bound {
+            ws: &ws,
+            bytes: &bytes,
+            code: index.as_ref().map_or(Code::Unread, Code::Index),
+            checked: false,
+            rebind_root: requested.is_some(),
+        };
+        let mut page = self.page_of(map, &doc, raw, &bound, index.as_ref(), &code)?;
+        let changed = match &index {
+            None => None,
+            Some(read) => {
+                timings::mark("check");
+                match read.ensure_fresh() {
+                    Ok(()) => None,
+                    Err(e) if e == "CANCELLED" => return Err(plain(&e)),
+                    Err(e) => Some(e),
+                }
+            }
+        };
+        if let Some(e) = changed {
+            // The code changed while it was read: the page goes no further than the steps.
+            unread(&plain(&e));
+            index = None;
+            let bound = Bound {
+                ws: &ws,
+                bytes: &bytes,
+                code: Code::Unread,
+                checked: false,
+                rebind_root: requested.is_some(),
+            };
+            let raw = serde_json::from_slice(&bytes).map_err(|e| unreadable(&e))?;
+            page = self.page_of(map, &doc, raw, &bound, None, &code)?;
+        }
+        self.put(page)?;
         let files = match &index {
             Some(index) => index
                 .files()
@@ -475,14 +483,6 @@ impl Work<'_> {
                 .count(),
             None => named_files(&doc),
         };
-        let bound = Bound {
-            ws: &ws,
-            bytes: &bytes,
-            read: index.as_ref(),
-            checked: false,
-            rebind_root: requested.is_some(),
-        };
-        self.page_of(map, &doc, raw, &bound, index.as_ref(), &code)?;
         Ok(Done {
             kind: Kind::Existing,
             map: map.to_path_buf(),
@@ -492,8 +492,8 @@ impl Work<'_> {
         })
     }
 
-    /// Writes the page of a map over the placeholder: with the functions and calls when the code was read (`index`, of
-    /// the code `code`), and saying on stderr where an existing map and the code no longer match.
+    /// The page of a map: with the functions and calls when the code was read (`index`, of the code `code`), and where
+    /// an existing map and the code no longer match.
     fn page_of(
         &self,
         path: &Path,
@@ -502,7 +502,7 @@ impl Work<'_> {
         bound: &Bound,
         index: Option<&Index>,
         code: &Workspace,
-    ) -> Result<(), String> {
+    ) -> Result<Made, String> {
         let mut drill = None;
         if let Some(index) = index {
             timings::mark("drill export");
@@ -520,14 +520,10 @@ impl Work<'_> {
             match made {
                 Ok(made) => drill = Some(made),
                 Err(e) if e == "CANCELLED" => return Err(plain(&e)),
-                Err(e) => {
-                    let problem = plain_failure(&e)
-                        .unwrap_or_else(|| say("code-facts-code-couldn-t-be", &[]));
-                    eprintln!(
-                        "{}",
-                        say("build-drill-unavailable", &[("problem", &problem)])
-                    );
-                }
+                Err(e) => eprintln!(
+                    "{}",
+                    say("build-drill-unavailable", &[("problem", &plain(&e))])
+                ),
             }
         }
         (self.say)("page");
@@ -549,6 +545,12 @@ impl Work<'_> {
             Ok(())
         })
         .map_err(|e| plain(&e))?;
+        Ok(Made { html, problems })
+    }
+
+    /// Says briefly where the map and the code don't match, and puts the page over the placeholder.
+    fn put(&self, page: Made) -> Result<(), String> {
+        let problems = page.problems;
         if !problems.is_empty() {
             eprintln!("{}", say("oneshot-problems", &[("count", &problems.len())]));
             for problem in problems.iter().take(PROBLEMS_SAID) {
@@ -565,12 +567,18 @@ impl Work<'_> {
             }
         }
         timings::mark("write");
-        if !self.page.finish(&html)? {
+        if !self.page.finish(&page.html)? {
             // Stopped meanwhile: the page says so, and the program ends as stopped.
             return Err(plain("CANCELLED"));
         }
         Ok(())
     }
+}
+
+/// A page made, and where its map and the code don't match.
+struct Made {
+    html: String,
+    problems: Vec<String>,
 }
 
 /// Why a folder overview is drawn instead of a first map.
@@ -581,18 +589,58 @@ enum Fallback {
     NoCode,
 }
 
-/// Starts checking the installed reader on its own thread, when there is one.
-fn check_reader() -> Option<JoinHandle<Result<Reader, String>>> {
-    let binary = Index::installed();
-    if !binary.is_file() {
-        return None;
+/// The installed code reader, checked (its whole file hashed) on a thread of its own from the start, so the page opens
+/// and the files are counted and listed meanwhile; asked for when the code is about to be read.
+struct Checking {
+    thread: Mutex<Option<JoinHandle<Result<Reader, String>>>>,
+    done: std::sync::OnceLock<Result<Reader, String>>,
+}
+
+impl Checking {
+    fn start() -> Self {
+        let binary = Index::installed();
+        let checking = Self {
+            thread: Mutex::new(None),
+            done: std::sync::OnceLock::new(),
+        };
+        if !binary.is_file() {
+            // Nothing to check: what is missing is said at once (no hashing).
+            let _ = checking.done.set(Reader::check(&binary));
+            return checking;
+        }
+        *checking.thread.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(std::thread::spawn(move || {
+                let start = Instant::now();
+                let checked = Reader::check(&binary);
+                timings::record("reader check", start.elapsed());
+                checked
+            }));
+        checking
     }
-    Some(std::thread::spawn(move || {
-        let start = Instant::now();
-        let checked = Reader::check(&binary);
-        timings::record("reader check", start.elapsed());
-        checked
-    }))
+
+    /// The checked reader, waiting for the check if it is still under way.
+    fn get(&self) -> Result<Reader, String> {
+        self.done
+            .get_or_init(|| {
+                let thread = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take();
+                timings::mark("reader wait");
+                let checked = match thread.map(JoinHandle::join) {
+                    Some(Ok(checked)) => checked,
+                    _ => Err("ENGINE_UNAVAILABLE".into()),
+                };
+                timings::mark("index");
+                checked
+            })
+            .clone()
+    }
+
+    /// What is wrong with the reader in the person's words, once the check has failed.
+    fn failed(&self) -> Option<String> {
+        match self.done.get() {
+            Some(Err(e)) => Some(Reader::problem(e)),
+            _ => None,
+        }
+    }
 }
 
 /// A failure in the person's words: what the code reader and the checks say is put plainly, and words already meant for
@@ -658,9 +706,9 @@ fn kept_place(ws: &Workspace) -> Result<PathBuf, String> {
     })
 }
 
-/// How the folder's map is had: the repository's own, the kept one, or drawn now. `Err` when the kept map can't be read
-/// and `refresh` was not asked for.
-fn plan(ws: &Workspace, place: &Place, refresh: bool) -> Result<Plan, Kept> {
+/// How the folder's map is had: the repository's own, the kept one, or drawn now. A kept map that can't be read is
+/// drawn over only when `refresh` asks for it.
+fn plan(ws: &Workspace, place: &Place, refresh: bool) -> Result<Plan, String> {
     let own = ws.source.join("docs/arch-map.json");
     if own.is_file() {
         return Ok(Plan::Repository(own));
@@ -670,7 +718,10 @@ fn plan(ws: &Workspace, place: &Place, refresh: bool) -> Result<Plan, Kept> {
         Kept::Worked if refresh => Ok(Plan::Draw { backup: true }),
         Kept::Worked => Ok(Plan::Kept),
         Kept::Unreadable if refresh => Ok(Plan::Draw { backup: true }),
-        Kept::Unreadable => Err(Kept::Unreadable),
+        Kept::Unreadable => Err(say(
+            "oneshot-kept-unreadable",
+            &[("path", &place.map.display())],
+        )),
     }
 }
 
@@ -810,7 +861,14 @@ fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
 
 /// Says on stderr what the work is doing, as the first map does: `[m:ss] words`.
 fn progress(started: Instant) -> impl Fn(&'static str) + Sync {
+    let last = Mutex::new("");
     move |stage: &'static str| {
+        let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+        // Listing the files right after counting them is the same step to a person.
+        if stage == *last || (stage == "listing" && *last == "counting") {
+            return;
+        }
+        *last = stage;
         let id = match stage {
             "counting" => "oneshot-stage-counting",
             "page" => "oneshot-stage-page",

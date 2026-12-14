@@ -96,8 +96,10 @@ mod tests {
     fn a_phase_ends_where_the_next_starts_and_adds_up_when_it_comes_again() {
         let start = Instant::now();
         let ms = Duration::from_millis;
-        let mut book = Book::default();
-        book.open = Some(("index", start));
+        let mut book = Book {
+            open: Some(("index", start)),
+            ..Book::default()
+        };
         book.close(start + ms(30));
         book.open = Some(("draft", start + ms(30)));
         book.add("open", ms(7), true);

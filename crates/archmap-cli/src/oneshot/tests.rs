@@ -153,7 +153,14 @@ fn a_first_map_nobody_touched_is_drawn_again_and_anything_else_is_kept() {
     assert_eq!(plan(&ws, &place, false), draw);
 
     fs::write(&place.map, "{not json").unwrap();
-    assert_eq!(plan(&ws, &place, false), Err(Kept::Unreadable));
+    assert_eq!(kept_state(&place.map, &ws.repo), Kept::Unreadable);
+    assert_eq!(
+        plan(&ws, &place, false),
+        Err(say(
+            "oneshot-kept-unreadable",
+            &[("path", &place.map.display())]
+        ))
+    );
     assert_eq!(plan(&ws, &place, true), Ok(Plan::Draw { backup: true }));
 
     // The repository's own map comes first, and is never drawn over.

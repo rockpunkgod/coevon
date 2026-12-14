@@ -217,7 +217,7 @@ pub fn count_files(
                 entry.pop();
             }
             seen += 1;
-            if seen % 4096 == 0 && stopped() {
+            if seen.is_multiple_of(4096) && stopped() {
                 break Err("CANCELLED".to_owned());
             }
             if !entry.is_empty() && !add(&String::from_utf8_lossy(&entry)) {
