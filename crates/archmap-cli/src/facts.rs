@@ -105,8 +105,12 @@ pub fn run(request: Request, repo: &Path) -> Result<bool, String> {
                 Ok::<_, String>(file)
             })
             .transpose()?;
-        let index =
-            Index::refresh_with_context(&Index::installed(), &Workspace { repo, source }, build)?;
+        let index = Index::refresh_controlled(
+            &Index::installed(),
+            &Workspace { repo, source },
+            build,
+            archmap_infra::cancel::flag(),
+        )?;
         let snapshot = json!(index.snapshot());
         let query = SymbolQuery {
             symbol: request.symbol,

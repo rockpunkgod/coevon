@@ -36,6 +36,7 @@ pub fn revision(path: &Path, contents: &[u8]) -> Result<String, String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
+#[cfg(windows)]
 pub(crate) fn lock_folder() -> Result<PathBuf, String> {
     let base = env::var_os("LOCALAPPDATA")
         .or_else(|| env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }))
@@ -51,6 +52,11 @@ pub(crate) fn lock_folder() -> Result<PathBuf, String> {
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| base.join("arch-map"));
     Ok(data.join("locks"))
+}
+/// Locks sit in the state folder; the activity records go beside them (`activity::root`).
+#[cfg(not(windows))]
+pub(crate) fn lock_folder() -> Result<PathBuf, String> {
+    Ok(crate::paths::state_dir()?.join("locks"))
 }
 pub(crate) fn guard(path: &Path) -> Result<fs::File, String> {
     let folder = lock_folder()?;

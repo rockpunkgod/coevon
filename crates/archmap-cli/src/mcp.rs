@@ -216,7 +216,7 @@ fn invoke(
         "changes" => changes_now(&doc, &ws, args, code),
         "library" => library(path, &doc.project, args),
         "first_map" => {
-            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let cancel = archmap_infra::cancel::flag();
             let (map, index) =
                 archmap_infra::first_map::build_in(&ws, &doc.project, "zh-CN", cancel, &|_| ())?;
             *code = index;
@@ -246,7 +246,13 @@ fn code_index<'a>(ws: &Workspace, code: &'a mut Option<Index>) -> Result<&'a Ind
         *code = None;
     }
     if code.is_none() {
-        let index = Index::refresh(&Index::installed(), ws)?;
+        // A client stopping the server (SIGTERM) stops a reading in progress too.
+        let index = Index::refresh_controlled(
+            &Index::installed(),
+            ws,
+            None,
+            archmap_infra::cancel::flag(),
+        )?;
         index.warm()?;
         *code = Some(index);
     }

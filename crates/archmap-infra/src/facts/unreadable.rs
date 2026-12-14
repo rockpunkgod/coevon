@@ -34,8 +34,15 @@ pub(super) fn crashed(status: &ExitStatus) -> bool {
     }
     #[cfg(unix)]
     {
+        use nix::sys::signal::Signal::*;
         use std::os::unix::process::ExitStatusExt;
-        status.signal().is_some()
+        // Only a signal the reader brings on itself. A kill from outside (the out-of-memory killer, macOS refusing to
+        // run it, Ctrl-C, a request to stop) says nothing about the file being read, and must not mark it unreadable.
+        status.signal().is_some_and(|signal| {
+            [SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT]
+                .map(|s| s as i32)
+                .contains(&signal)
+        })
     }
 }
 
@@ -54,8 +61,19 @@ fn store() -> Option<PathBuf> {
     if cfg!(test) {
         return None;
     }
-    let base = std::env::var_os("LOCALAPPDATA")?;
-    Some(PathBuf::from(base).join("ArchMap/fact-cache/unreadable-cbm-0.9.0.json"))
+    #[cfg(windows)]
+    {
+        let base = std::env::var_os("LOCALAPPDATA")?;
+        Some(PathBuf::from(base).join("ArchMap/fact-cache/unreadable-cbm-0.9.0.json"))
+    }
+    #[cfg(not(windows))]
+    {
+        Some(
+            crate::paths::cache_dir()
+                .ok()?
+                .join("fact-cache/unreadable-cbm-0.9.0.json"),
+        )
+    }
 }
 
 fn load(path: &Path) -> BTreeSet<String> {
@@ -313,6 +331,28 @@ mod tests {
         );
         fs::write(&path, "{not json").unwrap();
         assert!(load(&path).is_empty());
+    }
+
+    /// On macOS and Linux only the signals a program brings on itself are a crash: a kill from outside is not.
+    #[cfg(unix)]
+    #[test]
+    fn only_a_signal_of_its_own_is_a_crash() {
+        use nix::sys::signal::Signal::*;
+        use std::os::unix::process::ExitStatusExt;
+        // A raw wait status: the signal in the low seven bits (0x80 marks a core dump), an exit code in the next byte.
+        let status = |raw: i32| ExitStatus::from_raw(raw);
+        for own in [SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT] {
+            assert!(crashed(&status(own as i32)), "{own}");
+            assert!(
+                crashed(&status(own as i32 | 0x80)),
+                "{own} with a core dump"
+            );
+        }
+        for outside in [SIGKILL, SIGTERM, SIGINT, SIGHUP, SIGPIPE] {
+            assert!(!crashed(&status(outside as i32)), "{outside}");
+        }
+        assert!(!crashed(&status(1 << 8)), "exit code 1");
+        assert!(!crashed(&status(0)), "success");
     }
 
     /// The real reader on a file that crashes it: found among others, and the rest read without it. Needs the pinned
