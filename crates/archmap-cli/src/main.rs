@@ -7,6 +7,7 @@ mod interrupt;
 mod lookup;
 mod mcp;
 mod offline_viewer;
+mod oneshot;
 mod publishing;
 mod scan;
 mod task;
@@ -22,15 +23,58 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
 };
+// A path where a command would go is `coevon map <PATH>`; the map flags then come with it. A command named alone, or
+// nothing at all, is read as before.
 #[derive(Parser)]
 #[command(name = "coevon", version = option_env!("COEVON_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION")), about = "Coevon 原生架构地图查询")]
+#[command(args_conflicts_with_subcommands = true, arg_required_else_help = true)]
 struct Args {
     #[arg(long, global = true)]
     map: Option<PathBuf>,
     #[arg(long, global = true)]
     repo: Option<PathBuf>,
+    /// A folder to map and open in the browser, as `coevon map <PATH>` (a folder named like a command: ./check)
+    #[arg(value_name = "PATH")]
+    path: Option<PathBuf>,
+    #[command(flatten)]
+    map_flags: oneshot::Flags,
     #[command(subcommand)]
+    command: Option<Command>,
+}
+
+/// The command line as read: the command to run, with the options every command takes.
+struct Parsed {
+    map: Option<PathBuf>,
+    repo: Option<PathBuf>,
     command: Command,
+}
+
+impl Args {
+    /// The command, with `coevon <PATH>` read as `coevon map <PATH>`. Options without a command or a path ask for one,
+    /// as they always have.
+    fn parsed(self) -> Result<Parsed, clap::Error> {
+        let command = match (self.command, self.path) {
+            (Some(command), _) => command,
+            (None, Some(path)) => Command::Map(oneshot::Request {
+                path: Some(path),
+                flags: self.map_flags,
+            }),
+            (None, None) => {
+                use clap::CommandFactory;
+                let mut cli = Args::command();
+                let name = cli.get_name().to_owned();
+                return Err(cli.error(
+                    clap::error::ErrorKind::MissingSubcommand,
+                    format!("'{name}' requires a subcommand but one was not provided"),
+                ));
+            }
+        };
+        Ok(Parsed {
+            map: self.map,
+            repo: self.repo,
+            command,
+        })
+    }
 }
 #[derive(clap::Args)]
 struct EditArgs {
@@ -41,6 +85,8 @@ struct EditArgs {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Map a folder and open it in the browser: its stages, steps, functions and calls, from the code (no model)
+    Map(oneshot::Request),
     Team(team::Request),
     #[command(alias = "task")]
     Worktask(task::Request),
@@ -343,7 +389,10 @@ fn render_impact(
     }
     output.push('\n');
 }
-fn run(args: Args) -> Result<(), String> {
+fn run(args: Parsed) -> Result<(), String> {
+    if let Command::Map(req) = args.command {
+        return oneshot::run(req, args.repo.as_deref());
+    }
     if let Command::Team(req) = args.command {
         return team::run(req, args.repo.as_deref().unwrap_or(Path::new(".")));
     }
@@ -465,7 +514,8 @@ fn run(args: Args) -> Result<(), String> {
     let doc: MapDocument =
         serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", full.display()))?;
     let result = match args.command {
-        Command::Team(_)
+        Command::Map(_)
+        | Command::Team(_)
         | Command::Worktask(_)
         | Command::InstallApp(_)
         | Command::Shortcut(_)
@@ -746,7 +796,8 @@ fn main() {
     }
     #[cfg(unix)]
     interrupt::install();
-    let result = run(Args::parse());
+    let args = Args::parse().parsed().unwrap_or_else(|e| e.exit());
+    let result = run(args);
     #[cfg(unix)]
     if archmap_infra::cancel::requested() {
         // Stopped by Ctrl-C or a request to stop: the reader is stopped and its folders removed by now.
@@ -755,5 +806,98 @@ fn main() {
     if let Err(e) = result {
         eprintln!("{e}");
         std::process::exit(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::error::ErrorKind;
+
+    fn parse(args: &[&str]) -> Result<Parsed, ErrorKind> {
+        Args::try_parse_from(std::iter::once("coevon").chain(args.iter().copied()))
+            .and_then(Args::parsed)
+            .map_err(|e| e.kind())
+    }
+
+    fn map_request(args: &[&str]) -> oneshot::Request {
+        match parse(args) {
+            Ok(Parsed {
+                command: Command::Map(request),
+                ..
+            }) => request,
+            _ => panic!("not read as coevon map: {args:?}"),
+        }
+    }
+
+    #[test]
+    fn a_path_where_a_command_goes_is_mapped_and_commands_are_read_as_before() {
+        assert_eq!(map_request(&["map"]), oneshot::Request::default());
+        let all = map_request(&[
+            "map",
+            "../shop",
+            "--no-open",
+            "--refresh",
+            "--lang",
+            "fr",
+            "--json",
+            "--full",
+            "--out",
+            "maps",
+        ]);
+        assert_eq!(all.path.as_deref(), Some(Path::new("../shop")));
+        assert_eq!(
+            all.flags,
+            oneshot::Flags {
+                no_open: true,
+                refresh: true,
+                lang: Some("fr".into()),
+                json: true,
+                full: true,
+                out: Some("maps".into()),
+            }
+        );
+        // The shorthand takes the same flags.
+        let short = map_request(&["../shop", "--json", "--no-open"]);
+        assert_eq!(short.path.as_deref(), Some(Path::new("../shop")));
+        assert!(short.flags.json && short.flags.no_open && !short.flags.full);
+        assert_eq!(
+            map_request(&["./check"]).path.as_deref(),
+            Some(Path::new("./check"))
+        );
+        // A command's name is the command; --repo goes with any command.
+        assert!(matches!(
+            parse(&["check"]),
+            Ok(Parsed {
+                command: Command::Check,
+                ..
+            })
+        ));
+        let repo = parse(&["--repo", "shop", "map"]).ok().unwrap();
+        assert_eq!(repo.repo.as_deref(), Some(Path::new("shop")));
+        assert!(matches!(repo.command, Command::Map(_)));
+        assert!(matches!(
+            parse(&["first-map", "--out", "draft.json"]),
+            Ok(Parsed {
+                command: Command::FirstMap { .. },
+                ..
+            })
+        ));
+        // Nothing, or options alone, ask for a command as before. The map's flags don't go with another command: after
+        // them a command's name is a folder's.
+        assert_eq!(
+            parse(&[]).err(),
+            Some(ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand)
+        );
+        assert_eq!(
+            parse(&["--repo", "shop"]).err(),
+            Some(ErrorKind::MissingSubcommand)
+        );
+        assert_eq!(
+            map_request(&["--json", "check"]).path.as_deref(),
+            Some(Path::new("check"))
+        );
+        assert!(parse(&["shop", "check"]).is_err());
+        assert!(parse(&["check", "--json"]).is_err());
     }
 }

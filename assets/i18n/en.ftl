@@ -2851,6 +2851,8 @@ overview-choose-folder = Choose a folder to open its map
 overview-folder-only = This step covers files in the current folder. Open a file from its code location.
 overview-no-index = Folder overviews have no function index. Open a submap to explore functions and changes.
 overview-summary = The source tree contains { $files } files in { $dirs } subdirectories. Links show Kbuild rules. Open a folder to explore it.
+overview-summary-folders = The folder contains { $files } files in { $dirs } subdirectories. Open a folder to explore it.
+overview-empty-folder = This folder has no files to put on a map.
 overview-count = Files in this group · { $files }
 overview-lane = Source tree
 overview-root = Top-level files
@@ -4216,3 +4218,53 @@ build-drill-included = The page carries { $count ->
     [one] 1 function
    *[other] { $count } functions
 } and the calls among them, so you can go from a step down to any function.
+
+## Command line: from a folder to its map in one command (coevon map)
+oneshot-unknown-language = There is no interface language “{ $lang }”. Choose one of: zh-CN, en, fr, es, ru, ar.
+oneshot-not-a-folder = There is no folder { $path }. To map a folder, name it: coevon map path/to/project. For the other commands, see coevon --help.
+oneshot-too-broad = { $path } is your home folder, a folder above it or the root of a drive, so it holds far more than one project. Map a project folder instead, such as: coevon map path/to/project. To map it anyway, add --full.
+oneshot-out-not-folder = { $path } is a file; --out needs a folder.
+oneshot-no-place = Coevon can't tell where to keep the map. { $problem }Name a folder with --out <folder>.
+oneshot-place-in-repo = The folder for the map, { $path }, overlaps this repository, and Coevon never writes into a repository. Set COEVON_MAPS to a folder outside it, or name one with --out <folder>.
+oneshot-kept-unreadable = The map kept for this folder, { $path }, can't be read. Add --refresh to draw a new one; the old file stays beside it.
+oneshot-map-unreadable = The map { $path } can't be read: { $problem }
+oneshot-using-repo-map = Using the repository's own map, docs/arch-map.json
+oneshot-repo-map-not-redrawn = A repository's own map is never redrawn, so --refresh doesn't apply to it; it was used as it is.
+oneshot-using-kept-map = Using the map kept for this folder: it may have changes from a person or an agent. To draw it again from the code, add --refresh (the current map stays beside it).
+oneshot-kept-backup = The earlier map was kept as { $path }.
+oneshot-large = This repository is too large to read all of its code at once, so the map is a folder overview. To see a part of it in detail, map a subfolder, such as: coevon map { $example }. To read all of it, add --full.
+oneshot-large-no-drill = This repository is too large to read all of its functions at once, so the page goes no further than the steps. Add --full to include them.
+oneshot-no-reader = The code reader can't be used, so the map is a folder overview without functions. { $problem }
+oneshot-no-code = Nothing here could go on a map as functions (it may all be tests, examples or a language the code reader doesn't know), so the map is a folder overview.
+oneshot-problems = The map and the code don't match in { $count ->
+    [one] 1 place
+   *[other] { $count } places
+}; the page shows the map as it is:
+oneshot-problems-more = …and { $count } more
+oneshot-stage-counting = Counting the files
+oneshot-stage-page = Making the page
+oneshot-done = { $project }: { $stages ->
+    [one] 1 stage
+   *[other] { $stages } stages
+}, { $steps ->
+    [one] 1 step
+   *[other] { $steps } steps
+}, { $files ->
+    [one] 1 file
+   *[other] { $files } files
+}, { $seconds } s. Page: { $path }
+oneshot-done-overview = Folder overview of { $project }: { $stages ->
+    [one] 1 stage
+   *[other] { $stages } stages
+}, { $steps ->
+    [one] 1 step
+   *[other] { $steps } steps
+}, { $files ->
+    [one] 1 file
+   *[other] { $files } files
+}, { $seconds } s. Page: { $path }
+oneshot-page-drawing = Drawing the map of { $project }…
+oneshot-page-drawing-note = This page turns into the map as soon as it is ready.
+oneshot-page-stopped = Drawing the map of { $project } was stopped
+oneshot-page-stopped-note = Run coevon map again to draw it.
+oneshot-page-failed = The map of { $project } couldn't be drawn

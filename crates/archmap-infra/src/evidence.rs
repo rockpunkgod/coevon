@@ -104,6 +104,11 @@ fn safe_file(root: &Path, file: &str) -> Result<PathBuf, String> {
     }
     Ok(candidate)
 }
+/// Whether a folder outside Git leaves this entry out when its files are listed: caches, installed packages, and build
+/// output folders.
+pub(crate) fn left_out(name: &str, dir: bool) -> bool {
+    ignore(name) || (dir && matches!(name, "bin" | "obj" | "build"))
+}
 fn list_fs(root: &Path, dir: &Path, files: &mut BTreeSet<String>) -> Result<(), String> {
     for e in fs::read_dir(dir).map_err(err)? {
         let e = e.map_err(err)?;
@@ -114,8 +119,7 @@ fn list_fs(root: &Path, dir: &Path, files: &mut BTreeSet<String>) -> Result<(), 
             continue;
         }
         if e.file_type().map_err(err)?.is_dir() {
-            if !matches!(&*s, "bin" | "obj" | "build") && dunce::canonicalize(&p).map_err(err)? == p
-            {
+            if !left_out(&s, true) && dunce::canonicalize(&p).map_err(err)? == p {
                 list_fs(root, &p, files)?;
             }
         } else {
@@ -128,6 +132,141 @@ fn list_fs(root: &Path, dir: &Path, files: &mut BTreeSet<String>) -> Result<(), 
         }
     }
     Ok(())
+}
+/// How many files the code reader would list in a folder, and how many of those it reads as code (see `FileCount`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FileCount {
+    pub files: usize,
+    pub code: usize,
+    /// Counting stopped because a limit was passed: the counts are only that far.
+    pub over: bool,
+}
+
+/// Whether a listed file is one the reader looks at (see `source_identity`): not in a cache or a package folder, not a
+/// build product, not the map's own generated pages.
+fn listed(file: &str) -> bool {
+    let suffix = Path::new(file)
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    !(file.split('/').any(ignore)
+        || matches!(file, "docs/arch-map.md" | "docs/arch-map.html")
+        || PRODUCTS.split_whitespace().any(|s| s == suffix))
+}
+
+/// Counts the files the code reader would read in `scope` the way it lists them (Git's tracked and unignored files in a
+/// checkout; otherwise a walk that leaves out caches, installed packages and build output), without reading any of
+/// them. Counting stops once there are more than `most_files` files or more than `most_code` the reader reads as code,
+/// so a huge tree (a home folder, a monorepo) costs a moment.
+pub fn count_files(
+    repo: &Path,
+    scope: &Path,
+    most_files: usize,
+    most_code: usize,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<FileCount, String> {
+    use std::{io::BufRead, process::Stdio, sync::atomic::Ordering};
+    let mut count = FileCount::default();
+    // Takes one file; false once a limit is passed.
+    let mut add = |file: &str| {
+        if listed(file) {
+            count.files += 1;
+            if crate::facts::is_source_file(file) {
+                count.code += 1;
+            }
+        }
+        count.over = count.files > most_files || count.code > most_code;
+        !count.over
+    };
+    let stopped = || cancel.load(Ordering::Acquire);
+    if repo.join(".git").exists() {
+        let rel = scope
+            .strip_prefix(repo)
+            .map_err(err)?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let mut child = crate::git::command()
+            .arg("-C")
+            .arg(repo)
+            .args([
+                "--literal-pathspecs",
+                "ls-files",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+                if rel.is_empty() { "." } else { &rel },
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("git: {e}"))?;
+        let mut out = std::io::BufReader::new(child.stdout.take().ok_or("git: no output")?);
+        let mut entry = Vec::new();
+        let mut seen = 0usize;
+        let ended = loop {
+            entry.clear();
+            match out.read_until(0, &mut entry) {
+                Ok(0) => break Ok(()),
+                Ok(_) => {}
+                Err(e) => break Err(err(e)),
+            }
+            if entry.last() == Some(&0) {
+                entry.pop();
+            }
+            seen += 1;
+            if seen % 4096 == 0 && stopped() {
+                break Err("CANCELLED".to_owned());
+            }
+            if !entry.is_empty() && !add(&String::from_utf8_lossy(&entry)) {
+                break Ok(());
+            }
+        };
+        drop(out);
+        if count.over || ended.is_err() {
+            // Git has more to say, but nothing more is needed.
+            let _ = child.kill();
+        }
+        let status = child.wait().map_err(err)?;
+        ended?;
+        if !count.over && !status.success() {
+            return Err("Git checkout cannot be inspected".into());
+        }
+        return Ok(count);
+    }
+    let mut dirs = vec![scope.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        if stopped() {
+            return Err("CANCELLED".into());
+        }
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if dir == scope => return Err(err(e)),
+            // A folder that can't be listed is left to the reader to say so.
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            // `is_dir` is false for links and junctions: like the reader, the walk does not follow them.
+            if left_out(&name, kind.is_dir()) {
+                continue;
+            }
+            if kind.is_dir() {
+                dirs.push(entry.path());
+            } else if let Ok(rel) = entry.path().strip_prefix(repo) {
+                if !add(&rel.to_string_lossy().replace('\\', "/")) {
+                    return Ok(count);
+                }
+            }
+        }
+    }
+    Ok(count)
 }
 pub fn identity(repo: &Path, scope: &Path) -> Result<Value, String> {
     let mut state = source_identity(repo, scope, None)?;
@@ -674,5 +813,99 @@ mod snapshot_tests {
             assert_eq!(snapshot.gaps, gaps);
             assert_eq!(snapshot.workspace_snapshot, expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod count_tests {
+    use super::{count_files, FileCount};
+    use std::{fs, path::Path, sync::atomic::AtomicBool};
+
+    fn write(root: &Path, files: &[&str]) {
+        for file in files {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "x\n").unwrap();
+        }
+    }
+
+    const FILES: [&str; 9] = [
+        "src/main.c",
+        "src/util.h",
+        "README.md",
+        "docs/guide.md",
+        "node_modules/pkg/index.js",
+        "build/out.c",
+        "lib/build/gen.py",
+        "app.exe",
+        "tools/run.py",
+    ];
+
+    #[test]
+    fn a_plain_folder_is_counted_as_the_reader_lists_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(tmp.path()).unwrap();
+        write(&root, &FILES);
+        let no = AtomicBool::new(false);
+        let all = count_files(&root, &root, 100, 100, &no).unwrap();
+        // Packages, build output and products are not listed; three of the rest are code.
+        assert_eq!(
+            all,
+            FileCount {
+                files: 5,
+                code: 3,
+                over: false
+            }
+        );
+        let sub = count_files(&root, &root.join("src"), 100, 100, &no).unwrap();
+        assert_eq!(
+            sub,
+            FileCount {
+                files: 2,
+                code: 2,
+                over: false
+            }
+        );
+        // Counting stops just past a limit.
+        let few = count_files(&root, &root, 100, 1, &no).unwrap();
+        assert!(few.over && few.code == 2, "{few:?}");
+        let few = count_files(&root, &root, 2, 100, &no).unwrap();
+        assert!(few.over && few.files == 3, "{few:?}");
+        assert_eq!(
+            count_files(&root, &root, 100, 100, &AtomicBool::new(true)).unwrap_err(),
+            "CANCELLED"
+        );
+    }
+
+    #[test]
+    fn a_checkout_is_counted_from_gits_listing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(tmp.path()).unwrap();
+        crate::git::run(&root, &["init", "-q"]).unwrap();
+        write(&root, &FILES);
+        write(&root, &["ignored/skip.c", "src/more.c"]);
+        fs::write(root.join(".gitignore"), "ignored/\n").unwrap();
+        let no = AtomicBool::new(false);
+        let all = count_files(&root, &root, 100, 100, &no).unwrap();
+        // Git lists build folders the walk would leave out, and the ignore file itself; not what it ignores.
+        assert_eq!(
+            all,
+            FileCount {
+                files: 9,
+                code: 6,
+                over: false
+            }
+        );
+        let few = count_files(&root, &root, 100, 2, &no).unwrap();
+        assert!(few.over && few.code == 3, "{few:?}");
+        let sub = count_files(&root, &root.join("src"), 100, 100, &no).unwrap();
+        assert_eq!(
+            sub,
+            FileCount {
+                files: 3,
+                code: 3,
+                over: false
+            }
+        );
     }
 }

@@ -39,7 +39,10 @@ pub use aside::set_aside;
 pub use input::{At, Found, Handoff, Input, Registration, RegistrationSite};
 pub use names::short;
 
-use crate::{facts::Index, Workspace};
+use crate::{
+    facts::{Index, Reader},
+    Workspace,
+};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
@@ -154,6 +157,7 @@ pub fn from_index(
     }
     let input = facts::read(&source, project, index)?;
     progress("drafting");
+    crate::timings::mark("draft");
     let mut valid = settle::validator(&source)?;
     let (mut map, code, assigned) = layout(&input, lang, &mut valid);
     map["root"] = snapshot.root.clone().into();
@@ -162,6 +166,7 @@ pub fn from_index(
         return Err(nothing_to_draw(lang));
     }
     progress("checking");
+    crate::timings::mark("check");
     let mut map = settle::settle(map, checkout, &source, &Words::new(lang))?;
     coverage::attach(&mut map, &code, assigned);
     // Files the code reader crashed on were left out; the draft names them.
@@ -203,10 +208,51 @@ pub fn build_in(
         return Ok((map, None));
     }
     let index = Index::refresh_reporting(&Index::installed(), ws, None, cancel, progress)?;
+    drawn(ws, project, lang, index, progress)
+}
+
+/// `build_in` with a code reader already checked (see `Reader`), so it is not checked again.
+pub fn build_with(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    reader: &Reader,
+    cancel: Arc<AtomicBool>,
+    progress: &(dyn Fn(&'static str) + Sync),
+) -> Result<(Value, Option<Index>), String> {
+    if let Some(map) = kernel_tree::overview(ws, project, lang, &cancel, progress)? {
+        return Ok((map, None));
+    }
+    let index = Index::refresh_checked(reader, ws, None, cancel, progress)?;
+    drawn(ws, project, lang, index, progress)
+}
+
+fn drawn(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    index: Index,
+    progress: &(dyn Fn(&'static str) + Sync),
+) -> Result<(Value, Option<Index>), String> {
     progress("relating");
+    crate::timings::mark("relate");
     index.warm()?;
     let map = from_index(&ws.source, project, lang, &index, progress)?;
     Ok((map, Some(index)))
+}
+
+/// A map of the folders of any tree, for one too large to read in detail or with no code the reader can read: each stage
+/// a group of top-level folders, each step a folder (or a few) with how many files it holds, opened from the page's
+/// folder browser. A Linux kernel tree gets its own overview (subsystems grouped, Kbuild's rules as links). Reads no
+/// code: only the file names.
+pub fn folder_overview(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(&'static str) + Sync),
+) -> Result<Value, String> {
+    kernel_tree::folders(ws, project, lang, cancel, progress)
 }
 
 #[cfg(test)]

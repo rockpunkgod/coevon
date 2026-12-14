@@ -3081,6 +3081,8 @@ overview-choose-folder = Выберите папку, чтобы открыть 
 overview-folder-only = Этот шаг охватывает файлы текущей папки. Откройте файл по ссылке на код.
 overview-no-index = В обзоре папок нет индекса функций. Откройте карту подпапки для просмотра функций и изменений.
 overview-summary = В дереве исходников { $files } файлов и { $dirs } подпапок. Связи показывают правила Kbuild. Откройте папку для просмотра.
+overview-summary-folders = В папке { $files } файлов и { $dirs } подпапок. Откройте папку для просмотра.
+overview-empty-folder = В этой папке нет файлов, которые можно нанести на карту.
 overview-count = Файлов в группе · { $files }
 overview-lane = Дерево исходников
 overview-root = Файлы в корне
@@ -4543,3 +4545,67 @@ build-drill-included = На странице { $count ->
     [many] { $count } функций
    *[other] { $count } функции
 } и вызовы между ними: от шага можно дойти до любой функции.
+
+## Командная строка: от папки к её карте одной командой (coevon map)
+oneshot-unknown-language = Языка интерфейса «{ $lang }» нет. Выберите один из: zh-CN, en, fr, es, ru, ar.
+oneshot-not-a-folder = Папки { $path } нет. Чтобы построить карту папки, укажите её: coevon map путь/к/проекту. Остальные команды — в coevon --help.
+oneshot-too-broad = { $path } — это ваша домашняя папка, папка над ней или корень диска: в ней гораздо больше одного проекта. Постройте карту папки проекта, например: coevon map путь/к/проекту. Чтобы всё же построить карту этой папки, добавьте --full.
+oneshot-out-not-folder = { $path } — это файл; для --out нужна папка.
+oneshot-no-place = Coevon не знает, где хранить карту. { $problem }Укажите папку через --out <папка>.
+oneshot-place-in-repo = Папка для карты { $path } пересекается с этим репозиторием, а Coevon никогда не пишет в репозиторий. Укажите в COEVON_MAPS папку вне его или задайте папку через --out <папка>.
+oneshot-kept-unreadable = Карту, сохранённую для этой папки ({ $path }), не удаётся прочитать. Добавьте --refresh, чтобы построить новую; старый файл останется рядом.
+oneshot-map-unreadable = Не удаётся прочитать карту { $path }: { $problem }
+oneshot-using-repo-map = Используется собственная карта репозитория, docs/arch-map.json
+oneshot-repo-map-not-redrawn = Собственная карта репозитория никогда не перестраивается, поэтому --refresh к ней не применяется; она использована как есть.
+oneshot-using-kept-map = Используется карта, сохранённая для этой папки: в ней могут быть изменения человека или агента. Чтобы построить её заново по коду, добавьте --refresh (текущая карта останется рядом).
+oneshot-kept-backup = Прежняя карта сохранена как { $path }.
+oneshot-large = Репозиторий слишком велик, чтобы прочитать весь его код сразу, поэтому карта — обзор папок. Чтобы увидеть часть подробно, постройте карту подпапки, например: coevon map { $example }. Чтобы прочитать всё, добавьте --full.
+oneshot-large-no-drill = Репозиторий слишком велик, чтобы прочитать все его функции сразу, поэтому страница не идёт глубже шагов. Добавьте --full, чтобы включить их.
+oneshot-no-reader = Средство чтения кода недоступно, поэтому карта — обзор папок без функций. { $problem }
+oneshot-no-code = Здесь не нашлось кода, который можно нанести на карту как функции (возможно, это только тесты, примеры или язык, незнакомый средству чтения кода), поэтому карта — обзор папок.
+oneshot-problems = Карта и код расходятся { $count ->
+    [one] в { $count } месте
+    [few] в { $count } местах
+    [many] в { $count } местах
+   *[other] в { $count } места
+}; страница показывает карту как есть:
+oneshot-problems-more = …и ещё { $count }
+oneshot-stage-counting = Подсчёт файлов
+oneshot-stage-page = Создание страницы
+oneshot-done = { $project }: { $stages ->
+    [one] { $stages } раздел
+    [few] { $stages } раздела
+    [many] { $stages } разделов
+   *[other] { $stages } раздела
+}, { $steps ->
+    [one] { $steps } шаг
+    [few] { $steps } шага
+    [many] { $steps } шагов
+   *[other] { $steps } шага
+}, { $files ->
+    [one] { $files } файл
+    [few] { $files } файла
+    [many] { $files } файлов
+   *[other] { $files } файла
+}, { $seconds } с. Страница: { $path }
+oneshot-done-overview = Обзор папок { $project }: { $stages ->
+    [one] { $stages } раздел
+    [few] { $stages } раздела
+    [many] { $stages } разделов
+   *[other] { $stages } раздела
+}, { $steps ->
+    [one] { $steps } шаг
+    [few] { $steps } шага
+    [many] { $steps } шагов
+   *[other] { $steps } шага
+}, { $files ->
+    [one] { $files } файл
+    [few] { $files } файла
+    [many] { $files } файлов
+   *[other] { $files } файла
+}, { $seconds } с. Страница: { $path }
+oneshot-page-drawing = Строится карта { $project }…
+oneshot-page-drawing-note = Как только карта будет готова, эта страница превратится в неё.
+oneshot-page-stopped = Построение карты { $project } остановлено
+oneshot-page-stopped-note = Запустите coevon map ещё раз, чтобы построить её.
+oneshot-page-failed = Не удалось построить карту { $project }

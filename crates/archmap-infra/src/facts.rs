@@ -26,7 +26,8 @@ use std::{
     time::{Duration, Instant},
 };
 use tempfile::TempDir;
-pub(crate) use unreadable::parsed as is_source_file;
+/// Whether the code reader reads a file as code, by its extension.
+pub use unreadable::parsed as is_source_file;
 #[cfg(windows)]
 const CBM_SHA: &str = "sha256:9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680";
 /// The one-line installer for macOS and Linux, which also brings the pinned reader.
@@ -57,6 +58,50 @@ impl BuildContext {
         Ok(digest(&packed(&json!(files))))
     }
 }
+/// A code reader found to be the build Coevon pins, and allowed to run. Checking hashes the whole reader (270 MB), so a
+/// command that reads the code once can check it while it does other things and read with it later.
+pub struct Reader {
+    path: PathBuf,
+}
+
+impl Reader {
+    /// Whether `binary` is the pinned reader and can run. The errors are the ones `Index::refresh` gives.
+    pub fn check(binary: &Path) -> Result<Self, String> {
+        #[cfg(windows)]
+        {
+            if !binary.is_absolute() || matches!(binary.try_exists(), Ok(false)) {
+                return Err("ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0".into());
+            }
+            if digest_file(binary).as_deref() != Ok(CBM_SHA) {
+                return Err("ENGINE_ERROR: cannot verify the installed code reader".into());
+            }
+        }
+        #[cfg(not(windows))]
+        reader::check(binary)?;
+        Ok(Self {
+            path: binary.to_path_buf(),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// What a failed `check` means for a person: what to do to get the reader. On macOS and Linux the check already
+    /// says it in their words, after its code; on Windows the reader comes with the program, so it is reinstalled.
+    pub fn problem(error: &str) -> String {
+        #[cfg(not(windows))]
+        if let Some((_, words)) = error
+            .split_once(": ")
+            .filter(|(code, _)| code.starts_with("ENGINE_"))
+        {
+            return words.to_owned();
+        }
+        let _ = error;
+        crate::i18n::say("code-facts-code-reading-component-installed", &[])
+    }
+}
+
 pub struct Index {
     /// Repository paths in listing order, with the content hash used to share local parses.
     manifest: std::collections::BTreeMap<String, String>,
@@ -139,17 +184,32 @@ impl Index {
             return Err("CANCELLED".into());
         }
         progress("listing");
-        #[cfg(windows)]
-        {
-            if !binary.is_absolute() || matches!(binary.try_exists(), Ok(false)) {
-                return Err("ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0".into());
-            }
-            if digest_file(binary).as_deref() != Ok(CBM_SHA) {
-                return Err("ENGINE_ERROR: cannot verify the installed code reader".into());
-            }
+        let reader = Reader::check(binary)?;
+        Self::read_with(&reader, ws, build, cancel, progress)
+    }
+    /// `refresh_reporting` with a reader already checked, so the check (hashing the whole reader) is not done again.
+    pub fn refresh_checked(
+        reader: &Reader,
+        ws: &Workspace,
+        build: Option<BuildContext>,
+        cancel: Arc<AtomicBool>,
+        progress: &(dyn Fn(&'static str) + Sync),
+    ) -> Result<Self, String> {
+        if cancel.load(Ordering::Acquire) {
+            return Err("CANCELLED".into());
         }
-        #[cfg(not(windows))]
-        reader::check(binary)?;
+        progress("listing");
+        Self::read_with(reader, ws, build, cancel, progress)
+    }
+    fn read_with(
+        reader: &Reader,
+        ws: &Workspace,
+        build: Option<BuildContext>,
+        cancel: Arc<AtomicBool>,
+        progress: &(dyn Fn(&'static str) + Sync),
+    ) -> Result<Self, String> {
+        let binary = reader.path();
+        crate::timings::mark("list");
         if !ws.source.starts_with(&ws.repo) {
             return Err("WORKSPACE_MISMATCH: scope outside repository".into());
         }
@@ -243,6 +303,7 @@ impl Index {
             index.copy = Some(unreadable::copy_without(&ws.repo, &files, &left_out)?);
         }
         progress("reading");
+        crate::timings::mark("index");
         let summary = loop {
             let target = match &index.copy {
                 Some(copy) => dunce::canonicalize(copy.path().join("source"))

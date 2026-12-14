@@ -137,6 +137,92 @@ pub fn reply_line_in(code: &str) -> String {
     })
 }
 
+/// The interface language for a language tag or a POSIX locale: `fr`, `fr-FR`, `fr_FR.UTF-8`, `es_ES@euro`. Chinese in
+/// any form is the Chinese interface (`zh_TW` included: it is the only Chinese there is). `None` for a language without
+/// an interface, and for `C`, `POSIX` or nothing.
+pub fn language_code(tag: &str) -> Option<&'static str> {
+    let base = tag.trim().split(['.', '@']).next().unwrap_or_default();
+    let primary = base
+        .split(['_', '-'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    Some(match primary.as_str() {
+        "zh" => "zh-CN",
+        "en" => "en",
+        "fr" => "fr",
+        "es" => "es",
+        "ru" => "ru",
+        "ar" => "ar",
+        _ => return None,
+    })
+}
+
+/// The language a person's own system speaks, for a command meant for people: `explicit` (a `--lang`), then
+/// `ARCHMAP_LANGUAGE`, then the POSIX locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), then `interface` (the Windows display
+/// language), then English. `env` reads a variable. A variable left out or set to `C`, `POSIX` or nothing says nothing
+/// and the next one is asked; a locale naming a language there is no interface in gets English, as it would override the
+/// ones after it. An unknown `explicit` or `ARCHMAP_LANGUAGE` is passed over.
+pub fn resolve_language(
+    explicit: Option<&str>,
+    env: &dyn Fn(&str) -> Option<String>,
+    interface: Option<&str>,
+) -> &'static str {
+    if let Some(code) = explicit.and_then(language_code) {
+        return code;
+    }
+    if let Some(code) = env("ARCHMAP_LANGUAGE").as_deref().and_then(language_code) {
+        return code;
+    }
+    for name in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        let Some(value) = env(name) else {
+            continue;
+        };
+        let locale = value.trim().split(['.', '@']).next().unwrap_or_default();
+        if locale.is_empty() || locale == "C" || locale == "POSIX" {
+            continue;
+        }
+        return language_code(&value).unwrap_or("en");
+    }
+    interface.and_then(language_code).unwrap_or("en")
+}
+
+/// `resolve_language` for this process: its environment and, on Windows, the person's display language.
+pub fn system_language(explicit: Option<&str>) -> &'static str {
+    resolve_language(
+        explicit,
+        &|name| std::env::var(name).ok(),
+        interface_language(),
+    )
+}
+
+/// The Windows display language of the person signed in.
+#[cfg(windows)]
+fn interface_language() -> Option<&'static str> {
+    // SAFETY: takes no arguments and only reads the signed-in user's setting.
+    windows_language(unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() })
+}
+
+/// Other systems say their language in the locale variables.
+#[cfg(not(windows))]
+fn interface_language() -> Option<&'static str> {
+    None
+}
+
+/// The interface language for a Windows language identifier, by its primary language (its low ten bits).
+#[cfg(any(windows, test))]
+fn windows_language(id: u16) -> Option<&'static str> {
+    Some(match id & 0x3ff {
+        0x04 => "zh-CN",
+        0x09 => "en",
+        0x0c => "fr",
+        0x0a => "es",
+        0x19 => "ru",
+        0x01 => "ar",
+        _ => return None,
+    })
+}
+
 /// The direction a language is written in, for a page's `dir`.
 pub fn direction(code: &str) -> &'static str {
     if code == "ar" {
@@ -530,6 +616,75 @@ mod tests {
         assert_eq!(direction("ar"), "rtl");
         assert_eq!(direction("fr"), "ltr");
         assert!(reply_line_in("zh-CN").is_empty() && reply_line_in("es").contains("西班牙语"));
+    }
+
+    #[test]
+    fn a_persons_language_comes_from_the_flag_then_the_environment_then_the_system() {
+        let resolve = |explicit: Option<&str>, vars: &[(&str, &str)], ui: Option<&str>| {
+            let vars: HashMap<String, String> = vars
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            resolve_language(explicit, &|name| vars.get(name).cloned(), ui)
+        };
+        let all = [
+            ("ARCHMAP_LANGUAGE", "ru"),
+            ("LC_ALL", "fr_FR.UTF-8"),
+            ("LC_MESSAGES", "es_ES"),
+            ("LANG", "ar_EG.UTF-8"),
+        ];
+        assert_eq!(resolve(Some("zh-CN"), &all, Some("en")), "zh-CN");
+        assert_eq!(resolve(None, &all, Some("en")), "ru");
+        assert_eq!(resolve(None, &all[1..], Some("en")), "fr");
+        assert_eq!(resolve(None, &all[2..], Some("en")), "es");
+        assert_eq!(resolve(None, &all[3..], Some("en")), "ar");
+        assert_eq!(resolve(None, &[], Some("zh-CN")), "zh-CN");
+        assert_eq!(resolve(None, &[], None), "en");
+        // C, POSIX and empty values say nothing; an unknown flag or ARCHMAP_LANGUAGE is passed over.
+        let quiet = [
+            ("ARCHMAP_LANGUAGE", "xx"),
+            ("LC_ALL", ""),
+            ("LC_MESSAGES", "C.UTF-8"),
+            ("LANG", "POSIX"),
+        ];
+        assert_eq!(resolve(Some("klingon"), &quiet, Some("fr")), "fr");
+        // A locale in a language without an interface overrides the ones after it, in English.
+        assert_eq!(
+            resolve(None, &[("LC_ALL", "de_DE.UTF-8"), ("LANG", "fr_FR")], None),
+            "en"
+        );
+        for (tag, code) in [
+            ("zh_CN.UTF-8", Some("zh-CN")),
+            ("zh_TW", Some("zh-CN")),
+            ("zh-Hans", Some("zh-CN")),
+            ("ZH", Some("zh-CN")),
+            ("en_US.UTF-8", Some("en")),
+            ("fr-CA", Some("fr")),
+            ("es_ES@euro", Some("es")),
+            ("ru_RU.KOI8-R", Some("ru")),
+            ("ar", Some("ar")),
+            ("ja_JP.UTF-8", None),
+            ("C", None),
+            ("", None),
+        ] {
+            assert_eq!(language_code(tag), code, "{tag}");
+        }
+        // Windows language identifiers: Chinese (PRC and Taiwan), English (US), French, Spanish, Russian, Arabic, German.
+        for (id, code) in [
+            (0x0804, Some("zh-CN")),
+            (0x0404, Some("zh-CN")),
+            (0x0409, Some("en")),
+            (0x040c, Some("fr")),
+            (0x0c0a, Some("es")),
+            (0x0419, Some("ru")),
+            (0x0401, Some("ar")),
+            (0x0407, None),
+        ] {
+            assert_eq!(windows_language(id), code, "{id:#06x}");
+        }
+        assert!(LANGUAGES
+            .iter()
+            .any(|(code, _)| *code == system_language(None)));
     }
 
     #[test]

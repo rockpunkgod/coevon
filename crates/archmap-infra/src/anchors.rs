@@ -353,6 +353,16 @@ pub fn with_diagnostics<T>(
     ws: &Workspace,
     prepare: impl FnOnce(Vec<Value>) -> Result<T, String>,
 ) -> Result<T, String> {
+    with_diagnostics_using(doc, ws, None, prepare)
+}
+/// `with_diagnostics` with the code already read: `read`, when it is an index of this workspace, is used instead of
+/// reading the code again for the anchors.
+pub fn with_diagnostics_using<T>(
+    doc: &MapDocument,
+    ws: &Workspace,
+    read: Option<&Index>,
+    prepare: impl FnOnce(Vec<Value>) -> Result<T, String>,
+) -> Result<T, String> {
     let owners = doc
         .nodes()
         .map(|n| (&n.id, &n.code, &n.extra))
@@ -404,7 +414,14 @@ pub fn with_diagnostics<T>(
     if pending.is_empty() {
         return prepare(out);
     }
-    let index = Index::refresh(&Index::installed(), ws);
+    let fresh;
+    let index = match read.filter(|index| index.matches_workspace(ws)) {
+        Some(index) => Ok(index),
+        None => {
+            fresh = Index::refresh(&Index::installed(), ws);
+            fresh.as_ref().map_err(Clone::clone)
+        }
+    };
     match index {
         Err(e) => {
             for (owner, a) in pending {

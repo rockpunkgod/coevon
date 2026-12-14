@@ -3361,6 +3361,8 @@ overview-choose-folder = اختر مجلدًا لفتح خريطته
 overview-folder-only = تغطي هذه الخطوة ملفات المجلد الحالي. افتح الملف من موقعه في التعليمات البرمجية.
 overview-no-index = لا تتضمن نظرة المجلدات فهرس الدوال. افتح خريطة فرعية لعرض الدوال والتغييرات.
 overview-summary = تضم الشجرة { $files } من الملفات و{ $dirs } من المجلدات الفرعية. توضح الروابط قواعد Kbuild. افتح مجلدًا لاستكشافه.
+overview-summary-folders = يضم المجلد { $files } من الملفات و{ $dirs } من المجلدات الفرعية. افتح مجلدًا لاستكشافه.
+overview-empty-folder = لا يحتوي هذا المجلد على ملفات يمكن وضعها على خريطة.
 overview-count = ملفات المجموعة · { $files }
 overview-lane = شجرة المصدر
 overview-root = ملفات الجذر
@@ -4931,3 +4933,81 @@ build-drill-included = تحمل الصفحة { $count ->
     [many] { $count } دالةً
    *[other] { $count } دالة
 } والاستدعاءات بينها، فتنزل من خطوة إلى أي دالة.
+
+## سطر الأوامر: من مجلد إلى خريطته بأمر واحد (coevon map)
+oneshot-unknown-language = لا توجد لغة واجهة باسم «{ $lang }». اختر إحدى اللغات: zh-CN وen وfr وes وru وar.
+oneshot-not-a-folder = لا يوجد مجلد باسم { $path }. لرسم خريطة مجلد، اذكر مساره: coevon map path/to/project. ولبقية الأوامر، راجع coevon --help.
+oneshot-too-broad = { $path } هو مجلدك الرئيسي أو مجلد فوقه أو جذر قرص، لذا يضم أكثر بكثير من مشروع واحد. ارسم خريطة مجلد مشروع بدلًا منه، مثل: coevon map path/to/project. ولرسمه رغم ذلك، أضف ‎--full.
+oneshot-out-not-folder = { $path } ملف؛ والخيار ‎--out يحتاج إلى مجلد.
+oneshot-no-place = لا يعرف Coevon أين يحفظ الخريطة. { $problem }حدّد مجلدًا بالخيار ‎--out <مجلد>.
+oneshot-place-in-repo = مجلد الخريطة { $path } يتداخل مع هذا المستودع، وCoevon لا يكتب أبدًا داخل مستودع. عيّن COEVON_MAPS إلى مجلد خارجه، أو حدّد مجلدًا بالخيار ‎--out <مجلد>.
+oneshot-kept-unreadable = تعذّرت قراءة الخريطة المحفوظة لهذا المجلد ({ $path }). أضف ‎--refresh لرسم خريطة جديدة؛ ويبقى الملف القديم بجانبها.
+oneshot-map-unreadable = تعذّرت قراءة الخريطة { $path }: { $problem }
+oneshot-using-repo-map = استخدام خريطة المستودع نفسه، docs/arch-map.json
+oneshot-repo-map-not-redrawn = لا تُعاد أبدًا رسم خريطة المستودع نفسه، لذا لا ينطبق عليها ‎--refresh؛ واستُخدمت كما هي.
+oneshot-using-kept-map = استخدام الخريطة المحفوظة لهذا المجلد: قد تحمل تغييرات من شخص أو وكيل. لإعادة رسمها من الكود، أضف ‎--refresh (وتبقى الخريطة الحالية بجانبها).
+oneshot-kept-backup = حُفظت الخريطة السابقة باسم { $path }.
+oneshot-large = هذا المستودع أكبر من أن يُقرأ كوده كله دفعة واحدة، لذا فالخريطة نظرة عامة على المجلدات. لرؤية جزء منه بالتفصيل، ارسم خريطة مجلد فرعي، مثل: coevon map { $example }. ولقراءته كله، أضف ‎--full.
+oneshot-large-no-drill = هذا المستودع أكبر من أن تُقرأ دواله كلها دفعة واحدة، لذا لا تنزل الصفحة أبعد من الخطوات. أضف ‎--full لتضمينها.
+oneshot-no-reader = تعذّر استخدام قارئ الكود، لذا فالخريطة نظرة عامة على المجلدات بلا دوال. { $problem }
+oneshot-no-code = لا شيء هنا يمكن وضعه على الخريطة في صورة دوال (قد يكون كله اختبارات أو أمثلة أو لغة لا يعرفها قارئ الكود)، لذا فالخريطة نظرة عامة على المجلدات.
+oneshot-problems = لا تتطابق الخريطة والكود في { $count ->
+    [zero] { $count } مواضع
+    [one] موضع واحد
+    [two] موضعين
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+}؛ تعرض الصفحة الخريطة كما هي:
+oneshot-problems-more = …و{ $count } أخرى
+oneshot-stage-counting = عدّ الملفات
+oneshot-stage-page = إنشاء الصفحة
+oneshot-done = { $project }: { $stages ->
+    [zero] { $stages } أقسام
+    [one] قسم واحد
+    [two] قسمان
+    [few] { $stages } أقسام
+    [many] { $stages } قسمًا
+   *[other] { $stages } قسم
+}، { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}، { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}، في { $seconds } ث. الصفحة: { $path }
+oneshot-done-overview = نظرة عامة على مجلدات { $project }: { $stages ->
+    [zero] { $stages } أقسام
+    [one] قسم واحد
+    [two] قسمان
+    [few] { $stages } أقسام
+    [many] { $stages } قسمًا
+   *[other] { $stages } قسم
+}، { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}، { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}، في { $seconds } ث. الصفحة: { $path }
+oneshot-page-drawing = جارٍ رسم خريطة { $project }…
+oneshot-page-drawing-note = تتحول هذه الصفحة إلى الخريطة فور جاهزيتها.
+oneshot-page-stopped = توقف رسم خريطة { $project }
+oneshot-page-stopped-note = شغّل coevon map مرة أخرى لرسمها.
+oneshot-page-failed = تعذّر رسم خريطة { $project }

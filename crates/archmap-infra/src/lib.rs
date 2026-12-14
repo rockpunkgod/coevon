@@ -28,6 +28,7 @@ pub mod preview;
 pub mod proposal;
 pub mod redact;
 pub mod repo_group;
+pub mod timings;
 pub mod tree_watch;
 pub mod worktree;
 use crate::i18n::say;
