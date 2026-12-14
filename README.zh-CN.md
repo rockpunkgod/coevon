@@ -16,7 +16,7 @@
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
-[Coevon 宣言 (SMI)](docs/MANIFESTO.zh-CN.md) · [60 秒快速体验](#-快速体验) · [在线/离线演示](#-演示与界面预览) · [核心亮点](#-核心亮点) · [实测性能](#-实测性能rust-核心--winui-3-原生窗口) · [MCP 接入](#-原生-mcp-接入cursor--claude-code--codex) · [参与贡献](CONTRIBUTING.zh-CN.md)
+[Coevon 宣言 (SMI)](docs/MANIFESTO.zh-CN.md) · [Linux 内核实测](#-真实实践证明linux-内核全量地图与上游补丁) · [60 秒快速体验](#-快速体验) · [在线/离线演示](#-演示与界面预览) · [核心亮点](#-核心亮点) · [实测性能](#-实测性能rust-核心--winui-3-原生窗口) · [MCP 接入](#-原生-mcp-接入cursor--claude-code--codex) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
 </div>
 
@@ -24,7 +24,21 @@
 
 https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 
-> **60 秒快速体验：** [下载 Windows x64 v1.1.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)（零环境依赖） · [在线打开交互式架构演示](https://rockpunkgod.github.io/coevon/)（13 段 50 步，免安装） · [直达快速上手](#-快速体验)
+> **60 秒快速体验：** [下载 Windows x64 v1.1.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)（零环境依赖） · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [直达快速上手](#-快速体验)
+
+---
+
+## 🐧 真实实践证明：Linux 内核全量地图与上游补丁
+
+为了在真实大型 C 代码库（而非玩具仓库）中验证 **Coevon v1.1** 的零模型 C 语言成图能力（含 `#ifdef` 条件编译体还原与 C 回调/路由分发追踪），我们直接用 Coevon v1.1 映射了 **Linux 内核**（全部离线单文件 HTML，免安装直接打开下钻）：
+
+| 在线交互地图（免安装直开） | 覆盖范围与结构 | 预览 |
+| --- | --- | --- |
+| **[打开 Linux 完整交互地图](https://rockpunkgod.github.io/coevon/linux/)** | **96,080 个文件 · 6,284 个目录 · 内嵌 18 张子系统地图**，按 Kbuild 构建规则连线，点击区块逐层下钻 | [<img src="docs/demo/linux/linux.png" alt="Linux 源码全景图" width="320"/>](https://rockpunkgod.github.io/coevon/linux/) |
+| **[打开 Linux `net/ipv4` 交互地图](https://rockpunkgod.github.io/coevon/linux-ipv4/)** | **12 段 · 80 步**，从 `tcp_v4_rcv` 出发还原 `tcp_ipv4.c` / `tcp_input.c` 主路执行线与上下游影响面 | [<img src="docs/demo/linux/ipv4-full.png" alt="Linux net/ipv4 架构全图" width="320"/>](https://rockpunkgod.github.io/coevon/linux-ipv4/) |
+| **[打开 Linux `iio-rescale` 模块图](https://rockpunkgod.github.io/coevon/linux-iio/)** | 对应下方 Linux 上游补丁涉及的 `drivers/iio/afe/iio-rescale.c` 模块调用链路 | [<img src="docs/demo/linux/iio.png" alt="Linux IIO Rescale 模块图" width="320"/>](https://rockpunkgod.github.io/coevon/linux-iio/) |
+
+> **顺手揪出真实 Linux 内核 Bug 并提上游补丁**：通过 Coevon 从 `iio-rescale` 架构图一键下钻 `rescale_read_raw()` → `rescale_process_offset()`，发现负定点缩放符号 Bug（`-1.5` 编码为 `(-1, 500000)` 被误算成除以 `-0.5`，offset `-3` 静默变成 `-11`）。锁定精确文件范围交给 Codex 协作完成修复与单测后，已向 `linux-iio` 提交 **`[PATCH v4 1/2]` & `[PATCH v4 2/2]`**（QEMU `x86_64` / `i386` 下 **62/62 KUnit 全部通过**）—— [查看 `lore.kernel.org` v4 上游讨论串](https://lore.kernel.org/all/20261213041557.180-1-carsonwhite060@gmail.com/) · [完整英文复盘](https://dev.to/carson_white_52bb94614a48/how-a-zero-llm-c-architecture-map-helped-trace-a-linux-kernel-bug-iio-rescale-coevon-v11-5cg)。
 
 ---
 

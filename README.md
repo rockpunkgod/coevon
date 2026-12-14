@@ -16,7 +16,7 @@
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
-[Manifesto (SMI)](MANIFESTO.md) · [60s Quick Start](#-quick-start) · [Interactive Demo](#-demos--screenshots) · [Highlights](#-core-highlights) · [Benchmarks](#-real-world-benchmarks) · [MCP](#-native-mcp-integration-cursor--claude-code--codex) · [Contributing](CONTRIBUTING.md)
+[Manifesto (SMI)](MANIFESTO.md) · [Linux Kernel Demo](#-real-world-proof-linux-kernel-maps--upstream-patch) · [60s Quick Start](#-quick-start) · [Interactive Demo](#-demos--screenshots) · [Highlights](#-core-highlights) · [Benchmarks](#-real-world-benchmarks) · [MCP](#-native-mcp-integration-cursor--claude-code--codex) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -24,7 +24,21 @@
 
 https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
-> **Try it in 60 seconds:** [Download Windows x64 v1.1.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0) (zero prerequisites) · [Open Live Interactive Demo](https://rockpunkgod.github.io/coevon/) (13 stages, 50 steps, zero install) · [Jump to Quick Start](#-quick-start)
+> **Try it in 60 seconds:** [Download Windows x64 v1.1.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0) (zero prerequisites) · [Live Demo: Coevon](https://rockpunkgod.github.io/coevon/) · [Live Demo: Full Linux Kernel (96k files)](https://rockpunkgod.github.io/coevon/linux/) · [Live Demo: Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [Jump to Quick Start](#-quick-start)
+
+---
+
+## 🐧 Real-World Proof: Linux Kernel Maps & Upstream Patch
+
+To prove **Coevon v1.1** on real systems C instead of toy repos, we ran v1.1's zero-LLM C mapper (with `#ifdef` conditional body recovery and C callback/route dispatch tracing) directly against the **Linux kernel**:
+
+| Interactive Offline Map (Zero Install) | Scope & Structure | Preview |
+| --- | --- | --- |
+| **[Open Full Linux Kernel Map](https://rockpunkgod.github.io/coevon/linux/)** | **96,080 files · 6,284 dirs · 18 embedded subsystem maps** — Kbuild dependency graph & clickable subsystem treemap | [<img src="docs/demo/linux/linux.png" alt="Linux Kernel Source Overview" width="320"/>](https://rockpunkgod.github.io/coevon/linux/) |
+| **[Open Linux `net/ipv4` Map](https://rockpunkgod.github.io/coevon/linux-ipv4/)** | **12 stages · 80 steps** starting from `tcp_v4_rcv` (`tcp_ipv4.c` / `tcp_input.c`) with upstream/downstream impact tracing | [<img src="docs/demo/linux/ipv4-full.png" alt="Linux net/ipv4 Architecture Map" width="320"/>](https://rockpunkgod.github.io/coevon/linux-ipv4/) |
+| **[Open Linux `iio-rescale` Map](https://rockpunkgod.github.io/coevon/linux-iio/)** | Exact `drivers/iio/afe/iio-rescale.c` module traced for the upstream kernel fix below | [<img src="docs/demo/linux/iio.png" alt="Linux IIO Rescale Module Map" width="320"/>](https://rockpunkgod.github.io/coevon/linux-iio/) |
+
+> **Caught a real Linux kernel bug via Coevon drill-down:** Tracing `rescale_read_raw()` → `rescale_process_offset()` on the `iio-rescale` map surfaced a negative fixed-point scale sign bug (`-1.5` encoded as `(-1, 500000)` dividing by `-0.5`, silently reporting offset `-11` instead of `-3`). With Coevon anchoring the exact file scope for Codex, we submitted **`[PATCH v4 1/2]` & `[PATCH v4 2/2]`** (62/62 KUnit tests passing in QEMU `x86_64` & `i386`) — [read the upstream `lore.kernel.org` v4 thread](https://lore.kernel.org/all/20261213041557.180-1-carsonwhite060@gmail.com/) · [full engineering write-up](https://dev.to/carson_white_52bb94614a48/how-a-zero-llm-c-architecture-map-helped-trace-a-linux-kernel-bug-iio-rescale-coevon-v11-5cg).
 
 ---
 
