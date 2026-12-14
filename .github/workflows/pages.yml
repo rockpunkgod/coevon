@@ -6,6 +6,8 @@ on:
     paths:
       - "docs/demo/**"
       - "docs/arch-map.json"
+      - "packaging/install/install.sh"
+      - "packaging/install/install.ps1"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -24,6 +26,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,11 +37,77 @@ jobs:
         with:
           enablement: true
 
-      - name: Upload demo artifact
+      # The demo and the two install scripts, at the site root: https://rockpunkgod.github.io/coevon/install.sh
+      - name: Stage the site
+        run: |
+          mkdir _site
+          cp -R docs/demo/. _site/
+          cp packaging/install/install.sh packaging/install/install.ps1 _site/
+
+      - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: docs/demo
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  check-scripts:
+    name: Check the published install scripts
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Both scripts answer with the committed bytes
+        env:
+          SITE: ${{ needs.deploy.outputs.url }}
+        run: |
+          site=${SITE%/}
+          # The CDN may serve the previous files for a few minutes after a deploy.
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsSL "$site/install.sh" -o served.sh && cmp -s served.sh packaging/install/install.sh &&
+              curl -fsSL "$site/install.ps1" -o served.ps1 && cmp -s served.ps1 packaging/install/install.ps1; then
+              break
+            fi
+            if [ "$attempt" = 10 ]; then
+              echo "The published install scripts differ from the committed ones"
+              exit 1
+            fi
+            sleep 30
+          done
+          curl -fsSL "$site/install.sh" | sh -s -- --help
+          curl -fsSI "$site/install.ps1" | grep -i '^content-type'
+
+  check-ps1:
+    name: Check install.ps1 as Windows PowerShell downloads it
+    needs: [deploy, check-scripts]
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: irm returns the script text in PowerShell 5.1 and 7
+        shell: pwsh
+        env:
+          SITE: ${{ needs.deploy.outputs.url }}
+        run: |
+          $url = $env:SITE.TrimEnd('/') + '/install.ps1'
+          $probe = Join-Path $env:RUNNER_TEMP 'irm.ps1'
+          Set-Content -LiteralPath $probe -Encoding ascii -Value @'
+          param([string]$Url)
+          [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+          $text = Invoke-RestMethod $Url
+          if ($text -isnot [string]) { Write-Host ('irm returned {0}, not text' -f $text.GetType().FullName); exit 1 }
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
+          if ($errors.Count) { Write-Host ('{0} parse errors' -f $errors.Count); exit 1 }
+          Write-Host ('PowerShell {0}: irm returned {1} characters of script' -f $PSVersionTable.PSVersion, $text.Length)
+          '@
+          pwsh -NoProfile -ExecutionPolicy Bypass -File $probe -Url $url
+          if ($LASTEXITCODE) { throw 'PowerShell 7 cannot use the published install.ps1' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probe -Url $url
+          if ($LASTEXITCODE) { throw 'Windows PowerShell 5.1 cannot use the published install.ps1' }
