@@ -104,6 +104,9 @@ enum Command {
         /// 将同一仓库的子目录地图嵌入离线总览，可多次指定
         #[arg(long, requires = "html")]
         submap: Vec<PathBuf>,
+        /// 网页里带上函数和调用关系，能从步骤一路点到函数（要重新读一遍代码；读不到就照常生成不带的网页）
+        #[arg(long, requires = "html")]
+        drill: bool,
     },
     Export {
         #[arg(long)]
@@ -497,8 +500,18 @@ fn run(args: Args) -> Result<(), String> {
                 std::io::stdout().lock(),
             );
         }
-        Command::Build { html, submap } => {
-            return publishing::build(&full, &doc, &bytes, args.repo.as_deref(), html, &submap)
+        Command::Build {
+            html,
+            submap,
+            drill,
+        } => {
+            let options = publishing::PageOptions {
+                html,
+                submaps: &submap,
+                drill,
+                start: None,
+            };
+            return publishing::build(&full, &doc, &bytes, args.repo.as_deref(), &options);
         }
         Command::Export { out } => {
             return publishing::export(&full, &doc, &bytes, args.repo.as_deref(), out.as_deref())
