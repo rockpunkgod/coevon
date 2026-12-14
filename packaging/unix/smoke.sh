@@ -127,9 +127,9 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {
         printf '### Coevon %s on %s\n\n' "$version" "$label"
         printf '| What | Seconds | Result |\n|---|---|---|\n'
-        printf '| `coevon map` on a 3-file C repository | %s | %s |\n' "$fixture_seconds" "$fixture_summary"
-        printf '| `coevon map .` on this repository | %s | %s |\n' "$repo_seconds" "$repo_summary"
-        printf '| `coevon first-map` on this repository | %s | |\n' "$first_seconds"
+        printf '| %s | %s | %s |\n' "coevon map on a 3-file C repository" "$fixture_seconds" "$fixture_summary"
+        printf '| %s | %s | %s |\n' "coevon map . on this repository" "$repo_seconds" "$repo_summary"
+        printf '| %s | %s | |\n' "coevon first-map on this repository" "$first_seconds"
         printf '| first-map with no network | | %s |\n\n' "$offline"
     } >>"$GITHUB_STEP_SUMMARY"
 fi

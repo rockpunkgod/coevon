@@ -1,4 +1,8 @@
 #!/bin/sh
+# The stand-in commands and the test helpers are called through "$@" and from the sourced installer, which ShellCheck
+# cannot follow.
+# shellcheck disable=SC2317,SC2329
+#
 # Tests for install.sh that need no network and no real release: platform detection, version and argument checks,
 # the latest-release lookup, archive checks, install, re-install, upgrade, PATH line and uninstall, all against fake
 # releases in a temporary folder. uname, sysctl, curl and wget are replaced by shell functions.
@@ -246,6 +250,7 @@ expect "the binary is in ~/.local/bin" [ -f "$prefix/bin/coevon" ]
 expect "the code reader is in ~/.local/share/coevon/tools" [ -f "$prefix/share/coevon/tools/cbm-0.9.0/codebase-memory-mcp" ]
 expect "the receipt names the version" grep -qx 'version=9.9.9' "$prefix/share/coevon/receipt"
 expect "the receipt lists the binary" grep -qx 'file=bin/coevon' "$prefix/share/coevon/receipt"
+# shellcheck disable=SC2016
 expect "no checksums in normal output" sh -c '! printf "%s" "$1" | grep -Eq "[0-9a-f]{64}"' sh "$out"
 # shellcheck disable=SC2016
 expect "the PATH line in ~/.bashrc uses \$HOME" \
@@ -329,7 +334,7 @@ EOF
                 install_as --archive "$bad/Coevon-9.9.18-linux-x86_64.tar.gz"
         fi
     done
-    expect "nothing escaped the extraction folder" absent "$work/escaped" "$TMPDIR/escaped"
+    expect "nothing escaped the extraction folder" absent "$work/escaped" "${TMPDIR:-/tmp}/escaped"
 else
     printf 'skip  odd tar entries (no Python 3)\n'
 fi
@@ -352,6 +357,7 @@ status=$?
 expect "uninstall succeeds" [ "$status" -eq 0 ]
 expect "uninstall removes the agents' entries first" grep -qx 'mcp-config --remove --client all --yes' "$work/log"
 expect "uninstall removes the binary and share/coevon" absent "$prefix/bin/coevon" "$prefix/share/coevon"
+# shellcheck disable=SC2016
 expect "uninstall removes the PATH line" sh -c '! grep -q "added by Coevon" "$1"' sh "$home/.bashrc"
 expect "uninstall keeps the rest of ~/.bashrc as it was" \
     [ "$(cat "$home/.bashrc")" = "$(printf '# my settings\nalias ll="ls -l"')" ]
