@@ -144,6 +144,19 @@ Mesures réelles sur la même machine Windows 11 x64 :
 
 ## 🚀 Démarrage rapide
 
+Installation en une seule ligne sous macOS, Linux ou Windows ; ensuite, `coevon map .` dessine le dépôt et `coevon mcp-config` connecte Claude Code, Codex et Cursor :
+
+```sh
+# macOS / Linux
+curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh
+
+# Windows (PowerShell)
+irm https://rockpunkgod.github.io/coevon/install.ps1 | iex
+
+coevon map .
+coevon mcp-config
+```
+
 [`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell

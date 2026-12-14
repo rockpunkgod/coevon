@@ -217,7 +217,41 @@ Coevon v1.1
 
 ## 🚀 Quick Start
 
-Choose the fastest path for your setup:
+### One-line install (macOS, Linux, Windows)
+
+macOS and Linux (no sudo; installs into `~/.local`):
+
+```sh
+curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```powershell
+irm https://rockpunkgod.github.io/coevon/install.ps1 | iex
+```
+
+Then, in any repository:
+
+```sh
+coevon map .        # draw this repository and open the drillable map in your browser
+coevon .            # the same, shorter
+coevon mcp-config   # connect Claude Code, Codex and Cursor
+```
+
+Both installers check every download against its SHA-256 before they change anything. To upgrade, run the same line again. To uninstall:
+
+```sh
+curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstall
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://rockpunkgod.github.io/coevon/install.ps1))) -Uninstall
+```
+
+For offline installs, file locations and options, see [UNIX.md](packaging/unix/UNIX.md) (macOS, Linux) and [OFFLINE.md](packaging/windows/OFFLINE.md) (Windows).
+
+Or choose another path for your setup:
 
 ### Option 1: Windows Desktop App (Zero Prerequisites — Recommended)
 
