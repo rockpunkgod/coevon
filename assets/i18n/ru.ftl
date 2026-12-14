@@ -4145,3 +4145,391 @@ drill-by-type = По типу
 drill-type-lines = Точечные линии обозначают возможную передачу управления по типу
 drill-unreviewed-links = Связи выведены из кода и пока не проверены
 drill-brief-function = Функция
+
+## Shared page (the offline map build --html writes)
+viewer-app-name = Карта архитектуры
+viewer-title = { $project } — карта архитектуры
+viewer-search-placeholder = Поиск шагов, интерфейсов, файлов и функций
+viewer-search-source-placeholder = Поиск по именам файлов и путям папок
+viewer-search = Поиск
+viewer-keys = Сочетания клавиш
+viewer-pane-toggle = Показать или скрыть панель свойств
+viewer-pane = Панель свойств
+viewer-views = Представления
+viewer-commands = Команды
+viewer-source = Папки исходного кода
+viewer-functions = Функции
+viewer-close = Закрыть
+viewer-splitter = Изменить ширину панели свойств
+viewer-properties = Свойства
+viewer-pane-close = Закрыть панель свойств
+viewer-zoom-out = Уменьшить
+viewer-zoom = Масштаб
+viewer-zoom-in = Увеличить
+viewer-canvas-label = Холст карты: перетаскивайте для прокрутки, Ctrl+колесо — масштаб
+viewer-copy-blocked = Браузер не разрешил копирование. Полный текст есть в предпросмотре справа — скопируйте его оттуда.
+viewer-nav-toggle = Развернуть или свернуть навигацию
+viewer-flow-sub = { $counts } в порядке выполнения
+viewer-graph-sub = Все связи между разделами, шагами и интерфейсами
+viewer-no-modules-yet = Интерфейсы ещё не импортированы
+viewer-changes-sub-list = В списке изменений { $count ->
+    [one] { $count } пункт
+    [few] { $count } пункта
+    [many] { $count } пунктов
+   *[other] { $count } пункта
+}
+viewer-changes-sub-history = { $count ->
+    [one] { $count } недавнее изменение
+    [few] { $count } недавних изменения
+    [many] { $count } недавних изменений
+   *[other] { $count } недавнего изменения
+}
+viewer-n-stages = { $count ->
+    [one] { $count } раздел
+    [few] { $count } раздела
+    [many] { $count } разделов
+   *[other] { $count } раздела
+}
+viewer-n-steps = { $count ->
+    [one] { $count } шаг
+    [few] { $count } шага
+    [many] { $count } шагов
+   *[other] { $count } шага
+}
+viewer-n-modules = { $count ->
+    [one] { $count } интерфейс
+    [few] { $count } интерфейса
+    [many] { $count } интерфейсов
+   *[other] { $count } интерфейса
+}
+viewer-n-mods = { $count ->
+    [one] { $count } модуль
+    [few] { $count } модуля
+    [many] { $count } модулей
+   *[other] { $count } модуля
+}
+viewer-n-interfaces = { $count ->
+    [one] { $count } интерфейс
+    [few] { $count } интерфейса
+    [many] { $count } интерфейсов
+   *[other] { $count } интерфейса
+}
+viewer-n-interfaces-short = { $count ->
+    [one] { $count } интерфейс
+    [few] { $count } интерфейса
+    [many] { $count } интерфейсов
+   *[other] { $count } интерфейса
+}
+viewer-n-files = { $count ->
+    [one] { $count } файл
+    [few] { $count } файла
+    [many] { $count } файлов
+   *[other] { $count } файла
+}
+viewer-n-dirs = { $count ->
+    [one] { $count } папка
+    [few] { $count } папки
+    [many] { $count } папок
+   *[other] { $count } папки
+}
+viewer-n-items = { $count ->
+    [one] { $count } элемент
+    [few] { $count } элемента
+    [many] { $count } элементов
+   *[other] { $count } элемента
+}
+viewer-n-functions = { $count ->
+    [one] { $count } функция
+    [few] { $count } функции
+    [many] { $count } функций
+   *[other] { $count } функции
+}
+viewer-functions-found = { $count ->
+    [one] { $count } функция
+    [few] { $count } функции
+    [many] { $count } функций
+   *[other] { $count } функции
+}
+viewer-n-hops = { $count ->
+    [one] { $count } переход
+    [few] { $count } перехода
+    [many] { $count } переходов
+   *[other] { $count } перехода
+}
+viewer-n-pins = { $count ->
+    [one] { $count } вывод
+    [few] { $count } вывода
+    [many] { $count } выводов
+   *[other] { $count } вывода
+}
+viewer-n-selected = Выбрано: { $count ->
+    [one] { $count } элемент
+    [few] { $count } элемента
+    [many] { $count } элементов
+   *[other] { $count } элемента
+}
+viewer-selected = Выбрано: { $label } ({ $count ->
+    [one] { $count } элемент
+    [few] { $count } элемента
+    [many] { $count } элементов
+   *[other] { $count } элемента
+})
+viewer-nothing-selected = Ничего не выбрано
+viewer-not-tracing = Трассировка выключена
+viewer-downstream-n = Вниз по потоку: { $count ->
+    [one] { $count } место
+    [few] { $count } места
+    [many] { $count } мест
+   *[other] { $count } места
+}
+viewer-upstream-n = Вверх по потоку: { $count ->
+    [one] { $count } место
+    [few] { $count } места
+    [many] { $count } мест
+   *[other] { $count } места
+}
+viewer-code-version = Код { $version }
+viewer-back-to-overview = Назад к обзору исходного кода
+viewer-source-root = Корень исходного кода
+viewer-open-flow = Открыть поток
+viewer-downstream = Вниз по потоку
+viewer-downstream-tip = Трассировать вниз: на что повлияет изменение здесь
+viewer-upstream = Вверх по потоку
+viewer-upstream-tip = Трассировать вверх: откуда берутся его данные и условия
+viewer-clear = Сбросить
+viewer-clear-tip = Сбросить выбор, трассировку и поиск
+viewer-hide-overview = Скрыть обзор
+viewer-show-overview = Показать обзор
+viewer-fit = Вписать в окно
+viewer-collapse-stages = Свернуть по разделам
+viewer-interface-modules = Интерфейсы
+viewer-all-edges = Все связи
+viewer-all-edges-tip = Обычно связи между шагами и интерфейсами бледные
+viewer-copy-all = Скопировать всё ({ $count })
+viewer-copy-all-tip = Скопировать весь список изменений для агента
+viewer-clear-list = Очистить список
+viewer-add-to-list = Добавить в список
+viewer-add-to-list-tip = Поместить выбранное и описанное изменение в список изменений
+viewer-copy-order = Скопировать заявку на изменение
+viewer-main-path = Основной путь: { $path }
+viewer-hands-over = , передаёт { $what }
+viewer-semi = ;{" "}
+viewer-colon = :{" "}
+viewer-paren = ({ $text })
+viewer-jump-to = Перейти к { $name }
+viewer-main-path-overview = Обзор основного пути
+viewer-main-path-legend = Каждая полоса — линия выполнения; на стрелках — то, что передаётся; красный пунктир — циклы
+viewer-select-stage = Весь раздел
+viewer-select-stage-tip = Выбрать все шаги этого раздела
+viewer-open-stage-functions = Показать функции этого раздела
+viewer-uses-modules = Использует интерфейсы: { $names }
+viewer-exit = Выход: { $exit }
+viewer-side-and-base = Побочные пути и основа
+viewer-group-other = Прочее
+viewer-no-steps = На карте ещё нет шагов.
+viewer-graph-label = Карта: { $counts }
+viewer-stage-steps = { $steps }: { $titles }
+viewer-name-kind = { $name } ({ $kind })
+viewer-no-modules-title = Интерфейсов пока нет
+viewer-no-modules-how = Попросите агента выполнить { $command }, чтобы импортировать их из CubeMX, манифеста расширения или плагина, package.json и т. п., или впишите их вручную по результатам { $scan }.
+viewer-import-target = папка проекта или файл конфигурации
+viewer-irq = IRQ { $priorities }
+viewer-used-in-steps = Используется в { $count ->
+    [one] { $count } шаге
+    [few] { $count } шагах
+    [many] { $count } шагах
+   *[other] { $count } шага
+}
+viewer-not-linked = Не связан с шагами
+viewer-pin-table = Все выводы
+viewer-col-pin = Вывод
+viewer-col-signal = Сигнал
+viewer-col-label = Метка
+viewer-col-module = Модуль
+viewer-col-mode = Режим
+viewer-sort-hint = нажмите на заголовок столбца, чтобы отсортировать
+viewer-change-list = Список изменений
+viewer-list-empty = Список пуст
+viewer-list-empty-how = Выберите место в «Потоке», на «Карте» или в «Интерфейсах», опишите изменение и нажмите «Добавить в список».
+viewer-list-empty-how-2 = Когда наберётся несколько, скопируйте их здесь все сразу для агента.
+viewer-item-note = Пояснение к пункту { $n }
+viewer-goals = Цели: { $goals }
+viewer-move-up = Вверх
+viewer-move-down = Вниз
+viewer-remove = Убрать
+viewer-remove-tip = Убрать этот пункт
+viewer-copy-whole-list = Скопировать весь список ({ $count ->
+    [one] { $count } пункт
+    [few] { $count } пункта
+    [many] { $count } пунктов
+   *[other] { $count } пункта
+})
+viewer-recent-changes = Недавние изменения
+viewer-history-empty = Изменив код, агент запускает coevon record; запись появится здесь, а затронутые шаги на карте будут помечены «изменён».
+viewer-recent-mark = изменён
+viewer-folder-path = Путь к текущей папке
+viewer-prev-page = Предыдущая страница
+viewer-next-page = Следующая страница
+viewer-source-no-match = Подходящих файлов и папок нет.
+viewer-search-results = Результаты поиска
+viewer-root-files = Файлы в корне
+viewer-browse-by-map = Обзор по группам карты
+viewer-file-distribution = Распределение файлов
+viewer-treemap-hint = Площадь — число файлов с учётом вложенных папок · нажмите на блок, чтобы открыть папку
+viewer-files-here = Файлы здесь
+viewer-treemap-label = Древовидная карта файлов по папкам
+viewer-open-submap = Открыть карту подсистемы
+viewer-file-path = Путь к файлу
+viewer-relative-path = Относительный путь
+viewer-copy-relative-path = Скопировать относительный путь
+viewer-copied-relative-path = Относительный путь скопирован
+viewer-copy-path-blocked = Браузер не разрешил копирование; выделите путь к файлу и скопируйте его вручную.
+viewer-back-to-folder = Назад к папке
+viewer-up-one-level = На уровень выше
+viewer-top-folders = Папки верхнего уровня
+viewer-subfolders = Вложенные папки
+viewer-files = Файлы
+viewer-pick-something = Выберите шаг или интерфейс
+viewer-pick-how = Shift выделяет шаги подряд, Ctrl добавляет их по одному.
+viewer-pick-how-2 = Правый щелчок — трассировка, копирование и добавление в список.
+viewer-interface-module = Интерфейс
+viewer-remove-id = Убрать { $id }
+viewer-remove-from-selection = Убрать из выбора
+viewer-prop-code = Код
+viewer-prop-state = Состояние
+viewer-prop-timing = Тайминг
+viewer-prop-settings = Настройки
+viewer-prop-records = Записи
+viewer-auto-found = Найдено автоматически: { $at }
+viewer-written-in-map = Указано в карте
+viewer-prop-config = Конфигурация
+viewer-prop-irq = Прерывания
+viewer-irq-priority = вытеснение { $priority }
+viewer-irq-sub = подприоритет { $sub }
+viewer-prop-via = Через
+viewer-prop-used-by = Используется в
+viewer-prop-match = Имена, по которым его узнают
+viewer-prev-step = Предыдущий шаг
+viewer-before-this = Перед этой частью
+viewer-next-step = Следующий шаг
+viewer-after-this = После этой части
+viewer-reach = Охват
+viewer-reach-sub = по потокам данных и управления
+viewer-how-to-change = Как изменить
+viewer-goals-label = Цели
+viewer-note-placeholder = Что сейчас не так и каким это должно стать (можно оставить пустым и дописать после копирования)
+viewer-change-order = Заявка на изменение
+viewer-goals-pick = Цели (можно несколько)
+viewer-note = Пояснение
+viewer-copy-order-tip = Скопировать для агента
+viewer-add-to-list-later = Собрать несколько и передать вместе
+viewer-preview = Предпросмотр
+viewer-copied-order = Заявка на изменение скопирована; вставьте её агенту.
+viewer-added-to-list = Добавлено в список изменений ({ $count ->
+    [one] { $count } пункт
+    [few] { $count } пункта
+    [many] { $count } пунктов
+   *[other] { $count } пункта
+}). Скопируйте всё сразу в «Изменениях».
+viewer-copied-list = Весь список изменений скопирован ({ $count ->
+    [one] { $count } пункт
+    [few] { $count } пункта
+    [many] { $count } пунктов
+   *[other] { $count } пункта
+}).
+viewer-open-functions = Показать функции
+viewer-trace-down = Трассировать вниз по потоку
+viewer-trace-up = Трассировать вверх по потоку
+viewer-add-to-change-list = Добавить в список изменений
+viewer-copy-ids = Скопировать номера
+viewer-copied = Скопировано: { $text }
+viewer-copy-code-locations = Скопировать места в коде
+viewer-copied-code-locations = Места в коде скопированы
+viewer-copy-code-location = Скопировать место в коде
+viewer-copy-x = Скопировать { $text }
+viewer-show-in-flow = Показать в «Потоке»
+viewer-show-in-modules = Показать в «Интерфейсах»
+viewer-show-in-graph = Показать на «Карте»
+viewer-select-whole-stage = Выбрать весь раздел
+viewer-key-esc = Сбросить поиск, трассировку и выбор; закрыть меню
+viewer-key-move = Переход между шагами
+viewer-key-range-keys = Shift+стрелки / Shift+щелчок
+viewer-key-range = Выбрать шаги подряд
+viewer-key-add-keys = Ctrl+щелчок / Ctrl+пробел
+viewer-key-add = Добавлять по одному
+viewer-key-trace = Трассировать вниз / вверх
+viewer-copy-whole-change-list = Скопировать весь список изменений
+viewer-key-f6 = Переход между навигацией, содержимым и панелью свойств
+viewer-key-menu-keys = Shift+F10 / клавиша меню
+viewer-key-menu = Контекстное меню
+viewer-key-pan-keys = Карта: перетаскивание / колесо
+viewer-key-pan = Прокрутка
+viewer-key-zoom-keys = Карта: Ctrl+колесо, + / -, 0
+viewer-key-zoom = Масштаб, вписать в окно
+viewer-key-drill-in-keys = Двойной щелчок по шагу
+viewer-key-drill-in = Показать функции шага
+viewer-key-drill-up = На уровень выше в представлении функций
+viewer-drill-inferred = выведено из кода
+viewer-drill-near = функций много: на этой странице только функции с карты и их ближайшие вызывающие и вызываемые
+viewer-drill-path = Положение в представлении функций
+viewer-crumb-map = Карта
+viewer-back = На уровень выше
+viewer-copy-location = Скопировать место
+viewer-called-from-n = Вызывается из { $count ->
+    [one] { $count } места
+    [few] { $count } мест
+    [many] { $count } мест
+   *[other] { $count } места
+}
+viewer-calls-n = вызывает { $count ->
+    [one] { $count } функцию
+    [few] { $count } функции
+    [many] { $count } функций
+   *[other] { $count } функции
+}
+viewer-shared-helpers = { $count ->
+    [one] { $count } общая вспомогательная функция
+    [few] { $count } общие вспомогательные функции
+    [many] { $count } общих вспомогательных функций
+   *[other] { $count } общей вспомогательной функции
+}: вызываются из многих мест, поэтому свёрнуты
+viewer-show-more = Показать ещё { $count }
+viewer-not-in-page = Ещё { $count } нет на этой странице
+viewer-more-not-drawn = Ещё { $count } не нарисовано.
+viewer-stage-more = В этом разделе ещё { $count ->
+    [one] { $count } функция не нарисована
+    [few] { $count } функции не нарисованы
+    [many] { $count } функций не нарисовано
+   *[other] { $count } функции не нарисованы
+}; войдите в один из его шагов, чтобы увидеть все его функции.
+viewer-step-no-functions = У этого шага нет места в коде с точностью до функции.
+viewer-whole-file = Весь файл
+viewer-whole-file-n = Весь файл · { $count ->
+    [one] { $count } функция
+    [few] { $count } функции
+    [many] { $count } функций
+   *[other] { $count } функции
+}
+viewer-file-more = В этом файле ещё { $count ->
+    [one] { $count } функция не нарисована
+    [few] { $count } функции не нарисованы
+    [many] { $count } функций не нарисовано
+   *[other] { $count } функции не нарисованы
+}; до них можно дойти через вызывающие их функции.
+viewer-function-gone = На этой странице такого места нет; возможно, код изменился.
+viewer-belongs-to = Её шаги
+viewer-copy-fn-order-tip = Скопировать заявку на изменение этой функции, чтобы вставить агенту
+viewer-lines-note = Линии — это вызовы, выведенные из кода; их никто не проверял.
+viewer-open-step-functions = Показать функции этого шага
+viewer-first-n = показаны первые { $count }
+viewer-drill-landing = Выберите раздел или шаг, чтобы увидеть его функции
+viewer-drill-landing-hint = Можно также дважды щёлкнуть по шагу в «Потоке» или ввести имя функции в поиске.
+
+## Command line: pages that go down to functions
+build-drill-unavailable = Не удалось прочитать функции и вызовы ({ $problem }), поэтому эта страница не идёт глубже шагов.
+build-drill-included = На странице { $count ->
+    [one] { $count } функция
+    [few] { $count } функции
+    [many] { $count } функций
+   *[other] { $count } функции
+} и вызовы между ними: от шага можно дойти до любой функции.
