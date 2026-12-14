@@ -1,5 +1,6 @@
 use super::*;
 use std::fs;
+#[cfg(windows)]
 use std::time::Instant;
 #[cfg(windows)]
 mod usage;
@@ -57,12 +58,59 @@ fn dispatch_flags_freeze_actual_provider_and_permissions() {
         if provider == Provider::Claude {
             assert!(args.contains(&"--strict-mcp-config"));
             assert!(args.contains(&"Read,Glob,Grep"));
-            assert!(!args.contains(&"mcp__archmap__proposal"));
+            assert!(args.contains(&"mcp__coevon__where"));
+            assert!(!args.contains(&"mcp__coevon__proposal"));
         } else {
             assert!(args.contains(&"never"));
             assert!(args.contains(&"windows.sandbox=\"mxc\""));
             assert!(args.contains(&"read-only"));
         }
+    }
+}
+/// Claude names a server's tools `mcp__<server>__<tool>`, after the key the server has in --mcp-config. Allowing
+/// another name would leave the dispatched agent without Coevon's tools.
+#[test]
+fn claude_is_allowed_the_tools_of_the_server_it_is_given() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    let path = repo.join("map.json");
+    fs::write(&path, "{}").unwrap();
+    let exe = std::env::current_exe().unwrap();
+    for access in [Access::ReadOnly, Access::WorkspaceWrite] {
+        let t = Turn {
+            provider: Provider::Claude,
+            model: "frozen",
+            effort: None,
+            repo,
+            map: &path,
+            access,
+            mcp: Some(Mcp {
+                executable: &exe,
+                activity_root: repo,
+                host_events: false,
+            }),
+            timeout: Duration::from_secs(2),
+        };
+        let mut cmd = Command::new("dummy");
+        arguments(&mut cmd, &t).unwrap();
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        let config = args[args.iter().position(|a| *a == "--mcp-config").unwrap() + 1];
+        let config: Value = serde_json::from_str(config).unwrap();
+        let servers: Vec<&String> = config["mcpServers"].as_object().unwrap().keys().collect();
+        assert_eq!(servers, ["coevon"]);
+        let allowed: Vec<&str> = args
+            .iter()
+            .filter_map(|a| a.strip_prefix("mcp__"))
+            .collect();
+        assert!(allowed.contains(&"coevon__where"), "{allowed:?}");
+        assert!(
+            allowed.iter().all(|a| a.starts_with("coevon__")),
+            "{allowed:?}"
+        );
+        assert_eq!(
+            allowed.contains(&"coevon__proposal"),
+            access == Access::WorkspaceWrite
+        );
     }
 }
 #[test]
