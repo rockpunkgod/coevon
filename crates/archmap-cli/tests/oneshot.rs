@@ -537,6 +537,189 @@ fn the_reader_draws_a_first_map_whose_page_goes_down_to_functions() {
     assert_eq!(listing(&own), before, "nothing written into the folder");
 }
 
+/// A repository's own map that names the checkout it was drawn in.
+fn own_map(repo: Option<&Path>, root: &str, code: &str) -> String {
+    let mut map = json!({
+        "schema": 2, "project": "Shop", "root": root,
+        "stages": [{"id": "A", "name": "Orders", "main": true, "nodes": [
+            {"id": "A1", "title": "Only here", "what": "Is in this clone only", "code": [code]},
+        ]}],
+    });
+    if let Some(repo) = repo {
+        map["repo"] = repo.display().to_string().into();
+    }
+    map.to_string()
+}
+
+#[test]
+fn a_repositorys_own_map_is_read_in_the_folder_named_wherever_it_was_drawn() {
+    let place = Place::new();
+    let original = place.root.join("shop");
+    write(&original, &SHOP);
+    // A second clone, with a function the first doesn't have; its map names the first clone, or a clone that is gone.
+    let only_here = "def only_here():\n    return 1\n";
+    let orders = format!("{}\n{only_here}", SHOP[1].1);
+    for (name, named) in [
+        ("clone", original.clone()),
+        ("moved", place.root.join("no-such-place/shop")),
+    ] {
+        let clone = place.root.join(name);
+        write(&clone, &SHOP);
+        write(
+            &clone,
+            &[
+                ("orders.py", &orders),
+                (
+                    "docs/arch-map.json",
+                    &own_map(Some(&named), ".", "orders.py:only_here"),
+                ),
+            ],
+        );
+        let before = listing(&clone);
+        let out = place.map(&clone, &[]);
+        let done = said(&out);
+        let told = stderr(&out);
+        assert_eq!(done["kind"], "existing", "{told}");
+        assert_eq!(done["steps"], 1);
+        assert!(!told.contains("don't match"), "this clone's code: {told}");
+        assert!(!told.contains("os error"), "{told}");
+        assert_eq!(listing(&clone), before, "nothing written into the folder");
+    }
+
+    // A map whose code folder isn't in the folder mapped is shown as it is, and said so.
+    let elsewhere = place.root.join("elsewhere");
+    write(&elsewhere, &SHOP);
+    write(
+        &elsewhere,
+        &[(
+            "docs/arch-map.json",
+            &own_map(None, "src", "orders.py:create"),
+        )],
+    );
+    let out = place.map(&elsewhere, &[]);
+    let done = said(&out);
+    let told = stderr(&out);
+    assert_eq!(done["kind"], "existing", "{told}");
+    assert!(
+        told.contains("The map says its code is in src, which isn't in"),
+        "{told}"
+    );
+    assert!(!told.contains("os error"), "{told}");
+
+    // --out never names a folder in the repository.
+    let before = listing(&original);
+    let into = original.join("maps");
+    let out = place.map(&original, &["--out", into.to_str().unwrap()]);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    assert!(
+        stderr(&out).contains("is inside this repository"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(
+        listing(&original),
+        before,
+        "nothing written into the folder"
+    );
+}
+
+#[test]
+fn a_package_folders_map_and_another_clones_map_read_the_folder_named_once() {
+    if common::reader().is_none() {
+        return;
+    }
+    let place = Place::new();
+    let code = |extra: &str| {
+        [
+            ("types.h", "typedef int count_t;\n".to_owned()),
+            (
+                "entry.c",
+                "#include \"types.h\"\ncount_t next(count_t value);\nint main(void) { return next(1) == 2 ? 0 : 1; }\n"
+                    .to_owned(),
+            ),
+            (
+                "util.c",
+                format!("#include \"types.h\"\ncount_t next(count_t value) {{ return value + 1; }}\n{extra}"),
+            ),
+        ]
+    };
+    let map = |repo: Option<&Path>| {
+        let mut map = json!({
+            "schema": 2, "project": "Fixture", "root": ".",
+            "stages": [{"id": "A", "name": "Start", "main": true, "nodes": [
+                {"id": "A1", "title": "Next", "what": "Adds one", "code": ["util.c"],
+                    "anchors": [{"id": "a1", "kind": "file", "file": "util.c"}]},
+            ]}],
+        });
+        if let Some(repo) = repo {
+            map["repo"] = repo.display().to_string().into();
+        }
+        map.to_string()
+    };
+    let put = |folder: &Path, files: &[(&str, String)]| {
+        let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (*f, t.as_str())).collect();
+        write(folder, &files);
+    };
+
+    // A package in a checkout, with a map of its own that names its files from the package.
+    let mono = place.root.join("mono");
+    let pkg = mono.join("pkg");
+    put(&pkg, &code(""));
+    write(&pkg, &[("docs/arch-map.json", &map(None))]);
+    write(&mono, &[("README.md", "# Mono\n")]);
+    git(&mono, &["init", "-q"]);
+    git(&mono, &["add", "-A"]);
+    git(&mono, &["commit", "-qm", "mono"]);
+    let status = || git(&mono, &["status", "--porcelain", "--ignored"]);
+    let before = status();
+    let out = place
+        .coevon()
+        .env("COEVON_TIMINGS", "1")
+        .arg("map")
+        .arg(&pkg)
+        .args(["--no-open", "--json"])
+        .output()
+        .unwrap();
+    let done = said(&out);
+    let told = stderr(&out);
+    assert_eq!(done["kind"], "existing", "{told}");
+    assert!(
+        !told.contains("don't match"),
+        "checked against the code read: {told}"
+    );
+    assert!(
+        !told.contains("MISMATCH") && !told.contains("ENGINE_"),
+        "{told}"
+    );
+    let page = fs::read_to_string(done["html"].as_str().unwrap()).unwrap();
+    assert!(page.contains(r#""drill":{"#), "{told}");
+    assert_eq!(status(), before, "nothing written into the repository");
+
+    // A second clone whose map names the first: the page has the second clone's functions.
+    let first = place.root.join("first");
+    put(&first, &code(""));
+    let second = place.root.join("second");
+    put(&second, &code("int only_in_second(void) { return 2; }\n"));
+    write(&second, &[("docs/arch-map.json", &map(Some(&first)))]);
+    let out = place
+        .coevon()
+        .arg("map")
+        .arg(&second)
+        .args(["--no-open", "--json"])
+        .output()
+        .unwrap();
+    let done = said(&out);
+    let told = stderr(&out);
+    assert_eq!(done["kind"], "existing", "{told}");
+    assert!(!told.contains("don't match"), "{told}");
+    let page = fs::read_to_string(done["html"].as_str().unwrap()).unwrap();
+    assert!(
+        page.contains("only_in_second"),
+        "the second clone's code: {told}"
+    );
+}
+
 /// On macOS and Linux the page is opened with `$BROWSER`; a stand-in says what it was asked to open.
 #[cfg(unix)]
 #[test]

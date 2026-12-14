@@ -98,6 +98,8 @@ impl Kind {
 struct Place {
     map: PathBuf,
     page: PathBuf,
+    /// The folder of the maps' activity journals; `None`: where every command keeps them (tests name their own).
+    activity: Option<PathBuf>,
 }
 
 /// How the map of the folder is had.
@@ -189,11 +191,11 @@ pub fn run(request: Request, repo: Option<&Path>) -> Result<(), String> {
             if flags.refresh {
                 eprintln!("{}", say("oneshot-repo-map-not-redrawn", &[]));
             }
-            work.existing(&map, None)
+            work.existing(&map, false)
         }
         Plan::Kept => {
             eprintln!("{}", say("oneshot-using-kept-map", &[]));
-            work.existing(&place.map, Some(&ws.repo))
+            work.existing(&place.map, true)
         }
         Plan::Draw { backup } => work.draw(backup),
     };
@@ -374,7 +376,12 @@ impl Work<'_> {
             }
         }
         write_atomically(&self.place.map, &bytes)?;
-        mark_drawn(&self.place.map, &bytes);
+        mark_drawn(
+            &self.place.map,
+            &bytes,
+            &self.ws.repo,
+            self.place.activity.as_deref(),
+        );
         let doc = MapDocument::deserialize(&map).map_err(|e| e.to_string())?;
         let files = map["overview"]["files"]
             .as_u64()
@@ -400,8 +407,10 @@ impl Work<'_> {
         })
     }
 
-    /// The map that was there (`requested`: bound to the folder mapped, for a kept map), with the functions read now.
-    fn existing(self, map: &Path, requested: Option<&Path>) -> Result<Done, String> {
+    /// The map that was there, with the functions read now. Its code is the folder's: a kept map is bound to the
+    /// folder mapped, and so is a repository's own map that names the checkout it was drawn in (another clone, or one
+    /// gone: its root is read in this checkout). The code is read only inside the folder's checkout.
+    fn existing(self, map: &Path, kept: bool) -> Result<Done, String> {
         let unreadable = |e: &dyn std::fmt::Display| {
             say(
                 "oneshot-map-unreadable",
@@ -411,8 +420,19 @@ impl Work<'_> {
         let bytes = fs::read(map).map_err(|e| unreadable(&e))?;
         let raw: Value = serde_json::from_slice(&bytes).map_err(|e| unreadable(&e))?;
         let doc = MapDocument::deserialize(&raw).map_err(|e| unreadable(&e))?;
-        let ws = Workspace::bind(map, &doc, requested).map_err(|e| plain(&e))?;
-        let code = Workspace::for_source(&ws.source).map_err(|e| plain(&e))?;
+        let names_checkout = doc.extra.get("repo").and_then(Value::as_str).is_some();
+        let requested = (kept || names_checkout).then_some(self.ws.repo.as_path());
+        let bound = Workspace::bind(map, &doc, requested)
+            .ok()
+            .filter(|ws| inside(&ws.source, &self.ws.repo))
+            .and_then(|ws| {
+                Workspace::for_source(&ws.source)
+                    .ok()
+                    .map(|code| (ws, code))
+            });
+        let Some((ws, code)) = bound else {
+            return self.unbound(map, &doc, raw, &bytes);
+        };
         let unread = |problem: &str| {
             eprintln!(
                 "{}",
@@ -442,6 +462,7 @@ impl Work<'_> {
                 Err(e) => unread(&self.reader.failed().unwrap_or_else(|| plain(&e))),
             }
         }
+        // The anchors are checked against the functions read (for a map in a package folder of the checkout too).
         let bound = Bound {
             ws: &ws,
             bytes: &bytes,
@@ -489,6 +510,41 @@ impl Work<'_> {
             stages: doc.stages.len(),
             steps: doc.nodes().count(),
             files,
+        })
+    }
+
+    /// The page of a map whose code is not in the folder's checkout (its root is missing there, or lies outside it):
+    /// the map as it is, without functions. Nothing is checked, as there is no code of its to check it against.
+    fn unbound(
+        &self,
+        map: &Path,
+        doc: &MapDocument,
+        raw: Value,
+        bytes: &[u8],
+    ) -> Result<Done, String> {
+        let root = doc.extra.get("root").and_then(Value::as_str).unwrap_or(".");
+        eprintln!(
+            "{}",
+            say(
+                "oneshot-map-code-elsewhere",
+                &[("root", &root), ("folder", &self.ws.source.display())]
+            )
+        );
+        let bound = Bound {
+            ws: self.ws,
+            bytes,
+            code: Code::Unread,
+            checked: true,
+            rebind_root: false,
+        };
+        let page = self.page_of(map, doc, raw, &bound, None, self.ws)?;
+        self.put(page)?;
+        Ok(Done {
+            kind: Kind::Existing,
+            map: map.to_path_buf(),
+            stages: doc.stages.len(),
+            steps: doc.nodes().count(),
+            files: named_files(doc),
         })
     }
 
@@ -554,7 +610,7 @@ impl Work<'_> {
         if !problems.is_empty() {
             eprintln!("{}", say("oneshot-problems", &[("count", &problems.len())]));
             for problem in problems.iter().take(PROBLEMS_SAID) {
-                eprintln!("  {problem}");
+                eprintln!("  {}", plain_problem(problem));
             }
             if problems.len() > PROBLEMS_SAID {
                 eprintln!(
@@ -649,6 +705,22 @@ fn plain(error: &str) -> String {
     plain_failure(error).unwrap_or_else(|| say("code-facts-code-couldn-t-be", &[]))
 }
 
+/// A line of where the map and the code don't match (`A1 · unverified · <why>`), with a reason that is the code
+/// reader's code said in plain words; any other reason is kept as the check said it.
+fn plain_problem(line: &str) -> String {
+    let (head, reason) = match line.rsplit_once(" · ") {
+        Some((head, reason)) => (Some(head), reason),
+        None => (None, line),
+    };
+    match plain_failure(reason) {
+        Some(words) if words != reason => match head {
+            Some(head) => format!("{head} · {words}"),
+            None => words,
+        },
+        _ => line.to_owned(),
+    }
+}
+
 /// The home folder, a folder above it, or the root of a file system or drive: far more than one project.
 fn too_broad(folder: &Path, home: Option<&Path>) -> bool {
     folder.parent().is_none()
@@ -664,20 +736,26 @@ fn project_name(source: &Path) -> String {
         .unwrap_or_else(|| source.display().to_string())
 }
 
-/// Where the map and its page go: `--out`, or the place Coevon keeps the folder's map (outside the repository).
+/// Where the map and its page go: `--out`, or the place Coevon keeps the folder's map; outside the repository either way.
 fn find_place(ws: &Workspace, out: Option<&Path>) -> Result<Place, String> {
     let map = match out {
         Some(dir) => {
             if dir.exists() && !dir.is_dir() {
                 return Err(say("oneshot-out-not-folder", &[("path", &dir.display())]));
             }
-            publishing::within_task(dir)?.join("arch-map.json")
+            // Where it really is: the part of it that exists is resolved.
+            let dir = publishing::within_task(dir)?;
+            if inside(&dir, &ws.repo) {
+                return Err(say("oneshot-out-in-repo", &[("path", &dir.display())]));
+            }
+            dir.join("arch-map.json")
         }
         None => outside_repository(kept_place(ws)?, ws)?,
     };
     Ok(Place {
         page: map.with_extension("html"),
         map,
+        activity: None,
     })
 }
 
@@ -713,7 +791,7 @@ fn plan(ws: &Workspace, place: &Place, refresh: bool) -> Result<Plan, String> {
     if own.is_file() {
         return Ok(Plan::Repository(own));
     }
-    match kept_state(&place.map, &ws.repo) {
+    match kept_state(&place.map, &ws.repo, place.activity.as_deref()) {
         Kept::Missing | Kept::Untouched => Ok(Plan::Draw { backup: false }),
         Kept::Worked if refresh => Ok(Plan::Draw { backup: true }),
         Kept::Worked => Ok(Plan::Kept),
@@ -726,10 +804,11 @@ fn plan(ws: &Workspace, place: &Place, refresh: bool) -> Result<Plan, String> {
 }
 
 /// Whether the map at `map` may be drawn over. A first map this command drew is marked (the digest of what it wrote,
-/// beside it); one that is still exactly that, with no agent's report or update about it, is a draft nobody has touched.
-/// A map with no steps is drawn over too, as the window does. Any other map may hold what a person or an agent added
-/// (records, reviews, an agent's update taken in, anchors) and is kept: the window opens a kept map with steps as it is.
-fn kept_state(map: &Path, repo: &Path) -> Kept {
+/// beside it); one that is still exactly that, with no agent's report or update about it since, is a draft nobody has
+/// touched. A map with no steps is drawn over too, as the window does. Any other map may hold what a person or an
+/// agent added (records, reviews, an agent's update taken in, anchors) and is kept: the window opens a kept map with
+/// steps as it is. `activity`: the folder of the activity journals (`None`: the usual one).
+fn kept_state(map: &Path, repo: &Path, activity: Option<&Path>) -> Kept {
     let bytes = match fs::read(map) {
         Ok(bytes) => bytes,
         Err(_) if fs::symlink_metadata(map).is_err() => return Kept::Missing,
@@ -746,23 +825,33 @@ fn kept_state(map: &Path, repo: &Path) -> Kept {
     if !has_steps {
         return Kept::Untouched;
     }
-    if drawn_mark(map).as_deref() == Some(evidence::digest(&bytes).as_str())
-        && !worked_on_beside(map, repo)
-    {
-        return Kept::Untouched;
+    match drawn_mark(map) {
+        Some(mark)
+            if mark.digest == evidence::digest(&bytes)
+                && !worked_on_beside(map, repo, activity, &mark) =>
+        {
+            Kept::Untouched
+        }
+        _ => Kept::Worked,
     }
-    Kept::Worked
 }
 
-/// What agents leave about a map outside it: an update handed in beside it, or reports in its activity journal (claims,
-/// progress, questions, proposals, evidence) that name its steps.
-fn worked_on_beside(map: &Path, repo: &Path) -> bool {
-    if map_update::proposal_path(map).exists() {
-        return true;
+/// What agents leave about a map outside it, since it was drawn: an update handed in beside it, or reports in its
+/// activity journal (claims, progress, questions, proposals, evidence) that name its steps. What was there when it was
+/// drawn is about the map before it.
+fn worked_on_beside(map: &Path, repo: &Path, activity: Option<&Path>, mark: &Mark) -> bool {
+    let update = map_update::proposal_path(map);
+    if update.exists() {
+        let handed_in = fs::read(&update).ok().map(|b| evidence::digest(&b));
+        if handed_in.is_none() || handed_in != mark.update {
+            return true;
+        }
     }
-    match Journal::open(map, repo, None) {
+    match Journal::open(map, repo, activity) {
         // A journal that can't be read may hold reports: the map is kept.
-        Ok(journal) => journal.events(0).map_or(true, |events| !events.is_empty()),
+        Ok(journal) => journal
+            .events(mark.journal)
+            .map_or(true, |events| !events.is_empty()),
         Err(_) => false,
     }
 }
@@ -776,17 +865,38 @@ fn mark_path(map: &Path) -> PathBuf {
     map.with_file_name(format!(".{stem}.drawn"))
 }
 
-fn drawn_mark(map: &Path) -> Option<String> {
-    let text = fs::read_to_string(mark_path(map)).ok()?;
-    serde_json::from_str::<Value>(&text).ok()?["digest"]
-        .as_str()
-        .map(str::to_owned)
+/// What the mark says: the digest of the map drawn, the last report in its journal then (0: none) and the digest of an
+/// update lying beside it then.
+#[derive(Debug, PartialEq, Eq)]
+struct Mark {
+    digest: String,
+    journal: i64,
+    update: Option<String>,
 }
 
-/// Marks a map as drawn by this command just now. A mark that can't be written only means the map is kept next time.
-fn mark_drawn(map: &Path, bytes: &[u8]) {
-    let mark = json!({"digest": evidence::digest(bytes)}).to_string();
-    let _ = write_atomically(&mark_path(map), mark.as_bytes());
+fn drawn_mark(map: &Path) -> Option<Mark> {
+    let text = fs::read_to_string(mark_path(map)).ok()?;
+    let mark = serde_json::from_str::<Value>(&text).ok()?;
+    Some(Mark {
+        digest: mark["digest"].as_str()?.to_owned(),
+        journal: mark["journal"].as_i64().unwrap_or(0),
+        update: mark["update"].as_str().map(str::to_owned),
+    })
+}
+
+/// Marks a map as drawn by this command just now, with what lay beside it already. A mark that can't be written only
+/// means the map is kept next time; a journal that can't be read, that each report in it counts as work.
+fn mark_drawn(map: &Path, bytes: &[u8], repo: &Path, activity: Option<&Path>) {
+    let journal = Journal::open(map, repo, activity)
+        .and_then(|journal| journal.events(0))
+        .ok()
+        .and_then(|events| events.last().and_then(|e| e["seq"].as_i64()))
+        .unwrap_or(0);
+    let update = fs::read(map_update::proposal_path(map))
+        .ok()
+        .map(|b| evidence::digest(&b));
+    let mark = json!({"digest": evidence::digest(bytes), "journal": journal, "update": update});
+    let _ = write_atomically(&mark_path(map), mark.to_string().as_bytes());
 }
 
 /// Copies the map at `map` to `<name>.json.before-refresh-<UTC time>` beside it, before it is drawn over.

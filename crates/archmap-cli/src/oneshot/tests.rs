@@ -1,4 +1,5 @@
 use super::*;
+use archmap_infra::activity::Assignment;
 use std::fs;
 
 fn folder() -> (tempfile::TempDir, PathBuf) {
@@ -101,21 +102,27 @@ fn workspace(root: &Path) -> Workspace {
 const DRAFT: &str = r#"{"schema": 2, "project": "shop", "stages": [{"id": "A", "nodes": [{"id": "A1", "title": "run"}]}],
     "draft": {"by": "code", "unreviewed": ["A"]}, "history": []}"#;
 
+fn place(root: &Path) -> Place {
+    Place {
+        map: root.join("maps/shop-1/arch-map.json"),
+        page: root.join("maps/shop-1/arch-map.html"),
+        activity: Some(root.join("activity")),
+    }
+}
+
 #[test]
 fn a_first_map_nobody_touched_is_drawn_again_and_anything_else_is_kept() {
     let (_tmp, root) = folder();
     let ws = workspace(&root);
-    let place = Place {
-        map: root.join("maps/shop-1/arch-map.json"),
-        page: root.join("maps/shop-1/arch-map.html"),
-    };
+    let place = place(&root);
+    let activity = place.activity.as_deref();
     let draw = Ok(Plan::Draw { backup: false });
     assert_eq!(plan(&ws, &place, false), draw, "nothing kept yet");
 
     // Drawn here: marked, and drawn again while nobody changes it.
     write_atomically(&place.map, DRAFT.as_bytes()).unwrap();
-    mark_drawn(&place.map, DRAFT.as_bytes());
-    assert_eq!(kept_state(&place.map, &ws.repo), Kept::Untouched);
+    mark_drawn(&place.map, DRAFT.as_bytes(), &ws.repo, activity);
+    assert_eq!(kept_state(&place.map, &ws.repo, activity), Kept::Untouched);
     assert_eq!(plan(&ws, &place, false), draw);
     assert_eq!(
         names(place.map.parent().unwrap()),
@@ -135,14 +142,14 @@ fn a_first_map_nobody_touched_is_drawn_again_and_anything_else_is_kept() {
         r#""history": [{"at": "now", "ids": ["A1"]}]"#,
     );
     fs::write(&place.map, &recorded).unwrap();
-    assert_eq!(kept_state(&place.map, &ws.repo), Kept::Worked);
+    assert_eq!(kept_state(&place.map, &ws.repo, activity), Kept::Worked);
     assert_eq!(plan(&ws, &place, false), Ok(Plan::Kept));
     assert_eq!(plan(&ws, &place, true), Ok(Plan::Draw { backup: true }));
 
     // Kept by someone else (the window, an agent): no mark, so it may hold someone's work.
     fs::remove_file(mark_path(&place.map)).unwrap();
     fs::write(&place.map, DRAFT).unwrap();
-    assert_eq!(kept_state(&place.map, &ws.repo), Kept::Worked);
+    assert_eq!(kept_state(&place.map, &ws.repo, activity), Kept::Worked);
 
     // A map with no steps is drawn over, as the window does.
     fs::write(
@@ -153,7 +160,7 @@ fn a_first_map_nobody_touched_is_drawn_again_and_anything_else_is_kept() {
     assert_eq!(plan(&ws, &place, false), draw);
 
     fs::write(&place.map, "{not json").unwrap();
-    assert_eq!(kept_state(&place.map, &ws.repo), Kept::Unreadable);
+    assert_eq!(kept_state(&place.map, &ws.repo, activity), Kept::Unreadable);
     assert_eq!(
         plan(&ws, &place, false),
         Err(say(
@@ -170,6 +177,76 @@ fn a_first_map_nobody_touched_is_drawn_again_and_anything_else_is_kept() {
         plan(&ws, &place, true),
         Ok(Plan::Repository(ws.source.join("docs/arch-map.json")))
     );
+}
+
+#[test]
+fn what_agents_reported_before_a_map_was_drawn_is_about_the_map_before_it() {
+    let (_tmp, root) = folder();
+    let ws = workspace(&root);
+    let place = place(&root);
+    let activity = place.activity.as_deref();
+    let state = || kept_state(&place.map, &ws.repo, activity);
+    write_atomically(&place.map, DRAFT.as_bytes()).unwrap();
+    mark_drawn(&place.map, DRAFT.as_bytes(), &ws.repo, activity);
+    assert_eq!(state(), Kept::Untouched);
+
+    // An agent reports on the draft in its journal: kept, until refreshed.
+    let report = || {
+        Journal::open(&place.map, &ws.repo, activity)
+            .unwrap()
+            .tool(
+                &Assignment::external("codex"),
+                "claim",
+                &json!({"steps": ["A1"]}),
+                false,
+            )
+            .unwrap();
+    };
+    report();
+    assert_eq!(state(), Kept::Worked);
+    assert_eq!(plan(&ws, &place, false), Ok(Plan::Kept));
+    assert_eq!(plan(&ws, &place, true), Ok(Plan::Draw { backup: true }));
+
+    // Drawn again (--refresh): the report was about the map before, so the new draft is untouched until reported on.
+    write_atomically(&place.map, DRAFT.as_bytes()).unwrap();
+    mark_drawn(&place.map, DRAFT.as_bytes(), &ws.repo, activity);
+    assert_eq!(state(), Kept::Untouched);
+    assert_eq!(plan(&ws, &place, false), Ok(Plan::Draw { backup: false }));
+    report();
+    assert_eq!(state(), Kept::Worked);
+
+    // The same for an update handed in before it was drawn; one handed in since is work on it.
+    let update = map_update::proposal_path(&place.map);
+    fs::write(&update, DRAFT).unwrap();
+    mark_drawn(&place.map, DRAFT.as_bytes(), &ws.repo, activity);
+    assert_eq!(state(), Kept::Untouched);
+    fs::write(&update, DRAFT.replace("run", "go")).unwrap();
+    assert_eq!(state(), Kept::Worked);
+
+    // A mark from before marks said what lay beside the map: every report counts.
+    fs::remove_file(&update).unwrap();
+    assert_eq!(state(), Kept::Untouched);
+    let digest = drawn_mark(&place.map).unwrap().digest;
+    fs::write(mark_path(&place.map), json!({"digest": digest}).to_string()).unwrap();
+    assert_eq!(state(), Kept::Worked);
+}
+
+#[test]
+fn a_reason_in_the_code_readers_words_is_said_plainly() {
+    let said = plain_problem("A1 · unverified · WORKSPACE_MISMATCH: expected Git checkout root");
+    assert!(said.starts_with("A1 · unverified · "), "{said}");
+    assert!(!said.contains("WORKSPACE_MISMATCH"), "{said}");
+    assert_eq!(
+        plain_problem("ENGINE_UNAVAILABLE: no reader"),
+        say("code-facts-code-reading-component-installed", &[])
+    );
+    for kept in [
+        "A2 · missing · orders.py:gone",
+        "A1 · unverified · Anchor is outside the legacy code root",
+        "the map has no steps",
+    ] {
+        assert_eq!(plain_problem(kept), kept);
+    }
 }
 
 #[test]
@@ -210,6 +287,18 @@ fn the_map_goes_outside_the_repository_or_where_out_says() {
     assert_eq!(place.page, out.join("arch-map.html"));
     fs::write(root.join("file"), "x").unwrap();
     assert!(find_place(&ws, Some(&root.join("file"))).is_err());
+    // --out never names a folder in the repository, there yet or not.
+    for inside in [
+        ws.repo.clone(),
+        ws.repo.join("docs"),
+        ws.repo.join("new").join("maps"),
+    ] {
+        assert_eq!(
+            find_place(&ws, Some(&inside)).unwrap_err(),
+            say("oneshot-out-in-repo", &[("path", &inside.display())])
+        );
+    }
+    assert!(!ws.repo.join("new").exists());
 }
 
 #[test]

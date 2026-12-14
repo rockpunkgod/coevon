@@ -72,10 +72,15 @@ impl Args {
                 ))
             }
             (Some(command), None) => command,
-            (None, Some(path)) => Command::Map(oneshot::Request {
-                path: Some(path),
-                flags: self.map_flags,
-            }),
+            (None, Some(path)) => {
+                if let Some(mistyped) = mistyped_command(&mut cli, &path) {
+                    return Err(mistyped);
+                }
+                Command::Map(oneshot::Request {
+                    path: Some(path),
+                    flags: self.map_flags,
+                })
+            }
             (None, None) => {
                 let name = cli.get_name().to_owned();
                 return Err(cli.error(
@@ -90,6 +95,36 @@ impl Args {
             command,
         })
     }
+}
+
+/// A word in a command's place that is no folder here but close to a command's name (`coevon chek`): said as clap says
+/// a mistyped command, with the command it may be and clap's usage exit code, not as a folder that isn't there.
+fn mistyped_command(cli: &mut clap::Command, path: &Path) -> Option<clap::Error> {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    let word = path.to_str()?;
+    if word.is_empty()
+        || !word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        || path.exists()
+    {
+        return None;
+    }
+    // clap's own guess, from the commands' names and aliases; what is said comes from `cli` itself.
+    let commands = clap::Command::new("coevon").subcommands(cli.get_subcommands().cloned());
+    let guess = commands.try_get_matches_from(["coevon", word]).err()?;
+    let suggested = guess.get(ContextKind::SuggestedSubcommand)?.clone();
+    let mut error = clap::Error::new(ErrorKind::InvalidSubcommand).with_cmd(cli);
+    error.insert(
+        ContextKind::InvalidSubcommand,
+        ContextValue::String(word.to_owned()),
+    );
+    error.insert(ContextKind::SuggestedSubcommand, suggested);
+    error.insert(
+        ContextKind::Usage,
+        ContextValue::StyledStr(cli.render_usage()),
+    );
+    Some(error)
 }
 #[derive(clap::Args)]
 struct EditArgs {
@@ -921,5 +956,39 @@ mod tests {
         ] {
             assert!(parse(args).is_err(), "{args:?}");
         }
+    }
+
+    #[test]
+    fn a_mistyped_command_is_said_as_one_with_the_command_it_may_be() {
+        // The tests run in the crate's folder, which has no `chek` or `xyzzy` in it.
+        let said = Args::try_parse_from(["coevon", "chek"])
+            .and_then(Args::parsed)
+            .err()
+            .unwrap();
+        assert_eq!(said.kind(), ErrorKind::InvalidSubcommand);
+        assert_eq!(said.exit_code(), 2);
+        let text = said.to_string();
+        assert!(
+            text.contains("unrecognized subcommand 'chek'") && text.contains("'check'"),
+            "{text}"
+        );
+        assert!(text.contains("Usage: coevon"), "{text}");
+        assert_eq!(
+            parse(&["first-mpa"]).err(),
+            Some(ErrorKind::InvalidSubcommand)
+        );
+        // A folder that is there, a path, or a word like no command: the folder to map.
+        assert_eq!(
+            map_request(&["src"]).path.as_deref(),
+            Some(Path::new("src"))
+        );
+        assert_eq!(
+            map_request(&["./chek"]).path.as_deref(),
+            Some(Path::new("./chek"))
+        );
+        assert_eq!(
+            map_request(&["xyzzy"]).path.as_deref(),
+            Some(Path::new("xyzzy"))
+        );
     }
 }

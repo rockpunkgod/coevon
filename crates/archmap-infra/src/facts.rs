@@ -467,6 +467,13 @@ impl Index {
     pub fn matches_workspace(&self, ws: &Workspace) -> bool {
         self.repo == ws.repo && self.source == ws.source
     }
+    /// The checkout the code was read from, and the folder read in it.
+    pub fn workspace(&self) -> Workspace {
+        Workspace {
+            repo: self.repo.clone(),
+            source: self.source.clone(),
+        }
+    }
     /// Files the reader crashed on and that were left out, relative to the repository.
     pub fn unreadable(&self) -> Vec<String> {
         self.snapshot

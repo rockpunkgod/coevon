@@ -361,12 +361,52 @@ pub enum Code<'a> {
     /// Read now, for the check.
     Read,
     /// Read already: an index of the workspace, used instead of reading the code again (another workspace's index is
-    /// not, and the code is read now). An index read for a command that checks at its end that the code did not change
-    /// (`Index::read_once`) leaves that check to the command.
+    /// not, and the code is read now). A map in a package folder of a checkout, whose own repository is that folder,
+    /// uses the index of the checkout read for the same folder: the code reader reads only whole checkouts. An index
+    /// read for a command that checks at its end that the code did not change (`Index::read_once`) leaves that check
+    /// to the command.
     Index(&'a Index),
     /// Not read, on purpose (too much code, or no code reader): the anchors are not checked and give no rows, and the
     /// caller says why.
     Unread,
+}
+/// How a map bound to `ws` names the files of `index`, which names them from its checkout's root: as they are (`""`),
+/// or, for a map in a package folder of that checkout whose own repository is the folder, with the folder's path in
+/// front (`"pkg/"`). `None`: the index is of other code.
+fn named_in(index: &Index, ws: &Workspace) -> Option<String> {
+    if index.matches_workspace(ws) {
+        return Some(String::new());
+    }
+    let read = index.workspace();
+    if read.source != ws.source {
+        return None;
+    }
+    let package = ws.repo.strip_prefix(&read.repo).ok()?;
+    if package.as_os_str().is_empty() {
+        return None;
+    }
+    let mut prefix = package.to_string_lossy().replace('\\', "/");
+    prefix.push('/');
+    Some(prefix)
+}
+/// Names the files a row found (as `"file"` anywhere in it) from the package again: `prefix` taken off.
+fn strip_files(value: &mut Value, prefix: &str) {
+    match value {
+        Value::Object(fields) => {
+            for (key, field) in fields.iter_mut() {
+                match field {
+                    Value::String(file) if key == "file" => {
+                        if let Some(rest) = file.strip_prefix(prefix) {
+                            *file = rest.to_owned();
+                        }
+                    }
+                    _ => strip_files(field, prefix),
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| strip_files(item, prefix)),
+        _ => {}
+    }
 }
 /// `with_diagnostics` against the code as `code` says.
 pub fn with_diagnostics_using<T>(
@@ -426,13 +466,17 @@ pub fn with_diagnostics_using<T>(
     if pending.is_empty() {
         return prepare(out);
     }
-    let fresh;
-    let index = match code {
+    let shared = match code {
         Code::Unread => return prepare(out),
-        Code::Index(index) if index.matches_workspace(ws) => Ok(index),
-        Code::Index(_) | Code::Read => {
+        Code::Index(index) => named_in(index, ws).map(|prefix| (index, prefix)),
+        Code::Read => None,
+    };
+    let fresh;
+    let (index, prefix) = match shared {
+        Some((index, prefix)) => (Ok(index), prefix),
+        None => {
             fresh = Index::refresh(&Index::installed(), ws);
-            fresh.as_ref().map_err(Clone::clone)
+            (fresh.as_ref().map_err(Clone::clone), String::new())
         }
     };
     match index {
@@ -457,12 +501,53 @@ pub fn with_diagnostics_using<T>(
             } else {
                 vec![]
             };
+            // A package's files are looked up in the checkout the index read, and named from the package again.
+            let read = (!prefix.is_empty()).then(|| index.workspace());
             for (owner, a) in pending {
-                out.push(diagnose(owner, a, index, ws, &symbols)?)
+                let row = match &read {
+                    None => diagnose(owner, a, index, ws, &symbols)?,
+                    Some(read) => {
+                        let mut named = a.clone();
+                        named["file"] =
+                            format!("{prefix}{}", a["file"].as_str().unwrap_or_default()).into();
+                        let mut row = diagnose(owner, &named, index, read, &symbols)?;
+                        strip_files(&mut row, &prefix);
+                        row
+                    }
+                };
+                out.push(row)
             }
             let view = prepare(out)?;
             index.checkpoint()?;
             Ok(view)
         }
+    }
+}
+
+#[cfg(test)]
+mod package_tests {
+    use super::strip_files;
+    use serde_json::json;
+
+    #[test]
+    fn a_row_about_a_package_names_its_files_from_the_package() {
+        let mut row = json!({
+            "anchor_id": "a1",
+            "candidate": {"file": "pkg/util.c", "symbol": "next"},
+            "source": {"file": "pkg/util.c", "range": {"start_line": 2}},
+            "others": [{"file": "pkg/sub/x.c"}, {"file": "elsewhere/y.c"}, {"name": "pkg/z.c"}],
+            "reason": "pkg/util.c",
+        });
+        strip_files(&mut row, "pkg/");
+        assert_eq!(
+            row,
+            json!({
+                "anchor_id": "a1",
+                "candidate": {"file": "util.c", "symbol": "next"},
+                "source": {"file": "util.c", "range": {"start_line": 2}},
+                "others": [{"file": "sub/x.c"}, {"file": "elsewhere/y.c"}, {"name": "pkg/z.c"}],
+                "reason": "pkg/util.c",
+            })
+        );
     }
 }
