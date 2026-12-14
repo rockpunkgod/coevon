@@ -74,7 +74,8 @@ def safe_name(name):
     if not name or "\\" in name or "\x00" in name:
         return False
     path = PurePosixPath(name)
-    if path.is_absolute() or ":" in path.parts[0]:
+    # "." and "./" have no parts at all; the pinned archives have no such entry, so it is refused like any odd name.
+    if not path.parts or path.is_absolute() or ":" in path.parts[0]:
         return False
     return all(part not in ("", "..") for part in path.parts)
 

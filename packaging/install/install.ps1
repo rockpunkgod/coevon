@@ -185,7 +185,11 @@ function Install-Coevon {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor
         [Net.SecurityProtocolType]::Tls12
 
-    $root = if ($InstallRoot) { [IO.Path]::GetFullPath($InstallRoot) } else { Get-DefaultRoot }
+    # A relative -InstallRoot follows the PowerShell location (as -Archive does), not the process folder, which
+    # stays where PowerShell started after a cd.
+    $root = if ($InstallRoot) {
+        [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallRoot))
+    } else { Get-DefaultRoot }
     $root = $root.TrimEnd('\')
     $bin = Join-Path $root 'bin'
     $entry = Join-Path $bin 'coevon.exe'
