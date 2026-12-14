@@ -217,7 +217,41 @@ Coevon v1.1
 
 ## 🚀 快速体验
 
-按你的环境选一条最快路径：
+### 一行命令安装（macOS、Linux、Windows）
+
+macOS 和 Linux（不用 sudo，装在 `~/.local`）：
+
+```sh
+curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh
+```
+
+Windows，在 PowerShell 里：
+
+```powershell
+irm https://rockpunkgod.github.io/coevon/install.ps1 | iex
+```
+
+装好后，在任意仓库里：
+
+```sh
+coevon map .        # 画出这个仓库，在浏览器里打开可下钻的地图
+coevon .            # 同上，简写
+coevon mcp-config   # 接入 Claude Code、Codex、Cursor
+```
+
+两个安装脚本都先核对每个下载文件的 SHA-256，再动任何东西。升级就是再运行一次同一行命令。卸载：
+
+```sh
+curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstall
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://rockpunkgod.github.io/coevon/install.ps1))) -Uninstall
+```
+
+离线安装、文件放在哪、有哪些选项，见 [UNIX.md](packaging/unix/UNIX.md)（macOS、Linux）和 [OFFLINE.md](packaging/windows/OFFLINE.md)（Windows）。
+
+也可以按你的环境选别的路径：
 
 ### 方式一：Windows 桌面版（零环境依赖，推荐）
 

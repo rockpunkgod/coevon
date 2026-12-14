@@ -144,6 +144,19 @@ flowchart LR
 
 ## 🚀 Быстрый старт
 
+Установка одной командой в macOS, Linux или Windows; затем `coevon map .` рисует карту репозитория, а `coevon mcp-config` подключает Claude Code, Codex и Cursor:
+
+```sh
+# macOS / Linux
+curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh
+
+# Windows (PowerShell)
+irm https://rockpunkgod.github.io/coevon/install.ps1 | iex
+
+coevon map .
+coevon mcp-config
+```
+
 [`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
