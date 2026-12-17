@@ -86,17 +86,26 @@ fn only_folder(value: &OsStr) -> Option<PathBuf> {
 /// The project for a place. A home folder, a folder above it or a drive's root is no project: drawing it would read
 /// everything the person has, so the session refuses to (the error says what to do).
 pub(crate) fn bind(place: &Place) -> Result<Bound, String> {
-    // A task binds its agent to its checkout; a --repo naming another folder is refused, as with --map.
-    let given = |value: Option<OsString>| {
-        value
-            .filter(|v| !v.is_empty() && !unexpanded(v))
-            .and_then(|v| dunce::canonicalize(place.cwd.join(v)).ok())
-    };
+    // A task path sets a hard scope. Do not expand it to an enclosing Git checkout.
+    let usable = |value: &OsStr| !value.is_empty() && !unexpanded(value);
+    let task = (place.var)("ARCHMAP_TASK_REPO")
+        .filter(|v| usable(v))
+        .map(|v| place.cwd.join(v))
+        .map(|path| {
+            dunce::canonicalize(&path)
+                .ok()
+                .filter(|dir| dir.is_dir())
+                .ok_or_else(|| say("mcp-folder-missing", &[("folder", &path.display())]))
+        })
+        .transpose()?;
     if let (Some(repo), Some(task)) = (
-        given(place.repo.map(OsStr::to_owned)),
-        given((place.var)("ARCHMAP_TASK_REPO")),
+        place
+            .repo
+            .filter(|v| usable(v))
+            .and_then(|v| dunce::canonicalize(place.cwd.join(v)).ok()),
+        &task,
     ) {
-        if repo != task {
+        if &repo != task {
             return Err(say("mcp-task-elsewhere", &[("folder", &repo.display())]));
         }
     }
@@ -107,6 +116,15 @@ pub(crate) fn bind(place: &Place) -> Result<Bound, String> {
     let wide = |dir: &Path| {
         dir.parent().is_none() || home.as_deref().is_some_and(|home| home.starts_with(dir))
     };
+    if let Some(task) = task {
+        if wide(&task) {
+            return Err(say("mcp-open-a-project", &[("folder", &task.display())]));
+        }
+        return Ok(Bound {
+            start,
+            folder: task,
+        });
+    }
     let top = archmap_infra::git::checkout_root(&start).unwrap_or_else(|_| {
         // Git is missing or cannot read the checkout: the nearest folder with a `.git` is its top.
         start
@@ -632,6 +650,18 @@ mod tests {
         let [task, other] = &folders(temp.path(), &["task", "other"])[..] else {
             unreachable!()
         };
+        // The task sits inside a parent Git repository, but may not read sibling folders.
+        assert!(std::process::Command::new("git")
+            .arg("-C")
+            .arg(temp.path())
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success());
+        assert_eq!(
+            archmap_infra::git::checkout_root(task).unwrap(),
+            dunce::canonicalize(temp.path()).unwrap()
+        );
         let env = vars(&[("ARCHMAP_TASK_REPO", task.as_os_str())]);
         let bound = |repo: &Path| bind(&place_in(temp.path(), Some(repo.as_os_str()), None, &env));
         assert_eq!(
@@ -642,6 +672,18 @@ mod tests {
         assert_eq!(
             &bound(Path::new("${workspaceFolder}")).unwrap().folder,
             task
+        );
+    }
+
+    #[test]
+    fn an_invalid_task_path_does_not_fall_back_to_another_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let gone = temp.path().join("gone");
+        let env = vars(&[("ARCHMAP_TASK_REPO", gone.as_os_str())]);
+        let result = bind(&place_in(temp.path(), None, None, &env));
+        assert_eq!(
+            result.unwrap_err(),
+            say("mcp-folder-missing", &[("folder", &gone.display())])
         );
     }
 
