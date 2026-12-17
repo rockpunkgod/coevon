@@ -15,7 +15,11 @@ The Windows WinUI 3 client is unchanged. A Unix CLI or browser bundle does not c
 - The acceptance preview reads the current task's evidence and requires a non-empty reason for
   each item the host permits a human to waive. Both clients check the selected task, round,
   acceptance stamp and evidence again after the dialog. The host then revalidates the request
-  before preparing a read-only integration preview. Neither client confirms or executes a merge yet.
+  before preparing a read-only integration preview.
+- A separate snapshot confirmation shows the round-bound branch, base, file list and exact digest.
+  A non-empty note is required, and updating an external map requires an unchecked-by-default
+  confirmation of its displayed path and complete diff. Missing or truncated evidence blocks
+  confirmation. Closing or discarding a preview does not run an integration.
 - Complete scope and role editing, a verified Unix agent backend and native end-to-end acceptance
   are required before claiming parity.
 - The macOS app embeds its host in Contents/Helpers. The Linux development entry point

@@ -1245,11 +1245,42 @@ fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
         host.state["task"]["acceptance"]["rows"][0]["status"],
         "waived"
     );
-    // Closing the form and asking again prepares it on its own.
+    // Discarded, stale-snapshot, stale-round and empty-message requests cannot write.
+    let before = git(&repo, &["rev-parse", "HEAD"]);
+    let original_source = fs::read(repo.join("src/a.py")).unwrap();
+    let original_map = fs::read(&map).unwrap();
+    let discarded = host.state["task"]["merge"]["snapshot"].clone();
+    let refuse = |host: &mut Host, selected: &Value, snapshot: Value, message: &str| {
+        assert!(
+            host.call(
+                "runTask",
+                json!({"seen":selected,"run":{"action":"merge","snapshot":snapshot,
+                "message":message,"external":false}}),
+            )
+            .is_err()
+        );
+        assert_eq!(git(&repo, &["rev-parse", "HEAD"]), before);
+        assert_eq!(fs::read(repo.join("src/a.py")).unwrap(), original_source);
+        assert_eq!(fs::read(&map).unwrap(), original_map);
+    };
+    refuse(&mut host, &seen, discarded.clone(), "   ");
+    refuse(
+        &mut host,
+        &seen,
+        json!("not-the-reviewed-snapshot"),
+        "Reviewed",
+    );
+    refuse(
+        &mut host,
+        &json!({"task":id,"attempt":2}),
+        discarded.clone(),
+        "Wrong round",
+    );
     host.call("cancelMerge", json!({})).unwrap();
     host.until("merge form closed", |h| {
         h.state["task"].get("merge").is_none_or(|m| m.is_null())
     });
+    refuse(&mut host, &seen, discarded, "Discarded snapshot");
     host.call(
         "runTask",
         json!({"seen":seen,"run":{"action":"prepareMerge"}}),

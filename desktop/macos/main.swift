@@ -133,6 +133,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                                                  action: #selector(reviewAcceptance))
     private lazy var mergePreviewButton = NSButton(title: "Prepare merge preview…", target: self,
                                                    action: #selector(prepareMergePreview))
+    private lazy var confirmMergeButton = NSButton(title: "Confirm integration…", target: self,
+                                                   action: #selector(confirmMerge))
     private lazy var openButton = NSButton(title: "Open project map…", target: self,
                                            action: #selector(openProject))
     private lazy var refreshButton = NSButton(title: "Refresh worktrees", target: self,
@@ -178,7 +180,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         panes.dividerStyle = .thin
         panes.addArrangedSubview(list)
         panes.addArrangedSubview(right)
-        let decisions = NSStackView(views: [acceptanceButton, mergePreviewButton])
+        let decisions = NSStackView(views: [acceptanceButton, mergePreviewButton, confirmMergeButton])
         let root = NSStackView(views: [toolbar, decisions, status, title, panes])
         root.orientation = .vertical
         root.alignment = .leading
@@ -251,11 +253,90 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             && task?["acceptBlocked"] as? String == nil
         let next = task?["next"] as? String
         mergePreviewButton.isEnabled = available && (next == "merge" || next == "resolve")
+        confirmMergeButton.isEnabled = mergeForm() != nil
     }
 
     @objc private func prepareMergePreview() {
         guard mergePreviewButton.isEnabled, let token = taskBinding() else { return }
         runTask(token, ["action": "prepareMerge"])
+    }
+
+    private func mergeForm() -> [String: Any]? {
+        guard let token = taskBinding(), let task, task["running"] as? [String: Any] == nil,
+              task["receipt"] as? Bool == true, let form = task["merge"] as? [String: Any],
+              form["attempt"] as? Int == token.round, let files = form["files"] as? [String],
+              ["target", "base", "snapshot"].allSatisfy({ nonempty(form[$0]) }) else { return nil }
+        if let external = form["external"], !(external is NSNull) {
+            guard let map = external as? [String: Any], map["truncated"] as? Bool == false,
+                  nonempty(map["target"]), nonempty(map["diff"]) else { return nil }
+        } else if files.isEmpty {
+            return nil
+        }
+        return form
+    }
+
+    private func nonempty(_ value: Any?) -> Bool {
+        guard let text = value as? String else { return false }
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    @objc private func confirmMerge() {
+        guard confirmMergeButton.isEnabled, let token = taskBinding(), let form = mergeForm(),
+              let snapshot = form["snapshot"] as? String, let files = form["files"] as? [String] else { return }
+        let external = form["external"] as? [String: Any]
+        let alert = NSAlert()
+        alert.messageText = "Confirm exact integration snapshot"
+        alert.informativeText = "Target: \(form["target"] ?? "")\nBase: \(form["base"] ?? "")\nSnapshot: \(snapshot)"
+        let details = NSTextView(frame: NSRect(x: 0, y: 0, width: 515, height: 160))
+        details.isEditable = false
+        details.isVerticallyResizable = true
+        details.autoresizingMask = [.width]
+        details.textContainer?.widthTracksTextView = true
+        details.string = files.isEmpty ? "No repository files; external map only." : files.joined(separator: "\n")
+        if let external {
+            details.string += "\n\nExternal map: \(external["target"] ?? "")\n\(external["diff"] ?? "")"
+        }
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 515, height: 160))
+        scroll.hasVerticalScroller = true
+        scroll.documentView = details
+        scroll.widthAnchor.constraint(equalToConstant: 515).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: 160).isActive = true
+        let message = NSTextField(string: "")
+        message.placeholderString = "Commit message or map update note"
+        let externalCheck = NSButton(checkboxWithTitle: "Also write the external map shown above",
+                                     target: nil, action: nil)
+        var controls: [NSView] = [scroll, message]
+        if external != nil { controls.append(externalCheck) }
+        let panel = NSStackView(views: controls)
+        panel.orientation = .vertical
+        panel.alignment = .leading
+        panel.spacing = 10
+        message.widthAnchor.constraint(equalTo: scroll.widthAnchor).isActive = true
+        panel.frame = NSRect(origin: .zero, size: panel.fittingSize)
+        alert.accessoryView = panel
+        alert.addButton(withTitle: "Close")
+        alert.addButton(withTitle: "Apply confirmed integration")
+        alert.addButton(withTitle: "Discard preview")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertSecondButtonReturn || response == .alertThirdButtonReturn else { return }
+            guard self.confirmMergeButton.isEnabled, token == self.taskBinding(), let current = self.mergeForm(),
+                  NSDictionary(dictionary: form).isEqual(NSDictionary(dictionary: current)) else {
+                self.status.stringValue = "The integration preview changed. Reopen it before confirming."
+                return
+            }
+            if response == .alertThirdButtonReturn {
+                self.host?.send("cancelMerge")
+                return
+            }
+            let note = message.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let authorizedExternal = external != nil && externalCheck.state == .on
+            guard !note.isEmpty, external == nil || authorizedExternal else {
+                self.status.stringValue = "Enter a note and explicitly confirm any external map."
+                return
+            }
+            self.runTask(token, ["action": "merge", "snapshot": snapshot, "message": note,
+                                 "external": authorizedExternal])
+        }
     }
 
     private func runTask(_ token: TaskBinding, _ action: [String: Any]) {
@@ -452,7 +533,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                     lines.append("\nAcceptance blocked: " + problem)
                 }
                 if let merge = data["merge"] as? [String: Any] {
-                    lines.append("\nVerified merge preview (no merge is performed here)")
+                    lines.append("\nVerified integration snapshot (review separately before applying)")
                     for key in ["target", "base", "snapshot", "attempt", "files"] {
                         if let value = merge[key] { lines.append("  \(key): \(value)") }
                     }

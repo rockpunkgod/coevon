@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--transport-only", action="store_true")
     args = parser.parse_args()
     host = args.host.resolve(strict=True)
+    verify_integration_binding()
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         repo = root / "fixture"
@@ -85,6 +86,32 @@ def main():
         assert git("rev-parse", "HEAD") == before
         assert not git("status", "--porcelain")
         print("GTK native window mapped, real host project shown, repository unchanged")
+
+
+def verify_integration_binding():
+    token = ("sample", 2, "stamp")
+    form = dict(attempt=2, target="work", base="base", snapshot="shown", files=["src.c"], external=None)
+    task = dict(receipt=True, merge=form)
+    window = SimpleNamespace(task=task, task_binding=lambda: token)
+    saved = Window.merge_binding(window)
+    assert saved == (token, form)
+    form["snapshot"] = "replaced"
+    assert saved != Window.merge_binding(window)
+    task["receipt"] = False
+    assert Window.merge_binding(window) is None
+    task["receipt"] = True
+    form["attempt"] = 3
+    assert Window.merge_binding(window) is None
+    form["attempt"] = 2
+    task["running"] = {"stage": "review"}
+    assert Window.merge_binding(window) is None
+    task["running"] = None
+    form["external"] = dict(target="/elsewhere/map.json", diff="+changed", truncated=True)
+    assert Window.merge_binding(window) is None
+    form["external"]["truncated"] = False
+    assert Window.merge_binding(window) is not None
+    form["external"]["target"] = ""
+    assert Window.merge_binding(window) is None
 
 
 def verify_transport(executable, fixture, repo):

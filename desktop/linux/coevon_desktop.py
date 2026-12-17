@@ -5,6 +5,7 @@ The window inspects real projects and worktrees, and presents the host's
 revision-bound dispatch review. It never edits a task or Git directly.
 """
 import argparse
+import copy
 import json
 from pathlib import Path
 import subprocess
@@ -165,6 +166,7 @@ class Window(Gtk.ApplicationWindow):
         self.merge_preview_button = self.button(
             decisions, "Prepare merge preview", lambda *_: self.task_action("prepareMerge"),
         )
+        self.confirm_merge_button = self.button(decisions, "Confirm integration…", self.confirm_merge)
         self.summary = Gtk.Label(label="No project open", xalign=0, selectable=True)
         box.pack_start(self.summary, False, False, 0)
         pane = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=350)
@@ -363,6 +365,77 @@ class Window(Gtk.ApplicationWindow):
             bool(available and task.get("next") in ("merge", "resolve")),
         )
 
+        self.confirm_merge_button.set_sensitive(bool(live and self.merge_binding()))
+
+    def merge_binding(self):
+        task = self.task or {}
+        token = self.task_binding()
+        form = task.get("merge")
+        if not token or task.get("running") or task.get("receipt") is not True or not isinstance(form, dict):
+            return None
+        if form.get("attempt") != token[1] or not all(
+            isinstance(form.get(key), str) and form[key].strip() for key in ("target", "base", "snapshot")
+        ) or not isinstance(form.get("files"), list) or not all(isinstance(path, str) for path in form["files"]):
+            return None
+        external = form.get("external")
+        if external is not None and (
+            not isinstance(external, dict) or external.get("truncated") is not False
+            or not isinstance(external.get("target"), str) or not external["target"].strip()
+            or not isinstance(external.get("diff"), str) or not external["diff"].strip()
+        ):
+            return None
+        if not form["files"] and external is None:
+            return None
+        return token, copy.deepcopy(form)
+
+    def confirm_merge(self, *_):
+        binding = self.merge_binding()
+        if not binding or not self.confirm_merge_button.get_sensitive():
+            return
+        _, form = binding
+        external = form.get("external")
+        dialog = Gtk.Dialog(title="Confirm exact integration snapshot", transient_for=self, modal=True)
+        dialog.add_button("_Close", Gtk.ResponseType.CLOSE)
+        dialog.add_button("_Discard preview", Gtk.ResponseType.REJECT)
+        confirm = dialog.add_button("_Apply confirmed integration", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        dialog.set_default_size(650, 460)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=12)
+        dialog.get_content_area().pack_start(self.scroll(panel), True, True, 0)
+        files = "\n".join(form["files"]) or "No repository files; external map only."
+        details = f'Target: {form["target"]}\nBase: {form["base"]}\nSnapshot: {form["snapshot"]}\n\n{files}'
+        if external:
+            details += f'\n\nExternal map: {external["target"]}\n{external["diff"]}'
+        panel.pack_start(Gtk.Label(label=details, xalign=0, selectable=True, wrap=True), False, False, 0)
+        message = Gtk.Entry(placeholder_text="Commit message or map update note")
+        panel.pack_start(message, False, False, 0)
+        external_check = Gtk.CheckButton(label="Also write the external map shown above")
+        if external:
+            panel.pack_start(external_check, False, False, 0)
+
+        def check(*_):
+            confirm.set_sensitive(bool(message.get_text().strip()) and (not external or external_check.get_active()))
+
+        message.connect("changed", check)
+        external_check.connect("toggled", check)
+        check()
+        dialog.show_all()
+        try:
+            decision = dialog.run()
+            note = message.get_text().strip()
+            authorized_external = external is not None and external_check.get_active()
+        finally:
+            dialog.destroy()
+        if decision not in (Gtk.ResponseType.REJECT, Gtk.ResponseType.ACCEPT):
+            return
+        if binding != self.merge_binding() or not self.confirm_merge_button.get_sensitive():
+            self.status.set_text("The integration preview changed. Reopen it before confirming.")
+            return
+        if decision == Gtk.ResponseType.REJECT:
+            self.host.call("cancelMerge")
+        elif note and (not external or authorized_external):
+            self.task_action("merge", snapshot=form["snapshot"], message=note, external=authorized_external)
+
     def task_action(self, action, **args):
         binding = self.task_binding()
         if binding and self.host:
@@ -440,7 +513,7 @@ class Window(Gtk.ApplicationWindow):
             indexed.append("\nAcceptance blocked: " + data["acceptBlocked"])
         merge = data.get("merge") or {}
         if merge:
-            indexed.append("\nVerified merge preview (no merge is performed here)")
+            indexed.append("\nVerified integration snapshot (review separately before applying)")
             for key in ("target", "base", "snapshot", "attempt", "files"):
                 indexed.append(f'  {key}: {merge.get(key, "—")}')
             if merge.get("external"):
