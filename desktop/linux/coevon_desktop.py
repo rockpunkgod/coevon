@@ -131,6 +131,7 @@ class Window(Gtk.ApplicationWindow):
         self.host = None
         self.project = None
         self.review = None
+        self.task = None
         self.set_default_size(1040, 680)
         self.connect("delete-event", self.closing)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=16)
@@ -154,6 +155,15 @@ class Window(Gtk.ApplicationWindow):
         self.freeze_button = self.button(tools, "Confirm dispatch…", self.confirm_dispatch)
         self.close_review_button = self.button(
             tools, "Close review", lambda *_: self.host.call("closeReview"),
+        )
+        decisions = Gtk.Box(spacing=8)
+        box.pack_start(decisions, False, False, 0)
+        self.diff_button = self.button(
+            decisions, "Load changes", lambda *_: self.host.call("taskDiff"),
+        )
+        self.accept_button = self.button(decisions, "Review acceptance…", self.review_acceptance)
+        self.merge_preview_button = self.button(
+            decisions, "Prepare merge preview", lambda *_: self.task_action("prepareMerge"),
         )
         self.summary = Gtk.Label(label="No project open", xalign=0, selectable=True)
         box.pack_start(self.summary, False, False, 0)
@@ -190,6 +200,7 @@ class Window(Gtk.ApplicationWindow):
         self.refresh_button.set_sensitive(ready)
         self.reconnect_button.set_sensitive(not ready)
         self.review_buttons()
+        self.task_buttons()
 
     def start(self):
         if self.host and not self.host.closed:
@@ -206,7 +217,9 @@ class Window(Gtk.ApplicationWindow):
         self.enabled(False)
         self.project = None
         self.review = None
+        self.task = None
         self.review_buttons()
+        self.task_buttons()
         self.summary.set_text("No live project")
         self.detail.get_buffer().set_text("")
         self.rows.clear()
@@ -248,6 +261,7 @@ class Window(Gtk.ApplicationWindow):
                 had_review = self.review is not None
                 self.review = data
                 self.review_buttons()
+                self.task_buttons()
                 if data:
                     self.show_review(data)
                 elif had_review:
@@ -327,7 +341,86 @@ class Window(Gtk.ApplicationWindow):
             return
         self.host.call("freezeReview", {"revision": token})
 
+    def task_binding(self):
+        task = self.task or {}
+        model, selection = self.selection.get_selected()
+        if selection is None or self.review or not task.get("stamp"):
+            return None
+        if model[selection][0] != task.get("id") or type(task.get("attempt")) is not int:
+            return None
+        return task["id"], task["attempt"], task["stamp"]
+
+    def task_buttons(self):
+        task = self.task or {}
+        binding = self.task_binding() is not None
+        live = self.host is not None and self.host.ready and not self.host.closed
+        self.diff_button.set_sensitive(bool(live and task.get("id") and not self.review))
+        available = binding and live and not task.get("running") and not task.get("merge")
+        self.accept_button.set_sensitive(
+            bool(available and task.get("next") == "accept" and not task.get("acceptBlocked")),
+        )
+        self.merge_preview_button.set_sensitive(
+            bool(available and task.get("next") in ("merge", "resolve")),
+        )
+
+    def task_action(self, action, **args):
+        binding = self.task_binding()
+        if binding and self.host:
+            task, attempt, _stamp = binding
+            self.host.call("runTask", {
+                "seen": {"task": task, "attempt": attempt},
+                "run": {"action": action, **args},
+            })
+
+    def review_acceptance(self, *_):
+        token = self.task_binding()
+        if not token or not self.accept_button.get_sensitive():
+            return
+        rows = (self.task.get("acceptance") or {}).get("rows", [])
+        pending = [row for row in rows if row.get("status") == "needs_reason"]
+        dialog = Gtk.Dialog(title="Review acceptance evidence", transient_for=self, modal=True)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        confirm = dialog.add_button("_Verify and prepare preview", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.set_default_size(620, 420)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
+        dialog.get_content_area().pack_start(self.scroll(content), True, True, 0)
+        note = Gtk.Label(label="The Rust host verifies this round again. This does not merge.",
+                         xalign=0, wrap=True)
+        content.pack_start(note, False, False, 0)
+        fields = {}
+        for row in rows:
+            key = str(row.get("key") or "")
+            label = Gtk.Label(label=f'{key}  {row.get("text") or ""}  [{row.get("status", "—")}]',
+                              xalign=0, wrap=True, selectable=True)
+            content.pack_start(label, False, False, 0)
+            if row in pending and key:
+                field = Gtk.Entry(placeholder_text="Your reason for accepting this item")
+                fields[key] = field
+                content.pack_start(field, False, False, 0)
+        def check(*_):
+            confirm.set_sensitive(
+                len(fields) == len(pending) and all(field.get_text().strip() for field in fields.values()),
+            )
+        for field in fields.values():
+            field.connect("changed", check)
+        check()
+        dialog.show_all()
+        try:
+            accepted = dialog.run() == Gtk.ResponseType.ACCEPT
+            reasons = [{"key": key, "reason": field.get_text().strip()} for key, field in fields.items()]
+        finally:
+            dialog.destroy()
+        current = ((self.task or {}).get("acceptance") or {}).get("rows", [])
+        if accepted:
+            if self.task_binding() != token or current != rows or not self.accept_button.get_sensitive():
+                self.status.set_text("Acceptance evidence changed. Review the current round first.")
+            elif len(reasons) == len(pending) and all(row["reason"] for row in reasons):
+                self.task_action("accept", prepare=True, waivers=reasons)
+
     def show_task(self, data):
+        self.task = data
+        self.task_buttons()
         if not data:
             self.detail.get_buffer().set_text("")
             return
@@ -343,6 +436,16 @@ class Window(Gtk.ApplicationWindow):
             for requirement in items:
                 indexed.append(str(requirement.get("goal") or ""))
                 indexed.extend(f"  • {item}" for item in requirement.get("items", []))
+        if data.get("acceptBlocked"):
+            indexed.append("\nAcceptance blocked: " + data["acceptBlocked"])
+        merge = data.get("merge") or {}
+        if merge:
+            indexed.append("\nVerified merge preview (no merge is performed here)")
+            for key in ("target", "base", "snapshot", "attempt", "files"):
+                indexed.append(f'  {key}: {merge.get(key, "—")}')
+            if merge.get("external"):
+                indexed.append("External map requires a separate confirmation.")
+                indexed.append(merge["external"].get("diff") or "")
         changes = data.get("changes") or {}
         if changes.get("diff"):
             indexed.append("\nChange preview" + (" (truncated)" if changes.get("truncated") else ""))
@@ -353,6 +456,8 @@ class Window(Gtk.ApplicationWindow):
         if self.review:
             return
         self.detail.get_buffer().set_text("")
+        self.task = None
+        self.task_buttons()
         model, row = selection.get_selected()
         if row is not None and self.host:
             self.host.call("openTask", {"id": model[row][0]})
