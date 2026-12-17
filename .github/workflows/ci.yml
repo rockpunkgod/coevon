@@ -6,6 +6,7 @@ on:
       - main
       # temporary: CI for the macOS/Linux branch; remove before merging
       - "claude/coevon-macos-linux-*"
+      - "codex/coevon-unix-integration-*"
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -89,9 +90,15 @@ jobs:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-musl
             label: linux-x86_64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            label: linux-arm64
           - os: macos-15
             target: aarch64-apple-darwin
             label: macos-arm64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            label: macos-x86_64
     env:
       PYTHONUTF8: "1"
     steps:
@@ -120,6 +127,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools shellcheck dash busybox
+
+      - name: Verify native runner architecture
+        shell: bash
+        run: |
+          expected=${{ matrix.label }}
+          machine=$(uname -m)
+          case "$expected/$machine" in
+            linux-x86_64/x86_64|linux-arm64/aarch64|macos-x86_64/x86_64|macos-arm64/arm64) ;;
+            *) echo "Runner architecture $machine does not match $expected" >&2; exit 1 ;;
+          esac
 
       - name: Use the physical temp folder (macOS)
         if: runner.os == 'macOS'
