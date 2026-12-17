@@ -177,6 +177,8 @@ latest_with_wget() {
     wget() {
         printf '  HTTP/1.1 302 Found\r\n  Location: %s [following]\r\n  HTTP/1.1 200 OK\r\n' "$fake_final" >&2
     }
+    # Read by a function from the sourced installer.
+    # shellcheck disable=SC2034
     DOWNLOADER=wget
     resolve_version
     printf '%s\n' "$VERSION"
@@ -198,6 +200,8 @@ expect "COEVON_VERSION picks the version without a lookup" [ "$out" = 2.0.1 ]
 printf 'abc' >"$work/abc"
 abc=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 hash_with() {
+    # Read by a function from the sourced installer.
+    # shellcheck disable=SC2034
     HASHER=$1
     sha256_of "$2"
 }
@@ -256,6 +260,8 @@ prefix=$home/.local
 # fake home as a Linux x86_64 computer whose login shell is bash.
 install_with() {
     (
+        # Deliberately scoped to this fake installation.
+        # shellcheck disable=SC2030
         export HOME="$home" SHELL=/bin/bash COEVON_TEST_LOG="$work/log"
         run Linux x86_64 0 "$@" </dev/null
     )
@@ -439,6 +445,8 @@ expect "--purge removes the state, cache and maps folders" \
     absent "$home/.local/state/coevon" "$home/.cache/coevon" "$home/Coevon"
 expect "--purge keeps the home folder's other files" [ -f "$home/.bashrc" ]
 purge_check() {
+    # Read by a function from the sourced installer.
+    # shellcheck disable=SC2034
     PREFIX=$prefix
     purgeable "$1"
 }
@@ -461,6 +469,8 @@ mac_archive=$rel/Coevon-9.9.9-macos-arm64.tar.gz
 # mac_install HOME SHELL ARGS...: runs install.sh on a pretend Apple silicon Mac whose login shell is SHELL.
 mac_install() {
     (
+        # Set all three values afresh; this does not depend on the Linux subshell.
+        # shellcheck disable=SC2031
         export HOME="$1" SHELL="$2" COEVON_TEST_LOG="$work/log"
         shift 2
         run Darwin arm64 0 main "$@" </dev/null
