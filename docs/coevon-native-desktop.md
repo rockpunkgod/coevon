@@ -1,0 +1,41 @@
+# Native desktop parity: macOS and Linux
+
+The Windows WinUI 3 client is unchanged. A Unix CLI or browser bundle does not count as desktop delivery.
+
+## Architecture
+
+- macOS uses AppKit; Linux uses system GTK controls. The first Linux client uses the system GTK
+  introspection bindings for fast integration; final packaging and distro support remain open.
+- Both clients speak the same versioned stdio protocol as WinUI. They launch the matching
+  coevon-host, which owns state, Git operations and decisions. No local HTTP server or webview.
+- The initial slice opens a real map, refreshes the task board and shows task round, status,
+  worktree, base, requirements and available change preview. It is inspection, not dispatch,
+  terminal review or integration. It must never present an unavailable operation as successful.
+- The macOS app embeds its host in Contents/Helpers. The Linux development entry point
+  requires an explicit absolute executable path. Never start a host from an untrusted project.
+
+The write lease still requires exclusive acquisition on a stable inode. The Unix change explicitly
+releases it when its owner drops the guard, so briefly inherited descriptors cannot delay the next
+writer unnecessarily. Reject a second writer while any guard owns the lock.
+
+## Release gate (not yet fulfilled)
+
+| Slice | Required native evidence |
+| --- | --- |
+| Project workspace | AppKit/GTK visible windows, keyboard operation, DPI/scaling and spaced/non-ASCII paths. Map and task worktrees displayed through the real host. |
+| Dispatch and terminal review | Exact files, graph scope, roles, dependencies and required tests. Confirm only the host's current revision. Refuse dirty or changed baselines, stale selection, conflicting scope and replaced reviews without moving original HEAD. |
+| Provider and tests | Verify platform-specific file confinement and authorizations with disposable fixtures. No write outside scope or unapproved network. Keep an unverified capability off. The current guarded strict executor is Windows-only. |
+| Multiple worktrees | Two real isolated Git worktrees; conflict rules, stage order, resume, cancel and one writer per worktree under concurrency. |
+| Strict acceptance and integration | Refuse missing/stale evidence and mismatched receipts. Require the exact reviewed snapshot, target and commit message; confirm original external map separately; cancel must not move HEAD. |
+| Packaging | Run bundled windows on Apple Silicon, Intel and supported Linux desktops on x64 and ARM64; build-only status is insufficient. No signing or publishing from the CI-only branch. |
+
+Follow the existing Windows desktop criteria in [migration/ACCEPTANCE.md](../migration/ACCEPTANCE.md).
+
+## Preview entry points
+
+- Linux: run desktop/linux/coevon_desktop.py with system Python 3, --host /absolute/path/to/coevon-host,
+  and optionally --map /absolute/path/to/map.json. The Debian-family preview needs python3-gi
+  and gir1.2-gtk-3.0. With a display, run desktop/linux/smoke.py with the absolute host path
+  to open a throwaway fixture and verify its Git state stays unchanged.
+- macOS: on a Mac, run sh desktop/macos/build.sh /path/to/coevon-host /path/to/new/Coevon.app.
+  This is an unsigned development bundle, to be built and exercised natively before any support claim.

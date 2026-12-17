@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Open the real GTK window against a throwaway project and a real Coevon host."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from types import SimpleNamespace
+
+from coevon_desktop import Gio, GLib, Gtk, Window
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("host", type=Path)
+    host = parser.parse_args().host.resolve(strict=True)
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        repo = root / "fixture"
+        repo.mkdir()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(repo), *args], text=True)
+
+        git("init", "-q", "-b", "main")
+        (repo / "src.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+        fixture = repo / "map.json"
+        fixture.write_text(json.dumps({
+            "schema": 2, "project": "Coevon desktop smoke",
+            "stages": [{"id": "A", "name": "Entry", "nodes": [{
+                "id": "A1", "title": "Main", "what": "Entry point", "code": ["src.c"],
+            }]}],
+        }), encoding="utf-8")
+        git("add", "--", "src.c", "map.json")
+        git("-c", "user.name=Desktop smoke", "-c", "user.email=desktop-smoke@example.invalid",
+            "commit", "-qm", "Fixture")
+        before = git("rev-parse", "HEAD")
+        os.environ["ARCHMAP_DESKTOP_STATE"] = str(root / "state" / "workspace.json")
+        for name in ("TASK_ROOT", "ACTIVITY_ROOT", "DATA_DIR", "LEGACY_DATA_DIR"):
+            os.environ["ARCHMAP_" + name] = str(root / name.lower())
+
+        app = Gtk.Application(application_id="io.github.rockpunkgod.Coevon.Smoke",
+                              flags=Gio.ApplicationFlags.NON_UNIQUE)
+        result = {"passed": False}
+
+        def start(application):
+            window = Window(application, SimpleNamespace(host=host, map=fixture, repo=repo))
+            window.show_all()
+
+            def complete():
+                if not window.get_mapped() or not window.project:
+                    return GLib.SOURCE_CONTINUE
+                assert window.project["name"] == "Coevon desktop smoke"
+                assert Path(window.project["repo"]).resolve() == repo
+                assert window.open_button.get_sensitive()
+                assert window.summary.get_text().startswith("Coevon desktop smoke")
+                result["passed"] = True
+                window.close()
+                app.quit()
+                return GLib.SOURCE_REMOVE
+
+            def timeout():
+                if not result["passed"]:
+                    print(window.status.get_text())
+                    window.close()
+                    app.quit()
+                return GLib.SOURCE_REMOVE
+
+            GLib.timeout_add(50, complete)
+            GLib.timeout_add_seconds(12, timeout)
+
+        app.connect("activate", start)
+        app.run([])
+        assert result["passed"], "native window did not open the host project"
+        assert git("rev-parse", "HEAD") == before
+        assert not git("status", "--porcelain")
+        print("GTK native window mapped, real host project shown, repository unchanged")
+
+
+if __name__ == "__main__":
+    main()

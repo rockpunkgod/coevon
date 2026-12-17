@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+if [ "$(uname -s)" != Darwin ]; then
+    printf '%s\n' 'The AppKit client requires macOS and Xcode Command Line Tools.' >&2
+    exit 2
+fi
+if [ "$#" -ne 2 ] || [ ! -x "$1" ]; then
+    printf '%s\n' 'usage: build.sh /path/to/coevon-host /path/to/new/Coevon.app' >&2
+    exit 2
+fi
+case $2 in *.app) ;; *) exit 2 ;; esac
+here=$(cd "$(dirname "$0")" && pwd)
+# Never replace an existing installed app.
+bundle=$2
+mkdir "$bundle"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers"
+install -m 755 "$1" "$bundle/Contents/Helpers/coevon-host"
+xcrun swiftc -O -framework AppKit "$here/main.swift" -o "$bundle/Contents/MacOS/Coevon"
+cat > "$bundle/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIdentifier</key><string>io.github.rockpunkgod.Coevon</string>
+<key>CFBundleName</key><string>Coevon</string>
+<key>CFBundleExecutable</key><string>Coevon</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+</dict></plist>
+PLIST
+plutil -lint "$bundle/Contents/Info.plist"
