@@ -663,6 +663,17 @@ fn git_subfolder_background_empty_draft_can_be_reopened_and_redrawn() {
     assert_eq!(git(&repo, &["status", "--porcelain"]), "");
 }
 
+// On Unix, present-but-not-executable is unavailable, not an integrity failure.
+// Keep the deliberately corrupt fixture executable so the real pin check rejects it.
+fn write_damaged_reader(path: &Path) {
+    fs::write(path, b"damaged component").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+}
+
 #[test]
 fn background_picked_empty_leaves_the_file_and_current_project_alone() {
     let tmp = tempfile::tempdir().unwrap();
@@ -694,7 +705,7 @@ fn background_picked_empty_leaves_the_file_and_current_project_alone() {
     let original = br#"{"schema":2, "project":"Controller", "root":"src", "stages":[]}"#;
     fs::write(&custom, original).unwrap();
     let reader = root.join("broken-reader");
-    fs::write(&reader, b"damaged component").unwrap();
+    write_damaged_reader(&reader);
     let mut host = Host::start_with(&root, &[("COEVON_CBM", &reader)]);
     host.call("openProject", json!({"map":custom,"repo":repo}))
         .unwrap();
@@ -745,7 +756,7 @@ fn picking_a_project_reuses_its_map_and_failed_reads_keep_the_current_project() 
     fs::create_dir(&repo).unwrap();
     let kept = fixture_kept_map(&root, &repo);
     let reader = root.join("broken-reader");
-    fs::write(&reader, b"damaged component").unwrap();
+    write_damaged_reader(&reader);
     let mut host = Host::start_with(&root, &[("COEVON_CBM", &reader)]);
     host.call("openProject", json!({"map":first})).unwrap();
     let original = host.state["project"]["map"].clone();

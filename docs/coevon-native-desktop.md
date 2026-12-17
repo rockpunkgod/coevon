@@ -11,8 +11,13 @@ The Windows WinUI 3 client is unchanged. A Unix CLI or browser bundle does not c
 - The initial slice opens a real map, refreshes the task board and shows task round, status,
   worktree, base, requirements and available change preview. The dispatch preview renders the
   host's plan, blockers and preflight result. It forwards an explicit review revision only after
-  a successful preflight and user confirmation. It does not yet support all scope/role editing,
-  a verified Unix agent backend, strict task acceptance or integration.
+  a successful preflight and user confirmation.
+- The acceptance preview reads the current task's evidence and requires a non-empty reason for
+  each item the host permits a human to waive. Both clients check the selected task, round,
+  acceptance stamp and evidence again after the dialog. The host then revalidates the request
+  before preparing a read-only integration preview. Neither client confirms or executes a merge yet.
+- Complete scope and role editing, a verified Unix agent backend and native end-to-end acceptance
+  are required before claiming parity.
 - The macOS app embeds its host in Contents/Helpers. The Linux development entry point
   requires an explicit absolute executable path. Never start a host from an untrusted project.
 
