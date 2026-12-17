@@ -16,6 +16,8 @@ dunce="1"
 url="2"
 
 tempfile="3"
+# Already in Cargo.lock (through `toml`): edits Codex's config.toml keeping its comments.
+toml_edit="0.22.27"
 chrono={version="0.4",default-features=false,features=["clock"]}
 
 [target.'cfg(windows)'.dependencies]
@@ -30,3 +32,5 @@ nix={version="0.32",features=["signal"]}
 
 [dev-dependencies]
 shlex="2"
+# Already in Cargo.lock: the tests name a kept map the way the program files it.
+sha2="0.10"

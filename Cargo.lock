@@ -90,8 +90,10 @@ dependencies = [
  "nix",
  "serde",
  "serde_json",
+ "sha2",
  "shlex",
  "tempfile",
+ "toml_edit",
  "url",
  "windows 0.61.3",
 ]
