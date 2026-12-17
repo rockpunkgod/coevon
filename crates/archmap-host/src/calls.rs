@@ -42,6 +42,14 @@ pub struct Seen {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeenRun {
+    attempt: u64,
+    stage: String,
+    started_at: u64,
+}
+
+#[derive(Deserialize)]
 #[serde(
     tag = "action",
     rename_all = "camelCase",
@@ -440,6 +448,8 @@ pub enum Call {
     },
     StopTask {
         task: String,
+        // Older desktop clients only name the task; native confirmations name the run.
+        seen: Option<SeenRun>,
     },
     CancelMerge {},
     // Conversation
@@ -1229,7 +1239,20 @@ impl crate::Session {
             Call::CloseTaskInfo {} => self.task_info = Default::default(),
             Call::RunTask { seen, run } => self.run_task(&seen, run)?,
             // Stopping is always safe, so it does not depend on which page is open.
-            Call::StopTask { task } => self.work.stop(&task)?,
+            Call::StopTask { task, seen } => {
+                if let Some(seen) = seen {
+                    let current_round = self.opened.as_ref().is_some_and(|detail| {
+                        detail.card.id == task && detail.attempt == seen.attempt
+                    });
+                    let current_run = self.work.get(&task).is_some_and(|run| {
+                        run.stage == Some(seen.stage.as_str()) && run.started_at == seen.started_at
+                    });
+                    if !(current_round && current_run) {
+                        return Err(say("calls-task-or-round-has", &[]));
+                    }
+                }
+                self.work.stop(&task)?;
+            }
             Call::CancelMerge {} => self.merge = None,
 
             Call::SetChat {
@@ -1357,6 +1380,9 @@ impl crate::Session {
             } => {
                 if reason.trim().is_empty() {
                     return Err(say("calls-enter-review-reason", &[]));
+                }
+                if detail.stamp.as_deref() != Some(stamp.as_str()) {
+                    return Err(say("calls-task-or-round-has", &[]));
                 }
                 Operation::Manual(stage, reason, passed, stamp, items)
             }

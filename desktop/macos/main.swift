@@ -129,6 +129,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let round: Int
         let stamp: String
     }
+    private lazy var diffButton = NSButton(title: "Load changes", target: self, action: #selector(loadChanges))
+    private lazy var manualButton = NSButton(title: "Review stage…", target: self, action: #selector(reviewStage))
+    private lazy var stopButton = NSButton(title: "Stop stage…", target: self, action: #selector(stopStage))
     private lazy var acceptanceButton = NSButton(title: "Review acceptance…", target: self,
                                                  action: #selector(reviewAcceptance))
     private lazy var mergePreviewButton = NSButton(title: "Prepare merge preview…", target: self,
@@ -182,7 +185,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         panes.dividerStyle = .thin
         panes.addArrangedSubview(list)
         panes.addArrangedSubview(right)
-        let decisions = NSStackView(views: [acceptanceButton, mergePreviewButton, confirmMergeButton])
+        let decisions = NSStackView(views: [diffButton, manualButton, stopButton, acceptanceButton, mergePreviewButton, confirmMergeButton])
         let root = NSStackView(views: [toolbar, decisions, status, title, panes])
         root.orientation = .vertical
         root.alignment = .leading
@@ -373,6 +376,130 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let next = task?["next"] as? String
         mergePreviewButton.isEnabled = available && (next == "merge" || next == "resolve")
         confirmMergeButton.isEnabled = mergeForm() != nil
+        diffButton.isEnabled = hostReady && review == nil && task != nil && task?["running"] is NSNull
+        manualButton.isEnabled = stageForm() != nil
+        stopButton.isEnabled = stopBinding() != nil
+    }
+
+    @objc private func loadChanges() {
+        if diffButton.isEnabled { host?.send("taskDiff") }
+    }
+
+    private struct StopBinding: Equatable {
+        let task: String
+        let round: Int
+        let stage: String
+        let started: UInt64
+    }
+
+    private func stopBinding() -> StopBinding? {
+        guard hostReady, review == nil, let task, let id = task["id"] as? String, id == selectedID,
+              let round = task["attempt"] as? Int, let run = task["running"] as? [String: Any],
+              run["id"] as? String == id, run["stoppable"] as? Bool == true, run["stopping"] as? Bool == false,
+              let stage = run["stage"] as? String, let started = run["startedAt"] as? UInt64 else { return nil }
+        return StopBinding(task: id, round: round, stage: stage, started: started)
+    }
+
+    @objc private func stopStage() {
+        guard stopButton.isEnabled, let shown = stopBinding() else { return }
+        let alert = NSAlert()
+        alert.messageText = "Stop stage \(shown.stage) in \(shown.task), round \(shown.round)?"
+        alert.informativeText = "The host will keep the worktree changes."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Stop this stage")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self, shown == self.stopBinding() else { return }
+            self.host?.send("stopTask", parameters: ["task": shown.task, "seen": [
+                "attempt": shown.round, "stage": shown.stage, "startedAt": shown.started,
+            ] as [String: Any]])
+        }
+    }
+
+    private func stageForm() -> (TaskBinding, [String: Any], [String: Any])? {
+        guard let token = taskBinding(), let task, task["running"] is NSNull,
+              task["reviewBlocked"] is NSNull, let changes = task["changes"] as? [String: Any],
+              changes["truncated"] as? Bool == false, let stages = task["stages"] as? [[String: Any]] else { return nil }
+        let candidates = stages.filter { $0["expected"] as? String == "review" }
+        guard candidates.count == 1, let stage = candidates.first, stage["id"] is String,
+              stage["reviewProvider"] is NSNull || stage["reviewProvider"] as? String == "manual" else { return nil }
+        return (token, stage, changes)
+    }
+
+    @objc private func reviewStage() {
+        guard let (token, stage, changes) = stageForm(), let id = stage["id"] as? String else { return }
+        let alert = NSAlert()
+        alert.messageText = "Manual review: \(id)"
+        let preview = ((changes["files"] as? [String] ?? []).joined(separator: "\n"))
+            + "\n" + (changes["diff"] as? String ?? "")
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        let diff = NSTextField(wrappingLabelWithString: preview)
+        diff.isSelectable = true
+        let checked = NSButton(checkboxWithTitle: "I reviewed these exact changes", target: nil, action: nil)
+        let reason = NSTextField(string: "")
+        reason.placeholderString = "Overall review reason"
+        for view in [diff as NSView, checked, reason] { stack.addArrangedSubview(view) }
+        let verdicts = ["passed", "failed", "not_applicable", "unverifiable"]
+        var fields: [(String, NSPopUpButton, NSTextField)] = []
+        for item in stage["acceptance"] as? [[String: Any]] ?? [] {
+            guard let key = item["key"] as? String else { return }
+            let label = NSTextField(wrappingLabelWithString: item["text"] as? String ?? key)
+            let choice = NSPopUpButton()
+            choice.addItems(withTitles: ["Choose a verdict"] + verdicts)
+            let basis = NSTextField(string: "")
+            basis.placeholderString = "Reason for this item"
+            for view in [label as NSView, choice, basis] { stack.addArrangedSubview(view) }
+            fields.append((key, choice, basis))
+        }
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 355))
+        scroll.hasVerticalScroller = true
+        let content = NSView()
+        scroll.documentView = content
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 8),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -8),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8),
+            diff.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            reason.widthAnchor.constraint(equalTo: stack.widthAnchor),
+        ])
+        for (_, _, basis) in fields { basis.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Send back")
+        alert.addButton(withTitle: "Pass stage")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertSecondButtonReturn || response == .alertThirdButtonReturn else { return }
+            guard let (current, currentStage, currentDelta) = self.stageForm(), current == token,
+                  NSDictionary(dictionary: stage).isEqual(NSDictionary(dictionary: currentStage)),
+                  NSDictionary(dictionary: changes).isEqual(NSDictionary(dictionary: currentDelta)) else {
+                self.status.stringValue = "The stage or changes moved. Reopen the current review."
+                return
+            }
+            let passed = response == .alertThirdButtonReturn
+            let why = reason.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            var items: [[String: String]] = []
+            for (key, choice, basis) in fields {
+                let index = choice.indexOfSelectedItem - 1
+                let note = basis.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard verdicts.indices.contains(index), !note.isEmpty, !passed || verdicts[index] != "failed" else {
+                    self.status.stringValue = "Every item needs a verdict and reason. Failed items cannot pass."
+                    return
+                }
+                items.append(["key": key, "verdict": verdicts[index], "reason": note])
+            }
+            guard checked.state == .on, !why.isEmpty else {
+                self.status.stringValue = "Confirm the changes and enter a review reason."
+                return
+            }
+            self.runTask(token, ["action": "manual", "stage": id, "stamp": token.stamp,
+                                 "reason": why, "passed": passed, "items": items])
+        }
     }
 
     @objc private func prepareMergePreview() {
@@ -643,6 +770,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 var lines: [String] = rows.compactMap { label, value in
                     guard let value, !(value is NSNull) else { return nil }
                     return "\(label): \(value)"
+                }
+                for stage in data["stages"] as? [[String: Any]] ?? [] {
+                    lines.append("\n\(stage["id"] ?? "") • \(stage["state"] ?? "")")
+                    if let delivery = stage["delivery"] as? [String: Any] {
+                        if let note = delivery["note"] as? String { lines.append(note) }
+                        lines.append(contentsOf: delivery["files"] as? [String] ?? [])
+                    }
+                }
+                if let log = data["log"] as? [String: Any], let rows = log["rows"] as? [[String: Any]] {
+                    for row in rows.suffix(40) {
+                        lines.append(["time", "title", "detail"].compactMap { row[$0] as? String }.joined(separator: " "))
+                    }
                 }
                 for requirement in data["requirements"] as? [[String: Any]] ?? [] {
                     if let goal = requirement["goal"] as? String { lines.append("\n" + goal) }

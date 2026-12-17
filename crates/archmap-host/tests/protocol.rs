@@ -1271,6 +1271,31 @@ fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
     );
     host.call("taskDiff", json!({})).unwrap();
     let stamp = host.state["task"]["stamp"].clone();
+    let before_review = git(&repo, &["rev-parse", "HEAD"]);
+    let wrong_round = json!({"task":id,"attempt":2});
+    for (binding, snapshot) in [(&seen, json!("stale-stamp")), (&wrong_round, stamp.clone())] {
+        assert!(host.call("runTask", json!({"seen":binding,"run":{
+            "action":"manual","stage":"backend","reason":"Wrong review","passed":true,"stamp":snapshot,
+            "items":[{"key":"1","verdict":"passed","reason":"Wrong evidence"}]
+        }})).is_err());
+    }
+    assert!(
+        host.call(
+            "stopTask",
+            json!({"task":id,"seen":{
+                "attempt":2,"stage":"backend","startedAt":0
+            }})
+        )
+        .is_err()
+    );
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), before_review);
+    assert!(host.state["task"]["running"].is_null());
+    assert!(
+        host.state["task"]["acceptance"]["rows"][0]["stages"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     host.call("runTask", json!({"seen":seen,"run":{"action":"manual","stage":"backend","reason":"已核对交付",
         "passed":true,"stamp":stamp,"items":[{"key":"1","verdict":"unverifiable","reason":"需现场确认"}]}})).unwrap();
     host.until("stage verdict", |h| {

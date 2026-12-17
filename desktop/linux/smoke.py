@@ -18,6 +18,7 @@ def main():
     args = parser.parse_args()
     host = args.host.resolve(strict=True)
     verify_integration_binding()
+    verify_stage_binding()
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         repo = root / "fixture"
@@ -112,6 +113,25 @@ def verify_integration_binding():
     assert Window.merge_binding(window) is not None
     form["external"]["target"] = ""
     assert Window.merge_binding(window) is None
+
+
+def verify_stage_binding():
+    token = ("task", 2, "stamp")
+    stages = [{"id": "stage", "expected": "review", "reviewProvider": "manual", "acceptance": []}]
+    task = dict(id="task", attempt=2, stages=stages, changes=dict(files=["a"], diff="+a", truncated=False))
+    window = SimpleNamespace(task=task, review=None, task_binding=lambda: token,
+                             selection=SimpleNamespace(get_selected=lambda: ([["task"]], 0)))
+    shown = Window.stage_binding(window)
+    assert shown[0] == token and shown[1]["id"] == "stage"
+    task["changes"]["truncated"] = True
+    assert Window.stage_binding(window) is None
+    task["changes"]["truncated"] = False
+    stages[0]["reviewProvider"] = "codex"
+    assert Window.stage_binding(window) is None
+    task["running"] = dict(id="task", stage="stage", startedAt=123, stoppable=True, stopping=False)
+    assert Window.stop_binding(window) == ("task", 2, "stage", 123)
+    task["running"]["id"] = "other"
+    assert Window.stop_binding(window) is None
 
 
 def verify_transport(executable, fixture, repo):

@@ -168,6 +168,8 @@ class Window(Gtk.ApplicationWindow):
             decisions, "Prepare merge preview", lambda *_: self.task_action("prepareMerge"),
         )
         self.confirm_merge_button = self.button(decisions, "Confirm integration…", self.confirm_merge)
+        self.manual_button = self.button(decisions, "Review stage…", self.review_stage)
+        self.stop_button = self.button(decisions, "Stop stage…", self.stop_stage)
         self.summary = Gtk.Label(label="No project open", xalign=0, selectable=True)
         box.pack_start(self.summary, False, False, 0)
         pane = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=350)
@@ -457,6 +459,102 @@ class Window(Gtk.ApplicationWindow):
         )
 
         self.confirm_merge_button.set_sensitive(bool(live and self.merge_binding()))
+        self.manual_button.set_sensitive(bool(live and self.stage_binding()))
+        self.stop_button.set_sensitive(bool(live and self.stop_binding()))
+
+    def stage_binding(self):
+        task = self.task or {}
+        token = self.task_binding()
+        delta = task.get("changes")
+        candidates = [s for s in task.get("stages", []) if s.get("expected") == "review"]
+        if not token or task.get("running") or task.get("reviewBlocked") or not isinstance(delta, dict):
+            return None
+        if delta.get("truncated") is not False or len(candidates) != 1:
+            return None
+        stage = candidates[0]
+        if stage.get("reviewProvider") not in (None, "manual") or not stage.get("id"):
+            return None
+        return token, copy.deepcopy(stage), copy.deepcopy(delta)
+
+    def stop_binding(self):
+        task = self.task or {}
+        running = task.get("running") or {}
+        model, row = self.selection.get_selected()
+        if (self.review or row is None or model[row][0] != task.get("id")
+                or type(task.get("attempt")) is not int or running.get("stoppable") is not True
+                or running.get("stopping") or not isinstance(running.get("stage"), str)
+                or type(running.get("startedAt")) is not int or running.get("id") != task.get("id")):
+            return None
+        return task["id"], task["attempt"], running["stage"], running["startedAt"]
+
+    def stop_stage(self, *_):
+        shown = self.stop_binding()
+        if not shown or not self.stop_button.get_sensitive():
+            return
+        task, attempt, stage, started = shown
+        alert = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.NONE,
+                                  text=f"Stop stage {stage} in {task}, round {attempt}?")
+        alert.format_secondary_text("The host will keep the worktree changes.")
+        alert.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        alert.add_button("_Stop this stage", Gtk.ResponseType.ACCEPT)
+        alert.set_default_response(Gtk.ResponseType.CANCEL)
+        try:
+            ok = alert.run() == Gtk.ResponseType.ACCEPT
+        finally:
+            alert.destroy()
+        if ok and shown == self.stop_binding() and self.stop_button.get_sensitive():
+            self.host.call("stopTask", {"task": task, "seen": {
+                "attempt": attempt, "stage": stage, "startedAt": started,
+            }})
+
+    def review_stage(self, *_):
+        shown = self.stage_binding()
+        if not shown or not self.manual_button.get_sensitive():
+            return
+        token, stage, changes = shown
+        dialog = Gtk.Dialog(title=f'Manual review: {stage["id"]}', transient_for=self, modal=True)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Send _back", Gtk.ResponseType.REJECT)
+        dialog.add_button("_Pass stage", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.set_default_size(720, 520)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+        dialog.get_content_area().pack_start(self.scroll(panel), True, True, 0)
+        preview = "\n".join(changes.get("files") or []) + "\n" + (changes.get("diff") or "")
+        panel.pack_start(Gtk.Label(label=preview, xalign=0, selectable=True, wrap=True), False, False, 0)
+        checked = Gtk.CheckButton(label="I reviewed these exact changes")
+        reason = Gtk.Entry(placeholder_text="Overall review reason")
+        for widget in (checked, reason):
+            panel.pack_start(widget, False, False, 0)
+        fields = []
+        verdicts = ("passed", "failed", "not_applicable", "unverifiable")
+        for item in stage.get("acceptance") or []:
+            panel.pack_start(Gtk.Label(label=item["text"], xalign=0, wrap=True), False, False, 0)
+            choice, basis = Gtk.ComboBoxText(), Gtk.Entry(placeholder_text="Reason for this item")
+            for verdict in verdicts:
+                choice.append_text(verdict.replace("_", " "))
+            for widget in (choice, basis):
+                panel.pack_start(widget, False, False, 0)
+            fields.append((item["key"], choice, basis))
+        dialog.show_all()
+        try:
+            decision = dialog.run()
+            items = [{"key": key, "verdict": verdicts[choice.get_active()] if choice.get_active() >= 0 else "",
+                      "reason": basis.get_text().strip()} for key, choice, basis in fields]
+            why, did_review = reason.get_text().strip(), checked.get_active()
+        finally:
+            dialog.destroy()
+        if decision not in (Gtk.ResponseType.ACCEPT, Gtk.ResponseType.REJECT):
+            return
+        passed = decision == Gtk.ResponseType.ACCEPT
+        if shown != self.stage_binding() or not self.manual_button.get_sensitive():
+            self.status.set_text("The stage or changes moved. Reopen the current review.")
+        elif not did_review or not why or not all(item["verdict"] and item["reason"] for item in items):
+            self.status.set_text("Confirm the changes and provide a verdict and reason for every item.")
+        elif passed and any(item["verdict"] == "failed" for item in items):
+            self.status.set_text("A stage with a failed item cannot be passed.")
+        else:
+            self.task_action("manual", stage=stage["id"], stamp=token[2], reason=why, passed=passed, items=items)
 
     def merge_binding(self):
         task = self.task or {}
@@ -594,6 +692,14 @@ class Window(Gtk.ApplicationWindow):
             ("Base commit", data.get("base")),
         ]
         indexed = [f"{label}: {value}" for label, value in rows if value is not None]
+        for stage in data.get("stages") or []:
+            indexed.append(f'\n{stage.get("id")} • {stage.get("state")}')
+            delivery = stage.get("delivery") or {}
+            if delivery:
+                indexed.append(str(delivery.get("note") or ""))
+                indexed.extend(delivery.get("files") or [])
+        for row in (data.get("log") or {}).get("rows", [])[-40:]:
+            indexed.append(" ".join(str(row.get(key) or "") for key in ("time", "title", "detail")))
         items = data.get("requirements") or []
         if items:
             indexed.append("\nAcceptance requirements")
