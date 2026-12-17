@@ -135,6 +135,19 @@ fn git(repo: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
+/// Host::start_with explicitly sets ARCHMAP_DESKTOP_STATE in the child,
+/// so the fixture's maps live beside that settings file, not in the test
+/// process's own default platform map directory.
+fn fixture_kept_map(root: &Path, repo: &Path) -> std::path::PathBuf {
+    use sha2::{Digest, Sha256};
+    let repo = dunce(repo);
+    let name = repo.file_name().unwrap().to_str().unwrap();
+    let hash = format!("{:x}", Sha256::digest(repo.to_str().unwrap().as_bytes()));
+    root.join("state/maps")
+        .join(format!("{name}-{}", &hash[..8]))
+        .join("arch-map.json")
+}
+
 fn project(root: &Path) -> std::path::PathBuf {
     let repo = root.join("repo");
     fs::create_dir_all(repo.join("docs")).unwrap();
@@ -393,7 +406,7 @@ fn overview_opens_without_a_reader_and_only_resolves_listed_children() {
     git(&repo, &["init", "-q", "-b", "main"]);
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-qm", "tree"]);
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     host.call("createMap", json!({"repo": repo})).unwrap();
     host.until("overview completed", |h| {
         h.state
@@ -473,7 +486,7 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
     let root = dunce(tmp.path());
     let repo = root.join("仓库");
     fs::create_dir(&repo).unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     let params = json!({"repo":repo});
     assert!(
         host.call("createMap", json!({"repo":repo.join("missing")}))
@@ -610,10 +623,8 @@ fn git_subfolder_background_empty_draft_can_be_reopened_and_redrawn() {
     let repo = root.join("repo");
     let source = repo.join("net").join("ipv4");
     fs::create_dir_all(&source).unwrap();
-    let kept =
-        archmap_infra::repo_group::file::kept_map(&source, &root.join("state/workspace.json"))
-            .unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let kept = fixture_kept_map(&root, &source);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     host.call("openProject", json!({"map": first})).unwrap();
     let current = host.state["project"]["map"].clone();
     let reply = host
@@ -659,12 +670,11 @@ fn background_picked_empty_leaves_the_file_and_current_project_alone() {
     let first = project(&root);
     let repo = root.join("controller");
     fs::create_dir(&repo).unwrap();
-    let kept = archmap_infra::repo_group::file::kept_map(&repo, &root.join("state/workspace.json"))
-        .unwrap();
+    let kept = fixture_kept_map(&root, &repo);
     fs::create_dir_all(kept.parent().unwrap()).unwrap();
     let original = br#"{"schema":2, "project":"Controller", "stages":[]}"#;
     fs::write(&kept, original).unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     host.call("openProject", json!({"map": first})).unwrap();
     let current = host.state["project"]["map"].clone();
     host.call("createMap", json!({"repo":repo, "aside":true}))
@@ -685,7 +695,7 @@ fn background_picked_empty_leaves_the_file_and_current_project_alone() {
     fs::write(&custom, original).unwrap();
     let reader = root.join("broken-reader");
     fs::write(&reader, b"damaged component").unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &reader)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &reader)]);
     host.call("openProject", json!({"map":custom,"repo":repo}))
         .unwrap();
     let request = host.call("draftFromCode", json!({"aside":true})).unwrap();
@@ -711,7 +721,7 @@ fn setting_aside_after_completion_leaves_the_result_unchanged() {
     let root = dunce(tmp.path());
     let repo = root.join("controller");
     fs::create_dir(&repo).unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     let request = host.call("createMap", json!({"repo":repo})).unwrap();
     host.until("foreground completion", |h| {
         h.state["creating"]["state"] == "empty"
@@ -728,16 +738,15 @@ fn setting_aside_after_completion_leaves_the_result_unchanged() {
 
 #[test]
 fn picking_a_project_reuses_its_map_and_failed_reads_keep_the_current_project() {
-    use archmap_infra::repo_group::file::kept_map;
     let tmp = tempfile::tempdir().unwrap();
     let root = dunce(tmp.path());
     let first = project(&root);
     let repo = root.join("controller");
     fs::create_dir(&repo).unwrap();
-    let kept = kept_map(&repo, &root.join("state/workspace.json")).unwrap();
+    let kept = fixture_kept_map(&root, &repo);
     let reader = root.join("broken-reader");
     fs::write(&reader, b"damaged component").unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &reader)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &reader)]);
     host.call("openProject", json!({"map":first})).unwrap();
     let original = host.state["project"]["map"].clone();
     let params = json!({"repo":repo});
@@ -1455,7 +1464,7 @@ fn going_below_the_map_names_the_path_and_says_plainly_when_code_cannot_be_read(
     let map = project(temp.path());
     // No code engine here, so reading the code fails; the path is still named and nothing else breaks.
     let missing = temp.path().join("no-engine.exe");
-    let mut host = Host::start_with(temp.path(), &[("ARCHMAP_CBM", &missing)]);
+    let mut host = Host::start_with(temp.path(), &[("COEVON_CBM", &missing)]);
     host.call("openProject", json!({"map": map})).unwrap();
     assert_eq!(host.state["drill"], Value::Null);
     // In light mode the changes page says so too, instead of waiting for code that cannot be read.
@@ -1492,7 +1501,7 @@ fn going_below_the_map_names_the_path_and_says_plainly_when_code_cannot_be_read(
 /// The code engine that ships with the program, when this machine has it: the one the build verified, or ARCHMAP_CBM.
 /// With `COEVON_REQUIRE_CBM=1` a missing engine fails the test instead of skipping it, so a broken lookup can't pass.
 fn engine() -> Option<std::path::PathBuf> {
-    let found = std::env::var_os("ARCHMAP_CBM")
+    let found = std::env::var_os("COEVON_CBM")
         .map(Into::into)
         .or_else(|| {
             Some(
@@ -1522,7 +1531,7 @@ fn git_subfolder_first_map_reuses_the_scoped_index_and_keeps_its_own_map() {
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-qm", "network"]);
 
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     let reply = host.call("createMap", json!({"repo":source})).unwrap();
     assert_eq!(reply, json!({"asked":1, "repo":repo}));
     host.until("subfolder draft", |h| {
@@ -1577,7 +1586,7 @@ fn an_english_first_map_is_reviewed_in_its_original_language() {
     let repo = root.join("shop");
     fs::create_dir(&repo).unwrap();
     fs::write(repo.join("app.py"), "def main():\n    return 1\n").unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("setLanguage", json!({"code": "en"})).unwrap();
     host.call("createMap", json!({"repo": repo})).unwrap();
     host.call("setLanguage", json!({"code": "zh-CN"})).unwrap();
@@ -1655,7 +1664,7 @@ fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_ha
     git(&["init", "-q"]);
     git(&["add", "-A"]);
     git(&["commit", "-qm", "base"]);
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     // Stopping another reading than this one does nothing; stopping this one is confirmed once it has stopped, nothing
     // is saved or opened, and another map can be asked for then.
     host.call("createMap", json!({"repo": repo})).unwrap();
@@ -1692,9 +1701,7 @@ fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_ha
     let first = project(&root);
     let other = root.join("other");
     fs::create_dir(&other).unwrap();
-    let kept =
-        archmap_infra::repo_group::file::kept_map(&other, &root.join("state/workspace.json"))
-            .unwrap();
+    let kept = fixture_kept_map(&root, &other);
     fs::create_dir_all(kept.parent().unwrap()).unwrap();
     fs::copy(first, &kept).unwrap();
     let request = host.call("createMap", json!({"repo": repo})).unwrap();
@@ -1793,7 +1800,7 @@ fn background_redraw_clears_only_its_own_todo_and_preserves_draft_bytes() {
     let repo = root.join("board");
     fs::create_dir(&repo).unwrap();
     fs::write(repo.join("app.py"), "def main():\n    return 1\n").unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("createMap", json!({"repo": repo})).unwrap();
     host.until("foreground draft", |h| {
         h.state["creating"]["state"] != "reading"
@@ -1978,7 +1985,7 @@ fn code_that_changes_while_it_is_read_is_read_again() {
     let root = dunce(temp.path());
     let map = project(&root);
     let repo = root.join("repo");
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("openProject", json!({"map": map})).unwrap();
     // An agent adds a file and keeps changing it while the code is first being read. Reading notices and reads again
     // once it settles; the page never gives up on it.
@@ -2020,7 +2027,7 @@ fn the_core_puts_any_agents_changes_on_the_map_and_the_strict_workflow_is_an_ext
     let none = Path::new("");
     let mut host = Host::start_with(
         &root,
-        &[("ARCHMAP_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
+        &[("COEVON_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
     );
     host.call("openProject", json!({"map": map})).unwrap();
     // The strict workflow is an extension, off until the person turns it on; the code is read at once.
@@ -2093,7 +2100,7 @@ fn the_core_puts_any_agents_changes_on_the_map_and_the_strict_workflow_is_an_ext
     drop(host);
     let mut host = Host::start_with(
         &root,
-        &[("ARCHMAP_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
+        &[("COEVON_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
     );
     host.call("openProject", json!({"map": map})).unwrap();
     assert_eq!(host.state["extensions"]["strict"], true);
@@ -2200,7 +2207,7 @@ fn what_a_pull_brought_is_marked_on_the_map_until_the_person_has_seen_it() {
     let root = dunce(temp.path());
     let origin_map = project(&root);
     let origin = origin_map.parent().unwrap().parent().unwrap().to_owned();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     let clones = root.join("clones");
     fs::create_dir_all(&clones).unwrap();
     let name = host
@@ -2351,7 +2358,7 @@ fn a_very_large_repository_can_show_its_map_without_its_code_being_read() {
     let root = dunce(temp.path());
     let map = project(&root);
     let repo = map.parent().unwrap().parent().unwrap().to_owned();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("addRepos", json!({"folders": [repo]})).unwrap();
     host.call("setMapOnly", json!({"name": "repo", "on": true}))
         .unwrap();
@@ -2520,7 +2527,7 @@ fn a_new_project_takes_a_module_with_what_it_needs_and_lands_when_its_code_is_in
     git(&motor, &["init", "-q", "-b", "main"]);
     git(&motor, &["add", "-A"]);
     git(&motor, &["commit", "-qm", "base"]);
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("addRepos", json!({"folders": [motor]})).unwrap();
 
     // A new project, with the PID step reworked.
@@ -2664,4 +2671,96 @@ fn a_new_project_takes_a_module_with_what_it_needs_and_lands_when_its_code_is_in
     host.call("assemblyUndo", json!({})).unwrap();
     let progress = host.call("assemblyProgress", json!({"map": map})).unwrap();
     assert_eq!(progress["steps"], 1);
+}
+
+#[test]
+fn native_window_keeps_two_real_worktrees_bound_to_the_selected_task() {
+    use archmap_infra::{map_edit, worktree::Worktree};
+    use archmap_runtime::run_host::TaskHost;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let tasks = root.join("tasks");
+    fs::create_dir(&tasks).unwrap();
+    let create = |step: &str, path: &str| {
+        let work = Worktree::create(&repo, &map, &tasks).unwrap();
+        let task = work
+            .repo
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        TaskHost::initialize(
+            work.clone(),
+            serde_json::from_value(json!({
+                "task": task,
+                "map_revision": map_edit::revision(&map, &fs::read(&map).unwrap()).unwrap(),
+                "base": work.base, "branch": work.target,
+                "assignments": {"build": {
+                    "role": "backend", "provider": "codex", "model": "offline", "effort": "",
+                    "steps": [step], "files": [path], "depends_on": [],
+                    "reviewer": "audit", "required_tests": []
+                }}
+            }))
+            .unwrap(),
+            serde_json::from_value(json!({"build": {
+                "prompt": "Do not invoke a provider in this fixture",
+                "reviewer": {"provider": "manual", "model": "", "effort": ""}
+            }}))
+            .unwrap(),
+        )
+        .unwrap();
+        (task, work.repo)
+    };
+    let (first, left) = create("A1", "src/a.py");
+    let (second, right) = create("A2", "src/b.py");
+    assert_ne!(left, right);
+    assert_ne!(first, second);
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    let trees = git(&repo, &["worktree", "list", "--porcelain"]);
+    assert_eq!(
+        trees.lines().filter(|l| l.starts_with("worktree ")).count(),
+        3
+    );
+    let before = fs::read(repo.join("src/a.py")).unwrap();
+    fs::write(left.join("src/a.py"), b"def a():\n    return 17\n").unwrap();
+    assert_eq!(fs::read(right.join("src/a.py")).unwrap(), before);
+
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map": map})).unwrap();
+    let cards = host.state["tasks"]["cards"].as_array().unwrap();
+    assert_eq!(cards.len(), 2);
+    assert!(cards.iter().any(|card| card["id"] == first));
+    assert!(cards.iter().any(|card| card["id"] == second));
+    host.call("openTask", json!({"id": first})).unwrap();
+    assert_eq!(
+        dunce(Path::new(host.state["task"]["path"].as_str().unwrap())),
+        left
+    );
+    host.call("openTask", json!({"id": second})).unwrap();
+    assert_eq!(
+        dunce(Path::new(host.state["task"]["path"].as_str().unwrap())),
+        right
+    );
+    // A delayed confirmation from the previous task cannot act on this one.
+    assert!(
+        host.call(
+            "runTask",
+            json!({
+                "seen": {"task": first, "attempt": 1},
+                "run": {"action": "accept", "prepare": true}
+            })
+        )
+        .is_err()
+    );
+    assert_eq!(host.state["task"]["id"], second);
+    assert_eq!(host.state["task"]["receipt"], false);
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(&repo, &["worktree", "list", "--porcelain"]), trees);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
 }
