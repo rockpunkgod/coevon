@@ -1,0 +1,55 @@
+name: Native desktop preview
+on:
+  push:
+    branches: [codex/coevon-native-desktop-20261217]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    name: Native preview (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, machine: x86_64, label: linux-x64}
+          - {os: ubuntu-24.04-arm, machine: aarch64, label: linux-arm64}
+          - {os: macos-15-intel, machine: x86_64, label: macos-intel}
+          - {os: macos-15, machine: arm64, label: macos-arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Match runner architecture
+        env:
+          EXPECTED_MACHINE: ${{ matrix.machine }}
+        run: test "$(uname -m)" = "$EXPECTED_MACHINE"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: native-preview-${{ matrix.label }}
+      - name: Build the shared desktop host
+        run: cargo build --locked -p archmap-host --bin coevon-host
+      - name: Check critical desktop host workflow
+        run: |
+          export TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+          cargo test --locked -p archmap-host --test protocol window_protocol_keeps_every_decision_bound_to_what_the_user_saw
+          cargo test --locked -p archmap-host --test protocol task_cards_and_step_rows_follow_the_open_project_and_incremental_updates
+      - name: Install GTK and virtual display for the test
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-3.0 xvfb xauth
+      - name: Open and check native GTK window
+        if: runner.os == 'Linux'
+        run: xvfb-run -a /usr/bin/python3 desktop/linux/smoke.py "$PWD/target/debug/coevon-host"
+      - name: Build the AppKit application bundle
+        if: runner.os == 'macOS'
+        run: |
+          sh desktop/macos/build.sh "$PWD/target/debug/coevon-host" "$RUNNER_TEMP/Coevon.app"
+          test "$(lipo -archs "$RUNNER_TEMP/Coevon.app/Contents/MacOS/Coevon")" = "$(uname -m)"
+          test "$(lipo -archs "$RUNNER_TEMP/Coevon.app/Contents/Helpers/coevon-host")" = "$(uname -m)"
