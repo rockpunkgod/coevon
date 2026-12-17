@@ -2854,6 +2854,8 @@ overview-choose-folder = Choisissez un dossier pour ouvrir sa carte
 overview-folder-only = Cette étape regroupe les fichiers du dossier courant. Ouvrez un fichier depuis son emplacement dans le code.
 overview-no-index = Cet aperçu ne contient pas d’index de fonctions. Ouvrez un sous-dossier pour explorer ses fonctions et ses modifications.
 overview-summary = L’arborescence contient { $files } fichiers et { $dirs } sous-dossiers. Les liens indiquent les règles Kbuild. Ouvrez un dossier pour l’explorer.
+overview-summary-folders = Le dossier contient { $files } fichiers et { $dirs } sous-dossiers. Ouvrez un dossier pour l’explorer.
+overview-empty-folder = Ce dossier ne contient aucun fichier à placer sur une carte.
 overview-count = Fichiers dans ce groupe · { $files }
 overview-lane = Arborescence
 overview-root = Fichiers à la racine
@@ -4221,3 +4223,55 @@ build-drill-included = La page contient { $count ->
     [one] { $count } fonction
    *[other] { $count } fonctions
 } et leurs appels : on peut descendre d’une étape jusqu’à n’importe quelle fonction.
+
+## Ligne de commande : d’un dossier à sa carte en une commande (coevon map)
+oneshot-unknown-language = Il n’y a pas de langue d’interface « { $lang } ». Choisissez parmi : zh-CN, en, fr, es, ru, ar.
+oneshot-not-a-folder = Le dossier { $path } n’existe pas. Pour cartographier un dossier, indiquez-le : coevon map chemin/vers/projet. Pour les autres commandes, voir coevon --help.
+oneshot-too-broad = { $path } est votre dossier personnel, un dossier au-dessus de lui ou la racine d’un disque : il contient bien plus qu’un projet. Cartographiez plutôt le dossier d’un projet, par exemple : coevon map chemin/vers/projet. Pour le cartographier quand même, ajoutez --full.
+oneshot-out-not-folder = { $path } est un fichier ; --out attend un dossier.
+oneshot-no-place = Coevon ne sait pas où conserver la carte. { $problem }Indiquez un dossier avec --out <dossier>.
+oneshot-place-in-repo = Le dossier de la carte, { $path }, recoupe ce dépôt, et Coevon n’écrit jamais dans un dépôt. Faites pointer COEVON_MAPS vers un dossier hors du dépôt, ou indiquez-en un avec --out <dossier>.
+oneshot-out-in-repo = { $path } se trouve dans ce dépôt, et Coevon n’écrit jamais dans un dépôt. Indiquez avec --out un dossier hors du dépôt, ou omettez --out pour utiliser le dossier où Coevon conserve les cartes.
+oneshot-kept-unreadable = La carte conservée pour ce dossier, { $path }, est illisible. Ajoutez --refresh pour en dessiner une nouvelle ; l’ancien fichier reste à côté.
+oneshot-map-unreadable = La carte { $path } est illisible : { $problem }
+oneshot-map-code-elsewhere = D’après la carte, son code se trouve dans { $root }, qui n’est pas dans { $folder } : la page montre donc la carte telle quelle, sans lire ni vérifier le code.
+oneshot-using-repo-map = Utilisation de la carte du dépôt, docs/arch-map.json
+oneshot-repo-map-not-redrawn = La carte propre d’un dépôt n’est jamais redessinée : --refresh ne s’y applique pas, elle a été utilisée telle quelle.
+oneshot-using-kept-map = Utilisation de la carte conservée pour ce dossier : elle peut contenir des modifications d’une personne ou d’un agent. Pour la redessiner à partir du code, ajoutez --refresh (la carte actuelle reste à côté).
+oneshot-kept-backup = L’ancienne carte a été conservée sous { $path }.
+oneshot-large = Ce dépôt est trop grand pour lire tout son code d’un coup : la carte est donc une vue d’ensemble des dossiers. Pour voir une partie en détail, cartographiez un sous-dossier, par exemple : coevon map { $example }. Pour tout lire, ajoutez --full.
+oneshot-large-no-drill = Ce dépôt est trop grand pour lire toutes ses fonctions d’un coup : la page s’arrête donc aux étapes. Ajoutez --full pour les inclure.
+oneshot-no-reader = Le lecteur de code est inutilisable : la carte est donc une vue d’ensemble des dossiers, sans fonctions. { $problem }
+oneshot-no-code = Rien ici n’a pu être placé sur une carte sous forme de fonctions (ce ne sont peut-être que des tests, des exemples ou un langage que le lecteur de code ne connaît pas) : la carte est donc une vue d’ensemble des dossiers.
+oneshot-problems = La carte et le code divergent { $count ->
+    [one] à { $count } endroit
+   *[other] à { $count } endroits
+} ; la page montre la carte telle quelle :
+oneshot-problems-more = …et { $count } de plus
+oneshot-stage-counting = Comptage des fichiers
+oneshot-stage-page = Création de la page
+oneshot-done = { $project } : { $stages ->
+    [one] { $stages } section
+   *[other] { $stages } sections
+}, { $steps ->
+    [one] { $steps } étape
+   *[other] { $steps } étapes
+}, { $files ->
+    [one] { $files } fichier
+   *[other] { $files } fichiers
+}, { $seconds } s. Page : { $path }
+oneshot-done-overview = Vue d’ensemble des dossiers de { $project } : { $stages ->
+    [one] { $stages } section
+   *[other] { $stages } sections
+}, { $steps ->
+    [one] { $steps } étape
+   *[other] { $steps } étapes
+}, { $files ->
+    [one] { $files } fichier
+   *[other] { $files } fichiers
+}, { $seconds } s. Page : { $path }
+oneshot-page-drawing = Dessin de la carte de { $project }…
+oneshot-page-drawing-note = Cette page se transforme en carte dès qu’elle est prête.
+oneshot-page-stopped = Le dessin de la carte de { $project } a été arrêté
+oneshot-page-stopped-note = Relancez coevon map pour la dessiner.
+oneshot-page-failed = La carte de { $project } n’a pas pu être dessinée

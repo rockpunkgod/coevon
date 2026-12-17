@@ -2854,6 +2854,8 @@ overview-choose-folder = Elige una carpeta para abrir su mapa
 overview-folder-only = Este paso abarca archivos de la carpeta actual. Abre un archivo desde su ubicación en el código.
 overview-no-index = Esta vista no tiene índice de funciones. Abre un submapa para ver las funciones y los cambios.
 overview-summary = El árbol contiene { $files } archivos y { $dirs } subcarpetas. Los enlaces muestran las reglas de Kbuild. Abre una carpeta para explorarla.
+overview-summary-folders = La carpeta contiene { $files } archivos y { $dirs } subcarpetas. Abre una carpeta para explorarla.
+overview-empty-folder = Esta carpeta no tiene archivos que poner en un mapa.
 overview-count = Archivos del grupo · { $files }
 overview-lane = Árbol de código
 overview-root = Archivos de la raíz
@@ -4221,3 +4223,55 @@ build-drill-included = La página incluye { $count ->
     [one] { $count } función
    *[other] { $count } funciones
 } y las llamadas entre ellas: puedes bajar de un paso a cualquier función.
+
+## Línea de comandos: de una carpeta a su mapa con un solo comando (coevon map)
+oneshot-unknown-language = No existe el idioma de interfaz «{ $lang }». Elige uno de estos: zh-CN, en, fr, es, ru, ar.
+oneshot-not-a-folder = No existe la carpeta { $path }. Para hacer el mapa de una carpeta, indícala: coevon map ruta/al/proyecto. Para los demás comandos, consulta coevon --help.
+oneshot-too-broad = { $path } es tu carpeta personal, una carpeta por encima de ella o la raíz de un disco, así que contiene mucho más que un proyecto. Haz el mapa de la carpeta de un proyecto, por ejemplo: coevon map ruta/al/proyecto. Para hacerlo de todos modos, añade --full.
+oneshot-out-not-folder = { $path } es un archivo; --out necesita una carpeta.
+oneshot-no-place = Coevon no sabe dónde guardar el mapa. { $problem }Indica una carpeta con --out <carpeta>.
+oneshot-place-in-repo = La carpeta del mapa, { $path }, se solapa con este repositorio, y Coevon nunca escribe en un repositorio. Define COEVON_MAPS con una carpeta fuera de él, o indica una con --out <carpeta>.
+oneshot-out-in-repo = { $path } está dentro de este repositorio, y Coevon nunca escribe en un repositorio. Indica con --out una carpeta fuera de él, u omite --out para usar la carpeta donde Coevon guarda los mapas.
+oneshot-kept-unreadable = No se puede leer el mapa guardado para esta carpeta, { $path }. Añade --refresh para dibujar uno nuevo; el archivo anterior se queda al lado.
+oneshot-map-unreadable = No se puede leer el mapa { $path }: { $problem }
+oneshot-map-code-elsewhere = Según el mapa, su código está en { $root }, que no está en { $folder }, así que la página muestra el mapa tal cual, sin leer ni comprobar el código.
+oneshot-using-repo-map = Se usa el mapa propio del repositorio, docs/arch-map.json
+oneshot-repo-map-not-redrawn = El mapa propio de un repositorio nunca se vuelve a dibujar, así que --refresh no se le aplica; se usó tal como está.
+oneshot-using-kept-map = Se usa el mapa guardado para esta carpeta: puede tener cambios de una persona o de un agente. Para volver a dibujarlo a partir del código, añade --refresh (el mapa actual se queda al lado).
+oneshot-kept-backup = El mapa anterior se guardó como { $path }.
+oneshot-large = Este repositorio es demasiado grande para leer todo su código de una vez, así que el mapa es una vista general de las carpetas. Para ver una parte en detalle, haz el mapa de una subcarpeta, por ejemplo: coevon map { $example }. Para leerlo todo, añade --full.
+oneshot-large-no-drill = Este repositorio es demasiado grande para leer todas sus funciones de una vez, así que la página no baja más allá de los pasos. Añade --full para incluirlas.
+oneshot-no-reader = No se puede usar el lector de código, así que el mapa es una vista general de las carpetas, sin funciones. { $problem }
+oneshot-no-code = Nada de aquí pudo ir al mapa como funciones (puede que todo sean pruebas, ejemplos o un lenguaje que el lector de código no conoce), así que el mapa es una vista general de las carpetas.
+oneshot-problems = El mapa y el código no coinciden en { $count ->
+    [one] { $count } sitio
+   *[other] { $count } sitios
+}; la página muestra el mapa tal como está:
+oneshot-problems-more = …y { $count } más
+oneshot-stage-counting = Contando los archivos
+oneshot-stage-page = Creando la página
+oneshot-done = { $project }: { $stages ->
+    [one] { $stages } sección
+   *[other] { $stages } secciones
+}, { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}, { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}, { $seconds } s. Página: { $path }
+oneshot-done-overview = Vista general de las carpetas de { $project }: { $stages ->
+    [one] { $stages } sección
+   *[other] { $stages } secciones
+}, { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}, { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}, { $seconds } s. Página: { $path }
+oneshot-page-drawing = Dibujando el mapa de { $project }…
+oneshot-page-drawing-note = Esta página se convierte en el mapa en cuanto esté listo.
+oneshot-page-stopped = Se detuvo el dibujo del mapa de { $project }
+oneshot-page-stopped-note = Vuelve a ejecutar coevon map para dibujarlo.
+oneshot-page-failed = No se pudo dibujar el mapa de { $project }

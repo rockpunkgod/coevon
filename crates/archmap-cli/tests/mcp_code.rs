@@ -1,5 +1,7 @@
 //! The MCP tools that read the code: a step's functions, a function's callers and callees, what is being changed and
-//! where, and a first map. They need the code index installed with the program; without it the test says so and stops.
+//! where, and a first map. They need the code index installed with the program; without it the test says so and stops
+//! (or fails, with `COEVON_REQUIRE_CBM=1`).
+mod common;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -22,8 +24,7 @@ fn git(repo: &std::path::Path, args: &[&str]) {
 
 #[test]
 fn agents_ask_the_map_about_the_code() {
-    if !archmap_infra::facts::Index::installed().is_file() {
-        eprintln!("skipped: the code index is not installed");
+    if common::reader().is_none() {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
@@ -257,7 +258,7 @@ fn exchange(repo: &std::path::Path, map: &std::path::Path, wire: &[Value]) -> Ve
 
 #[test]
 fn scoped_changes_distinguish_identical_names_and_keep_spaces() {
-    if !archmap_infra::facts::Index::installed().is_file() {
+    if common::reader().is_none() {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();
@@ -318,7 +319,7 @@ fn advertised_file_symbols_operation_matches_its_cli_alias() {
         .contains(&json!("symbols_in_file")));
     for op in ["symbols", "symbols_in_file"] {
         assert_eq!(facts(&[op])["error"]["code"], "INVALID_ARGUMENT");
-        if archmap_infra::facts::Index::installed().is_file() {
+        if common::reader().is_some() {
             let response = facts(&[op, "--file", "pool.c"]);
             assert_eq!(response["status"], "ok", "{response}");
             assert!(response["data"].to_string().contains("release_pool"));
@@ -328,8 +329,7 @@ fn advertised_file_symbols_operation_matches_its_cli_alias() {
 
 #[test]
 fn first_map_for_agents_stays_chinese_with_an_english_interface() {
-    if !archmap_infra::facts::Index::installed().is_file() {
-        eprintln!("skipped: the code index is not installed");
+    if common::reader().is_none() {
         return;
     }
     let tmp = tempfile::tempdir().unwrap();

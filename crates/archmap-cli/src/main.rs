@@ -7,6 +7,7 @@ mod interrupt;
 mod lookup;
 mod mcp;
 mod offline_viewer;
+mod oneshot;
 mod publishing;
 mod scan;
 mod task;
@@ -22,15 +23,108 @@ use std::{
     ops::Range,
     path::{Path, PathBuf},
 };
+// A path where a command would go is `coevon map <PATH>`, and the map's flags come with it. A command's name is always
+// the command (a folder named like one is written ./check); nothing at all prints the help, as before.
 #[derive(Parser)]
 #[command(name = "coevon", version = option_env!("COEVON_RELEASE").unwrap_or(env!("CARGO_PKG_VERSION")), about = "Coevon 原生架构地图查询")]
+#[command(arg_required_else_help = true)]
 struct Args {
     #[arg(long, global = true)]
     map: Option<PathBuf>,
     #[arg(long, global = true)]
     repo: Option<PathBuf>,
+    /// A folder to map and open in the browser, as `coevon map <PATH>` (a folder named like a command: ./check)
+    #[arg(value_name = "PATH")]
+    path: Option<PathBuf>,
+    #[command(flatten)]
+    map_flags: oneshot::Flags,
     #[command(subcommand)]
+    command: Option<Command>,
+}
+
+/// The command line as read: the command to run, with the options every command takes.
+struct Parsed {
+    map: Option<PathBuf>,
+    repo: Option<PathBuf>,
     command: Command,
+}
+
+impl Args {
+    /// The command, with `coevon <PATH>` read as `coevon map <PATH>`. Options without a command or a path ask for one,
+    /// as they always have; a path or the map's flags go with no other command.
+    fn parsed(self) -> Result<Parsed, clap::Error> {
+        use clap::{error::ErrorKind, CommandFactory};
+        let mut cli = Args::command();
+        let command = match (self.command, self.path) {
+            (Some(_), Some(path)) => {
+                return Err(cli.error(
+                    ErrorKind::ArgumentConflict,
+                    format!(
+                        "a folder ({}) and a command go one at a time: `coevon <PATH>` is `coevon map <PATH>`",
+                        path.display()
+                    ),
+                ))
+            }
+            (Some(_), None) if self.map_flags != oneshot::Flags::default() => {
+                return Err(cli.error(
+                    ErrorKind::ArgumentConflict,
+                    "--no-open, --refresh, --lang, --json, --full and --out go with `coevon map` or `coevon <PATH>`",
+                ))
+            }
+            (Some(command), None) => command,
+            (None, Some(path)) => {
+                if let Some(mistyped) = mistyped_command(&mut cli, &path) {
+                    return Err(mistyped);
+                }
+                Command::Map(oneshot::Request {
+                    path: Some(path),
+                    flags: self.map_flags,
+                })
+            }
+            (None, None) => {
+                let name = cli.get_name().to_owned();
+                return Err(cli.error(
+                    ErrorKind::MissingSubcommand,
+                    format!("'{name}' requires a subcommand but one was not provided"),
+                ));
+            }
+        };
+        Ok(Parsed {
+            map: self.map,
+            repo: self.repo,
+            command,
+        })
+    }
+}
+
+/// A word in a command's place that is no folder here but close to a command's name (`coevon chek`): said as clap says
+/// a mistyped command, with the command it may be and clap's usage exit code, not as a folder that isn't there.
+fn mistyped_command(cli: &mut clap::Command, path: &Path) -> Option<clap::Error> {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    let word = path.to_str()?;
+    if word.is_empty()
+        || !word
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        || path.exists()
+    {
+        return None;
+    }
+    // clap's own guess, from the commands' names and aliases; what is said comes from `cli` itself.
+    let commands = clap::Command::new("coevon").subcommands(cli.get_subcommands().cloned());
+    let guess = commands.try_get_matches_from(["coevon", word]).err()?;
+    let suggested = guess.get(ContextKind::SuggestedSubcommand)?.clone();
+    let mut error = clap::Error::new(ErrorKind::InvalidSubcommand).with_cmd(cli);
+    error.insert(
+        ContextKind::InvalidSubcommand,
+        ContextValue::String(word.to_owned()),
+    );
+    error.insert(ContextKind::SuggestedSubcommand, suggested);
+    error.insert(
+        ContextKind::Usage,
+        ContextValue::StyledStr(cli.render_usage()),
+    );
+    Some(error)
 }
 #[derive(clap::Args)]
 struct EditArgs {
@@ -41,6 +135,8 @@ struct EditArgs {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Map a folder and open it in the browser: its stages, steps, functions and calls, from the code (no model)
+    Map(oneshot::Request),
     Team(team::Request),
     #[command(alias = "task")]
     Worktask(task::Request),
@@ -343,7 +439,10 @@ fn render_impact(
     }
     output.push('\n');
 }
-fn run(args: Args) -> Result<(), String> {
+fn run(args: Parsed) -> Result<(), String> {
+    if let Command::Map(req) = args.command {
+        return oneshot::run(req, args.repo.as_deref());
+    }
     if let Command::Team(req) = args.command {
         return team::run(req, args.repo.as_deref().unwrap_or(Path::new(".")));
     }
@@ -465,7 +564,8 @@ fn run(args: Args) -> Result<(), String> {
     let doc: MapDocument =
         serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", full.display()))?;
     let result = match args.command {
-        Command::Team(_)
+        Command::Map(_)
+        | Command::Team(_)
         | Command::Worktask(_)
         | Command::InstallApp(_)
         | Command::Shortcut(_)
@@ -746,7 +846,8 @@ fn main() {
     }
     #[cfg(unix)]
     interrupt::install();
-    let result = run(Args::parse());
+    let args = Args::parse().parsed().unwrap_or_else(|e| e.exit());
+    let result = run(args);
     #[cfg(unix)]
     if archmap_infra::cancel::requested() {
         // Stopped by Ctrl-C or a request to stop: the reader is stopped and its folders removed by now.
@@ -755,5 +856,139 @@ fn main() {
     if let Err(e) = result {
         eprintln!("{e}");
         std::process::exit(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::error::ErrorKind;
+
+    fn parse(args: &[&str]) -> Result<Parsed, ErrorKind> {
+        Args::try_parse_from(std::iter::once("coevon").chain(args.iter().copied()))
+            .and_then(Args::parsed)
+            .map_err(|e| e.kind())
+    }
+
+    fn map_request(args: &[&str]) -> oneshot::Request {
+        match parse(args) {
+            Ok(Parsed {
+                command: Command::Map(request),
+                ..
+            }) => request,
+            _ => panic!("not read as coevon map: {args:?}"),
+        }
+    }
+
+    #[test]
+    fn a_path_where_a_command_goes_is_mapped_and_commands_are_read_as_before() {
+        assert_eq!(map_request(&["map"]), oneshot::Request::default());
+        let all = map_request(&[
+            "map",
+            "../shop",
+            "--no-open",
+            "--refresh",
+            "--lang",
+            "fr",
+            "--json",
+            "--full",
+            "--out",
+            "maps",
+        ]);
+        assert_eq!(all.path.as_deref(), Some(Path::new("../shop")));
+        assert_eq!(
+            all.flags,
+            oneshot::Flags {
+                no_open: true,
+                refresh: true,
+                lang: Some("fr".into()),
+                json: true,
+                full: true,
+                out: Some("maps".into()),
+            }
+        );
+        // The shorthand takes the same flags.
+        let short = map_request(&["../shop", "--json", "--no-open"]);
+        assert_eq!(short.path.as_deref(), Some(Path::new("../shop")));
+        assert!(short.flags.json && short.flags.no_open && !short.flags.full);
+        assert_eq!(
+            map_request(&["./check"]).path.as_deref(),
+            Some(Path::new("./check"))
+        );
+        // A command's name is the command, also after the options every command takes.
+        assert!(matches!(
+            parse(&["check"]),
+            Ok(Parsed {
+                command: Command::Check,
+                ..
+            })
+        ));
+        let repo = parse(&["--repo", "shop", "map"]).ok().unwrap();
+        assert_eq!(repo.repo.as_deref(), Some(Path::new("shop")));
+        assert!(matches!(repo.command, Command::Map(ref r) if r.path.is_none()));
+        assert!(matches!(
+            parse(&["--map", "m.json", "--repo", "shop", "export"]),
+            Ok(Parsed {
+                command: Command::Export { .. },
+                ..
+            })
+        ));
+        assert!(matches!(
+            parse(&["first-map", "--out", "draft.json"]),
+            Ok(Parsed {
+                command: Command::FirstMap { .. },
+                ..
+            })
+        ));
+        // Nothing, or options alone, ask for a command as before. A folder or the map's flags go with no other command.
+        assert_eq!(
+            parse(&[]).err(),
+            Some(ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand)
+        );
+        assert_eq!(
+            parse(&["--repo", "shop"]).err(),
+            Some(ErrorKind::MissingSubcommand)
+        );
+        for args in [
+            &["--json", "check"][..],
+            &["shop", "check"],
+            &["check", "--json"],
+        ] {
+            assert!(parse(args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_mistyped_command_is_said_as_one_with_the_command_it_may_be() {
+        // The tests run in the crate's folder, which has no `chek` or `xyzzy` in it.
+        let said = Args::try_parse_from(["coevon", "chek"])
+            .and_then(Args::parsed)
+            .err()
+            .unwrap();
+        assert_eq!(said.kind(), ErrorKind::InvalidSubcommand);
+        assert_eq!(said.exit_code(), 2);
+        let text = said.to_string();
+        assert!(
+            text.contains("unrecognized subcommand 'chek'") && text.contains("'check'"),
+            "{text}"
+        );
+        assert!(text.contains("Usage: coevon"), "{text}");
+        assert_eq!(
+            parse(&["first-mpa"]).err(),
+            Some(ErrorKind::InvalidSubcommand)
+        );
+        // A folder that is there, a path, or a word like no command: the folder to map.
+        assert_eq!(
+            map_request(&["src"]).path.as_deref(),
+            Some(Path::new("src"))
+        );
+        assert_eq!(
+            map_request(&["./chek"]).path.as_deref(),
+            Some(Path::new("./chek"))
+        );
+        assert_eq!(
+            map_request(&["xyzzy"]).path.as_deref(),
+            Some(Path::new("xyzzy"))
+        );
     }
 }

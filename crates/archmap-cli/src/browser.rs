@@ -116,7 +116,6 @@ impl Env {
 /// messages would only clutter ours); one that fails within two seconds is followed by the next, and one still running
 /// then, or done without error, has started the browser. `explorer.exe` reports failure even when it opened the page, so
 /// starting it is enough.
-#[cfg_attr(windows, allow(dead_code))] // Used by `coevon open` on macOS and Linux, and by the one-shot map everywhere.
 pub fn open_in_browser(target: &str) -> Result<bool, String> {
     if !target.starts_with("file://") {
         return Err(format!("INVALID_ARGUMENT: not a local page: {target}"));

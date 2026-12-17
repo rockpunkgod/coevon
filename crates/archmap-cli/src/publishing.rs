@@ -25,20 +25,7 @@ fn location(path: &Path) -> Result<PathBuf, String> {
     Ok(location(absolute.parent().ok_or("无法定位父目录")?)?.join(name))
 }
 pub(super) fn scoped_write(path: &Path, create: bool, data: &[u8]) -> Result<(), String> {
-    let full = location(path)?;
-    if let Some(raw) = std::env::var_os("ARCHMAP_TASK_REPO") {
-        let root = location(Path::new(&raw))?;
-        let is_task_artifact = std::env::var_os("ARCHMAP_TASK_MAP")
-            .map(PathBuf::from)
-            .map(|m| location(&m))
-            .transpose()?
-            .is_some_and(|m| {
-                [m.clone(), m.with_extension("md"), m.with_extension("html")].contains(&full)
-            });
-        if !full.starts_with(root) && !is_task_artifact {
-            return Err("WORKSPACE_MISMATCH: 输出目录越出当前任务".into());
-        }
-    }
+    let full = within_task(path)?;
     let parent = full.parent().ok_or("输出路径缺少目录")?;
     if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err("输出路径指向链接".into());
@@ -55,6 +42,25 @@ pub(super) fn scoped_write(path: &Path, create: bool, data: &[u8]) -> Result<(),
     }
     .map_err(|e| e.error.to_string())?;
     Ok(())
+}
+/// Where `path` is, when an agent's task may write there: inside the task's repository (`ARCHMAP_TASK_REPO`), or the
+/// task's own map and its pages. Anywhere, outside a task.
+pub(super) fn within_task(path: &Path) -> Result<PathBuf, String> {
+    let full = location(path)?;
+    if let Some(raw) = std::env::var_os("ARCHMAP_TASK_REPO") {
+        let root = location(Path::new(&raw))?;
+        let is_task_artifact = std::env::var_os("ARCHMAP_TASK_MAP")
+            .map(PathBuf::from)
+            .map(|m| location(&m))
+            .transpose()?
+            .is_some_and(|m| {
+                [m.clone(), m.with_extension("md"), m.with_extension("html")].contains(&full)
+            });
+        if !full.starts_with(root) && !is_task_artifact {
+            return Err("WORKSPACE_MISMATCH: 输出目录越出当前任务".into());
+        }
+    }
+    Ok(full)
 }
 pub fn init(
     path: Option<&Path>,
@@ -106,7 +112,39 @@ fn with_project<T>(
     render: impl FnOnce(Value) -> Result<T, String>,
 ) -> Result<T, String> {
     let ws = Workspace::bind(path, doc, requested)?;
-    let mut raw: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let raw: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    let bound = Bound {
+        ws: &ws,
+        bytes,
+        code: anchors::Code::Read,
+        checked: false,
+        rebind_root: requested.is_some(),
+    };
+    project_page(path, doc, raw, &bound, format, render)
+}
+
+/// A map bound to its code, for `project_page`.
+pub struct Bound<'a> {
+    pub ws: &'a Workspace,
+    /// The map file as it is on disk.
+    pub bytes: &'a [u8],
+    /// The code the anchors are checked against: read now, read already (an index of `ws`), or not read.
+    pub code: anchors::Code<'a>,
+    /// The map was drawn and checked against the code just now, so it is not checked again.
+    pub checked: bool,
+    /// The map's code root is said relative to `ws`, which was asked for instead of the map's own place.
+    pub rebind_root: bool,
+}
+
+fn project_page<T>(
+    path: &Path,
+    doc: &MapDocument,
+    mut raw: Value,
+    bound: &Bound,
+    format: Format,
+    render: impl FnOnce(Value) -> Result<T, String>,
+) -> Result<T, String> {
+    let ws = bound.ws;
     let ids = doc
         .nodes()
         .map(|n| &n.id)
@@ -116,16 +154,20 @@ fn with_project<T>(
     let owners = Ownership::from_map(doc)?.owners(doc, &ws.repo, &ws.source, &ids);
     let mut team = archmap_core::team::profile(doc, Some(&ws.repo))?;
     team["owners"] = owners;
-    anchors::with_diagnostics(doc, &ws, |rows| {
-        let (links, warning) = match archmap_infra::module_links::resolve(doc, &ws, &rows) {
+    anchors::with_diagnostics_using(doc, ws, bound.code, |rows| {
+        let (links, warning) = match archmap_infra::module_links::resolve(doc, ws, &rows) {
             Ok(v) => (v, None),
             Err(e) => (json!({}), Some(format!("连接接口模块时出错：{e}"))),
         };
         let mut resolved = Map::new();
-        let mut problems = match archmap_infra::check::run_with_diagnostics(doc, &ws, &rows) {
-            Ok((true, _)) => vec![],
-            Ok((false, s)) => s.lines().skip(1).map(|s| s.trim().to_string()).collect(),
-            Err(e) => vec![e],
+        let mut problems = if bound.checked {
+            vec![]
+        } else {
+            match archmap_infra::check::run_with_diagnostics(doc, ws, &rows) {
+                Ok((true, _)) => vec![],
+                Ok((false, s)) => s.lines().skip(1).map(|s| s.trim().to_string()).collect(),
+                Err(e) => vec![e],
+            }
         };
         problems.extend(warning);
         if format == Format::Export {
@@ -174,8 +216,8 @@ fn with_project<T>(
                 );
             }
             resolved.insert("traces".into(), Value::Object(traces));
-            raw["revision"] = map_edit::revision(path, bytes)?.into();
-            raw["activity"] = evidence::view(&Journal::open(path, &ws.repo, None)?, &ws, doc)?;
+            raw["revision"] = map_edit::revision(path, bound.bytes)?.into();
+            raw["activity"] = evidence::view(&Journal::open(path, &ws.repo, None)?, ws, doc)?;
         } else if format == Format::Html {
             // Keep the embedded JSON's historical field order when private fields are removed.
             raw["revision"] = Value::Null;
@@ -203,7 +245,7 @@ fn with_project<T>(
         raw["repo"] = ws.repo.to_string_lossy().into_owned().into();
         raw["map"] = location(path)?.to_string_lossy().into_owned().into();
         raw["tool"] = tool()?.to_string_lossy().into_owned().into();
-        if requested.is_some() {
+        if bound.rebind_root {
             let rel = ws
                 .source
                 .strip_prefix(&ws.repo)
@@ -254,23 +296,23 @@ fn check_page(raw: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// The shareable page for a map: the map with its interfaces and links resolved against the code, without the
-/// publisher's paths, in `lang`. `strict` refuses a map the code no longer matches. Otherwise the page is made anyway (a
-/// draft) and `extend` finds the problems under `"problems"`, to say them; they are not written into the page. `extend`
-/// adds what the caller has (subdirectory maps, functions to go down to, where to start) before the page is rendered.
-// `build` shares `finish_page` within its own pass (it also writes the Markdown); the one-shot map command renders a
-// draft through this.
-#[cfg_attr(not(test), allow(dead_code))]
+/// The shareable page for the map at `path` (`raw` is its JSON, `doc` the same read as a map), bound to its code, without
+/// the publisher's paths, in `lang`. `strict` refuses a map the code no longer matches. Otherwise the page is made anyway
+/// (a draft) and `extend` finds the problems under `"problems"`, to say them; they are not written into the page.
+/// `extend` adds what the caller has (subdirectory maps, functions to go down to, where to start) before the page is
+/// rendered.
+// `build` shares `finish_page` within its own pass (it also writes the Markdown); the one-shot map command renders
+// through this, with the code it has already read.
 pub fn html_page(
     path: &Path,
     doc: &MapDocument,
-    bytes: &[u8],
-    repo: Option<&Path>,
+    raw: Value,
+    bound: &Bound,
     strict: bool,
     lang: &str,
     extend: impl FnOnce(&mut Value) -> Result<(), String>,
 ) -> Result<String, String> {
-    with_project(path, doc, bytes, repo, Format::Html, |raw| {
+    project_page(path, doc, raw, bound, Format::Html, |raw| {
         finish_page(raw, &doc.project, strict, lang, extend)
     })
 }
@@ -887,9 +929,38 @@ mod tests {
         .to_string();
         fs::write(&map, &text).unwrap();
         let doc: MapDocument = serde_json::from_str(&text).unwrap();
-        let html = html_page(&map, &doc, text.as_bytes(), None, true, "fr", |_| Ok(())).unwrap();
+        let ws = Workspace::bind(&map, &doc, None).unwrap();
+        let bound = Bound {
+            ws: &ws,
+            bytes: text.as_bytes(),
+            code: anchors::Code::Read,
+            checked: false,
+            rebind_root: false,
+        };
+        let raw: Value = serde_json::from_str(&text).unwrap();
+        let html = html_page(&map, &doc, raw.clone(), &bound, true, "fr", |_| Ok(())).unwrap();
         assert!(html.starts_with("<html lang=\"fr\" dir=\"ltr\">"));
         let private = repo.to_string_lossy().replace('\\', "/");
         assert!(!html.replace('\\', "/").contains(&private));
+        // A map that no longer matches its code: refused when strict, made anyway (and said to the caller) otherwise. A
+        // map drawn and checked just now is not checked again.
+        fs::write(repo.join("main.py"), "def other():\n    return 1\n").unwrap();
+        assert!(html_page(&map, &doc, raw.clone(), &bound, true, "en", |_| Ok(())).is_err());
+        let mut heard = Value::Null;
+        html_page(&map, &doc, raw.clone(), &bound, false, "en", |page| {
+            heard = page["problems"].clone();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(heard.as_array().map(Vec::len), Some(1), "{heard}");
+        let checked = Bound {
+            checked: true,
+            ..bound
+        };
+        html_page(&map, &doc, raw, &checked, true, "en", |page| {
+            assert!(page.get("problems").is_none());
+            Ok(())
+        })
+        .unwrap();
     }
 }

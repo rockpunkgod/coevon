@@ -190,7 +190,7 @@ pub(super) fn find(
 }
 
 /// Files the reader reads as code (the languages it parses), the only ones that can make it crash.
-pub(crate) fn parsed(relative: &str) -> bool {
+pub fn parsed(relative: &str) -> bool {
     let ext = Path::new(relative)
         .extension()
         .and_then(|e| e.to_str())

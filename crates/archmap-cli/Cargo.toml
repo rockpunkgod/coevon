@@ -20,7 +20,7 @@ chrono={version="0.4",default-features=false,features=["clock"]}
 
 [target.'cfg(windows)'.dependencies]
 known-folders="1.4"
-windows={version="0.61",features=["Win32_System_Com","Win32_UI_Shell","Win32_Storage_FileSystem"]}
+windows={version="0.61",features=["Win32_System_Com","Win32_UI_Shell","Win32_Storage_FileSystem","Win32_System_Console"]}
 
 # Both already in Cargo.lock (no new download): $BROWSER parsing, and Ctrl-C handling.
 [target.'cfg(not(windows))'.dependencies]

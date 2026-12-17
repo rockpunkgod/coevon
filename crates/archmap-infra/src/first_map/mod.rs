@@ -39,7 +39,10 @@ pub use aside::set_aside;
 pub use input::{At, Found, Handoff, Input, Registration, RegistrationSite};
 pub use names::short;
 
-use crate::{facts::Index, Workspace};
+use crate::{
+    facts::{Index, Reader},
+    Workspace,
+};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
@@ -145,6 +148,17 @@ pub fn from_index(
     index: &Index,
     progress: &(dyn Fn(&'static str) + Sync),
 ) -> Result<Value, String> {
+    from_index_scanned(repo, project, lang, index, progress, None)
+}
+
+fn from_index_scanned(
+    repo: &Path,
+    project: &str,
+    lang: &str,
+    index: &Index,
+    progress: &(dyn Fn(&'static str) + Sync),
+    scan: Option<facts::Scanned>,
+) -> Result<Value, String> {
     let snapshot = index.snapshot();
     let checkout = Path::new(&snapshot.repo_path);
     let source = checkout.join(&snapshot.root);
@@ -152,8 +166,9 @@ pub fn from_index(
     if requested != source && requested != checkout {
         return Err("WORKSPACE_MISMATCH: index belongs to a different source".into());
     }
-    let input = facts::read(&source, project, index)?;
+    let input = facts::read_scanned(&source, project, index, scan)?;
     progress("drafting");
+    crate::timings::mark("draft");
     let mut valid = settle::validator(&source)?;
     let (mut map, code, assigned) = layout(&input, lang, &mut valid);
     map["root"] = snapshot.root.clone().into();
@@ -162,6 +177,7 @@ pub fn from_index(
         return Err(nothing_to_draw(lang));
     }
     progress("checking");
+    crate::timings::mark("check");
     let mut map = settle::settle(map, checkout, &source, &Words::new(lang))?;
     coverage::attach(&mut map, &code, assigned);
     // Files the code reader crashed on were left out; the draft names them.
@@ -203,10 +219,60 @@ pub fn build_in(
         return Ok((map, None));
     }
     let index = Index::refresh_reporting(&Index::installed(), ws, None, cancel, progress)?;
+    drawn(ws, project, lang, index, progress, None)
+}
+
+/// `build_in` for a command that reads the code once (see `Index::read_once`): `reader` gives the code reader checked
+/// (see `Reader`) on another thread while the files are listed; the scanner runs while the reader reads; and the code
+/// is checked to be unchanged when the map is done rather than after each part of the reading. The map is the same.
+pub fn build_with(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    reader: &(dyn Fn() -> Result<Reader, String> + Sync),
+    cancel: Arc<AtomicBool>,
+    progress: &(dyn Fn(&'static str) + Sync),
+) -> Result<(Value, Option<Index>), String> {
+    if let Some(map) = kernel_tree::overview(ws, project, lang, &cancel, progress)? {
+        return Ok((map, None));
+    }
+    let scanned = std::sync::Mutex::new(None);
+    let scan = || {
+        let found = crate::scanner::Scan::for_map(&ws.source);
+        *scanned.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
+    };
+    let index = Index::read_once(reader, ws, cancel, progress, Some(&scan))?;
+    let scanned = scanned.into_inner().unwrap_or_else(|e| e.into_inner());
+    drawn(ws, project, lang, index, progress, scanned)
+}
+
+fn drawn(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    index: Index,
+    progress: &(dyn Fn(&'static str) + Sync),
+    scanned: Option<facts::Scanned>,
+) -> Result<(Value, Option<Index>), String> {
     progress("relating");
+    crate::timings::mark("relate");
     index.warm()?;
-    let map = from_index(&ws.source, project, lang, &index, progress)?;
+    let map = from_index_scanned(&ws.source, project, lang, &index, progress, scanned)?;
     Ok((map, Some(index)))
+}
+
+/// A map of the folders of any tree, for one too large to read in detail or with no code the reader can read: each stage
+/// a group of top-level folders, each step a folder (or a few) with how many files it holds, opened from the page's
+/// folder browser. A Linux kernel tree gets its own overview (subsystems grouped, Kbuild's rules as links). Reads no
+/// code: only the file names.
+pub fn folder_overview(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(&'static str) + Sync),
+) -> Result<Value, String> {
+    kernel_tree::folders(ws, project, lang, cancel, progress)
 }
 
 #[cfg(test)]

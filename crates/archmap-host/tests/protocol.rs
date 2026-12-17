@@ -1490,8 +1490,9 @@ fn going_below_the_map_names_the_path_and_says_plainly_when_code_cannot_be_read(
 }
 
 /// The code engine that ships with the program, when this machine has it: the one the build verified, or ARCHMAP_CBM.
+/// With `COEVON_REQUIRE_CBM=1` a missing engine fails the test instead of skipping it, so a broken lookup can't pass.
 fn engine() -> Option<std::path::PathBuf> {
-    std::env::var_os("ARCHMAP_CBM")
+    let found = std::env::var_os("ARCHMAP_CBM")
         .map(Into::into)
         .or_else(|| {
             Some(
@@ -1499,7 +1500,13 @@ fn engine() -> Option<std::path::PathBuf> {
                     .into(),
             )
         })
-        .filter(|p: &std::path::PathBuf| p.is_file())
+        .filter(|p: &std::path::PathBuf| p.is_file());
+    if found.is_none() && std::env::var_os("COEVON_REQUIRE_CBM").is_some_and(|v| v == "1") {
+        panic!(
+            "COEVON_REQUIRE_CBM=1, but there is no code engine: set ARCHMAP_CBM to the pinned reader"
+        );
+    }
+    found
 }
 
 #[test]

@@ -5,15 +5,29 @@ use super::{aside, input::Input, names::last_segment_dot, registrations};
 use crate::{
     facts::{Function, Index},
     importer,
-    scanner::{Attribution, CallbackForm, Scan},
+    scanner::{Attribution, CallbackForm, MapHit, Scan},
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::Path,
 };
 
+/// What the scanner found in a repository, as `Scan::for_map` gives it.
+pub(super) type Scanned = Result<(Scan, Vec<MapHit>), String>;
+
 /// Everything a first map is made of, read from a repository whose code the index has read.
+#[cfg(test)]
 pub(super) fn read(repo: &Path, project: &str, index: &Index) -> Result<Input, String> {
+    read_scanned(repo, project, index, None)
+}
+
+/// `read`, with what the scanner found when it has already been run (alongside the reading of the code).
+pub(super) fn read_scanned(
+    repo: &Path,
+    project: &str,
+    index: &Index,
+    scan: Option<Scanned>,
+) -> Result<Input, String> {
     let mut input = Input {
         project: project.to_owned(),
         repo: index.snapshot().repo_path.clone(),
@@ -35,7 +49,7 @@ pub(super) fn read(repo: &Path, project: &str, index: &Index) -> Result<Input, S
         }
     }
     super::kernel_tree::subsystem(repo, &mut input);
-    scanned(repo, &mut input)?;
+    scanned_with(repo, &mut input, scan)?;
     input.tests = written_as_tests(repo, &input.definitions);
     let prefix = if root == "." {
         String::new()
@@ -64,8 +78,13 @@ fn qualifier(name: &str) -> Option<&str> {
 }
 
 /// What the scanner and the configuration say about the repository, in the form `compose` takes.
+#[cfg(test)]
 pub(super) fn scanned(repo: &Path, input: &mut Input) -> Result<(), String> {
-    let (scan, hits) = Scan::for_map(repo)?;
+    scanned_with(repo, input, None)
+}
+
+fn scanned_with(repo: &Path, input: &mut Input, scan: Option<Scanned>) -> Result<(), String> {
+    let (scan, hits) = scan.unwrap_or_else(|| Scan::for_map(repo))?;
     let slash = |s: &str| s.replace('\\', "/");
     let mut names: HashMap<&str, Vec<&Function>> = HashMap::new();
     let mut files: HashMap<&str, Vec<&Function>> = HashMap::new();
