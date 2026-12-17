@@ -150,6 +150,7 @@ class Window(Gtk.ApplicationWindow):
         self.review_button = self.button(
             tools, "Prepare dispatch…", lambda *_: self.host.call("prepareReview"),
         )
+        self.edit_review_button = self.button(tools, "Edit role or scope…", self.edit_review)
         self.check_button = self.button(
             tools, "Check dispatch permissions", lambda *_: self.host.call("checkReview"),
         )
@@ -283,10 +284,100 @@ class Window(Gtk.ApplicationWindow):
         review = self.review or {}
         ready = live and bool(review.get("ready")) and not review.get("busy")
         self.review_button.set_sensitive(live and self.project is not None and not self.review)
+        self.edit_review_button.set_sensitive(bool(live and review.get("revision") and review.get("roles")
+                                                   and not review.get("busy")))
         self.check_button.set_sensitive(bool(ready))
         self.freeze_button.set_sensitive(bool(ready and review.get("passed") and review.get("revision")))
         self.close_review_button.set_sensitive(bool(live and self.review))
         self.task_list.set_sensitive(live and not self.review)
+
+    def edit_review(self, *_):
+        if not self.edit_review_button.get_sensitive():
+            return
+        shown = self.review or {}
+        token = shown["revision"]
+        roles = shown["roles"]
+        dialog = Gtk.Dialog(title="Edit one dispatch rule", transient_for=self, modal=True)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        confirm = dialog.add_button("_Save and require a new check", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
+        dialog.get_content_area().pack_start(panel, True, True, 0)
+        pick_role, pick_change = Gtk.ComboBoxText(), Gtk.ComboBoxText()
+        value = Gtk.Entry()
+        for role in roles:
+            pick_role.append_text(f'{role["name"]} ({role["id"]})')
+        for widget in (pick_role, pick_change, value):
+            panel.pack_start(widget, False, False, 0)
+        settings = (
+            ("provider", "provider", "Implementing agent"), ("model", "model", "Implementing model"),
+            ("effort", "effort", "Implementing effort"), ("reviewer", "reviewer", "Reviewer"),
+            ("reviewAgent", "review_agent", "Review agent"), ("reviewModel", "review_model", "Review model"),
+            ("reviewEffort", "review_effort", "Review effort"),
+        )
+        changes = []
+
+        def change_choice(*_):
+            i = pick_change.get_active()
+            if not 0 <= i < len(changes):
+                confirm.set_sensitive(False)
+                return
+            _, _, initial = changes[i]
+            value.set_visible(initial is not None)
+            value.set_text(initial or "")
+            confirm.set_sensitive(True)
+
+        def role_choice(*_):
+            changes.clear()
+            pick_change.remove_all()
+            i = pick_role.get_active()
+            if not 0 <= i < len(roles):
+                return
+            role = roles[i]
+            current = role.get("setting") or {}
+            for key, source, label in settings:
+                changes.append((label, ("setRole", {"field": key}), str(current.get(source) or "")))
+            enabled = role.get("files") or []
+            for file in role.get("candidates") or enabled:
+                on = file not in enabled
+                changes.append((("Allow " if on else "Remove ") + file, ("setScope", {"file": file, "on": on}), None))
+            for other in roles:
+                if other["id"] == role["id"]:
+                    continue
+                on = other["id"] not in (role.get("dependsOn") or [])
+                changes.append((("Depend on " if on else "Remove dependency on ") + other["name"],
+                                ("setDependency", {"stage": other["id"], "on": on}), None))
+            changes.append(("Add required test by name", ("requireTest", {}), ""))
+            for label, _, _ in changes:
+                pick_change.append_text(label)
+            pick_change.set_active(0)
+
+        pick_change.connect("changed", change_choice)
+        pick_role.connect("changed", role_choice)
+        dialog.show_all()
+        pick_role.set_active(0)
+        try:
+            ok = dialog.run() == Gtk.ResponseType.ACCEPT
+            i, j = pick_role.get_active(), pick_change.get_active()
+            edited = value.get_text().strip()
+        finally:
+            dialog.destroy()
+        if not ok or not (0 <= i < len(roles) and 0 <= j < len(changes)):
+            return
+        if (self.review or {}).get("revision") != token or not self.edit_review_button.get_sensitive():
+            self.status.set_text("The dispatch review changed. Open the current editor first.")
+            return
+        _, (method, parameters), before = changes[j]
+        if method == "requireTest" and not edited:
+            self.status.set_text("Enter a required test name.")
+            return
+        if method == "setRole":
+            if edited == before:
+                return
+            parameters = {**parameters, "value": edited}
+        elif method == "requireTest":
+            parameters = {"name": edited}
+        self.host.call(method, {**parameters, "role": roles[i]["id"], "revision": token})
 
     def show_review(self, data):
         rows = [

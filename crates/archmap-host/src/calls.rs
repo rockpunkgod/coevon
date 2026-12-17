@@ -387,20 +387,24 @@ pub enum Call {
         role: String,
         field: Field,
         value: String,
+        revision: Option<String>,
     },
     SetScope {
         role: String,
         file: String,
         on: bool,
+        revision: Option<String>,
     },
     SetDependency {
         role: String,
         stage: String,
         on: bool,
+        revision: Option<String>,
     },
     RequireTest {
         role: String,
         name: String,
+        revision: Option<String>,
     },
     CheckReview {},
     /// `revision` names the review the user confirmed, including later edits to it.
@@ -542,6 +546,19 @@ fn todo<'a>(todos: &'a mut [Todo], key: &str) -> Result<(usize, &'a mut Todo), S
         .position(|known| known == key)
         .ok_or(say("calls-do-item-has-changed", &[]))?;
     Ok((index, &mut todos[index]))
+}
+
+// Existing WinUI requests may omit the revision; native editors always pass it.
+fn ensure_current_review(
+    review: Option<&crate::dispatch::Review>,
+    revision: Option<&str>,
+) -> Result<(), String> {
+    if let Some(revision) = revision
+        && review.is_none_or(|review| view::review_revision(review) != revision)
+    {
+        return Err(say("calls-review-sheet-changed-before", &[]));
+    }
+    Ok(())
 }
 
 impl crate::Session {
@@ -1073,7 +1090,13 @@ impl crate::Session {
                 limits.validate()?;
                 review.limits = limits;
             }
-            Call::SetRole { role, field, value } => {
+            Call::SetRole {
+                role,
+                field,
+                value,
+                revision,
+            } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let review = self
                     .review
                     .as_mut()
@@ -1104,14 +1127,26 @@ impl crate::Session {
                 self.prefs.roles.insert(owner, choice);
                 self.persist();
             }
-            Call::SetScope { role, file, on } => {
+            Call::SetScope {
+                role,
+                file,
+                on,
+                revision,
+            } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let review = self
                     .review
                     .as_mut()
                     .ok_or(say("calls-dispatch-review-sheet-has", &[]))?;
                 review.set_scope(&role, file, on)?;
             }
-            Call::SetDependency { role, stage, on } => {
+            Call::SetDependency {
+                role,
+                stage,
+                on,
+                revision,
+            } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let review = self
                     .review
                     .as_mut()
@@ -1129,7 +1164,12 @@ impl crate::Session {
                     assignment.depends_on.remove(&stage);
                 }
             }
-            Call::RequireTest { role, name } => {
+            Call::RequireTest {
+                role,
+                name,
+                revision,
+            } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let name = name.trim();
                 if name.is_empty() {
                     return Err(say("calls-enter-test-name", &[]));

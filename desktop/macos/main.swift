@@ -142,6 +142,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
 
     private lazy var reviewButton = NSButton(title: "Prepare dispatch…", target: self,
                                              action: #selector(prepareReview))
+    private lazy var editReviewButton = NSButton(title: "Edit role or scope…", target: self,
+                                                 action: #selector(editReview))
     private lazy var checkButton = NSButton(title: "Check permissions", target: self,
                                             action: #selector(checkReview))
     private lazy var confirmButton = NSButton(title: "Confirm dispatch…", target: self,
@@ -154,7 +156,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         window.center()
         openButton.isEnabled = false
         refreshButton.isEnabled = false
-        let toolbar = NSStackView(views: [openButton, refreshButton, reviewButton, checkButton, confirmButton, closeReviewButton])
+        let toolbar = NSStackView(views: [openButton, refreshButton, reviewButton, editReviewButton, checkButton, confirmButton, closeReviewButton])
         reviewButtons()
         for (key, label, width) in [("title", "Task", 220.0), ("phase", "Phase", 105.0)] {
             let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(key))
@@ -230,12 +232,129 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private func reviewButtons() {
         let ready = hostReady && review?["ready"] as? Bool == true && review?["busy"] as? Bool != true
         reviewButton.isEnabled = hostReady && projectOpen && review == nil
+        editReviewButton.isEnabled = hostReady && review?["busy"] as? Bool != true
+            && review?["revision"] is String
+            && !((review?["roles"] as? [[String: Any]]) ?? []).isEmpty
         checkButton.isEnabled = ready
         confirmButton.isEnabled = ready && review?["passed"] as? Bool == true
             && review?["revision"] is String
         closeReviewButton.isEnabled = hostReady && review != nil
         table.isEnabled = hostReady && review == nil
         taskButtons()
+    }
+
+    private struct DispatchEdit {
+        let label: String
+        let method: String
+        var params: [String: Any]
+        var initial: String? = nil
+    }
+
+    private func mayEdit(_ token: String) -> Bool {
+        guard editReviewButton.isEnabled, review?["revision"] as? String == token else {
+            status.stringValue = "The dispatch review changed. Open the current editor first."
+            return false
+        }
+        return true
+    }
+
+    @objc private func editReview() {
+        guard editReviewButton.isEnabled, let token = review?["revision"] as? String,
+              let roles = review?["roles"] as? [[String: Any]], !roles.isEmpty else { return }
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 460, height: 28), pullsDown: false)
+        for role in roles {
+            popup.addItem(withTitle: "\(role["name"] ?? "") (\(role["id"] ?? ""))")
+        }
+        let alert = NSAlert()
+        alert.messageText = "Choose a dispatch role"
+        alert.accessoryView = popup
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Next")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self, self.mayEdit(token),
+                  roles.indices.contains(popup.indexOfSelectedItem) else { return }
+            let role = roles[popup.indexOfSelectedItem]
+            DispatchQueue.main.async { self.chooseDispatchEdit(role, roles: roles, token: token) }
+        }
+    }
+
+    private func chooseDispatchEdit(_ role: [String: Any], roles: [[String: Any]], token: String) {
+        guard mayEdit(token), let id = role["id"] as? String else { return }
+        let setting = role["setting"] as? [String: Any] ?? [:]
+        let fields = [
+            ("provider", "provider", "Implementing agent"), ("model", "model", "Implementing model"),
+            ("effort", "effort", "Implementing effort"), ("reviewer", "reviewer", "Reviewer"),
+            ("reviewAgent", "review_agent", "Review agent"), ("reviewModel", "review_model", "Review model"),
+            ("reviewEffort", "review_effort", "Review effort"),
+        ]
+        var edits = fields.map { key, source, label in
+            DispatchEdit(label: label, method: "setRole", params: ["field": key],
+                         initial: setting[source] as? String ?? "")
+        }
+        let enabled = role["files"] as? [String] ?? []
+        for file in role["candidates"] as? [String] ?? enabled {
+            let on = !enabled.contains(file)
+            edits.append(DispatchEdit(label: (on ? "Allow " : "Remove ") + file,
+                                      method: "setScope", params: ["file": file, "on": on]))
+        }
+        let dependencies = role["dependsOn"] as? [String] ?? []
+        for other in roles {
+            guard let otherID = other["id"] as? String, otherID != id else { continue }
+            let on = !dependencies.contains(otherID)
+            let title = other["name"] as? String ?? otherID
+            edits.append(DispatchEdit(label: (on ? "Depend on " : "Remove dependency on ") + title,
+                                      method: "setDependency", params: ["stage": otherID, "on": on]))
+        }
+        edits.append(DispatchEdit(label: "Add required test by name", method: "requireTest", params: [:], initial: ""))
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 460, height: 28), pullsDown: false)
+        for edit in edits { popup.addItem(withTitle: edit.label) }
+        let alert = NSAlert()
+        alert.messageText = "Choose one dispatch rule to edit"
+        alert.accessoryView = popup
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Next")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self, self.mayEdit(token),
+                  edits.indices.contains(popup.indexOfSelectedItem) else { return }
+            let edit = edits[popup.indexOfSelectedItem]
+            DispatchQueue.main.async { self.confirmDispatchEdit(edit, role: id, token: token) }
+        }
+    }
+
+    private func confirmDispatchEdit(_ edit: DispatchEdit, role: String, token: String) {
+        guard mayEdit(token) else { return }
+        let alert = NSAlert()
+        alert.messageText = edit.label
+        alert.informativeText = "For role \(role). A changed review requires a new check before dispatch."
+        var field: NSTextField?
+        if let initial = edit.initial {
+            let entry = NSTextField(frame: NSRect(x: 0, y: 0, width: 460, height: 26))
+            entry.stringValue = initial
+            alert.accessoryView = entry
+            field = entry
+        }
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Save change")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self, self.mayEdit(token) else { return }
+            var params = edit.params
+            if let field {
+                let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if edit.method == "requireTest" {
+                    guard !value.isEmpty else {
+                        self.status.stringValue = "Enter a required test name."
+                        return
+                    }
+                    params["name"] = value
+                } else {
+                    guard value != edit.initial else { return }
+                    params["value"] = value
+                }
+            }
+            params["role"] = role
+            params["revision"] = token
+            self.host?.send(edit.method, parameters: params)
+        }
     }
 
     private func taskBinding() -> TaskBinding? {

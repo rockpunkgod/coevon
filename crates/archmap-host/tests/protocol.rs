@@ -291,10 +291,54 @@ fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
         .unwrap_err();
     assert!(stale.contains("变化"), "{stale}");
 
+    // An editor cannot change role, scope, dependency or required tests from a stale review.
+    let before_edit = host.state["review"].clone();
+    let file = before_edit["roles"][0]["files"][0]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for (method, params) in [
+        (
+            "setRole",
+            json!({"role": role, "field":"provider", "value":"claude", "revision": revision}),
+        ),
+        (
+            "setScope",
+            json!({"role": role, "file":file, "on":false, "revision": revision}),
+        ),
+        (
+            "setDependency",
+            json!({"role": role, "stage":role, "on":true, "revision": revision}),
+        ),
+        (
+            "requireTest",
+            json!({"role": role, "name":"stale-test", "revision": revision}),
+        ),
+    ] {
+        let error = host.call(method, params).unwrap_err();
+        assert!(error.contains("变化"), "{method}: {error}");
+        assert_eq!(host.state["review"], before_edit);
+    }
+    let current = before_edit["revision"].clone();
+    host.call(
+        "setScope",
+        json!({"role": role,"file":file,"on":false,"revision":current}),
+    )
+    .unwrap();
+    assert!(
+        !host.state["review"]["roles"][0]["files"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(file))
+    );
+    assert_ne!(host.state["review"]["revision"], current);
+    assert_eq!(host.state["review"]["passed"], false);
+
     // Choosing an agent that cannot be contained here explains itself at once.
+    let current = host.state["review"]["revision"].clone();
     host.call(
         "setRole",
-        json!({"role": role, "field": "provider", "value": "claude"}),
+        json!({"role": role, "field": "provider", "value": "claude", "revision":current}),
     )
     .unwrap();
     assert!(
@@ -304,10 +348,11 @@ fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
             .iter()
             .any(|limit| limit["tone"] == "danger")
     );
+    let current = host.state["review"]["revision"].clone();
     assert!(
         host.call(
             "setScope",
-            json!({"role": role, "file": "../outside.py", "on": true})
+            json!({"role": role, "file": "../outside.py", "on": true, "revision":current})
         )
         .is_err()
     );

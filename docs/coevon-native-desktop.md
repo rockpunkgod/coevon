@@ -11,7 +11,9 @@ The Windows WinUI 3 client is unchanged. A Unix CLI or browser bundle does not c
 - The initial slice opens a real map, refreshes the task board and shows task round, status,
   worktree, base, requirements and available change preview. The dispatch preview renders the
   host's plan, blockers and preflight result. It forwards an explicit review revision only after
-  a successful preflight and user confirmation.
+  a successful preflight and user confirmation. Native editors send one revision-bound role setting,
+  file permission, stage dependency or required test at a time. The host rejects stale edits and
+  binds a passed check to the reviewed revision.
 - The acceptance preview reads the current task's evidence and requires a non-empty reason for
   each item the host permits a human to waive. Both clients check the selected task, round,
   acceptance stamp and evidence again after the dialog. The host then revalidates the request
@@ -20,8 +22,8 @@ The Windows WinUI 3 client is unchanged. A Unix CLI or browser bundle does not c
   A non-empty note is required, and updating an external map requires an unchecked-by-default
   confirmation of its displayed path and complete diff. Missing or truncated evidence blocks
   confirmation. Closing or discarding a preview does not run an integration.
-- Complete scope and role editing, a verified Unix agent backend and native end-to-end acceptance
-  are required before claiming parity.
+- Full parity still requires an isolated Unix agent and test backend, native end-to-end proof,
+  and remaining WinUI options such as editable run limits.
 - The macOS app embeds its host in Contents/Helpers. The Linux development entry point
   requires an explicit absolute executable path. Never start a host from an untrusted project.
 
