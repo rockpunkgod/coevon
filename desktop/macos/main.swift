@@ -115,17 +115,30 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private var selectedID: String?
     private var refreshingTable = false
     private var host: Host?
+    private var hostReady = false
+    private var projectOpen = false
+    private var review: [String: Any]?
     private lazy var openButton = NSButton(title: "Open project map…", target: self,
                                            action: #selector(openProject))
     private lazy var refreshButton = NSButton(title: "Refresh worktrees", target: self,
                                               action: #selector(refresh))
+
+    private lazy var reviewButton = NSButton(title: "Prepare dispatch…", target: self,
+                                             action: #selector(prepareReview))
+    private lazy var checkButton = NSButton(title: "Check permissions", target: self,
+                                            action: #selector(checkReview))
+    private lazy var confirmButton = NSButton(title: "Confirm dispatch…", target: self,
+                                              action: #selector(confirmReview))
+    private lazy var closeReviewButton = NSButton(title: "Close review", target: self,
+                                                  action: #selector(closeReview))
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.title = "Coevon"
         window.center()
         openButton.isEnabled = false
         refreshButton.isEnabled = false
-        let toolbar = NSStackView(views: [openButton, refreshButton])
+        let toolbar = NSStackView(views: [openButton, refreshButton, reviewButton, checkButton, confirmButton, closeReviewButton])
+        reviewButtons()
         for (key, label, width) in [("title", "Task", 220.0), ("phase", "Phase", 105.0)] {
             let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(key))
             col.title = label
@@ -167,7 +180,16 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             host = try Host(url: executable, onState: { [weak self] bytes in
                 DispatchQueue.main.async { self?.received(bytes) }
             }, onError: { [weak self] problem in
-                DispatchQueue.main.async { self?.status.stringValue = problem }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.status.stringValue = problem
+                    if problem != "Coevon host did not answer in time." {
+                        self.hostReady = false
+                        self.openButton.isEnabled = false
+                        self.refreshButton.isEnabled = false
+                        self.reviewButtons()
+                    }
+                }
             })
         } catch {
             status.stringValue = "Could not start the packaged Coevon host."
@@ -183,12 +205,78 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     @objc private func refresh() { host?.send("refreshTasks") }
+    @objc private func prepareReview() { host?.send("prepareReview") }
+    @objc private func checkReview() { host?.send("checkReview") }
+    @objc private func closeReview() { host?.send("closeReview") }
+
+    private func reviewButtons() {
+        let ready = hostReady && review?["ready"] as? Bool == true && review?["busy"] as? Bool != true
+        reviewButton.isEnabled = hostReady && projectOpen && review == nil
+        checkButton.isEnabled = ready
+        confirmButton.isEnabled = ready && review?["passed"] as? Bool == true
+            && review?["revision"] is String
+        closeReviewButton.isEnabled = hostReady && review != nil
+        table.isEnabled = hostReady && review == nil
+    }
+
+    @objc private func confirmReview() {
+        guard confirmButton.isEnabled, let displayed = review,
+              let token = displayed["revision"] as? String else { return }
+        let alert = NSAlert()
+        alert.messageText = "Create the reviewed task worktree?"
+        let branch = displayed["branch"] as? String ?? "—"
+        let base = displayed["base"] as? String ?? "—"
+        alert.informativeText = "Target: \(branch)\nBase: \(base)\nReview: \(token)\nThe host will check this exact review again."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Confirm")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self else { return }
+            guard self.confirmButton.isEnabled, self.review?["revision"] as? String == token else {
+                self.status.stringValue = "The review changed. Read the current review before confirming."
+                return
+            }
+            self.host?.send("freezeReview", parameters: ["revision": token])
+        }
+    }
+
+    private func showReview(_ data: [String: Any]) {
+        let header = [("Branch", "branch"), ("Base", "base"), ("Review revision", "revision")]
+        var lines = ["Dispatch review • host-verified"]
+        for (label, key) in header {
+            lines.append(label + ": " + (data[key] as? String ?? "—"))
+        }
+        for entry in data["entries"] as? [[String: Any]] ?? [] {
+            lines.append("  " + (entry["step"] as? String ?? "—") + ": " + (entry["note"] as? String ?? ""))
+        }
+        for role in data["roles"] as? [[String: Any]] ?? [] {
+            lines.append("\n" + (role["id"] as? String ?? "—") + "  " + (role["name"] as? String ?? ""))
+            for key in ["steps", "files", "dependsOn", "tests"] {
+                lines.append("  " + key + ": " + (role[key] as? [String] ?? []).joined(separator: ", "))
+            }
+            for key in ["setting", "acceptance", "reviewer", "prompt"] {
+                if let value = role[key], !(value is NSNull) {
+                    lines.append("  " + key + ": " + String(describing: value))
+                }
+            }
+        }
+        for problem in data["problems"] as? [String] ?? [] { lines.append("Blocked: " + problem) }
+        for result in data["results"] as? [[String: Any]] ?? [] {
+            if let text = result["text"] as? String { lines.append(text) }
+            if let message = result["detail"] as? String { lines.append(message) }
+        }
+        if let limits = data["limits"], !(limits is NSNull) {
+            lines.append("Limits: " + String(describing: limits))
+        }
+        detail.string = lines.joined(separator: "\n")
+    }
 
     private func received(_ bytes: Data) {
         guard let msg = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { return }
         if let error = msg["error"] as? String { status.stringValue = error }
         switch msg["event"] as? String {
         case "ready":
+            hostReady = true
+            reviewButtons()
             openButton.isEnabled = true
             refreshButton.isEnabled = true
             status.stringValue = "Connected • desktop preview • project and task inspection"
@@ -199,6 +287,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             switch msg["scope"] as? String {
             case "project":
                 title.stringValue = data?["name"] as? String ?? "No project open"
+                projectOpen = data != nil
+                reviewButtons()
             case "tasks":
                 cards = data?["cards"] as? [[String: Any]] ?? []
                 refreshingTable = true
@@ -212,8 +302,17 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 }
                 refreshingTable = false
                 if let error = data?["error"] as? String { status.stringValue = error }
+            case "review":
+                let hadReview = review != nil
+                review = data
+                reviewButtons()
+                if let data { showReview(data) }
+                else if hadReview {
+                    detail.string = ""
+                    if let selectedID { host?.send("openTask", parameters: ["id": selectedID]) }
+                }
             case "task":
-                guard let data, let id = data["id"] as? String, selectedID == id else { return }
+                guard review == nil, let data, let id = data["id"] as? String, selectedID == id else { return }
                 let rows = [("Task", data["id"]), ("Round", data["attempt"]),
                             ("Phase", data["phase"]), ("Worktree", data["path"]), ("Base commit", data["base"])]
                 var lines: [String] = rows.compactMap { label, value in
@@ -244,7 +343,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !refreshingTable else { return }
+        guard !refreshingTable, review == nil else { return }
         let row = table.selectedRow
         detail.string = ""
         selectedID = cards.indices.contains(row) ? cards[row]["id"] as? String : nil

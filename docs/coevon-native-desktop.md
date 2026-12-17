@@ -9,8 +9,10 @@ The Windows WinUI 3 client is unchanged. A Unix CLI or browser bundle does not c
 - Both clients speak the same versioned stdio protocol as WinUI. They launch the matching
   coevon-host, which owns state, Git operations and decisions. No local HTTP server or webview.
 - The initial slice opens a real map, refreshes the task board and shows task round, status,
-  worktree, base, requirements and available change preview. It is inspection, not dispatch,
-  terminal review or integration. It must never present an unavailable operation as successful.
+  worktree, base, requirements and available change preview. The dispatch preview renders the
+  host's plan, blockers and preflight result. It forwards an explicit review revision only after
+  a successful preflight and user confirmation. It does not yet support all scope/role editing,
+  a verified Unix agent backend, strict task acceptance or integration.
 - The macOS app embeds its host in Contents/Helpers. The Linux development entry point
   requires an explicit absolute executable path. Never start a host from an untrusted project.
 

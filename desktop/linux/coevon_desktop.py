@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """GTK desktop client for the versioned Coevon host protocol.
 
-This slice reads real projects and worktrees. It does not implement dispatch,
-review or integration confirmations yet, and never edits a task directly.
+The window inspects real projects and worktrees, and presents the host's
+revision-bound dispatch review. It never edits a task or Git directly.
 """
 import argparse
 import json
@@ -130,6 +130,7 @@ class Window(Gtk.ApplicationWindow):
         self.options = options
         self.host = None
         self.project = None
+        self.review = None
         self.set_default_size(1040, 680)
         self.connect("delete-event", self.closing)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=16)
@@ -144,6 +145,16 @@ class Window(Gtk.ApplicationWindow):
         self.status = Gtk.Label(label="Starting Coevon host…", xalign=0, wrap=True, selectable=True)
         self.status.set_line_wrap(True)
         box.pack_start(self.status, False, False, 0)
+        self.review_button = self.button(
+            tools, "Prepare dispatch…", lambda *_: self.host.call("prepareReview"),
+        )
+        self.check_button = self.button(
+            tools, "Check dispatch permissions", lambda *_: self.host.call("checkReview"),
+        )
+        self.freeze_button = self.button(tools, "Confirm dispatch…", self.confirm_dispatch)
+        self.close_review_button = self.button(
+            tools, "Close review", lambda *_: self.host.call("closeReview"),
+        )
         self.summary = Gtk.Label(label="No project open", xalign=0, selectable=True)
         box.pack_start(self.summary, False, False, 0)
         pane = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=350)
@@ -152,6 +163,7 @@ class Window(Gtk.ApplicationWindow):
         tasks = Gtk.TreeView(model=self.rows, headers_visible=True)
         for label, index in (("Task", 1), ("Phase", 2), ("Round", 3)):
             tasks.append_column(Gtk.TreeViewColumn(label, Gtk.CellRendererText(), text=index))
+        self.task_list = tasks
         self.selection = tasks.get_selection()
         self.selection_handler = self.selection.connect("changed", self.selected)
         pane.pack1(self.scroll(tasks), True, False)
@@ -177,6 +189,7 @@ class Window(Gtk.ApplicationWindow):
         self.open_button.set_sensitive(ready)
         self.refresh_button.set_sensitive(ready)
         self.reconnect_button.set_sensitive(not ready)
+        self.review_buttons()
 
     def start(self):
         if self.host and not self.host.closed:
@@ -192,6 +205,8 @@ class Window(Gtk.ApplicationWindow):
     def disconnected(self, reason):
         self.enabled(False)
         self.project = None
+        self.review = None
+        self.review_buttons()
         self.summary.set_text("No live project")
         self.detail.get_buffer().set_text("")
         self.rows.clear()
@@ -210,6 +225,7 @@ class Window(Gtk.ApplicationWindow):
                 self.project = data
                 desc = f'{data["name"]}  •  {data["repo"]}' if data else "No project open"
                 self.summary.set_text(desc)
+                self.review_buttons()
             elif scope == "tasks":
                 current, selected = self.selection.get_selected()
                 task_id = current[selected][0] if selected is not None else None
@@ -228,12 +244,88 @@ class Window(Gtk.ApplicationWindow):
                     self.selection.handler_unblock(self.selection_handler)
                 if (data or {}).get("error"):
                     self.status.set_text(data["error"])
+            elif scope == "review":
+                had_review = self.review is not None
+                self.review = data
+                self.review_buttons()
+                if data:
+                    self.show_review(data)
+                elif had_review:
+                    self.detail.get_buffer().set_text("")
+                    self.selected(self.selection)
             elif scope == "task":
+                if self.review:
+                    return
                 model, row = self.selection.get_selected()
                 if data is None or (row is not None and model[row][0] == data.get("id")):
                     self.show_task(data)
         elif event == "message" or msg.get("error"):
             self.status.set_text(msg.get("error") or msg.get("text") or "")
+
+    def review_buttons(self):
+        live = self.host is not None and self.host.ready and not self.host.closed
+        review = self.review or {}
+        ready = live and bool(review.get("ready")) and not review.get("busy")
+        self.review_button.set_sensitive(live and self.project is not None and not self.review)
+        self.check_button.set_sensitive(bool(ready))
+        self.freeze_button.set_sensitive(bool(ready and review.get("passed") and review.get("revision")))
+        self.close_review_button.set_sensitive(bool(live and self.review))
+        self.task_list.set_sensitive(live and not self.review)
+
+    def show_review(self, data):
+        rows = [
+            "Dispatch review • host-verified",
+            f'Branch: {data.get("branch", "—")}',
+            f'Base: {data.get("base", "—")}',
+            f'Review revision: {data.get("revision", "—")}',
+        ]
+        for entry in data.get("entries", []):
+            rows.append(f'  {entry.get("step")}: {entry.get("note") or ""}')
+        for role in data.get("roles", []):
+            rows.append(f'\n{role.get("id")}  {role.get("name") or ""}')
+            for key in ("steps", "files", "dependsOn", "tests"):
+                rows.append(f'  {key}: {", ".join(role.get(key) or []) or "—"}')
+            for key in ("setting", "acceptance", "reviewer", "prompt"):
+                if role.get(key):
+                    value = role[key]
+                    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+                    rows.append(f"  {key}: {text}")
+        for problem in data.get("problems", []):
+            rows.append(f"Blocked: {problem}")
+        for result in data.get("results") or []:
+            rows.append(str(result.get("text") or ""))
+            if result.get("detail"):
+                rows.append(str(result["detail"]))
+        if data.get("limits"):
+            rows.append("Limits: " + json.dumps(data["limits"], ensure_ascii=False))
+        self.detail.get_buffer().set_text("\n".join(rows))
+
+    def confirm_dispatch(self, *_):
+        shown = self.review or {}
+        token = shown.get("revision")
+        if not token or not self.freeze_button.get_sensitive():
+            return
+        dialog = Gtk.MessageDialog(
+            transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE, text="Create the reviewed task worktree?",
+        )
+        dialog.format_secondary_text(
+            f'Target: {shown.get("branch", "—")}\nBase: {shown.get("base", "—")}\n'
+            f'Review: {token}\nThe host will check this exact review again.'
+        )
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("_Confirm", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        try:
+            confirmed = dialog.run() == Gtk.ResponseType.ACCEPT
+        finally:
+            dialog.destroy()
+        if not confirmed:
+            return
+        if (self.review or {}).get("revision") != token or not self.freeze_button.get_sensitive():
+            self.status.set_text("The review changed. Read the current review before confirming.")
+            return
+        self.host.call("freezeReview", {"revision": token})
 
     def show_task(self, data):
         if not data:
@@ -258,6 +350,8 @@ class Window(Gtk.ApplicationWindow):
         self.detail.get_buffer().set_text("\n".join(indexed))
 
     def selected(self, selection):
+        if self.review:
+            return
         self.detail.get_buffer().set_text("")
         model, row = selection.get_selected()
         if row is not None and self.host:
