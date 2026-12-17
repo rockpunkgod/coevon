@@ -8,13 +8,15 @@ import subprocess
 import tempfile
 from types import SimpleNamespace
 
-from coevon_desktop import Gio, GLib, Gtk, Window
+from coevon_desktop import Gio, GLib, Gtk, Host, Window
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("host", type=Path)
-    host = parser.parse_args().host.resolve(strict=True)
+    parser.add_argument("--transport-only", action="store_true")
+    args = parser.parse_args()
+    host = args.host.resolve(strict=True)
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         repo = root / "fixture"
@@ -39,6 +41,13 @@ def main():
         os.environ["ARCHMAP_DESKTOP_STATE"] = str(root / "state" / "workspace.json")
         for name in ("TASK_ROOT", "ACTIVITY_ROOT", "DATA_DIR", "LEGACY_DATA_DIR"):
             os.environ["ARCHMAP_" + name] = str(root / name.lower())
+
+        if args.transport_only:
+            verify_transport(host, fixture, repo)
+            assert git("rev-parse", "HEAD") == before
+            assert not git("status", "--porcelain")
+            print("GTK client's real host handshake and project transport passed; no display tested")
+            return
 
         app = Gtk.Application(application_id="io.github.rockpunkgod.Coevon.Smoke",
                               flags=Gio.ApplicationFlags.NON_UNIQUE)
@@ -76,6 +85,43 @@ def main():
         assert git("rev-parse", "HEAD") == before
         assert not git("status", "--porcelain")
         print("GTK native window mapped, real host project shown, repository unchanged")
+
+
+def verify_transport(executable, fixture, repo):
+    loop = GLib.MainLoop()
+    result = {}
+
+    def receive(msg):
+        if msg.get("event") == "ready":
+            client.call("openProject", {"map": str(fixture), "repo": str(repo)})
+        if msg.get("event") == "state" and msg.get("scope") == "project" and msg.get("data"):
+            result["project"] = msg["data"]
+        if msg.get("id") is not None and "error" not in msg:
+            result["replied"] = True
+            loop.quit()
+        if msg.get("error"):
+            problem(msg["error"])
+
+    def problem(reason):
+        result["error"] = reason
+        loop.quit()
+
+    def timeout():
+        problem("Transport smoke timed out")
+        return GLib.SOURCE_REMOVE
+
+    client = Host(executable, receive, problem)
+    timer = GLib.timeout_add_seconds(15, timeout)
+    try:
+        loop.run()
+    finally:
+        if result.get("error") != "Transport smoke timed out":
+            GLib.source_remove(timer)
+        client.close()
+    assert not result.get("error"), result.get("error")
+    assert result.get("replied")
+    assert result["project"]["name"] == "Coevon desktop smoke"
+    assert Path(result["project"]["repo"]).resolve() == repo
 
 
 if __name__ == "__main__":
