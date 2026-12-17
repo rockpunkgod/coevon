@@ -129,6 +129,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let round: Int
         let stamp: String
     }
+    private lazy var runStageButton = NSButton(title: "Start next stage…", target: self, action: #selector(runStage))
+    private lazy var readTestsButton = NSButton(title: "Read next-stage tests", target: self, action: #selector(readTests))
     private lazy var diffButton = NSButton(title: "Load changes", target: self, action: #selector(loadChanges))
     private lazy var manualButton = NSButton(title: "Review stage…", target: self, action: #selector(reviewStage))
     private lazy var stopButton = NSButton(title: "Stop stage…", target: self, action: #selector(stopStage))
@@ -185,7 +187,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         panes.dividerStyle = .thin
         panes.addArrangedSubview(list)
         panes.addArrangedSubview(right)
-        let decisions = NSStackView(views: [diffButton, manualButton, stopButton, acceptanceButton, mergePreviewButton, confirmMergeButton])
+        let decisions = NSStackView(views: [runStageButton, readTestsButton, diffButton, manualButton, stopButton, acceptanceButton, mergePreviewButton, confirmMergeButton])
         let root = NSStackView(views: [toolbar, decisions, status, title, panes])
         root.orientation = .vertical
         root.alignment = .leading
@@ -379,6 +381,60 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         diffButton.isEnabled = hostReady && review == nil && task != nil && task?["running"] is NSNull
         manualButton.isEnabled = stageForm() != nil
         stopButton.isEnabled = stopBinding() != nil
+        runStageButton.isEnabled = stageRequest(execution: true) != nil
+        readTestsButton.isEnabled = stageRequest(execution: false) != nil
+    }
+
+    private struct StageRequest: Equatable {
+        let id: String
+        let round: Int
+        let stage: String
+        let action: String
+        let expected: String
+    }
+
+    private func stageRequest(execution: Bool) -> StageRequest? {
+        guard hostReady, review == nil, let task, let id = task["id"] as? String, id == selectedID,
+              let round = task["attempt"] as? Int, task["running"] is NSNull,
+              let target = task["suggested"] as? String,
+              let stage = (task["stages"] as? [[String: Any]])?.first(where: { $0["id"] as? String == target }) else { return nil }
+        if !execution {
+            guard let tests = stage["requiredTests"] as? [String], !tests.isEmpty else { return nil }
+            return StageRequest(id: id, round: round, stage: target, action: "tests", expected: "")
+        }
+        guard task["executionBlocked"] is NSNull else { return nil }
+        let kind = stage["expected"] as? String
+        if kind == "start", stage["startBlocked"] is NSNull {
+            return StageRequest(id: id, round: round, stage: target, action: "implement", expected: "start")
+        }
+        if kind == "review", task["reviewBlocked"] is NSNull,
+           let provider = stage["reviewProvider"] as? String, provider != "manual" {
+            return StageRequest(id: id, round: round, stage: target, action: "review", expected: "review")
+        }
+        return nil
+    }
+
+    private func sendStageRequest(_ request: StageRequest) {
+        var run = ["action": request.action, "stage": request.stage]
+        if !request.expected.isEmpty { run["expected"] = request.expected }
+        host?.send("runTask", parameters: ["seen": ["task": request.id, "attempt": request.round] as [String: Any],
+                                           "run": run])
+    }
+
+    @objc private func readTests() {
+        if let request = stageRequest(execution: false) { sendStageRequest(request) }
+    }
+
+    @objc private func runStage() {
+        guard let request = stageRequest(execution: true) else { return }
+        let alert = NSAlert()
+        alert.messageText = "Start \(request.expected) for \(request.stage), round \(request.round)?"
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Start")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self, request == self.stageRequest(execution: true) else { return }
+            self.sendStageRequest(request)
+        }
     }
 
     @objc private func loadChanges() {
@@ -782,6 +838,13 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                     for row in rows.suffix(40) {
                         lines.append(["time", "title", "detail"].compactMap { row[$0] as? String }.joined(separator: " "))
                     }
+                }
+                if data["executionBlocked"] is String {
+                    lines.append("\nAutomated stages disabled: strict host isolation is not verified.")
+                }
+                for (stage, reports) in (data["tests"] as? [String: [[String: Any]]] ?? [:]).sorted(by: { $0.key < $1.key }) {
+                    lines.append("\nRecorded tests · \(stage) (last read)")
+                    for item in reports { lines.append("\(item["name"] ?? ""): \(item["status"] ?? "") \(item["detail"] ?? "")") }
                 }
                 for requirement in data["requirements"] as? [[String: Any]] ?? [] {
                     if let goal = requirement["goal"] as? String { lines.append("\n" + goal) }

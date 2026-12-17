@@ -58,9 +58,11 @@ pub struct SeenRun {
 pub enum TaskAction {
     Implement {
         stage: String,
+        expected: Option<String>,
     },
     Review {
         stage: String,
+        expected: Option<String>,
     },
     Manual {
         stage: String,
@@ -1362,6 +1364,40 @@ impl crate::Session {
             .ok_or_else(|| say("calls-choose-task-first", &[]))
     }
 
+    fn check_native_stage(
+        &self,
+        detail: &crate::task_view::Detail,
+        stage: &str,
+        expected: Option<&str>,
+        review: bool,
+    ) -> Result<(), String> {
+        if let Some(expected) = expected {
+            let next = detail
+                .plan
+                .as_ref()
+                .map(|plan| detail.facts(plan, self.work.active(&detail.card.id)).next());
+            let action = if review {
+                crate::next::Next::Review(stage.into())
+            } else {
+                crate::next::Next::Start(stage.into())
+            };
+            if expected != action.name()
+                || next.as_ref() != Some(&action)
+                || (review
+                    && detail
+                        .inputs
+                        .get(stage)
+                        .is_none_or(|input| input.reviewer.provider == "manual"))
+            {
+                return Err(say("calls-task-or-round-has", &[]));
+            }
+        }
+        if let Some(reason) = view::stage_execution_blocked() {
+            return Err(reason.into());
+        }
+        Ok(())
+    }
+
     fn run_task(&mut self, seen: &Seen, run: TaskAction) -> Result<(), String> {
         let detail = self
             .opened
@@ -1369,8 +1405,14 @@ impl crate::Session {
             .filter(|d| d.card.id == seen.task && d.attempt == seen.attempt)
             .ok_or(say("calls-task-or-round-has", &[]))?;
         let operation = match run {
-            TaskAction::Implement { stage } => Operation::Implement(stage),
-            TaskAction::Review { stage } => Operation::Review(stage),
+            TaskAction::Implement { stage, expected } => {
+                self.check_native_stage(detail, &stage, expected.as_deref(), false)?;
+                Operation::Implement(stage)
+            }
+            TaskAction::Review { stage, expected } => {
+                self.check_native_stage(detail, &stage, expected.as_deref(), true)?;
+                Operation::Review(stage)
+            }
             TaskAction::Manual {
                 stage,
                 reason,
@@ -1432,7 +1474,16 @@ impl crate::Session {
                 confirmed.confirm_external = external;
                 Operation::Integrate(confirmed)
             }
-            TaskAction::Tests { stage } => Operation::Tests(stage),
+            TaskAction::Tests { stage } => {
+                if !detail
+                    .plan
+                    .as_ref()
+                    .is_some_and(|p| p.assignments.contains_key(&stage))
+                {
+                    return Err(say("calls-role-can-t-be", &[]));
+                }
+                Operation::Tests(stage)
+            }
             TaskAction::ConfigureTest {
                 stage,
                 name,

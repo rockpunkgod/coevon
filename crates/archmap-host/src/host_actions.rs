@@ -90,6 +90,7 @@ enum Outcome {
     ),
 }
 struct Work {
+    attempt: u64,
     stop: Arc<AtomicBool>,
     rx: mpsc::Receiver<Result<Outcome, String>>,
     last: Instant,
@@ -313,6 +314,7 @@ impl Pool {
         self.work.insert(
             card.id.clone(),
             Work {
+                attempt,
                 stop: cancel,
                 rx,
                 last: now,
@@ -362,11 +364,13 @@ pub fn poll(s: &mut Session) {
         }
     }
     for (id, result) in done {
-        let asked_to_stop = s
-            .work
-            .work
-            .remove(&id)
+        let operation = s.work.work.remove(&id);
+        let asked_to_stop = operation
+            .as_ref()
             .is_some_and(|w| w.stop.load(Ordering::Acquire));
+        let same_test_round = s.opened.as_ref().is_some_and(|d| {
+            d.card.id == id && operation.as_ref().is_some_and(|w| w.attempt == d.attempt)
+        });
         s.repo_status.refresh();
         if shown == Some(id.as_str()) {
             refresh = Some(id.clone());
@@ -385,12 +389,12 @@ pub fn poll(s: &mut Session) {
                 s.notice = say("ha-added", &[("name", &name), ("count", &count)]);
             }
             Ok(Outcome::Tests(stage, tests)) => {
-                if shown == Some(id.as_str()) {
+                if same_test_round {
                     s.test_states.insert(stage, tests);
                 }
             }
             Ok(Outcome::TestsRan(stage, tests, ran)) => {
-                if shown == Some(id.as_str()) {
+                if same_test_round {
                     s.test_states.insert(stage, tests);
                 }
                 if let Some(e) = ran {

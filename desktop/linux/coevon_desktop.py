@@ -170,6 +170,8 @@ class Window(Gtk.ApplicationWindow):
         self.confirm_merge_button = self.button(decisions, "Confirm integration…", self.confirm_merge)
         self.manual_button = self.button(decisions, "Review stage…", self.review_stage)
         self.stop_button = self.button(decisions, "Stop stage…", self.stop_stage)
+        self.run_stage_button = self.button(decisions, "Start next stage…", self.run_stage)
+        self.tests_button = self.button(decisions, "Read next-stage tests", self.read_stage_tests)
         self.summary = Gtk.Label(label="No project open", xalign=0, selectable=True)
         box.pack_start(self.summary, False, False, 0)
         pane = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=350)
@@ -461,6 +463,59 @@ class Window(Gtk.ApplicationWindow):
         self.confirm_merge_button.set_sensitive(bool(live and self.merge_binding()))
         self.manual_button.set_sensitive(bool(live and self.stage_binding()))
         self.stop_button.set_sensitive(bool(live and self.stop_binding()))
+        self.run_stage_button.set_sensitive(bool(live and self.execution_binding()))
+        selected = self.next_stage()
+        self.tests_button.set_sensitive(bool(live and selected and selected[2].get("requiredTests")))
+
+    def next_stage(self):
+        task = self.task or {}
+        model, row = self.selection.get_selected()
+        if (self.review or row is None or model[row][0] != task.get("id") or task.get("running")
+            or type(task.get("attempt")) is not int):
+            return None
+        choice = next((x for x in task.get("stages", []) if x.get("id") == task.get("suggested")), None)
+        if choice is None:
+            return None
+        return task["id"], task["attempt"], choice
+
+    def read_stage_tests(self, *_):
+        shown = self.next_stage()
+        if shown and self.tests_button.get_sensitive():
+            task, round_, stage = shown
+            self.host.call("runTask", {"seen":{"task":task,"attempt":round_},
+                                      "run":{"action":"tests","stage":stage["id"]}})
+
+    def execution_binding(self):
+        shown = self.next_stage()
+        task = self.task or {}
+        if not shown or task.get("executionBlocked"):
+            return None
+        id_, round_, stage = shown
+        kind = stage.get("expected")
+        if kind == "start" and not stage.get("startBlocked"):
+            return id_, round_, stage["id"], kind
+        if (kind == "review" and not task.get("reviewBlocked")
+                and stage.get("reviewProvider") not in (None, "manual")):
+            return id_, round_, stage["id"], kind
+        return None
+
+    def run_stage(self, *_):
+        shown = self.execution_binding()
+        if not shown or not self.run_stage_button.get_sensitive():
+            return
+        id_, round_, stage, kind = shown
+        alert = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.NONE,
+                                  text=f"Start {kind} for {stage}, round {round_}?")
+        alert.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        alert.add_button("_Start", Gtk.ResponseType.ACCEPT)
+        alert.set_default_response(Gtk.ResponseType.CANCEL)
+        try:
+            ok = alert.run() == Gtk.ResponseType.ACCEPT
+        finally:
+            alert.destroy()
+        if ok and shown == self.execution_binding() and self.run_stage_button.get_sensitive():
+            self.host.call("runTask", {"seen":{"task":id_,"attempt":round_},"run":{
+                "action":"implement" if kind == "start" else "review","stage":stage,"expected":kind}})
 
     def stage_binding(self):
         task = self.task or {}
@@ -700,6 +755,12 @@ class Window(Gtk.ApplicationWindow):
                 indexed.extend(delivery.get("files") or [])
         for row in (data.get("log") or {}).get("rows", [])[-40:]:
             indexed.append(" ".join(str(row.get(key) or "") for key in ("time", "title", "detail")))
+        if data.get("executionBlocked"):
+            indexed.append("\nAutomated stages disabled: strict host isolation is not verified.")
+        for stage, reports in (data.get("tests") or {}).items():
+            indexed.append(f"\nRecorded tests · {stage} (last read)")
+            for item in reports:
+                indexed.append(f'{item.get("name")}: {item.get("status")} {item.get("detail") or ""}')
         items = data.get("requirements") or []
         if items:
             indexed.append("\nAcceptance requirements")

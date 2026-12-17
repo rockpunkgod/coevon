@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--transport-only", action="store_true")
     args = parser.parse_args()
     host = args.host.resolve(strict=True)
+    verify_execution_gate()
     verify_integration_binding()
     verify_stage_binding()
     with tempfile.TemporaryDirectory() as temp:
@@ -132,6 +133,17 @@ def verify_stage_binding():
     assert Window.stop_binding(window) == ("task", 2, "stage", 123)
     task["running"]["id"] = "other"
     assert Window.stop_binding(window) is None
+
+
+def verify_execution_gate():
+    stage = {"id":"build", "expected":"start", "startBlocked":None}
+    task = dict(id="task",attempt=1,stages=[stage],suggested="build")
+    window = SimpleNamespace(task=task, review=None,
+        selection=SimpleNamespace(get_selected=lambda: ([["task"]], 0)))
+    window.next_stage = lambda: Window.next_stage(window)
+    assert Window.execution_binding(window) == ("task",1,"build","start")
+    task["executionBlocked"] = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
+    assert Window.execution_binding(window) is None
 
 
 def verify_transport(executable, fixture, repo):

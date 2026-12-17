@@ -2816,7 +2816,7 @@ fn native_window_keeps_two_real_worktrees_bound_to_the_selected_task() {
                 "assignments": {"build": {
                     "role": "backend", "provider": "codex", "model": "offline", "effort": "",
                     "steps": [step], "files": [path], "depends_on": [],
-                    "reviewer": "audit", "required_tests": []
+                    "reviewer": "audit", "required_tests": [format!("{step}-check")]
                 }}
             }))
             .unwrap(),
@@ -2859,6 +2859,48 @@ fn native_window_keeps_two_real_worktrees_bound_to_the_selected_task() {
         dunce(Path::new(host.state["task"]["path"].as_str().unwrap())),
         right
     );
+    let request = |host: &mut Host, round: u64, stage: &str, action: &str, expected: &str| {
+        host.call(
+            "runTask",
+            json!({"seen":{"task":second,"attempt":round},
+            "run":{"action":action,"stage":stage,"expected":expected}}),
+        )
+    };
+    for (round, stage, action, expected) in [
+        (2, "build", "implement", "start"),
+        (1, "unknown", "implement", "start"),
+        (1, "build", "review", "review"),
+        (1, "build", "implement", "review"),
+        (1, "unknown", "tests", ""),
+    ] {
+        let error = request(&mut host, round, stage, action, expected).unwrap_err();
+        assert_ne!(error, "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED");
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(
+            host.state["task"]["executionBlocked"],
+            "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
+        );
+        assert_eq!(
+            request(&mut host, 1, "build", "implement", "start").unwrap_err(),
+            "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
+        );
+        assert!(host.state["task"]["running"].is_null());
+        assert!(
+            !host.state["task"]["log"]
+                .to_string()
+                .contains("launch_requested")
+        );
+    }
+    request(&mut host, 1, "build", "tests", "").unwrap();
+    host.until("second worktree only", |h| {
+        h.state["task"]["tests"]["build"][0]["name"] == "A2-check"
+    });
+    assert_eq!(host.state["task"]["tests"]["build"][0]["hasCommand"], false);
+    host.call("openTask", json!({"id":first})).unwrap();
+    assert_eq!(host.state["task"]["tests"], json!({}));
+    host.call("openTask", json!({"id":second})).unwrap();
     // A delayed confirmation from the previous task cannot act on this one.
     assert!(
         host.call(

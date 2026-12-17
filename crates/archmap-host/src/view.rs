@@ -607,6 +607,14 @@ pub fn stage_name(s: &Session, d: &Detail, stage: &str) -> String {
         .to_owned()
 }
 
+pub(crate) fn stage_execution_blocked() -> Option<&'static str> {
+    if cfg!(windows) {
+        None
+    } else {
+        Some("UNIX_EXECUTION_CONFINEMENT_UNVERIFIED")
+    }
+}
+
 fn task(s: &Session) -> Value {
     let Some(d) = &s.opened else {
         return Value::Null;
@@ -687,6 +695,7 @@ fn task(s: &Session) -> Value {
     );
     view["planBase"] = json!(plan.base);
     view["next"] = json!(next.name());
+    view["executionBlocked"] = json!(stage_execution_blocked());
     view["suggested"] = json!(suggested);
     view["stages"] = json!(stages);
     view["reviewBlocked"] = json!(reason(facts.can_review()));

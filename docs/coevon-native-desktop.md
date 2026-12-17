@@ -18,6 +18,10 @@ The Windows WinUI 3 client is unchanged. A Unix CLI or browser bundle does not c
   requires the loaded, untruncated changes, explicit acknowledgment, a verdict and basis for each
   item, and the exact host task/round/content stamp. Stop targets the currently selected running
   stage and its start timestamp; it does not reset the worktree.
+- The task panel can read recorded required tests without running their commands. Stage start
+  and independent review identify the exact task, round, next action and stage. Current Unix
+  hosts report disabled execution and reject these operations before creating a worker.
+  This is not a verified Unix execution backend.
 - The acceptance preview reads the current task's evidence and requires a non-empty reason for
   each item the host permits a human to waive. Both clients check the selected task, round,
   acceptance stamp and evidence again after the dialog. The host then revalidates the request

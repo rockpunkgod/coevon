@@ -479,6 +479,9 @@ impl Session {
                         detail.newer = true;
                     }
                     // Still the same content, so the diff the user is reading stays open.
+                    if detail.attempt != previous.attempt {
+                        self.test_states.clear();
+                    }
                     detail.keep_changes(previous);
                 }
                 if let Ok(listing) = &mut self.tasks {
