@@ -196,9 +196,12 @@ jobs:
       - name: Install under Alpine with busybox only (Linux)
         if: runner.os == 'Linux'
         run: |
-          docker run --rm -v "$PWD:/src:ro" alpine:3.21 sh -euc '
+          docker run --rm -e COEVON_SMOKE_LABEL="${{ matrix.label }}" -v "$PWD:/src:ro" alpine:3.21 sh -euc '
             cd /src
-            archive=$(ls dist/Coevon-*-linux-x86_64.tar.gz)
+            set -- dist/Coevon-*-"$COEVON_SMOKE_LABEL".tar.gz
+            test "$#" -eq 1
+            test -f "$1"
+            archive=$1
             sh packaging/install/install.sh --archive "$archive" --no-modify-path
             ~/.local/bin/coevon --version
             mkdir /tmp/plain
