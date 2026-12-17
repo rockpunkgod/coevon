@@ -64,14 +64,19 @@ private final class Host: @unchecked Sendable {
         }
     }
 
-    func send(_ method: String, parameters: [String: String] = [:]) {
+    func send(_ method: String, parameters: [String: Any] = [:]) {
+        guard let encoded = try? JSONSerialization.data(withJSONObject: parameters) else {
+            onError("Could not encode request to Coevon host.")
+            return
+        }
         queue.async { [self] in
             guard ready, !closed else { return }
             sequence += 1
             let id = sequence
             do {
+                let params = try JSONSerialization.jsonObject(with: encoded)
                 var line = try JSONSerialization.data(withJSONObject: [
-                    "id": id, "method": method, "params": parameters,
+                    "id": id, "method": method, "params": params,
                 ])
                 line.append(10)
                 try input.fileHandleForWriting.write(contentsOf: line)
@@ -240,7 +245,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private func taskButtons() {
-        let available = taskBinding() != nil && task?["running"] as? Bool != true
+        let available = taskBinding() != nil && task?["running"] as? [String: Any] == nil
             && task?["merge"] as? [String: Any] == nil
         acceptanceButton.isEnabled = available && task?["next"] as? String == "accept"
             && task?["acceptBlocked"] as? String == nil
@@ -426,6 +431,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                     if let selectedID { host?.send("openTask", parameters: ["id": selectedID]) }
                 }
             case "task":
+                if data == nil {
+                    task = nil
+                    taskButtons()
+                }
                 guard review == nil, let data, let id = data["id"] as? String, selectedID == id else { return }
                 task = data
                 taskButtons()
