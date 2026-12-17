@@ -118,6 +118,16 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private var hostReady = false
     private var projectOpen = false
     private var review: [String: Any]?
+    private var task: [String: Any]?
+    private struct TaskBinding: Equatable {
+        let id: String
+        let round: Int
+        let stamp: String
+    }
+    private lazy var acceptanceButton = NSButton(title: "Review acceptance…", target: self,
+                                                 action: #selector(reviewAcceptance))
+    private lazy var mergePreviewButton = NSButton(title: "Prepare merge preview…", target: self,
+                                                   action: #selector(prepareMergePreview))
     private lazy var openButton = NSButton(title: "Open project map…", target: self,
                                            action: #selector(openProject))
     private lazy var refreshButton = NSButton(title: "Refresh worktrees", target: self,
@@ -163,7 +173,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         panes.dividerStyle = .thin
         panes.addArrangedSubview(list)
         panes.addArrangedSubview(right)
-        let root = NSStackView(views: [toolbar, status, title, panes])
+        let decisions = NSStackView(views: [acceptanceButton, mergePreviewButton])
+        let root = NSStackView(views: [toolbar, decisions, status, title, panes])
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 12
@@ -217,6 +228,107 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             && review?["revision"] is String
         closeReviewButton.isEnabled = hostReady && review != nil
         table.isEnabled = hostReady && review == nil
+        taskButtons()
+    }
+
+    private func taskBinding() -> TaskBinding? {
+        guard hostReady, review == nil, let task,
+              let id = task["id"] as? String, id == selectedID,
+              let round = task["attempt"] as? Int,
+              let stamp = task["stamp"] as? String, !stamp.isEmpty else { return nil }
+        return TaskBinding(id: id, round: round, stamp: stamp)
+    }
+
+    private func taskButtons() {
+        let available = taskBinding() != nil && task?["running"] as? Bool != true
+            && task?["merge"] as? [String: Any] == nil
+        acceptanceButton.isEnabled = available && task?["next"] as? String == "accept"
+            && task?["acceptBlocked"] as? String == nil
+        let next = task?["next"] as? String
+        mergePreviewButton.isEnabled = available && (next == "merge" || next == "resolve")
+    }
+
+    @objc private func prepareMergePreview() {
+        guard mergePreviewButton.isEnabled, let token = taskBinding() else { return }
+        runTask(token, ["action": "prepareMerge"])
+    }
+
+    private func runTask(_ token: TaskBinding, _ action: [String: Any]) {
+        guard token == taskBinding() else { return }
+        host?.send("runTask", parameters: [
+            "seen": ["task": token.id, "attempt": token.round] as [String: Any], "run": action,
+        ])
+    }
+
+    private func acceptanceRows() -> [[String: Any]] {
+        let acceptance = task?["acceptance"] as? [String: Any]
+        return acceptance?["rows"] as? [[String: Any]] ?? []
+    }
+
+    @objc private func reviewAcceptance() {
+        guard acceptanceButton.isEnabled, let token = taskBinding() else { return }
+        let rows = acceptanceRows()
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        var fields: [(String, NSTextField)] = []
+        var uniqueKeys = Set<String>()
+        for row in rows {
+            let key = row["key"] as? String ?? ""
+            let summary = row["text"] as? String ?? ""
+            let state = row["status"] as? String ?? "—"
+            let label = NSTextField(wrappingLabelWithString: "\(key)  \(summary)  [\(state)]")
+            label.isSelectable = true
+            stack.addArrangedSubview(label)
+            label.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            if state == "needs_reason" {
+                guard !key.isEmpty, uniqueKeys.insert(key).inserted else {
+                    status.stringValue = "The host returned invalid acceptance evidence."
+                    return
+                }
+                let field = NSTextField(string: "")
+                field.placeholderString = "Your reason for accepting this item"
+                stack.addArrangedSubview(field)
+                field.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+                fields.append((key, field))
+            }
+        }
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 540, height: 230))
+        scroll.hasVerticalScroller = true
+        let content = NSView()
+        scroll.documentView = content
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 8),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -8),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8),
+        ])
+        let alert = NSAlert()
+        alert.messageText = "Review acceptance evidence"
+        alert.informativeText = "The host verifies this exact task round again. This does not merge."
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Verify and prepare preview")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self else { return }
+            guard self.acceptanceButton.isEnabled, token == self.taskBinding(),
+                  NSArray(array: rows).isEqual(NSArray(array: self.acceptanceRows())) else {
+                self.status.stringValue = "Acceptance evidence changed. Review the current round first."
+                return
+            }
+            let waivers = fields.map { key, field in
+                ["key": key, "reason": field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)]
+            }
+            guard waivers.allSatisfy({ !($0["reason"] ?? "").isEmpty }) else {
+                self.status.stringValue = "Enter a reason for every required waiver before confirming."
+                return
+            }
+            self.runTask(token, ["action": "accept", "prepare": true, "waivers": waivers])
+        }
     }
 
     @objc private func confirmReview() {
@@ -298,6 +410,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                     table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
                 } else {
                     selectedID = nil
+                    task = nil
+                    taskButtons()
                     detail.string = ""
                 }
                 refreshingTable = false
@@ -313,6 +427,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 }
             case "task":
                 guard review == nil, let data, let id = data["id"] as? String, selectedID == id else { return }
+                task = data
+                taskButtons()
                 let rows = [("Task", data["id"]), ("Round", data["attempt"]),
                             ("Phase", data["phase"]), ("Worktree", data["path"]), ("Base commit", data["base"])]
                 var lines: [String] = rows.compactMap { label, value in
@@ -322,6 +438,19 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 for requirement in data["requirements"] as? [[String: Any]] ?? [] {
                     if let goal = requirement["goal"] as? String { lines.append("\n" + goal) }
                     lines.append(contentsOf: (requirement["items"] as? [String] ?? []).map { "  • " + $0 })
+                }
+                if let problem = data["acceptBlocked"] as? String {
+                    lines.append("\nAcceptance blocked: " + problem)
+                }
+                if let merge = data["merge"] as? [String: Any] {
+                    lines.append("\nVerified merge preview (no merge is performed here)")
+                    for key in ["target", "base", "snapshot", "attempt", "files"] {
+                        if let value = merge[key] { lines.append("  \(key): \(value)") }
+                    }
+                    if let external = merge["external"] as? [String: Any] {
+                        lines.append("External map requires a separate confirmation.")
+                        if let diff = external["diff"] as? String { lines.append(diff) }
+                    }
                 }
                 if let changes = data["changes"] as? [String: Any], let diff = changes["diff"] as? String {
                     let truncated = changes["truncated"] as? Bool ?? false
@@ -345,6 +474,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !refreshingTable, review == nil else { return }
         let row = table.selectedRow
+        task = nil
+        taskButtons()
         detail.string = ""
         selectedID = cards.indices.contains(row) ? cards[row]["id"] as? String : nil
         if let selectedID { host?.send("openTask", parameters: ["id": selectedID]) }
