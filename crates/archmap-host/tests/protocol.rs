@@ -2920,9 +2920,19 @@ fn native_window_keeps_two_real_worktrees_bound_to_the_selected_task() {
         trees.lines().filter(|l| l.starts_with("worktree ")).count(),
         3
     );
-    let before = fs::read(repo.join("src/a.py")).unwrap();
-    fs::write(left.join("src/a.py"), b"def a():\n    return 17\n").unwrap();
-    assert_eq!(fs::read(right.join("src/a.py")).unwrap(), before);
+    // The original fixture is written directly, while Git can check a linked worktree
+    // out with CRLF. Compare each untouched path to its own on-disk bytes.
+    let source_file = repo.join("src/a.py");
+    let right_file = right.join("src/a.py");
+    let source_before = fs::read(&source_file).unwrap();
+    let right_before = fs::read(&right_file).unwrap();
+    let left_file = left.join("src/a.py");
+    let changed = b"def a():\n    return 17\n";
+    assert_ne!(fs::read(&left_file).unwrap(), changed.as_slice());
+    fs::write(&left_file, changed).unwrap();
+    assert_eq!(fs::read(&left_file).unwrap(), changed.as_slice());
+    assert_eq!(fs::read(&right_file).unwrap(), right_before);
+    assert_eq!(fs::read(&source_file).unwrap(), source_before);
 
     let mut host = Host::start(&root);
     host.call("openProject", json!({"map": map})).unwrap();
@@ -3032,6 +3042,8 @@ fn native_window_keeps_two_real_worktrees_bound_to_the_selected_task() {
     );
     assert_eq!(host.state["task"]["id"], second);
     assert_eq!(host.state["task"]["receipt"], false);
+    assert_eq!(fs::read(&right_file).unwrap(), right_before);
+    assert_eq!(fs::read(&source_file).unwrap(), source_before);
     assert_eq!(git(&repo, &["rev-parse", "HEAD"]), head);
     assert_eq!(git(&repo, &["worktree", "list", "--porcelain"]), trees);
     assert_eq!(git(&repo, &["status", "--porcelain"]), "");
