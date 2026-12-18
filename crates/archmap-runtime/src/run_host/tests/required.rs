@@ -73,6 +73,53 @@ fn ordinary_map_edits_require_a_host_report_for_the_candidate_and_current_attemp
     h.accept().unwrap();
 }
 
+#[cfg(not(windows))]
+#[test]
+fn native_execution_refusal_leaves_worktree_and_evidence_unchanged() {
+    let (_tmp, h) = fixture();
+    let cancel = AtomicBool::new(false);
+    let reason = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED";
+    let before = h.session().unwrap().seq;
+    let initial_tree = h.work.snapshot().unwrap();
+    assert_eq!(h.implement("build", &cancel).unwrap_err(), reason);
+    assert_eq!(h.session().unwrap().seq, before);
+    assert_eq!(h.work.snapshot().unwrap(), initial_tree);
+
+    // The fixture supplies a deterministic delivery, without starting a provider.
+    delivery(&h, "delivery.txt").unwrap();
+    h.configure_test(
+        "build",
+        "smoke",
+        TestCommand {
+            program: std::env::current_exe().unwrap(),
+            args: vec![],
+            timeout_seconds: 1,
+        },
+    )
+    .unwrap();
+    let reviewed_tree = h.work.snapshot().unwrap();
+    let before = h.session().unwrap().seq;
+    let before_main = git::text(&h.work.main, &["rev-parse", "HEAD"]).unwrap();
+    let before_test = h.required_tests("build").unwrap().remove(0);
+    assert_eq!(before_test.status, "ready");
+    assert_eq!(h.review("build", &[], &cancel).unwrap_err(), reason);
+    assert_eq!(
+        h.run_required_test("build", "smoke", &cancel).unwrap_err(),
+        reason
+    );
+    assert_eq!(h.session().unwrap().seq, before);
+    assert!(!h.folder.join("test-results").exists());
+    assert_eq!(h.work.snapshot().unwrap(), reviewed_tree);
+    assert_eq!(
+        git::text(&h.work.main, &["rev-parse", "HEAD"]).unwrap(),
+        before_main
+    );
+    let after_test = h.required_tests("build").unwrap().remove(0);
+    assert_eq!(after_test.command, before_test.command);
+    assert_eq!(after_test.status, before_test.status);
+    assert!(after_test.report.is_none());
+}
+
 #[cfg(windows)]
 #[test]
 #[ignore = "uses this Windows host's installed Codex MXC, without a model call"]

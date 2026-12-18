@@ -19,9 +19,7 @@ pub fn run_isolated_test(
     cancel: &AtomicBool,
     mut log: File,
 ) -> Result<ExitStatus, String> {
-    if !cfg!(windows) {
-        return Err("Required tests need the verified Windows MXC sandbox".into());
-    }
+    require_native_execution()?;
     if !program.is_absolute() || !program.is_file() {
         return Err("Test executable must be an existing absolute path".into());
     }

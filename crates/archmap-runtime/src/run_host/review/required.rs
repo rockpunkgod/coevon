@@ -296,6 +296,11 @@ impl TaskHost {
         name: &str,
         cancel: &AtomicBool,
     ) -> Result<RequiredTest, String> {
+        // Built-in map validation is data-only host work, not an external test command.
+        let builtin = self.is_map_check(stage, name);
+        if !builtin {
+            agents::require_native_execution()?;
+        }
         let _lease = tree::lease(&self.folder)?;
         self.check_original()?;
         let mut s = self.session()?;
@@ -303,7 +308,7 @@ impl TaskHost {
         if !s.state.deliveries.contains_key(stage) || s.state.active().is_some() {
             return Err("The stage must be delivered and its writer stopped before testing".into());
         }
-        let config = if self.is_map_check(stage, name) {
+        let config = if builtin {
             None
         } else {
             let config = history(self, &s, stage)?

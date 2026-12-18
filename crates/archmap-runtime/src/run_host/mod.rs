@@ -490,6 +490,7 @@ impl TaskHost {
         agents::run_turn(&t, call.prompt, cancel, sink)
     }
     pub fn implement(&self, stage: &str, cancel: &AtomicBool) -> Result<(), String> {
+        agents::require_native_execution()?;
         self.implement_with(stage, cancel, &mut |c, k, s| self.native(c, k, s))
     }
     fn implement_with(

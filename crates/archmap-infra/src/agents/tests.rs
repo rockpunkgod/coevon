@@ -5,6 +5,27 @@ use std::time::Instant;
 #[cfg(windows)]
 mod usage;
 
+#[cfg(not(windows))]
+#[test]
+fn unix_platform_block_precedes_provider_checks() {
+    let reason = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED";
+    assert_eq!(platform_execution_block(), Some(reason));
+    let cancelled = AtomicBool::new(false);
+    let scratch = tempfile::tempdir().unwrap();
+    for provider in [Provider::Codex, Provider::Claude, Provider::Gemini] {
+        for access in [Access::ReadOnly, Access::WorkspaceWrite] {
+            let result = preflight(provider, "frozen-model", access, scratch.path(), &cancelled);
+            assert!(!result.available && !result.containment_verified && !result.guard_verified);
+            assert!(result.version.is_none());
+            assert_eq!(result.detail, reason);
+        }
+        assert_eq!(
+            material_preflight(provider, "frozen-model", None, &cancelled).unwrap_err(),
+            reason
+        );
+    }
+}
+
 #[test]
 fn proxy_parser_requires_exact_guard_endpoint() {
     assert_eq!(
