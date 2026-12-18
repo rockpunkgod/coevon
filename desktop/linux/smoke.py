@@ -6,9 +6,10 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 from types import SimpleNamespace
 
-from coevon_desktop import Gio, GLib, Gtk, Host, Window
+from coevon_desktop import Gio, GLib, Gtk, Host, Window, map_snapshot, run_limits
 
 
 def main():
@@ -20,74 +21,137 @@ def main():
     verify_execution_gate()
     verify_integration_binding()
     verify_stage_binding()
+    verify_acceptance_binding()
     with tempfile.TemporaryDirectory() as temp:
-        root = Path(temp)
-        repo = root / "fixture"
+        root = Path(temp).resolve()
+        repo = root / "fixture 项目"
         repo.mkdir()
 
         def git(*args):
-            return subprocess.check_output(["git", "-C", str(repo), *args], text=True)
+            return subprocess.check_output(
+                ["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null",
+                 "-c", "commit.gpgsign=false", *args], text=True,
+            )
 
         git("init", "-q", "-b", "main")
-        (repo / "src.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
-        fixture = repo / "map.json"
+        (repo / "first.py").write_text("def first():\n    return 1\n", encoding="utf-8")
+        (repo / "second.py").write_text("def second():\n    return 2\n", encoding="utf-8")
+        fixture = root / "项目 map.json"
         fixture.write_text(json.dumps({
             "schema": 2, "project": "Coevon desktop smoke",
-            "stages": [{"id": "A", "name": "Entry", "nodes": [{
-                "id": "A1", "title": "Main", "what": "Entry point", "code": ["src.c"],
-            }]}],
+            "stages": [{"id": "A", "name": "Entry", "main": True, "nodes": [
+                {"id": "A1", "title": "First", "what": "First entry", "code": ["first.py:first"]},
+                {"id": "A2", "title": "第二步", "what": "Second entry", "code": ["second.py:second"]},
+            ]}],
+            "team": {"roles": [{"id": "design", "accepts": None}]},
         }), encoding="utf-8")
-        git("add", "--", "src.c", "map.json")
+        git("add", "--", "first.py", "second.py")
         git("-c", "user.name=Desktop smoke", "-c", "user.email=desktop-smoke@example.invalid",
             "commit", "-qm", "Fixture")
         before = git("rev-parse", "HEAD")
+        before_worktrees = git("worktree", "list", "--porcelain")
+        os.environ["ARCHMAP_EXTENSIONS"] = ""
         os.environ["ARCHMAP_DESKTOP_STATE"] = str(root / "state" / "workspace.json")
         for name in ("TASK_ROOT", "ACTIVITY_ROOT", "DATA_DIR", "LEGACY_DATA_DIR"):
             os.environ["ARCHMAP_" + name] = str(root / name.lower())
+        for name in ("CONFIG", "STATE", "CACHE", "DATA"):
+            os.environ["XDG_" + name + "_HOME"] = str(root / name.lower())
 
         if args.transport_only:
             verify_transport(host, fixture, repo)
-            assert git("rev-parse", "HEAD") == before
-            assert not git("status", "--porcelain")
-            print("GTK client's real host handshake and project transport passed; no display tested")
-            return
-
-        app = Gtk.Application(application_id="io.github.rockpunkgod.Coevon.Smoke",
-                              flags=Gio.ApplicationFlags.NON_UNIQUE)
-        result = {"passed": False}
-
-        def start(application):
-            window = Window(application, SimpleNamespace(host=host, map=fixture, repo=repo))
-            window.show_all()
-
-            def complete():
-                if not window.get_mapped() or not window.project:
-                    return GLib.SOURCE_CONTINUE
-                assert window.project["name"] == "Coevon desktop smoke"
-                assert Path(window.project["repo"]).resolve() == repo
-                assert window.open_button.get_sensitive()
-                assert window.summary.get_text().startswith("Coevon desktop smoke")
-                result["passed"] = True
-                window.close()
-                app.quit()
-                return GLib.SOURCE_REMOVE
-
-            def timeout():
-                if not result["passed"]:
-                    print(window.status.get_text())
-                    window.close()
-                    app.quit()
-                return GLib.SOURCE_REMOVE
-
-            GLib.timeout_add(50, complete)
-            GLib.timeout_add_seconds(12, timeout)
-
-        app.connect("activate", start)
-        app.run([])
-        assert result["passed"], "native window did not open the host project"
+            print("Real GTK-client transport: project, checked to-do, review revision and no unchecked freeze passed")
+            print("No native display tested")
+        else:
+            verify_window(host, fixture, repo)
+            print("Native GTK: mapped project, step selection, checked queue and guarded review passed")
         assert git("rev-parse", "HEAD") == before
+        assert git("worktree", "list", "--porcelain") == before_worktrees
         assert not git("status", "--porcelain")
-        print("GTK native window mapped, real host project shown, repository unchanged")
+
+
+def poll_scenario(flow, finish, describe):
+    """Drive ordered GUI or transport assertions; surface GLib callback failures."""
+    step = None
+    deadline = time.monotonic() + 30
+
+    def advance():
+        nonlocal step
+        try:
+            while step is None or step[1]():
+                step = next(flow)
+            if time.monotonic() >= deadline:
+                raise AssertionError(f"Timed out at {step[0]}: {describe()}")
+        except StopIteration:
+            finish(None)
+            return GLib.SOURCE_REMOVE
+        except Exception as error:
+            finish(error)
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    return GLib.timeout_add(25, advance)
+
+
+def verify_window(host, fixture, repo):
+    app = Gtk.Application(application_id="io.github.rockpunkgod.Coevon.Smoke",
+                          flags=Gio.ApplicationFlags.NON_UNIQUE)
+    result = []
+
+    def scenario(window):
+        yield "project and default extension state", lambda: (
+            window.get_mapped() and window.project and window.open_button.get_sensitive()
+            and window.strict_toggle.get_sensitive()
+        )
+        assert Path(window.project["repo"]).resolve() == repo
+        assert window.summary.get_text().startswith("Coevon desktop smoke")
+        assert [row[0] for row in window.step_rows] == ["A1", "A2"]
+        assert not window.strict_toggle.get_active()
+        window.strict_toggle.clicked()
+        yield "explicit strict workflow opt-in", lambda: window.strict_enabled() and window.interactive()
+        for index in range(2):
+            window.step_selection.select_path(Gtk.TreePath.new_from_indices([index]))
+        assert window.add_steps_button.get_sensitive()
+        window.add_steps_button.clicked()
+        yield "host queue", lambda: (
+            len(window.todo_rows) == 2 and window.pages.get_current_page() == window.queue_page
+            and window.review_button.get_sensitive()
+        )
+        window.todo_check.emit("toggled", "1")
+        yield "one checked dispatch row", lambda: window.todos.get("selected") == 1 and window.interactive()
+        assert [row[1] for row in window.todo_rows] == [True, False]
+        window.review_button.clicked()
+        yield "review of checked steps", lambda: window.review and window.interactive()
+        check_review_contents(window.review)
+        assert window.check_button.get_sensitive()
+        assert not window.freeze_button.get_sensitive(), "a new review must require a host check"
+        assert window.actions.get_visible_child_name() == "review"
+        assert "first.py" in window.detail_text
+        window.check_button.clicked()
+        yield "unverified Unix permission check", lambda: (
+            window.review and window.review.get("problems") and not window.review.get("busy")
+            and window.interactive()
+        )
+        assert not window.freeze_button.get_sensitive()
+        window.close_review_button.clicked()
+        yield "review closed", lambda: not window.review and window.interactive()
+        assert window.todos.get("selected") == 1 and len(window.todo_rows) == 2
+
+    def start(application):
+        window = Window(application, SimpleNamespace(host=host, map=fixture, repo=repo))
+        window.show_all()
+
+        def complete(error):
+            result.append(error)
+            window.close()
+            app.quit()
+
+        poll_scenario(scenario(window), complete, window.status.get_text)
+
+    app.connect("activate", start)
+    app.run([])
+    assert result, "native GTK application did not start"
+    if result[0]:
+        raise result[0]
 
 
 def verify_integration_binding():
@@ -135,6 +199,21 @@ def verify_stage_binding():
     assert Window.stop_binding(window) is None
 
 
+def verify_acceptance_binding():
+    token = ("worktree", 2, "loaded-diff")
+    task = dict(next="accept", acceptance={"rows": [{"key": "1", "status": "needs_reason"}]})
+    window = SimpleNamespace(task=task, task_binding=lambda: token)
+    assert Window.acceptance_binding(window) is None
+    proof = {"revision": "51", "snapshot": "loaded-diff"}
+    task["acceptance"]["proof"] = proof
+    shown = Window.acceptance_binding(window)
+    assert shown == (token, proof, task["acceptance"]["rows"])
+    proof["revision"] = "52"
+    assert shown != Window.acceptance_binding(window), "a journal update must invalidate the dialog"
+    proof["snapshot"] = "new-diff"
+    assert Window.acceptance_binding(window) is None
+
+
 def verify_execution_gate():
     stage = {"id":"build", "expected":"start", "startBlocked":None}
     task = dict(id="task",attempt=1,stages=[stage],suggested="build")
@@ -146,41 +225,99 @@ def verify_execution_gate():
     assert Window.execution_binding(window) is None
 
 
+def check_review_contents(review):
+    assert [item["step"] for item in review["entries"]] == ["A1"]
+    assert [path for role in review["roles"] for path in role["files"]] == ["first.py"]
+    assert review["branch"] == "main"
+    assert review["revision"]
+    assert not review["passed"]
+
+
 def verify_transport(executable, fixture, repo):
-    loop = GLib.MainLoop()
-    result = {}
+    loop, state, replies, result = GLib.MainLoop(), {}, {}, []
+    notice = ""
 
     def receive(msg):
-        if msg.get("event") == "ready":
-            client.call("openProject", {"map": str(fixture), "repo": str(repo)})
-        if msg.get("event") == "state" and msg.get("scope") == "project" and msg.get("data"):
-            result["project"] = msg["data"]
-        if msg.get("id") is not None and "error" not in msg:
-            result["replied"] = True
-            loop.quit()
-        if msg.get("error"):
-            problem(msg["error"])
+        nonlocal notice
+        if msg.get("event") == "state":
+            state[msg["scope"]] = msg.get("data")
+        if msg.get("event") == "message":
+            notice = msg.get("text") or ""
+        if "id" in msg:
+            replies[msg["id"]] = msg
 
-    def problem(reason):
-        result["error"] = reason
+    def finish(error):
+        result.append(error)
         loop.quit()
 
-    def timeout():
-        problem("Transport smoke timed out")
-        return GLib.SOURCE_REMOVE
+    client = Host(executable, receive, lambda reason: finish(AssertionError(reason)))
 
-    client = Host(executable, receive, problem)
-    timer = GLib.timeout_add_seconds(15, timeout)
+    def request(method, params=None, *, error=False):
+        id_ = client.call(method, params)
+        assert id_ is not None
+        yield method, lambda: id_ in replies
+        assert ("error" in replies[id_]) == error, replies[id_]
+
+    def scenario():
+        yield "host ready", lambda: client.ready and "extensions" in state
+        yield from request("openProject", {"map": str(fixture), "repo": str(repo)})
+        assert state["project"]["name"] == "Coevon desktop smoke"
+        assert Path(state["project"]["repo"]).resolve() == repo
+        assert [node["id"] for node in map_snapshot(state["project"])["stages"][0]["nodes"]] == ["A1", "A2"]
+        try:
+            map_snapshot({**state["project"], "revision": "stale"})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("An outdated map revision was accepted")
+
+        assert not state["extensions"]["strict"]
+        yield from request("prepareReview", {"proposal": None}, error=True)
+        yield from request("setExtension", {"name": "strict", "on": True})
+        yield from request("addTodos", {"steps": ["A1", "A2", "A1", "missing"]})
+        a, b = state["todos"]["items"]
+        assert (a["step"], b["step"]) == ("A1", "A2")
+        yield from request("moveTodo", {"key": b["key"], "up": True})
+        yield from request("checkTodo", {"key": b["key"], "on": False})
+        yield from request("editTodo", {"key": a["key"], "note": "核对改动 / check scope"})
+        yield from request("prepareReview", {"proposal": None})
+        yield "one checked review", lambda: state.get("review") is not None
+        check_review_contents(state["review"])
+        assert state["review"]["entries"][0]["note"] == "核对改动 / check scope"
+        revision = state["review"]["revision"]
+        assert run_limits("40", "") == {"actions": 40}
+        for invalid in ("0", "-1", "2.5", "１２", "4294967296"):
+            try:
+                run_limits(invalid, "")
+            except ValueError:
+                continue
+            raise AssertionError(f"Invalid run limit accepted: {invalid}")
+        yield from request("setLimits", {"revision": revision, **run_limits("40", "")})
+        assert state["review"]["limits"] == {"actions": 40}
+        active_revision = state["review"]["revision"]
+        assert active_revision != revision
+        yield from request("freezeReview", {"revision": revision}, error=True)
+        yield from request("freezeReview", {"revision": active_revision}, error=True)
+        yield from request("checkReview")
+        yield "Unix refuses to verify write confinement", lambda: (
+            state["review"].get("problems") and not state["review"].get("busy")
+        )
+        assert not state["review"]["passed"]
+        yield from request("freezeReview", {"revision": active_revision}, error=True)
+        yield from request("closeReview")
+        assert state["review"] is None
+        assert state["todos"]["selected"] == 1 and not state["tasks"]["cards"]
+
+    timer = poll_scenario(scenario(), finish, lambda: notice)
     try:
         loop.run()
     finally:
-        if result.get("error") != "Transport smoke timed out":
+        if GLib.MainContext.default().find_source_by_id(timer):
             GLib.source_remove(timer)
         client.close()
-    assert not result.get("error"), result.get("error")
-    assert result.get("replied")
-    assert result["project"]["name"] == "Coevon desktop smoke"
-    assert Path(result["project"]["repo"]).resolve() == repo
+    assert result, "real host workflow did not run"
+    if result[0]:
+        raise result[0]
 
 
 if __name__ == "__main__":

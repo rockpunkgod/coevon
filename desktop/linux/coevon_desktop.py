@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """GTK desktop client for the versioned Coevon host protocol.
 
-The window inspects real projects and worktrees, and presents the host's
-revision-bound dispatch review. It never edits a task or Git directly.
+The window prepares and inspects real projects and worktrees through the
+host's revision-bound dispatch workflow. It never edits a task or Git directly.
 """
 import argparse
 import copy
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -13,7 +14,32 @@ import threading
 
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gio, GLib, Gtk, Pango
+
+
+def map_snapshot(project):
+    """Read the host-acknowledged map, not a newer edit or a different link target."""
+    path = Path(project["map"]).resolve(strict=True)
+    raw = path.read_bytes()
+    digest = hashlib.sha256(str(path).encode("utf-8") + b"\0" + raw).hexdigest()
+    if digest != project.get("revision"):
+        raise ValueError("The map changed on disk. Wait for the host to reload it.")
+    return json.loads(raw.decode("utf-8-sig"))
+
+
+def run_limits(actions, minutes):
+    limits = {}
+    for key, raw in (("actions", actions), ("minutes", minutes)):
+        value = raw.strip()
+        if not value:
+            continue
+        if not value.isascii() or not value.isdecimal() or len(value) > 10:
+            raise ValueError("Enter a whole number from 1 to 4294967295, or leave it blank.")
+        number = int(value)
+        if not 1 <= number <= 0xFFFFFFFF:
+            raise ValueError("Enter a whole number from 1 to 4294967295, or leave it blank.")
+        limits[key] = number
+    return limits
 
 
 class Host:
@@ -62,6 +88,8 @@ class Host:
             self.lost("Host did not negotiate a protocol")
             return GLib.SOURCE_REMOVE
         if "id" in message:
+            if type(message["id"]) is not int:
+                return self.lost("Host sent an invalid request ID")
             timer = self.pending.pop(message["id"], None)
             if timer is None:
                 return GLib.SOURCE_REMOVE
@@ -81,13 +109,13 @@ class Host:
             self.pending[request_id] = GLib.timeout_add_seconds(
                 90, self.expire_request, request_id,
             )
+            return request_id
         except OSError:
             self.lost("Host disconnected while sending the request")
 
     def expire_request(self, request_id):
         self.pending.pop(request_id, None)
-        self.receive({"error": "The host did not answer this request in time"})
-        return GLib.SOURCE_REMOVE
+        return self.lost("The host did not answer in time. Reconnect and review current state before retrying.")
 
     def lost(self, reason):
         if not self.closed:
@@ -129,10 +157,21 @@ class Window(Gtk.ApplicationWindow):
     def __init__(self, app, options):
         super().__init__(application=app, title="Coevon")
         self.options = options
+        self.reopen = options.map, options.repo
         self.host = None
         self.project = None
         self.review = None
         self.task = None
+        self.host_task = None
+        self.todos = {}
+        self.extensions = None
+        self.pending_action = None
+        self.opening_task = None
+        self.waiting_for_dispatch = False
+        self.steps_binding = None
+        self.steps = {}
+        self.steps_problem = ""
+        self.page = 0
         self.set_default_size(1040, 680)
         self.connect("delete-event", self.closing)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=16)
@@ -140,54 +179,111 @@ class Window(Gtk.ApplicationWindow):
         tools = Gtk.Box(spacing=8)
         box.pack_start(tools, False, False, 0)
         self.open_button = self.button(tools, "Open project map…", self.choose_map)
+        self.open_external_button = self.button(tools, "Open map with repo…", self.choose_bound_map)
         self.refresh_button = self.button(
             tools, "Refresh worktrees", lambda *_: self.host.call("refreshTasks"),
         )
         self.reconnect_button = self.button(tools, "Reconnect host", lambda *_: self.start())
+        self.strict_toggle = Gtk.CheckButton(label="Strict workflow")
+        self.strict_handler = self.strict_toggle.connect("toggled", self.toggle_strict)
+        tools.pack_start(self.strict_toggle, False, False, 0)
         self.status = Gtk.Label(label="Starting Coevon host…", xalign=0, wrap=True, selectable=True)
         self.status.set_line_wrap(True)
         box.pack_start(self.status, False, False, 0)
-        self.review_button = self.button(
-            tools, "Prepare dispatch…", lambda *_: self.host.call("prepareReview"),
-        )
-        self.edit_review_button = self.button(tools, "Edit role or scope…", self.edit_review)
+        self.actions = Gtk.Stack(hhomogeneous=False, vhomogeneous=False)
+        box.pack_start(self.actions, False, False, 0)
+        steps = Gtk.Box(spacing=8)
+        self.actions.add_named(steps, "steps")
+        self.add_steps_button = self.button(steps, "Add selected steps", self.add_steps)
+        queue = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        queue_edit, queue_review = Gtk.Box(spacing=8), Gtk.Box(spacing=8)
+        queue.pack_start(queue_edit, False, False, 0)
+        queue.pack_start(queue_review, False, False, 0)
+        self.actions.add_named(queue, "queue")
+        self.edit_todo_button = self.button(queue_edit, "Edit note…", self.edit_todo)
+        self.edit_files_button = self.button(queue_edit, "Edit allowed files…", self.edit_todo_files)
+        self.todo_up_button = self.button(queue_edit, "Move up", lambda *_: self.move_todo(True))
+        self.todo_down_button = self.button(queue_edit, "Move down", lambda *_: self.move_todo(False))
+        self.remove_todo_button = self.button(queue_edit, "Remove…", self.remove_todo)
+        self.review_button = self.button(queue_review, "Prepare dispatch…", self.prepare_review)
+        review = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        review_edit, review_check = Gtk.Box(spacing=8), Gtk.Box(spacing=8)
+        review.pack_start(review_edit, False, False, 0)
+        review.pack_start(review_check, False, False, 0)
+        self.actions.add_named(review, "review")
+        self.edit_review_button = self.button(review_edit, "Edit role or scope…", self.edit_review)
+        self.edit_limits_button = self.button(review_edit, "Edit run limits…", self.edit_limits)
         self.check_button = self.button(
-            tools, "Check dispatch permissions", lambda *_: self.host.call("checkReview"),
+            review_check, "Check dispatch permissions", lambda *_: self.action("checkReview"),
         )
-        self.freeze_button = self.button(tools, "Confirm dispatch…", self.confirm_dispatch)
-        self.close_review_button = self.button(
-            tools, "Close review", lambda *_: self.host.call("closeReview"),
-        )
-        decisions = Gtk.Box(spacing=8)
-        box.pack_start(decisions, False, False, 0)
+        self.freeze_button = self.button(review_check, "Confirm dispatch…", self.confirm_dispatch)
+        self.close_review_button = self.button(review_check, "Close review", self.close_review)
+        worktrees = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        decisions, stages = Gtk.Box(spacing=8), Gtk.Box(spacing=8)
+        worktrees.pack_start(decisions, False, False, 0)
+        worktrees.pack_start(stages, False, False, 0)
+        self.actions.add_named(worktrees, "worktrees")
         self.diff_button = self.button(
-            decisions, "Load changes", lambda *_: self.host.call("taskDiff"),
+            decisions, "Load changes", lambda *_: self.action("taskDiff"),
         )
         self.accept_button = self.button(decisions, "Review acceptance…", self.review_acceptance)
         self.merge_preview_button = self.button(
             decisions, "Prepare merge preview", lambda *_: self.task_action("prepareMerge"),
         )
         self.confirm_merge_button = self.button(decisions, "Confirm integration…", self.confirm_merge)
-        self.manual_button = self.button(decisions, "Review stage…", self.review_stage)
-        self.stop_button = self.button(decisions, "Stop stage…", self.stop_stage)
-        self.run_stage_button = self.button(decisions, "Start next stage…", self.run_stage)
-        self.tests_button = self.button(decisions, "Read next-stage tests", self.read_stage_tests)
+        self.discard_merge_button = self.button(stages, "Discard preview…", self.discard_merge)
+        self.manual_button = self.button(stages, "Review stage…", self.review_stage)
+        self.stop_button = self.button(stages, "Stop stage…", self.stop_stage)
+        self.run_stage_button = self.button(stages, "Start next stage…", self.run_stage)
+        self.tests_button = self.button(stages, "Read next-stage tests", self.read_stage_tests)
         self.summary = Gtk.Label(label="No project open", xalign=0, selectable=True)
+        self.summary.set_line_wrap(True)
         box.pack_start(self.summary, False, False, 0)
         pane = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=350)
         box.pack_start(pane, True, True, 0)
+        self.pages = Gtk.Notebook(scrollable=True)
+        pane.pack1(self.pages, True, False)
+        self.step_rows = Gtk.ListStore(str, str, str)
+        self.step_list = Gtk.TreeView(model=self.step_rows, search_column=2)
+        for label, index in (("Step", 0), ("Stage", 1), ("Title", 2)):
+            self.add_column(self.step_list, label, index)
+        self.step_selection = self.step_list.get_selection()
+        self.step_selection.set_mode(Gtk.SelectionMode.MULTIPLE)
+        self.steps_page = self.pages.append_page(self.scroll(self.step_list), Gtk.Label(label="Map steps"))
+        self.todo_rows = Gtk.ListStore(str, bool, str, str, str)
+        self.todo_list = Gtk.TreeView(model=self.todo_rows, search_column=3)
+        self.todo_check = Gtk.CellRendererToggle()
+        self.todo_check.connect("toggled", self.toggle_todo)
+        self.todo_list.append_column(Gtk.TreeViewColumn("Dispatch", self.todo_check, active=1))
+        for label, index in (("Step", 2), ("To-do", 3), ("Roles", 4)):
+            self.add_column(self.todo_list, label, index)
+        self.todo_selection = self.todo_list.get_selection()
+        self.queue_page = self.pages.append_page(self.scroll(self.todo_list), Gtk.Label(label="Dispatch queue"))
         self.rows = Gtk.ListStore(str, str, str, str)
         tasks = Gtk.TreeView(model=self.rows, headers_visible=True)
         for label, index in (("Task", 1), ("Phase", 2), ("Round", 3)):
-            tasks.append_column(Gtk.TreeViewColumn(label, Gtk.CellRendererText(), text=index))
+            self.add_column(tasks, label, index)
         self.task_list = tasks
         self.selection = tasks.get_selection()
         self.selection_handler = self.selection.connect("changed", self.selected)
-        pane.pack1(self.scroll(tasks), True, False)
+        self.worktrees_page = self.pages.append_page(self.scroll(tasks), Gtk.Label(label="Worktrees"))
         self.detail = Gtk.TextView(editable=False, cursor_visible=False, monospace=True)
+        self.detail_text = ""
         self.detail.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         pane.pack2(self.scroll(self.detail), True, False)
+        self.step_selection.connect("changed", self.selection_changed)
+        self.todo_selection_handler = self.todo_selection.connect("changed", self.selection_changed)
+        self.pages.connect("switch-page", self.switch_page)
         self.start()
+
+    @staticmethod
+    def add_column(view, label, index):
+        column = Gtk.TreeViewColumn(
+            label, Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.END), text=index,
+        )
+        column.set_resizable(True)
+        column.set_min_width(54)
+        view.append_column(column)
 
     @staticmethod
     def scroll(widget):
@@ -202,53 +298,98 @@ class Window(Gtk.ApplicationWindow):
         parent.pack_start(button, False, False, 0)
         return button
 
-    def enabled(self, ready):
-        self.open_button.set_sensitive(ready)
-        self.refresh_button.set_sensitive(ready)
-        self.reconnect_button.set_sensitive(not ready)
+    def connected(self):
+        return bool(self.host and self.host.ready and not self.host.closed)
+
+    def interactive(self):
+        return self.connected() and self.pending_action is None
+
+    def strict_enabled(self):
+        return bool((self.extensions or {}).get("strict"))
+
+    def controls(self):
+        live = self.interactive()
+        self.open_button.set_sensitive(live and not self.review)
+        self.open_external_button.set_sensitive(live and not self.review)
+        self.refresh_button.set_sensitive(live and self.project is not None and not self.review)
+        self.strict_toggle.set_sensitive(live and self.extensions is not None and not self.review)
+        self.reconnect_button.set_sensitive(not self.host or self.host.closed)
+        self.pages.set_sensitive(live and bool(self.project) and not self.review)
+        self.actions.set_visible_child_name(
+            "review" if self.review else
+            {self.steps_page: "steps", self.queue_page: "queue", self.worktrees_page: "worktrees"}[self.page]
+        )
+        self.queue_buttons()
         self.review_buttons()
         self.task_buttons()
+
+    def action(self, method, params=None):
+        """Serialize single-window state changes until the host returns their result."""
+        if not self.interactive():
+            return
+        request_id = self.host.call(method, params)
+        if request_id is not None:
+            self.pending_action = (request_id, method)
+            self.controls()
 
     def start(self):
         if self.host and not self.host.closed:
             return
-        self.enabled(False)
-        self.reconnect_button.set_sensitive(False)
         self.status.set_text("Starting Coevon host…")
         try:
             self.host = Host(self.options.host, self.on_message, self.disconnected)
         except OSError as error:
             self.disconnected(str(error))
+        self.controls()
 
     def disconnected(self, reason):
-        self.enabled(False)
         self.project = None
         self.review = None
         self.task = None
-        self.review_buttons()
-        self.task_buttons()
+        self.host_task = None
+        self.todos = {}
+        self.extensions = None
+        self.steps_binding = None
+        self.steps.clear()
+        self.steps_problem = ""
+        self.pending_action = None
+        self.opening_task = None
+        self.waiting_for_dispatch = False
+        self.set_strict_indicator(False)
+        self.step_rows.clear()
+        self.todo_rows.clear()
         self.summary.set_text("No live project")
-        self.detail.get_buffer().set_text("")
+        self.show_details("")
         self.rows.clear()
         self.status.set_text(reason)
+        self.controls()
 
     def on_message(self, msg):
         event = msg.get("event")
         if event == "ready":
-            self.enabled(True)
-            self.status.set_text("Connected • desktop preview • project and task inspection")
-            if self.options.map:
-                self.open_project(self.options.map, self.options.repo)
+            self.controls()
+            self.status.set_text("Connected to Coevon host")
+            if self.reopen[0]:
+                self.open_project(*self.reopen)
         elif event == "state":
             scope, data = msg.get("scope"), msg.get("data")
             if scope == "project":
+                previous = self.project_binding()
                 self.project = data
-                desc = f'{data["name"]}  •  {data["repo"]}' if data else "No project open"
-                self.summary.set_text(desc)
-                self.review_buttons()
+                self.summary.set_text(f'{data["name"]}  •  {data["repo"]}' if data else "No project open")
+                if data:
+                    self.reopen = data["map"], data["repo"]
+                if self.project_binding() != previous:
+                    self.load_steps()
+                if not previous or not data or previous[:3] != self.project_binding()[:3]:
+                    self.clear_project_selection()
+            elif scope == "extensions":
+                self.extensions = data
+                self.set_strict_indicator(self.strict_enabled())
+            elif scope == "todos":
+                self.replace_todos(data)
             elif scope == "tasks":
-                current, selected = self.selection.get_selected()
-                task_id = current[selected][0] if selected is not None else None
+                task_id = self.task_id()
                 self.selection.handler_block(self.selection_handler)
                 try:
                     self.rows.clear()
@@ -262,44 +403,377 @@ class Window(Gtk.ApplicationWindow):
                             self.selection.select_iter(it)
                 finally:
                     self.selection.handler_unblock(self.selection_handler)
+                if not self.task_id():
+                    self.task = None
                 if (data or {}).get("error"):
                     self.status.set_text(data["error"])
+                elif (data or {}).get("warnings"):
+                    self.status.set_text("\n".join(data["warnings"]))
             elif scope == "review":
-                had_review = self.review is not None
                 self.review = data
-                self.review_buttons()
-                self.task_buttons()
-                if data:
-                    self.show_review(data)
-                elif had_review:
-                    self.detail.get_buffer().set_text("")
-                    self.selected(self.selection)
+                if data and not data.get("busy") and not data.get("passed"):
+                    self.waiting_for_dispatch = False
             elif scope == "task":
-                if self.review:
-                    return
-                model, row = self.selection.get_selected()
-                if data is None or (row is not None and model[row][0] == data.get("id")):
-                    self.show_task(data)
+                self.host_task = data
+                if data and not self.review and self.waiting_for_dispatch:
+                    self.waiting_for_dispatch = False
+                    for row in self.rows:
+                        if row[0] == data.get("id"):
+                            self.selection.handler_block(self.selection_handler)
+                            try:
+                                self.selection.select_iter(row.iter)
+                            finally:
+                                self.selection.handler_unblock(self.selection_handler)
+                            self.pages.set_current_page(self.worktrees_page)
+                            break
+                self.task = data if not self.opening_task and data and data.get("id") == self.task_id() else None
+            else:
+                return
+            self.render_page()
+            self.controls()
         elif event == "message" or msg.get("error"):
             self.status.set_text(msg.get("error") or msg.get("text") or "")
+        if self.pending_action and msg.get("id") == self.pending_action[0]:
+            _, method = self.pending_action
+            self.pending_action = None
+            if method == "openProject" and not msg.get("error"):
+                self.clear_project_selection()
+                self.render_page()
+            if method == "addTodos" and not msg.get("error"):
+                self.pages.set_current_page(self.queue_page)
+            if method == "setExtension":
+                self.set_strict_indicator(self.strict_enabled())
+            if method == "freezeReview" and msg.get("error"):
+                self.waiting_for_dispatch = False
+            self.controls()
+        if self.opening_task and msg.get("id") == self.opening_task[0]:
+            _, task_id = self.opening_task
+            self.opening_task = None
+            current = self.host_task
+            if not msg.get("error") and current and task_id == self.task_id() == current.get("id"):
+                self.task = current
+            self.selection_changed()
+
+    def project_binding(self):
+        if self.project:
+            return self.host, self.project["map"], self.project["repo"], self.project["revision"]
+        return None
+
+    def clear_project_selection(self):
+        self.waiting_for_dispatch = False
+        self.opening_task = None
+        self.host_task = None
+        self.task = None
+        self.selection.handler_block(self.selection_handler)
+        try:
+            self.selection.unselect_all()
+        finally:
+            self.selection.handler_unblock(self.selection_handler)
+        self.todo_selection.unselect_all()
+
+    def set_strict_indicator(self, enabled):
+        self.strict_toggle.handler_block(self.strict_handler)
+        try:
+            self.strict_toggle.set_active(enabled)
+        finally:
+            self.strict_toggle.handler_unblock(self.strict_handler)
+
+    def toggle_strict(self, *_):
+        if self.strict_toggle.get_sensitive():
+            self.action("setExtension", {"name": "strict", "on": self.strict_toggle.get_active()})
+
+    def switch_page(self, _pages, _tab, page):
+        self.page = page
+        self.selection_changed()
+
+    def selection_changed(self, *_):
+        self.render_page()
+        self.controls()
+
+    def show_details(self, text):
+        if self.detail_text != text:
+            self.detail.get_buffer().set_text(text)
+            self.detail_text = text
+
+    def render_page(self):
+        if self.review:
+            self.show_review(self.review)
+            return
+        if self.page == self.worktrees_page and self.task:
+            self.show_task(self.task)
+            return
+        if self.page == self.steps_page:
+            lines = [self.steps_problem or "Select one or more map steps, then add them to the dispatch queue."]
+            for step in self.selected_steps():
+                stage, title, description = self.steps[step]
+                lines.append(f"\n{step} · {title}\n{stage}\n{description}")
+        elif self.page == self.queue_page:
+            lines = [f'{self.todos.get("selected", 0)} checked for dispatch. Only checked to-dos enter review.']
+            if not self.strict_enabled():
+                lines.append("Turn on Strict workflow to prepare a reviewed worktree.")
+            if self.todos.get("preparing"):
+                lines.append("The host is preparing a review of the checked to-dos…")
+            if self.todos.get("unowned"):
+                lines.append("No assigned role: " + ", ".join(self.todos["unowned"]))
+            item = self.selected_todo()
+            if item:
+                lines.append(f'\n{item.get("step") or ""} · {item.get("title") or "To-do"}')
+                lines.append("Roles: " + (", ".join(item.get("roles") or []) or "None assigned"))
+                lines.append("Targets: " + (", ".join(item.get("targets") or []) or "—"))
+                lines.append(f'\nNote:\n{item.get("note") or "—"}')
+                if isinstance(item.get("work"), dict):
+                    lines.append(f'\nAllowed files:\n{item["work"].get("files") or "—"}')
+        else:
+            lines = ["Select a task worktree. Refresh to read any new worktrees from the host."]
+        self.show_details("\n".join(lines))
+
+    def load_steps(self):
+        self.steps.clear()
+        self.step_rows.clear()
+        self.steps_problem = ""
+        self.steps_binding = None
+        if not self.project:
+            return
+        try:
+            doc = map_snapshot(self.project)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.steps_problem = f"Couldn't load map steps: {error}"
+            return
+        for stage in doc["stages"]:
+            label = stage.get("name") or stage["id"]
+            for node in stage["nodes"]:
+                step, title = node["id"], node["title"]
+                self.steps[step] = (label, title, node.get("what") or "")
+                self.step_rows.append([step, label, title])
+        self.steps_binding = self.project_binding()
+        if not self.steps:
+            self.steps_problem = "The current map has no business steps to dispatch."
+
+    def selected_steps(self):
+        model, paths = self.step_selection.get_selected_rows()
+        return [model[path][0] for path in paths if model[path][0] in self.steps]
+
+    def steps_not_queued(self):
+        queued = {step for item in self.todos.get("items", []) if not item.get("map")
+                  for step in (item.get("targets") or [item.get("step")])}
+        return [step for step in self.selected_steps() if step not in queued]
+
+    def add_steps(self, *_):
+        if not self.add_steps_button.get_sensitive():
+            return
+        shown = self.steps_binding
+        if not shown or shown != self.project_binding():
+            return
+        try:
+            map_snapshot(self.project)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.status.set_text(f"Can't queue steps from an outdated map: {error}")
+            return
+        steps = self.steps_not_queued()
+        if steps:
+            self.action("addTodos", {"steps": steps})
+
+    def replace_todos(self, data):
+        old = self.selected_todo()
+        self.todos = data or {}
+        self.todo_selection.handler_block(self.todo_selection_handler)
+        try:
+            self.todo_rows.clear()
+            for item in self.todos.get("items", []):
+                row = self.todo_rows.append([
+                    item["key"], item.get("checked") is True, item.get("step") or "—",
+                    item.get("title") or item.get("step") or "To-do", ", ".join(item.get("roles") or []),
+                ])
+                if old and old["key"] == item["key"]:
+                    self.todo_selection.select_iter(row)
+        finally:
+            self.todo_selection.handler_unblock(self.todo_selection_handler)
+
+    def selected_todo(self):
+        model, row = self.todo_selection.get_selected()
+        if row is not None:
+            key = model[row][0]
+            return next((item for item in self.todos.get("items", []) if item["key"] == key), None)
+        return None
+
+    def queue_active(self):
+        return bool(self.interactive() and self.project and self.page == self.queue_page
+                    and not self.review and not self.todos.get("preparing"))
+
+    def queue_buttons(self):
+        self.add_steps_button.set_sensitive(bool(
+            self.interactive() and self.page == self.steps_page and not self.review
+            and self.steps_binding and self.steps_binding == self.project_binding()
+            and self.steps_not_queued()
+        ))
+        active, selected = self.queue_active(), self.selected_todo()
+        self.todo_check.set_activatable(active)
+        self.edit_todo_button.set_sensitive(bool(active and selected and selected.get("editable")))
+        self.edit_files_button.set_sensitive(bool(active and selected and isinstance(selected.get("work"), dict)))
+        self.remove_todo_button.set_sensitive(bool(active and selected))
+        items = self.todos.get("items", [])
+        self.todo_up_button.set_sensitive(bool(active and selected and selected != items[0]))
+        self.todo_down_button.set_sensitive(bool(active and selected and selected != items[-1]))
+
+    def toggle_todo(self, _renderer, path):
+        if self.queue_active():
+            row = self.todo_rows[path]
+            self.action("checkTodo", {"key": row[0], "on": not row[1]})
+
+    def move_todo(self, up):
+        enabled = self.todo_up_button if up else self.todo_down_button
+        item = self.selected_todo()
+        if enabled.get_sensitive() and item:
+            self.action("moveTodo", {"key": item["key"], "up": up})
+
+    def todo_binding(self):
+        item = self.selected_todo()
+        if item and self.queue_active():
+            return self.project_binding(), copy.deepcopy(item)
+        return None
+
+    def edit_todo(self, *_):
+        if self.edit_todo_button.get_sensitive():
+            self.edit_queue_text(False)
+
+    def edit_todo_files(self, *_):
+        if self.edit_files_button.get_sensitive():
+            self.edit_queue_text(True)
+
+    def edit_queue_text(self, files):
+        shown = self.todo_binding()
+        if not shown:
+            return
+        _, item = shown
+        dialog = Gtk.Dialog(title="Edit allowed files" if files else "Edit to-do note",
+                            transient_for=self, modal=True)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("_Save", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.set_default_size(600, 330)
+        field = Gtk.TextView()
+        field.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        before = item["work"].get("files") if files else item.get("note")
+        buffer = field.get_buffer()
+        buffer.set_text(before or "")
+        panel = dialog.get_content_area()
+        intro = Gtk.Label(
+            label="One repository-relative path per line." if files else
+            f'Note for {item.get("step") or item.get("title") or "this to-do"}.', xalign=0,
+        )
+        panel.pack_start(intro, False, False, 6)
+        panel.pack_start(self.scroll(field), True, True, 6)
+        dialog.show_all()
+        field.grab_focus()
+        try:
+            ok = dialog.run() == Gtk.ResponseType.ACCEPT
+            text = buffer.get_text(*buffer.get_bounds(), False)
+        finally:
+            dialog.destroy()
+        if ok and text != (before or ""):
+            if self.todo_binding() != shown:
+                self.status.set_text("The to-do changed; open the current note before editing.")
+                return
+            key = "files" if files else "note"
+            self.action("todoFiles" if files else "editTodo", {"key": item["key"], key: text})
+
+    def remove_todo(self, *_):
+        shown = self.todo_binding()
+        if not shown or not self.remove_todo_button.get_sensitive():
+            return
+        _, item = shown
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True,
+                                   message_type=Gtk.MessageType.QUESTION,
+                                   buttons=Gtk.ButtonsType.NONE,
+                                   text=f'Remove {item.get("step") or item.get("title") or "this to-do"}?')
+        dialog.format_secondary_text("This removes the draft from the queue, not the project map or worktree.")
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("_Remove draft", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        try:
+            ok = dialog.run() == Gtk.ResponseType.ACCEPT
+        finally:
+            dialog.destroy()
+        if ok and shown == self.todo_binding():
+            self.action("removeTodo", {"key": item["key"]})
+
+    def prepare_review(self, *_):
+        if self.review_button.get_sensitive():
+            self.action("prepareReview", {"proposal": None})
+
+    def close_review(self, *_):
+        self.waiting_for_dispatch = False
+        self.action("closeReview")
 
     def review_buttons(self):
-        live = self.host is not None and self.host.ready and not self.host.closed
+        live = self.interactive() and self.strict_enabled()
         review = self.review or {}
-        ready = live and bool(review.get("ready")) and not review.get("busy")
-        self.review_button.set_sensitive(live and self.project is not None and not self.review)
-        self.edit_review_button.set_sensitive(bool(live and review.get("revision") and review.get("roles")
-                                                   and not review.get("busy")))
+        editable = bool(live and review.get("revision") and not review.get("busy"))
+        ready = editable and bool(review.get("ready"))
+        self.review_button.set_sensitive(bool(live and self.queue_active() and self.todos.get("selected")))
+        self.edit_review_button.set_sensitive(bool(editable and review.get("roles")))
+        self.edit_limits_button.set_sensitive(editable)
         self.check_button.set_sensitive(bool(ready))
         self.freeze_button.set_sensitive(bool(ready and review.get("passed") and review.get("revision")))
-        self.close_review_button.set_sensitive(bool(live and self.review))
-        self.task_list.set_sensitive(live and not self.review)
+        self.close_review_button.set_sensitive(bool(self.interactive() and self.review))
+
+    def edit_limits(self, *_):
+        shown = self.review or {}
+        if not self.edit_limits_button.get_sensitive():
+            return
+        binding = self.project_binding(), shown.get("revision")
+        dialog = Gtk.Dialog(title="Dispatch run limits", transient_for=self, modal=True)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        save = dialog.add_button("_Save and require a new check", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+        dialog.get_content_area().pack_start(panel, True, True, 0)
+        fields = {}
+        limits = shown.get("limits") or {}
+        for key, label in (("actions", "Action limit"), ("minutes", "Time limit (minutes)")):
+            field = Gtk.Entry(text=str(limits.get(key) or ""), placeholder_text="Blank clears this limit")
+            heading = Gtk.Label.new_with_mnemonic("_" + label)
+            heading.set_xalign(0)
+            heading.set_mnemonic_widget(field)
+            panel.pack_start(heading, False, False, 0)
+            panel.pack_start(field, False, False, 0)
+            fields[key] = field
+        message = Gtk.Label(xalign=0, wrap=True)
+        panel.pack_start(message, False, False, 0)
+
+        def validated(*_):
+            try:
+                values = run_limits(fields["actions"].get_text(), fields["minutes"].get_text())
+            except ValueError as error:
+                message.set_text(str(error))
+                save.set_sensitive(False)
+                return None
+            message.set_text("The host will recheck the new review before creating a worktree.")
+            save.set_sensitive(values != limits)
+            return values
+
+        for field in fields.values():
+            field.connect("changed", validated)
+        validated()
+        dialog.show_all()
+        try:
+            ok = dialog.run() == Gtk.ResponseType.ACCEPT
+            values = validated()
+        finally:
+            dialog.destroy()
+        if ok and values is not None and values != limits:
+            current = self.project_binding(), (self.review or {}).get("revision")
+            if binding != current or not self.edit_limits_button.get_sensitive():
+                self.status.set_text("The dispatch review changed. Open the current limits first.")
+                return
+            self.action("setLimits", {**values, "revision": binding[1]})
 
     def edit_review(self, *_):
         if not self.edit_review_button.get_sensitive():
             return
         shown = self.review or {}
         token = shown["revision"]
+        project = self.project_binding()
         roles = shown["roles"]
         dialog = Gtk.Dialog(title="Edit one dispatch rule", transient_for=self, modal=True)
         dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
@@ -368,7 +842,8 @@ class Window(Gtk.ApplicationWindow):
             dialog.destroy()
         if not ok or not (0 <= i < len(roles) and 0 <= j < len(changes)):
             return
-        if (self.review or {}).get("revision") != token or not self.edit_review_button.get_sensitive():
+        if (self.project_binding() != project or (self.review or {}).get("revision") != token
+                or not self.edit_review_button.get_sensitive()):
             self.status.set_text("The dispatch review changed. Open the current editor first.")
             return
         _, (method, parameters), before = changes[j]
@@ -381,7 +856,7 @@ class Window(Gtk.ApplicationWindow):
             parameters = {**parameters, "value": edited}
         elif method == "requireTest":
             parameters = {"name": edited}
-        self.host.call(method, {**parameters, "role": roles[i]["id"], "revision": token})
+        self.action(method, {**parameters, "role": roles[i]["id"], "revision": token})
 
     def show_review(self, data):
         rows = [
@@ -409,11 +884,12 @@ class Window(Gtk.ApplicationWindow):
                 rows.append(str(result["detail"]))
         if data.get("limits"):
             rows.append("Limits: " + json.dumps(data["limits"], ensure_ascii=False))
-        self.detail.get_buffer().set_text("\n".join(rows))
+        self.show_details("\n".join(rows))
 
     def confirm_dispatch(self, *_):
         shown = self.review or {}
         token = shown.get("revision")
+        project = self.project_binding()
         if not token or not self.freeze_button.get_sensitive():
             return
         dialog = Gtk.MessageDialog(
@@ -433,10 +909,16 @@ class Window(Gtk.ApplicationWindow):
             dialog.destroy()
         if not confirmed:
             return
-        if (self.review or {}).get("revision") != token or not self.freeze_button.get_sensitive():
+        if (self.project_binding() != project or (self.review or {}).get("revision") != token
+                or not self.freeze_button.get_sensitive()):
             self.status.set_text("The review changed. Read the current review before confirming.")
             return
-        self.host.call("freezeReview", {"revision": token})
+        self.waiting_for_dispatch = True
+        self.action("freezeReview", {"revision": token})
+
+    def task_id(self):
+        model, row = self.selection.get_selected()
+        return model[row][0] if row is not None else None
 
     def task_binding(self):
         task = self.task or {}
@@ -450,22 +932,24 @@ class Window(Gtk.ApplicationWindow):
     def task_buttons(self):
         task = self.task or {}
         binding = self.task_binding() is not None
-        live = self.host is not None and self.host.ready and not self.host.closed
-        self.diff_button.set_sensitive(bool(live and task.get("id") and not self.review))
-        available = binding and live and not task.get("running") and not task.get("merge")
+        live = self.interactive() and self.page == self.worktrees_page and not self.review
+        strict = live and self.strict_enabled()
+        self.diff_button.set_sensitive(bool(live and task.get("id") and task["id"] == self.task_id()))
+        available = binding and strict and not task.get("running") and not task.get("merge")
         self.accept_button.set_sensitive(
-            bool(available and task.get("next") == "accept" and not task.get("acceptBlocked")),
+            bool(available and self.acceptance_binding()),
         )
         self.merge_preview_button.set_sensitive(
             bool(available and task.get("next") in ("merge", "resolve")),
         )
 
-        self.confirm_merge_button.set_sensitive(bool(live and self.merge_binding()))
-        self.manual_button.set_sensitive(bool(live and self.stage_binding()))
+        self.confirm_merge_button.set_sensitive(bool(strict and self.merge_binding()))
+        self.discard_merge_button.set_sensitive(bool(live and self.discard_binding()))
+        self.manual_button.set_sensitive(bool(strict and self.stage_binding()))
         self.stop_button.set_sensitive(bool(live and self.stop_binding()))
-        self.run_stage_button.set_sensitive(bool(live and self.execution_binding()))
+        self.run_stage_button.set_sensitive(bool(strict and self.execution_binding()))
         selected = self.next_stage()
-        self.tests_button.set_sensitive(bool(live and selected and selected[2].get("requiredTests")))
+        self.tests_button.set_sensitive(bool(strict and selected and selected[2].get("requiredTests")))
 
     def next_stage(self):
         task = self.task or {}
@@ -482,7 +966,7 @@ class Window(Gtk.ApplicationWindow):
         shown = self.next_stage()
         if shown and self.tests_button.get_sensitive():
             task, round_, stage = shown
-            self.host.call("runTask", {"seen":{"task":task,"attempt":round_},
+            self.action("runTask", {"seen":{"task":task,"attempt":round_},
                                       "run":{"action":"tests","stage":stage["id"]}})
 
     def execution_binding(self):
@@ -514,7 +998,7 @@ class Window(Gtk.ApplicationWindow):
         finally:
             alert.destroy()
         if ok and shown == self.execution_binding() and self.run_stage_button.get_sensitive():
-            self.host.call("runTask", {"seen":{"task":id_,"attempt":round_},"run":{
+            self.action("runTask", {"seen":{"task":id_,"attempt":round_},"run":{
                 "action":"implement" if kind == "start" else "review","stage":stage,"expected":kind}})
 
     def stage_binding(self):
@@ -524,7 +1008,8 @@ class Window(Gtk.ApplicationWindow):
         candidates = [s for s in task.get("stages", []) if s.get("expected") == "review"]
         if not token or task.get("running") or task.get("reviewBlocked") or not isinstance(delta, dict):
             return None
-        if delta.get("truncated") is not False or len(candidates) != 1:
+        if (delta.get("truncated") is not False or not isinstance(delta.get("files"), list)
+                or not isinstance(delta.get("diff"), str) or len(candidates) != 1):
             return None
         stage = candidates[0]
         if stage.get("reviewProvider") not in (None, "manual") or not stage.get("id"):
@@ -558,7 +1043,7 @@ class Window(Gtk.ApplicationWindow):
         finally:
             alert.destroy()
         if ok and shown == self.stop_binding() and self.stop_button.get_sensitive():
-            self.host.call("stopTask", {"task": task, "seen": {
+            self.action("stopTask", {"task": task, "seen": {
                 "attempt": attempt, "stage": stage, "startedAt": started,
             }})
 
@@ -632,6 +1117,33 @@ class Window(Gtk.ApplicationWindow):
             return None
         return token, copy.deepcopy(form)
 
+    def discard_binding(self):
+        task = self.task or {}
+        form = task.get("merge")
+        if (self.review or not task.get("id") or task.get("id") != self.task_id()
+                or type(task.get("attempt")) is not int or task.get("running")
+                or not isinstance(form, dict) or form.get("attempt") != task["attempt"]):
+            return None
+        return self.project_binding(), task["id"], task["attempt"], copy.deepcopy(form)
+
+    def discard_merge(self, *_):
+        shown = self.discard_binding()
+        if not shown or not self.discard_merge_button.get_sensitive():
+            return
+        alert = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.NONE,
+                                  message_type=Gtk.MessageType.QUESTION,
+                                  text="Discard the displayed integration preview?")
+        alert.format_secondary_text("This will not change Git or the project map.")
+        alert.add_button("_Keep preview", Gtk.ResponseType.CANCEL)
+        alert.add_button("_Discard preview", Gtk.ResponseType.ACCEPT)
+        alert.set_default_response(Gtk.ResponseType.CANCEL)
+        try:
+            ok = alert.run() == Gtk.ResponseType.ACCEPT
+        finally:
+            alert.destroy()
+        if ok and shown == self.discard_binding() and self.discard_merge_button.get_sensitive():
+            self.action("cancelMerge")
+
     def confirm_merge(self, *_):
         binding = self.merge_binding()
         if not binding or not self.confirm_merge_button.get_sensitive():
@@ -640,7 +1152,6 @@ class Window(Gtk.ApplicationWindow):
         external = form.get("external")
         dialog = Gtk.Dialog(title="Confirm exact integration snapshot", transient_for=self, modal=True)
         dialog.add_button("_Close", Gtk.ResponseType.CLOSE)
-        dialog.add_button("_Discard preview", Gtk.ResponseType.REJECT)
         confirm = dialog.add_button("_Apply confirmed integration", Gtk.ResponseType.ACCEPT)
         dialog.set_default_response(Gtk.ResponseType.CLOSE)
         dialog.set_default_size(650, 460)
@@ -670,30 +1181,43 @@ class Window(Gtk.ApplicationWindow):
             authorized_external = external is not None and external_check.get_active()
         finally:
             dialog.destroy()
-        if decision not in (Gtk.ResponseType.REJECT, Gtk.ResponseType.ACCEPT):
+        if decision != Gtk.ResponseType.ACCEPT:
             return
         if binding != self.merge_binding() or not self.confirm_merge_button.get_sensitive():
             self.status.set_text("The integration preview changed. Reopen it before confirming.")
             return
-        if decision == Gtk.ResponseType.REJECT:
-            self.host.call("cancelMerge")
-        elif note and (not external or authorized_external):
+        if note and (not external or authorized_external):
             self.task_action("merge", snapshot=form["snapshot"], message=note, external=authorized_external)
 
     def task_action(self, action, **args):
         binding = self.task_binding()
         if binding and self.host:
             task, attempt, _stamp = binding
-            self.host.call("runTask", {
+            self.action("runTask", {
                 "seen": {"task": task, "attempt": attempt},
                 "run": {"action": action, **args},
             })
 
-    def review_acceptance(self, *_):
+    def acceptance_binding(self):
         token = self.task_binding()
-        if not token or not self.accept_button.get_sensitive():
+        task = self.task or {}
+        if (not token or task.get("next") != "accept" or task.get("acceptBlocked")
+                or task.get("running") or task.get("merge")):
+            return None
+        acceptance = task.get("acceptance") or {}
+        proof = acceptance.get("proof")
+        rows = acceptance.get("rows")
+        if (not isinstance(rows, list) or not isinstance(proof, dict)
+                or not isinstance(proof.get("revision"), str) or not proof["revision"].strip()
+                or proof.get("snapshot") != token[2]):
+            return None
+        return token, copy.deepcopy(proof), copy.deepcopy(rows)
+
+    def review_acceptance(self, *_):
+        shown = self.acceptance_binding()
+        if not shown or not self.accept_button.get_sensitive():
             return
-        rows = (self.task.get("acceptance") or {}).get("rows", [])
+        _, proof, rows = shown
         pending = [row for row in rows if row.get("status") == "needs_reason"]
         dialog = Gtk.Dialog(title="Review acceptance evidence", transient_for=self, modal=True)
         dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
@@ -728,18 +1252,16 @@ class Window(Gtk.ApplicationWindow):
             reasons = [{"key": key, "reason": field.get_text().strip()} for key, field in fields.items()]
         finally:
             dialog.destroy()
-        current = ((self.task or {}).get("acceptance") or {}).get("rows", [])
         if accepted:
-            if self.task_binding() != token or current != rows or not self.accept_button.get_sensitive():
+            if self.acceptance_binding() != shown or not self.accept_button.get_sensitive():
                 self.status.set_text("Acceptance evidence changed. Review the current round first.")
             elif len(reasons) == len(pending) and all(row["reason"] for row in reasons):
-                self.task_action("accept", prepare=True, waivers=reasons)
+                self.task_action("accept", prepare=True, waivers=reasons, proof=proof)
 
     def show_task(self, data):
         self.task = data
-        self.task_buttons()
         if not data:
-            self.detail.get_buffer().set_text("")
+            self.show_details("")
             return
         rows = [
             ("Task", data.get("id")), ("Round", data.get("attempt")),
@@ -769,6 +1291,8 @@ class Window(Gtk.ApplicationWindow):
                 indexed.extend(f"  • {item}" for item in requirement.get("items", []))
         if data.get("acceptBlocked"):
             indexed.append("\nAcceptance blocked: " + data["acceptBlocked"])
+        elif data.get("next") == "accept" and not self.acceptance_binding():
+            indexed.append("\nLoad changes to review current acceptance evidence. A matching host proof is required.")
         merge = data.get("merge") or {}
         if merge:
             indexed.append("\nVerified integration snapshot (review separately before applying)")
@@ -777,37 +1301,55 @@ class Window(Gtk.ApplicationWindow):
             if merge.get("external"):
                 indexed.append("External map requires a separate confirmation.")
                 indexed.append(merge["external"].get("diff") or "")
+            if not self.merge_binding():
+                indexed.append("The current snapshot cannot be confirmed. Load changes or discard this preview.")
         changes = data.get("changes") or {}
         if changes.get("diff"):
             indexed.append("\nChange preview" + (" (truncated)" if changes.get("truncated") else ""))
             indexed.append(changes["diff"])
-        self.detail.get_buffer().set_text("\n".join(indexed))
+        self.show_details("\n".join(indexed))
 
-    def selected(self, selection):
+    def selected(self, _selection):
         if self.review:
             return
-        self.detail.get_buffer().set_text("")
         self.task = None
-        self.task_buttons()
-        model, row = selection.get_selected()
-        if row is not None and self.host:
-            self.host.call("openTask", {"id": model[row][0]})
+        self.opening_task = None
+        task_id = self.task_id()
+        if task_id and self.interactive():
+            request_id = self.host.call("openTask", {"id": task_id})
+            if request_id is not None:
+                self.opening_task = request_id, task_id
+        self.selection_changed()
 
     def open_project(self, map_path, repo):
-        params = {"map": str(Path(map_path).resolve())}
-        if repo:
-            params["repo"] = str(Path(repo).resolve())
-        self.host.call("openProject", params)
+        try:
+            params = {"map": str(Path(map_path).resolve(strict=True))}
+            if repo:
+                params["repo"] = str(Path(repo).resolve(strict=True))
+        except (OSError, RuntimeError) as error:
+            self.status.set_text(f"Can't open project: {error}")
+            return
+        self.action("openProject", params)
 
     def choose_map(self, *_):
+        filename = self.choose_path("Open Coevon project map", Gtk.FileChooserAction.OPEN)
+        if filename:
+            self.open_project(filename, None)
+
+    def choose_bound_map(self, *_):
+        filename = self.choose_path("Choose the Coevon map to bind", Gtk.FileChooserAction.OPEN)
+        if filename:
+            repo = self.choose_path("Choose the corresponding Git checkout", Gtk.FileChooserAction.SELECT_FOLDER)
+            if repo:
+                self.open_project(filename, repo)
+
+    def choose_path(self, label, action):
         dialog = Gtk.FileChooserNative.new(
-            "Open Coevon project map", self, Gtk.FileChooserAction.OPEN, "_Open", "_Cancel",
+            label, self, action, "_Open", "_Cancel",
         )
         try:
             if dialog.run() == Gtk.ResponseType.ACCEPT:
-                filename = dialog.get_filename()
-                if filename:
-                    self.open_project(filename, None)
+                return dialog.get_filename()
         finally:
             dialog.destroy()
 
