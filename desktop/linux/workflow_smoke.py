@@ -222,11 +222,18 @@ def scoped_workflow(window, manifest):
     assert preview["files"] == ["not-applicable.txt"] and preview["external"] is None
     unchanged()
 
-    def discard(form):
+    def close_uncommitted_dialog(form):
+        # A blank integration reason must not arm confirmation.
         assert not form.get_widget_for_response(Gtk.ResponseType.ACCEPT).get_sensitive()
-        return Gtk.ResponseType.REJECT
+        return Gtk.ResponseType.CLOSE
 
-    dialog(window, window.confirm_merge_button, discard)
+    dialog(window, window.confirm_merge_button, close_uncommitted_dialog)
+    assert window.task["merge"]["snapshot"] == preview["snapshot"]
+    unchanged()
+    if hasattr(window, "discard_merge_button"):
+        dialog(window, window.discard_merge_button, lambda _: Gtk.ResponseType.ACCEPT)
+    else:
+        dialog(window, window.confirm_merge_button, lambda _: Gtk.ResponseType.REJECT)
     wait(window, "discard preview", window.merge_preview_button.get_sensitive)
     assert not window.task["merge"]
     unchanged()
