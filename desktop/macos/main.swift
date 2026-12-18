@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Darwin
 
 /// Native diagnostic window. Decisions are deliberately left to the shared coevon-host.
 private final class Host: @unchecked Sendable {
@@ -11,7 +12,10 @@ private final class Host: @unchecked Sendable {
     private var closed = false
     private var sequence = 0
     private var incoming = Data()
-    private var pending = Set<Int>()
+    private struct Pending {
+        let completion: (@Sendable (String?) -> Void)?
+    }
+    private var pending: [Int: Pending] = [:]
     private let onState: @Sendable (Data) -> Void
     private let onError: @Sendable (String) -> Void
 
@@ -19,6 +23,8 @@ private final class Host: @unchecked Sendable {
          onError: @escaping @Sendable (String) -> Void) throws {
         self.onState = onState
         self.onError = onError
+        // Let a failed pipe write throw instead of killing the AppKit process if the host exits.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         process.executableURL = url
         process.standardInput = input
         process.standardOutput = output
@@ -59,18 +65,30 @@ private final class Host: @unchecked Sendable {
             } else if !ready {
                 return fail("Host did not negotiate a protocol.")
             }
-            if let id = value["id"] as? Int, pending.remove(id) == nil { continue }
-            onState(line)
+            if let id = value["id"] as? Int {
+                guard let request = pending.removeValue(forKey: id) else { continue }
+                // State already precedes its reply. Preserve that order on the main queue.
+                onState(line)
+                request.completion?(value["error"] as? String)
+            } else {
+                onState(line)
+            }
         }
     }
 
-    func send(_ method: String, parameters: [String: Any] = [:]) {
+    func send(_ method: String, parameters: [String: Any] = [:],
+              completion: (@Sendable (String?) -> Void)? = nil) {
         guard let encoded = try? JSONSerialization.data(withJSONObject: parameters) else {
-            onError("Could not encode request to Coevon host.")
+            let reason = "Could not encode request to Coevon host."
+            completion?(reason)
+            onError(reason)
             return
         }
         queue.async { [self] in
-            guard ready, !closed else { return }
+            guard ready, !closed else {
+                completion?("Coevon host is not connected.")
+                return
+            }
             sequence += 1
             let id = sequence
             do {
@@ -79,11 +97,13 @@ private final class Host: @unchecked Sendable {
                     "id": id, "method": method, "params": params,
                 ])
                 line.append(10)
+                pending[id] = Pending(completion: completion)
                 try input.fileHandleForWriting.write(contentsOf: line)
-                pending.insert(id)
                 queue.asyncAfter(deadline: .now() + .seconds(90)) { [weak self] in
-                    guard let self, self.pending.remove(id) != nil else { return }
-                    self.onError("Coevon host did not answer in time.")
+                    guard let self, let request = self.pending.removeValue(forKey: id) else { return }
+                    let reason = "Coevon host did not answer in time."
+                    request.completion?(reason)
+                    self.onError(reason)
                 }
             } catch {
                 fail("Could not send request to Coevon host.")
@@ -93,8 +113,10 @@ private final class Host: @unchecked Sendable {
 
     private func fail(_ reason: String) {
         guard !closed else { return }
+        let requests = Array(pending.values)
         shutdown()
         onError(reason)
+        for request in requests { request.completion?(reason) }
     }
 
     private func shutdown() {
@@ -121,7 +143,20 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private var refreshingTable = false
     private var host: Host?
     private var hostReady = false
-    private var projectOpen = false
+    private var project: ProjectBinding?
+    private var projectBusy = false
+    private var strict = false
+    private var mapSteps: [MappedStep] = []
+    private var mapReadGeneration = 0
+    private var mapLoading = false
+    private var mapProblem: String?
+    private var draft: [QueueEntry] = []
+    private var draftBusy = false
+    private var draftError: String?
+    private var preparing = false
+    private var prepareRequested = false
+    private var limitsSaving = false
+    private var queueSheet: DispatchQueueSheet?
     private var review: [String: Any]?
     private var task: [String: Any]?
     private struct TaskBinding: Equatable {
@@ -144,6 +179,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                                            action: #selector(openProject))
     private lazy var refreshButton = NSButton(title: "Refresh worktrees", target: self,
                                               action: #selector(refresh))
+    private lazy var queueButton = NSButton(title: "Dispatch queue…", target: self,
+                                            action: #selector(openQueue))
+    private lazy var strictButton = NSButton(title: "Enable strict workflow…", target: self,
+                                             action: #selector(enableStrict))
+    private lazy var limitsButton = NSButton(title: "Edit run limits…", target: self,
+                                             action: #selector(editLimits))
 
     private lazy var reviewButton = NSButton(title: "Prepare dispatch…", target: self,
                                              action: #selector(prepareReview))
@@ -158,10 +199,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.title = "Coevon"
+        window.contentMinSize = NSSize(width: 740, height: 510)
         window.center()
-        openButton.isEnabled = false
-        refreshButton.isEnabled = false
-        let toolbar = NSStackView(views: [openButton, refreshButton, reviewButton, editReviewButton, checkButton, confirmButton, closeReviewButton])
+        installMenu()
+        let toolbar = NSStackView(views: [openButton, refreshButton, queueButton, reviewButton, strictButton])
+        let reviewActions = NSStackView(views: [editReviewButton, limitsButton, checkButton, confirmButton, closeReviewButton])
         reviewButtons()
         for (key, label, width) in [("title", "Task", 220.0), ("phase", "Phase", 105.0)] {
             let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(key))
@@ -187,16 +229,25 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         panes.dividerStyle = .thin
         panes.addArrangedSubview(list)
         panes.addArrangedSubview(right)
-        let decisions = NSStackView(views: [runStageButton, readTestsButton, diffButton, manualButton, stopButton, acceptanceButton, mergePreviewButton, confirmMergeButton])
-        let root = NSStackView(views: [toolbar, decisions, status, title, panes])
+        let stageActions = NSStackView(views: [runStageButton, readTestsButton, diffButton, manualButton, stopButton])
+        let integrationActions = NSStackView(views: [acceptanceButton, mergePreviewButton, confirmMergeButton])
+        let root = NSStackView(views: [toolbar, reviewActions, stageActions, integrationActions, status, title, panes])
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 12
         root.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
         window.contentView = root
-        panes.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -32).isActive = true
+        NSLayoutConstraint.activate([
+            panes.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -32),
+            panes.heightAnchor.constraint(greaterThanOrEqualToConstant: 230),
+            title.widthAnchor.constraint(lessThanOrEqualTo: panes.widthAnchor),
+            status.widthAnchor.constraint(lessThanOrEqualTo: panes.widthAnchor),
+        ])
+        title.lineBreakMode = .byTruncatingMiddle
+        status.lineBreakMode = .byTruncatingTail
         panes.setPosition(340, ofDividerAt: 0)
         window.makeKeyAndOrderFront(nil)
+        armSmokeTest()
 
         // A build embeds the matching executable in Contents/Helpers. No PATH or
         // arbitrary project executable lookup when opening an untrusted project.
@@ -210,9 +261,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                     self.status.stringValue = problem
                     if problem != "Coevon host did not answer in time." {
                         self.hostReady = false
-                        self.openButton.isEnabled = false
-                        self.refreshButton.isEnabled = false
                         self.reviewButtons()
+                        self.syncQueue()
                     }
                 }
             })
@@ -221,31 +271,254 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         }
     }
 
-    @objc private func openProject() {
+    private func installMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        appItem.submenu = NSMenu(title: "Coevon")
+        appItem.submenu?.addItem(withTitle: "Quit Coevon", action: #selector(NSApplication.terminate(_:)),
+                                 keyEquivalent: "q")
+        main.addItem(appItem)
+        let fileItem = NSMenuItem()
+        let fileMenu = NSMenu(title: "File")
+        let open = fileMenu.addItem(withTitle: "Open Project Map…", action: #selector(openProject),
+                                    keyEquivalent: "o")
+        open.target = self
+        let external = fileMenu.addItem(withTitle: "Open Map with a Repository…",
+                                        action: #selector(openBoundProject), keyEquivalent: "")
+        external.target = self
+        fileItem.submenu = fileMenu
+        main.addItem(fileItem)
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        for (title, action, key) in [("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
+                                     ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
+            editMenu.addItem(withTitle: title, action: NSSelectorFromString(action), keyEquivalent: key)
+        }
+        editItem.submenu = editMenu
+        main.addItem(editItem)
+        NSApplication.shared.mainMenu = main
+    }
+
+    @objc private func openProject() { chooseMap(bindRepository: false) }
+    @objc private func openBoundProject() { chooseMap(bindRepository: true) }
+
+    private func chooseMap(bindRepository: Bool) {
+        guard openButton.isEnabled, window.attachedSheet == nil else { return }
         let picker = NSOpenPanel()
         picker.canChooseDirectories = false
         picker.allowsMultipleSelection = false
-        guard picker.runModal() == .OK, let path = picker.url?.path else { return }
-        host?.send("openProject", parameters: ["map": path])
+        picker.prompt = "Open Map"
+        picker.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let self, let path = picker.url?.path else { return }
+            DispatchQueue.main.async {
+                guard self.openButton.isEnabled else { return }
+                if bindRepository {
+                    let repo = NSOpenPanel()
+                    repo.canChooseFiles = false
+                    repo.canChooseDirectories = true
+                    repo.allowsMultipleSelection = false
+                    repo.prompt = "Use Repository"
+                    repo.beginSheetModal(for: self.window) { [weak self] reply in
+                        guard reply == .OK, let folder = repo.url?.path else { return }
+                        self?.requestProject(path, repository: folder)
+                    }
+                } else {
+                    self.requestProject(path, repository: nil)
+                }
+            }
+        }
     }
 
-    @objc private func refresh() { host?.send("refreshTasks") }
-    @objc private func prepareReview() { host?.send("prepareReview") }
-    @objc private func checkReview() { host?.send("checkReview") }
-    @objc private func closeReview() { host?.send("closeReview") }
+    private func requestProject(_ path: String, repository: String?) {
+        guard openButton.isEnabled, let host else { return }
+        var parameters = ["map": path]
+        if let repository { parameters["repo"] = repository }
+        projectBusy = true
+        reviewButtons()
+        host.send("openProject", parameters: parameters) { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.projectBusy = false
+                self.reviewButtons()
+                if let error { self.status.stringValue = error }
+                else if self.mapProblem != nil { self.loadSteps(for: self.project) }
+                self.advanceSmokeTest()
+            }
+        }
+    }
+
+    @objc private func enableStrict() {
+        guard hostReady, !strict, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Enable the strict workflow?"
+        alert.informativeText = "This enables dispatch review, task worktrees and acceptance in Coevon. It does not start a task or relax Unix execution controls."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Enable")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self, self.hostReady, !self.strict else { return }
+            self.host?.send("setExtension", parameters: ["name": "strict", "on": true])
+        }
+    }
+
+    private var mayChangeDraft: Bool {
+        hostReady && project != nil && !projectBusy && review == nil && !preparing
+            && !prepareRequested && !draftBusy
+    }
+
+    @objc private func openQueue() {
+        guard queueButton.isEnabled, window.attachedSheet == nil else { return }
+        let current = project
+        let sheet = DispatchQueueSheet(submit: { [weak self] action in
+            guard let self, self.project == current else { return }
+            self.changeDraft(action)
+        }, dismiss: { [weak self] in
+            guard let self, let sheet = self.queueSheet else { return }
+            self.window.endSheet(sheet.window)
+        })
+        draftError = nil
+        queueSheet = sheet
+        syncQueue()
+        window.beginSheet(sheet.window) { [weak self] _ in
+            self?.queueSheet = nil
+            self?.reviewButtons()
+            DispatchQueue.main.async { [weak self] in self?.advanceSmokeTest() }
+        }
+    }
+
+    private func syncQueue() {
+        queueSheet?.show(steps: mapSteps, entries: draft, editable: mayChangeDraft,
+                         loading: mapLoading, problem: mapProblem, requestError: draftError)
+    }
+
+    private func changeDraft(_ action: DispatchQueueSheet.Action) {
+        guard mayChangeDraft, let host else { return }
+        let method: String
+        let args: [String: Any]
+        switch action {
+        case .add(let ids):
+            let visible = Set(mapSteps.map(\.id))
+            guard !ids.isEmpty, !mapLoading, mapProblem == nil, ids.allSatisfy(visible.contains) else { return }
+            method = "addTodos"
+            args = ["steps": ids]
+        case .check(let entry):
+            guard draft.contains(entry) else { return }
+            method = "checkTodo"
+            args = ["key": entry.key, "on": !entry.checked]
+        case .note(let entry, let note):
+            guard entry.editable, draft.contains(entry) else { return }
+            method = "editTodo"
+            args = ["key": entry.key, "note": note]
+        }
+        draftBusy = true
+        draftError = nil
+        reviewButtons()
+        syncQueue()
+        host.send(method, parameters: args) { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.draftBusy = false
+                self.draftError = error
+                self.reviewButtons()
+                self.syncQueue()
+                self.advanceSmokeTest()
+            }
+        }
+    }
+
+    @objc private func refresh() {
+        guard refreshButton.isEnabled else { return }
+        host?.send("refreshTasks")
+    }
+
+    @objc private func prepareReview() {
+        guard reviewButton.isEnabled, window.attachedSheet == nil, let host else { return }
+        prepareRequested = true
+        reviewButtons()
+        host.send("prepareReview") { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.prepareRequested = false
+                self?.reviewButtons()
+                self?.advanceSmokeTest()
+            }
+        }
+    }
+
+    @objc private func checkReview() {
+        guard checkButton.isEnabled else { return }
+        host?.send("checkReview")
+    }
+
+    @objc private func closeReview() {
+        guard closeReviewButton.isEnabled else { return }
+        host?.send("closeReview")
+    }
 
     private func reviewButtons() {
-        let ready = hostReady && review?["ready"] as? Bool == true && review?["busy"] as? Bool != true
-        reviewButton.isEnabled = hostReady && projectOpen && review == nil
-        editReviewButton.isEnabled = hostReady && review?["busy"] as? Bool != true
+        let ready = hostReady && strict && !limitsSaving && review?["ready"] as? Bool == true
+            && review?["busy"] as? Bool != true
+        let shown = draft.filter(\.checked).count
+        openButton.isEnabled = hostReady && !projectBusy && review == nil && !preparing
+            && !prepareRequested && !draftBusy && queueSheet == nil
+        refreshButton.isEnabled = hostReady && project != nil && !projectBusy && review == nil
+        strictButton.isHidden = strict
+        strictButton.isEnabled = hostReady && !strict && !projectBusy
+        queueButton.isEnabled = mayChangeDraft && queueSheet == nil
+        reviewButton.title = shown == 0 ? "Prepare dispatch…" : "Prepare dispatch (\(shown))…"
+        reviewButton.isEnabled = strict && mayChangeDraft && shown > 0 && queueSheet == nil
+        editReviewButton.isEnabled = hostReady && strict && !limitsSaving && review?["busy"] as? Bool != true
             && review?["revision"] is String
             && !((review?["roles"] as? [[String: Any]]) ?? []).isEmpty
+        limitsButton.isEnabled = hostReady && strict && !limitsSaving && review?["busy"] as? Bool != true
+            && review?["revision"] is String
         checkButton.isEnabled = ready
         confirmButton.isEnabled = ready && review?["passed"] as? Bool == true
             && review?["revision"] is String
-        closeReviewButton.isEnabled = hostReady && review != nil
-        table.isEnabled = hostReady && review == nil
+        closeReviewButton.isEnabled = hostReady && review != nil && !limitsSaving
+        table.isEnabled = hostReady && !projectBusy && review == nil
         taskButtons()
+    }
+
+    @objc private func editLimits() {
+        guard limitsButton.isEnabled, let token = review?["revision"] as? String else { return }
+        let original = DraftRunLimits(state: review?["limits"] as? [String: Any])
+        let actions = NSTextField(string: original.actions.map { String($0) } ?? "")
+        let minutes = NSTextField(string: original.minutes.map { String($0) } ?? "")
+        actions.placeholderString = "Unlimited"
+        minutes.placeholderString = "Unlimited"
+        let fields = NSStackView(views: [NSTextField(labelWithString: "Actions per round"), actions,
+                                       NSTextField(labelWithString: "Minutes per round"), minutes])
+        fields.orientation = .vertical
+        fields.alignment = .leading
+        fields.spacing = 6
+        for input in [actions, minutes] { input.widthAnchor.constraint(equalToConstant: 250).isActive = true }
+        fields.frame = NSRect(origin: .zero, size: fields.fittingSize)
+        let alert = NSAlert()
+        alert.messageText = "Set run limits"
+        alert.informativeText = "Use positive whole numbers or leave a field blank. Check the revised dispatch again before confirming."
+        alert.accessoryView = fields
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Save limits")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self, let host = self.host,
+                  self.limitsButton.isEnabled, self.review?["revision"] as? String == token else { return }
+            guard let value = DraftRunLimits(actions: actions.stringValue, minutes: minutes.stringValue) else {
+                self.status.stringValue = "Limits must be positive whole numbers or blank."
+                return
+            }
+            guard value != original else { return }
+            self.limitsSaving = true
+            self.reviewButtons()
+            var params = value.parameters
+            params["revision"] = token
+            host.send("setLimits", parameters: params) { [weak self] error in
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.limitsSaving = false
+                    self.reviewButtons()
+                    if let error { self.status.stringValue = error }
+                }
+            }
+        }
     }
 
     private struct DispatchEdit {
@@ -363,7 +636,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private func taskBinding() -> TaskBinding? {
-        guard hostReady, review == nil, let task,
+        guard hostReady, !projectBusy, review == nil, let task,
               let id = task["id"] as? String, id == selectedID,
               let round = task["attempt"] as? Int,
               let stamp = task["stamp"] as? String, !stamp.isEmpty else { return nil }
@@ -374,11 +647,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let available = taskBinding() != nil && task?["running"] as? [String: Any] == nil
             && task?["merge"] as? [String: Any] == nil
         acceptanceButton.isEnabled = available && task?["next"] as? String == "accept"
-            && task?["acceptBlocked"] as? String == nil
+            && task?["acceptBlocked"] as? String == nil && acceptanceProof() != nil
         let next = task?["next"] as? String
         mergePreviewButton.isEnabled = available && (next == "merge" || next == "resolve")
         confirmMergeButton.isEnabled = mergeForm() != nil
-        diffButton.isEnabled = hostReady && review == nil && task != nil && task?["running"] is NSNull
+        diffButton.isEnabled = hostReady && !projectBusy && review == nil && task != nil && task?["running"] is NSNull
         manualButton.isEnabled = stageForm() != nil
         stopButton.isEnabled = stopBinding() != nil
         runStageButton.isEnabled = stageRequest(execution: true) != nil
@@ -394,7 +667,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private func stageRequest(execution: Bool) -> StageRequest? {
-        guard hostReady, review == nil, let task, let id = task["id"] as? String, id == selectedID,
+        guard hostReady, !projectBusy, review == nil, let task, let id = task["id"] as? String, id == selectedID,
               let round = task["attempt"] as? Int, task["running"] is NSNull,
               let target = task["suggested"] as? String,
               let stage = (task["stages"] as? [[String: Any]])?.first(where: { $0["id"] as? String == target }) else { return nil }
@@ -449,7 +722,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private func stopBinding() -> StopBinding? {
-        guard hostReady, review == nil, let task, let id = task["id"] as? String, id == selectedID,
+        guard hostReady, !projectBusy, review == nil, let task, let id = task["id"] as? String, id == selectedID,
               let round = task["attempt"] as? Int, let run = task["running"] as? [String: Any],
               run["id"] as? String == id, run["stoppable"] as? Bool == true, run["stopping"] as? Bool == false,
               let stage = run["stage"] as? String, let started = run["startedAt"] as? UInt64 else { return nil }
@@ -648,33 +921,54 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         ])
     }
 
+    private struct AcceptanceProof: Equatable {
+        let revision: String
+        let snapshot: String
+
+        var parameters: [String: String] { ["revision": revision, "snapshot": snapshot] }
+    }
+
+    private func acceptanceProof() -> AcceptanceProof? {
+        guard let task = taskBinding(), let acceptance = self.task?["acceptance"] as? [String: Any],
+              let proof = acceptance["proof"] as? [String: Any],
+              let revision = proof["revision"] as? String, !revision.isEmpty,
+              let snapshot = proof["snapshot"] as? String, snapshot == task.stamp else { return nil }
+        return AcceptanceProof(revision: revision, snapshot: snapshot)
+    }
+
     private func acceptanceRows() -> [[String: Any]] {
         let acceptance = task?["acceptance"] as? [String: Any]
         return acceptance?["rows"] as? [[String: Any]] ?? []
     }
 
     @objc private func reviewAcceptance() {
-        guard acceptanceButton.isEnabled, let token = taskBinding() else { return }
+        guard acceptanceButton.isEnabled, let token = taskBinding(), let proof = acceptanceProof() else { return }
         let rows = acceptanceRows()
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
         var fields: [(String, NSTextField)] = []
-        var uniqueKeys = Set<String>()
+        var keys = Set<String>()
+        if rows.isEmpty {
+            stack.addArrangedSubview(NSTextField(wrappingLabelWithString:
+                "No itemized acceptance criteria. The host still checks the required tests and worktree."))
+        }
         for row in rows {
-            let key = row["key"] as? String ?? ""
-            let summary = row["text"] as? String ?? ""
-            let state = row["status"] as? String ?? "—"
-            let label = NSTextField(wrappingLabelWithString: "\(key)  \(summary)  [\(state)]")
+            guard let key = row["key"] as? String, !key.isEmpty, keys.insert(key).inserted,
+                  let summary = row["text"] as? String, let state = row["status"] as? String else {
+                status.stringValue = "The host returned invalid acceptance evidence."
+                return
+            }
+            let stageEvidence = (row["stages"] as? [[String: Any]] ?? []).map { verdict in
+                "  \(verdict["role"] ?? verdict["stage"] ?? "Stage") · \(verdict["verdict"] ?? "unknown"): \(verdict["reason"] ?? "")"
+            }
+            let content = (["\(key)  \(summary)  [\(state)]"] + stageEvidence).joined(separator: "\n")
+            let label = NSTextField(wrappingLabelWithString: content)
             label.isSelectable = true
             stack.addArrangedSubview(label)
             label.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             if state == "needs_reason" {
-                guard !key.isEmpty, uniqueKeys.insert(key).inserted else {
-                    status.stringValue = "The host returned invalid acceptance evidence."
-                    return
-                }
                 let field = NSTextField(string: "")
                 field.placeholderString = "Your reason for accepting this item"
                 stack.addArrangedSubview(field)
@@ -704,6 +998,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertSecondButtonReturn, let self else { return }
             guard self.acceptanceButton.isEnabled, token == self.taskBinding(),
+                  proof == self.acceptanceProof(),
                   NSArray(array: rows).isEqual(NSArray(array: self.acceptanceRows())) else {
                 self.status.stringValue = "Acceptance evidence changed. Review the current round first."
                 return
@@ -715,7 +1010,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 self.status.stringValue = "Enter a reason for every required waiver before confirming."
                 return
             }
-            self.runTask(token, ["action": "accept", "prepare": true, "waivers": waivers])
+            self.runTask(token, ["action": "accept", "prepare": true, "waivers": waivers,
+                                 "proof": proof.parameters])
         }
     }
 
@@ -741,7 +1037,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
 
     private func showReview(_ data: [String: Any]) {
         let header = [("Branch", "branch"), ("Base", "base"), ("Review revision", "revision")]
-        var lines = ["Dispatch review • host-verified"]
+        let status: String
+        if data["busy"] as? Bool == true { status = "Checking local permissions…" }
+        else if data["passed"] as? Bool == true { status = "Local permissions check passed" }
+        else { status = "Not approved for dispatch" }
+        var lines = ["Dispatch review · " + status]
         for (label, key) in header {
             lines.append(label + ": " + (data[key] as? String ?? "—"))
         }
@@ -764,30 +1064,79 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             if let text = result["text"] as? String { lines.append(text) }
             if let message = result["detail"] as? String { lines.append(message) }
         }
-        if let limits = data["limits"], !(limits is NSNull) {
-            lines.append("Limits: " + String(describing: limits))
-        }
+        let limits = DraftRunLimits(state: data["limits"] as? [String: Any])
+        let actions = limits.actions.map { String($0) } ?? "unlimited"
+        let minutes = limits.minutes.map { String($0) } ?? "unlimited"
+        lines.append("Run limits: \(actions) actions · \(minutes) minutes")
         detail.string = lines.joined(separator: "\n")
+    }
+
+    private func loadSteps(for opened: ProjectBinding?) {
+        mapReadGeneration += 1
+        let generation = mapReadGeneration
+        mapSteps = []
+        mapProblem = nil
+        mapLoading = opened != nil
+        syncQueue()
+        guard let opened else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let steps = try? StepIndex.read(opened)
+            DispatchQueue.main.async {
+                guard let self, self.project == opened, self.mapReadGeneration == generation else { return }
+                self.mapLoading = false
+                if let steps {
+                    self.mapSteps = steps
+                } else {
+                    self.mapProblem = "Map steps could not be matched to the open revision. Reopen the map to retry."
+                }
+                self.syncQueue()
+                self.advanceSmokeTest()
+            }
+        }
     }
 
     private func received(_ bytes: Data) {
         guard let msg = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { return }
+        defer { advanceSmokeTest() }
         if let error = msg["error"] as? String { status.stringValue = error }
         switch msg["event"] as? String {
         case "ready":
             hostReady = true
             reviewButtons()
-            openButton.isEnabled = true
-            refreshButton.isEnabled = true
-            status.stringValue = "Connected • desktop preview • project and task inspection"
+            status.stringValue = "Connected · Coevon desktop preview"
         case "message":
             if let text = msg["text"] as? String { status.stringValue = text }
         case "state":
             let data = msg["data"] as? [String: Any]
             switch msg["scope"] as? String {
             case "project":
+                let old = project
+                project = data.flatMap(ProjectBinding.init)
                 title.stringValue = data?["name"] as? String ?? "No project open"
-                projectOpen = data != nil
+                title.toolTip = project.map { "Map: \($0.map)\nRepository: \($0.repository)" }
+                if old?.repository != project?.repository || old?.map != project?.map {
+                    draft = []
+                    preparing = false
+                    selectedID = nil
+                    task = nil
+                    cards = []
+                    refreshingTable = true
+                    table.reloadData()
+                    refreshingTable = false
+                    detail.string = ""
+                }
+                if old != project {
+                    if let queueSheet { window.endSheet(queueSheet.window) }
+                    loadSteps(for: project)
+                }
+                reviewButtons()
+            case "todos":
+                draft = (data?["items"] as? [[String: Any]] ?? []).compactMap(QueueEntry.init)
+                preparing = data?["preparing"] as? Bool == true
+                reviewButtons()
+                syncQueue()
+            case "extensions":
+                strict = data?["strict"] as? Bool == true
                 reviewButtons()
             case "tasks":
                 cards = data?["cards"] as? [[String: Any]] ?? []
@@ -833,6 +1182,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                         if let note = delivery["note"] as? String { lines.append(note) }
                         lines.append(contentsOf: delivery["files"] as? [String] ?? [])
                     }
+                    if let verdict = stage["review"] as? [String: Any] {
+                        let passed = verdict["passed"] as? Bool == true
+                        lines.append("Review: " + (passed ? "passed" : "sent back") + " · \(verdict["reviewer"] ?? "—")")
+                        if let evidence = verdict["evidence"] as? String { lines.append(evidence) }
+                    }
                 }
                 if let log = data["log"] as? [String: Any], let rows = log["rows"] as? [[String: Any]] {
                     for row in rows.suffix(40) {
@@ -852,6 +1206,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 }
                 if let problem = data["acceptBlocked"] as? String {
                     lines.append("\nAcceptance blocked: " + problem)
+                } else if data["next"] as? String == "accept", acceptanceProof() == nil {
+                    lines.append("\nLoad the current changes before reviewing acceptance.")
                 }
                 if let merge = data["merge"] as? [String: Any] {
                     lines.append("\nVerified integration snapshot (review separately before applying)")
@@ -891,6 +1247,97 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         selectedID = cards.indices.contains(row) ? cards[row]["id"] as? String : nil
         if let selectedID { host?.send("openTask", parameters: ["id": selectedID]) }
     }
+
+
+    // Only the bundled smoke launcher supplies an isolated settings/task directory.
+    // The smoke path never checks or freezes a dispatch and never starts an agent.
+    private enum SmokePhase: String {
+        case connection, openingMap, adding, excluding, closingQueue, reviewing, cancelling
+    }
+    private var smokePhase: SmokePhase?
+    private var smokeRoot: String?
+
+    private func armSmokeTest() {
+        guard CommandLine.arguments.dropFirst().contains("--smoke") else { return }
+        let environment = ProcessInfo.processInfo.environment
+        guard CommandLine.arguments.dropFirst().elementsEqual(["--smoke"]),
+              let root = environment["COEVON_APPKIT_SMOKE_ROOT"],
+              root.hasPrefix("/"), root != "/",
+              environment["ARCHMAP_DESKTOP_STATE"] == root + "/state/workspace.json",
+              environment["ARCHMAP_TASK_ROOT"] == root + "/tasks",
+              environment["ARCHMAP_ACTIVITY_ROOT"] == root + "/activity",
+              environment["ARCHMAP_DATA_DIR"] == root + "/data",
+              environment["ARCHMAP_LEGACY_DATA_DIR"] == root + "/legacy" else {
+            failSmokeTest("missing isolated fixture environment")
+        }
+        smokeRoot = root
+        smokePhase = .connection
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(25)) { [weak self] in
+            guard let self, let phase = self.smokePhase else { return }
+            self.failSmokeTest("timed out during \(phase.rawValue): \(self.status.stringValue)")
+        }
+    }
+
+    private func failSmokeTest(_ problem: String) -> Never {
+        FileHandle.standardError.write(Data(("COEVON_APPKIT_SMOKE_FAILED: " + problem + "\n").utf8))
+        host?.close()
+        exit(EXIT_FAILURE)
+    }
+
+    private func advanceSmokeTest() {
+        guard let phase = smokePhase, let root = smokeRoot else { return }
+        switch phase {
+        case .connection:
+            guard hostReady, strict, openButton.isEnabled else { return }
+            guard window.isVisible, window.windowNumber > 0, !reviewButton.isEnabled else {
+                failSmokeTest("AppKit window or fresh-project controls did not appear")
+            }
+            smokePhase = .openingMap
+            requestProject(root + "/汇总 map.json", repository: root + "/源 fixture")
+        case .openingMap:
+            guard let project, !projectBusy, !mapLoading else { return }
+            guard project.map == root + "/汇总 map.json", project.repository == root + "/源 fixture",
+                  title.stringValue == "AppKit dispatch fixture", draft.isEmpty, cards.isEmpty,
+                  Set(mapSteps.map(\.id)) == Set(["A1", "A2"]), queueButton.isEnabled, !reviewButton.isEnabled else {
+                failSmokeTest("project, worktree list, or map revision did not match the fixture")
+            }
+            smokePhase = .adding
+            queueButton.performClick(nil)
+            guard let sheet = queueSheet, window.attachedSheet === sheet.window,
+                  sheet.exerciseAdd(["A1", "A2"]) else { failSmokeTest("native queue could not add its two map steps") }
+        case .adding:
+            guard !draftBusy, draft.count == 2 else { return }
+            guard draft.allSatisfy(\.checked), let sheet = queueSheet else {
+                failSmokeTest("the host did not return two checked entries")
+            }
+            smokePhase = .excluding
+            guard sheet.exerciseExclude("A2") else { failSmokeTest("native queue could not exclude A2") }
+        case .excluding:
+            guard !draftBusy, draft.filter(\.checked).map(\.step) == ["A1"], let sheet = queueSheet else { return }
+            smokePhase = .closingQueue
+            window.endSheet(sheet.window)
+        case .closingQueue:
+            guard queueSheet == nil, window.attachedSheet == nil, reviewButton.isEnabled else { return }
+            smokePhase = .reviewing
+            reviewButton.performClick(nil)
+        case .reviewing:
+            guard let review else { return }
+            let included = (review["entries"] as? [[String: Any]])?.compactMap { $0["step"] as? String }
+            guard included == ["A1"], review["revision"] is String, !confirmButton.isEnabled,
+                  closeReviewButton.isEnabled else { failSmokeTest("review did not preserve the selected subset and confirmation gate") }
+            smokePhase = .cancelling
+            closeReviewButton.performClick(nil)
+        case .cancelling:
+            guard review == nil else { return }
+            guard cards.isEmpty, draft.filter(\.checked).map(\.step) == ["A1"] else {
+                failSmokeTest("cancelling review changed the draft or created a task")
+            }
+            smokePhase = nil
+            FileHandle.standardOutput.write(Data("COEVON_APPKIT_SMOKE_OK native window, actual host, explicit repository, checked-only dispatch and cancelled review\n".utf8))
+            NSApplication.shared.terminate(nil)
+        }
+    }
+
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { host?.close() }

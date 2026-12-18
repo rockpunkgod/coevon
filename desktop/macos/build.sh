@@ -15,7 +15,8 @@ bundle=$2
 mkdir "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers"
 install -m 755 "$1" "$bundle/Contents/Helpers/coevon-host"
-xcrun swiftc -O -framework AppKit "$here/main.swift" -o "$bundle/Contents/MacOS/Coevon"
+xcrun swiftc -O -framework AppKit "$here/DispatchQueueSheet.swift" "$here/main.swift" \
+    -o "$bundle/Contents/MacOS/Coevon"
 cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
