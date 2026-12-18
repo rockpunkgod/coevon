@@ -67,7 +67,7 @@ def descendants(widget):
 
 def dialog(window, button, interact):
     """Use the active real GTK dialog; fail if the clicked control never opens it."""
-    assert button.get_sensitive(), button.get_label()
+    wait(window, f"enable {button.get_label()}", button.is_sensitive)
     handled = []
 
     def respond():
@@ -100,8 +100,9 @@ def dialog(window, button, interact):
 
 def select(window, id_):
     # The same TreeView selection signal as clicking a row.
+    wait(window, "enable the task picker", window.task_list.is_sensitive)
     row = next(row for row in window.rows if row[0] == id_)
-    window.task_list.set_cursor(row.path)
+    window.task_list.set_cursor(row.path, None, False)
     wait(window, f"load worktree {id_}", lambda: (window.task or {}).get("id") == id_)
     assert window.task["attempt"] == 1
     assert "Worktree:" in detail(window)
@@ -113,7 +114,7 @@ def read_test(window, name):
     window.tests_button.clicked()
 
     def reported():
-        return any(row.get("name") == name for row in (window.task.get("tests") or {}).get("build", []))
+        return any(row.get("name") == name for row in ((window.task or {}).get("tests") or {}).get("build", []))
 
     wait(window, f"read {name} evidence", reported)
     assert name in detail(window)
@@ -121,12 +122,13 @@ def read_test(window, name):
 
 
 def load_changes(window, file):
-    assert window.diff_button.get_sensitive()
+    wait(window, f"enable Load changes for {file}", window.diff_button.is_sensitive)
     window.diff_button.clicked()
     wait(window, f"show {file} diff", lambda: (
         (window.task or {}).get("stamp")
         and file in window.task.get("changes", {}).get("files", [])
         and file in detail(window)
+        and window.diff_button.is_sensitive()
     ))
 
 
@@ -202,18 +204,18 @@ def scoped_workflow(window, manifest):
         return Gtk.ResponseType.ACCEPT
 
     dialog(window, window.manual_button, review)
-    wait(window, "manual review recorded", lambda: window.task.get("next") == "accept")
+    wait(window, "manual review recorded", lambda: (window.task or {}).get("next") == "accept")
     # Recording the review changes the journal version. Ask for a fresh
     # reviewed snapshot rather than reusing the previous stamp.
     if not window.task.get("stamp"):
         load_changes(window, "not-applicable.txt")
     dialog(window, window.accept_button, lambda _: Gtk.ResponseType.ACCEPT)
     wait(window, "verified preview, but not integration", lambda: (
-        window.task.get("receipt") and window.task.get("merge")
+        (window.task or {}).get("receipt") and window.task.get("merge")
     ))
     if not window.task.get("stamp"):
         load_changes(window, "not-applicable.txt")
-    assert window.confirm_merge_button.get_sensitive()
+    wait(window, "enable the confirmed snapshot control", window.confirm_merge_button.is_sensitive)
     assert window.task["receipt"] is True
     preview = window.task["merge"]
     assert preview["target"] == "qa-ledger" and preview["base"] == heads
@@ -230,10 +232,10 @@ def scoped_workflow(window, manifest):
     unchanged()
 
     window.merge_preview_button.clicked()
-    wait(window, "fresh preview", lambda: window.task.get("merge"))
+    wait(window, "fresh preview", lambda: (window.task or {}).get("merge"))
     if not window.task.get("stamp"):
         load_changes(window, "not-applicable.txt")
-    assert window.confirm_merge_button.get_sensitive()
+    wait(window, "enable the confirmed snapshot control", window.confirm_merge_button.is_sensitive)
     unchanged()
     message = "Apply the exact reviewed GTK fixture"
 
