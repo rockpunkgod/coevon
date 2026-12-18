@@ -30,7 +30,7 @@ private final class Host: @unchecked Sendable {
         process.standardOutput = output
         process.terminationHandler = { [weak self] _ in
             guard let self else { return }
-            self.queue.async { [self] in fail("Coevon host disconnected.") }
+            self.queue.async { [self] in self.fail("Coevon host disconnected.") }
         }
         try process.run()
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -38,8 +38,8 @@ private final class Host: @unchecked Sendable {
             if chunk.isEmpty { handle.readabilityHandler = nil }
             guard let self else { return }
             self.queue.async { [self] in
-                if chunk.isEmpty { fail("Coevon host disconnected.") }
-                else { consume(chunk) }
+                if chunk.isEmpty { self.fail("Coevon host disconnected.") }
+                else { self.consume(chunk) }
             }
         }
         queue.asyncAfter(deadline: .now() + .seconds(8)) { [weak self] in
@@ -1343,9 +1343,16 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     func applicationWillTerminate(_ notification: Notification) { host?.close() }
 }
 
-let app = NSApplication.shared
-private let desktop = Desktop()
-app.delegate = desktop
-app.setActivationPolicy(.regular)
-app.activate(ignoringOtherApps: true)
-app.run()
+@main
+private enum CoevonApp {
+    @MainActor
+    static func main() {
+        let app = NSApplication.shared
+        let desktop = Desktop()
+        app.delegate = desktop
+        app.setActivationPolicy(.regular)
+        app.activate(ignoringOtherApps: true)
+        // NSApplication does not own its delegate strongly. Keep it alive until the app exits.
+        withExtendedLifetime(desktop) { app.run() }
+    }
+}
