@@ -253,8 +253,11 @@ fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
     // Freezing without a passed check is refused, as is confirming an outdated review.
     let revision = review["revision"].clone();
     assert!(review.get("limits").is_none());
-    host.call("setLimits", json!({"actions":40,"minutes":30}))
-        .unwrap();
+    host.call(
+        "setLimits",
+        json!({"actions":40,"minutes":30,"revision":revision}),
+    )
+    .unwrap();
     assert_eq!(
         host.state["review"]["limits"],
         json!({"actions":40,"minutes":30})
@@ -264,6 +267,14 @@ fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
             .unwrap_err()
             .contains("变化")
     );
+    let limited = host.state["review"].clone();
+    assert!(
+        host.call("setLimits", json!({"revision":revision}))
+            .unwrap_err()
+            .contains("变化"),
+        "a delayed clear must not replace the limits that are now displayed"
+    );
+    assert_eq!(host.state["review"], limited);
     assert!(host.call("setLimits", json!({"actions":0})).is_err());
     assert!(
         host.call("setLimits", json!({"minutes":-1}))
@@ -2898,6 +2909,43 @@ fn native_window_keeps_two_real_worktrees_bound_to_the_selected_task() {
         h.state["task"]["tests"]["build"][0]["name"] == "A2-check"
     });
     assert_eq!(host.state["task"]["tests"]["build"][0]["hasCommand"], false);
+    #[cfg(not(windows))]
+    {
+        // An independent window can change a test's configuration without
+        // changing its task ID or attempt. Reopening that same worktree must
+        // not keep displaying the other window's superseded evidence.
+        let mut other = Host::start(&root);
+        other.call("openProject", json!({"map":map})).unwrap();
+        other.call("openTask", json!({"id":second})).unwrap();
+        other
+            .call(
+                "runTask",
+                json!({
+                    "seen":{"task":second,"attempt":1},
+                    "run":{"action":"configureTest","stage":"build","name":"A2-check",
+                           "command":{"program":std::env::current_exe().unwrap(),
+                                      "args":[],"timeout_seconds":60}}
+                }),
+            )
+            .unwrap();
+        other.until("saved test without execution", |h| {
+            h.state["task"]["tests"]["build"][0]["hasCommand"] == true
+        });
+        assert!(other.state["task"]["tests"]["build"][0]["exitCode"].is_null());
+        host.call("openTask", json!({"id":second})).unwrap();
+        assert_eq!(host.state["task"]["attempt"], 1);
+        assert_eq!(host.state["task"]["tests"], json!({}));
+        request(&mut host, 1, "build", "tests", "").unwrap();
+        host.until("same worktree current test configuration", |h| {
+            h.state["task"]["tests"]["build"][0]["hasCommand"] == true
+        });
+        assert!(host.state["task"]["tests"]["build"][0]["exitCode"].is_null());
+        // Git edits do not themselves advance the journal. A refresh must
+        // also discard the old readback in that case.
+        fs::write(right.join("src/b.py"), b"def b():\n    return 42\n").unwrap();
+        host.call("refreshTasks", json!({})).unwrap();
+        assert_eq!(host.state["task"]["tests"], json!({}));
+    }
     host.call("openTask", json!({"id":first})).unwrap();
     assert_eq!(host.state["task"]["tests"], json!({}));
     host.call("openTask", json!({"id":second})).unwrap();

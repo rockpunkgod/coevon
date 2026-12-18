@@ -432,6 +432,9 @@ impl Detail {
             self.stamp = previous.stamp.take();
         }
     }
+    pub fn journal_revision(&self) -> u64 {
+        self.revision
+    }
     pub fn stopped(&self) -> bool {
         self.stopped
     }

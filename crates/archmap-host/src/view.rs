@@ -715,7 +715,7 @@ fn task(s: &Session) -> Value {
         .test_states
         .iter()
         .map(|(stage, tests)| {
-            let rows = tests.iter().map(test_view).collect::<Vec<_>>();
+            let rows = tests.rows.iter().map(test_view).collect::<Vec<_>>();
             (stage.clone(), rows.into())
         })
         .collect::<serde_json::Map<_, _>>()

@@ -392,7 +392,11 @@ pub enum Call {
         proposal: Option<usize>,
     },
     CloseReview {},
-    SetLimits(RunLimits),
+    SetLimits {
+        #[serde(flatten)]
+        limits: RunLimits,
+        revision: Option<String>,
+    },
     SetRole {
         role: String,
         field: Field,
@@ -1094,7 +1098,8 @@ impl crate::Session {
                 self.review = None;
                 self.checks = Default::default();
             }
-            Call::SetLimits(limits) => {
+            Call::SetLimits { limits, revision } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let review = self
                     .review
                     .as_mut()
