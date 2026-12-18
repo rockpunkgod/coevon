@@ -1,7 +1,9 @@
 name: Native desktop preview
 on:
   push:
-    branches: [codex/coevon-native-desktop-20261217]
+    branches:
+      - "codex/coevon-native-desktop-20261217"
+      - "codex/coevon-native-max-20261218"
   workflow_dispatch:
 permissions:
   contents: read

@@ -8,6 +8,7 @@ on:
       - "claude/coevon-macos-linux-*"
       - "codex/coevon-unix-integration-*"
       - "codex/coevon-native-desktop-20261217"
+      - "codex/coevon-native-max-20261218"
   pull_request:
     branches: [main]
   workflow_dispatch:
