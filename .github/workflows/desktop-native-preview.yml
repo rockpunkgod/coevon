@@ -48,6 +48,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             musl-tools shellcheck python3-gi gir1.2-gtk-3.0 xvfb xauth x11-utils
           shellcheck packaging/unix/launch_desktop_linux.sh desktop/macos/build.sh desktop/macos/smoke.sh
+      - name: Fetch the locked workspace and check offline package inputs
+        # The package notice audit resolves the whole workspace, not just archmap-host.
+        # Fetch the entire lockfile: tests use the runner target, packaging uses NATIVE_TARGET.
+        run: |
+          cargo fetch --locked
+          cargo metadata --locked --offline --format-version 1 --filter-platform "$NATIVE_TARGET" > /dev/null
       - name: Fetch the pinned code reader for this platform
         run: python -B packaging/unix/fetch_cbm.py --label "$NATIVE_LABEL" --dest "$RUNNER_TEMP/cbm"
       - name: Verify desktop protocol and parallel runtime ownership
@@ -62,14 +68,14 @@ jobs:
           export TMPDIR="$(cd "$RUNNER_TEMP/desktop-test-tmp" && pwd -P)" GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
           git config --global user.name "Coevon native preview"
           git config --global user.email "ci@coevon.invalid"
-          cargo test --locked -p archmap-host --test protocol
-          cargo test --locked -p archmap-runtime --lib run_host::
+          cargo test --locked --offline -p archmap-host --test protocol
+          cargo test --locked --offline -p archmap-runtime --lib run_host::
       - name: Build release-mode host for the native desktop package
         run: |
           if [[ "$NATIVE_TARGET" == *-linux-musl ]]; then
             export "CC_${NATIVE_TARGET//-/_}=musl-gcc"
           fi
-          cargo build --locked --release --target "$NATIVE_TARGET" -p archmap-host --bin coevon-host
+          cargo build --locked --offline --release --target "$NATIVE_TARGET" -p archmap-host --bin coevon-host
       - name: Package and verify the extracted native preview
         id: package
         run: |
@@ -105,7 +111,7 @@ jobs:
           xvfb-run -a /usr/bin/python3 -B packaging/unix/smoke_desktop_linux.py "$BUNDLE"
           cp desktop/linux/smoke.py "$RUNNER_TEMP/smoke-gtk.py"
           PYTHONPATH="$BUNDLE/libexec" xvfb-run -a /usr/bin/python3 -B "$RUNNER_TEMP/smoke-gtk.py" "$BUNDLE/libexec/coevon-host"
-          cargo build --locked -p archmap-runtime --example ledger_seed
+          cargo build --locked --offline -p archmap-runtime --example ledger_seed
           cp desktop/linux/workflow_smoke.py "$RUNNER_TEMP/workflow-smoke-gtk.py"
           PYTHONPATH="$BUNDLE/libexec" xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
             /usr/bin/python3 -B "$RUNNER_TEMP/workflow-smoke-gtk.py" "$BUNDLE/libexec/coevon-host" "$PWD/target/debug/examples/ledger_seed"
