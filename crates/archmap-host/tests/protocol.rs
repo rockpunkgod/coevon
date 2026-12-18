@@ -1317,8 +1317,78 @@ fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
         json!([{"stage":"backend","role":"后端",
         "verdict":"unverifiable","reason":"需现场确认"}])
     );
+    let accept = |host: &mut Host, proof: Value| {
+        host.call(
+            "runTask",
+            json!({"seen":seen,"run":{"action":"accept","prepare":true,
+              "waivers":[{"key":"1","reason":"已现场复核"}],"proof":proof}}),
+        )
+    };
+    #[cfg(not(windows))]
+    let proof = {
+        // A final confirmation must have seen the current diff, not merely the
+        // same task and round. Use the real host-facing request both times.
+        assert!(accept(&mut host, Value::Null).is_err());
+        host.call("taskDiff", json!({})).unwrap();
+        let old = host.state["task"]["acceptance"]["proof"].clone();
+        assert!(old["revision"].is_string());
+        assert_eq!(old["snapshot"], host.state["task"]["stamp"]);
+        assert!(old["snapshot"].is_string());
+        assert!(
+            accept(
+                &mut host,
+                json!({"revision":old["revision"],"snapshot":"not-the-reviewed-tree"})
+            )
+            .is_err()
+        );
+
+        let refusal = |host: &mut Host| {
+            let events_before = host.events.len();
+            // The cached dialog still matches what this window last saw. The
+            // worker must refuse the obsolete proof after opening the task.
+            accept(host, old.clone()).unwrap();
+            host.until("obsolete acceptance proof refused", |h| {
+                h.events[events_before..].iter().any(|event| {
+                    event["event"] == "message"
+                        && event["text"].as_str().is_some_and(|s| s.contains("proof"))
+                })
+            });
+            assert_eq!(host.state["task"]["receipt"], false);
+            assert!(host.state["task"]["merge"].is_null());
+            assert_eq!(git(&repo, &["rev-parse", "HEAD"]), before_review);
+        };
+
+        // External Git change without a new journal entry.
+        fs::write(work.repo.join("src/a.py"), both(2, 3)).unwrap();
+        refusal(&mut host);
+        fs::write(work.repo.join("src/a.py"), both(2, 2)).unwrap();
+        host.call("taskDiff", json!({})).unwrap();
+        assert_eq!(host.state["task"]["acceptance"]["proof"], old);
+
+        // Independent host re-review, same attempt and byte-identical tree.
+        h.manual_review_items(
+            "backend",
+            old["snapshot"].as_str().unwrap(),
+            "从另一窗口重新核对",
+            true,
+            &[],
+            &serde_json::from_value::<Vec<_>>(json!([
+                {"key":"1","verdict":"unverifiable","reason":"另一窗口更新核对依据"}
+            ]))
+            .unwrap(),
+        )
+        .unwrap();
+        refusal(&mut host);
+        host.call("taskDiff", json!({})).unwrap();
+        let current = host.state["task"]["acceptance"]["proof"].clone();
+        assert_eq!(current["snapshot"], old["snapshot"]);
+        assert_ne!(current["revision"], old["revision"]);
+        current
+    };
+    #[cfg(windows)]
+    let proof = Value::Null;
     // One request verifies the receipt and prepares the merge form, so the second step never meets the first still running.
-    host.call("runTask",json!({"seen":seen,"run":{"action":"accept","prepare":true,"waivers":[{"key":"1","reason":"已现场复核"}]}})).unwrap();
+    accept(&mut host, proof).unwrap();
     host.until("waived, accepted and the merge form ready", |h| {
         h.state["task"]["receipt"] == true && h.state["task"]["merge"].is_object()
     });

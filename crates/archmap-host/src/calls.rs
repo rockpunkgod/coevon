@@ -6,7 +6,7 @@ use crate::{
     host_actions::Operation,
     project::{self, Todo, legacy::Basket},
     roles, source_links,
-    task_view::LogPage,
+    task_view::{AcceptanceProof, LogPage},
     view,
 };
 use archmap_infra::i18n::say;
@@ -79,6 +79,9 @@ pub enum TaskAction {
         /// second request does not meet the verification still in progress.
         #[serde(default)]
         prepare: bool,
+        /// Required by the Unix window after it renders the current changes.
+        /// Kept optional on the wire for existing WinUI clients.
+        proof: Option<AcceptanceProof>,
     },
     Retry {
         reason: String,
@@ -1433,7 +1436,23 @@ impl crate::Session {
                 }
                 Operation::Manual(stage, reason, passed, stamp, items)
             }
-            TaskAction::Accept { waivers, prepare } => Operation::Accept(waivers, prepare),
+            TaskAction::Accept {
+                waivers,
+                prepare,
+                proof,
+            } => {
+                let proof = if let Some(proof) = proof {
+                    if detail.acceptance_proof().as_ref() != Some(&proof) {
+                        return Err(say("mod-content-differs-from-proof", &[]));
+                    }
+                    Some((detail.journal_revision(), proof.snapshot))
+                } else if cfg!(windows) {
+                    None
+                } else {
+                    return Err("Load current changes before confirming acceptance.".into());
+                };
+                Operation::Accept(waivers, prepare, proof)
+            }
             TaskAction::Retry { reason, limits } => {
                 if let Some(limits) = limits {
                     limits.validate()?;

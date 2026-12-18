@@ -26,7 +26,7 @@ pub enum Operation {
     Review(String),
     Manual(String, String, bool, String, Vec<ItemVerdict>),
     /// Verifies the receipt; with `true` it then prepares the merge form.
-    Accept(Vec<Waiver>, bool),
+    Accept(Vec<Waiver>, bool, Option<(u64, String)>),
     Retry(String, Option<archmap_runtime::limits::RunLimits>),
     Recover,
     PrepareIntegration,
@@ -288,8 +288,13 @@ impl Pool {
                         h.manual_review_items(&stage, &stamp, &reason, passed, &tests, &items)
                     })
                     .map(|_| Outcome::Updated),
-                Operation::Accept(waivers, prepare) => {
-                    h.accept_with_waivers(None, &waivers).and_then(|_| {
+                Operation::Accept(waivers, prepare, proof) => {
+                    let accepted = if let Some((revision, snapshot)) = proof {
+                        h.accept_reviewed(revision, &snapshot, &waivers)
+                    } else {
+                        h.accept_with_waivers(None, &waivers)
+                    };
+                    accepted.and_then(|_| {
                         if prepare {
                             h.prepare_integration().map(Outcome::Prepared)
                         } else {

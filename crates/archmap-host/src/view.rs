@@ -771,7 +771,11 @@ fn acceptance_view(s: &Session, d: &Detail) -> Value {
             "status":row.status_for(d.receipt.is_some(), |stage| !stale.contains(stage)), "stages":stages})
     })
     .collect::<Vec<_>>();
-    json!({"applies": !rows.is_empty(), "rows": rows})
+    let mut view = json!({"applies": !rows.is_empty(), "rows": rows});
+    if !cfg!(windows) {
+        view["proof"] = json!(d.acceptance_proof());
+    }
+    view
 }
 
 fn stage_view(

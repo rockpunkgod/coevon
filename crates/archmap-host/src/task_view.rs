@@ -9,7 +9,7 @@ use archmap_runtime::{
     limits::LimitReached,
     run_host::{MapKind, MapWork, Redline, RequirementOrigin, StageInput, TaskHost},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, btree_map::Entry},
@@ -17,6 +17,15 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc,
 };
+
+/// Identifies the precise journal evidence and worktree content the native
+/// acceptance dialog showed, not just the task's attempt number.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptanceProof {
+    pub revision: String,
+    pub snapshot: String,
+}
 
 #[derive(Clone)]
 pub struct Card {
@@ -434,6 +443,13 @@ impl Detail {
     }
     pub fn journal_revision(&self) -> u64 {
         self.revision
+    }
+    pub fn acceptance_proof(&self) -> Option<AcceptanceProof> {
+        Some(AcceptanceProof {
+            // Transport as a string so the client need not preserve a JSON u64.
+            revision: self.revision.to_string(),
+            snapshot: self.stamp.clone()?,
+        })
     }
     pub fn stopped(&self) -> bool {
         self.stopped
