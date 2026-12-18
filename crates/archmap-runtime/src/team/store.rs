@@ -79,7 +79,18 @@ pub struct Event {
     pub kind: String,
     pub body: Value,
 }
-fn lease(folder: &Path) -> Result<fs::File, String> {
+/// A run is owned only as long as its guard is alive.
+pub(super) struct RunLease(fs::File);
+
+impl Drop for RunLease {
+    fn drop(&mut self) {
+        // A concurrent fork can retain the same open file description
+        // until exec despite close-on-exec. Release it before closing.
+        let _ = self.0.unlock();
+    }
+}
+
+fn lease(folder: &Path) -> Result<RunLease, String> {
     let lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -88,7 +99,7 @@ fn lease(folder: &Path) -> Result<fs::File, String> {
         .open(folder.join("run.lock"))
         .map_err(store_error)?;
     lock.try_lock().map_err(|e| format!("TEAM_BUSY: {e}"))?;
-    Ok(lock)
+    Ok(RunLease(lock))
 }
 
 impl Project {
@@ -179,7 +190,7 @@ impl Project {
         &self,
         original: String,
         config: Config,
-    ) -> Result<(fs::File, Run), String> {
+    ) -> Result<(RunLease, Run), String> {
         self.require_enabled()?;
         fs::create_dir_all(&self.dir).map_err(store_error)?;
         let db = Connection::open(self.dir.join("runs.sqlite")).map_err(store_error)?;
@@ -238,7 +249,7 @@ impl Project {
         }
         Ok(run)
     }
-    pub(super) fn locked(&self, id: &str) -> Result<(fs::File, Run), String> {
+    pub(super) fn locked(&self, id: &str) -> Result<(RunLease, Run), String> {
         let old = self.load(id)?;
         let lock = lease(&old.workspace.folder)?;
         Ok((lock, self.load(id)?))
@@ -511,4 +522,27 @@ fn append(db: &Connection, id: &str, source: &str, kind: &str, body: &Value) -> 
     )
     .map_err(store_error)?;
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_lease_releases_on_scope_exit_even_when_another_descriptor_remains() {
+        let folder = tempfile::tempdir().unwrap();
+        let owner = lease(folder.path()).unwrap();
+        // Like a concurrent fork before exec, this is another reference to
+        // the same open file description, not another lock owner.
+        let inherited = owner.0.try_clone().unwrap();
+        let busy = || matches!(lease(folder.path()), Err(error) if error.starts_with("TEAM_BUSY:"));
+        assert!(busy(), "a live run must exclude another writer");
+        drop(owner);
+
+        let next = lease(folder.path()).expect("a finished run no longer owns the lock");
+        drop(inherited);
+        assert!(busy(), "the new owner must still exclude another writer");
+        drop(next);
+        assert!(lease(folder.path()).is_ok());
+    }
 }
