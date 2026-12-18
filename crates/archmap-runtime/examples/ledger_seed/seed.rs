@@ -97,13 +97,25 @@ fn file_check(file: &str) -> Result<TestCommand> {
             vec!["/q".into(), file.into()],
         )
     } else {
-        (
-            PathBuf::from("/usr/bin/test"),
-            vec!["-f".into(), file.into()],
-        )
+        // Apple ships its external test command in /bin, not /usr/bin.
+        let path = if cfg!(target_os = "macos") {
+            "/bin/test"
+        } else {
+            "/usr/bin/test"
+        };
+        (PathBuf::from(path), vec!["-f".into(), file.into()])
     };
+    let program = dunce::canonicalize(&program).map_err(|error| {
+        std::io::Error::new(
+            error.kind(),
+            format!(
+                "Cannot resolve fixture test command {}: {error}",
+                program.display()
+            ),
+        )
+    })?;
     Ok(TestCommand {
-        program: dunce::canonicalize(program)?,
+        program,
         args,
         timeout_seconds: 30,
     })
@@ -147,7 +159,17 @@ fn run_fixture_test(
     let output = Command::new(&command.program)
         .args(&command.args)
         .current_dir(&work.repo)
-        .output()?;
+        .output()
+        .map_err(|error| {
+            std::io::Error::new(
+                error.kind(),
+                format!(
+                    "Cannot run fixture test {} in {}: {error}",
+                    command.program.display(),
+                    work.repo.display()
+                ),
+            )
+        })?;
     log.write_all(&output.stdout)?;
     log.write_all(&output.stderr)?;
     log.sync_all()?;
