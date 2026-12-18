@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Drive native GTK controls against the real host and disposable Git/SQLite fixtures.
+
+Build coevon-host and the archmap-runtime example ledger_seed, then run:
+    xvfb-run -a /usr/bin/python3 desktop/linux/workflow_smoke.py HOST LEDGER_SEED
+
+The ledger example seeds deliveries and test results offline. This exercises the
+real review and integration controls, not provider execution or Unix confinement.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+from types import SimpleNamespace
+
+from coevon_desktop import Gio, GLib, Gtk, Window
+
+
+class ObservedWindow(Window):
+    """Record normal protocol errors without changing the window's behavior."""
+
+    def __init__(self, *args):
+        self.host_errors = []
+        super().__init__(*args)
+
+    def on_message(self, message):
+        if message.get("error"):
+            self.host_errors.append(message["error"])
+        elif message.get("event") == "message" and message.get("tone") == "danger":
+            self.host_errors.append(message.get("text"))
+        super().on_message(message)
+
+
+def git(repo, *args):
+    return subprocess.check_output(
+        ["git", "-C", str(repo), *args], text=True, timeout=20,
+    ).strip()
+
+
+def detail(window):
+    buf = window.detail.get_buffer()
+    return buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+
+
+def wait(window, description, predicate):
+    context = GLib.MainContext.default()
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        if context.pending():
+            context.iteration(False)
+        else:
+            time.sleep(0.01)
+    raise AssertionError(f"{description}: {window.status.get_text()}\n{detail(window)}")
+
+
+def descendants(widget):
+    yield widget
+    if isinstance(widget, Gtk.Container):
+        for child in widget.get_children():
+            yield from descendants(child)
+
+
+def dialog(window, button, interact):
+    """Use the active real GTK dialog; fail if the clicked control never opens it."""
+    assert button.get_sensitive(), button.get_label()
+    handled = []
+
+    def respond():
+        opened = [
+            widget for widget in Gtk.Window.list_toplevels()
+            if isinstance(widget, Gtk.Dialog) and widget.get_visible()
+            and widget.get_transient_for() is window
+        ]
+        if not opened:
+            return GLib.SOURCE_CONTINUE
+        active = opened[0]
+        response = Gtk.ResponseType.CANCEL
+        try:
+            assert len(opened) == 1
+            response = interact(active)
+            handled.append(None)
+        except Exception as exc:
+            handled.append(exc)
+        active.response(response)
+        return GLib.SOURCE_REMOVE
+
+    timer = GLib.timeout_add(10, respond)
+    button.clicked()
+    if not handled:
+        GLib.source_remove(timer)
+        raise AssertionError(f"{button.get_label()} did not open a dialog")
+    if handled[0]:
+        raise handled[0]
+
+
+def select(window, id_):
+    # The same TreeView selection signal as clicking a row.
+    row = next(row for row in window.rows if row[0] == id_)
+    window.task_list.set_cursor(row.path)
+    wait(window, f"load worktree {id_}", lambda: (window.task or {}).get("id") == id_)
+    assert window.task["attempt"] == 1
+    assert "Worktree:" in detail(window)
+    return Path(window.task["path"]).resolve(strict=True)
+
+
+def read_test(window, name):
+    wait(window, "enable the recorded test button", window.tests_button.get_sensitive)
+    window.tests_button.clicked()
+
+    def reported():
+        return any(row.get("name") == name for row in (window.task.get("tests") or {}).get("build", []))
+
+    wait(window, f"read {name} evidence", reported)
+    assert name in detail(window)
+    return next(row for row in window.task["tests"]["build"] if row["name"] == name)
+
+
+def load_changes(window, file):
+    assert window.diff_button.get_sensitive()
+    window.diff_button.clicked()
+    wait(window, f"show {file} diff", lambda: (
+        (window.task or {}).get("stamp")
+        and file in window.task.get("changes", {}).get("files", [])
+        and file in detail(window)
+    ))
+
+
+def scoped_workflow(window, manifest):
+    repo = Path(manifest["project"])
+    cases = {item["case"]: item["id"] for item in manifest["fixtures"]}
+    heads = git(repo, "rev-parse", "HEAD")
+    map_bytes = Path(manifest["map"]).read_bytes()
+    assert not git(repo, "status", "--porcelain")
+
+    def unchanged():
+        assert git(repo, "rev-parse", "HEAD") == heads
+        assert not git(repo, "status", "--porcelain")
+        assert Path(manifest["map"]).read_bytes() == map_bytes
+
+    wait(window, "map a native window and receive the projects' five tasks", lambda: (
+        window.get_mapped() and window.get_window() is not None
+        and window.project and len(window.rows) == 5
+    ))
+    assert {row[0] for row in window.rows} == {id_ for case, id_ in cases.items() if case != "foreign"}
+    assert Path(window.project["repo"]).resolve() == repo
+    if hasattr(window, "worktrees_page"):
+        window.pages.set_current_page(window.worktrees_page)
+    wait(window, "show the native task list", window.task_list.get_mapped)
+    assert "验收" in window.summary.get_text()
+    missing = select(window, cases["missing"])
+    assert not window.run_stage_button.get_sensitive()
+    assert not window.accept_button.get_sensitive()
+    assert window.task["executionBlocked"] == "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
+    assert "Automated stages disabled" in detail(window)
+    proof = read_test(window, "missing-check")
+    assert proof["hasCommand"] is False and proof["exitCode"] is None and proof["report"] is None
+    assert not (missing.parent / "test-results").exists()
+    unchanged()
+
+    stale = select(window, cases["stale"])
+    assert stale != missing
+    worktrees = git(repo, "worktree", "list", "--porcelain", "-z").split("\0")
+    assert worktrees.count(f"worktree {stale}") == 1
+    assert worktrees.count(f"worktree {missing}") == 1
+    missing_text = (missing / "missing.txt").read_bytes()
+    stale_text = (stale / "stale.txt").read_bytes()
+    assert (stale / "missing.txt").read_bytes() != missing_text
+    assert (missing / "stale.txt").read_bytes() != stale_text
+    assert not window.task["tests"], "the previously selected worktree's tests must clear"
+    assert read_test(window, "stale-check")["tone"] == "warn"
+    load_changes(window, "stale.txt")
+    # Complete-but-expired recorded review is refused by the actual host. The
+    # window may instead make it unavailable earlier as long as it cannot apply.
+    if window.accept_button.get_sensitive():
+        previous_errors = len(window.host_errors)
+        dialog(window, window.accept_button, lambda _: Gtk.ResponseType.ACCEPT)
+        wait(window, "reject stale acceptance", lambda: (
+            len(window.host_errors) > previous_errors
+            and window.task and window.task.get("running") is None
+        ))
+    assert window.task["receipt"] is False and window.task["merge"] is None
+    assert not window.confirm_merge_button.get_sensitive()
+    unchanged()
+
+    current = select(window, cases["not-applicable"])
+    load_changes(window, "not-applicable.txt")
+    dialog(window, window.manual_button, lambda _: Gtk.ResponseType.ACCEPT)
+    assert "reason" in window.status.get_text().lower()
+    assert window.task["next"] == "review"
+    unchanged()
+
+    def review(form):
+        check, = [w for w in descendants(form) if isinstance(w, Gtk.CheckButton)]
+        reason, = [w for w in descendants(form) if isinstance(w, Gtk.Entry)]
+        check.set_active(True)
+        reason.set_text("Compared the displayed fixture changes.")
+        return Gtk.ResponseType.ACCEPT
+
+    dialog(window, window.manual_button, review)
+    wait(window, "manual review recorded", lambda: window.task.get("next") == "accept")
+    # Recording the review changes the journal version. Ask for a fresh
+    # reviewed snapshot rather than reusing the previous stamp.
+    if not window.task.get("stamp"):
+        load_changes(window, "not-applicable.txt")
+    dialog(window, window.accept_button, lambda _: Gtk.ResponseType.ACCEPT)
+    wait(window, "verified preview, but not integration", lambda: (
+        window.task.get("receipt") and window.task.get("merge")
+    ))
+    if not window.task.get("stamp"):
+        load_changes(window, "not-applicable.txt")
+    assert window.confirm_merge_button.get_sensitive()
+    assert window.task["receipt"] is True
+    preview = window.task["merge"]
+    assert preview["target"] == "qa-ledger" and preview["base"] == heads
+    assert preview["files"] == ["not-applicable.txt"] and preview["external"] is None
+    unchanged()
+
+    def discard(form):
+        assert not form.get_widget_for_response(Gtk.ResponseType.ACCEPT).get_sensitive()
+        return Gtk.ResponseType.REJECT
+
+    dialog(window, window.confirm_merge_button, discard)
+    wait(window, "discard preview", window.merge_preview_button.get_sensitive)
+    assert not window.task["merge"]
+    unchanged()
+
+    window.merge_preview_button.clicked()
+    wait(window, "fresh preview", lambda: window.task.get("merge"))
+    if not window.task.get("stamp"):
+        load_changes(window, "not-applicable.txt")
+    assert window.confirm_merge_button.get_sensitive()
+    unchanged()
+    message = "Apply the exact reviewed GTK fixture"
+
+    def confirm(form):
+        entry, = [w for w in descendants(form) if isinstance(w, Gtk.Entry)]
+        entry.set_text(message)
+        assert form.get_widget_for_response(Gtk.ResponseType.ACCEPT).get_sensitive()
+        return Gtk.ResponseType.ACCEPT
+
+    dialog(window, window.confirm_merge_button, confirm)
+    wait(window, "integration completed", lambda: (
+        ((window.task or {}).get("outcome") or {}).get("kind") == "merged"
+    ))
+    assert git(repo, "rev-parse", "HEAD^") == heads
+    assert git(repo, "log", "-1", "--format=%s") == message
+    assert git(repo, "diff", "--name-only", heads, "HEAD") == "not-applicable.txt"
+    assert (current / "not-applicable.txt").read_bytes() == (repo / "not-applicable.txt").read_bytes()
+    assert (missing / "missing.txt").read_bytes() == missing_text
+    assert (stale / "stale.txt").read_bytes() == stale_text
+    assert Path(manifest["map"]).read_bytes() == map_bytes
+    assert not git(repo, "status", "--porcelain")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("host", type=Path)
+    parser.add_argument("seed", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="coevon 验收 ") as temporary:
+        root = Path(temporary).resolve()
+        os.environ["COEVON_HOME"] = str(root / "coevon-home")
+        os.environ["ARCHMAP_DESKTOP_STATE"] = str(root / "state" / "workspace.json")
+        os.environ["ARCHMAP_EXTENSIONS"] = "strict"
+        os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+        os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+        for name in ("ACTIVITY_ROOT", "DATA_DIR", "LEGACY_DATA_DIR"):
+            os.environ["ARCHMAP_" + name] = str(root / name.lower())
+        manifest = json.loads(subprocess.check_output(
+            [str(args.seed.resolve(strict=True)), str(root / "fixture")],
+            text=True, encoding="utf-8", timeout=90,
+        ))
+        os.environ["ARCHMAP_TASK_ROOT"] = manifest["tasks"]
+        app = Gtk.Application(application_id="io.github.rockpunkgod.Coevon.WorkflowSmoke",
+                              flags=Gio.ApplicationFlags.NON_UNIQUE)
+        assert app.register(None)
+        window = ObservedWindow(app, SimpleNamespace(
+            host=args.host.resolve(strict=True), map=Path(manifest["map"]), repo=Path(manifest["project"]),
+        ))
+        window.show_all()
+        try:
+            scoped_workflow(window, manifest)
+        finally:
+            window.closing()
+            window.destroy()
+            if window.host:
+                assert window.host.proc.wait(timeout=15) == 0, "host did not close normally"
+        print("GTK native window: native task selection, Git worktree isolation, read-only tests, "
+              "stale review refusal, explicit review and integration passed")
+
+
+if __name__ == "__main__":
+    main()
