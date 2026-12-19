@@ -22,6 +22,7 @@ private enum OraclePhase: String {
     case orphanRecovered = "orphan-recovered"
     case orphanRetried = "orphan-retried"
     case returnedRetried = "returned-retried"
+    case historyRead = "history-read"
     case unchanged, reviewed, preview, merged
     case revertPreview = "revert-preview"
     case revertCancelled = "revert-cancelled"
@@ -56,6 +57,10 @@ private final class WindowDriver {
         "revert.cancel": "Cancel preview",
         "revert.apply": "Apply revert",
         "worktree.diff": "Load changes",
+        "worktree.history": "Task history…",
+        "history.latest": "Latest", "history.newer": "Newer",
+        "history.older": "Older", "history.earliest": "Earliest",
+        "history.read-stage": "Read delivery changes", "history.close": "Close",
         "worktree.manual": "Review stage…",
         "worktree.accept": "Review acceptance…",
         "worktree.preview": "Prepare merge preview…",
@@ -334,10 +339,62 @@ final class WorkflowTests: XCTestCase {
         XCTAssertFalse(ui.element("worktree.integrate").isEnabled)
         try ui.check(.unchanged)
 
+        // A and B both dispatch stage "build" but their read-only history is
+        // different. On A, unlike the saved delivery, live bytes were edited.
+        try ui.click("worktree.history")
+        try ui.waitForText("history.task", f.id("stale"), "Round: 1")
+        try ui.waitForText("history.page", "Latest journal entries", "Page 1 of 2")
+        try ui.waitForText("history.log", "Stale history observation 30")
+        XCTAssertFalse(ui.text("history.log").contains("Stale history observation 01"))
+        try ui.click("history.older")
+        try ui.waitForText("history.page", "Earlier journal entries", "Page 2 of 2")
+        try ui.waitForText("history.log", "Stale history observation 01")
+        XCTAssertFalse(ui.text("history.log").contains("Stale history observation 30"))
+        try ui.click("history.newer")
+        try ui.waitForText("history.log", "Stale history observation 30")
+        try ui.click("history.earliest")
+        try ui.waitForText("history.log", "Stale history observation 01")
+        try ui.click("history.latest")
+        try ui.waitForText("history.log", "Stale history observation 30")
+        try ui.click("history.read-stage")
+        try ui.waitForText("history.diff-heading", "Stage build delivery changes", "historical")
+        try ui.waitForText("history.diff", "stale.txt", "+synthetic delivery: stale")
+        XCTAssertFalse(ui.text("history.diff").contains("edited after the test and independent review"))
+        try ui.check(.historyRead)
+        try ui.click("history.close")
+        try ui.wait("hide archive evidence from the live worktree and revoke its review proof") {
+            !ui.element("history.close").exists && !ui.text("worktree.detail").contains("Change preview")
+                && !ui.element("worktree.accept").isEnabled
+        }
+        try ui.diff("edited after the test and independent review")
+        XCTAssertFalse(ui.text("worktree.detail").contains("+synthetic delivery: stale"))
+
+        try ui.select("missing")
+        try ui.click("worktree.history")
+        try ui.waitForText("history.task", f.id("missing"), "Round: 1")
+        try ui.waitForText("history.log", "Missing history observation 01")
+        XCTAssertFalse(ui.text("history.log").contains("Stale history observation"))
+        XCTAssertFalse(ui.element("history.older").isEnabled)
+        try ui.waitForText("history.diff", "Select a stage and read its saved delivery")
+        try ui.click("history.read-stage")
+        try ui.waitForText("history.diff", "missing.txt", "+synthetic delivery: missing")
+        XCTAssertFalse(ui.text("history.diff").contains("stale.txt"))
+        try ui.check(.historyRead)
+        try ui.click("history.close")
+
         // Manual role "audit" independently reviews an existing delivery. No
         // model or unverified executor participates. A stage review alone must
         // never accept the task, commit a file, or change the target repository.
         try ui.select("not-applicable")
+        try ui.diff("synthetic delivery: not-applicable")
+        XCTAssertTrue(ui.element("worktree.manual").isEnabled)
+        try ui.click("worktree.history")
+        try ui.waitForText("history.diff", "No saved change snapshot for this task")
+        XCTAssertFalse(ui.element("history.read-stage").isEnabled)
+        try ui.click("history.close")
+        try ui.wait("history alone cannot retain a previously verified live snapshot") {
+            !ui.element("history.close").exists && !ui.element("worktree.manual").isEnabled
+        }
         try ui.diff("synthetic delivery: not-applicable")
         try ui.click("worktree.manual")
         try ui.click("stage.pass")

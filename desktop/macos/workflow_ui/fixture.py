@@ -11,6 +11,7 @@ import selectors
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -92,6 +93,86 @@ def check_lifecycle(tasks, cases, before, step):
         assert events == expected_events, (case, step, events)
 
 
+HISTORY_PHASE = "history-read"
+HISTORY_CASES = {"stale": 30, "missing": 1}
+
+
+def seed_history(tasks, cases):
+    """Populate only new disposable test ledgers before any boundary is recorded.
+
+    Use an isolated Git index for the actual before/after patch. The product
+    still independently authenticates the saved StageDiff, binds it to its
+    selected receipt and reads its ordinary SQLite journal through the host.
+    """
+    for case, count in HISTORY_CASES.items():
+        id_ = cases[case]
+        folder = (tasks / id_).resolve(strict=True)
+        assert folder.parent == tasks and folder.name == id_
+        work = folder / "work"
+        member = f"{case}.txt"
+        delivered = f"synthetic delivery: {case}\n".encode("ascii")
+        assert git(work, "show", f"HEAD:{member}") == b"synthetic Git baseline\n"
+        expected_current = b"edited after the test and independent review\n" if case == "stale" else delivered
+        assert (work / member).read_bytes() == expected_current
+        before = git(work, "rev-parse", "HEAD^{tree}").decode("ascii").strip()
+        with tempfile.TemporaryDirectory(prefix="appkit-history-index-", dir=folder) as fresh:
+            # Only the fixture's local Git object database and this disposable
+            # index can be written. Never touch either checkout's real index.
+            env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+            env.update(GIT_OPTIONAL_LOCKS="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                       GIT_INDEX_FILE=str(Path(fresh) / "index"))
+            def index_git(*args, data=None):
+                return subprocess.check_output(["git", "-C", str(work), *args], input=data, env=env, timeout=15)
+            index_git("read-tree", before)
+            blob = index_git("hash-object", "-w", "--stdin", data=delivered).decode("ascii").strip()
+            index_git("update-index", "--cacheinfo", f"100644,{blob},{member}")
+            after = index_git("write-tree").decode("ascii").strip()
+            changes = index_git("diff", "--no-ext-diff", "--no-textconv", before, after, "--", member)
+        assert 0 < len(changes) < 48 * 1024 and (b"+" + delivered) in changes
+        assert git(work, "show", f"{after}:{member}") == delivered
+        patch = folder / "stage-appkit-history.patch"
+        with patch.open("xb") as stream:
+            stream.write(changes)
+        db = folder / "v31.sqlite"
+        assert db.is_file() and not db.is_symlink()
+        with closing(sqlite3.connect(db, timeout=5)) as conn, conn:
+            rev, raw = conn.execute("SELECT rev,state FROM v31_tasks WHERE task=?", (id_,)).fetchone()
+            state = json.loads(raw)
+            delivery = state["deliveries"]["build"]
+            assert state["plan"]["task"] == id_ and state["attempt"] == 1
+            assert delivery.get("diff") is None and delivery["files"] == [member] and 0 < rev <= 18
+            delivery["diff"] = {"before": before, "after": after, "truncated": False,
+                                "file": patch.name, "hash": "sha256:" + digest(changes)}
+            rows = []
+            for i in range(1, count + 1):
+                event = {"stage_id": "build", "role_id": "fixture", "agent": "fixture", "steps": [],
+                         "source": "manual", "kind": "fixture_history_observed",
+                         "payload": {"reason": f"{case.capitalize()} history observation {i:02d}"}}
+                rows.append((id_, rev+i, 1, json.dumps(event)))
+            conn.executemany("INSERT INTO v31_activity(task,seq,attempt,body) VALUES(?,?,?,?)", rows)
+            row = conn.execute("UPDATE v31_tasks SET rev=?,state=? WHERE task=? AND rev=?",
+                               (rev+count, json.dumps(state), id_, rev))
+            assert row.rowcount == 1
+
+
+def history_baseline(tasks, cases):
+    baseline = {}
+    for case in HISTORY_CASES:
+        id_ = cases[case]
+        folder = tasks / id_
+        db = (folder / "v31.sqlite").resolve(strict=True)
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=5)) as conn:
+            conn.execute("PRAGMA query_only=ON")
+            conn.execute("BEGIN")
+            revision, state = conn.execute("SELECT rev,state FROM v31_tasks WHERE task=?", (id_,)).fetchone()
+            entries = [list(row) for row in conn.execute(
+                "SELECT seq,attempt,at,body FROM v31_activity WHERE task=? ORDER BY seq", (id_,)
+            )]
+        baseline[case] = {"revision": revision, "state": state, "entries": entries,
+                          "patch": digest((folder / "stage-appkit-history.patch").read_bytes())}
+    return baseline
+
+
 def setup(root, bundle, seed, destination):
     root, bundle = root.resolve(strict=True), bundle.resolve(strict=True)
     with (bundle / "Contents/Info.plist").open("rb") as f:
@@ -114,6 +195,7 @@ def setup(root, bundle, seed, destination):
         "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
     }
     Path(env["HOME"]).mkdir()
+    seed_history(tasks, cases)
     baseline = {case: checkout(tasks / id_ / "work") for case, id_ in cases.items()}
     baseline["map_digest"] = digest(Path(spec["map"]).read_bytes())
     baseline["primary"] = checkout(repo)
@@ -125,6 +207,7 @@ def setup(root, bundle, seed, destination):
     manifest = {
         **spec, "cases": cases, "app": str(bundle), "environment": env, "root": str(root),
         "baseline": baseline, "oracleNonce": secrets.token_hex(16),
+        "historyBaseline": history_baseline(tasks, cases),
         "lifecycleBaseline": {case: lifecycle_state(tasks, cases[case]) for case in ("orphan", "returned")},
     }
     destination.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
@@ -203,13 +286,14 @@ def check_revert(phase, spec, repo, tasks, cases, result, entries):
 
 
 def check(config, phase):
-    if phase not in LIFECYCLE_PHASES and phase not in ("unchanged", "reviewed", "preview", "merged", *REVERT_PHASES):
+    if phase not in LIFECYCLE_PHASES and phase not in ("unchanged", HISTORY_PHASE, "reviewed", "preview", "merged", *REVERT_PHASES):
         raise ValueError(f"Unknown fixture phase: {phase}")
     spec = json.loads(config.read_text(encoding="utf-8"))
     repo, tasks = Path(spec["project"]), Path(spec["tasks"])
     cases, before = spec["cases"], spec["baseline"]
     check_lifecycle(tasks, cases, spec["lifecycleBaseline"], LIFECYCLE_PHASES.get(phase, 3))
-    integration_phase = "unchanged" if phase in LIFECYCLE_PHASES else phase
+    integration_phase = "unchanged" if phase in LIFECYCLE_PHASES or phase == HISTORY_PHASE else phase
+    assert history_baseline(tasks, cases) == spec["historyBaseline"], "read-only history changed journal or saved patch"
     if phase in REVERT_PHASES:
         integration_phase = "merged"
     current = "not-applicable"
@@ -255,7 +339,8 @@ def check(config, phase):
 # Match WorkflowTests.swift: no native acceptance or integration may proceed
 # until the shell positively verifies the previous boundary against Git/SQLite.
 ORACLE_PHASES = ("lifecycle-before", "orphan-recovered", "orphan-recovered", "orphan-retried",
-                 "returned-retried", "unchanged", "unchanged", "unchanged", "reviewed", "reviewed",
+                 "returned-retried", "unchanged", "unchanged", HISTORY_PHASE, HISTORY_PHASE, "unchanged",
+                 "reviewed", "reviewed",
                  "preview", "preview", "preview", "merged", "revert-preview", "revert-cancelled",
                  "revert-preview", "revert-cancelled", "revert-preview", "reverted")
 

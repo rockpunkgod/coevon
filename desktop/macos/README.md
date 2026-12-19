@@ -26,6 +26,10 @@ open -n "/tmp/Coevon.app" --args --map "/absolute/project map.json" --repo "/abs
 4. A successful dispatch selects the worktree opened by the host, not the
    newest-looking row. Select another worktree to inspect its own round,
    changes, tests and acceptance. Review sheets name the worktree and round.
+   **Task history…** shows the selected task's paged journal and any saved
+   stage delivery diff. These are read-only historical records, not proof of
+   what is in the worktree now. After visiting history, use **Load changes**
+   again before reviewing or applying the current changes.
 5. Acceptance prepares a preview; it does not apply it. Integration requires
    a commit message and, when applicable, separate consent to write the
    external map. **Discard preview…** closes even an unusable preview without
@@ -67,5 +71,6 @@ rejects stale evidence, and uses the independent **manual** review role on a
 fresh delivery. Acceptance creates only a preview. Discarding a preview or
 opening the integration sheet must leave the checkout untouched; only the
 final explicit confirmation may commit the one reviewed file. Separate
-read-only Git and journal checks enforce each boundary. Everything happens in
-a temporary fixture. This does not run a provider or prove Unix confinement.
+read-only Git and journal checks enforce each boundary, including viewing
+two different tasks' saved stage diffs and paging their journals without
+changing the ledgers. Everything happens in a temporary fixture. This does not run a provider or prove Unix confinement.
