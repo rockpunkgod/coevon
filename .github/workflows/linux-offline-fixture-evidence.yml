@@ -108,8 +108,28 @@ jobs:
             --output "$source_dir/$checksum" "$cdn/$checksum"
           curl "${curl_flags[@]}" --max-time 35 --max-filesize 1048576 \
             --output "$source_dir/fedora.gpg" https://fedoraproject.org/fedora.gpg
-          curl "${curl_flags[@]}" --max-time 155 --max-filesize 734003200 \
-            --output "$source_dir/$image" "$cdn/$image"
+          image_path="$source_dir/$image"
+          image_part="$image_path.part"
+          trap 'rm -f -- "$image_part"' EXIT
+          # Bound both attempts together. Only a short body (curl 18) gets one clean retry.
+          timeout --kill-after=2s 240s bash -euo pipefail -s -- \
+            "$image_part" "$cdn/$image" "${curl_flags[@]}" <<'FETCH_FEDORA_IMAGE'
+          part="$1"
+          url="$2"
+          shift 2
+          if curl "$@" --max-time 155 --max-filesize 734003200 --output "$part" "$url"; then
+            exit 0
+          else
+            rc=$?
+          fi
+          if (( rc != 18 )); then
+            exit "$rc"
+          fi
+          rm -f -- "$part"
+          echo 'Fedora image transfer ended early; retrying once from the beginning.' >&2
+          curl "$@" --retry 0 --max-time 120 --max-filesize 734003200 --output "$part" "$url"
+          FETCH_FEDORA_IMAGE
+          mv -T -- "$image_part" "$image_path"
       - name: Measure the disposable Fedora fixture only
         id: measurement
         timeout-minutes: 22
