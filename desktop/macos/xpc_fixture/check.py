@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = Path(__file__).resolve().parent
 GATE = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
@@ -39,6 +40,30 @@ OPEN = Path("/usr/bin/open")
 CLANG = Path("/usr/bin/clang")
 XCODE_SELECT = Path("/usr/bin/xcode-select")
 
+COMPILER_LIMIT = 8192
+COMPILER_MAX_ITEMS = 4
+COMPILER_PHASES = {"compile XPC service": "service", "compile peer-pinning fixture host": "host"}
+# Match only locations in this fixture or classify as toolchain without a location.
+CLANG_LOCATION = re.compile(
+    rb"^(.+):([1-9][0-9]{0,3}):([1-9][0-9]{0,2}): (?:fatal )?error: (.+)$"
+)
+CLANG_DRIVER = re.compile(rb"^clang(?:-[0-9]{1,3})?: (?:fatal )?error: (.+)$")
+DIAGNOSTIC_KINDS = (
+    ("undeclared-function", (b"call to undeclared function", b"implicit declaration of function")),
+    ("undeclared-identifier", (b"use of undeclared identifier",)),
+    ("unknown-type", (b"unknown type name",)),
+    ("deprecated-api", (b"deprecated",)),
+    ("unavailable-api", (b"is unavailable", b"is only available", b"-wunguarded-availability")),
+    ("incompatible-type", (b"incompatible ", b"implicit conversion", b"cannot initialize", b"not assignable")),
+    ("retain-cycle", (b"retain cycle",)),
+    ("bad-option", (b"unknown argument", b"unsupported option", b"unknown warning option")),
+    ("missing-input", (b"file not found", b"no such file or directory")),
+    ("syntax", (b"expected ", b"extraneous ", b"unterminated ")),
+    ("unused", (b"unused",)),
+    ("undefined-symbols", (b"undefined symbols", b"symbol(s) not found")),
+    ("linker", (b"linker command failed",)),
+)
+
 
 class Unavailable(Exception):
     pass
@@ -46,6 +71,12 @@ class Unavailable(Exception):
 
 class Failed(Exception):
     pass
+
+
+class CompilerFailed(Failed):
+    def __init__(self, phase, code, diagnostics):
+        super().__init__(f"{phase}: exit {code}")
+        self.diagnostics = diagnostics
 
 
 def receipt_observations(report, nonce):
@@ -92,6 +123,88 @@ def tool(args, phase, env, cwd, timeout=30, *, capture_stderr=False):
     if out.returncode:
         raise Failed(f"{phase}: exit {out.returncode}")
     return out.stderr if capture_stderr else out.stdout
+
+
+def diagnostic_kind(message):
+    lower = message.lower()
+    if b"not found" in lower:
+        if b"framework" in lower:
+            return "missing-framework"
+        if b"library" in lower:
+            return "missing-library"
+    for kind, needles in DIAGNOSTIC_KINDS:
+        if any(needle in lower for needle in needles):
+            return kind
+    return "other"
+
+
+def compiler_diagnostics(raw, truncated, phase, probe, header):
+    """Project bounded compiler bytes to identifier-free synthetic evidence."""
+    fixture = {os.fsencode(probe): "probe", os.fsencode(header): "generated-input"}
+    items = []
+    if truncated and not raw.endswith(b"\n"):
+        raw, _, _ = raw.rpartition(b"\n")
+    for line in raw.splitlines():
+        match = CLANG_LOCATION.fullmatch(line)
+        if match is not None:
+            path, row, col, message = match.groups()
+            source = fixture.get(path, "toolchain")
+            row, col = int(row), int(col)
+            if source == "toolchain" or row > 2000 or col > 512:
+                source, row, col = "toolchain", 0, 0
+        else:
+            driver = CLANG_DRIVER.fullmatch(line)
+            if driver is not None:
+                message = driver[1]
+            elif line.startswith(b"ld: ") and diagnostic_kind(line[4:]) != "other":
+                message = line[4:]
+            else:
+                continue
+            source, row, col = "toolchain", 0, 0
+        item = {"source": source, "line": row, "column": col, "kind": diagnostic_kind(message)}
+        if item not in items:
+            if len(items) == COMPILER_MAX_ITEMS:
+                truncated = True
+                break
+            items.append(item)
+    return {"stage": COMPILER_PHASES[phase], "truncated": truncated, "items": items}
+
+
+def compile_fixture(args, phase, env, cwd, probe, header, timeout=30):
+    # Clang diagnostics can contain paths, source fragments and build-time
+    # values. Drain the pipe to avoid blocking the compiler, keep only a bounded
+    # prefix in memory, and never print, persist or return its raw bytes.
+    if phase not in COMPILER_PHASES:
+        raise ValueError("invalid synthetic compiler phase")
+    captured = bytearray()
+    truncated = False
+    deadline = time.monotonic() + timeout
+    try:
+        with subprocess.Popen(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as proc:
+            try:
+                reader = proc.stderr.fileno()
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not select.select([reader], [], [], remaining)[0]:
+                        raise Failed(f"{phase}: timed out")
+                    block = os.read(reader, 4096)
+                    if not block:
+                        break
+                    left = COMPILER_LIMIT - len(captured)
+                    truncated |= len(block) > left
+                    captured.extend(block[:left])
+                code = proc.wait(timeout=max(0, deadline - time.monotonic()))
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    except subprocess.TimeoutExpired:
+        raise Failed(f"{phase}: timed out") from None
+    except OSError:
+        raise Failed(f"{phase}: could not start") from None
+    if code:
+        evidence = compiler_diagnostics(captured, truncated, phase, probe, header)
+        raise CompilerFailed(phase, code, evidence) from None
 
 
 def bundle_info(path, name, identifier, kind):
@@ -155,9 +268,12 @@ def build(root, env, nonce, port):
         f"#define FIXTURE_PORT {port}\n#define FIXTURE_DEV {st.st_dev}ULL\n"
         f"#define FIXTURE_INO {st.st_ino}ULL\n", encoding="ascii",
     )
+    probe = HERE / "probe.m"
     compile_args = [CLANG, "-fobjc-arc", "-fblocks", "-O2", "-Wall", "-Wextra", "-Werror",
-                    "-framework", "Foundation", "-include", header, HERE / "probe.m"]
-    tool([*compile_args, "-DFIXTURE_SERVICE=1", "-o", worker], "compile XPC service", env, root)
+                    "-ferror-limit=4", "-fno-caret-diagnostics", "-fno-color-diagnostics",
+                    "-framework", "Foundation", "-include", header, probe]
+    compile_fixture([*compile_args, "-DFIXTURE_SERVICE=1", "-o", worker], "compile XPC service",
+                    env, root, probe, header)
     entitlements = root / "service-entitlements.plist"
     expected = {"com.apple.security.app-sandbox": True}
     with entitlements.open("xb") as stream:
@@ -171,7 +287,8 @@ def build(root, env, nonce, port):
     with header.open("a", encoding="ascii") as stream:
         stream.write(f"#define FIXTURE_SERVICE_REQUIREMENT {fixed_c_string(requirement)}\n"
                      f"#define FIXTURE_WRONG_REQUIREMENT {fixed_c_string(wrong)}\n")
-    tool([*compile_args, "-lproc", "-o", parent], "compile peer-pinning fixture host", env, root)
+    compile_fixture([*compile_args, "-lproc", "-o", parent], "compile peer-pinning fixture host",
+                    env, root, probe, header)
     tool([HOST_CODESIGN, "--sign", "-", "--timestamp=none", app], "ad-hoc sign fixture host", env, root)
     verify_entitlements(service, expected, root, env)
     verify_entitlements(app, {}, root, env)
@@ -296,6 +413,9 @@ def main():
     except Unavailable as exc:
         report.update(status="unsupported", reason=str(exc))
         code = 77
+    except CompilerFailed as exc:
+        report.update(status="failed", reason=str(exc), compiler=exc.diagnostics)
+        code = 1
     except (Failed, OSError, KeyError, ValueError, UnicodeError) as exc:
         report.update(status="failed", reason=str(exc) if isinstance(exc, Failed) else type(exc).__name__)
         code = 1

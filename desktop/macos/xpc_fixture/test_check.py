@@ -104,6 +104,54 @@ class Results(unittest.TestCase):
             with self.subTest(name=name, size=len(output)), self.assertRaises(fixture.Failed):
                 fixture.peer_requirements(output, name)
 
+    def test_compile_reports_only_synthetic_locations_and_fixed_kinds(self):
+        probe = Path("/fixture-secret/probe.m")
+        header = Path("/fixture-secret/DF123/FixtureInput.h")
+        raw = (
+            b"In file included from /do-not-log/include.h:1:\n"
+            b"/fixture-secret/probe.m:145:11: error: use of undeclared identifier 'private_value'\n"
+            b"/fixture-secret/DF123/FixtureInput.h:4:9: fatal error: private-header file not found\n"
+            b"/sdk-secret/header.h:1:2: error: 'private_name' is deprecated [-Werror,-Wdeprecated-declarations]\n"
+            b"ld: library 'private-name' not found\n"
+            b"clang: error: linker command failed with exit code 1\n"
+        )
+        data = fixture.compiler_diagnostics(raw, False, "compile XPC service", probe, header)
+        self.assertEqual(data, {"stage": "service", "truncated": True, "items": [
+            {"source": "probe", "line": 145, "column": 11, "kind": "undeclared-identifier"},
+            {"source": "generated-input", "line": 4, "column": 9, "kind": "missing-input"},
+            {"source": "toolchain", "line": 0, "column": 0, "kind": "deprecated-api"},
+            {"source": "toolchain", "line": 0, "column": 0, "kind": "missing-library"},
+        ]})
+        self.assertNotIn("private", json.dumps(data))
+        self.assertNotIn("secret", json.dumps(data))
+        truncated = fixture.compiler_diagnostics(
+            bytes(probe) + b":300:5: error: call to undeclared function 'never_printed'",
+            True, "compile peer-pinning fixture host", probe, header,
+        )
+        self.assertEqual(truncated, {"stage": "host", "truncated": True, "items": []})
+
+    @unittest.skipUnless(os.name == "posix", "compiler capture uses an ordinary POSIX pipe")
+    def test_compile_capture_is_bounded_and_preserves_a_nonzero_exit(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            probe, header = root / "probe.m", root / "FixtureInput.h"
+            first = bytes(probe) + b":21:6: error: private source is incompatible with private input\n"
+            code = ("import os,sys;"
+                    f"os.write(2, {first!r});os.write(2,b'SECRET\\n' * 20000);sys.exit(3)")
+            with self.assertRaises(fixture.CompilerFailed) as failure:
+                fixture.compile_fixture([sys.executable, "-I", "-B", "-c", code],
+                                        "compile XPC service", {}, root, probe, header, timeout=6)
+            self.assertEqual(str(failure.exception), "compile XPC service: exit 3")
+            self.assertEqual(failure.exception.diagnostics,
+                             {"stage": "service", "truncated": True, "items": [
+                                 {"source": "probe", "line": 21, "column": 6, "kind": "incompatible-type"},
+                             ]})
+            fixture.compile_fixture([sys.executable, "-I", "-B", "-c", "import os;os.write(2,b'private')"],
+                                    "compile XPC service", {}, root, probe, header, timeout=6)
+            with self.assertRaisesRegex(fixture.Failed, "timed out"):
+                fixture.compile_fixture([sys.executable, "-I", "-B", "-c", "import time;time.sleep(2)"],
+                                        "compile XPC service", {}, root, probe, header, timeout=0.1)
+
     def test_signed_profile_must_be_exact(self):
         expected = {"com.apple.security.app-sandbox": True}
         bundle = Path("synthetic.xpc")
