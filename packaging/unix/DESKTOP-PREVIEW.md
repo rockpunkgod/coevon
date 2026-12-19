@@ -12,8 +12,10 @@ The native window, its matching host and the pinned code reader are in the same 
    introspection bindings (Debian/Ubuntu: `python3-gi` and `gir1.2-gtk-3.0`).
    From a working Wayland or X11 session, run `./coevon-desktop` in the extracted directory. Optional:
    `./coevon-desktop --map "/path/to/map.json" --repo "/path/to/repo"`.
-   On macOS, open the extracted `Coevon.app` on its matching architecture.
-   This preview is not Developer ID signed or notarized.
+   The AppKit desktop preview targets macOS 15.0 or later on its matching architecture.
+   This is the package's declared floor, not certification for every Mac or a
+   promise that an unsigned download opens through Gatekeeper. The preview is
+   not Developer ID signed or notarized.
 
 Git is needed for project and worktree operations. Do not remove the files beside the
 launcher or inside the macOS bundle. No system-wide install is performed. Automated
@@ -31,8 +33,10 @@ Use the archive's label (`linux-x86_64`, `linux-arm64`, `macos-x86_64` or
 `macos-arm64`); the verifier does not need a machine of that architecture.
 It checks the archive name, exact file manifest and permissions, package
 layout, native entry point CPU headers, and the pinned code reader digest.
-Its JSON confirms archive structure only. A checksum alongside the archive
-is not a signing identity.
+For macOS, the declared floor must cover the macOS 15 preview baseline and
+the actual Mach-O minimum versions for the app, host, and pinned reader.
+The JSON reports those versions, not runtime or Gatekeeper compatibility.
+A checksum alongside the archive is not a signing identity.
 
 The [native preview CI](../../.github/workflows/desktop-native-preview.yml)
 also extracts the archives into a fresh directory and runs the actual entries.

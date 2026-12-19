@@ -9,6 +9,7 @@ import platform
 import plistlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -23,12 +24,24 @@ from package import ROOT, pin, sha, source_epoch, windows_package, write_tar
 MAX_ARCHIVE = 256 << 20
 MAX_PAYLOAD = 512 << 20
 MAX_MEMBERS = 4096
+MACOS_PREVIEW_MINIMUM = (15, 0, 0)
+MAX_MACHO_COMMAND_BYTES = 1 << 20
+LC_VERSION_MIN_MACOSX = 0x24
+LC_BUILD_VERSION = 0x32
+OTHER_LEGACY_VERSION_COMMANDS = {0x25, 0x2F, 0x30}  # iOS, tvOS, watchOS
 LICENSE_TEXT = re.compile(r"third-party/texts/([0-9a-f]{64})\.txt")
 RELATIVE_NAME = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
 
 
 class PreviewError(ValueError):
     """A supplied archive does not match the generated preview format."""
+
+
+class UniquePlistKeys(dict):
+    def __setitem__(self, key, value):
+        if key in self:
+            raise PreviewError("Duplicate AppKit bundle metadata key")
+        super().__setitem__(key, value)
 
 
 def preview_version():
@@ -60,6 +73,69 @@ def check_header(header, label):
         raise PreviewError("A native entry point has the wrong platform or CPU header")
 
 
+def macos_macho_prefix(read, size, label):
+    # The per-architecture previews contain thin, 64-bit, little-endian
+    # executables. Read their complete, bounded command table, not segments.
+    header = read(min(size, 32))
+    check_header(header, label)
+    file_type, count, command_bytes = struct.unpack_from("<III", header, 12)
+    if (file_type != 2 or not 0 < count <= min(4096, command_bytes // 8)
+            or not 0 < command_bytes <= min(MAX_MACHO_COMMAND_BYTES, size - len(header))):
+        raise PreviewError("Invalid Mach-O executable or load-command bounds")
+    commands = read(command_bytes)
+    offset, minimum = 0, None
+    for _ in range(count):
+        if len(commands) - offset < 8:
+            raise PreviewError("Incomplete Mach-O load command")
+        command, cmdsize = struct.unpack_from("<II", commands, offset)
+        if cmdsize < 8 or cmdsize % 8 or cmdsize > len(commands) - offset:
+            raise PreviewError("Invalid Mach-O load-command size")
+        if command == LC_BUILD_VERSION:
+            if cmdsize < 24:
+                raise PreviewError("Incomplete Mach-O build-version command")
+            platform_id, version, _sdk, tools = struct.unpack_from("<IIII", commands, offset + 8)
+            if platform_id != 1 or cmdsize != 24 + 8 * tools:  # PLATFORM_MACOS
+                raise PreviewError("Expected a Mac build-version command with valid tool records")
+        elif command == LC_VERSION_MIN_MACOSX:
+            if cmdsize != 16:
+                raise PreviewError("Invalid legacy Mac version command")
+            version, _sdk = struct.unpack_from("<II", commands, offset + 8)
+        elif command in OTHER_LEGACY_VERSION_COMMANDS:
+            raise PreviewError("Unexpected non-Mac platform version command")
+        else:
+            offset += cmdsize
+            continue
+        if minimum is not None or version >> 16 == 0:
+            raise PreviewError("Ambiguous or invalid Mach-O minimum system version")
+        minimum = (version >> 16, (version >> 8) & 0xFF, version & 0xFF)
+        offset += cmdsize
+    if offset != len(commands) or minimum is None:
+        raise PreviewError("Missing Mach-O minimum system version or unmatched command-table bytes")
+    return header + commands, minimum
+
+
+def macos_version_string(version):
+    parts = version if version[2] else version[:2]
+    return ".".join(map(str, parts))
+
+
+def macos_floor_evidence(plist, floors):
+    # This thin preview declares one floor with no architecture-specific override.
+    raw = plist.get("LSMinimumSystemVersion")
+    match = re.fullmatch(r"([1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,2})(?:\.(0|[1-9][0-9]{0,2}))?", raw) \
+        if isinstance(raw, str) else None
+    if match is None or "LSMinimumSystemVersionByArchitecture" in plist:
+        raise PreviewError("Expected one valid LSMinimumSystemVersion in AppKit bundle metadata")
+    version = tuple(int(part or "0") for part in match.groups())
+    if version[0] > 0xFFFF or any(part > 0xFF for part in version[1:]):
+        raise PreviewError("Invalid LSMinimumSystemVersion in AppKit bundle metadata")
+    required = max((MACOS_PREVIEW_MINIMUM, *floors.values()))
+    if version < required:
+        raise PreviewError(f"LSMinimumSystemVersion must cover the Mac preview floor {macos_version_string(required)}")
+    return {"macos_declared_minimum": macos_version_string(version),
+            "macos_binary_minimums": {name: macos_version_string(value) for name, value in floors.items()}}
+
+
 def verify_preview(archive, label):
     """Validate only bytes and layout, without extraction, signing, or launching anything."""
     version = preview_version()
@@ -74,7 +150,9 @@ def verify_preview(archive, label):
     reader_dir = PurePosixPath(host).parent / table["folder"]
     reader_path = (reader_dir / reader["binary"]).as_posix()
     executables = {ui, host, reader_path}
-    native_headers = {ui, host} if label.startswith("macos-") else {host}
+    macos = label.startswith("macos-")
+    macos_parts = {ui: "app", host: "host", reader_path: "reader"} if macos else {}
+    floors = {}
     required = {ui, host, metadata, reader_path, "LICENSE", "NOTICE", "DESKTOP-PREVIEW.md",
                 "third-party/dependencies.json", *((reader_dir / n).as_posix() for n in table["notices"])}
     manifest = plist = None
@@ -133,19 +211,24 @@ def verify_preview(archive, label):
                 size += member.size
                 if size > MAX_PAYLOAD:
                     raise PreviewError("Uncompressed preview exceeds the supported size")
-                if rel == "SHA256SUMS" or (rel == metadata and label.startswith("macos-")):
+                if rel == "SHA256SUMS" or (rel == metadata and macos):
                     if member.size > 1 << 20:
                         raise PreviewError("Oversized preview metadata")
                     body = exact(tar, member.size)
                     if rel == "SHA256SUMS":
                         manifest = body
                     else:
-                        plist = plistlib.loads(body)
+                        plist = plistlib.loads(body, dict_type=UniquePlistKeys)
                         files[rel] = hashlib.sha256(body).hexdigest()
                 else:
                     digest = hashlib.sha256()
                     left = member.size
-                    if rel in native_headers:
+                    if rel in macos_parts:
+                        prefix, floors[macos_parts[rel]] = macos_macho_prefix(
+                            lambda length: exact(tar, length), left, label)
+                        digest.update(prefix)
+                        left -= len(prefix)
+                    elif not macos and rel == host:
                         header = exact(tar, min(64, left))
                         check_header(header, label)
                         digest.update(header)
@@ -172,18 +255,20 @@ def verify_preview(archive, label):
         raise PreviewError("SHA256SUMS does not match exactly the archived files")
     if files[reader_path] != reader["binary_sha256"]:
         raise PreviewError("Packaged code reader is not the selected label's pinned reader")
-    if label.startswith("macos-"):
+    macos_evidence = {}
+    if macos:
         if not isinstance(plist, dict) or any(plist.get(k) != v for k, v in {
             "CFBundlePackageType": "APPL", "CFBundleExecutable": "Coevon",
             "CFBundleIdentifier": "io.github.rockpunkgod.Coevon",
         }.items()):
             raise PreviewError("AppKit bundle metadata does not name the packaged app entry point")
+        macos_evidence = macos_floor_evidence(plist, floors)
     elif files[ui] != sha(ROOT / "packaging/unix/launch_desktop_linux.sh") or \
             files[metadata] != sha(ROOT / "desktop/linux/coevon_desktop.py"):
         raise PreviewError("GTK entry point or client differs from this checkout")
     return {"archive": archive.name, "sha256": archive_digest, "label": label, "files": len(files),
             "entry_point": ui, "host": host, "reader": reader_path, "archive_structure_verified": True,
-            "gui_launched": False, "provider_execution_verified": False}
+            "gui_launched": False, "provider_execution_verified": False, **macos_evidence}
 
 
 def check_binary(path, label):
