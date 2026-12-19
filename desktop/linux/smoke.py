@@ -92,10 +92,20 @@ def poll_scenario(flow, finish, describe):
     return GLib.timeout_add(25, advance)
 
 
+def close_fixture_host(client):
+    # The production GUI closes the pipe and reaps in a background thread.
+    # The temporary project and settings must outlive that child process.
+    client.close()
+    status = client.proc.wait(timeout=15)
+    if status != 0:
+        raise AssertionError(f"fixture host did not close normally (exit {status})")
+
+
 def verify_window(host, fixture, repo):
     app = Gtk.Application(application_id="io.github.rockpunkgod.Coevon.Smoke",
                           flags=Gio.ApplicationFlags.NON_UNIQUE)
     result = []
+    window = timer = None
 
     def scenario(window):
         yield "project and default extension state", lambda: (
@@ -137,21 +147,31 @@ def verify_window(host, fixture, repo):
         assert window.todos.get("selected") == 1 and len(window.todo_rows) == 2
 
     def start(application):
+        nonlocal window, timer
         window = Window(application, SimpleNamespace(host=host, map=fixture, repo=repo))
         window.show_all()
 
         def complete(error):
             result.append(error)
-            window.close()
             app.quit()
 
-        poll_scenario(scenario(window), complete, window.status.get_text)
+        timer = poll_scenario(scenario(window), complete, window.status.get_text)
 
     app.connect("activate", start)
-    app.run([])
-    assert result, "native GTK application did not start"
-    if result[0]:
-        raise result[0]
+    try:
+        app.run([])
+        assert result, "native GTK application did not start"
+        if result[0]:
+            raise result[0]
+    finally:
+        if timer is not None and GLib.MainContext.default().find_source_by_id(timer):
+            GLib.source_remove(timer)
+        if window is not None:
+            try:
+                if window.host is not None:
+                    close_fixture_host(window.host)
+            finally:
+                window.destroy()
 
 
 def verify_integration_binding():
@@ -311,13 +331,13 @@ def verify_transport(executable, fixture, repo):
     timer = poll_scenario(scenario(), finish, lambda: notice)
     try:
         loop.run()
+        assert result, "real host workflow did not run"
+        if result[0]:
+            raise result[0]
     finally:
         if GLib.MainContext.default().find_source_by_id(timer):
             GLib.source_remove(timer)
-        client.close()
-    assert result, "real host workflow did not run"
-    if result[0]:
-        raise result[0]
+        close_fixture_host(client)
 
 
 if __name__ == "__main__":
