@@ -79,7 +79,7 @@ static inline int lifecycle_end(struct lifecycle_state *state, uint64_t attempt,
     } else {
         state->phase = LIFECYCLE_STOPPED;
     }
-    return 0;  /* The terminal reply must not be created until after this. */
+    return 0;  /* The terminal reply must not be populated or sent until after this. */
 }
 
 #endif

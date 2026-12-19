@@ -63,8 +63,8 @@ touch global settings or try to remove any existing containers.
 
 Every receipt is fixture-only and keeps UNIX_EXECUTION_CONFINEMENT_UNVERIFIED,
 model_requests: 0 and provider_execution_verified: false. No production
-code or CI consumes it. A future native CI run needs explicit authorization;
-do not add it to a packaging or release gate as if it verified real providers.
+code consumes it. A native preview check must be explicitly authorized; do not
+add it to a packaging or release gate as if it verified real providers.
 
 ## Opt-in synthetic task lifecycle
 
@@ -74,8 +74,10 @@ and sandbox controls:
 
     python3 -I -B desktop/macos/xpc_fixture/check.py --disposable-mac --lifecycle
 
-This is not the default probe, is not wired to CI or release, and has a
-different evidence schema. On the verified connection, the service accepts
+This is not the default probe and has a distinct evidence schema. The native
+preview job opts in only when the exact pushed HEAD commit changes its workflow
+file on the designated preview branch. It collects only this synthetic receipt
+on native macOS 15 arm64 and Intel runners and does not upload or release anything. On the verified connection, the service accepts
 only fixed Begin, Stop and Finish requests with exact types, shapes, the run
 nonce and one of two distinct attempt nonces. Begin acquires just one
 duplicate of the same read-only canary FD, verifies the first 16 bytes and
@@ -107,6 +109,10 @@ Portable checks (including the C state transition/FD test when a compiler is
 available; they don't run the Darwin XPC service):
 
     python3 -I -B desktop/macos/xpc_fixture/test_check.py
+    python3 -I -B desktop/macos/xpc_fixture/test_workflow_receipt.py
+
+The second command exercises the exact workflow receipt verifier offline.
+Neither command substitutes for the signed native lifecycle run.
 
 Apple references:
 [Creating XPC services](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingXPCServices.html),
