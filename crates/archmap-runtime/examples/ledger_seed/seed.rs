@@ -23,6 +23,11 @@ const CASES: [&str; 5] = [
     "not-applicable",
 ];
 const LIFECYCLE_CASES: [&str; 2] = ["orphan", "returned"];
+// Same report name on two actual worktrees: an accidental cross-task result
+// must not go unnoticed simply because the test names are different.
+const STAGE_EVIDENCE_CASES: [&str; 2] = ["stage-proof-one", "stage-proof-two"];
+const VALIDATE_STAGE: &str = "validate";
+const VALIDATE_TEST: &str = "validate-delivery-file";
 const BASELINE: &str = "synthetic Git baseline\n";
 
 fn initialize_repo(repo: &Path, title: &str, cases: &[&str]) -> Result<()> {
@@ -62,18 +67,19 @@ fn append(
     seq: u64,
     state: &Coordinator,
     source: Source,
-    actor: (&str, &str),
+    actor: (&str, &str, &str),
     kind: &str,
     payload: Value,
 ) -> Result<u64> {
+    let (stage, role, agent) = actor;
     Ok(journal.save(
         seq,
         state,
         &Event {
-            stage_id: STAGE.into(),
-            role_id: actor.0.into(),
-            agent: actor.1.into(),
-            steps: state.plan().assignments[STAGE]
+            stage_id: stage.into(),
+            role_id: role.into(),
+            agent: agent.into(),
+            steps: state.plan().assignments[stage]
                 .steps
                 .iter()
                 .cloned()
@@ -127,13 +133,14 @@ fn run_fixture_test(
     work: &Worktree,
     folder: &Path,
     id: &str,
+    stage: &str,
     name: &str,
     command: TestCommand,
 ) -> Result<()> {
-    host.configure_test(STAGE, name, command.clone())?;
+    host.configure_test(stage, name, command.clone())?;
     let mut journal = Journal::open(&folder.join("v31.sqlite"))?;
     let (command_seq, state) = journal.load(id)?.ok_or("Missing fixture task")?;
-    let pending = TestRun::begin(host, STAGE, name)?;
+    let pending = TestRun::begin(host, stage, name)?;
     let run = command_seq + 1;
     let binary_hash = git::digest_file(&command.program)?;
     let mut binding = json!({"name": name, "run": run, "command_seq": command_seq,
@@ -143,7 +150,7 @@ fn run_fixture_test(
         command_seq,
         &state,
         Source::Runner,
-        ("host", "mxc"),
+        (stage, "host", "mxc"),
         "test_started",
         binding.clone(),
     )?;
@@ -189,7 +196,7 @@ fn run_fixture_test(
         seq,
         &state,
         Source::Runner,
-        ("host", "mxc"),
+        (stage, "host", "mxc"),
         "test_finished",
         binding,
     )?;
@@ -200,6 +207,7 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) 
     let file = format!("{name}.txt");
     let step = format!("B{}", index + 1);
     let test = format!("{name}-check");
+    let stage_evidence = STAGE_EVIDENCE_CASES.contains(&name);
     let work = Worktree::create(repo, &repo.join("docs/arch-map.json"), tasks)?;
     let folder = work.repo.parent().ok_or("Missing task directory")?;
     let id = folder
@@ -207,7 +215,7 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) 
         .and_then(|s| s.to_str())
         .ok_or("Invalid task id")?;
     let files = BTreeSet::from([file.clone()]);
-    let plan = Plan {
+    let mut plan = Plan {
         task: id.into(),
         map_revision: map_edit::revision(&work.original_map, &fs::read(&work.original_map)?)?,
         base: work.base.clone(),
@@ -223,7 +231,9 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) 
                 files: files.clone(),
                 depends_on: BTreeSet::new(),
                 reviewer: "audit".into(),
-                required_tests: if matches!(name, "not-applicable" | "orphan" | "returned") {
+                required_tests: if stage_evidence
+                    || matches!(name, "not-applicable" | "orphan" | "returned")
+                {
                     BTreeSet::new()
                 } else {
                     BTreeSet::from([test.clone()])
@@ -231,25 +241,42 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) 
             },
         )]),
     };
-    let host = TaskHost::initialize(
-        work.clone(),
-        plan,
-        BTreeMap::from([(
-            STAGE.into(),
-            StageInput {
-                prompt: format!("创建 {name} 的离线验收夹具。"),
-                reviewer: Reviewer {
-                    provider: "manual".into(),
-                    model: String::new(),
-                    effort: String::new(),
-                },
-                acceptance: vec![],
-                map_work: None,
-                map_check: false,
-                limits: Default::default(),
+    let mut inputs = BTreeMap::from([(
+        STAGE.into(),
+        StageInput {
+            prompt: format!("创建 {name} 的离线验收夹具。"),
+            reviewer: Reviewer {
+                provider: "manual".into(),
+                model: String::new(),
+                effort: String::new(),
             },
-        )]),
-    )?;
+            acceptance: vec![],
+            map_work: None,
+            map_check: false,
+            limits: Default::default(),
+        },
+    )]);
+    let validation_file = format!("{name}-validated.txt");
+    if stage_evidence {
+        plan.assignments.insert(
+            VALIDATE_STAGE.into(),
+            Assignment {
+                role: "validation".into(),
+                files: BTreeSet::from([validation_file.clone()]),
+                depends_on: BTreeSet::from([STAGE.into()]),
+                required_tests: BTreeSet::from([VALIDATE_TEST.into()]),
+                ..plan.assignments[STAGE].clone()
+            },
+        );
+        inputs.insert(
+            VALIDATE_STAGE.into(),
+            StageInput {
+                prompt: format!("检查 {name} 的离线验证交付。"),
+                ..inputs[STAGE].clone()
+            },
+        );
+    }
+    let host = TaskHost::initialize(work.clone(), plan, inputs)?;
     // Model-free delivery: drive the real state machine and its CAS journal
     // directly, just as the historical offline fixture did.
     let mut journal = Journal::open(&folder.join("v31.sqlite"))?;
@@ -260,7 +287,7 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) 
         seq,
         &state,
         Source::Manual,
-        ("fixture", "fixture"),
+        (STAGE, "fixture", "fixture"),
         "fixture_started",
         json!({"case": name}),
     )?;
@@ -287,16 +314,90 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) 
             note: format!("离线夹具交付 {name}"),
         },
     )?;
-    append(
+    let seq = append(
         &mut journal,
         seq,
         &state,
         Source::Manual,
-        ("fixture", "fixture"),
+        (STAGE, "fixture", "fixture"),
         "fixture_delivered",
         json!({"case": name}),
     )?;
+    if stage_evidence {
+        state.start(VALIDATE_STAGE)?;
+        let actor = (VALIDATE_STAGE, "fixture", "fixture");
+        let seq = append(
+            &mut journal,
+            seq,
+            &state,
+            Source::Manual,
+            actor,
+            "fixture_started",
+            json!({"case": name}),
+        )?;
+        fs::write(
+            work.repo.join(&validation_file),
+            format!("synthetic validation delivery: {name}\n"),
+        )?;
+        state.deliver(
+            VALIDATE_STAGE,
+            Delivery {
+                diff: None,
+                scope_hash: None,
+                content: work.snapshot()?,
+                files: BTreeSet::from([validation_file.clone()]),
+                note: format!("离线夹具验证交付 {name}"),
+            },
+        )?;
+        append(
+            &mut journal,
+            seq,
+            &state,
+            Source::Manual,
+            actor,
+            "fixture_delivered",
+            json!({"case": name}),
+        )?;
+    }
     drop(journal);
+
+    if stage_evidence {
+        run_fixture_test(
+            &host,
+            &work,
+            folder,
+            id,
+            VALIDATE_STAGE,
+            VALIDATE_TEST,
+            file_check(&validation_file)?,
+        )?;
+        let results = host.required_tests(VALIDATE_STAGE)?;
+        if !host.required_tests(STAGE)?.is_empty()
+            || !matches!(results.as_slice(), [proof] if proof.name == VALIDATE_TEST
+                && proof.status == "passed" && proof.exit_code == Some(0) && proof.report.is_some())
+        {
+            return Err(
+                format!("Missing or invalid second-stage fixture report: {results:?}").into(),
+            );
+        }
+        let snapshot = host.review_snapshot()?;
+        for stage in [STAGE, VALIDATE_STAGE] {
+            host.manual_review(
+                stage,
+                &snapshot,
+                "Offline readback of this fixture's saved review",
+                true,
+                &host.persisted_tests(stage)?,
+            )?;
+        }
+        let state = host.state()?;
+        if state.reviews().len() != 2
+            || state.reviews().values().any(|r| !r.passed)
+            || state.receipt().is_some()
+        {
+            return Err("Two-stage test fixture is not awaiting final acceptance".into());
+        }
+    }
 
     if name == "out-of-scope" {
         // Introduce the violation *after* the otherwise valid delivery.
@@ -311,7 +412,15 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) 
         } else {
             &file
         };
-        run_fixture_test(&host, &work, folder, id, &test, file_check(argument)?)?;
+        run_fixture_test(
+            &host,
+            &work,
+            folder,
+            id,
+            STAGE,
+            &test,
+            file_check(argument)?,
+        )?;
         let observed = host.required_tests(STAGE)?;
         let expected = if name == "out-of-scope" {
             "failed"
@@ -351,7 +460,7 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) 
     Ok(json!({"case": case, "id": id}))
 }
 
-pub fn generate(root: &Path, lifecycle: bool) -> Result<String> {
+pub fn generate(root: &Path, lifecycle: bool, stage_evidence: bool) -> Result<String> {
     fs::create_dir_all(root)?;
     let root = dunce::canonicalize(root)?;
     if fs::read_dir(&root)?.next().is_some() {
@@ -364,6 +473,9 @@ pub fn generate(root: &Path, lifecycle: bool) -> Result<String> {
     let mut cases = CASES.to_vec();
     if lifecycle {
         cases.extend(LIFECYCLE_CASES);
+    }
+    if stage_evidence {
+        cases.extend(STAGE_EVIDENCE_CASES);
     }
     initialize_repo(&project, "RC7 任务台账验收", &cases)?;
     initialize_repo(&foreign, "RC7 外部项目对照", &CASES)?;

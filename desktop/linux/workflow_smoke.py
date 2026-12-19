@@ -6,6 +6,8 @@ Build coevon-host and the archmap-runtime example ledger_seed, then run:
 
 The ledger example seeds deliveries and test results offline. The review and
 integration checkpoint crosses two real GTK/host processes, never a provider.
+Two opt-in worktrees additionally carry real saved checks from their second
+stage so that GUI readback at acceptance cannot fall back to the first stage.
 """
 import argparse
 from contextlib import closing
@@ -29,7 +31,14 @@ class ObservedWindow(Window):
     def __init__(self, *args):
         self.host_errors = []
         self.replies = {}
+        self.sent_actions = []
         super().__init__(*args)
+
+    def action(self, method, params=None):
+        request_id = super().action(method, params)
+        if request_id is not None:
+            self.sent_actions.append((method, params))
+        return request_id
 
     def on_message(self, message):
         if "id" in message:
@@ -336,11 +345,8 @@ def open_fixture(window, manifest):
     return repo, cases
 
 
-def git_checkpoint(manifest, paths):
-    repo = Path(manifest["project"])
+def git_snapshot(repo, paths, files):
     checkouts = {"target": repo, **{case: Path(path) for case, path in paths.items()}}
-    files = [Path(manifest["map"]), checkouts["missing"] / "cold-reopen-witness.txt"]
-    files.extend(Path(path) / f"{case}.txt" for case, path in paths.items())
     return {
         "registrations": git(repo, "worktree", "list", "--porcelain", "-z"),
         "checkouts": {
@@ -357,12 +363,78 @@ def git_checkpoint(manifest, paths):
     }
 
 
+def git_checkpoint(manifest, paths):
+    files = [Path(manifest["map"]), Path(paths["missing"]) / "cold-reopen-witness.txt"]
+    files.extend(Path(path) / f"{case}.txt" for case, path in paths.items())
+    return git_snapshot(Path(manifest["project"]), paths, files)
+
+
 def merge_authorizations(worktree):
     uri = (worktree.parent / "v31.sqlite").as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
         return db.execute(
             "SELECT COUNT(*) FROM v31_activity WHERE json_extract(body, '$.kind') = 'merge_requested'"
         ).fetchone()[0]
+
+
+def scoped_saved_test_stages(window, manifest, cases):
+    names = ("stage-proof-one", "stage-proof-two")
+    stage_id, test_name = "validate", "validate-delivery-file"
+
+    def open_case(case):
+        path = select(window, cases[case])
+        task = window.task
+        assert task["next"] == "accept" and task["suggested"] == "build"
+        assert task["stamp"] is None and task["receipt"] is False and task["merge"] is None
+        assert task["executionBlocked"] == "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
+        assert not task["running"] and not task["tests"]
+        assert [(stage["id"], stage["requiredTests"]) for stage in task["stages"]] == [
+            ("build", []), (stage_id, [test_name]),
+        ]
+        assert all(stage["review"]["passed"] for stage in task["stages"])
+        assert window.tests_button.is_sensitive() and not window.accept_button.is_sensitive()
+        return path
+
+    paths = {name: open_case(name) for name in names}
+    assert len(set(paths.values())) == 2
+    reports = {}
+    files = [Path(manifest["map"])]
+    for case, path in paths.items():
+        report, = (path.parent / "test-results").glob("test-*.log")
+        reports[case] = report
+        files.extend((report, path / f"{case}.txt", path / f"{case}-validated.txt"))
+
+    def snapshot():
+        journals = {}
+        for case, path in paths.items():
+            uri = (path.parent / "v31.sqlite").as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                rows = db.execute("SELECT seq, attempt, body FROM v31_activity ORDER BY seq").fetchall()
+            events = [json.loads(body) for _, _, body in rows]
+            checked = [event for event in events if event["kind"].startswith("test_")]
+            assert [event["kind"] for event in checked] == ["test_command", "test_started", "test_finished"]
+            assert all(event["stage_id"] == stage_id for event in checked)
+            assert all(event["kind"] != "merge_requested" for event in events)
+            journals[case] = rows
+        return git_snapshot(Path(manifest["project"]), paths, files), journals
+
+    before = snapshot()
+    for case, other in (names, names[::-1]):
+        assert open_case(case) == paths[case]
+        count = len(window.sent_actions)
+        proof = read_test(window, test_name, stage_id)
+        assert window.sent_actions[count:] == [("runTask", {
+            "seen": {"task": cases[case], "attempt": 1},
+            "run": {"action": "tests", "stage": stage_id},
+        })]
+        assert proof["tone"] == "success" and proof["exitCode"] == 0 and proof["hasCommand"] is True
+        assert set(window.task["tests"]) == {stage_id}
+        assert Path(proof["report"]).resolve(strict=True) == reports[case]
+        assert str(reports[case]) in detail(window) and str(reports[other]) not in detail(window)
+        assert window.task["stamp"] is None and window.task["receipt"] is False
+        assert not window.confirm_merge_button.is_sensitive()
+        assert snapshot() == before
+    assert open_case(names[0]) == paths[names[0]], "a different task cannot keep the last-read test rows"
 
 
 def scoped_workflow(window, manifest):
@@ -376,6 +448,8 @@ def scoped_workflow(window, manifest):
         assert not git(repo, "status", "--porcelain")
         assert Path(manifest["map"]).read_bytes() == map_bytes
 
+    scoped_saved_test_stages(window, manifest, cases)
+    unchanged()
     scoped_rounds(window, cases, unchanged)
     missing = select(window, cases["missing"])
     assert not window.run_stage_button.get_sensitive()
@@ -627,7 +701,7 @@ def main():
             os.environ["ARCHMAP_" + name] = str(root / name.lower())
         fixture = str(root / "fixture")
         manifest = json.loads(subprocess.check_output(
-            [seed, fixture, "--lifecycle"],
+            [seed, fixture, "--lifecycle", "--stage-evidence"],
             text=True, encoding="utf-8", timeout=90,
         ))
         os.environ["ARCHMAP_TASK_ROOT"] = manifest["tasks"]
@@ -646,7 +720,7 @@ def main():
         first = launch("prepare")
         second = launch("resume", first)
         assert first["pid"] != second["pid"] and first["host_pid"] != second["host_pid"]
-        print("GTK native window: native task selection, Git worktree isolation, read-only tests, "
+        print("GTK native window: native task selection, Git worktree isolation, saved tests by stage, "
               "recover and rework, cold reopen and old confirmation refusal, integration and exact revert passed")
 
 
