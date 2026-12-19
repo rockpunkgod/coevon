@@ -475,16 +475,21 @@ def check_runner_cpu_capacity(arch, available):
                 f"ARM fixture comparison requires {GUEST_CPUS[arch]} available runner CPUs, found {available}")
 
 
-def qemu_args(arch, overlay, seed, *, bootstrap):
+def qemu_args(arch, overlay, seed, *, bootstrap, arm_measurement_vcpu3=False):
+    require(type(arm_measurement_vcpu3) is bool, "ARM measurement vCPU experiment requires an exact boolean")
+    require(not arm_measurement_vcpu3 or (arch == "aarch64" and bootstrap is False),
+            "three-vCPU experiment is for ARM measurement only")
     qemu, machine, bios = ARCHES[arch]
     # JSON blockdev options protect exact paths even when a path contains spaces or commas.
     def block(name, driver, path, readonly):
         return json.dumps({"driver": driver, "node-name": name, "read-only": readonly,
                            "file": {"driver": "file", "filename": str(path), "read-only": readonly}})
     accel = "tcg,thread=multi" if arch == "aarch64" else "tcg"
-    # A single ARM capacity comparison: same emulator, image and time bounds.
+    # A single ARM capacity comparison: same emulator, image, host eligibility
+    # and time bounds. Provisioning uses the baseline count even in the trial.
+    vcpus = 3 if arm_measurement_vcpu3 else GUEST_CPUS[arch]
     args = [qemu, "-machine", machine, "-accel", accel, "-cpu", "max", "-m", "2560",
-             "-smp", str(GUEST_CPUS[arch]),
+             "-smp", str(vcpus),
             "-nodefaults", "-no-user-config", "-no-reboot", "-display", "none", "-monitor", "none",
             "-serial", "stdio",
             "-blockdev", block("guest", "qcow2", overlay, False),
@@ -732,7 +737,7 @@ def main():
         except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
             print(f"ARM stock RPM stage failed: {exc}", file=sys.stderr)
             return 1
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--arch", required=True, choices=tuple(ARCHES))
     parser.add_argument("--commit", required=True)
     for key in ("repo", "image", "checksum", "keyring", "output"):
@@ -743,17 +748,22 @@ def main():
                         help="explicitly require the owned-process lifecycle receipt in the existing offline measurement")
     parser.add_argument("--arm-host-boot-diagnostics", action="store_true",
                         help="optionally report bounded host timing for the executed ARM measurement only")
+    parser.add_argument("--arm-measurement-vcpu3", action="store_true",
+                        help="experiment with three instead of four vCPUs in ARM measurement only")
     parser.add_argument("--execute-fixture-boots", action="store_true",
                         help="actually boot twice; default prints the bounded proposal and changes no files")
     args = parser.parse_args()
     arch = args.arch
+    if args.arm_measurement_vcpu3 and arch != "aarch64":
+        parser.error("--arm-measurement-vcpu3 requires --arch aarch64")
     out = args.output.resolve()
     evidence = out / "evidence"
     base, disk = out / f"Fedora-Cloud-Base-Generic-45-1.4.{arch}.qcow2", out / "scratch.qcow2"
     owns_evidence = False
     rc = 1
     plans = {"bootstrap": qemu_args(arch, disk, out / "bootstrap.iso", bootstrap=True),
-             "measurement": qemu_args(arch, disk, out / "measurement.iso", bootstrap=False)}
+             "measurement": qemu_args(arch, disk, out / "measurement.iso", bootstrap=False,
+                                      arm_measurement_vcpu3=args.arm_measurement_vcpu3)}
     try:
         require(re.fullmatch(r"[a-f0-9]{40}", args.commit), "full reviewed Git SHA required")
         plan = {"commit": args.commit, "arch": arch, "image": {"name": base.name, "signature_required": True}, "argv": plans,

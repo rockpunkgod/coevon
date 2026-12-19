@@ -143,6 +143,48 @@ localize a timeout but cannot by itself distinguish CPU throttling, disk
 wait, and a guest initialization issue. It emits no serial text, process or
 host identifiers, paths, or receipt payloads.
 
+### Optional ARM measurement vCPU comparison
+
+The disabled-by-default `--arm-measurement-vcpu3` option changes only the
+ARM measurement's `-smp` value, from four to three. It is invalid for
+x64 and does not grant permission to execute a plan. The ARM bootstrap
+still uses four vCPUs, and both options still require at least four
+host CPUs in the process's effective affinity. Affinity is not proof of
+four dedicated CPUs. The emulator, disk and seed, kernel and signed
+RPMs, device and mount checks, unprivileged offline probe, exact receipts
+and the 900/300-second boot limits remain unchanged.
+
+The hypothesis is that one fewer emulated vCPU leaves more scheduling
+headroom for the VM's main and I/O threads on a standard runner. The
+regular fixture does not enable this option. If separately approved, the
+[one-off preview workflow](../../.github/workflows/linux-arm-vcpu-pair-preview.yml) compares the
+two distinct plans sequentially on the same standard worker with fresh,
+independently verified fixture state, and compare host boot milestones
+and valid final receipts. Do not infer an improvement from a single
+green run on a faster worker. Two complete trials are not guaranteed to
+fit the current 22-minute measurement step or 40-minute job bound;
+do not extend either VM deadline, reuse a receipt, or count an
+unfinished comparison as a success. The separate workflow uses two
+bounded 22-minute steps in a 65-minute job. Each leg independently
+provisions the signed image with a new nonce, overlay and seed; only
+the immutable incoming files are shared. Bootstrap stays bounded at
+900 seconds and measurement at 300 seconds. It never reruns a variant.
+
+The trial step is admitted after the host rechecks the control receipts
+and bounded inventory, confirms its measurement wait, and removes only
+its four privately owned disk/ISO files. A control-leg inner timeout
+before the fixture/Final output is eligible for comparison only with
+its valid bootstrap and the wait-bound observation; the control step
+still fails. Unsupported, ambiguous or externally stopped runs do not
+admit the trial. This does not attest to arbitrary process descendants.
+Analysis checks the same observed host configuration and two comparable
+slow four-vCPU bootstrap timestamps. Both measurements must also have
+ordered kernel, systemd and init-local sightings; the control's
+init-local must be in the slow band. A timeout without this progress
+may permit the trial but cannot establish a matched slow comparison.
+Neither comparison implies that CPU quota or contention caused the
+slow run, or alters normal fixture acceptance.
+
 ## Trigger, trust and retention
 
 The workflow accepts only a non-forced push to

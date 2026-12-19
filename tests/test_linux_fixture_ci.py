@@ -272,6 +272,59 @@ class TwoBootContract(unittest.TestCase):
         ci.check_runner_cpu_capacity("aarch64", 4)
         ci.check_runner_cpu_capacity("x86_64", 2)
 
+    def test_three_vcpu_trial_changes_only_the_arm_measurement_smp_value(self):
+        disk, seed = Path("fixture space,with comma/guest.qcow2"), Path("read-only seed.iso")
+        baseline = ci.qemu_args("aarch64", disk, seed, bootstrap=False)
+        expected = baseline.copy()
+        smp = expected.index("-smp") + 1
+        self.assertEqual(expected[smp], "4")
+        expected[smp] = "3"
+        self.assertEqual(ci.qemu_args("aarch64", disk, seed, bootstrap=False, arm_measurement_vcpu3=True),
+                         expected)
+        self.assertEqual(ci.qemu_args("aarch64", disk, seed, bootstrap=True)[smp], "4")
+        ci.check_runner_cpu_capacity("aarch64", 4)
+        with self.assertRaisesRegex(ValueError, "requires 4 available runner CPUs"):
+            ci.check_runner_cpu_capacity("aarch64", 3)
+
+    def test_three_vcpu_trial_rejects_other_phases_architectures_and_nonboolean_values(self):
+        disk, seed = Path("guest.qcow2"), Path("seed.iso")
+        for arch, bootstrap in (("aarch64", True), ("x86_64", True), ("x86_64", False)):
+            with self.subTest(arch=arch, bootstrap=bootstrap), self.assertRaisesRegex(ValueError, "ARM measurement only"):
+                ci.qemu_args(arch, disk, seed, bootstrap=bootstrap, arm_measurement_vcpu3=True)
+        for bad in (3, "true", None):
+            with self.subTest(value=bad), self.assertRaisesRegex(ValueError, "exact boolean"):
+                ci.qemu_args("aarch64", disk, seed, bootstrap=False, arm_measurement_vcpu3=bad)
+
+    def test_three_vcpu_trial_cli_is_plan_only_unless_execution_is_independently_requested(self):
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root) / "not-created"
+            def plan_args(arch):
+                return [sys.executable, "-I", "-B", SCRIPT, "--arch", arch, "--commit", SHA,
+                        "--repo", "/nonexistent", "--image", "/nonexistent", "--checksum", "/nonexistent",
+                        "--keyring", "/nonexistent", "--output", output]
+            args = plan_args("aarch64")
+            before = subprocess.run(args, capture_output=True, check=True, timeout=10, env=ci.ENV)
+            trial = subprocess.run([*args, "--arm-measurement-vcpu3"], capture_output=True, check=True,
+                                   timeout=10, env=ci.ENV)
+            expected = json.loads(before.stdout)
+            self.assertEqual(expected["status"], "plan_only")
+            self.assertEqual(expected["timeouts"], {"bootstrap_seconds": 900, "measurement_seconds": 300})
+            measurement = expected["argv"]["measurement"]
+            measurement[measurement.index("-smp") + 1] = "3"
+            self.assertEqual(json.loads(trial.stdout), expected)
+            self.assertEqual(trial.stderr, b"")
+            bad_cases = [
+                [*plan_args("x86_64"), "--arm-measurement-vcpu3", "--execute-fixture-boots"],
+                [*args, "--arm-measurement-vcpu3=2"],
+                [*args, "--arm-measurement-vcpu"],
+            ]
+            for bad_args in bad_cases:
+                with self.subTest(flag=bad_args[-1]):
+                    rejected = subprocess.run(bad_args, capture_output=True, timeout=10, env=ci.ENV)
+                    self.assertEqual(rejected.returncode, 2)
+                    self.assertEqual(rejected.stdout, b"")
+            self.assertFalse(output.exists())
+
     def test_bootstrap_seed_never_contains_fixture_and_keeps_signatures(self):
         seed = ci.boot_seed("f" * 32)
         user = json.loads(seed["user-data"].split("\n", 1)[1])
