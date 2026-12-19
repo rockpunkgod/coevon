@@ -2,6 +2,7 @@ name: macOS App Sandbox XPC fixture (preview only)
 
 # Change this exact file in the head commit on the existing preview branch
 # to opt in. This is neither packaging nor production admission evidence.
+# Recheck the Apple SDK callback ABI before collecting any fixture evidence.
 on:
   push:
     branches: [codex/coevon-native-max-20261218]
@@ -35,7 +36,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Run the isolated fixture, not the product
+      - name: Compile and run the isolated XPC listener fixture
         shell: bash
         run: |
           set -euo pipefail
