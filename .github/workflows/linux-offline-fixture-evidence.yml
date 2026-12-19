@@ -81,8 +81,7 @@ jobs:
           cd "$RUNNER_TEMP/coevon-fixture-source"
           case "$GUEST_ARCH" in
             x86_64) qemu=(qemu-system-x86) ;;
-            # Ubuntu ships the ARM provisioning NIC's EFI ROM in ipxe-qemu.
-            aarch64) qemu=(qemu-system-arm qemu-efi-aarch64 ipxe-qemu) ;;
+            aarch64) qemu=(qemu-system-arm qemu-efi-aarch64) ;;
             *) exit 1 ;;
           esac
           sudo apt-get update
@@ -131,6 +130,16 @@ jobs:
           curl "$@" --retry 0 --max-time 120 --max-filesize 734003200 --output "$part" "$url"
           FETCH_FEDORA_IMAGE
           mv -T -- "$image_part" "$image_path"
+      - name: Stage the exact signed-release inputs for the offline ARM bootstrap
+        if: ${{ matrix.arch == 'aarch64' }}
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/coevon-fixture-source"
+          python3 -I -B packaging/unix/linux_fixture_ci.py stage-arm-rpms \
+            --repo . --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/coevon-fedora-arm-rpms"
       - name: Measure the disposable Fedora fixture only
         id: measurement
         timeout-minutes: 22
@@ -158,13 +167,17 @@ jobs:
             chmod 0400 "$freeze/$path"
           done
           find "$freeze" -type d -exec chmod 0500 {} +
+          arm_rpm_inputs=()
+          if [[ "$GUEST_ARCH" == aarch64 ]]; then
+            arm_rpm_inputs=(--arm-rpm-inputs "$RUNNER_TEMP/coevon-fedora-arm-rpms")
+          fi
           rc=0
           python3 -I -B "$freeze/packaging/unix/linux_fixture_ci.py" \
             --repo . --commit "$GITHUB_SHA" --arch "$GUEST_ARCH" \
             --image "$source_dir/Fedora-Cloud-Base-Generic-45-1.4.$GUEST_ARCH.qcow2" \
             --checksum "$source_dir/Fedora-Cloud-45-1.4-$GUEST_ARCH-CHECKSUM" \
             --keyring "$source_dir/fedora.gpg" --output "$evidence" \
-            --execute-fixture-boots || rc=$?
+            --execute-fixture-boots "${arm_rpm_inputs[@]}" || rc=$?
           case "$rc" in
             0) test -s "$evidence/retained/result.json"
                echo 'Verified in this Fedora fixture only. Automated providers remain disabled.' >> "$GITHUB_STEP_SUMMARY" ;;

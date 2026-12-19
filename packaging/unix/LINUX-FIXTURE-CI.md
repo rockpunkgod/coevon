@@ -16,23 +16,21 @@ does not publish Pages or release assets, and never enables providers.
   non-UKI QCOW2 for each architecture, its signed CHECKSUM and the Fedora 45
   [release key](https://fedoraproject.org/security/). The runner checks the
   pinned signing fingerprint and the exact signed, pinned bytes before boot.
-- A fresh overlay boots once with ordinary outbound user networking solely for
-  stock Fedora 45 release RPM provisioning: Bubblewrap, Python 3, gcc,
-  glibc-static. This NAT is not a destination-level network allowlist.
-  Package signatures and HTTPS verification are enabled; this does not claim
-  independently signed repository metadata or byte-pinned RPMs and firmware.
-  Both boots must agree on the full installed RPM NEVRAs (including epoch)
-  and guest kernel. The runner records QEMU and firmware package versions.
-  On ARM the provisioning NIC uses the stock Ubuntu
-  [`ipxe-qemu` ROM](https://packages.ubuntu.com/noble/all/ipxe-qemu/filelist);
-  its package version and digest are recorded. That NIC and ROM are never
-  attached to the measurement boot. No repository source, account secrets,
-  model assets or port forwards enter the bootstrap guest.
+- The fresh x64 overlay provisions stock Fedora 45 RPMs through ordinary
+  outbound user networking as before: Bubblewrap, Python 3, gcc and glibc-static.
+  This NAT is not a destination-level network allowlist. Package signatures and
+  HTTPS verification stay enabled; x64 does not claim byte-pinned RPMs.
+  On ARM, the public CI host fetches 14 exact release RPMs (73,463,537 bytes) into
+  a fresh private directory under a separate two-minute step cap. The two
+  ARM boots attach no NIC. Only the first NoCloud seed carries the locked RPMs;
+  it is read-only and mounted inside the bootstrap guest without execution,
+  device or set-ID interpretation. Neither boot receives credentials, model
+  assets, port forwards or host shares.
   Do not relax host or guest security settings to get a passing result.
 - The second boot has **no virtual NIC** and no host mounts, socket, monitor or
   pass-through. The only devices attached are the guest overlay and a fresh
   read-only NoCloud seed carrying the exact SHA's two fixture blobs, guest
-  runner and run record. The CI bootstrap extracts each executable input from
+  runner, run record and reviewed read-only ARM witnesses when applicable. The CI bootstrap extracts each executable input from
   the full reviewed Git SHA into a private read-only copy, not the checkout.
   The launcher independently loads its host helper and checker from those
   exact Git objects; receipts bind all six source digests. The unprivileged
@@ -74,6 +72,35 @@ package installation; measurement validates the same checks as the ordinary
 fixture user before running the existing probe. A missing check or mismatch
 is a failure. This tolerates a slower guest startup; it is not a claim about
 physical devices or proof of the runner's underlying slowdown.
+
+### ARM stock provisioning lock
+
+R21 verified both device waits and all five required mounts, then ran out of
+its unchanged 900-second bootstrap budget during RPM installation. All 14
+RPM downloads had completed. The archive shows a 313.6-second gap between
+Fedora metadata transfer completion and the repository-loaded message; it
+does not identify the runner's CPU/disk cause. Running the full package-index
+parser inside TCG is unnecessary once the exact stock transaction is fixed.
+
+The lock in the reviewed launcher contains exact RPM URL paths, sizes, SHA-256
+digests and full NEVRAs (including epoch) from the successful
+[R19 ARM job](https://github.com/rockpunkgod/coevon/actions/runs/50460930857/job/155700121210).
+Every member matched the official release primary metadata and was also
+independently checked locally with the exact Fedora 45 release certificate
+in an isolated stock RPM key database. Fedora MirrorManager matched the
+release repomd SHA over HTTPS; this is not an OpenPGP signature on repository
+metadata. The runtime does not consume that mutable repository index.
+
+The ARM guest rejects missing, extra, substituted or symlinked package data.
+It uses the Fedora certificate in the independently verified image, checks
+the isolated RPM database contains only the exact pinned Fedora 45 fingerprint,
+and requires signatures and digests for every RPM. It then installs only
+those files with no repositories/plugins, local signature verification on
+and no weak dependencies. It checks and journals all 14 installed NEVRAs;
+a separately nonce-bound unprivileged measurement witness rechecks that
+inventory. This evidence supplements, never replaces, the existing mount,
+package/kernel, confinement and QEMU receipts. The installer and RPM bytes
+never enter the second seed, Git, the artifact or any product release.
 
 ## Trigger, trust and retention
 

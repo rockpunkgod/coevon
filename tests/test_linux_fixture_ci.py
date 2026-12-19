@@ -1,5 +1,6 @@
 """Dry-run/CLI validation for a two-boot CI draft. Never boots a guest."""
 import base64
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -45,8 +46,10 @@ class TwoBootContract(unittest.TestCase):
         nonce = "b" * 32
         boot = json.loads(ci.boot_seed(nonce, "aarch64")["user-data"].split("\n", 1)[1])
         command = boot["runcmd"][0][2]
-        self.assertLess(command.index(ci.ARM_READY_PATH), command.index("/usr/bin/dnf"))
+        self.assertLess(command.index(ci.ARM_READY_PATH), command.index(ci.ARM_RPM_WITNESS_PATH))
         self.assertEqual(boot["write_files"][-1], ci.arm_ready_file())
+        self.assertEqual(boot["write_files"][-2], ci.arm_rpm_witness_file("bootstrap"))
+        self.assertNotIn("network-config", ci.boot_seed(nonce, "aarch64"))
         self.assertNotIn(ci.ARM_READY_PATH, ci.boot_seed(nonce, "x86_64")["user-data"])
         seed_cfg = {"write_files": [], "runcmd": [["/bin/sh", "-c",
                     "/usr/bin/systemctl stop serial-getty@ttyAMA0.service && "
@@ -58,9 +61,12 @@ class TwoBootContract(unittest.TestCase):
                     f"/usr/bin/python3 -I -B {ci.ARM_READY_PATH}")
         self.assertIn(expected, actual["runcmd"][0][2])
         self.assertTrue(actual["runcmd"][0][2].endswith("&& exec " + seed_cfg["runcmd"][0][2].split("&& exec ")[1]))
-        self.assertEqual(actual["write_files"], [ci.arm_ready_file()])
+        self.assertEqual(actual["write_files"], [ci.arm_ready_file(), ci.arm_rpm_witness_file("measurement")])
         self.assertEqual(updated["meta-data"], seed["meta-data"])
-        self.assertIn("--repo=fedora", command)
+        self.assertIn("--disable-repo=*", ci.ARM_RPM_INSTALL)
+        self.assertIn("--setopt=localpkg_gpgcheck=True", ci.ARM_RPM_INSTALL)
+        self.assertNotIn("/usr/bin/dnf", ci.ARM_RPM_MEASURE)
+        self.assertNotIn("/usr/bin/mount", ci.ARM_RPM_MEASURE)
         bad_seed = dict(seed, **{"user-data": seed["user-data"].replace("ttyAMA0", "tty0")})
         with self.assertRaises(ValueError):
             ci.arm_measurement_seed(bad_seed, nonce)
@@ -147,16 +153,114 @@ class TwoBootContract(unittest.TestCase):
                     self.assertFalse(any("hostfwd" in x or "guestfwd" in x or "vsock" in x for x in args))
                     seed = json.loads(args[args.index("-blockdev", args.index("-blockdev") + 1) + 1])
                     self.assertTrue(seed["read-only"] and seed["file"]["read-only"])
-                    if bootstrap and arch == "aarch64":
-                        self.assertEqual(args[args.index("-netdev") + 1], "user,id=fixture_bootstrap")
-                        self.assertIn("virtio-net-pci,netdev=fixture_bootstrap,mac=52:54:00:13:45:01,"
-                                      "romfile=/usr/lib/ipxe/qemu/efi-virtio.rom", args)
-                        self.assertNotIn("-nic", args)
-                    else:
-                        self.assertNotIn("-netdev", args)
-                        nic = args[args.index("-nic") + 1]
-                        self.assertTrue(nic.startswith("user,") if bootstrap else nic == "none")
-                        self.assertFalse(any("romfile=" in x for x in args))
+                    self.assertNotIn("-netdev", args)
+                    nic = args[args.index("-nic") + 1]
+                    self.assertTrue(nic.startswith("user,") if bootstrap and arch == "x86_64" else nic == "none")
+                    self.assertFalse(any("romfile=" in x for x in args))
+
+    def test_arm_rpm_bytes_are_locked_and_never_follow_symlinks(self):
+        with tempfile.TemporaryDirectory() as root:
+            here = Path(root)
+            path = here / "package.rpm"
+            raw = b"checked artifact"
+            record = ("example-0:1-2.aarch64", len(raw), hashlib.sha256(raw).hexdigest(), "exact")
+            path.write_bytes(raw)
+            self.assertEqual(ci.locked_rpm_bytes(path, record), raw)
+            path.write_bytes(b"." * len(raw))
+            with self.assertRaisesRegex(ValueError, "wrong RPM digest"):
+                ci.locked_rpm_bytes(path, record)
+            path.write_bytes(b"too short")
+            with self.assertRaisesRegex(ValueError, "wrong RPM type/size"):
+                ci.locked_rpm_bytes(path, record)
+            path.unlink()
+            target = here / "target"
+            target.write_bytes(raw)
+            path.symlink_to(target)
+            with self.assertRaises(OSError):
+                ci.locked_rpm_bytes(path, record)
+
+    def test_arm_lock_contains_the_complete_release_transaction(self):
+        self.assertEqual(len(ci.ARM_RPM_LOCK), 14)
+        self.assertEqual(sum(r[1] for r in ci.ARM_RPM_LOCK.values()), 73463537)
+        self.assertEqual(ci.ARM_RPM_NEVRAS["make"], "make-1:4.4.1-13.fc45.aarch64")
+        self.assertEqual(ci.ARM_RPM_NEVRAS["bubblewrap"], "bubblewrap-0:0.12.0-1.fc45.aarch64")
+        self.assertEqual(ci.ARM_RPM_KEY, "4F50A6114CD5C6976A7F1179655A4B02F577861E")
+        compile(ci.ARM_RPM_INSTALL, "bootstrap-install", "exec")
+        compile(ci.ARM_RPM_MEASURE, "rpm-measurement", "exec")
+        self.assertIn('"--define", "_pkgverify_level all"', ci.ARM_RPM_INSTALL)
+        self.assertIn("digests signatures OK", ci.ARM_RPM_INSTALL)
+        self.assertNotIn("--nogpgcheck", ci.ARM_RPM_INSTALL)
+        self.assertNotIn("rpmkeys", ci.ARM_RPM_MEASURE)
+
+    def test_arm_rpm_receipt_binds_nonce_phase_signing_and_all_installed_versions(self):
+        nonce = "a" * 32
+        def encode(row):
+            return ci.ARM_RPM_PREFIX + json.dumps(row) + "\n"
+        for phase, mode, anchor in (("bootstrap", "verified_with_pinned_key", ci.BOOT_PREFIX),
+                                    ("measurement", "installed_nevra_recheck", ci.ARM_MEASURE_PREFIX)):
+            proof = dict(run=nonce, phase=phase, lock_sha256=ci.ARM_RPM_LOCK_SHA, signer=ci.ARM_RPM_KEY,
+                         signature_check=mode, installed=ci.ARM_RPM_NEVRAS)
+            line = encode(proof)
+            final = anchor + "{}\n"
+            self.assertEqual(ci.parse_arm_rpms(line + final, nonce, phase), proof)
+            for serial in (final, final + line, line * 2 + final, "localhost login: " + line + final,
+                           encode(dict(proof, installed={})) + final, encode(dict(proof, signer="dead")) + final,
+                           encode(dict(proof, lock_sha256="0" * 64)) + final,
+                           encode(dict(proof, signature_check="unverified")) + final,
+                           encode(dict(proof, run="b" * 32)) + final):
+                with self.subTest(phase=phase, serial=serial), self.assertRaises(ValueError):
+                    ci.parse_arm_rpms(serial, nonce, phase)
+
+    def test_arm_bootstrap_requires_signature_and_exact_key_before_install(self):
+        sample = b"synthetic stock RPM bytes"
+        record = ("example-0:1-2.aarch64", len(sample), hashlib.sha256(sample).hexdigest(), "fixed")
+        code, ending = ci.ARM_RPM_INSTALL.rsplit("\ninstall()", 1)
+        self.assertFalse(ending.strip())
+        for bad in (None, "wrong_key", "digest_only", "corrupt_rpm"):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as root:
+                trace = []
+                ns = {}
+                exec(compile(code, "guest-contract-only", "exec"), ns)
+                def call(*args, timeout=12, capture=False):
+                    trace.append(args)
+                    if args[0] == "/usr/bin/mount":
+                        mountpoint = args[-1]
+                        (mountpoint / "rpms").mkdir()
+                        (mountpoint / "rpms" / "example.rpm").write_bytes(
+                            b"." * len(sample) if bad == "corrupt_rpm" else sample)
+                    elif "--list" in args:
+                        pin = "0" * 40 if bad == "wrong_key" else ci.ARM_RPM_KEY
+                        return pin.lower() + " Fedora public key\n"
+                    elif "--checksig" in args:
+                        label = "digests OK" if bad == "digest_only" else "digests signatures OK"
+                        return f"{args[-1]}: {label}\n"
+                ns.update(LOCK={"example.rpm": record}, call=call, guest_scope=lambda root: self.assertTrue(root),
+                          receipt=lambda phase, signature: trace.append(("receipt", phase, signature)),
+                          tempfile=SimpleNamespace(TemporaryDirectory=lambda **kw: tempfile.TemporaryDirectory(dir=root)))
+                if bad:
+                    with self.assertRaises(ValueError):
+                        ns["install"]()
+                    self.assertFalse(any(args[0] == "/usr/bin/dnf" for args in trace))
+                    self.assertEqual(trace[-1][0], "/usr/bin/umount")
+                else:
+                    ns["install"]()
+                    signer = next(i for i, args in enumerate(trace) if "--checksig" in args)
+                    idx = next(i for i, args in enumerate(trace) if args[0] == "/usr/bin/dnf")
+                    self.assertLess(signer, idx)
+                    self.assertIn("--disable-repo=*", trace[idx])
+                    self.assertIn("--setopt=localpkg_gpgcheck=True", trace[idx])
+                    self.assertEqual(trace[-1], ("receipt", "bootstrap", "verified_with_pinned_key"))
+
+    def test_only_bootstrap_seed_can_receive_stock_rpm_inputs(self):
+        with tempfile.TemporaryDirectory() as root:
+            here = Path(root)
+            with self.assertRaisesRegex(ValueError, "only the private offline provisioning seed"):
+                ci.pack_seed(here / "measurement", {"user-data": "test"}, arm_rpms=here)
+            with self.assertRaisesRegex(ValueError, "only the private offline provisioning seed"):
+                ci.pack_seed(here / "bootstrap", {"network-config": "test"}, arm_rpms=here)
+            with self.assertRaisesRegex(ValueError, "incomplete or extra"):
+                ci.copy_arm_rpms(here, here / "second")
+            self.assertFalse((here / "second").exists())
 
     def test_arm_capacity_must_be_available_before_the_bounded_comparison(self):
         for available in (0, 2, 3):
