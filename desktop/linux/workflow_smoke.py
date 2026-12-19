@@ -61,6 +61,11 @@ def detail(window):
     return buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
 
 
+def integration_guidance(window):
+    return [line for line in detail(window).splitlines()
+            if line == "Integration review" or line.startswith("Waiting for you · ")]
+
+
 def wait(window, description, predicate):
     context = GLib.MainContext.default()
     deadline = time.monotonic() + 25
@@ -524,6 +529,7 @@ def scoped_workflow(window, manifest):
     preview = window.task["merge"]
     assert preview["target"] == "qa-ledger" and preview["base"] == heads
     assert preview["files"] == ["not-applicable.txt"] and preview["external"] is None
+    assert not integration_guidance(window), "a pending confirmation is not a cold wait"
     unchanged()
 
     # A sibling worktree has distinct staged and unstaged contents to make the
@@ -558,7 +564,15 @@ def reopen_workflow(window, manifest, checkpoint):
     heads = checkpoint["git"]["checkouts"]["target"]["head"]
     map_bytes = Path(manifest["map"]).read_bytes()
     for case in ("missing", "stale", "not-applicable"):
+        # Count the real transport, not just Window.action: selection itself
+        # sends openTask directly. Rendering may not also request a diff.
+        request = window.host.next_id
         assert select(window, cases[case]) == Path(paths[case])
+        assert window.host.next_id == request + 1
+        assert window.replies[request + 1] == {"id": request + 1, "result": None}
+        assert f"Worktree: {paths[case]}" in detail(window)
+        if case != "not-applicable":
+            assert not integration_guidance(window)
     missing, stale, current = (Path(paths[case]) for case in ("missing", "stale", "not-applicable"))
     missing_text = (missing / "missing.txt").read_bytes()
     stale_text = (stale / "stale.txt").read_bytes()
@@ -570,7 +584,23 @@ def reopen_workflow(window, manifest, checkpoint):
     # Acceptance is durable, but the old host's preview and draft are not.
     assert window.task["receipt"] is True and window.task["next"] == "merge"
     assert not window.task.get("merge") and not window.confirm_merge_button.is_sensitive()
+    project, decisions = window.integration_decisions
+    assert project == window.project_binding()
+    decision, = [item for item in decisions if item["kind"] == "task" and item["target"] == {
+        "page": "tasks", "task": cases["not-applicable"],
+    }]
+    # Host titles are localized. Compare with the actual decision for this task.
+    expected_hint = ["Waiting for you · " + decision["title"]]
+    assert integration_guidance(window) == expected_hint
+    assert "Choose Load changes, then Prepare merge preview." in detail(window)
+    assert "The original target checkout must be clean" in detail(window)
+    assert "do not confirm an old preview" in detail(window)
+    request = window.host.next_id
     load_changes(window, "not-applicable.txt")
+    assert window.host.next_id == request + 1  # only the existing explicit taskDiff
+    assert integration_guidance(window) == expected_hint
+    assert "Choose Prepare merge preview to recheck the current snapshot." in detail(window)
+    assert "Choose Load changes, then Prepare merge preview." not in detail(window)
     assert not window.confirm_merge_button.is_sensitive()
     window.confirm_merge_button.clicked()
     assert window.pending_action is None
@@ -599,6 +629,7 @@ def reopen_workflow(window, manifest, checkpoint):
     wait(window, "enable a new integration preview", window.merge_preview_button.is_sensitive)
     window.merge_preview_button.clicked()
     wait(window, "new host preview", lambda: (window.task or {}).get("merge"))
+    assert not integration_guidance(window)
     if hasattr(window, "discard_merge_button"):
         dialog(window, window.discard_merge_button, lambda _: Gtk.ResponseType.ACCEPT)
     else:

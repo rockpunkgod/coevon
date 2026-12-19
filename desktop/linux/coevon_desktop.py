@@ -294,6 +294,7 @@ class Window(Gtk.ApplicationWindow):
         self.review = None
         self.task = None
         self.host_task = None
+        self.integration_decisions = None
         self.todos = {}
         self.extensions = None
         self.pending_action = None
@@ -499,6 +500,7 @@ class Window(Gtk.ApplicationWindow):
         self.review = None
         self.task = None
         self.host_task = None
+        self.integration_decisions = None
         self.todos = {}
         self.extensions = None
         self.steps_binding = None
@@ -534,6 +536,7 @@ class Window(Gtk.ApplicationWindow):
                 if data:
                     self.reopen = data["map"], data["repo"]
                 if self.project_binding() != previous:
+                    self.integration_decisions = None
                     self.load_steps()
                 if not previous or not data or previous[:3] != self.project_binding()[:3]:
                     self.clear_project_selection()
@@ -569,6 +572,14 @@ class Window(Gtk.ApplicationWindow):
                 self.review = data
                 if data and not data.get("busy") and not data.get("passed"):
                     self.waiting_for_dispatch = False
+            elif scope == "decisions":
+                items = data.get("items") if isinstance(data, dict) else None
+                project = self.project_binding()
+                # The host publishes these after project/tasks/task. Keep the
+                # binding rather than handing another project's hint to its task.
+                self.integration_decisions = (
+                    (project, tuple(items)) if project and isinstance(items, list) else None
+                )
             elif scope == "task":
                 if (self.host_task or {}).get("revert") != (data or {}).get("revert"):
                     self.revert_epoch += 1
@@ -1744,6 +1755,42 @@ class Window(Gtk.ApplicationWindow):
             elif len(reasons) == len(pending) and all(row["reason"] for row in reasons):
                 self.task_action("accept", prepare=True, waivers=reasons, proof=proof)
 
+    def integration_wait_lines(self):
+        """Explain the next manual action without fetching or changing anything."""
+        scope, stored = self.history_binding(), self.integration_decisions
+        task = self.task or {}
+        next_ = task.get("next")
+        if (not scope or not self.connected() or not self.strict_enabled()
+                or next_ not in ("merge", "resolve") or task.get("receipt") is not True
+                or task.get("merged") is True
+                or any(task.get(key) is not None for key in ("running", "merge", "revert"))):
+            return []
+        _, id_, attempt, _ = scope
+        # decisions::task identifies the exact round and next action with this
+        # key. Do not guess from the localized title, list position, or phase.
+        key = f"task:{id_}:{attempt}:{next_}"
+        target = {"page": "tasks", "task": id_}
+        items = stored[1] if stored and scope[0] == stored[0] else ()
+        matches = [item for item in items if isinstance(item, dict)
+                   and item.get("kind") == "task" and item.get("key") == key
+                   and item.get("target") == target]
+        decision = matches[0] if len(matches) == 1 else {}
+        title, why = decision.get("title"), decision.get("why")
+        waiting = isinstance(title, str) and bool(title.strip())
+        # The host deduplicates scopes independently. A map revision can change
+        # without another decisions packet. Show only neutral instructions based
+        # on the live task, never keep an old title or reason across that change.
+        lines = [f"\nWaiting for you · {title}" if waiting else "\nIntegration review"]
+        if waiting and isinstance(why, str) and why.strip():
+            lines.append(why)
+        action = ("Choose Prepare merge preview to recheck the current snapshot."
+                  if waiting and self.task_binding() else
+                  "Choose Load changes, then Prepare merge preview.")
+        lines.extend((action + " Neither action applies the integration.",
+                      "The original target checkout must be clean and at the reviewed base. "
+                      "If it changed, do not confirm an old preview."))
+        return lines
+
     def show_task(self, data):
         self.task = data
         if not data:
@@ -1756,6 +1803,7 @@ class Window(Gtk.ApplicationWindow):
         ]
         indexed = [f"{label}: {value}" for label, value in rows if value is not None]
         indexed.extend(integration_outcome_lines(data.get("outcome"), data.get("phase")))
+        indexed.extend(self.integration_wait_lines())
         for stage in data.get("stages") or []:
             indexed.append(f'\n{stage.get("id")} • {stage.get("state")}')
             delivery = stage.get("delivery") or {}

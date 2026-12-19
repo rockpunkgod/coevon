@@ -38,6 +38,7 @@ class Client:
     can_page_activity, read_task_log = Window.can_page_activity, Window.read_task_log
     show_task, task_binding, stage_binding = Window.show_task, Window.task_binding, Window.stage_binding
     acceptance_binding, merge_binding = Window.acceptance_binding, Window.merge_binding
+    integration_wait_lines = Window.integration_wait_lines
     required_test_stages, test_read_binding = Window.required_test_stages, Window.test_read_binding
     request_stage_tests = Window.request_stage_tests
     task_id, project_binding = Window.task_id, Window.project_binding
@@ -48,6 +49,7 @@ class Client:
         self.project = {"map": str(project / "map.json"), "repo": str(project), "revision": "project"}
         self.host = Transport()
         self.task = self.host_task = self.review = self.pending_action = self.opening_task = None
+        self.integration_decisions = None
         self.delivery_query = self.delivery_diff = None
         self.revert_epoch = 0
         self.page = self.worktrees_page = 2
@@ -77,6 +79,9 @@ class Client:
 
     def state(self, task):
         self.on_message({"event": "state", "scope": "task", "data": copy.deepcopy(task)})
+
+    def decisions(self, items):
+        self.on_message({"event": "state", "scope": "decisions", "data": {"items": items}})
 
     def reply(self, error=None):
         message = {"id": len(self.host.calls)}
@@ -439,6 +444,132 @@ class HistoryTest(unittest.TestCase):
                 if kind == "merge_reverted":
                     self.assertIn("Integration reverted.", client.detail_text)
                 self.assertIsNone(client.merge_binding())
+        self.assertEqual(client.host.calls, [])
+
+    @staticmethod
+    def merge_decision(task, title, reason="The host says the target has not changed yet."):
+        return {"key": f'task:{task["id"]}:{task["attempt"]}:{task["next"]}',
+                "kind": "task", "target": {"page": "tasks", "task": task["id"]},
+                "title": title, "why": reason}
+
+    def test_cold_merge_guidance_reads_host_decision_without_a_request(self):
+        client = self.client
+        task = {**self.proof_task(next_="merge"), "receipt": True}
+        label = "Waiting for you · Review what will be merged"
+        client.state(task)
+        self.assertNotIn(label, client.detail_text)
+        self.assertIn("Integration review", client.detail_text)
+        self.assertIn("Choose Load changes, then Prepare merge preview.", client.detail_text)
+        decision = self.merge_decision(task, "Review what will be merged")
+        client.decisions([decision])
+        self.assertIn(label, client.detail_text)
+        self.assertIn(decision["why"], client.detail_text)
+        self.assertIn("Choose Load changes, then Prepare merge preview.", client.detail_text)
+        self.assertIn("The original target checkout must be clean", client.detail_text)
+        self.assertIn("do not confirm an old preview", client.detail_text)
+        self.assertIsNone(client.task_binding())
+        self.assertIsNone(client.merge_binding())
+
+        # A subsequent explicit comparison may change the hint, but rendering
+        # is not a request, and a stamp by itself is never an integration form.
+        client.state({**task, "stamp": "checked"})
+        self.assertIn("Choose Prepare merge preview", client.detail_text)
+        self.assertNotIn("Choose Load changes", client.detail_text)
+        self.assertIsNone(client.merge_binding())
+        client.action("taskDiff")
+        client.reply(error="Original checkout changed; task work retained")
+        self.assertEqual(client.notice, "Original checkout changed; task work retained")
+        self.assertEqual(client.host.calls, [("taskDiff", None)])
+
+    def test_cold_merge_guidance_never_uses_other_task_round_phase_or_project(self):
+        client = self.client
+        first = {**self.proof_task(next_="merge"), "receipt": True}
+        first_decision = self.merge_decision(first, "Awaiting A")
+        second = {**self.proof_task(second=True, attempt=2, next_="resolve"), "receipt": True}
+        right = self.merge_decision(second, "处理原因，再审阅一次", "仍未合入。")
+        client.state(first)
+        client.decisions([first_decision, right])
+        self.assertIn("Waiting for you · Awaiting A", client.detail_text)
+        self.assertNotIn(right["title"], client.detail_text)
+        client.select("second")
+        self.assertNotIn("Waiting for you", client.detail_text)
+        client.state(second)
+        self.assertNotIn("Waiting for you", client.detail_text)  # openTask is not yet acknowledged
+        client.reply()
+        self.assertIn("Waiting for you · " + right["title"], client.detail_text)
+        self.assertNotIn(first_decision["title"], client.detail_text)
+        for wrong in (
+            self.merge_decision({**second, "attempt": 1}, "Old round"),
+            self.merge_decision({**second, "next": "merge"}, "Old phase"),
+            {**right, "target": {**right["target"], "stage": "other-stage"}},
+            {**right, "kind": "proposal"},
+            {**right, "title": ""},
+            first_decision,
+        ):
+            with self.subTest(wrong=wrong):
+                client.decisions([wrong])
+                self.assertNotIn("Waiting for you", client.detail_text)
+        client.decisions([right, right])
+        self.assertNotIn("Waiting for you", client.detail_text)
+        client.decisions([right])
+        self.assertIn(right["title"], client.detail_text)
+        client.project = {**client.project, "map": "other/project/map.json"}
+        client.state(second)
+        self.assertNotIn("Waiting for you", client.detail_text)
+        self.assertEqual(client.host.calls, [("openTask", {"id": "second"})])
+
+    def test_revision_change_without_new_decisions_uses_neutral_manual_guidance(self):
+        client = self.client
+        task = {**self.proof_task(stamp="previously-loaded", next_="merge"), "receipt": True}
+        decision = self.merge_decision(task, "Old decision title", "Do not copy this previous reason.")
+        client.state(task)
+        client.decisions([decision])
+        self.assertIn(decision["title"], client.detail_text)
+        self.assertIn(decision["why"], client.detail_text)
+        self.assertIn("Choose Prepare merge preview", client.detail_text)
+
+        # The host's project scope changes after a whitespace-only map edit.
+        # Identical task and decisions scopes are not re-published in host v1.
+        client.summary = SimpleNamespace(set_text=lambda _: None)
+        client.load_steps = lambda: None
+        client.clear_project_selection = lambda: self.fail("Only the project revision changed")
+        client.on_message({"event": "state", "scope": "project", "data": {
+            **client.project, "name": "Current project", "revision": "new-revision",
+        }})
+        self.assertIsNone(client.integration_decisions)
+        self.assertNotIn(decision["title"], client.detail_text)
+        self.assertNotIn(decision["why"], client.detail_text)
+        self.assertNotIn("Waiting for you", client.detail_text)
+        self.assertIn("Integration review", client.detail_text)
+        self.assertIn("Choose Load changes, then Prepare merge preview.", client.detail_text)
+        self.assertIn("do not confirm an old preview", client.detail_text)
+        self.assertIsNone(client.merge_binding())
+        self.assertEqual(client.host.calls, [])
+        client.host.closed = True
+        client.render_page()
+        self.assertNotIn("Integration review", client.detail_text)
+
+    def test_cold_merge_guidance_does_not_cover_active_or_unverified_forms(self):
+        client = self.client
+        task = {**self.proof_task(next_="resolve"), "receipt": True}
+        decision = self.merge_decision(task, "Review again")
+        client.decisions([decision])
+        client.state(task)
+        self.assertIn("Waiting for you", client.detail_text)
+        for state in ({"receipt": False}, {"merged": True}, {"running": {"label": "Busy"}},
+                      {"merge": {"attempt": 1, "files": []}}, {"revert": {}}, {"next": "inspect"}):
+            with self.subTest(state=state):
+                client.state({**task, **state})
+                self.assertNotIn("Waiting for you", client.detail_text)
+                self.assertNotIn("Integration review", client.detail_text)
+        client.state(task)
+        client.strict = False
+        client.state(task)
+        self.assertNotIn("Waiting for you", client.detail_text)
+        client.strict = True
+        client.decisions([])
+        self.assertNotIn("Waiting for you", client.detail_text)
+        self.assertIn("Integration review", client.detail_text)
         self.assertEqual(client.host.calls, [])
 
     def test_current_redlines_do_not_relabel_saved_tests_or_change_acceptance_binding(self):

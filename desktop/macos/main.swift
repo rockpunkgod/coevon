@@ -1009,6 +1009,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 // still wait for its own acknowledgement and running state.
                 self.pendingTaskLaunches.refreshed(previousLaunches)
                 self.taskButtons()
+                self.redrawIntegrationAdvice()
             }
         }
     }
@@ -1057,6 +1058,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         closeReviewButton.isEnabled = hostReady && review != nil && !limitsSaving
         table.isEnabled = hostReady && !projectBusy && review == nil
         taskButtons()
+        redrawIntegrationAdvice()
     }
 
     @objc private func editLimits() {
@@ -1950,6 +1952,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         // timeout cannot prove that a decision never began.
         let launch = pendingTaskLaunches.started()
         taskButtons()
+        redrawIntegrationAdvice()
         host.send(method, parameters: parameters) { [weak self] error in
             DispatchQueue.main.async {
                 guard let self, self.host === host else { return }
@@ -1958,6 +1961,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 // The reply just updates the launch fence. Recorded rows
                 // come exclusively from the host task state.
                 self.taskButtons()
+                self.redrawIntegrationAdvice()
             }
         }
     }
@@ -2219,6 +2223,17 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         currentChanges = nil
     }
 
+    private func redrawIntegrationAdvice() {
+        // These existing UI/transport boundaries can change while the host
+        // deduplicates the task frame. Refresh the text of only this bound,
+        // accepted task without changing the selection or requesting evidence.
+        guard review == nil, !openingSelection, cardMatchesHostRound, let id = selectedID,
+              id == selectedRowID, let task, id == task["id"] as? String, id == hostTask?["id"] as? String,
+              task["receipt"] as? Bool == true,
+              let next = task["next"] as? String, next == "merge" || next == "resolve" else { return }
+        renderSelectedTask()
+    }
+
     private func renderSelectedTask() {
         defer { syncTaskHistory() }
         guard review == nil else { return }
@@ -2289,6 +2304,19 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             if mergeForm() == nil {
                 lines.append("Cannot apply this preview. Load the current changes, or discard the preview.")
             }
+        } else if strict, versionedTaskIsCurrent,
+                  data["receipt"] as? Bool == true, data["merged"] as? Bool == false,
+                  let next = data["next"] as? String, next == "merge" || next == "resolve",
+                  data["running"] is NSNull, data["merge"] is NSNull,
+                  data["revert"] == nil || data["revert"] is NSNull,
+                  readingCurrent == nil, taskHistory == nil, !readingHistory, !pendingTaskLaunches.blocksRead {
+            // A stored receipt is not current change evidence or an open form.
+            // This is a description of the existing manual steps, not a request.
+            lines.append("\nAcceptance receipt recorded. No integration preview is open.")
+            lines.append(taskBinding() == nil
+                         ? "Choose Load changes, then Prepare merge preview."
+                         : "Choose Prepare merge preview to review the current snapshot.")
+            lines.append("Nothing is applied until you separately review and confirm.")
         }
         if let raw = data["revert"] as? [String: Any] {
             if let decision = RevertDecision(raw) {
@@ -2307,7 +2335,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             // Without this selection's explicit current read, label no payload as live.
             lines.append("\nCurrent worktree changes are not verified. Use Load changes for a fresh read.")
         }
-        detail.string = lines.joined(separator: "\n")
+        let rendered = lines.joined(separator: "\n")
+        if detail.string != rendered { detail.string = rendered }
     }
 
     private func selectDispatchedWorktree() {

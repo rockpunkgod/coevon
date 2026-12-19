@@ -484,6 +484,8 @@ final class WorkflowTests: XCTestCase {
         try ui.check(.reviewed) // Showing a final-acceptance sheet is not assent.
         try ui.click("accept.verify")
         try ui.waitForText("worktree.detail", "integration snapshot", "qa-ledger", "not-applicable.txt")
+        let integrationReminder = "Acceptance receipt recorded. No integration preview is open."
+        XCTAssertFalse(ui.text("worktree.detail").contains(integrationReminder))
         try ui.check(.preview)
 
         // Discard the first accepted preview: acceptance still must not merge.
@@ -495,9 +497,49 @@ final class WorkflowTests: XCTestCase {
                 && !ui.element("worktree.discard").isEnabled
         }
         try ui.check(.preview)
+        try ui.waitForText("worktree.detail", integrationReminder, "Prepare merge preview",
+                           "Nothing is applied until you separately review and confirm.")
+        XCTAssertFalse(ui.element("worktree.integrate").isEnabled)
         if !ui.element("worktree.preview").isEnabled { try ui.diff("synthetic delivery: not-applicable") }
+        try ui.waitForText("worktree.detail", "Choose Prepare merge preview to review the current snapshot.")
         try ui.click("worktree.preview")
         try ui.waitForText("worktree.detail", "integration snapshot", "qa-ledger", "not-applicable.txt")
+
+        // Quit the exact disposable app through its ordinary menu shortcut.
+        // The accepted task lives in the ledger; a process-local form and
+        // independently read changes must not survive a cold launch.
+        let beforeQuit = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        XCTAssertEqual(beforeQuit.count, 1)
+        XCTAssertEqual(beforeQuit.compactMap { $0.bundleURL?.resolvingSymlinksInPath().path }, [expectedApp.path])
+        let previousPID = try XCTUnwrap(beforeQuit.first).processIdentifier
+        ui.app.typeKey("q", modifierFlags: .command)
+        try ui.wait("normally quit the first app and close its host") {
+            ui.app.state == .notRunning
+                && NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+        }
+        ui.app.launch()
+        XCTAssertTrue(ui.app.wait(for: .runningForeground, timeout: 15))
+        let reopened = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        XCTAssertEqual(reopened.count, 1)
+        XCTAssertEqual(reopened.compactMap { $0.bundleURL?.resolvingSymlinksInPath().path }, [expectedApp.path])
+        XCTAssertNotEqual(try XCTUnwrap(reopened.first).processIdentifier, previousPID)
+        try ui.wait("restore usable worktree panes in a new app process") {
+            ui.hasUsableWorktreePanes(localCases.count)
+        }
+        try ui.select("not-applicable")
+        try ui.waitForText("worktree.detail", integrationReminder, "Choose Load changes, then Prepare merge preview.")
+        XCTAssertFalse(ui.text("worktree.detail").contains("Change preview"))
+        XCTAssertFalse(ui.text("worktree.detail").contains("Verified integration snapshot"))
+        XCTAssertFalse(ui.element("worktree.preview").isEnabled)
+        XCTAssertFalse(ui.element("worktree.integrate").isEnabled)
+        XCTAssertFalse(ui.element("worktree.discard").isEnabled)
+
+        try ui.diff("synthetic delivery: not-applicable")
+        try ui.waitForText("worktree.detail", "Choose Prepare merge preview to review the current snapshot.")
+        XCTAssertFalse(ui.element("worktree.integrate").isEnabled)
+        try ui.click("worktree.preview")
+        try ui.waitForText("worktree.detail", "integration snapshot", "qa-ledger", "not-applicable.txt")
+        XCTAssertFalse(ui.text("worktree.detail").contains(integrationReminder))
         if !ui.element("worktree.integrate").isEnabled { try ui.diff("synthetic delivery: not-applicable") }
         try ui.click("worktree.integrate")
         let message = ui.element("merge.message")
