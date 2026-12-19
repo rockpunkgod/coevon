@@ -81,7 +81,7 @@ jobs:
           else
             shasum -a 256 -c "$archive.sha256"
           fi
-          python -I -B "$source_tree/packaging/unix/package_desktop.py" --label "$NATIVE_LABEL" --verify "$archive"
+          python -E -s -B "$source_tree/packaging/unix/package_desktop.py" --label "$NATIVE_LABEL" --verify "$archive"
           tar -xzf "$archive" -C "$unpack"
           bundle="$unpack/${archive%.tar.gz}"
           cd "$bundle"
