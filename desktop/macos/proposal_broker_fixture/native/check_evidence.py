@@ -1,0 +1,86 @@
+"""Fail-closed reader of the normalized synthetic receipt, not a workflow."""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+
+
+SCHEMA = "coevon.macos.app-sandbox-xpc-fixture.manual-proposal.v1"
+OS = re.compile(r"15\.[0-9]{1,3}(?:\.[0-9]{1,3})?\Z", re.ASCII)
+DIGEST = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
+OBSERVATIONS = {
+    "native_stop_and_close_before_reply": True, "native_a_b_distinct_receipts": True,
+    "wrong_pin_without_fd_and_live_controls": True, "producer_sent_no_output_or_directory_fds": True,
+    "b_and_stale_attempts_did_not_arm": True, "cancel_stale_and_changed_original_rejected": True,
+    "ack_only_rejected": True, "native_preview_expiry_no_write": True, "explicit_test_pty_apply": 1, "replay_rejected": True,
+    "independent_git_and_file_oracle_passed": True,
+}
+
+
+def unique(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate field")
+        obj[key] = value
+    return obj
+
+
+def strict_dict(seen, expected):
+    return (type(seen) is dict and seen.keys() == expected.keys() and all(
+        type(seen[k]) is type(expected[k]) and seen[k] == expected[k] for k in expected
+    ))
+
+
+def verify(raw, actual_exit, arch, os_version):
+    if type(actual_exit) is not int or actual_exit != 0 or arch not in ("arm64", "x86_64") or \
+            type(os_version) is not str or not OS.fullmatch(os_version) or \
+            type(raw) is not bytes or not 0 < len(raw) <= 4096:
+        raise ValueError("receipt or process outcome invalid")
+    data = json.loads(raw, object_pairs_hook=unique)
+    if type(data) is not dict:
+        raise ValueError("receipt shape invalid")
+    observed = data.pop("observations", None)
+    hashes = data.pop("binary_sha256", None)
+    exact = {"schema": SCHEMA, "fixture_only": True, "platform": "darwin", "arch": arch,
+             "os_version": os_version, "backend": "apple-app-sandbox-xpc",
+             "gate": "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED", "model_requests": 0,
+             "provider_execution_verified": False, "per_task_workspace_scope_verified": False,
+             "outgoing_fd_confidentiality_verified": False, "consent": "test-pty-not-actual-human",
+             "status": "verified"}
+    if (not strict_dict(data, exact) or not strict_dict(observed, OBSERVATIONS)
+            or type(hashes) is not dict or set(hashes) != {"host", "service"}
+            or any(type(d) is not str or not DIGEST.fullmatch(d) for d in hashes.values())
+            or len(set(hashes.values())) != 2):
+        raise ValueError("verification evidence invalid")
+    return data | {"observations": observed, "binary_sha256": hashes}
+
+
+def main():
+    if len(sys.argv) != 5:
+        return 2
+    try:
+        path = Path(sys.argv[1])
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as file:
+            info = os.fstat(file.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 \
+                    or not 0 < info.st_size <= 4096:
+                raise ValueError("receipt file invalid")
+            raw = file.read(4097)
+            after = os.fstat(file.fileno())
+            if (info.st_mtime_ns, info.st_ctime_ns, info.st_size) != (after.st_mtime_ns, after.st_ctime_ns, after.st_size) \
+                    or len(raw) != info.st_size:
+                raise ValueError("receipt file changed")
+        result = verify(raw, int(sys.argv[2]), sys.argv[3], sys.argv[4])
+    except (OSError, ValueError, RecursionError):
+        print(json.dumps({"schema": SCHEMA, "status": "not-verified"}))
+        return 1
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
