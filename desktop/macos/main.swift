@@ -344,11 +344,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let detailSize = right.contentSize
         detail.frame = NSRect(origin: .zero, size: detailSize)
         detail.minSize = NSSize(width: 0, height: detailSize.height)
-        detail.maxSize = NSSize(width: .greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        let textLimit = CGFloat.greatestFiniteMagnitude
+        detail.maxSize = NSSize(width: textLimit, height: textLimit)
         detail.autoresizingMask = [.width]
         detail.isHorizontallyResizable = false
         detail.isVerticallyResizable = true
-        detail.textContainer?.size = NSSize(width: detailSize.width, height: .greatestFiniteMagnitude)
+        detail.textContainer?.size = NSSize(width: detailSize.width, height: textLimit)
         detail.textContainer?.widthTracksTextView = true
         right.documentView = detail
         let stageActions = NSStackView(views: [runStageButton, readTestsButton, diffButton, manualButton, stopButton])
