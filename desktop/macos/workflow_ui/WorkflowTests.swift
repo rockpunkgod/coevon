@@ -18,6 +18,10 @@ private struct Fixture: Decodable {
 }
 
 private enum OraclePhase: String {
+    case lifecycleBefore = "lifecycle-before"
+    case orphanRecovered = "orphan-recovered"
+    case orphanRetried = "orphan-retried"
+    case returnedRetried = "returned-retried"
     case unchanged, reviewed, preview, merged
 }
 
@@ -37,6 +41,13 @@ private final class WindowDriver {
     // Never pick the first result from an ambiguous mutation control.
     private static let buttons: [String: String] = [
         "worktree.tests": "Read next-stage tests",
+        "worktree.start": "Start next stage…",
+        "worktree.recover": "Recover interrupted run…",
+        "worktree.retry": "Start new round…",
+        "recover.apply": "Mark interrupted",
+        "retry.apply": "Create new round",
+        "recover.cancel": "Cancel",
+        "retry.cancel": "Cancel",
         "worktree.diff": "Load changes",
         "worktree.manual": "Review stage…",
         "worktree.accept": "Review acceptance…",
@@ -90,7 +101,7 @@ private final class WindowDriver {
         case "stage.checked":
             return identified(app.checkBoxes, id,
                               otherwise: app.checkBoxes.matching(identifier: "I reviewed these exact changes").element)
-        case "stage.reason", "merge.message":
+        case "stage.reason", "merge.message", "retry.reason":
             // The disposable fixtures require one text input in these native
             // sheets; read-only diff views are not text fields.
             return identified(app.textFields, id, otherwise: window.sheets.textFields.element)
@@ -222,14 +233,62 @@ final class WorkflowTests: XCTestCase {
             .compactMap { $0.bundleURL?.resolvingSymlinksInPath().path }, [expectedApp.path])
         try ui.wait("show the native Coevon window") { ui.window.exists }
         let localCases = f.cases.keys.filter { $0 != "foreign" }.sorted()
-        try ui.wait("display five worktrees and a usable detail pane on first launch") {
+        try ui.wait("display all isolated worktrees and a usable detail pane on first launch") {
             ui.hasUsableWorktreePanes(localCases.count)
         }
         // Inspect every row's actual ID/worktree path, including the task whose
         // title is also used by the foreign fixture. Count plus identities is
         // stronger than absence of an optional foreign AX identifier.
         for name in localCases { try ui.select(name) }
+
+        // Recover only the selected orphan and preserve its exact worktree.
+        // These actions do not depend on loading a change stamp or enabling a provider.
+        try ui.select("orphan")
+        XCTAssertFalse(ui.element("worktree.retry").isEnabled)
+        try ui.click("worktree.recover")
+        try ui.click("recover.cancel")
+        try ui.check(.lifecycleBefore)
+        try ui.click("worktree.recover")
+        try ui.click("recover.apply")
+        try ui.waitForText("worktree.detail", "Round: 1", "Previous process no longer owns the task lease")
+        XCTAssertFalse(ui.element("worktree.recover").isEnabled)
+        XCTAssertFalse(ui.element("worktree.start").isEnabled)
+        try ui.check(.orphanRecovered)
+
+        // A blank or whitespace-only reason cannot create a new round.
+        try ui.click("worktree.retry")
+        try ui.click("retry.reason")
+        let retry = ui.element("retry.apply")
+        XCTAssertTrue(retry.exists)
+        XCTAssertFalse(retry.isEnabled)
+        ui.element("retry.reason").typeText("   ")
+        XCTAssertFalse(retry.isEnabled)
+        try ui.click("retry.cancel")
+        try ui.check(.orphanRecovered)
+
+        try ui.click("worktree.retry")
+        try ui.click("retry.reason")
+        ui.element("retry.reason").typeText("Rework the interrupted changes.")
+        try ui.click("retry.apply")
+        try ui.waitForText("worktree.detail", "Round: 2", "Rework the interrupted changes.")
+        XCTAssertFalse(ui.element("worktree.start").isEnabled)
+        XCTAssertFalse(ui.element("worktree.retry").isEnabled)
+        try ui.check(.orphanRetried)
+
+        // A separate returned worktree can rework directly, without touching the orphan.
+        try ui.select("returned")
+        XCTAssertFalse(ui.element("worktree.recover").isEnabled)
+        try ui.click("worktree.retry")
+        try ui.click("retry.reason")
+        ui.element("retry.reason").typeText("Address the independent review.")
+        try ui.click("retry.apply")
+        try ui.waitForText("worktree.detail", "Round: 2", "Address the independent review.")
+        XCTAssertFalse(ui.element("worktree.start").isEnabled)
+        try ui.check(.returnedRetried)
+
         try ui.select("missing")
+        XCTAssertFalse(ui.element("worktree.recover").isEnabled)
+        XCTAssertFalse(ui.element("worktree.retry").isEnabled)
         XCTAssertFalse(ui.element("worktree.accept").isEnabled)
         try ui.click("worktree.tests")
         try ui.wait("missing test has no configured command") {

@@ -26,15 +26,15 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 cp -R "$here/workflow_ui" "$root/runner"
 config="$root/runner/fixture.json"
 python3 -I -B "$root/runner/fixture.py" setup "$root" "$bundle" "$2" "$config"
-python3 -I -B "$root/runner/fixture.py" check "$config" unchanged
+python3 -I -B "$root/runner/fixture.py" check "$config" lifecycle-before
 shasum -a 256 "$bundle/Contents/MacOS/Coevon" "$bundle/Contents/Helpers/coevon-host" > "$root/before.sha256"
 # Keep Git outside XCTest's App Sandbox, without changing any permissions.
 python3 -I -B "$root/runner/fixture.py" xcode "$config" \
     -project "$root/runner/WorkflowUITests.xcodeproj" -scheme WorkflowUITests -configuration Debug \
     -destination 'platform=macOS' -parallel-testing-enabled NO -derivedDataPath "$root/derived" \
     -resultBundlePath "$root/Workflow.xcresult" test
-# The shell oracle above already requires nine checkpoints plus completion.
+# The shell oracle above already requires every checkpoint plus completion.
 # Independently recheck the final state and the exact app/host bytes.
 python3 -I -B "$root/runner/fixture.py" check "$config" merged
 shasum -a 256 -c "$root/before.sha256"
-echo 'Packaged AppKit: native dual worktree selection, read-only evidence, stale denial, manual review, acceptance and explicit integration passed.'
+echo 'Packaged AppKit: native worktree selection, recovery and rework, read-only evidence, stale denial, manual review, acceptance and explicit integration passed.'

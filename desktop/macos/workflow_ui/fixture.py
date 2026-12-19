@@ -53,6 +53,45 @@ def history(tasks, id_):
         )]
 
 
+LIFECYCLE_PHASES = {
+    "lifecycle-before": 0, "orphan-recovered": 1, "orphan-retried": 2, "returned-retried": 3,
+}
+ORPHAN_REASON = "Rework the interrupted changes."
+RETURNED_REASON = "Address the independent review."
+
+
+def lifecycle_state(tasks, id_):
+    db = (tasks / id_ / "v31.sqlite").resolve(strict=True)
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=5)) as conn:
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("BEGIN")
+        state = json.loads(conn.execute("SELECT state FROM v31_tasks WHERE task=?", (id_,)).fetchone()[0])
+        state = {key: state[key] for key in ("attempt", "active", "stopped", "receipt")}
+        state["events"] = [[attempt, json.loads(body)] for attempt, body in conn.execute(
+            "SELECT attempt,body FROM v31_activity WHERE task=? ORDER BY seq", (id_,)
+        )]
+        return state
+
+
+def check_lifecycle(tasks, cases, before, step):
+    recovered = (1, "interrupted", "runner", "host", "runner", "Previous process no longer owns the task lease")
+    redo_orphan = (2, "retry", "manual", "user", "manual", ORPHAN_REASON)
+    redo_returned = (2, "retry", "manual", "user", "manual", RETURNED_REASON)
+    for case, expected_state, expected_events in (
+        ("orphan", (2 if step >= 2 else 1, None if step >= 1 else "build", step == 1),
+         [event for threshold, event in ((1, recovered), (2, redo_orphan)) if step >= threshold]),
+        ("returned", (2 if step >= 3 else 1, None, False), [redo_returned] if step >= 3 else []),
+    ):
+        state = lifecycle_state(tasks, cases[case])
+        assert (state["attempt"], state["active"], state["stopped"]) == expected_state, (case, step, state)
+        assert state["receipt"] is None, f"lifecycle unexpectedly accepted {case}"
+        original = before[case]["events"]
+        assert state["events"][:len(original)] == original, f"lifecycle rewrote {case} history"
+        events = [(round_, event["kind"], event["source"], event["role_id"], event["agent"], event["payload"].get("reason"))
+                  for round_, event in state["events"][len(original):]]
+        assert events == expected_events, (case, step, events)
+
+
 def setup(root, bundle, seed, destination):
     root, bundle = root.resolve(strict=True), bundle.resolve(strict=True)
     with (bundle / "Contents/Info.plist").open("rb") as f:
@@ -60,13 +99,13 @@ def setup(root, bundle, seed, destination):
     assert info["CFBundleIdentifier"] == "io.github.rockpunkgod.Coevon"
     assert info["CFBundleExecutable"] == "Coevon"
     spec = json.loads(subprocess.check_output(
-        [str(seed.resolve(strict=True)), str(root / "验收 fixture")], timeout=90,
+        [str(seed.resolve(strict=True)), str(root / "验收 fixture"), "--lifecycle"], timeout=90,
     ))
     repo = Path(spec["project"])
     tasks = Path(spec["tasks"])
     assert repo.is_relative_to(root) and tasks.is_relative_to(root)
     cases = {row["case"]: row["id"] for row in spec["fixtures"]}
-    assert len(set(cases.values())) == len(cases) == 6
+    assert len(set(cases.values())) == len(cases) == 8 and {"orphan", "returned"} <= set(cases)
     env = {
         "HOME": str(root / "home"), "ARCHMAP_LANGUAGE": "en", "COEVON_HOME": str(root / "coevon"),
         "ARCHMAP_TASK_ROOT": str(tasks), "ARCHMAP_DESKTOP_STATE": str(root / "state/workspace.json"),
@@ -86,16 +125,19 @@ def setup(root, bundle, seed, destination):
     manifest = {
         **spec, "cases": cases, "app": str(bundle), "environment": env, "root": str(root),
         "baseline": baseline, "oracleNonce": secrets.token_hex(16),
+        "lifecycleBaseline": {case: lifecycle_state(tasks, cases[case]) for case in ("orphan", "returned")},
     }
     destination.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
 
 
 def check(config, phase):
-    if phase not in ("unchanged", "reviewed", "preview", "merged"):
+    if phase not in LIFECYCLE_PHASES and phase not in ("unchanged", "reviewed", "preview", "merged"):
         raise ValueError(f"Unknown fixture phase: {phase}")
     spec = json.loads(config.read_text(encoding="utf-8"))
     repo, tasks = Path(spec["project"]), Path(spec["tasks"])
     cases, before = spec["cases"], spec["baseline"]
+    check_lifecycle(tasks, cases, spec["lifecycleBaseline"], LIFECYCLE_PHASES.get(phase, 3))
+    integration_phase = "unchanged" if phase in LIFECYCLE_PHASES else phase
     current = "not-applicable"
     assert digest(Path(spec["map"]).read_bytes()) == before["map_digest"], "project map changed"
     # Check true separate Git worktrees (not two UI rows pointing to one checkout).
@@ -104,7 +146,7 @@ def check(config, phase):
         work = tasks / id_ / "work"
         count = entries.count(b"worktree " + os.fsencode(work))
         assert count == (0 if case == "foreign" else 1), (case, count)
-        if case != current or phase != "merged":
+        if case != current or integration_phase != "merged":
             assert checkout(work) == before[case], f"unexpected change in {case} worktree"
     assert checkout(repo.parent / "foreign") == before["foreign-primary"], "foreign checkout changed"
     assert not (tasks / cases["missing"] / "test-results").exists(), "read action ran a missing test"
@@ -114,13 +156,13 @@ def check(config, phase):
     events = history(tasks, cases[current])
     events = [e for e in events if e["kind"] in ("reviewed", "accepted", "merged")]
     expected = {"unchanged": [], "reviewed": ["reviewed"],
-                "preview": ["reviewed", "accepted"], "merged": ["reviewed", "accepted", "merged"]}[phase]
+                "preview": ["reviewed", "accepted"], "merged": ["reviewed", "accepted", "merged"]}[integration_phase]
     assert [e["kind"] for e in events] == expected, (phase, events)
     if events:
         review = events[0]
         assert (review["role_id"], review["agent"], review["payload"]["passed"]) == ("audit", "manual", True)
     result = checkout(repo)
-    if phase != "merged":
+    if integration_phase != "merged":
         assert result == before["primary"], f"primary Git changed before explicit integration: {phase}"
     else:
         expected_files = dict(before["primary"]["files"])
@@ -136,7 +178,8 @@ def check(config, phase):
 
 # Match WorkflowTests.swift: no native acceptance or integration may proceed
 # until the shell positively verifies the previous boundary against Git/SQLite.
-ORACLE_PHASES = ("unchanged", "unchanged", "unchanged", "reviewed", "reviewed",
+ORACLE_PHASES = ("lifecycle-before", "orphan-recovered", "orphan-recovered", "orphan-retried",
+                 "returned-retried", "unchanged", "unchanged", "unchanged", "reviewed", "reviewed",
                  "preview", "preview", "preview", "merged")
 
 
