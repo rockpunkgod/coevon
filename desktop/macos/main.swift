@@ -129,10 +129,10 @@ private final class Host: @unchecked Sendable {
     func close() { queue.sync { if !closed { shutdown() } } }
 }
 
-/// Keep the apply button disarmed until the user has provided a decision. The
+/// Keep confirmation disarmed until the user has provided a decision. The
 /// completion independently rechecks this gate and the exact host-bound form.
 @MainActor
-private final class MergeInputGate: NSObject, NSTextFieldDelegate {
+private final class ConfirmationInputGate: NSObject, NSTextFieldDelegate {
     private let note: NSTextField
     private let external: NSButton?
     private let apply: NSButton
@@ -324,6 +324,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private var queueSheet: DispatchQueueSheet?
     private var review: [String: Any]?
     private var task: [String: Any]?
+    private var lifecyclePending: LifecycleBinding?
     private struct TaskBinding: Equatable {
         let project: ProjectBinding
         let id: String
@@ -335,6 +336,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private lazy var diffButton = NSButton(title: "Load changes", target: self, action: #selector(loadChanges))
     private lazy var manualButton = NSButton(title: "Review stage…", target: self, action: #selector(reviewStage))
     private lazy var stopButton = NSButton(title: "Stop stage…", target: self, action: #selector(stopStage))
+    private lazy var recoverButton = NSButton(title: "Recover interrupted run…", target: self,
+                                               action: #selector(recoverInterruptedRun))
+    private lazy var retryButton = NSButton(title: "Start new round…", target: self,
+                                             action: #selector(retryWorktree))
     private lazy var acceptanceButton = NSButton(title: "Review acceptance…", target: self,
                                                  action: #selector(reviewAcceptance))
     private lazy var mergePreviewButton = NSButton(title: "Prepare merge preview…", target: self,
@@ -378,7 +383,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             (readTestsButton, "worktree.tests"), (diffButton, "worktree.diff"),
             (manualButton, "worktree.manual"), (acceptanceButton, "worktree.accept"),
             (mergePreviewButton, "worktree.preview"), (confirmMergeButton, "worktree.integrate"),
-            (discardButton, "worktree.discard"), (runStageButton, "worktree.start")
+            (discardButton, "worktree.discard"), (runStageButton, "worktree.start"),
+            (recoverButton, "worktree.recover"), (retryButton, "worktree.retry")
         ]
         for (view, id) in identifiers { identifyControl(view, id) }
         reviewButtons()
@@ -416,7 +422,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         right.documentView = detail
         let stageActions = NSStackView(views: [runStageButton, readTestsButton, diffButton, manualButton, stopButton])
         let integrationActions = NSStackView(views: [acceptanceButton, mergePreviewButton, confirmMergeButton, discardButton])
-        let root = NSStackView(views: [toolbar, reviewActions, stageActions, integrationActions, status, title, panes])
+        let lifecycleActions = NSStackView(views: [recoverButton, retryButton])
+        let root = NSStackView(views: [toolbar, reviewActions, stageActions, integrationActions,
+                                       lifecycleActions, status, title, panes])
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 12
@@ -897,6 +905,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         diffButton.isEnabled = selectionIsCurrent && task?["running"] is NSNull
         manualButton.isEnabled = stageForm() != nil
         stopButton.isEnabled = stopBinding() != nil
+        recoverButton.isEnabled = lifecycleBinding(.recover) != nil
+        retryButton.isEnabled = lifecycleBinding(.rework) != nil
         runStageButton.isEnabled = stageRequest(execution: true) != nil
         readTestsButton.isEnabled = stageRequest(execution: false) != nil
     }
@@ -986,6 +996,106 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             self.host?.send("stopTask", parameters: ["task": shown.task, "seen": [
                 "attempt": shown.round, "stage": shown.stage, "startedAt": shown.started,
             ] as [String: Any]])
+        }
+    }
+
+    private enum LifecycleAction: String, Sendable {
+        case recover, rework
+    }
+
+    private struct LifecycleBinding: Equatable, Sendable {
+        let project: ProjectBinding
+        let id: String
+        let worktree: String
+        let round: Int
+        let generation: Int
+        let action: LifecycleAction
+        let stage: String?
+        let phase: String?
+        let lastEvent: UInt64?
+    }
+
+    private func lifecycleBinding(_ action: LifecycleAction) -> LifecycleBinding? {
+        // These operate on the journal, not the displayed diff. An
+        // interrupted task may not have a readable change snapshot.
+        guard strict, versionedTaskIsCurrent, lifecyclePending == nil, let project, let task,
+              let id = task["id"] as? String, let worktree = task["path"] as? String, worktree.hasPrefix("/"),
+              let round = task["attempt"] as? Int, task["next"] as? String == action.rawValue,
+              task["running"] is NSNull, task["merge"] is NSNull else { return nil }
+        let rows = (task["log"] as? [String: Any])?["rows"] as? [[String: Any]]
+        return LifecycleBinding(project: project, id: id, worktree: worktree, round: round,
+                                generation: selectionGeneration, action: action, stage: task["suggested"] as? String,
+                                phase: task["phase"] as? String, lastEvent: rows?.compactMap { $0["seq"] as? UInt64 }.max())
+    }
+
+    @objc private func recoverInterruptedRun() {
+        guard window.attachedSheet == nil, let shown = lifecycleBinding(.recover) else { return }
+        let alert = NSAlert()
+        alert.messageText = "Recover interrupted run?"
+        alert.informativeText = "Task: \(shown.id) · Round \(shown.round)\nWorktree: \(shown.worktree)\n"
+            + "The host checks that the old run no longer owns the worktree before marking it interrupted. "
+            + "It keeps the files and does not start an agent."
+        let cancel = alert.addButton(withTitle: "Cancel")
+        identifyControl(cancel, "recover.cancel")
+        cancel.keyEquivalent = "\r"
+        let recover = alert.addButton(withTitle: "Mark interrupted")
+        identifyControl(recover, "recover.apply")
+        recover.keyEquivalent = ""
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn else { return }
+            self?.submitLifecycle(shown)
+        }
+    }
+
+    @objc private func retryWorktree() {
+        guard window.attachedSheet == nil, let shown = lifecycleBinding(.rework) else { return }
+        let alert = NSAlert()
+        alert.messageText = "Start a new round?"
+        alert.informativeText = "Task: \(shown.id) · Round \(shown.round)\nWorktree: \(shown.worktree)\n"
+            + "The worktree files are kept. A new round does not accept, apply or run the changes."
+        let reason = NSTextField(frame: NSRect(x: 0, y: 0, width: 440, height: 26))
+        identifyControl(reason, "retry.reason")
+        reason.placeholderString = "Reason for starting a new round"
+        alert.accessoryView = reason
+        let cancel = alert.addButton(withTitle: "Cancel")
+        identifyControl(cancel, "retry.cancel")
+        cancel.keyEquivalent = "\r"
+        let retry = alert.addButton(withTitle: "Create new round")
+        identifyControl(retry, "retry.apply")
+        retry.keyEquivalent = ""
+        let gate = ConfirmationInputGate(note: reason, external: nil, apply: retry)
+        alert.beginSheetModal(for: window) { [weak self, gate] response in
+            guard response == .alertSecondButtonReturn, gate.isReady else { return }
+            self?.submitLifecycle(shown, reason: reason.stringValue)
+        }
+    }
+
+    private func submitLifecycle(_ shown: LifecycleBinding, reason: String = "") {
+        guard shown == lifecycleBinding(shown.action), let host else {
+            status.stringValue = "The task or round changed. Check the current worktree first."
+            return
+        }
+        let request: [String: Any]
+        switch shown.action {
+        case .recover:
+            request = ["action": "recover"]
+        case .rework:
+            let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !why.isEmpty else { return }
+            request = ["action": "retry", "reason": why]
+        }
+        lifecyclePending = shown
+        taskButtons()
+        host.send("runTask", parameters: ["seen": ["task": shown.id, "attempt": shown.round] as [String: Any],
+                                         "run": request]) { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self, self.lifecyclePending == shown else { return }
+                self.lifecyclePending = nil
+                self.taskButtons()
+                if let error, self.selectionGeneration == shown.generation {
+                    self.status.stringValue = error
+                }
+            }
         }
     }
 
@@ -1146,7 +1256,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         alert.addButton(withTitle: "Close")
         let apply = alert.addButton(withTitle: "Apply confirmed integration")
         identifyControl(apply, "merge.apply")
-        let gate = MergeInputGate(note: message, external: external != nil ? externalCheck : nil, apply: apply)
+        let gate = ConfirmationInputGate(note: message, external: external != nil ? externalCheck : nil, apply: apply)
         // The controls keep their delegates/targets weak; retain the gate until dismissal.
         alert.beginSheetModal(for: window) { [weak self, gate] response in
             guard let self, response == .alertSecondButtonReturn, gate.isReady else { return }
