@@ -10,11 +10,40 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 import threading
 
-import gi
-gi.require_version("Gtk", "3.0")
-from gi.repository import Gio, GLib, Gtk, Pango
+
+def parse_options():
+    parser = argparse.ArgumentParser(prog="coevon-desktop")
+    parser.add_argument("--host", type=Path, required=True,
+                        help="Absolute path to the matching coevon-host executable")
+    parser.add_argument("--map", type=Path)
+    parser.add_argument("--repo", type=Path)
+    options = parser.parse_args()
+    if not options.host.is_absolute() or not options.host.is_file():
+        parser.error("--host must name an existing absolute executable path")
+    if options.repo and not options.map:
+        parser.error("--repo requires --map")
+    return options
+
+
+if __name__ == "__main__":
+    # Help and argument validation must also work before GTK is installed.
+    launch_options = parse_options()
+
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gio, GLib, Gtk, Pango
+except (ImportError, OSError, ValueError) as error:
+    if __name__ != "__main__":
+        raise
+    raise SystemExit(
+        "Coevon Desktop requires PyGObject and GTK 3 for the system Python "
+        "(Debian/Ubuntu: python3-gi and gir1.2-gtk-3.0).\n"
+        f"GTK load failed: {error}"
+    ) from None
 
 
 def map_snapshot(project):
@@ -1584,17 +1613,13 @@ class Window(Gtk.ApplicationWindow):
         return False
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--host", type=Path, required=True,
-                        help="Absolute path to the matching coevon-host executable")
-    parser.add_argument("--map", type=Path)
-    parser.add_argument("--repo", type=Path)
-    options = parser.parse_args()
-    if not options.host.is_absolute() or not options.host.is_file():
-        parser.error("--host must name an existing absolute executable path")
-    if options.repo and not options.map:
-        parser.error("--repo requires --map")
+def main(options):
+    # Let GTK choose its backend. Do not require DISPLAY in a Wayland session
+    # or change any environment setting to make a connection.
+    if not Gtk.init_check([])[0]:
+        print("Coevon Desktop could not open a GTK display. "
+              "Start it from a terminal in a working Wayland or X11 session.", file=sys.stderr)
+        return 1
     app = Gtk.Application(
         application_id="io.github.rockpunkgod.Coevon", flags=Gio.ApplicationFlags.NON_UNIQUE,
     )
@@ -1603,4 +1628,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(launch_options))

@@ -1,4 +1,4 @@
-"""Check the unpacked Linux launcher's visible X11 window and bound fixture repository."""
+"""Check unpacked Linux startup, a visible X11 window and a bound fixture repository."""
 import argparse
 import json
 import os
@@ -6,6 +6,34 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+
+
+def check_startup_diagnostics(launcher, base, env):
+    runtime = base / "empty-runtime"
+    runtime.mkdir(mode=0o700)
+    no_display = {
+        **env, "DISPLAY": "", "WAYLAND_DISPLAY": str(runtime / "no-such-display"),
+        "XDG_RUNTIME_DIR": str(runtime),
+    }
+
+    def check(args, status, evidence, *, stream="stderr", **overrides):
+        result = subprocess.run(args, cwd=base, env={**no_display, **overrides},
+                                stdin=subprocess.DEVNULL, capture_output=True,
+                                text=True, timeout=15)
+        if (result.returncode != status or evidence not in getattr(result, stream)
+                or "Traceback" in result.stderr):
+            raise RuntimeError(f"Unexpected Linux startup (exit {result.returncode}):\n"
+                               f"{result.stdout}{result.stderr}")
+
+    check([launcher, "--help"], 0, "--map", stream="stdout", PATH="")
+    # -S excludes the distribution's site packages. No system package is removed.
+    libexec = launcher.parent / "libexec"
+    bare = ["/usr/bin/python3", "-I", "-S", "-B", libexec / "coevon_desktop.py",
+            "--host", libexec / "coevon-host"]
+    check([*bare, "--help"], 0, "--repo", stream="stdout")
+    check(bare, 1, "requires PyGObject and GTK 3")
+    for backend in ("x11", "wayland"):
+        check([launcher], 1, "working Wayland or X11 session", GDK_BACKEND=backend)
 
 
 def main():
@@ -31,6 +59,7 @@ def main():
             ARCHMAP_TASK_ROOT=str(data / "tasks"), ARCHMAP_DATA_DIR=str(data / "data"),
             ARCHMAP_ACTIVITY_ROOT=str(data / "activity"), ARCHMAP_LEGACY_DATA_DIR=str(data / "legacy"),
         )
+        check_startup_diagnostics(launcher, base, env)
 
         def git(*cmd):
             return subprocess.check_output(["git", "-C", repo, *cmd], env=env, text=True).strip()
