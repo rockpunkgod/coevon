@@ -24,11 +24,12 @@ in effect.
 
 ## Linux owned-wrapper lifecycle (separate opt-in)
 
-The extra Linux synthetic witness is intentionally not wired into CI or the
-guest launcher. In an approved, disposable Linux offline fixture environment,
-the existing probe accepts **--fixture-lifecycle RUN_NONCE** optionally, where
-the caller selects one fresh 32-character lowercase hex nonce. It has the
-same filesystem and network policy; it does not install or run a provider.
+The extra Linux synthetic witness is selected explicitly only by the separate
+offline Fedora preview experiment. Ordinary probe invocations remain
+unchanged. The reviewed CI host sets the choice and its existing fresh run
+nonce in the read-only seed; the ordinary guest user cannot opt in through an
+environment variable or a launcher argument. It uses the same filesystem and
+network policy and does not install or run a provider.
 
 The already-validated workspace-write wrapper runs one cooperating process
 and one ordinary helper. Each opens its own lease and writes only one fixed
@@ -42,8 +43,11 @@ interval. Reaping, EOF or a status message by itself cannot be a pass. The
 two witness processes have a timeout backstop later than the observer's
 success window; a failure never enables a weaker verification fallback.
 
-The receipt validator requires a separately supplied expected run nonce; an
-old structurally valid receipt does not match a fresh run. There is no second
+The host checks the exact nested schema and each observation against the run
+record it created before launching the guest. A missing, partial, misframed
+or stale receipt is not a pass even if the probe exits zero. The already
+bounded fixture receipt reuses the VM's run nonce; the process start binding,
+PIDs and heartbeat files are not published. There is no second
 live task in this experiment, so it does **not** prove between-task isolation
 or selective stopping of another running task. It also does not prove desktop
 StopTask, real provider/process-tree stop, service-side cancellation or

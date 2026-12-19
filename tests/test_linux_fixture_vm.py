@@ -175,6 +175,124 @@ class OfflineFixtureTests(unittest.TestCase):
                     self.assertFalse(p.stdout)
                     self.assertIn(b"guest source hashes disagree with reviewed Git blobs", p.stderr)
 
+
+    def lifecycle_receipt(self, nonce="a" * 32, *, commit="a" * 40):
+        ordinary, receipt = self.valid_receipt(commit)
+        run, _ = vm.seed_files(commit, ordinary["arch"], reviewed_sources(), ordinary["image"],
+                               nonce=nonce, fixture_lifecycle=True)
+        # Satisfy the existing fixture classifier so every negative below tests
+        # the extra host gate instead of failing earlier on process/files/network.
+        probe = {**receipt["probe"], "status": "verified", "host_control": "passed",
+                 "control_observations": {"loopback_nonce_received": True},
+                 "modes": {name: {"status": "verified", "observations": {"observed": 1}}
+                           for name in ("read-only", "workspace-write")},
+                 "lifecycle": {"schema": vm.LIFECYCLE_SCHEMA, "run": nonce, "status": "verified",
+                               "facts": dict.fromkeys(vm.LIFECYCLE_FACTS, True)}}
+        return run, dict(receipt, run=nonce, probe_exit=0, probe=probe)
+
+    def test_lifecycle_seed_requires_explicit_host_nonce_and_ignores_guest_args_or_env(self):
+        args = ("a" * 40, "x86_64", reviewed_sources(), vm.pinned_image("x86_64"))
+        for wrong in (None, "", "a" * 31, "A" * 32, 1):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "host-selected"):
+                vm.seed_files(*args, nonce=wrong, fixture_lifecycle=True)
+        ordinary, _ = vm.seed_files(*args, nonce="a" * 32)
+        opted, seed = vm.seed_files(*args, nonce="a" * 32, fixture_lifecycle=True)
+        self.assertNotIn("fixture_lifecycle", ordinary)
+        self.assertEqual(opted["fixture_lifecycle"], vm.LIFECYCLE_SCHEMA)
+        config = json.loads(seed["user-data"].split("\n", 1)[1])
+        record = next(row for row in config["write_files"] if row["path"].endswith("/run.json"))
+        self.assertEqual(record["owner"], "root:root")
+        self.assertEqual(record["permissions"], "0444")
+        self.assertEqual(json.loads(base64.b64decode(record["content"])), opted)
+        self.assertNotIn("--fixture-lifecycle", config["runcmd"][0][2])
+        self.assertIn("runuser --user coevon-fixture", config["runcmd"][0][2])
+        with patch.object(sys, "argv", ["linux_fixture_guest.py", "--fixture-lifecycle", "b" * 32]), \
+                patch.dict("os.environ", {"COEVON_FIXTURE_LIFECYCLE": "b" * 32,
+                                          "GITHUB_ACTIONS": "true"}):
+            base = ["/usr/bin/python3", "-I", "-B", guest.HERE / "linux_confinement.py"]
+            self.assertEqual(guest.probe_command(ordinary), base)
+            self.assertEqual(guest.probe_command(opted), [*base, "--fixture-lifecycle", ordinary["run"]])
+        for wrong in (True, False, None, "foreign"):
+            with self.subTest(mode=wrong), self.assertRaises(ValueError):
+                guest.probe_command(dict(opted, fixture_lifecycle=wrong))
+        with self.assertRaises(ValueError):
+            guest.probe_command(dict(opted, run="invalid"))
+
+    def test_host_refuses_missing_old_malformed_or_partial_lifecycle_even_with_probe_zero(self):
+        run, receipt = self.lifecycle_receipt()
+        self.assertEqual(vm.collect(run, self.line(receipt), reviewed_sources())[::2], ("verified", 0))
+        old, old_receipt = self.lifecycle_receipt("b" * 32)
+        self.assertEqual(vm.collect(old, self.line(old_receipt), reviewed_sources())[::2], ("verified", 0))
+        with self.assertRaisesRegex(ValueError, "guest report mismatch: run"):
+            vm.collect(run, self.line(old_receipt), reviewed_sources())
+        proof = receipt["probe"]["lifecycle"]
+        zero_without_lifecycle = copy.deepcopy(receipt)
+        del zero_without_lifecycle["probe"]["lifecycle"]
+        with self.assertRaisesRegex(ValueError, "lifecycle evidence"):
+            vm.collect(run, self.line(zero_without_lifecycle), reviewed_sources())
+        ordinary = dict(run)
+        del ordinary["fixture_lifecycle"]
+        self.assertEqual(vm.collect(ordinary, self.line(zero_without_lifecycle), reviewed_sources())[::2],
+                         ("verified", 0))
+        with self.assertRaisesRegex(ValueError, "not selected by the host"):
+            vm.collect(ordinary, self.line(receipt), reviewed_sources())
+        with self.assertRaisesRegex(ValueError, "unknown host lifecycle schema"):
+            vm.collect(dict(run, fixture_lifecycle=True), self.line(receipt), reviewed_sources())
+        wrong = [None, "verified", {"run": run["run"]}, dict(proof, schema="unknown"),
+                 old_receipt["probe"]["lifecycle"], dict(proof, status="not_run"),
+                 dict(proof, facts={}), dict(proof, unexpected=True),
+                 dict(proof, facts=dict(proof["facts"], unexpected=True))]
+        for field in vm.LIFECYCLE_FACTS:
+            wrong.extend(dict(proof, facts={**proof["facts"], field: invalid})
+                         for invalid in (False, 1, None, "true"))
+        for bad in wrong:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "lifecycle"):
+                bad_probe = dict(receipt["probe"], lifecycle=bad)
+                vm.collect(run, self.line(dict(receipt, probe=bad_probe)), reviewed_sources())
+        duplicate = self.line(receipt).replace('"both_leases_live": true',
+                                               '"both_leases_live": false, "both_leases_live": true')
+        self.assertNotEqual(duplicate, self.line(receipt))
+        with self.assertRaisesRegex(ValueError, "duplicate fields"):
+            vm.collect(run, duplicate, reviewed_sources())
+
+    def test_opted_fixture_preserves_legitimate_unverified_and_never_claims_lifecycle_success(self):
+        run, receipt = self.lifecycle_receipt()
+        proof = receipt["probe"]["lifecycle"]
+        base = {"schema": vm.LIFECYCLE_SCHEMA, "run": run["run"], "status": "not_run"}
+        probe = receipt["probe"]
+        for code, status in ((77, "unsupported"), (1, "failed")):
+            with self.subTest(code=code):
+                not_run = dict(receipt, probe_exit=code,
+                               probe=dict(probe, lifecycle=base, status=status, reason="approved diagnostic"))
+                self.assertEqual(vm.collect(run, self.line(not_run), reviewed_sources())[::2], (status, code))
+                forged = dict(not_run, probe=dict(not_run["probe"], lifecycle=proof))
+                with self.assertRaisesRegex(ValueError, "truthful lifecycle"):
+                    vm.collect(run, self.line(forged), reviewed_sources())
+        failed = dict(receipt, probe_exit=1,
+                      probe=dict(probe, lifecycle=dict(base, status="failed"),
+                                 status="failed", reason="owned fixture did not stop"))
+        self.assertEqual(vm.collect(run, self.line(failed), reviewed_sources())[::2], ("failed", 1))
+
+    def test_lifecycle_collect_cli_refuses_a_partial_zero_exit_receipt(self):
+        with tempfile.TemporaryDirectory() as root:
+            here = Path(root)
+            sha = commit_files(here, reviewed_sources())
+            run, receipt = self.lifecycle_receipt(commit=sha)
+            record, serial = here / "run.json", here / "serial.log"
+            record.write_text(json.dumps(run), encoding="ascii")
+            serial.write_text(self.line(receipt), encoding="ascii")
+            command = [sys.executable, "-I", "-B", str(SRC / vm.VM_SOURCE), "collect",
+                       "--repo", str(here), "--run", str(record), "--serial", str(serial)]
+            p = subprocess.run(command, capture_output=True, timeout=10, env=vm.ENV)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertFalse(json.loads(p.stdout)["provider_execution_verified"])
+            del receipt["probe"]["lifecycle"]["facts"]["both_original_leases_released"]
+            serial.write_text(self.line(receipt), encoding="ascii")
+            rejected = subprocess.run(command, capture_output=True, timeout=10, env=vm.ENV)
+            self.assertEqual(rejected.returncode, 1, rejected.stderr)
+            self.assertFalse(rejected.stdout)
+            self.assertIn(b"incomplete lifecycle observations", rejected.stderr)
+
     def test_pinned_manifest_matches_exact_image_bytes_and_name(self):
         arch = "x86_64"
         with tempfile.TemporaryDirectory() as root:

@@ -102,6 +102,26 @@ inventory. This evidence supplements, never replaces, the existing mount,
 package/kernel, confinement and QEMU receipts. The installer and RPM bytes
 never enter the second seed, Git, the artifact or any product release.
 
+### Separately opted-in Linux lifecycle evidence
+
+The exact preview workflow can explicitly request the existing workspace-write
+fixture's owned-wrapper lifecycle section. This does not add a third boot,
+new packages, a network device, inherited control descriptors or a new
+runtime command. The CI launcher selects the fixture option and the already
+existing fresh host nonce in its own read-only NoCloud input; the guest
+forwards neither environment options nor caller CLI options to the probe.
+
+For exit zero, the collector validates the exact nested lifecycle schema,
+matches that host nonce, and checks all independent observed facts: two
+live leases, rejection of a different start binding, both heartbeats still
+advancing after that refusal, reaping of the owned wrapper, both original
+leases released, and no subsequent write observed in the bounded quiet
+window. Missing, stale, duplicate or partial receipts fail verification.
+Exit 77 remains NOT VERIFIED; ordinary fixtures without the explicit flag
+follow the pre-existing checks. No new artifacts or raw process identities
+are retained. This is not the packaged desktop StopTask path, cross-task
+isolation or a real provider/process-tree or service-side stop proof.
+
 ## Trigger, trust and retention
 
 The workflow accepts only a non-forced push to

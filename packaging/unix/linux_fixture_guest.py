@@ -4,11 +4,13 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 
 HERE = Path(__file__).parent
 PREFIX = "COEVON-LINUX-FIXTURE "
+LIFECYCLE_SCHEMA = "coevon.linux.owned-fixture-lifecycle/v1"
 
 
 def emit_receipt(receipt):
@@ -18,8 +20,28 @@ def emit_receipt(receipt):
     sys.stdout.flush()
 
 
+def probe_command(expected):
+    # Only the reviewed, root-owned NoCloud input can request this synthetic extra.
+    # This does not accept a CLI flag or an environment toggle from the guest.
+    command = ["/usr/bin/python3", "-I", "-B", HERE / "linux_confinement.py"]
+    if "fixture_lifecycle" in expected:
+        nonce = expected.get("run")
+        if (expected["fixture_lifecycle"] != LIFECYCLE_SCHEMA or not isinstance(nonce, str)
+                or not re.fullmatch(r"[a-f0-9]{32}", nonce)):
+            raise ValueError("unknown or invalid host lifecycle selection")
+        command.extend(("--fixture-lifecycle", nonce))
+    return command
+
+
+def unique_object(pairs):
+    row = dict(pairs)
+    if len(row) != len(pairs):
+        raise ValueError("duplicate fields in host/guest fixture evidence")
+    return row
+
+
 def main():
-    expected = json.loads((HERE / "run.json").read_text(encoding="ascii"))
+    expected = json.loads((HERE / "run.json").read_text(encoding="ascii"), object_pairs_hook=unique_object)
     receipt = {"run": expected["run"], "schema": expected["schema"]}
     try:
         os_release = platform.freedesktop_os_release()
@@ -56,9 +78,10 @@ def main():
         version = subprocess.run(["/usr/bin/bwrap", "--version"], env=env,
                                  stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                  timeout=10, check=True).stdout.strip()
-        p = subprocess.run(["/usr/bin/python3", "-I", "-B", HERE / "linux_confinement.py"],
-                           stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=100)
-        receipt.update(bubblewrap=version, probe_exit=p.returncode, probe=json.loads(p.stdout))
+        p = subprocess.run(probe_command(expected), stdin=subprocess.DEVNULL, capture_output=True,
+                           env=env, timeout=100)
+        probe = json.loads(p.stdout, object_pairs_hook=unique_object if "fixture_lifecycle" in expected else None)
+        receipt.update(bubblewrap=version, probe_exit=p.returncode, probe=probe)
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
         receipt["error"] = str(exc)[:250]
     emit_receipt(receipt)

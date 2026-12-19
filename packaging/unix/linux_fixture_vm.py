@@ -17,6 +17,11 @@ import tempfile
 
 SCHEMA = "coevon.linux-offline-vm-fixture/v2"
 PREFIX = "COEVON-LINUX-FIXTURE "
+LIFECYCLE_SCHEMA = "coevon.linux.owned-fixture-lifecycle/v1"
+LIFECYCLE_FACTS = {
+    "both_leases_live", "stale_start_rejected", "both_heartbeats_advance_after_refusal",
+    "owned_wrapper_reaped_after_signal", "both_original_leases_released", "original_files_quiet",
+}
 GUEST_DIR = "/var/lib/coevon-linux-fixture"
 GUEST_TTYS = {"x86_64": "ttyS0", "aarch64": "ttyAMA0"}
 GUEST = Path(__file__).with_name("linux_fixture_guest.py")
@@ -121,12 +126,19 @@ def guest_source_hashes(reviewed_hashes):
     return {Path(path).name: reviewed_hashes[path] for path in GUEST_SOURCES}
 
 
-def seed_files(commit, arch, reviewed, image, *, nonce=None, bootstrap=None):
+def seed_files(commit, arch, reviewed, image, *, nonce=None, bootstrap=None, fixture_lifecycle=False):
+    require(type(fixture_lifecycle) is bool, "invalid lifecycle opt-in")
+    if fixture_lifecycle:
+        # A live fixture run must use the host's existing nonce, never one selected by the guest.
+        require(isinstance(nonce, str) and re.fullmatch(r"[a-f0-9]{32}", nonce),
+                "an explicit host-selected run nonce is required for lifecycle evidence")
     hashes = source_hashes(reviewed)
     sources = {Path(path).name: reviewed[path] for path in GUEST_SOURCES}
     run = {"schema": SCHEMA, "run": nonce or secrets.token_hex(16), "commit": commit,
            "arch": arch, "image": image, "sources": guest_source_hashes(hashes),
            "reviewed": hashes, "bootstrap": bootstrap}
+    if fixture_lifecycle:
+        run["fixture_lifecycle"] = LIFECYCLE_SCHEMA
     payload = {**sources, "run.json": json.dumps(run, sort_keys=True).encode("ascii")}
     user = {"users": [{"name": "coevon-fixture", "lock_passwd": True, "shell": "/usr/sbin/nologin"}],
             "disable_root": True, "ssh_pwauth": False,
@@ -145,6 +157,33 @@ def seed_files(commit, arch, reviewed, image, *, nonce=None, bootstrap=None):
                  "meta-data": f"instance-id: coevon-fixture-{run['run']}\n"}
 
 
+def unique_object(pairs):
+    row = dict(pairs)
+    require(len(row) == len(pairs), "duplicate fields in fixture evidence")
+    return row
+
+
+def check_lifecycle(run, probe, code):
+    require(isinstance(probe, dict), "malformed fixture probe")
+    if "fixture_lifecycle" not in run:
+        require("lifecycle" not in probe, "fixture lifecycle was not selected by the host")
+        return
+    row = probe.get("lifecycle")
+    require(isinstance(row, dict) and row.get("schema") == LIFECYCLE_SCHEMA
+            and row.get("run") == run["run"], "missing, malformed or stale lifecycle evidence")
+    expected = {"schema", "run", "status"}
+    if code == 0:
+        facts = row.get("facts")
+        require(set(row) == expected | {"facts"} and row.get("status") == "verified"
+                and isinstance(facts, dict) and set(facts) == LIFECYCLE_FACTS
+                and all(value is True for value in facts.values()),
+                "missing, malformed or incomplete lifecycle observations")
+    else:
+        allowed = {77: ("not_run",), 1: ("not_run", "failed")}.get(code, ())
+        require(set(row) == expected and row.get("status") in allowed,
+                "unverified fixture did not report truthful lifecycle state")
+
+
 def collect(run, serial, reviewed):
     hashes = source_hashes(reviewed)
     require(isinstance(run, dict) and run.get("schema") == SCHEMA
@@ -152,12 +191,14 @@ def collect(run, serial, reviewed):
             and re.fullmatch(r"[a-f0-9]{40}", run.get("commit", ""))
             and run.get("image") == pinned_image(run.get("arch"))
             and run.get("reviewed") == hashes, "invalid host-side run record")
+    requested = "fixture_lifecycle" in run
+    require(not requested or run["fixture_lifecycle"] == LIFECYCLE_SCHEMA, "unknown host lifecycle schema")
     # A matching console receipt cannot make substituted host-record hashes trusted.
     require(run.get("sources") == guest_source_hashes(hashes),
             "guest source hashes disagree with reviewed Git blobs")
     lines = [line[len(PREFIX):] for line in serial.splitlines() if line.startswith(PREFIX)]
     require(len(lines) == 1 and len(lines[0]) < 64 * 1024, "missing, duplicate or oversize fixture report")
-    receipt = json.loads(lines[0])
+    receipt = json.loads(lines[0], object_pairs_hook=unique_object if requested else None)
     require(isinstance(receipt, dict), "malformed fixture serial report")
     for key in ("schema", "run", "commit", "image", "sources", "reviewed"):
         require(key in run and receipt.get(key) == run[key], f"guest report mismatch: {key}")
@@ -177,6 +218,7 @@ def collect(run, serial, reviewed):
     checker = types.ModuleType("coevon_reviewed_confinement_checker")
     exec(compile(reviewed[CHECKER_SOURCE], CHECKER_SOURCE, "exec"), checker.__dict__)
     status = checker.classify(receipt["probe"], code, label)
+    check_lifecycle(run, receipt["probe"], code)
     return status, receipt, code
 
 
@@ -207,7 +249,7 @@ def main():
             (args.output / "run.json").write_text(json.dumps(run, sort_keys=True) + "\n", encoding="ascii")
             print(f"Prepared offline-only fixture seed at {seed}")
             return 0
-        saved = json.loads(read_small(args.run, 64 * 1024))
+        saved = json.loads(read_small(args.run, 64 * 1024), object_pairs_hook=unique_object)
         reviewed = read_git_sources(args.repo, saved["commit"])
         require(read_small(Path(__file__), 64 * 1024) == reviewed[VM_SOURCE], "collector is not reviewed")
         status, receipt, code = collect(saved,

@@ -362,6 +362,11 @@ class TwoBootContract(unittest.TestCase):
             self.assertEqual(plan["status"], "plan_only")
             self.assertEqual(plan["model_requests"], 0)
             self.assertFalse(plan["provider_execution_verified"])
+            self.assertNotIn("fixture_lifecycle", plan)
+            opted = subprocess.run([*args, "--fixture-lifecycle"], capture_output=True, check=True,
+                                   timeout=10, env=ci.ENV)
+            self.assertEqual(json.loads(opted.stdout), {**plan, "fixture_lifecycle": True})
+            self.assertFalse(output.exists())
             self.assertFalse(output.exists())
 
 

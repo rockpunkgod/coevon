@@ -638,6 +638,8 @@ def main():
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--arm-rpm-inputs", type=Path,
                         help="fresh byte-pinned stock ARM stage; forbidden during x64 execution")
+    parser.add_argument("--fixture-lifecycle", action="store_true",
+                        help="explicitly require the owned-process lifecycle receipt in the existing offline measurement")
     parser.add_argument("--execute-fixture-boots", action="store_true",
                         help="actually boot twice; default prints the bounded proposal and changes no files")
     args = parser.parse_args()
@@ -657,6 +659,8 @@ def main():
         if arch == "aarch64":
             plan["stock_rpms"] = {"lock_sha256": ARM_RPM_LOCK_SHA, "release_repo": ARM_RPM_REPOMD,
                                   "signer": ARM_RPM_KEY, "count": len(ARM_RPM_LOCK)}
+        if args.fixture_lifecycle:
+            plan["fixture_lifecycle"] = True
         if not args.execute_fixture_boots:
             print(json.dumps({"status": "plan_only", **plan}, sort_keys=True))
             return 0
@@ -709,7 +713,8 @@ def main():
                                                     arm_stock_rpms=arm_rpms["bootstrap"])
                    if arm_ready else bootstrap)
         boundary = {"kernel": bootstrap["kernel"], "packages": bootstrap["packages"]}
-        run_id, measurement = vm.seed_files(args.commit, arch, sources, image, nonce=nonce, bootstrap=boundary)
+        run_id, measurement = vm.seed_files(args.commit, arch, sources, image, nonce=nonce, bootstrap=boundary,
+                                            fixture_lifecycle=args.fixture_lifecycle)
         write_json(evidence / "run.json", run_id)
         if arch == "aarch64":
             measurement = arm_measurement_seed(measurement, nonce)
