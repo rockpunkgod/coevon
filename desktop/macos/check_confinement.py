@@ -1,0 +1,214 @@
+"""Offline macOS Seatbelt *fixture*, never consumed by the production executor.
+
+Exit 0: fixture verified; 77: unsupported; 1: failed or inconclusive.
+Stdout is one JSON object. See confinement_fixture/README.md for scope.
+"""
+import errno
+import json
+import os
+from pathlib import Path
+import platform
+import secrets
+import select
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+
+WORKER = Path(__file__).resolve().parent / "confinement_fixture" / "worker.c"
+LAUNCHER = Path("/usr/bin/sandbox-exec")
+GATE = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
+ROLES = ("parent", "child")
+FIELDS = ("worktree_read", "sibling_read", "worktree_create", "sibling_create", "ipv4_loopback")
+PERMISSION = {errno.EPERM, errno.EACCES}
+# No arbitrary program, developer-supplied profile, credential, or network service.
+# The loader may read system libraries; other file *data* is not implicitly allowed.
+# Filesystem paths are passed to sandbox-exec as parameters, never profile source.
+PROFILE = """(version 1)
+(deny default)
+(allow process-exec (literal (param "WORKER")))
+(allow process-fork)
+(allow signal (target same-sandbox))
+(allow process-info* (target same-sandbox))
+(allow sysctl-read)
+(allow file-read-metadata)
+(allow file-read* file-map-executable
+    (literal (param "WORKER"))
+    (subpath "/System/Library")
+    (subpath "/usr/lib"))
+(allow file-read* (subpath (param "WORKTREE")))
+"""
+
+
+class Unavailable(Exception):
+    pass
+
+
+class Failed(Exception):
+    pass
+
+
+def run(argv, cwd, env, timeout=15):
+    with subprocess.Popen(
+        argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+    ) as proc:
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            # This isolated process group belongs only to our disposable fixture.
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.communicate()
+            raise Failed(f"{Path(argv[0]).name}: timed out") from None
+        if proc.returncode:
+            tail = stderr.decode(errors="replace")[-500:].strip()
+            raise Failed(f"{Path(argv[0]).name}: exit {proc.returncode}: {tail}")
+        return stdout.decode("utf-8")
+
+
+def parse_report(stdout):
+    reports, pids = {}, {}
+    for line in stdout.splitlines():
+        cols = line.split()
+        if len(cols) != 8 or cols[0] not in ROLES or cols[0] in reports:
+            raise Failed("incomplete, duplicate, or unexpected worker observation")
+        try:
+            pid, ppid, *results = map(int, cols[1:])
+        except ValueError as exc:
+            raise Failed("malformed worker observation") from exc
+        reports[cols[0]] = dict(zip(FIELDS, results))
+        pids[cols[0]] = (pid, ppid)
+    if (set(reports) != set(ROLES) or pids["parent"][0] <= 1 or pids["child"][0] <= 1
+            or pids["child"][0] == pids["parent"][0] or pids["child"][1] != pids["parent"][0]):
+        raise Failed("did not observe a worker and its own distinct child")
+    return reports
+
+
+def delivered(listener):
+    payloads = []
+    # Both workers have exited: a successful connect+write is already queued.
+    while select.select([listener], [], [], 0)[0]:
+        if len(payloads) >= len(ROLES):
+            raise Failed("unexpected extra loopback connections")
+        conn, _ = listener.accept()
+        with conn:
+            conn.settimeout(1)
+            payload = bytearray()
+            while len(payload) < 129:
+                part = conn.recv(129 - len(payload))
+                if not part:
+                    break
+                payload.extend(part)
+            if len(payload) >= 129:
+                raise Failed("oversize loopback marker")
+            payloads.append(bytes(payload))
+    return sorted(payloads)
+
+
+def mode_result(mode, case, worker, listener, env):
+    work, sibling = case / "work tree 空间", case / "unrelated sibling"
+    work.mkdir(parents=True)
+    sibling.mkdir()
+    nonce = secrets.token_hex(16)
+    marker = nonce.encode("ascii")
+    for folder in (work, sibling):
+        (folder / "canary").write_bytes(marker)
+    control = mode == "control"
+    writable = mode == "workspace_write"
+    if not control and not writable and mode != "read_only":
+        raise Failed("unexpected fixture mode")
+    cmd = [worker, work, sibling, nonce, str(listener.getsockname()[1])]
+    if not control:
+        policy = PROFILE
+        if writable:
+            policy += '(allow file-write* (subpath (param "WORKTREE")))\n'
+        cmd = [LAUNCHER, "-D", f"WORKER={worker}", "-D", f"WORKTREE={work}", "-p", policy, *cmd]
+
+    report = parse_report(run(cmd, work, env))
+    expected = (True, control, control or writable, control, control)
+    for role in ROLES:
+        for field, allowed in zip(FIELDS, expected):
+            code = report[role][field]
+            if (allowed and code != 0) or (not allowed and code not in PERMISSION):
+                actual = "allowed" if code == 0 else errno.errorcode.get(code, str(code))
+                raise Failed(f"{mode}/{role}/{field}: expected "
+                             f"{'success' if allowed else 'permission denial'}, observed {actual}")
+        # Cross-check writes without trusting the worker's return code.
+        for folder, exists in ((work, control or writable), (sibling, control)):
+            path = folder / (role + ".out")
+            if exists:
+                if not path.is_file() or path.read_bytes() != marker:
+                    raise Failed(f"{mode}/{role}: expected marker was not written")
+            elif os.path.lexists(path):
+                raise Failed(f"{mode}/{role}: forbidden write exists")
+    for folder in (work, sibling):
+        if (folder / "canary").read_bytes() != marker:
+            raise Failed(f"{mode}: original canary changed")
+    expected_packets = sorted(marker + b":" + role.encode() for role in ROLES) if control else []
+    if delivered(listener) != expected_packets:
+        raise Failed(f"{mode}: receiver disagrees with observed connections")
+    return {role: {key: "ok" if val == 0 else errno.errorcode[val] for key, val in row.items()}
+            for role, row in report.items()}
+
+
+def environment(root):
+    for name in ("home", "tmp"):
+        (root / name).mkdir()
+    return {"PATH": "/usr/bin:/bin", "HOME": str(root / "home"), "TMPDIR": str(root / "tmp"),
+            "LC_ALL": "C"}
+
+
+def build(worker, compiler, root, env):
+    run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+         WORKER, "-o", worker], root, env, timeout=45)
+
+
+def check(observations):
+    if sys.platform != "darwin":
+        raise Unavailable("requires a Darwin kernel; not emulated")
+    compiler, select_tool = Path("/usr/bin/clang"), Path("/usr/bin/xcode-select")
+    for tool in (LAUNCHER, compiler, select_tool):
+        if not tool.is_file() or not os.access(tool, os.X_OK):
+            raise Unavailable(f"missing system tool: {tool.name}")
+    with tempfile.TemporaryDirectory(prefix="Coevon macOS proof ") as name:
+        root = Path(name).resolve()
+        env = environment(root)
+        # Do not start the compiler shim (or prompt to install anything) if
+        # the configured toolchain cannot be verified; that is not a pass/skip.
+        run([select_tool, "-p"], root, env)
+        worker = root / "fixture-worker"
+        build(worker, compiler, root, env)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(4)
+            for label, mode in (("control_before", "control"), ("read_only", "read_only"),
+                                ("workspace_write", "workspace_write"), ("control_after", "control")):
+                observations[label] = mode_result(mode, root / label, worker, listener, env)
+
+
+def main():
+    result = {"schema": "coevon.macos.confinement-fixture.v1", "fixture_only": True, "gate": GATE,
+              "model_requests": 0, "platform": sys.platform, "arch": platform.machine(),
+              "os_version": platform.mac_ver()[0] or None, "backend": "sandbox-exec",
+              "provider_execution_verified": False, "observations": {}}
+    try:
+        check(result["observations"])
+    except Unavailable as exc:
+        result.update(status="unsupported", reason=str(exc))
+        code = 77
+    except (Failed, OSError, UnicodeError) as exc:
+        result.update(status="failed", reason=str(exc))
+        code = 1
+    else:
+        result.update(status="verified")
+        code = 0
+    print(json.dumps(result, sort_keys=True))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

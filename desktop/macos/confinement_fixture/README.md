@@ -1,0 +1,57 @@
+# macOS execution-boundary fixture (CI/developer only)
+
+`python3 -B desktop/macos/check_confinement.py` checks a **disposable local
+fixture** on macOS, not the Coevon UI, its production host, a model provider,
+or user files. It needs Apple's installed command-line tools and
+`/usr/bin/sandbox-exec`; it does not install tools, prompt for privileges,
+sign code, read credentials, contact an external server, or select a provider.
+The fixture is not shipped in the desktop archive.
+
+## What a green receipt measures
+
+The harness builds one small C worker. It uses fresh, private directories,
+a random canary, and the same live IPv4 loopback receiver throughout. It runs
+the worker normally, under read-only and workspace-write profiles, and then
+normally again. In each pass the worker and its forked child independently
+read both canaries, try to create one file in each directory, and try to send
+a marker to the receiver.
+
+| Operation (both processes) | Unsandboxed controls | Read-only | Workspace-write |
+| --- | --- | --- | --- |
+| Read bytes from the worktree canary | yes | yes | yes |
+| Read bytes from the unrelated sibling canary | yes | no | no |
+| Create a file in the worktree | yes | no | yes |
+| Create a file in the unrelated sibling | yes | no | no |
+| Connect and send to the private loopback receiver | yes | no | no |
+
+Only `EPERM` and `EACCES` count as permission denials. The parent also checks
+the actual created files, unchanged canaries, exact received markers and the
+worker/child relationship. Missing canaries, unreachable listeners, omitted
+child output or a fixture that never launches do not count as enforcement.
+
+Stdout is a single JSON receipt. Exit **0** means this fixture passed on the
+reported OS/architecture; **77** means the platform/tooling is unavailable;
+**1** means the checks failed or evidence was inconclusive. All retain
+`fixture_only: true`, `gate: UNIX_EXECUTION_CONFINEMENT_UNVERIFIED` and
+`model_requests: 0`. The runtime does not consume these receipts.
+Portable harness regression tests (including the real, *unsandboxed* control):
+`python3 -B desktop/macos/confinement_fixture/test_check.py`.
+
+## Limits and production work remaining
+
+This narrow profile is deliberately **not a runtime backend**. It grants
+the test program its loader/system-library reads and metadata lookup; it
+does not claim host-wide file secrecy. It does not demonstrate cancellation,
+real-provider confinement, per-file role enforcement, authorized proxy
+routing, or the denial of every kind of socket. A forked child repeating the
+same observations is not general proof about arbitrary descendant trees.
+Do not enable Unix automated stages based on this result.
+
+Apple's custom `sandbox-exec` interface is deprecated (see Apple's
+[discussion of supported alternatives](https://developer.apple.com/forums/thread/661939)).
+For a supported production design, consider an isolated helper or XPC service
+using [App Sandbox](https://developer.apple.com/documentation/security/app-sandbox).
+[Bundled helper entitlement inheritance](https://developer.apple.com/documentation/xcode/embedding-a-helper-tool-in-a-sandboxed-app)
+is not equivalent to per-task filesystem/network enforcement. Any eventual
+backend must verify the **exact provider/test launch path**, per-role scope
+and stopping behavior on real Mac systems before the execution gate changes.
