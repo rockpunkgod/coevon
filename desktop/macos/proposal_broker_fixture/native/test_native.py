@@ -3,6 +3,8 @@ from contextlib import redirect_stdout
 import importlib.util
 import io
 import json
+import os
+import re
 import plistlib
 from pathlib import Path
 import shutil
@@ -123,6 +125,29 @@ class TestReceipt(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate.failure(raw.replace(b'"kind":', b'"kind":"open-timeout","kind":'), 1, arch, version)
 
+    def test_main_entry_projection_is_specific_and_never_verifies(self):
+        arch, version = "x86_64", "15.8.3"
+        base = validate.identity(arch, version) | {"status": "failed", "phase": "launch-signed-host"}
+        failed = {"schema": native.SCHEMA, "status": "not-verified", "failure_phase": "launch-signed-host"}
+        launch = {"kind": "open-nonzero-exit", "case": "stale-selection"}
+        for marker in validate.MainEntry:
+            detail = launch | {"main_entry": marker.value}
+            body = base | {"launch": detail}
+            raw = fx.wire(body)
+            self.assertEqual(validate.failure(raw, 1, arch, version), failed | {"launch": detail})
+            with self.assertRaises(ValueError):
+                validate.verify(raw, 0, arch, version)
+            for invalid in (body | {"phase": "xpc-descriptor-lifecycle"},
+                            body | {"launch": detail | {"case": "cancel"}},
+                            body | {"launch": detail | {"kind": "open-timeout"}},
+                            body | {"launch": detail | {"main_entry": False}},
+                            body | {"launch": detail | {"main_entry": "did-not-enter"}},
+                            body | {"launch": detail | {"nonce": RUN}}):
+                with self.assertRaises(ValueError):
+                    validate.failure(fx.wire(invalid), 1, arch, version)
+            with self.assertRaises(ValueError):
+                validate.failure(raw, 77, arch, version)
+
     def test_failure_validator_cli_always_stays_red(self):
         arch, version = "x86_64", "15.8.3"
         base = validate.identity(arch, version) | {"status": "failed", "phase": "launch-signed-host"}
@@ -133,7 +158,14 @@ class TestReceipt(unittest.TestCase):
             detail = {"kind": "open-signaled", "case": "preview-expiry"}
             declared = base | {"launch": detail}
             launch_projection = expected | {"failure_phase": "launch-signed-host", "launch": detail}
+            stale = {"kind": "open-nonzero-exit", "case": "stale-selection",
+                     "main_entry": "fixture-main-entry-observed"}
+            stale_report = base | {"launch": stale}
+            stale_projection = expected | {"failure_phase": "launch-signed-host", "launch": stale}
             for exit_code, obj, projected in (("1", base, expected | {"failure_phase": "launch-signed-host"}),
+                                              ("1", stale_report, stale_projection), ("0", stale_report, expected),
+                                              ("77", stale_report, expected),
+                                              ("1", stale_report | {"phase": "xpc-descriptor-lifecycle"}, expected),
                                               ("1", declared, launch_projection), ("0", declared, expected),
                                               ("77", declared, expected),
                                               ("0", base, expected), ("77", base, expected),
@@ -322,6 +354,152 @@ class AdapterTest(unittest.TestCase):
                     self.assertEqual(runner.groups, {group})
                     self.assertEqual(controls, ["copies", "controls"])
                     self.assertFalse((Path(tmp) / f"bridge-{group}.json").exists())
+
+    def test_main_entry_uses_only_fresh_group_four_and_old_marker_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            group = native.ENTRY_GROUP
+            entry = root / native.ENTRY_NAME
+            fault = root / f"failure-{group}"
+            nostamp = native.MainEntry.UNOBSERVED
+            seen = native.MainEntry.OBSERVED
+            run, group_token = "a" * 32, "b" * 32
+            stamp = f"{run}:{group_token}\n".encode("ascii")
+            self.assertEqual(len(stamp), native.ENTRY_LENGTH)
+            for kind, want in (("valid", seen), ("absent", nostamp), ("wrong", nostamp),
+                               ("mode", nostamp), ("symlink", nostamp), ("hardlink", nostamp),
+                               ("prefilled", nostamp), ("prefer-bridge", None), ("lstat-error", nostamp)):
+                entry.unlink(missing_ok=True)
+                fault.unlink(missing_ok=True)
+                other = root / "other"
+                other.unlink(missing_ok=True)
+                runner = native.Runner.__new__(native.Runner)
+                runner.root, runner.env, runner.app = root, {}, root / "fixed-app"
+                runner.diag = native.Diagnostic()
+                runner.groups, runner.seeds = set(), {group: object()}
+                runner.nonce, runner.group_nonces = run, ["c" * 32] * (group - 1) + [group_token]
+                runner.independent_controls = lambda: None
+                runner.unchanged_copies = lambda: None
+                if kind == "prefilled":
+                    entry.write_bytes(stamp)
+                    entry.chmod(0o600)
+
+                def failed_open(args, **_):
+                    if kind == "prefer-bridge":
+                        fault.write_bytes(b"5")
+                        fault.chmod(0o600)
+                    if kind in ("valid", "wrong", "mode", "prefer-bridge", "lstat-error"):
+                        entry.write_bytes(stamp if kind != "wrong" else f"{run}:{run}\n".encode("ascii"))
+                        entry.chmod(0o644 if kind == "mode" else 0o600)
+                    elif kind in ("symlink", "hardlink"):
+                        other.write_bytes(stamp)
+                        other.chmod(0o600)
+                        if kind == "symlink":
+                            entry.symlink_to(other)
+                        else:
+                            entry.hardlink_to(other)
+                    return subprocess.CompletedProcess(args, 1)
+
+                old_lstat = Path.lstat
+
+                def guarded_lstat(path, *args, **kwargs):
+                    if kind == "lstat-error" and path == entry:
+                        raise PermissionError("fixed marker inspection failed")
+                    return old_lstat(path, *args, **kwargs)
+
+                with self.subTest(kind=kind), patch.object(native.subprocess, "run", side_effect=failed_open) as opened, \
+                        patch.object(Path, "lstat", guarded_lstat):
+                    with self.assertRaises(native.checked.Failed):
+                        runner.execute(group)
+                    opened.assert_called_once()
+                    self.assertIs(runner.diag.main_entry, want)
+                    if kind == "prefer-bridge":
+                        self.assertIs(runner.diag.phase, native.Phase.DESCRIPTOR)
+                        self.assertIsNone(runner.diag.launch)
+                    else:
+                        self.assertIs(runner.diag.phase, native.Phase.LAUNCH)
+                        self.assertEqual(runner.diag.launch,
+                                         (native.LaunchKind.NONZERO, native.LaunchCase.STALE_SELECTION))
+                    self.assertFalse((root / f"bridge-{group}.json").exists())
+
+    def test_entry_writer_is_bounded_and_never_overwrites(self):
+        source = native.FIXTURE_SOURCE.read_text(encoding="utf-8")
+        function = re.search(r"(?ms)^static void record_stale_group_entry\(unsigned group\) \{.*?^\}", source)
+        self.assertIsNotNone(function)
+        cc = shutil.which("cc")
+        self.assertIsNotNone(cc)
+        mode = "-D_DARWIN_C_SOURCE" if sys.platform == "darwin" else "-D_POSIX_C_SOURCE=200809L"
+        run, group = "a" * 32, "b" * 32
+        expected = f"{run}:{group}\n".encode("ascii")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            binary, code = folder / "canary", folder / "canary.c"
+            source = "\n".join(( "#include <fcntl.h>", "#include <stdio.h>", "#include <unistd.h>",
+                "#define MP_ROOT " + json.dumps(str(folder)),
+                "#define MP_RUN " + json.dumps(run),
+                'static const char *group_tokens[] = {"", "", "", "' + group + '"};',
+                function.group(),
+                "int main(int argc, char **argv) {",
+                "    if (argc != 2 || argv[1][0] < '3' || argv[1][0] > '4' || argv[1][1]) return 1;",
+                "    record_stale_group_entry((unsigned)(argv[1][0] - '0')); return 0;",
+                "}", ""))
+            code.write_text(source, encoding="utf-8")
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", mode, str(code),
+                            "-o", str(binary)], check=True, timeout=12)
+            entry = folder / native.ENTRY_NAME
+            subprocess.run([str(binary), "3"], check=True, timeout=5)
+            self.assertFalse(entry.exists())
+            subprocess.run([str(binary), "4"], check=True, timeout=5)
+            self.assertEqual(native.safe_read(entry, 0o600, native.ENTRY_LENGTH)[0], expected)
+            entry.write_bytes(b"already there")
+            subprocess.run([str(binary), "4"], check=True, timeout=5)
+            self.assertEqual(entry.read_bytes(), b"already there")
+            replacement = folder / "decoy"
+            replacement.write_bytes(b"untouched")
+            entry.unlink()
+            entry.symlink_to(replacement)
+            subprocess.run([str(binary), "4"], check=True, timeout=5)
+            self.assertTrue(entry.is_symlink())
+            self.assertEqual(replacement.read_bytes(), b"untouched")
+
+    def test_group_four_marker_failure_does_not_gate_a_valid_receipt(self):
+        with fx.Workspace() as w, tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            group = native.ENTRY_GROUP
+            snapshot = w.snapshot(fx.A)
+            runner = native.Runner.__new__(native.Runner)
+            runner.root, runner.env, runner.app = root, {}, root / "fixed-app"
+            runner.diag = native.Diagnostic()
+            runner.groups, runner.seeds = set(), {group: native.Seed(snapshot, b"", WITNESS)}
+            runner.nonce = RUN
+            runner.group_nonces = [SESSION] * native.SLOTS
+            runner.slot_nonces = [ATTEMPT] * native.SLOTS
+            runner.independent_controls = lambda: None
+            runner.unchanged_copies = lambda: None
+            runner.listener = object()
+            sent = root / f"bridge-{group}.json"
+
+            def exact_open(args, **_):
+                sent.write_bytes(fx.wire(sample(group, snapshot)))
+                sent.chmod(0o600)
+                return subprocess.CompletedProcess(args, 0)
+
+            old_lstat = Path.lstat
+
+            def guarded_lstat(path, *args, **kwargs):
+                if path == root / native.ENTRY_NAME:
+                    raise PermissionError("fixed private marker inaccessible")
+                return old_lstat(path, *args, **kwargs)
+
+            with patch.object(native.subprocess, "run", side_effect=exact_open) as opened, \
+                    patch.object(native.select, "select", return_value=([], [], [])), \
+                    patch.object(Path, "lstat", guarded_lstat):
+                reply = runner.execute(group)
+                opened.assert_called_once()
+            self.assertIn(b"reviewed synthetic proposal: A", reply.claim(group, snapshot))
+            self.assertFalse(sent.exists())
+            self.assertIsNone(runner.diag.main_entry)
+            self.assertIsNone(runner.diag.launch)
 
     def test_zero_opener_exit_still_requires_the_private_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:

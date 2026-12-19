@@ -451,15 +451,29 @@ static int exercise(unsigned group) {
     return completed && readout(group, p) ? 0 : 7;
 }
 
+static void record_stale_group_entry(unsigned group) {
+    if (group != 4) return;
+    // Best-effort only; this file is never used to accept a proposal.
+    char stamp[67];
+    int size = snprintf(stamp, sizeof stamp, "%s:%s\n", MP_RUN, group_tokens[group - 1]);
+    if (size != (int)sizeof stamp - 1) return;
+    int fd = open(MP_ROOT "/entered-4", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd >= 0) {
+        (void)write(fd, stamp, (size_t)size);
+        (void)close(fd);
+    }
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc != 3 || strcmp(argv[1], "--group") != 0 ||
             strlen(argv[2]) != 1 || argv[2][0] < '1' ||
             !mp_group_slot((unsigned)(argv[2][0] - '0'))) return 2;
         alarm(35);
+        unsigned group = (unsigned)(argv[2][0] - '0');
+        record_stale_group_entry(group);
         client_queue = dispatch_queue_create("coevon.manual-proposal.fixture.client", DISPATCH_QUEUE_SERIAL);
         atomic_init(&interrupted, false);
-        unsigned group = (unsigned)(argv[2][0] - '0');
         int result = exercise(group);
         if (result != 0) {
             char path[PATH_MAX];

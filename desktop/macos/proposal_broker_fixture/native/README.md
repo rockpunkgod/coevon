@@ -98,4 +98,16 @@ timeout) and the known experiment group. Spawn error denotes an OS error
 from invoking the opener, not proof the app never ran. A group name is not a
 device, slot identity, cause, signal number, or proof the app entered main. Group
 `stop-and-independent-b` includes both stopped A and separately completed B
-controls. The same closed positive receipt is still required for success.
+controls. The group-four nonzero-opener case may also report an exact
+private fixture-main-entry observation. The disposable signed host writes one
+best-effort, exclusive marker in the existing owned temporary directory after
+validating its arguments and before starting the XPC client. The harness checks
+freshness, owner, type, mode, links and the fixed launch witness only on this
+already-failed path, after giving an existing valid failure marker precedence.
+An unobserved marker never proves that main did not run, nor does an observed
+marker prove a peer, scope, consent, or successful launch lifecycle. This
+relies on the same private fixture custody, not a hostile same-user attestation.
+No witness, path, process output or identifier is emitted. The marker is
+removed with the same temporary directory; a marker error cannot prevent the
+host from completing or change any positive receipt check. The same closed
+positive receipt is still required for success.

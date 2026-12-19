@@ -58,6 +58,11 @@ class LaunchCase(str, Enum):
     APPLY_AND_REPLAY = "explicit-apply-and-replay"
 
 
+class MainEntry(str, Enum):
+    OBSERVED = "fixture-main-entry-observed"
+    UNOBSERVED = "fixture-main-entry-unobserved"
+
+
 COMPILE_STAGES = {Phase.COMPILE_SERVICE.value: "service", Phase.COMPILE_HOST.value: "host"}
 
 
@@ -120,10 +125,16 @@ def failure(raw, actual_exit, arch, os_version):
     result = {"schema": SCHEMA, "status": "not-verified", "failure_phase": phase.value}
     if "launch" in data:
         launch = data.pop("launch")
-        if phase is not Phase.LAUNCH or type(launch) is not dict or set(launch) != {"kind", "case"} \
+        keys = {"kind", "case"}
+        if phase is not Phase.LAUNCH or type(launch) is not dict or set(launch) not in (keys, keys | {"main_entry"}) \
                 or any(type(value) is not str for value in launch.values()):
             raise ValueError("private launch context invalid")
-        result["launch"] = {"kind": LaunchKind(launch["kind"]).value, "case": LaunchCase(launch["case"]).value}
+        kind, case = LaunchKind(launch["kind"]), LaunchCase(launch["case"])
+        result["launch"] = {"kind": kind.value, "case": case.value}
+        if "main_entry" in launch:
+            if kind is not LaunchKind.NONZERO or case is not LaunchCase.STALE_SELECTION:
+                raise ValueError("private entry context invalid")
+            result["launch"]["main_entry"] = MainEntry(launch["main_entry"]).value
     if "compiler" in data:
         summary = data.pop("compiler")
         if phase.value not in COMPILE_STAGES or type(summary) is not dict \

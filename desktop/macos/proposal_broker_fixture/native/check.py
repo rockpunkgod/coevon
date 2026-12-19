@@ -28,6 +28,7 @@ GROUPS = (1, 3, 4, 5, 6, 7)
 MAGIC = b"COEVON-PROPOSAL/1\n"
 MAX_COPY = len(MAGIC + b"same target in both worktrees\nsynthetic source: A\n") + 33
 PRIVATE_LIMIT = 4096
+ENTRY_GROUP, ENTRY_NAME, ENTRY_LENGTH = 4, "entered-4", 66
 BOOL_FIELDS = {"wrong_pin_no_fd", "pinned_peer_before_fd", "read_only_input_and_live_controls",
                "finish_closed_before_reply", "stopped_and_stale_controls"}
 FIXTURE_SOURCE = HERE / "bridge.m"
@@ -48,6 +49,7 @@ checked = fixed_module("native_proposal_signing", HERE.parents[1] / "xpc_fixture
 independent = fixed_module("native_proposal_oracle", HERE.parent / "test_fixture.py")
 diagnostic_schema = fixed_module("native_proposal_diagnostic_schema", HERE / "check_evidence.py")
 Phase, LaunchKind, LaunchCase = diagnostic_schema.Phase, diagnostic_schema.LaunchKind, diagnostic_schema.LaunchCase
+MainEntry = diagnostic_schema.MainEntry
 BRIDGE_FAULTS = {b"3": Phase.WRONG_PIN, b"4": Phase.HELLO, b"5": Phase.DESCRIPTOR,
                  b"6": Phase.FINISH, b"7": Phase.BRIDGE}
 LAUNCH_CASES = {1: LaunchCase.STOP_AND_B, 3: LaunchCase.CANCEL, 4: LaunchCase.STALE_SELECTION,
@@ -58,6 +60,7 @@ LAUNCH_CASES = {1: LaunchCase.STOP_AND_B, 3: LaunchCase.CANCEL, 4: LaunchCase.ST
 class Diagnostic:
     phase: Phase = Phase.PREFLIGHT
     launch: tuple[LaunchKind, LaunchCase] | None = None
+    main_entry: MainEntry | None = None
 
 
 class Refused(Exception):
@@ -291,6 +294,27 @@ class Runner:
         if marker in BRIDGE_FAULTS:
             self.diag.phase = BRIDGE_FAULTS[marker]
 
+    def entry_was_absent(self):
+        try:
+            (self.root / ENTRY_NAME).lstat()
+        except FileNotFoundError:
+            return True
+        except (OSError, ValueError):
+            pass
+        return False
+
+    def observe_main_entry(self, was_absent):
+        if was_absent:
+            try:
+                expected = f"{self.nonce}:{self.group_nonces[ENTRY_GROUP - 1]}\n".encode("ascii")
+                raw, _ = safe_read(self.root / ENTRY_NAME, 0o600, ENTRY_LENGTH)
+                if len(expected) == ENTRY_LENGTH and raw == expected:
+                    return MainEntry.OBSERVED
+            except (OSError, Refused, ValueError):
+                pass
+        # This describes only the private read immediately after opener failure.
+        return MainEntry.UNOBSERVED
+
     def open_group(self, group):
         # Same one-shot Apple opener, stdio, environment and deadline as the
         # base fixture. Only a fixed failure enum ever leaves this boundary.
@@ -313,6 +337,7 @@ class Runner:
     def execute(self, group):
         self.diag.phase = Phase.PRE_LAUNCH
         self.diag.launch = None
+        self.diag.main_entry = None
         require(type(group) is int and group in GROUPS and group not in self.groups, "native_group")
         slot = 2 if group == 1 else group
         required = {1, 2} if group == 1 else {group}
@@ -323,6 +348,7 @@ class Runner:
         require(not os.path.lexists(sent) and not os.path.lexists(fault), "receipt_not_fresh")
         self.unchanged_copies()
         self.independent_controls()
+        entry_was_absent = group == ENTRY_GROUP and self.entry_was_absent()
         self.diag.phase = Phase.LAUNCH
         open_failure = self.open_group(group)
         if open_failure is not None:
@@ -330,6 +356,8 @@ class Runner:
             # A valid existing host marker says more than the opener did.
             if self.diag.phase is Phase.LAUNCH:
                 self.diag.launch = (open_failure, LAUNCH_CASES[group])
+                if group == ENTRY_GROUP and open_failure is LaunchKind.NONZERO:
+                    self.diag.main_entry = self.observe_main_entry(entry_was_absent)
             raise checked.Failed("launch bounded signed proposal fixture did not pass")
         self.diag.phase = Phase.POST_LAUNCH
         require(not os.path.lexists(self.root / "unexpected-write") and not
@@ -562,6 +590,8 @@ def main():
         if diagnostic.phase is Phase.LAUNCH and diagnostic.launch is not None:
             kind, group = diagnostic.launch
             base["launch"] = {"kind": kind.value, "case": group.value}
+            if diagnostic.main_entry is not None:
+                base["launch"]["main_entry"] = diagnostic.main_entry.value
         code = 1
     else:
         base.update(status="verified", observations=verified, binary_sha256=hashes)
