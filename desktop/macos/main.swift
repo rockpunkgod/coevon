@@ -325,6 +325,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private var review: [String: Any]?
     private var task: [String: Any]?
     private var lifecyclePending: LifecycleBinding?
+    private var revertBusy = false
+    private var revertGeneration = 0
     private struct TaskBinding: Equatable {
         let project: ProjectBinding
         let id: String
@@ -348,6 +350,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                                                    action: #selector(confirmMerge))
     private lazy var discardButton = NSButton(title: "Discard preview…", target: self,
                                                action: #selector(discardMerge))
+    private lazy var prepareRevertButton = NSButton(title: "Prepare revert…", target: self,
+                                                    action: #selector(prepareRevert))
+    private lazy var reviewRevertButton = NSButton(title: "Review revert…", target: self,
+                                                   action: #selector(reviewRevert))
     private lazy var openButton = NSButton(title: "Open project map…", target: self,
                                            action: #selector(openProject))
     private lazy var refreshButton = NSButton(title: "Refresh worktrees", target: self,
@@ -384,7 +390,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             (manualButton, "worktree.manual"), (acceptanceButton, "worktree.accept"),
             (mergePreviewButton, "worktree.preview"), (confirmMergeButton, "worktree.integrate"),
             (discardButton, "worktree.discard"), (runStageButton, "worktree.start"),
-            (recoverButton, "worktree.recover"), (retryButton, "worktree.retry")
+            (recoverButton, "worktree.recover"), (retryButton, "worktree.retry"),
+            (prepareRevertButton, "worktree.prepare-revert"), (reviewRevertButton, "worktree.review-revert")
         ]
         for (view, id) in identifiers { identifyControl(view, id) }
         reviewButtons()
@@ -422,7 +429,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         right.documentView = detail
         let stageActions = NSStackView(views: [runStageButton, readTestsButton, diffButton, manualButton, stopButton])
         let integrationActions = NSStackView(views: [acceptanceButton, mergePreviewButton, confirmMergeButton, discardButton])
-        let lifecycleActions = NSStackView(views: [recoverButton, retryButton])
+        let lifecycleActions = NSStackView(views: [recoverButton, retryButton, prepareRevertButton, reviewRevertButton])
         let root = NSStackView(views: [toolbar, reviewActions, stageActions, integrationActions,
                                        lifecycleActions, status, title, panes])
         root.orientation = .vertical
@@ -907,6 +914,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         stopButton.isEnabled = stopBinding() != nil
         recoverButton.isEnabled = lifecycleBinding(.recover) != nil
         retryButton.isEnabled = lifecycleBinding(.rework) != nil
+        let mayRevert = revertBinding() != nil
+        prepareRevertButton.isEnabled = mayRevert && task?["revert"] == nil
+        reviewRevertButton.isEnabled = mayRevert && task?["revert"] is [String: Any]
         runStageButton.isEnabled = stageRequest(execution: true) != nil
         readTestsButton.isEnabled = stageRequest(execution: false) != nil
     }
@@ -1276,6 +1286,155 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         }
     }
 
+    private struct RevertBinding: Equatable, Sendable {
+        let project: ProjectBinding
+        let id: String
+        let worktree: String
+        let round: Int
+        let originalCommit: String
+        let selection: Int
+        let generation: Int
+        let journal: UInt64?
+    }
+
+    private func revertBinding() -> RevertBinding? {
+        // A landed task often has no current diff stamp. Bind the landed
+        // outcome and selected task, not its obsolete integration form.
+        guard strict, versionedTaskIsCurrent, !revertBusy, let project, let task,
+              let id = task["id"] as? String, let worktree = task["path"] as? String, worktree.hasPrefix("/"),
+              let round = task["attempt"] as? Int, task["next"] as? String == "done",
+              task["running"] is NSNull, task["merge"] is NSNull,
+              task["canPrepareRevert"] as? Bool == true, let outcome = task["outcome"] as? [String: Any],
+              let kind = outcome["kind"] as? String, ["merged", "external_map_applied"].contains(kind),
+              let commit = outcome["commit"] as? String, !commit.isEmpty else { return nil }
+        let rows = (task["log"] as? [String: Any])?["rows"] as? [[String: Any]]
+        return RevertBinding(project: project, id: id, worktree: worktree, round: round,
+                             originalCommit: commit, selection: selectionGeneration, generation: revertGeneration,
+                             journal: rows?.compactMap { $0["seq"] as? UInt64 }.max())
+    }
+
+    @objc private func prepareRevert() {
+        guard window.attachedSheet == nil, task?["revert"] == nil, let shown = revertBinding() else { return }
+        submitRevertAction(shown, ["action": "prepareRevert"])
+    }
+
+    private struct RevertDecision {
+        let form: String
+        let target: String
+        let message: String
+        let files: [String]
+        let external: Bool
+
+        init?(_ raw: [String: Any]) {
+            guard raw["ready"] as? Bool == true, let form = raw["form"] as? String, !form.isEmpty,
+                  let target = raw["target"] as? String, !target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let message = raw["message"] as? String, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let files = raw["files"] as? [String], let external = raw["external"] as? Bool,
+                  external || !files.isEmpty else { return nil }
+            self.form = form
+            self.target = target
+            self.message = message
+            self.files = files
+            self.external = external
+        }
+    }
+
+    private func revertConflictDetails(_ raw: [String: Any]) -> String {
+        let why = raw["why"] as? String
+        var lines = [why.flatMap { $0.isEmpty ? nil : $0 } ?? "This revert preview is incomplete. Close it and prepare again."]
+        for conflict in raw["conflicts"] as? [[String: Any]] ?? [] {
+            if let path = conflict["file"] as? String { lines.append("\nConflict: " + path) }
+            for commit in conflict["commits"] as? [[String: Any]] ?? [] {
+                lines.append(["when", "subject"].compactMap { commit[$0] as? String }.joined(separator: " · "))
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    @objc private func reviewRevert() {
+        guard window.attachedSheet == nil, let shown = revertBinding(),
+              let raw = task?["revert"] as? [String: Any] else { return }
+        let alert = NSAlert()
+        let decision = RevertDecision(raw)
+        alert.messageText = decision == nil ? "Revert unavailable" : "Review the prepared revert"
+        alert.informativeText = "Task: \(shown.id) · Round \(shown.round)\nOriginal integration: \(shown.originalCommit)"
+        let cancel = alert.addButton(withTitle: "Cancel preview")
+        identifyControl(cancel, "revert.cancel")
+        cancel.keyEquivalent = "\r"
+
+        var rows: [NSControl] = []
+        var confirm: NSButton?
+        var reason: NSTextField?
+        var external: NSButton?
+        let evidence: NSTextField
+        if let decision {
+            var lines = ["Target branch: \(decision.target)",
+                         "Prepared commit: \(decision.message)",
+                         "This adds a commit without rewriting the branch history. The reason is kept in the task journal."]
+            if !decision.files.isEmpty { lines.append("Files returned to their earlier state:\n" + decision.files.joined(separator: "\n")) }
+            if decision.external { lines.append("External map to restore: \(shown.project.map)") }
+            evidence = NSTextField(wrappingLabelWithString: lines.joined(separator: "\n\n"))
+            let field = NSTextField(string: "")
+            field.placeholderString = "Reason for reverting this integration"
+            identifyControl(field, "revert.reason")
+            reason = field
+            rows.append(field)
+            if decision.external {
+                let check = NSButton(checkboxWithTitle: "Also restore this external map", target: nil, action: nil)
+                identifyControl(check, "revert.external")
+                rows.append(check)
+                external = check
+            }
+            let apply = alert.addButton(withTitle: "Apply revert")
+            identifyControl(apply, "revert.apply")
+            apply.keyEquivalent = ""
+            confirm = apply
+        } else {
+            evidence = NSTextField(wrappingLabelWithString: revertConflictDetails(raw))
+        }
+        evidence.isSelectable = true
+        identifyControl(evidence, "revert.evidence")
+        rows.insert(evidence, at: 0)
+        alert.accessoryView = ReviewFormScrollView(rows: rows, size: NSSize(width: 560, height: 255))
+        let gate = confirm.flatMap { apply in
+            reason.map { ConfirmationInputGate(note: $0, external: external, apply: apply) }
+        }
+
+        alert.beginSheetModal(for: window) { [weak self, gate] response in
+            guard let self else { return }
+            guard shown == self.revertBinding(), let current = self.task?["revert"] as? [String: Any],
+                  NSDictionary(dictionary: raw).isEqual(NSDictionary(dictionary: current)) else {
+                self.status.stringValue = "The prepared revert changed. Review the current worktree again."
+                return
+            }
+            if response != .alertSecondButtonReturn {
+                self.submitRevertAction(shown, ["action": "cancelRevert"])
+                return
+            }
+            guard gate?.isReady == true, let decision, let reason else { return }
+            let why = reason.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !why.isEmpty, !decision.external || external?.state == .on else { return }
+            self.submitRevertAction(shown, ["action": "revert", "form": decision.form, "message": why])
+        }
+    }
+
+    private func submitRevertAction(_ shown: RevertBinding, _ action: [String: Any]) {
+        guard shown == revertBinding(), let host else { return }
+        revertGeneration += 1
+        let generation = revertGeneration
+        revertBusy = true
+        taskButtons()
+        host.send("runTask", parameters: ["seen": ["task": shown.id, "attempt": shown.round] as [String: Any],
+                                         "run": action]) { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self, self.revertGeneration == generation else { return }
+                self.revertBusy = false
+                self.taskButtons()
+                if let error, self.selectionGeneration == shown.selection { self.status.stringValue = error }
+            }
+        }
+    }
+
     private func runTask(_ token: TaskBinding, _ action: [String: Any]) {
         guard token == taskBinding() else { return }
         host?.send("runTask", parameters: [
@@ -1598,6 +1757,15 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             }
             if mergeForm() == nil {
                 lines.append("Cannot apply this preview. Load the current changes, or discard the preview.")
+            }
+        }
+        if let raw = data["revert"] as? [String: Any] {
+            if let decision = RevertDecision(raw) {
+                lines.append("\nPrepared revert preview. No changes are applied until you confirm.")
+                lines.append("Target: " + decision.target)
+                lines.append(contentsOf: decision.files)
+            } else {
+                lines.append("\nRevert unavailable: " + revertConflictDetails(raw))
             }
         }
         if let changes = data["changes"] as? [String: Any], let diff = changes["diff"] as? String {
