@@ -2,7 +2,7 @@ name: macOS App Sandbox XPC fixture (preview only)
 
 # Change this exact file in the head commit on the existing preview branch
 # to opt in. This is neither packaging nor production admission evidence.
-# Recheck the Apple SDK callback ABI before collecting any fixture evidence.
+# Collect only the typed lifecycle evidence after the Apple SDK compile and signed launch.
 on:
   push:
     branches: [codex/coevon-native-max-20261218]
@@ -36,7 +36,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Compile and run the isolated XPC listener fixture
+      - name: Verify and run the isolated XPC lifecycle fixture
         shell: bash
         run: |
           set -euo pipefail
@@ -68,14 +68,16 @@ jobs:
           fi
           python="$1"
           "$python" -I -B -c 'import platform, sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and platform.machine() == sys.argv[1] else 1)' "$EXPECTED_MACHINE"
-          printf 'Synthetic XPC fixture only: commit %s, macOS %s (%s), %s\n' \
+          printf 'Synthetic XPC lifecycle fixture only: commit %s, macOS %s (%s), %s\n' \
             "$GITHUB_SHA" "$version" "$(sw_vers -buildVersion)" "$EXPECTED_MACHINE"
+          /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" LC_ALL=C \
+            "$python" -I -B desktop/macos/xpc_fixture/test_workflow_receipt.py
 
           report=$(mktemp "${RUNNER_TEMP:?}/coevon-xpc.XXXXXXXX")
           trap 'rm -f "$report"' EXIT
           code=0
           /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" LC_ALL=C \
-            "$python" -I -B desktop/macos/xpc_fixture/check.py --disposable-mac >"$report" 2>/dev/null || code=$?
+            "$python" -I -B desktop/macos/xpc_fixture/check.py --disposable-mac --lifecycle >"$report" 2>/dev/null || code=$?
 
           # Re-emit bounded fixture evidence only. No raw stderr or file upload.
           "$python" -I -B - "$report" "$code" "$version" "$EXPECTED_MACHINE" <<'PY'
@@ -91,16 +93,24 @@ jobs:
           def refuse():
               raise SystemExit("No valid bounded XPC fixture evidence.")
 
+          def unique_fields(pairs):
+              output = {}
+              for key, value in pairs:
+                  if key in output:
+                      refuse()
+                  output[key] = value
+              return output
+
           with Path(path).open("rb") as handle:
               raw = handle.read(8193)
           if not status or not raw or len(raw) > 8192:
               refuse()
           try:
-              receipt = json.loads(raw)
+              receipt = json.loads(raw, object_pairs_hook=unique_fields)
           except (ValueError, RecursionError):
               refuse()
           expected = {
-              "schema": "coevon.macos.app-sandbox-xpc-fixture.v1",
+              "schema": "coevon.macos.app-sandbox-xpc-fixture.lifecycle.v1",
               "fixture_only": True, "platform": "darwin", "arch": machine,
               "os_version": version, "backend": "apple-app-sandbox-xpc",
               "network_scope": "ipv4_loopback_only",
@@ -153,9 +163,21 @@ jobs:
                   "wrong_service_requirement_rejected": ("os_rejected_before_any_descriptor",),
                   "malformed_requests_rejected": ("bad_count_nonce_length_nonce_type_fd_type",),
               }
+              lifecycle = {
+                  "running_before_stop_bytes": 16, "stopped_before_finish": True,
+                  "stopped_fd_closed": True, "duplicate_stop_rejected": True,
+                  "stopped_finish_rejected": True, "retry_running_bytes": 16,
+                  "stale_round_rejected": True, "retry_finished_bytes": 32,
+                  "retry_fd_closed": True, "retry_completions": 1, "duplicate_finish_rejected": True,
+              }
               seen, digests = receipt.get("observations"), receipt.get("binary_sha256")
-              if (type(seen) is not dict or seen.keys() != observations.keys()
+              trace = seen.get("lifecycle") if type(seen) is dict else None
+              if (receipt.keys() != expected.keys() | {"observations", "binary_sha256", "unconfined_controls"}
+                  or type(seen) is not dict or seen.keys() != observations.keys() | {"lifecycle"}
                   or any(seen[key] not in values for key, values in observations.items())
+                  or type(trace) is not dict or trace.keys() != lifecycle.keys()
+                  or any(type(trace[key]) is not type(value) or trace[key] != value
+                         for key, value in lifecycle.items())
                   or type(digests) is not dict or digests.keys() != {"host", "service"}
                   or any(type(value) is not str or not re.fullmatch(r"[0-9a-f]{64}", value)
                          for value in digests.values())
@@ -176,6 +198,8 @@ jobs:
                   "negative-peer-requirement", "create-pinned-xpc-connection", "xpc-signature-handshake",
                   "open-granted-fixture", "create-xpc-request", "xpc-malformed-request-control",
                   "xpc-no-reply", "xpc-request-refused", "xpc-incomplete-reply", "xpc-service-identity",
+                  "xpc-lifecycle-malformed", "xpc-lifecycle-begin", "xpc-lifecycle-stop",
+                  "xpc-lifecycle-retry", "xpc-lifecycle-finish",
               )
               if type(reason) is str and any(
                   re.fullmatch(re.escape(phase) + r": (timed out|could not start|exit -?[0-9]{1,3})", reason)
@@ -186,6 +210,8 @@ jobs:
                   "no selected preinstalled Apple compiler", "signed fixture entitlement mismatch",
                   "could not read signed fixture entitlements", "could not pin exactly one signed XPC service slice",
                   "fixture host did not return a trustworthy XPC receipt",
+                  "missing or incorrect synthetic XPC lifecycle evidence",
+                  "could not mint distinct synthetic attempt nonces",
               } | {"fixture host stopped at " + phase for phase in diagnostics} \
                 | {"missing preinstalled tool: " + tool for tool in ("codesign", "open", "clang", "xcode-select")}):
                   expected["reason"] = reason
