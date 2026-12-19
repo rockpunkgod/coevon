@@ -42,6 +42,22 @@ class Phase(str, Enum):
     CLEANUP = "fixture-cleanup"
 
 
+class LaunchKind(str, Enum):
+    SPAWN = "open-spawn-error"
+    NONZERO = "open-nonzero-exit"
+    SIGNALED = "open-signaled"
+    TIMEOUT = "open-timeout"
+
+
+class LaunchCase(str, Enum):
+    STOP_AND_B = "stop-and-independent-b"
+    CANCEL = "cancel"
+    STALE_SELECTION = "stale-selection"
+    CHANGED_ORIGINAL = "changed-original"
+    EXPIRY = "preview-expiry"
+    APPLY_AND_REPLAY = "explicit-apply-and-replay"
+
+
 COMPILE_STAGES = {Phase.COMPILE_SERVICE.value: "service", Phase.COMPILE_HOST.value: "host"}
 
 
@@ -101,6 +117,13 @@ def failure(raw, actual_exit, arch, os_version):
         raise ValueError("not a native failure")
     data = receipt(raw, arch, os_version)
     phase = Phase(data.pop("phase", None))
+    result = {"schema": SCHEMA, "status": "not-verified", "failure_phase": phase.value}
+    if "launch" in data:
+        launch = data.pop("launch")
+        if phase is not Phase.LAUNCH or type(launch) is not dict or set(launch) != {"kind", "case"} \
+                or any(type(value) is not str for value in launch.values()):
+            raise ValueError("private launch context invalid")
+        result["launch"] = {"kind": LaunchKind(launch["kind"]).value, "case": LaunchCase(launch["case"]).value}
     if "compiler" in data:
         summary = data.pop("compiler")
         if phase.value not in COMPILE_STAGES or type(summary) is not dict \
@@ -111,7 +134,7 @@ def failure(raw, actual_exit, arch, os_version):
             raise ValueError("private compiler context invalid")
     if not strict_dict(data, identity(arch, os_version) | {"status": "failed"}):
         raise ValueError("failure context invalid")
-    return {"schema": SCHEMA, "status": "not-verified", "failure_phase": phase.value}
+    return result
 
 
 def main():

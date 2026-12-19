@@ -92,4 +92,10 @@ protection, or evidence of passing any later check. Malformed receipts,
 unsupported native runs (77), and other exits never emit a positive result.
 No raw compiler/process output, paths, exception text or bridge data appear in
 the failure projection; the compiler's existing bounded private summary stays
-private. The same closed positive receipt is still required for success.
+private. A signed-host launch failure with no recognized existing bridge marker
+adds only the fixed opener outcome (spawn error, nonzero exit, signal, or
+timeout) and the known experiment group. Spawn error denotes an OS error
+from invoking the opener, not proof the app never ran. A group name is not a
+device, slot identity, cause, signal number, or proof the app entered main. Group
+`stop-and-independent-b` includes both stopped A and separately completed B
+controls. The same closed positive receipt is still required for success.

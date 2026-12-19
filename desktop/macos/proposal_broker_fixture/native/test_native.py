@@ -96,6 +96,33 @@ class TestReceipt(unittest.TestCase):
             with self.subTest(code=code), self.assertRaises(ValueError):
                 validate.failure(raw, code, arch, version)
 
+    def test_launch_projection_accepts_only_closed_fail_only_cases(self):
+        arch, version = "arm64", "15.8.3"
+        base = validate.identity(arch, version) | {"status": "failed", "phase": "launch-signed-host"}
+        expected = {"schema": native.SCHEMA, "status": "not-verified", "failure_phase": "launch-signed-host"}
+        for kind in validate.LaunchKind:
+            for group in validate.LaunchCase:
+                detail = {"kind": kind.value, "case": group.value}
+                raw = fx.wire(base | {"launch": detail})
+                self.assertEqual(validate.failure(raw, 1, arch, version), expected | {"launch": detail})
+                for unrelated in (0, 77, -6):
+                    with self.assertRaises(ValueError):
+                        validate.failure(raw, unrelated, arch, version)
+                with self.assertRaises(ValueError):
+                    validate.verify(raw, 0, arch, version)
+        correct = {"kind": "open-nonzero-exit", "case": "stop-and-independent-b"}
+        for bad in (None, False, {}, correct | {"kind": 1}, correct | {"case": 1},
+                    correct | {"case": "other/task"}, correct | {"kind": "output"},
+                    correct | {"exit": 211}, correct | {"pid": 123}):
+            with self.assertRaises(ValueError):
+                validate.failure(fx.wire(base | {"launch": bad}), 1, arch, version)
+        with self.assertRaises(ValueError):
+            validate.failure(fx.wire(base | {"launch": correct, "phase": "xpc-descriptor-lifecycle"}),
+                             1, arch, version)
+        raw = fx.wire(base | {"launch": correct})
+        with self.assertRaises(ValueError):
+            validate.failure(raw.replace(b'"kind":', b'"kind":"open-timeout","kind":'), 1, arch, version)
+
     def test_failure_validator_cli_always_stays_red(self):
         arch, version = "x86_64", "15.8.3"
         base = validate.identity(arch, version) | {"status": "failed", "phase": "launch-signed-host"}
@@ -103,7 +130,12 @@ class TestReceipt(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "private-receipt"
             cmd = [sys.executable, "-I", "-B", str(HERE / "check_evidence.py"), str(path)]
+            detail = {"kind": "open-signaled", "case": "preview-expiry"}
+            declared = base | {"launch": detail}
+            launch_projection = expected | {"failure_phase": "launch-signed-host", "launch": detail}
             for exit_code, obj, projected in (("1", base, expected | {"failure_phase": "launch-signed-host"}),
+                                              ("1", declared, launch_projection), ("0", declared, expected),
+                                              ("77", declared, expected),
                                               ("0", base, expected), ("77", base, expected),
                                               ("1", base | {"phase": "arbitrary /path"}, expected),
                                               ("1", self.base(arch), expected)):
@@ -245,29 +277,92 @@ class AdapterTest(unittest.TestCase):
 
     def test_native_launch_failure_marker_is_closed_and_never_succeeds(self):
         with tempfile.TemporaryDirectory() as tmp:
-            def busted(args, _phase, _env, _root, **_):
-                self.assertEqual(args[0], native.checked.OPEN)
-                if marker is not None:
-                    fault.write_bytes(marker)
-                    fault.chmod(0o600)
-                raise native.checked.Failed("existing launch failure must propagate")
-
-            for marker, expected in ((None, native.Phase.LAUNCH), (b"5", native.Phase.DESCRIPTOR),
-                                     (b"?", native.Phase.LAUNCH), (b"5extra", native.Phase.LAUNCH)):
+            self.assertEqual(set(native.LAUNCH_CASES), set(native.GROUPS))
+            failure_kind = native.LaunchKind
+            cases = [
+                (1, OSError("path text must not leak"), None, failure_kind.SPAWN),
+                (3, subprocess.TimeoutExpired("private text", 45, stderr=b"private"), None, failure_kind.TIMEOUT),
+                (4, -91, None, failure_kind.SIGNALED),
+                (5, 211, b"?", failure_kind.NONZERO),
+                (6, 211, b"5extra", failure_kind.NONZERO),
+                (7, 211, b"5", None),
+            ]
+            for group, process, marker, expect in cases:
                 runner = native.Runner.__new__(native.Runner)
                 runner.diag = native.Diagnostic()
-                runner.groups, runner.seeds = set(), {1: object(), 2: object()}
-                runner.root, runner.env, runner.app = Path(tmp), {}, Path(tmp) / "fixed-app"
-                runner.independent_controls = lambda: None
-                runner.unchanged_copies = lambda: None
-                fault = Path(tmp) / "failure-1"
-                fault.unlink(missing_ok=True)
-                with patch.object(native.checked, "tool", side_effect=busted), \
-                        self.assertRaisesRegex(native.checked.Failed, "must propagate"):
-                    runner.execute(1)
-                self.assertEqual(runner.diag.phase, expected)
-                self.assertEqual(runner.groups, {1})
-                self.assertFalse((Path(tmp) / "bridge-1.json").exists())
+                runner.groups, runner.seeds = set(), {n: object() for n in range(1, native.SLOTS + 1)}
+                runner.root, runner.env, runner.app = Path(tmp), {"LC_ALL": "C"}, Path(tmp) / "fixed-app"
+                controls = []
+                runner.independent_controls = lambda: controls.append("controls")
+                runner.unchanged_copies = lambda: controls.append("copies")
+                fault = Path(tmp) / f"failure-{group}"
+                argv = [native.checked.OPEN, "-n", "-W", "-a", runner.app, "--args", "--group", str(group)]
+
+                def expected_open(actual_argv, **options):
+                    self.assertEqual(actual_argv, argv)
+                    self.assertEqual(options, {"cwd": runner.root, "env": runner.env, "stdin": subprocess.DEVNULL,
+                                               "stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "timeout": 45})
+                    if marker is not None:
+                        fault.write_bytes(marker)
+                        fault.chmod(0o600)
+                    if isinstance(process, Exception):
+                        raise process
+                    return subprocess.CompletedProcess(argv, process, b"raw stdout", b"raw stderr")
+
+                with self.subTest(group=group), patch.object(native.subprocess, "run",
+                                                             side_effect=expected_open) as opened:
+                    with self.assertRaisesRegex(native.checked.Failed, "did not pass") as error:
+                        runner.execute(group)
+                    self.assertNotRegex(str(error.exception), r"211|91|private|stdout|stderr")
+                    opened.assert_called_once()
+                    phase = native.Phase.DESCRIPTOR if expect is None else native.Phase.LAUNCH
+                    self.assertIs(runner.diag.phase, phase)
+                    expected_detail = None if expect is None else (expect, native.LAUNCH_CASES[group])
+                    self.assertEqual(runner.diag.launch, expected_detail)
+                    self.assertEqual(runner.groups, {group})
+                    self.assertEqual(controls, ["copies", "controls"])
+                    self.assertFalse((Path(tmp) / f"bridge-{group}.json").exists())
+
+    def test_zero_opener_exit_still_requires_the_private_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = native.Runner.__new__(native.Runner)
+            runner.diag = native.Diagnostic()
+            runner.groups, runner.seeds = set(), {3: object()}
+            runner.root, runner.env, runner.app = Path(tmp), {}, Path(tmp) / "fixed-app"
+            runner.listener = object()
+            controls = []
+            runner.independent_controls = lambda: controls.append("controls")
+            runner.unchanged_copies = lambda: controls.append("copies")
+            with patch.object(native.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as opened, \
+                    patch.object(native.select, "select", return_value=([], [], [])):
+                with self.assertRaises(FileNotFoundError):
+                    runner.execute(3)
+                opened.assert_called_once()
+            self.assertEqual(controls, ["copies", "controls", "controls", "copies"])
+            self.assertIs(runner.diag.phase, native.Phase.BRIDGE)
+            self.assertIsNone(runner.diag.launch)
+            self.assertEqual(runner.groups, {3})
+
+    def test_native_main_projects_launch_code_as_enum_only(self):
+        argv = [str(HERE / "check.py"), "--disposable-mac", "--manual-proposal"]
+        secret = "private path, PID 31121 and numeric process result 211"
+
+        def fail(diagnostic):
+            diagnostic.phase = native.Phase.LAUNCH
+            diagnostic.launch = (native.LaunchKind.NONZERO, native.LaunchCase.STOP_AND_B)
+            raise native.checked.Failed(secret)
+
+        with patch.object(native.sys, "argv", argv), patch.object(native.sys, "platform", "darwin"), \
+                patch.object(native.platform, "machine", return_value="x86_64"), \
+                patch.object(native.platform, "mac_ver", return_value=("15.8.3", (), "")), \
+                patch.object(native, "run_native", side_effect=fail), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(native.main(), 1)
+        raw = output.getvalue()
+        self.assertNotIn(secret, raw)
+        projected = validate.failure(raw.encode(), 1, "x86_64", "15.8.3")
+        self.assertEqual(projected, {"schema": native.SCHEMA, "status": "not-verified",
+                                     "failure_phase": "launch-signed-host",
+                                     "launch": {"kind": "open-nonzero-exit", "case": "stop-and-independent-b"}})
 
     def test_bounded_terminal_timeout_is_not_consent(self):
         import os

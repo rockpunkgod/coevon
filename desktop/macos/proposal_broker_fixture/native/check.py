@@ -46,14 +46,18 @@ def fixed_module(name, path):
 fx = fixed_module("native_proposal_broker", HERE.parent / "fixture.py")
 checked = fixed_module("native_proposal_signing", HERE.parents[1] / "xpc_fixture" / "check.py")
 independent = fixed_module("native_proposal_oracle", HERE.parent / "test_fixture.py")
-Phase = fixed_module("native_proposal_diagnostic_schema", HERE / "check_evidence.py").Phase
+diagnostic_schema = fixed_module("native_proposal_diagnostic_schema", HERE / "check_evidence.py")
+Phase, LaunchKind, LaunchCase = diagnostic_schema.Phase, diagnostic_schema.LaunchKind, diagnostic_schema.LaunchCase
 BRIDGE_FAULTS = {b"3": Phase.WRONG_PIN, b"4": Phase.HELLO, b"5": Phase.DESCRIPTOR,
                  b"6": Phase.FINISH, b"7": Phase.BRIDGE}
+LAUNCH_CASES = {1: LaunchCase.STOP_AND_B, 3: LaunchCase.CANCEL, 4: LaunchCase.STALE_SELECTION,
+                5: LaunchCase.CHANGED_ORIGINAL, 6: LaunchCase.EXPIRY, 7: LaunchCase.APPLY_AND_REPLAY}
 
 
 @dataclass
 class Diagnostic:
     phase: Phase = Phase.PREFLIGHT
+    launch: tuple[LaunchKind, LaunchCase] | None = None
 
 
 class Refused(Exception):
@@ -287,8 +291,28 @@ class Runner:
         if marker in BRIDGE_FAULTS:
             self.diag.phase = BRIDGE_FAULTS[marker]
 
+    def open_group(self, group):
+        # Same one-shot Apple opener, stdio, environment and deadline as the
+        # base fixture. Only a fixed failure enum ever leaves this boundary.
+        try:
+            out = subprocess.run(
+                [checked.OPEN, "-n", "-W", "-a", self.app, "--args", "--group", str(group)],
+                cwd=self.root, env=self.env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45,
+            )
+        except subprocess.TimeoutExpired:
+            return LaunchKind.TIMEOUT
+        except OSError:
+            return LaunchKind.SPAWN
+        if out.returncode < 0:
+            return LaunchKind.SIGNALED
+        if out.returncode != 0:
+            return LaunchKind.NONZERO
+        return None
+
     def execute(self, group):
         self.diag.phase = Phase.PRE_LAUNCH
+        self.diag.launch = None
         require(type(group) is int and group in GROUPS and group not in self.groups, "native_group")
         slot = 2 if group == 1 else group
         required = {1, 2} if group == 1 else {group}
@@ -300,12 +324,13 @@ class Runner:
         self.unchanged_copies()
         self.independent_controls()
         self.diag.phase = Phase.LAUNCH
-        try:
-            checked.tool([checked.OPEN, "-n", "-W", "-a", self.app, "--args", "--group", str(group)],
-                         "launch bounded signed proposal fixture", self.env, self.root, timeout=45)
-        except checked.Failed:
+        open_failure = self.open_group(group)
+        if open_failure is not None:
             self.record_fault(fault)
-            raise
+            # A valid existing host marker says more than the opener did.
+            if self.diag.phase is Phase.LAUNCH:
+                self.diag.launch = (open_failure, LAUNCH_CASES[group])
+            raise checked.Failed("launch bounded signed proposal fixture did not pass")
         self.diag.phase = Phase.POST_LAUNCH
         require(not os.path.lexists(self.root / "unexpected-write") and not
                 select.select([self.listener], [], [], 0)[0], "sandbox_controls")
@@ -534,6 +559,9 @@ def main():
     except Exception:
         # Never derive a public phase from exception text, payload or paths.
         base.update(status="failed", phase=diagnostic.phase.value)
+        if diagnostic.phase is Phase.LAUNCH and diagnostic.launch is not None:
+            kind, group = diagnostic.launch
+            base["launch"] = {"kind": kind.value, "case": group.value}
         code = 1
     else:
         base.update(status="verified", observations=verified, binary_sha256=hashes)
