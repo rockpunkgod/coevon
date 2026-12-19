@@ -289,6 +289,248 @@ private final class WorktreeSplitView: NSSplitView, NSSplitViewDelegate {
     func splitView(_ splitView: NSSplitView, canCollapseSubview subview: NSView) -> Bool { false }
 }
 
+private struct EvidenceSelection: Equatable, Sendable {
+    let project: ProjectBinding
+    let id: String
+    let worktree: String
+    let round: Int
+    let generation: Int
+}
+
+private struct TaskChangesRead: Equatable, Sendable {
+    let files: [String]
+    let diff: String
+    let truncated: Bool
+
+    init?(_ value: Any?) {
+        guard let state = value as? [String: Any], let files = state["files"] as? [String],
+              let diff = state["diff"] as? String, let truncated = state["truncated"] as? Bool else { return nil }
+        self.files = files
+        self.diff = diff
+        self.truncated = truncated
+    }
+}
+
+private struct CurrentTaskChanges: Equatable, Sendable {
+    let selection: EvidenceSelection
+    let changes: TaskChangesRead
+    let stamp: String?
+}
+
+private struct DeliveryArchive: Equatable, Sendable {
+    let id: String
+    let snapshot: String
+    let files: [String]
+
+    init?(_ state: [String: Any]) {
+        guard let id = state["id"] as? String, !id.isEmpty,
+              let delivery = state["delivery"] as? [String: Any], delivery["hasDiff"] as? Bool == true,
+              let snapshot = delivery["snapshot"] as? String, !snapshot.isEmpty,
+              let files = delivery["files"] as? [String] else { return nil }
+        self.id = id
+        self.snapshot = snapshot
+        self.files = files
+    }
+}
+
+private enum TaskHistoryPage: String, CaseIterable, Sendable { case latest, newer, older, earliest }
+private enum TaskHistoryAction: Sendable {
+    case page(TaskHistoryPage)
+    case delivery(DeliveryArchive)
+}
+
+@MainActor
+private final class TaskHistorySheet: NSObject {
+    let binding: EvidenceSelection
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 525),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+    var request: ((TaskHistoryAction) -> Void)?
+    var dismiss: (() -> Void)?
+    private let heading = NSTextField(labelWithString: "")
+    private let pageLabel = NSTextField(labelWithString: "")
+    private let diffHeading = NSTextField(labelWithString: "")
+    private let status = NSTextField(labelWithString: "")
+    private let activity = NSTextView()
+    private let patch = NSTextView()
+    private let stages = NSPopUpButton()
+    private var choices: [DeliveryArchive] = []
+    private var loaded: (DeliveryArchive, TaskChangesRead)?
+    private var allowed = false
+    private var busy = false
+    private lazy var pageButtons = TaskHistoryPage.allCases.enumerated().map { index, page in
+        let button = NSButton(title: page.rawValue.capitalized, target: self, action: #selector(turnPage(_:)))
+        button.tag = index
+        identifyControl(button, "history." + page.rawValue)
+        return button
+    }
+    private lazy var read = NSButton(title: "Read delivery changes", target: self, action: #selector(readDelivery))
+    private lazy var done = NSButton(title: "Close", target: self, action: #selector(closeSheet))
+
+    init(binding: EvidenceSelection) {
+        self.binding = binding
+        super.init()
+        window.title = "Task history"
+        window.isReleasedWhenClosed = false
+        let body = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 525))
+        window.contentView = body
+        func place(_ view: NSView, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) {
+            view.frame = NSRect(x: x, y: y, width: width, height: height)
+            body.addSubview(view)
+        }
+        for (control, id) in [(heading as NSView, "history.task"), (pageLabel, "history.page"),
+                              (activity, "history.log"), (patch, "history.diff"), (stages, "history.stage"),
+                              (read, "history.read-stage"), (diffHeading, "history.diff-heading"),
+                              (status, "history.status"), (done, "history.close")] {
+            identifyControl(control, id)
+        }
+        heading.stringValue = "Task: " + binding.id + " · Round: " + String(binding.round)
+        heading.toolTip = binding.worktree
+        for label in [heading, pageLabel, diffHeading, status] {
+            label.lineBreakMode = .byTruncatingTail
+        }
+        heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        place(heading, 16, 489, 668, 20)
+        place(pageLabel, 16, 452, 320, 22)
+        for (idx, button) in pageButtons.enumerated() { place(button, 350 + CGFloat(idx) * 83, 450, 80, 26) }
+        place(scroll(for: activity), 16, 276, 668, 164)
+        stages.target = self
+        stages.action = #selector(changeStage)
+        stages.setAccessibilityLabel("Saved delivery stage")
+        place(stages, 16, 239, 290, 26)
+        place(read, 318, 239, 176, 26)
+        place(diffHeading, 16, 210, 668, 22)
+        place(scroll(for: patch), 16, 51, 668, 151)
+        place(status, 16, 12, 548, 22)
+        place(done, 592, 9, 92, 28)
+        done.keyEquivalent = "\u{1b}"
+    }
+
+    private func scroll(for text: NSTextView) -> NSScrollView {
+        let size = NSSize(width: 668, height: 164)
+        let scroll = NSScrollView(frame: NSRect(origin: .zero, size: size))
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        let viewSize = scroll.contentSize
+        text.frame = NSRect(origin: .zero, size: viewSize)
+        text.minSize = NSSize(width: 0, height: viewSize.height)
+        text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.textContainer?.size = NSSize(width: viewSize.width, height: CGFloat.greatestFiniteMagnitude)
+        text.textContainer?.widthTracksTextView = true
+        text.isEditable = false
+        text.isSelectable = true
+        text.isRichText = false
+        text.textContainerInset = NSSize(width: 4, height: 4)
+        text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        scroll.documentView = text
+        return scroll
+    }
+
+    private func show(_ view: NSTextView, _ value: String) {
+        guard view.string != value else { return }
+        view.string = value
+        view.scrollRangeToVisible(NSRange(location: 0, length: 0))
+    }
+
+    func render(_ task: [String: Any]?, busy: Bool) {
+        self.allowed = task != nil
+        self.busy = busy
+        let log = task?["log"] as? [String: Any]
+        let newer = log?["newer"] as? Bool == true
+        let older = log?["older"] as? Bool == true
+        let rows = log?["rows"] as? [[String: Any]] ?? []
+        let page = log?["page"] as? Int ?? 0
+        let count = log?["pages"] as? Int ?? 0
+        let heading = newer ? "Earlier journal entries" : "Latest journal entries"
+        // A host refresh may retain older rows without their previous page number.
+        let reliablePage = !rows.isEmpty && page > 0 && page <= count
+            && newer == (page > 1) && older == (page < count)
+        pageLabel.stringValue = task == nil ? "Task or round changed" :
+            heading + (reliablePage ? " · Page \(page) of \(count)" : "")
+        if task == nil {
+            show(activity, "Close this sheet and select the current worktree again.")
+        } else if rows.isEmpty {
+            show(activity, "No recorded journal entries on this page.")
+        } else {
+            show(activity, rows.map { row in
+                let source = (row["source"] as? [String: Any])?["text"] as? String
+                let at = row["fullTime"] as? String ?? row["time"] as? String
+                let facts = [at, row["facts"] as? String, row["title"] as? String].compactMap { $0 }
+                return (facts + [source, row["detail"] as? String].compactMap { $0 })
+                    .filter { !$0.isEmpty }.joined(separator: " · ")
+            }.joined(separator: "\n\n"))
+        }
+        for (index, enabled) in [true, newer, older, older].enumerated() {
+            pageButtons[index].isEnabled = allowed && !busy && enabled
+        }
+
+        let next = (task?["stages"] as? [[String: Any]] ?? []).compactMap(DeliveryArchive.init)
+        if choices != next {
+            let previous = selected
+            choices = next
+            stages.removeAllItems()
+            if choices.isEmpty { stages.addItem(withTitle: "No saved stage changes") }
+            else {
+                stages.addItems(withTitles: choices.map(\.id))
+                if let previous, let i = choices.firstIndex(of: previous) { stages.selectItem(at: i) }
+            }
+        }
+        if let loaded, !choices.contains(loaded.0) { self.loaded = nil }
+        stages.isEnabled = allowed && !choices.isEmpty && !busy
+        renderPatch()
+    }
+
+    func begin() { status.stringValue = "Reading from the host…" }
+    func fail(_ problem: String) {
+        status.stringValue = problem
+        status.toolTip = problem
+    }
+    func finish() {
+        status.stringValue = ""
+        status.toolTip = nil
+    }
+    func reveal(_ delivery: DeliveryArchive, _ changes: TaskChangesRead) {
+        loaded = (delivery, changes)
+        renderPatch()
+    }
+    func clearDelivery() {
+        loaded = nil
+        renderPatch()
+    }
+    var selected: DeliveryArchive? {
+        let index = stages.indexOfSelectedItem
+        return choices.indices.contains(index) ? choices[index] : nil
+    }
+    private func renderPatch() {
+        read.isEnabled = allowed && !busy && selected != nil
+        guard let selected, let loaded, selected == loaded.0 else {
+            diffHeading.stringValue = "Saved delivery changes · historical only"
+            show(patch, choices.isEmpty ? "No saved change snapshot for this task."
+                 : "Select a stage and read its saved delivery. This is not the current worktree.")
+            return
+        }
+        let changes = loaded.1
+        diffHeading.stringValue = "Stage " + selected.id + " delivery changes · historical"
+            + (changes.truncated ? " · truncated" : "")
+        let files = changes.files.isEmpty ? "No recorded changed files." : changes.files.joined(separator: ", ")
+        show(patch, files + "\n\n" + changes.diff)
+    }
+
+    @objc private func changeStage() { renderPatch() }
+    @objc private func turnPage(_ sender: NSButton) {
+        let pages = TaskHistoryPage.allCases
+        guard allowed, !busy, sender.isEnabled, pages.indices.contains(sender.tag) else { return }
+        request?(.page(pages[sender.tag]))
+    }
+    @objc private func readDelivery() {
+        guard allowed, !busy, let selected else { return }
+        request?(.delivery(selected))
+    }
+    @objc private func closeSheet() { dismiss?() }
+}
+
 @MainActor
 private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1050, height: 680),
@@ -324,6 +566,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private var queueSheet: DispatchQueueSheet?
     private var review: [String: Any]?
     private var task: [String: Any]?
+    private var currentChanges: CurrentTaskChanges?
+    private var readingCurrent: EvidenceSelection?
+    private var taskHistory: TaskHistorySheet?
+    private var readingHistory = false
     private var lifecyclePending: LifecycleBinding?
     private var revertBusy = false
     private var revertGeneration = 0
@@ -336,6 +582,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private lazy var runStageButton = NSButton(title: "Start next stage…", target: self, action: #selector(runStage))
     private lazy var readTestsButton = NSButton(title: "Read next-stage tests", target: self, action: #selector(readTests))
     private lazy var diffButton = NSButton(title: "Load changes", target: self, action: #selector(loadChanges))
+    private lazy var historyButton = NSButton(title: "Task history…", target: self, action: #selector(openTaskHistory))
     private lazy var manualButton = NSButton(title: "Review stage…", target: self, action: #selector(reviewStage))
     private lazy var stopButton = NSButton(title: "Stop stage…", target: self, action: #selector(stopStage))
     private lazy var recoverButton = NSButton(title: "Recover interrupted run…", target: self,
@@ -388,7 +635,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             (checkButton, "dispatch.check"), (confirmButton, "dispatch.confirm"),
             (readTestsButton, "worktree.tests"), (diffButton, "worktree.diff"),
             (manualButton, "worktree.manual"), (acceptanceButton, "worktree.accept"),
-            (mergePreviewButton, "worktree.preview"), (confirmMergeButton, "worktree.integrate"),
+            (mergePreviewButton, "worktree.preview"), (confirmMergeButton, "worktree.integrate"), (historyButton, "worktree.history"),
             (discardButton, "worktree.discard"), (runStageButton, "worktree.start"),
             (recoverButton, "worktree.recover"), (retryButton, "worktree.retry"),
             (prepareRevertButton, "worktree.prepare-revert"), (reviewRevertButton, "worktree.review-revert")
@@ -429,7 +676,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         right.documentView = detail
         let stageActions = NSStackView(views: [runStageButton, readTestsButton, diffButton, manualButton, stopButton])
         let integrationActions = NSStackView(views: [acceptanceButton, mergePreviewButton, confirmMergeButton, discardButton])
-        let lifecycleActions = NSStackView(views: [recoverButton, retryButton, prepareRevertButton, reviewRevertButton])
+        let lifecycleActions = NSStackView(views: [recoverButton, retryButton, prepareRevertButton, reviewRevertButton, historyButton])
         let root = NSStackView(views: [toolbar, reviewActions, stageActions, integrationActions,
                                        lifecycleActions, status, title, panes])
         root.orientation = .vertical
@@ -466,6 +713,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                         self.hostReady = false
                         self.reviewButtons()
                         self.syncQueue()
+                        self.syncTaskHistory()
                     }
                 }
             })
@@ -893,11 +1141,25 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         selectionIsCurrent && task?["legacy"] as? Bool == false
     }
 
+    private func evidenceSelection() -> EvidenceSelection? {
+        guard selectionIsCurrent, let project, let task, let id = task["id"] as? String,
+              let path = task["path"] as? String, path.hasPrefix("/"),
+              let attempt = task["attempt"] as? Int, attempt >= 0 else { return nil }
+        return EvidenceSelection(project: project, id: id, worktree: path, round: attempt, generation: selectionGeneration)
+    }
+
+    private func displayedCurrentChanges() -> CurrentTaskChanges? {
+        guard let currentChanges, currentChanges.selection == evidenceSelection(),
+              currentChanges.changes == TaskChangesRead(task?["changes"]),
+              currentChanges.stamp == task?["stamp"] as? String else { return nil }
+        return currentChanges
+    }
+
     private func taskBinding() -> TaskBinding? {
-        guard strict, versionedTaskIsCurrent, let project, let task,
-              let id = task["id"] as? String, let round = task["attempt"] as? Int,
-              let stamp = task["stamp"] as? String, !stamp.isEmpty else { return nil }
-        return TaskBinding(project: project, id: id, round: round, stamp: stamp)
+        guard strict, versionedTaskIsCurrent, let current = displayedCurrentChanges(),
+              let stamp = current.stamp, !stamp.isEmpty else { return nil }
+        return TaskBinding(project: current.selection.project, id: current.selection.id,
+                           round: current.selection.round, stamp: stamp)
     }
 
     private func taskButtons() {
@@ -909,7 +1171,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         mergePreviewButton.isEnabled = available && (next == "merge" || next == "resolve")
         confirmMergeButton.isEnabled = mergeForm() != nil
         discardButton.isEnabled = discardablePreview() != nil
-        diffButton.isEnabled = selectionIsCurrent && task?["running"] is NSNull
+        diffButton.isEnabled = evidenceSelection() != nil && task?["running"] is NSNull && readingCurrent == nil
+            && taskHistory == nil && !readingHistory
+        historyButton.isEnabled = versionedTaskIsCurrent && readingCurrent == nil && taskHistory == nil
+            && !readingHistory && evidenceSelection() != nil
         manualButton.isEnabled = stageForm() != nil
         stopButton.isEnabled = stopBinding() != nil
         recoverButton.isEnabled = lifecycleBinding(.recover) != nil
@@ -975,7 +1240,93 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     @objc private func loadChanges() {
-        if diffButton.isEnabled { host?.send("taskDiff") }
+        guard diffButton.isEnabled, let selection = evidenceSelection(), let host else { return }
+        // Only an acknowledged request for live worktree changes may restore
+        // review authority. The host uses the same changes field for history.
+        readingCurrent = selection
+        currentChanges = nil
+        renderSelectedTask()
+        host.send("taskDiff") { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self, self.readingCurrent == selection else { return }
+                self.readingCurrent = nil
+                if error == nil, selection == self.evidenceSelection(),
+                   let changes = TaskChangesRead(self.task?["changes"]) {
+                    self.currentChanges = CurrentTaskChanges(selection: selection, changes: changes,
+                                                             stamp: self.task?["stamp"] as? String)
+                }
+                self.renderSelectedTask()
+            }
+        }
+    }
+
+    @objc private func openTaskHistory() {
+        guard historyButton.isEnabled, window.attachedSheet == nil,
+              let binding = evidenceSelection(), versionedTaskIsCurrent else { return }
+        // Even a history visit without a successful stage read requires an
+        // explicit fresh Load changes before manual review/acceptance/integration.
+        currentChanges = nil
+        let sheet = TaskHistorySheet(binding: binding)
+        taskHistory = sheet
+        sheet.request = { [weak self, weak sheet] action in
+            if let sheet { self?.readTaskHistory(action, in: sheet) }
+        }
+        sheet.dismiss = { [weak self, weak sheet] in
+            if let sheet { self?.window.endSheet(sheet.window) }
+        }
+        renderSelectedTask()
+        window.beginSheet(sheet.window) { [weak self, weak sheet] _ in
+            guard let self, let sheet, self.taskHistory === sheet else { return }
+            self.taskHistory = nil
+            self.renderSelectedTask()
+        }
+    }
+
+    private func syncTaskHistory() {
+        guard let sheet = taskHistory else { return }
+        let valid = versionedTaskIsCurrent && sheet.binding == evidenceSelection()
+        sheet.render(valid ? task : nil, busy: readingHistory)
+    }
+
+    private func readTaskHistory(_ action: TaskHistoryAction, in sheet: TaskHistorySheet) {
+        let selection = sheet.binding
+        guard taskHistory === sheet, !readingHistory, versionedTaskIsCurrent,
+              selection == evidenceSelection(), let host else { return }
+        let method: String
+        let parameters: [String: String]
+        switch action {
+        case .page(let page):
+            method = "taskLog"
+            parameters = ["page": page.rawValue]
+        case .delivery(let delivery):
+            guard delivery == sheet.selected else { return }
+            currentChanges = nil
+            sheet.clearDelivery()
+            method = "stageDiff"
+            parameters = ["stage": delivery.id]
+        }
+        readingHistory = true
+        sheet.begin()
+        syncTaskHistory()
+        host.send(method, parameters: parameters) { [weak self, weak sheet] error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.readingHistory = false
+                self.renderSelectedTask()
+                guard let sheet, self.taskHistory === sheet, self.versionedTaskIsCurrent,
+                      selection == self.evidenceSelection() else { return }
+                if let error { sheet.fail(error); return }
+                if case .delivery(let shown) = action {
+                    guard sheet.selected == shown, self.task?["stamp"] is NSNull,
+                          let changes = TaskChangesRead(self.task?["changes"]), changes.files == shown.files else {
+                        sheet.fail("The saved delivery changed. Reopen the current task history.")
+                        return
+                    }
+                    sheet.reveal(shown, changes)
+                }
+                sheet.finish()
+            }
+        }
     }
 
     private struct StopBinding: Equatable {
@@ -1607,7 +1958,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
 
     private func received(_ bytes: Data) {
         guard let msg = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { return }
-        defer { advanceSmokeTest() }
+        defer {
+            syncTaskHistory()
+            advanceSmokeTest()
+        }
         if let error = msg["error"] as? String { status.stringValue = error }
         switch msg["event"] as? String {
         case "ready":
@@ -1696,9 +2050,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         openingSelection = false
         selectedID = nil
         task = nil
+        currentChanges = nil
     }
 
     private func renderSelectedTask() {
+        defer { syncTaskHistory() }
         guard review == nil else { return }
         guard !openingSelection, cardMatchesHostRound, let selectedID, selectedID == selectedRowID,
               let data = hostTask, selectedID == data["id"] as? String else {
@@ -1778,10 +2134,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 lines.append("\nRevert unavailable: " + revertConflictDetails(raw))
             }
         }
-        if let changes = data["changes"] as? [String: Any], let diff = changes["diff"] as? String {
-            let truncated = changes["truncated"] as? Bool ?? false
-            lines.append(truncated ? "\nChange preview (truncated)" : "\nChange preview")
-            lines.append(diff)
+        if let changes = displayedCurrentChanges()?.changes {
+            lines.append(changes.truncated ? "\nChange preview (truncated)" : "\nChange preview")
+            lines.append(changes.diff)
         }
         detail.string = lines.joined(separator: "\n")
     }
