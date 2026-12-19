@@ -134,7 +134,7 @@ def peer_requirements(metadata, service_id):
         raise Failed("could not pin exactly one signed XPC service slice")
     digest = hashes[0].decode("ascii").lower()
     wrong = ("1" if digest[0] == "0" else "0") + digest[1:]
-    return tuple(f'identifier "{service_id}" and cdhash H\'{value}\'' for value in (digest, wrong))
+    return tuple(f'identifier "{service_id}" and cdhash H"{value}"' for value in (digest, wrong))
 
 
 def build(root, env, nonce, port):

@@ -89,8 +89,8 @@ class Results(unittest.TestCase):
         service = "io.github.rockpunkgod.Coevon.SandboxFixture.f" + TOKEN + ".Probe"
         signature = f"Identifier={service}\nCDHash={'AB' * 20}\n".encode("ascii")
         correct, wrong = fixture.peer_requirements(signature, service)
-        self.assertEqual(correct, f'identifier "{service}" and cdhash H\'{"ab" * 20}\'')
-        self.assertEqual(wrong, f'identifier "{service}" and cdhash H\'0b{"ab" * 19}\'')
+        self.assertEqual(correct, f'identifier "{service}" and cdhash H"{"ab" * 20}"')
+        self.assertEqual(wrong, f'identifier "{service}" and cdhash H"0b{"ab" * 19}"')
         for output, name in (
             (signature + b"CDHash=unexpected\n", service),
             (signature + f"CDHash={'a' * 40}\n".encode("ascii"), service),
