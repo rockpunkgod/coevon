@@ -1,7 +1,9 @@
 """Dry-run/CLI validation for a two-boot CI draft. Never boots a guest."""
 import base64
+from contextlib import redirect_stderr
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import stat
@@ -10,6 +12,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, call, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "packaging/unix/linux_fixture_ci.py"
 SPEC = importlib.util.spec_from_file_location("ci_linux_fixture", SCRIPT)
@@ -308,6 +311,127 @@ class TwoBootContract(unittest.TestCase):
                 ci.run([sys.executable, "-c", "import time; time.sleep(10)"],
                        0.1, here / "timeout.log", limit=1024)
 
+    def test_arm_host_diagnostic_has_only_fixed_counters_and_serial_sightings(self):
+        argv, timeout, log, limit = ["/private/example/qemu", "-no-user-config"], 300, Path("hidden.log"), 1024
+        def scripted_run(actual_argv, actual_timeout, actual_log, actual_limit, *, observe, reaped):
+            self.assertEqual((actual_argv, actual_timeout, actual_log, actual_limit), (argv, timeout, log, limit))
+            observe(b"Linux version private-hostname\r\ncloud-init reporting running 'init-", 110)
+            observe(b"local' with private path /scratch/nowhere\n", 111)
+            observe(b"running 'init-local' repeated\nsecret=private-output\n", 112)
+            reaped[0] = True
+            return 0
+        output = io.StringIO()
+        with (patch.object(ci, "run", side_effect=scripted_run), redirect_stderr(output),
+              patch.object(ci, "child_usage", side_effect=[(1.25, 7, 8), (1.5, 9, 13)])):
+            self.assertEqual(ci.run_arm_measurement_diagnostic(argv, timeout, log, limit), 0)
+        line = output.getvalue()
+        self.assertLess(len(line.encode("ascii")), 4096)
+        self.assertEqual(line.count("\n"), 1)
+        self.assertTrue(line.startswith(ci.ARM_HOST_DIAGNOSTIC_PREFIX))
+        self.assertNotRegex(line, r"private|scratch|hidden\.log")
+        report = json.loads(line.removeprefix(ci.ARM_HOST_DIAGNOSTIC_PREFIX))
+        self.assertEqual(set(report), {"schema", "phase", "host_elapsed_s", "milestones_host_s",
+                                       "child_cpu_ms", "child_block_input_ops", "child_block_output_ops"})
+        self.assertEqual((report["schema"], report["phase"]), (1, "measurement"))
+        self.assertEqual((report["child_cpu_ms"], report["child_block_input_ops"],
+                          report["child_block_output_ops"]), (250, 2, 5))
+        self.assertEqual(set(report["milestones_host_s"]), set(ci.ARM_HOST_MARKERS))
+        self.assertEqual(report["milestones_host_s"]["kernel_banner"], 110)
+        self.assertEqual(report["milestones_host_s"]["cloud_init_local"], 111)
+        self.assertIsNone(report["milestones_host_s"]["fixture_output"])
+
+    def test_arm_host_diagnostic_keeps_timeout_and_still_reports_missing_counters(self):
+        output = io.StringIO()
+        with tempfile.TemporaryDirectory() as root, redirect_stderr(output):
+            argv = [sys.executable, "-c", "import time; time.sleep(10)"]
+            with (patch.object(ci, "child_usage", side_effect=OSError("do not disclose diagnostics exception")),
+                  self.assertRaises(subprocess.TimeoutExpired) as stopped):
+                ci.run_arm_measurement_diagnostic(argv, 0.1, Path(root) / "timeout.log", 1024)
+        self.assertEqual((stopped.exception.cmd, stopped.exception.timeout), (argv[0], 0.1))
+        line = output.getvalue()
+        self.assertNotIn("do not disclose", line)
+        report = json.loads(line.removeprefix(ci.ARM_HOST_DIAGNOSTIC_PREFIX))
+        self.assertIsNone(report["child_cpu_ms"])
+
+    def test_failed_observer_or_sink_does_not_change_original_capture(self):
+        with tempfile.TemporaryDirectory() as root:
+            argv = [sys.executable, "-c", "print('capture remains exact')"]
+            target = Path(root) / "observation.log"
+            with patch.object(ci.ArmHostMilestones, "observe", side_effect=RuntimeError("optional observer failed")), \
+                    patch("builtins.print", side_effect=BrokenPipeError):
+                self.assertEqual(ci.run_arm_measurement_diagnostic(argv, 5, target, 1024), 0)
+            self.assertEqual(target.read_bytes(), b"capture remains exact\n")
+
+    def test_arm_host_diagnostic_init_failure_runs_baseline_exactly_once(self):
+        argv, timeout, log, limit = ["/disposable/qemu"], 300, Path("measurement.log"), 1024
+        for target, name in ((ci, "ArmHostMilestones"), (ci.time, "monotonic")):
+            with self.subTest(name=name):
+                output = io.StringIO()
+                with (patch.object(target, name, side_effect=RuntimeError("optional init failed")),
+                      patch.object(ci, "run", return_value=0) as baseline, redirect_stderr(output)):
+                    self.assertEqual(ci.run_arm_measurement_diagnostic(argv, timeout, log, limit), 0)
+                baseline.assert_called_once_with(argv, timeout, log, limit)
+                self.assertEqual(output.getvalue(), "")
+                # Failing fallback is not caught or retried either.
+                failure = subprocess.TimeoutExpired(argv[0], timeout)
+                with (patch.object(target, name, side_effect=RuntimeError("optional init failed")),
+                      patch.object(ci, "run", side_effect=failure) as baseline,
+                      self.assertRaises(subprocess.TimeoutExpired) as raised):
+                    ci.run_arm_measurement_diagnostic(argv, timeout, log, limit)
+                self.assertIs(raised.exception, failure)
+                baseline.assert_called_once_with(argv, timeout, log, limit)
+
+    def test_arm_host_diagnostic_omits_output_if_launch_or_reap_unknown(self):
+        argv = ["/disposable/qemu"]
+        with tempfile.TemporaryDirectory() as root:
+            launch_error = OSError("fixture launch failed")
+            out = io.StringIO()
+            with (redirect_stderr(out), patch.object(ci.subprocess, "Popen", side_effect=launch_error) as launch,
+                  self.assertRaises(OSError) as raised):
+                ci.run_arm_measurement_diagnostic(argv, 300, Path(root) / "launch.log", 1024)
+            self.assertIs(raised.exception, launch_error)
+            self.assertEqual(launch.call_count, 1)
+            self.assertEqual(out.getvalue(), "")
+
+            cleanup_error = OSError("fixture wait could not establish child exit")
+            child = SimpleNamespace(pid=123, stdout=io.BytesIO(), wait=Mock(side_effect=cleanup_error))
+            out = io.StringIO()
+            with (redirect_stderr(out), patch.object(ci.subprocess, "Popen", return_value=child) as launch,
+                  patch.object(ci.os, "killpg") as kill, patch.object(ci.selectors, "DefaultSelector") as selector,
+                  self.assertRaises(OSError) as raised):
+                selector.return_value.__enter__.return_value.select.return_value = []
+                ci.run_arm_measurement_diagnostic(argv, 300, Path(root) / "wait.log", 1024)
+            self.assertIs(raised.exception, cleanup_error)
+            self.assertEqual(launch.call_count, 1)
+            kill.assert_called_once_with(child.pid, ci.signal.SIGKILL)
+            child.wait.assert_called_once_with()
+            self.assertEqual(out.getvalue(), "")
+
+    def test_arm_host_diagnostic_observation_clock_failure_keeps_deadline(self):
+        child = SimpleNamespace(pid=123, stdout=io.BytesIO(), wait=Mock(return_value=0))
+        argv = ["/disposable/qemu", "-nic", "none"]
+        out = io.StringIO()
+        times = [10, 20, 21, RuntimeError("optional capture clock failed"), 22, 23, 24]
+        with tempfile.TemporaryDirectory() as root:
+            target = Path(root) / "clock.log"
+            with (redirect_stderr(out), patch.object(ci.time, "monotonic", side_effect=times),
+                  patch.object(ci.subprocess, "Popen", return_value=child) as launch,
+                  patch.object(ci.selectors, "DefaultSelector") as selector,
+                  patch.object(ci.os, "read", side_effect=[b"existing capture\n", b""]),
+                  patch.object(ci.os, "killpg") as kill,
+                  patch.object(child.stdout, "fileno", return_value=4)):
+                select = selector.return_value.__enter__.return_value.select
+                select.return_value = [object()]
+                self.assertEqual(ci.run_arm_measurement_diagnostic(argv, 5, target, 1024), 0)
+            self.assertEqual(target.read_bytes(), b"existing capture\n")
+        self.assertEqual(select.call_args_list, [call(4), call(3)])
+        child.wait.assert_called_once_with(timeout=2)
+        kill.assert_not_called()
+        launch.assert_called_once_with(argv, stdin=ci.subprocess.DEVNULL, stdout=ci.subprocess.PIPE,
+                                       stderr=ci.subprocess.STDOUT, env=ci.ENV, start_new_session=True)
+        self.assertTrue(out.getvalue().startswith(ci.ARM_HOST_DIAGNOSTIC_PREFIX))
+        self.assertNotIn("optional capture clock failed", out.getvalue())
+
     def test_retention_uses_explicit_allowlist_and_refuses_large_or_linked_logs(self):
         with tempfile.TemporaryDirectory() as root:
             here = Path(root)
@@ -366,6 +490,12 @@ class TwoBootContract(unittest.TestCase):
             opted = subprocess.run([*args, "--fixture-lifecycle"], capture_output=True, check=True,
                                    timeout=10, env=ci.ENV)
             self.assertEqual(json.loads(opted.stdout), {**plan, "fixture_lifecycle": True})
+            for arch in ("x86_64", "aarch64"):
+                args[5] = arch
+                plain = subprocess.run(args, capture_output=True, check=True, timeout=10, env=ci.ENV)
+                diagnostics = subprocess.run([*args, "--arm-host-boot-diagnostics"], capture_output=True,
+                                             check=True, timeout=10, env=ci.ENV)
+                self.assertEqual((diagnostics.stdout, diagnostics.stderr), (plain.stdout, plain.stderr))
             self.assertFalse(output.exists())
             self.assertFalse(output.exists())
 

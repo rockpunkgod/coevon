@@ -122,6 +122,27 @@ follow the pre-existing checks. No new artifacts or raw process identities
 are retained. This is not the packaged desktop StopTask path, cross-task
 isolation or a real provider/process-tree or service-side stop proof.
 
+### Optional ARM host boot timing
+
+`--arm-host-boot-diagnostics` emits one `COEVON-ARM-HOST-BOOT` line of JSON
+on stderr after the measurement child is known to be reaped, including
+after a timeout with successful cleanup. If launch or cleanup fails without
+confirming that wait, it emits nothing. Plan mode and x64 are unchanged.
+The line is under 4 KiB and contains only fixed
+fields: first **host-monotonic** whole-second sightings of allowlisted boot
+markers, elapsed host seconds, and CPU milliseconds / block I/O operation
+deltas from Linux waited-child accounting. Only the synchronous measurement
+child is waited for in that interval. These are neither guest-clock values
+nor per-device or cgroup measurements. Missing observations are null; a
+serial sighting is not an authenticated guest receipt.
+
+The optional collector observes bytes that the existing capture already read;
+it does not poll the VM or change the 300-second bound, process environment,
+capture, shutdown, result, or evidence inventory. A slow or missing marker can
+localize a timeout but cannot by itself distinguish CPU throttling, disk
+wait, and a guest initialization issue. It emits no serial text, process or
+host identifiers, paths, or receipt payloads.
+
 ## Trigger, trust and retention
 
 The workflow accepts only a non-forced push to

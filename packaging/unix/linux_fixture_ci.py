@@ -506,9 +506,97 @@ def write_json(path, data):
     path.write_text(json.dumps(data, sort_keys=True) + "\n", encoding="ascii")
 
 
-def run(argv, timeout, log, limit=SMALL_CAP):
+ARM_HOST_DIAGNOSTIC_PREFIX = "COEVON-ARM-HOST-BOOT "
+ARM_HOST_DIAGNOSTIC_CAP = 4 * 1024
+ARM_HOST_MARKERS = {
+    "kernel_banner": b"Linux version ",
+    "systemd_started": b"running in system mode",
+    "cloud_init_local": b"running 'init-local'",
+    "cloud_init": b"running 'init'",
+    "cloud_config": b"running 'modules:config'",
+    "cloud_final": b"running 'modules:final'",
+    "device_output": ARM_READY_PREFIX.encode("ascii"),
+    "rpm_output": ARM_RPM_PREFIX.encode("ascii"),
+    "fixture_output": ARM_MEASURE_PREFIX.encode("ascii"),
+    "power_down": b"reboot: Power down",
+}
+ARM_HOST_CARRY = max(map(len, ARM_HOST_MARKERS.values())) - 1
+
+
+class ArmHostMilestones:
+    """Only the first host-monotonic sighting of fixed serial markers."""
+    def __init__(self):
+        self.seconds = dict.fromkeys(ARM_HOST_MARKERS)
+        self.tail = b""
+
+    def observe(self, chunk, seconds):
+        span = self.tail + chunk
+        for key, marker in ARM_HOST_MARKERS.items():
+            if self.seconds[key] is None and marker in span:
+                self.seconds[key] = seconds
+        self.tail = span[-ARM_HOST_CARRY:]
+
+
+def child_usage():
+    # Linux supplies waited-child accounting; plan-only may run on other OSes.
+    try:
+        import resource
+        usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return (usage.ru_utime + usage.ru_stime, usage.ru_inblock, usage.ru_oublock)
+    except (ImportError, OSError, ValueError):
+        return None
+
+
+def run_arm_measurement_diagnostic(argv, timeout, log, limit):
+    """Profile one owned, synchronous command without changing its outcome."""
+    try:
+        milestones = ArmHostMilestones()
+        observe = milestones.observe
+        start = time.monotonic()
+        reaped = [False]
+    except Exception:
+        # Optional setup has not entered the original launcher. Use it once,
+        # uninstrumented; never retry after it might have started the child.
+        return run(argv, timeout, log, limit)
+    try:
+        before = child_usage()
+    except Exception:
+        before = None
+    try:
+        return run(argv, timeout, log, limit, observe=observe, reaped=reaped)
+    finally:
+        # Only the existing wait calls can confirm a child was reaped. A
+        # launch failure or an unsuccessful cleanup isn't a measurement.
+        if reaped[0]:
+            # Nothing else in this synchronous interval waits for a child.
+            # Do not read procfs or cgroup paths on the deadline path.
+            try:
+                usage = [None, None, None]
+                try:
+                    after = child_usage()
+                    if before is not None and after is not None:
+                        for i, scale in enumerate((1000, 1, 1)):
+                            if after[i] >= before[i]:
+                                usage[i] = int((after[i] - before[i]) * scale)
+                except Exception:
+                    # Keep serial milestones even if host counters are unavailable.
+                    usage = [None, None, None]
+                report = {"schema": 1, "phase": "measurement", "host_elapsed_s": int(time.monotonic() - start),
+                          "milestones_host_s": milestones.seconds, "child_cpu_ms": usage[0],
+                          "child_block_input_ops": usage[1], "child_block_output_ops": usage[2]}
+                line = ARM_HOST_DIAGNOSTIC_PREFIX + json.dumps(report, sort_keys=True, separators=(",", ":"))
+                if len(line) + 1 < ARM_HOST_DIAGNOSTIC_CAP:
+                    print(line, file=sys.stderr)
+            except Exception:
+                # Reporting must not obscure a capture failure, QEMU status,
+                # or timeout, or enter the verified artifact inventory.
+                pass
+
+
+def run(argv, timeout, log, limit=SMALL_CAP, *, observe=None, reaped=None):
     # One stream includes QEMU messages and the serial console; no child writes to an artifact path.
-    deadline = time.monotonic() + timeout
+    start = time.monotonic()
+    deadline = start + timeout
     with log.open("xb") as stream:
         p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, env=ENV, start_new_session=True)
@@ -527,7 +615,18 @@ def run(argv, timeout, log, limit=SMALL_CAP):
                     stream.write(chunk[:room])
                     written += min(len(chunk), room)
                     require(len(chunk) <= room, f"{log.name} exceeded capture limit {limit}")
+                    if observe is not None:
+                        try:
+                            now = time.monotonic()
+                            # No new wakeups or reads. Do not analyze a chunk
+                            # near the deadline; the monitor stays in charge.
+                            if deadline - now >= 0.25:
+                                observe(chunk, int(now - start))
+                        except Exception:
+                            observe = None
             code = p.wait(timeout=max(0, deadline - time.monotonic()))
+            if reaped is not None:
+                reaped[0] = True
         except BaseException:
             # The child PID is still ours (not reaped); stop its isolated group before returning.
             try:
@@ -535,6 +634,8 @@ def run(argv, timeout, log, limit=SMALL_CAP):
             except ProcessLookupError:
                 pass
             p.wait()
+            if reaped is not None:
+                reaped[0] = True
             raise
         finally:
             p.stdout.close()
@@ -640,6 +741,8 @@ def main():
                         help="fresh byte-pinned stock ARM stage; forbidden during x64 execution")
     parser.add_argument("--fixture-lifecycle", action="store_true",
                         help="explicitly require the owned-process lifecycle receipt in the existing offline measurement")
+    parser.add_argument("--arm-host-boot-diagnostics", action="store_true",
+                        help="optionally report bounded host timing for the executed ARM measurement only")
     parser.add_argument("--execute-fixture-boots", action="store_true",
                         help="actually boot twice; default prints the bounded proposal and changes no files")
     args = parser.parse_args()
@@ -719,7 +822,9 @@ def main():
         if arch == "aarch64":
             measurement = arm_measurement_seed(measurement, nonce)
         pack_seed(out / "measurement", measurement)
-        vm_rc = run(plans["measurement"], MEASURE_SECONDS, evidence / "measurement.log", LOG_CAP)
+        measurement_runner = (run_arm_measurement_diagnostic
+                              if arch == "aarch64" and args.arm_host_boot_diagnostics else run)
+        vm_rc = measurement_runner(plans["measurement"], MEASURE_SECONDS, evidence / "measurement.log", LOG_CAP)
         measured_serial = collect_serial(evidence / "measurement.log")
         if arch == "aarch64":
             arm_ready["measurement"] = parse_arm_readiness(measured_serial, nonce, "measurement")
