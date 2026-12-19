@@ -135,8 +135,8 @@ private final class WindowDriver {
     private func taskControls(_ name: String, _ id: String) -> [XCUIElement] {
         let nativeTable = table
         return [
-            nativeTable.staticTexts.matching(identifier: "worktree.task." + id).element,
             nativeTable.tableRows.matching(identifier: "worktree.row." + id).element,
+            nativeTable.staticTexts.matching(identifier: "worktree.task." + id).element,
             nativeTable.staticTexts.matching(identifier: name).element,
         ]
     }
@@ -146,7 +146,9 @@ private final class WindowDriver {
         let controls = taskControls(name, id)
         var selected: XCUIElement?
         try wait("select task \(name) (\(id))") {
-            selected = controls.first { $0.exists && $0.isEnabled && $0.isHittable }
+            // Some native rows/labels do not expose AXEnabled (they are
+            // not NSControls). The real row click must still take effect.
+            selected = controls.first { $0.exists && $0.isHittable }
             return selected != nil
         }
         try XCTUnwrap(selected).click()
