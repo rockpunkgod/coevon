@@ -1,0 +1,160 @@
+name: Offline Linux fixture evidence
+
+on:
+  push:
+    branches:
+      - codex/coevon-native-max-20261218
+    paths:
+      - .github/workflows/linux-offline-fixture-evidence.yml
+
+permissions: {}
+
+jobs:
+  evidence:
+    if: >-
+      github.repository == 'rockpunkgod/coevon' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/codex/coevon-native-max-20261218' &&
+      github.event.repository.private == false &&
+      github.event.deleted == false &&
+      github.event.forced == false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      GUEST_ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Verify the exact public preview push and checkout anonymously
+        timeout-minutes: 3
+        shell: bash
+        env:
+          PREVIOUS_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REPOSITORY" = rockpunkgod/coevon
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/codex/coevon-native-max-20261218
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = "$GUEST_ARCH"
+          [[ "$PREVIOUS_SHA" =~ ^[a-f0-9]{40}$ && "$PREVIOUS_SHA" != 0000000000000000000000000000000000000000 ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          src="$RUNNER_TEMP/coevon-fixture-source"
+          git_home="$(mktemp -d "$RUNNER_TEMP/coevon-anonymous-git.XXXXXX")"
+          mkdir "$src"
+          git_public() {
+            env -i PATH=/usr/bin:/bin HOME="$git_home" LC_ALL=C \
+              GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+              GIT_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 \
+              /usr/bin/git -c credential.helper= -c http.followRedirects=false \
+              -c core.hooksPath=/dev/null -C "$src" "$@"
+          }
+          git_public init -q
+          git_public fetch -q --no-tags --depth=1 https://github.com/rockpunkgod/coevon.git \
+            "$PREVIOUS_SHA" "$GITHUB_SHA"
+          test "$(git_public cat-file -t "$PREVIOUS_SHA")" = commit
+          test "$(git_public cat-file -t "$GITHUB_SHA")" = commit
+          # A push with an unavailable platform diff must not bypass the exact path filter.
+          changed="$(git_public diff --name-only --no-renames "$PREVIOUS_SHA" "$GITHUB_SHA" \
+            -- .github/workflows/linux-offline-fixture-evidence.yml)"
+          if [[ "$changed" != .github/workflows/linux-offline-fixture-evidence.yml ]]; then
+            echo 'Fixture not run: the exact workflow path did not change.' >&2
+            exit 1
+          fi
+          git_public checkout -q --detach "$GITHUB_SHA"
+          test "$(git_public rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install stock Ubuntu tools and run offline contracts
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/coevon-fixture-source"
+          case "$GUEST_ARCH" in
+            x86_64) qemu=(qemu-system-x86) ;;
+            aarch64) qemu=(qemu-system-arm qemu-efi-aarch64) ;;
+            *) exit 1 ;;
+          esac
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "${qemu[@]}" \
+            qemu-utils cloud-image-utils genisoimage gnupg
+          python3 -I -B tests/test_linux_fixture_ci.py
+          python3 -I -B tests/test_linux_fixture_vm.py
+          python3 -I -B tests/test_native_confinement_result.py
+          python3 -I -B -m unittest discover -s tests/migration -p test_linux_confinement.py
+      - name: Fetch pinned Fedora inputs
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          source_dir="$RUNNER_TEMP/coevon-fedora-input"
+          mkdir "$source_dir"
+          cdn="https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/$GUEST_ARCH/images"
+          image="Fedora-Cloud-Base-Generic-45-1.4.$GUEST_ARCH.qcow2"
+          checksum="Fedora-Cloud-45-1.4-$GUEST_ARCH-CHECKSUM"
+          curl_flags=(-q --fail --silent --show-error --location --max-redirs 5
+            --proto '=https' --proto-redir '=https' --tlsv1.2 --connect-timeout 20 --retry 2 --retry-max-time 145)
+          curl "${curl_flags[@]}" --max-time 35 --max-filesize 65536 \
+            --output "$source_dir/$checksum" "$cdn/$checksum"
+          curl "${curl_flags[@]}" --max-time 35 --max-filesize 1048576 \
+            --output "$source_dir/fedora.gpg" https://fedoraproject.org/fedora.gpg
+          curl "${curl_flags[@]}" --max-time 155 --max-filesize 734003200 \
+            --output "$source_dir/$image" "$cdn/$image"
+      - name: Measure the disposable Fedora fixture only
+        id: measurement
+        timeout-minutes: 22
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/coevon-fixture-source"
+          source_dir="$RUNNER_TEMP/coevon-fedora-input"
+          evidence="$RUNNER_TEMP/linux-evidence-run"
+          freeze="$(mktemp -d "$RUNNER_TEMP/frozen-fixture.XXXXXX")"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1 GIT_NO_REPLACE_OBJECTS=1
+          for path in packaging/unix/linux_fixture_ci.py packaging/unix/linux_fixture_vm.py \
+              packaging/unix/linux_fixture_guest.py packaging/unix/check_confinement_result.py \
+              tests/migration/linux_confinement.py tests/migration/linux_confinement_fixture.c; do
+            read -r mode kind _ <<< "$(git ls-tree --format='%(objectmode) %(objecttype) %(objectname)' "$GITHUB_SHA" -- "$path")"
+            test "$kind" = blob
+            case "$mode" in 100644|100755) ;; *) exit 1 ;; esac
+            size="$(git cat-file -s "$GITHUB_SHA:$path")"
+            test "$size" -gt 0
+            test "$size" -le 65536
+            mkdir -p "$freeze/$(dirname "$path")"
+            git cat-file blob "$GITHUB_SHA:$path" > "$freeze/$path"
+            test "$(wc -c < "$freeze/$path")" -eq "$size"
+            chmod 0400 "$freeze/$path"
+          done
+          find "$freeze" -type d -exec chmod 0500 {} +
+          rc=0
+          python3 -I -B "$freeze/packaging/unix/linux_fixture_ci.py" \
+            --repo . --commit "$GITHUB_SHA" --arch "$GUEST_ARCH" \
+            --image "$source_dir/Fedora-Cloud-Base-Generic-45-1.4.$GUEST_ARCH.qcow2" \
+            --checksum "$source_dir/Fedora-Cloud-45-1.4-$GUEST_ARCH-CHECKSUM" \
+            --keyring "$source_dir/fedora.gpg" --output "$evidence" \
+            --execute-fixture-boots || rc=$?
+          case "$rc" in
+            0) test -s "$evidence/retained/result.json"
+               echo 'Verified in this Fedora fixture only. Automated providers remain disabled.' >> "$GITHUB_STEP_SUMMARY" ;;
+            77) echo 'NOT VERIFIED: guest prerequisite unavailable. Automated providers remain disabled.' >> "$GITHUB_STEP_SUMMARY"
+                exit 77 ;;
+            *) exit "$rc" ;;
+          esac
+      - name: Retain bounded fixture-only evidence
+        if: ${{ !cancelled() && (steps.measurement.outcome == 'success' || steps.measurement.outcome == 'failure') }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-offline-fixture-${{ matrix.arch }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/linux-evidence-run/retained/
+          if-no-files-found: warn
+          include-hidden-files: false
+          retention-days: 7
