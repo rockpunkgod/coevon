@@ -46,6 +46,14 @@ def fixed_module(name, path):
 fx = fixed_module("native_proposal_broker", HERE.parent / "fixture.py")
 checked = fixed_module("native_proposal_signing", HERE.parents[1] / "xpc_fixture" / "check.py")
 independent = fixed_module("native_proposal_oracle", HERE.parent / "test_fixture.py")
+Phase = fixed_module("native_proposal_diagnostic_schema", HERE / "check_evidence.py").Phase
+BRIDGE_FAULTS = {b"3": Phase.WRONG_PIN, b"4": Phase.HELLO, b"5": Phase.DESCRIPTOR,
+                 b"6": Phase.FINISH, b"7": Phase.BRIDGE}
+
+
+@dataclass
+class Diagnostic:
+    phase: Phase = Phase.PREFLIGHT
 
 
 class Refused(Exception):
@@ -130,8 +138,10 @@ def abi(hex_value):
 class Runner:
     """The native test app receives only predeclared public synthetic file copies."""
 
-    def __init__(self, root, listener, env):
+    def __init__(self, root, listener, env, diagnostic=None):
         self.root, self.listener, self.env = root, listener, env
+        self.diag = diagnostic if diagnostic is not None else Diagnostic()
+        self.diag.phase = Phase.SETUP
         self.nonce = key()
         self.slot_nonces = tuple(key() for _ in range(SLOTS))
         self.group_nonces = tuple(key() for _ in range(SLOTS))
@@ -149,6 +159,7 @@ class Runner:
         self.canary = root / "named-canary"
         self.canary.write_bytes(b"public fixture canary\n")
         self.app, self.host, self.service, self.requirement = self.build()
+        self.diag.phase = Phase.MATERIAL
         # This inert witness and every real slot witness are minted after final signed-binary checks.
         self.witnesses = set()
         self.wrong_copy = MAGIC + fx.BASE_CONTENT + b"synthetic source: B\n" + self.fresh_witness().encode() + b"\n"
@@ -177,8 +188,10 @@ class Runner:
         args = [checked.CLANG, "-fobjc-arc", "-fblocks", "-Wall", "-Wextra", "-Werror", "-O2",
                 "-ferror-limit=4", "-fno-caret-diagnostics", "-fno-color-diagnostics",
                 "-framework", "Foundation", "-include", header, FIXTURE_SOURCE]
+        self.diag.phase = Phase.COMPILE_SERVICE
         checked.compile_fixture([*args, "-DMP_SERVICE=1", "-o", service], "compile XPC service",
                                 env, root, FIXTURE_SOURCE, header)
+        self.diag.phase = Phase.SIGN_SERVICE
         entitlements = root / "service.plist"
         policy = {"com.apple.security.app-sandbox": True}
         with entitlements.open("xb") as f:
@@ -192,8 +205,10 @@ class Runner:
         with header.open("a", encoding="ascii") as f:
             f.write("#define MP_REQUIREMENT " + checked.fixed_c_string(requirement) +
                     "\n#define MP_WRONG_REQUIREMENT " + checked.fixed_c_string(wrong) + "\n")
+        self.diag.phase = Phase.COMPILE_HOST
         checked.compile_fixture([*args, "-lproc", "-o", host], "compile peer-pinning fixture host",
                                 env, root, FIXTURE_SOURCE, header)
+        self.diag.phase = Phase.SIGN_HOST
         checked.tool([checked.HOST_CODESIGN, "--sign", "-", "--timestamp=none", app],
                      "sign fresh fixture host", env, root)
         checked.verify_entitlements(app, {}, root, env)
@@ -225,6 +240,7 @@ class Runner:
         require(safe_read(path, 0o400, MAX_COPY) == (contents, pin), "frozen_material_readback")
 
     def add(self, slot, snapshot):
+        self.diag.phase = Phase.MATERIAL
         require(type(slot) is int and 1 <= slot <= SLOTS and slot not in self.seeds, "unsupported_slot")
         source = b"B" if slot == 2 else b"A"
         require(snapshot.target.data == fx.BASE_CONTENT
@@ -261,7 +277,18 @@ class Runner:
         require({"host": fx.digest(self.host.read_bytes()), "service": fx.digest(self.service.read_bytes())}
                 == self.hashes, "signed_fixture_changed")
 
+    def record_fault(self, path):
+        # Only the harness's existing exact one-byte marker, not process
+        # output. A launch error never becomes success or skips verification.
+        try:
+            marker, _ = safe_read(path, 0o600, 1)
+        except (OSError, Refused):
+            return
+        if marker in BRIDGE_FAULTS:
+            self.diag.phase = BRIDGE_FAULTS[marker]
+
     def execute(self, group):
+        self.diag.phase = Phase.PRE_LAUNCH
         require(type(group) is int and group in GROUPS and group not in self.groups, "native_group")
         slot = 2 if group == 1 else group
         required = {1, 2} if group == 1 else {group}
@@ -272,20 +299,27 @@ class Runner:
         require(not os.path.lexists(sent) and not os.path.lexists(fault), "receipt_not_fresh")
         self.unchanged_copies()
         self.independent_controls()
-        checked.tool([checked.OPEN, "-n", "-W", "-a", self.app, "--args", "--group", str(group)],
-                     "launch bounded signed proposal fixture", self.env, self.root, timeout=45)
+        self.diag.phase = Phase.LAUNCH
+        try:
+            checked.tool([checked.OPEN, "-n", "-W", "-a", self.app, "--args", "--group", str(group)],
+                         "launch bounded signed proposal fixture", self.env, self.root, timeout=45)
+        except checked.Failed:
+            self.record_fault(fault)
+            raise
+        self.diag.phase = Phase.POST_LAUNCH
         require(not os.path.lexists(self.root / "unexpected-write") and not
                 select.select([self.listener], [], [], 0)[0], "sandbox_controls")
         self.independent_controls()
         self.unchanged_copies()
+        self.diag.phase = Phase.BRIDGE
         if os.path.lexists(fault):
-            marker, _ = safe_read(fault, 0o600, 1)
-            raise Refused({b"3": "wrong_pin_control", b"4": "trusted_hello", b"5": "descriptor_lifecycle",
-                           b"6": "finish_or_end", b"7": "private_bridge_readout"}.get(marker, "native_bridge_failed"))
+            self.record_fault(fault)
+            raise Refused("native_bridge_failed")
         raw, _ = safe_read(sent, 0o600, PRIVATE_LIMIT)
         reply = decode_bridge(raw, group, self.nonce, self.group_nonces[group - 1],
                               self.slot_nonces[slot - 1], self.seeds[slot])
         sent.unlink()
+        self.diag.phase = Phase.BROKER
         return reply
 
     def producer(self, slot):
@@ -363,7 +397,9 @@ def verify_only_a(w, before, after, new):
             and after["staged"] == (b"", b"", b""), "independent_single_file")
 
 
-def compose(w, run):
+def compose(w, run, diagnostic=None):
+    diag = diagnostic if diagnostic is not None else Diagnostic()
+    diag.phase = Phase.BROKER
     # Only this disposable test advances a private clock offset. The native
     # RPC watchdog still uses actual time; no product clock is involved.
     offset = 0.0
@@ -430,8 +466,10 @@ def compose(w, run):
     require(tty_decision(b, view, b"ACK", clean).status == "rejected", "manual_ack_only")
     unchanged(w, clean)
     require(tty_decision(b, view, ("APPLY " + view.token).encode(), clean).status == "applied", "manual_exact_apply")
+    diag.phase = Phase.ORACLE
     landed = independent.oracle(w)
     verify_only_a(w, clean, landed, view.after)
+    diag.phase = Phase.BROKER
     require(tty_decision(b, view, ("APPLY " + view.token).encode(), landed).status == "rejected", "manual_replay")
     unchanged(w, landed)
     return {"native_stop_and_close_before_reply": True, "native_a_b_distinct_receipts": True,
@@ -441,7 +479,7 @@ def compose(w, run):
             "independent_git_and_file_oracle_passed": True}
 
 
-def run_native():
+def run_native(diag):
     machine = platform.machine()
     major = platform.mac_ver()[0].partition(".")[0]
     if sys.platform != "darwin" or machine not in ("arm64", "x86_64") or major != "15":
@@ -456,6 +494,7 @@ def run_native():
     home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve(strict=True)
     env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "LC_ALL": "C"}
     checked.tool([checked.XCODE_SELECT, "-p"], "verify selected Apple toolchain", env, home)
+    diag.phase = Phase.WORKSPACE
     with ExitStack() as owned:
         root = Path(owned.enter_context(tempfile.TemporaryDirectory(prefix="coevon-native-proposal-", dir=home))).resolve()
         require(root.parent == home, "disposable_root")
@@ -466,9 +505,10 @@ def run_native():
         workspace = owned.enter_context(fx.Workspace(native_git=True))
         require(Path(workspace.git_bin) == checked.GIT and workspace.env["PATH"] == env["PATH"],
                 "native_git_pin")
-        run = Runner(root, listener, env)
-        result = compose(workspace, run)
+        run = Runner(root, listener, env, diag)
+        result = compose(workspace, run, diag)
         require(run.groups == set(GROUPS), "native_matrix")
+        diag.phase = Phase.CLEANUP
         return result, run.hashes
 
 
@@ -482,21 +522,18 @@ def main():
             "gate": fx.GATE, "model_requests": 0, "provider_execution_verified": False,
             "per_task_workspace_scope_verified": False, "outgoing_fd_confidentiality_verified": False,
             "consent": "test-pty-not-actual-human"}
+    diagnostic = Diagnostic()
     try:
-        verified, hashes = run_native()
+        verified, hashes = run_native(diagnostic)
     except checked.Unavailable:
         base["status"] = "unsupported"
         code = 77
     except checked.CompilerFailed as exc:
-        base.update(status="failed", compiler=exc.diagnostics)
-        code = 1
-    except (Refused, fx.Reject, checked.Failed, OSError, ValueError, subprocess.SubprocessError) as exc:
-        base.update(status="failed", phase=str(exc) if isinstance(exc, Refused) else type(exc).__name__)
+        base.update(status="failed", phase=diagnostic.phase.value, compiler=exc.diagnostics)
         code = 1
     except Exception:
-        # Failed plumbing must still have a red bounded receipt, not a traceback
-        # containing a temporary path or synthetic protocol bytes.
-        base.update(status="failed", phase="unexpected_fixture_failure")
+        # Never derive a public phase from exception text, payload or paths.
+        base.update(status="failed", phase=diagnostic.phase.value)
         code = 1
     else:
         base.update(status="verified", observations=verified, binary_sha256=hashes)

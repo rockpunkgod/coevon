@@ -84,3 +84,12 @@ Normalized output contains no paths, PID, nonce, raw frozen material/witness
 or proposal. Per-task OS workspace confinement, outgoing FD confidentiality
 and provider execution remain false; model requests remain zero and the
 old Unix gate remains in force.
+
+A failed hosted validation remains red. For exit 1 the validator may print a
+fixed enum for the last entered native check, or the existing exact one-byte
+bridge marker if available. It is a triage stage, not a root cause, proof of
+protection, or evidence of passing any later check. Malformed receipts,
+unsupported native runs (77), and other exits never emit a positive result.
+No raw compiler/process output, paths, exception text or bridge data appear in
+the failure projection; the compiler's existing bounded private summary stays
+private. The same closed positive receipt is still required for success.

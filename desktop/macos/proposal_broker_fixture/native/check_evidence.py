@@ -1,4 +1,5 @@
 """Fail-closed reader of the normalized synthetic receipt, not a workflow."""
+from enum import Enum
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,31 @@ OBSERVATIONS = {
 }
 
 
+class Phase(str, Enum):
+    PREFLIGHT = "native-preflight"
+    WORKSPACE = "workspace-seed"
+    SETUP = "fixture-setup"
+    COMPILE_SERVICE = "service-compile"
+    SIGN_SERVICE = "service-signature"
+    COMPILE_HOST = "host-compile"
+    SIGN_HOST = "host-signature"
+    MATERIAL = "freeze-synthetic-material"
+    PRE_LAUNCH = "pre-launch-controls"
+    LAUNCH = "launch-signed-host"
+    POST_LAUNCH = "post-launch-controls"
+    WRONG_PIN = "xpc-wrong-pin-control"
+    HELLO = "xpc-trusted-hello"
+    DESCRIPTOR = "xpc-descriptor-lifecycle"
+    FINISH = "xpc-finish-or-end"
+    BRIDGE = "private-bridge-receipt"
+    BROKER = "manual-broker"
+    ORACLE = "independent-git-and-file-oracle"
+    CLEANUP = "fixture-cleanup"
+
+
+COMPILE_STAGES = {Phase.COMPILE_SERVICE.value: "service", Phase.COMPILE_HOST.value: "host"}
+
+
 def unique(pairs):
     obj = {}
     for key, value in pairs:
@@ -34,28 +60,58 @@ def strict_dict(seen, expected):
     ))
 
 
-def verify(raw, actual_exit, arch, os_version):
-    if type(actual_exit) is not int or actual_exit != 0 or arch not in ("arm64", "x86_64") or \
-            type(os_version) is not str or not OS.fullmatch(os_version) or \
+def identity(arch, os_version):
+    return {"schema": SCHEMA, "fixture_only": True, "platform": "darwin", "arch": arch,
+            "os_version": os_version, "backend": "apple-app-sandbox-xpc",
+            "gate": "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED", "model_requests": 0,
+            "provider_execution_verified": False, "per_task_workspace_scope_verified": False,
+            "outgoing_fd_confidentiality_verified": False, "consent": "test-pty-not-actual-human"}
+
+
+def receipt(raw, arch, os_version):
+    if arch not in ("arm64", "x86_64") or type(os_version) is not str or not OS.fullmatch(os_version) or \
             type(raw) is not bytes or not 0 < len(raw) <= 4096:
-        raise ValueError("receipt or process outcome invalid")
+        raise ValueError("receipt context invalid")
     data = json.loads(raw, object_pairs_hook=unique)
     if type(data) is not dict:
         raise ValueError("receipt shape invalid")
+    return data
+
+
+def verify(raw, actual_exit, arch, os_version):
+    if type(actual_exit) is not int or actual_exit != 0:
+        raise ValueError("receipt or process outcome invalid")
+    data = receipt(raw, arch, os_version)
     observed = data.pop("observations", None)
     hashes = data.pop("binary_sha256", None)
-    exact = {"schema": SCHEMA, "fixture_only": True, "platform": "darwin", "arch": arch,
-             "os_version": os_version, "backend": "apple-app-sandbox-xpc",
-             "gate": "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED", "model_requests": 0,
-             "provider_execution_verified": False, "per_task_workspace_scope_verified": False,
-             "outgoing_fd_confidentiality_verified": False, "consent": "test-pty-not-actual-human",
-             "status": "verified"}
+    exact = identity(arch, os_version) | {"status": "verified"}
     if (not strict_dict(data, exact) or not strict_dict(observed, OBSERVATIONS)
             or type(hashes) is not dict or set(hashes) != {"host", "service"}
             or any(type(d) is not str or not DIGEST.fullmatch(d) for d in hashes.values())
             or len(set(hashes.values())) != 2):
         raise ValueError("verification evidence invalid")
     return data | {"observations": observed, "binary_sha256": hashes}
+
+
+def failure(raw, actual_exit, arch, os_version):
+    # Failure projection is not verification. A known nonzero process exit,
+    # exact private context and one fixed enum are necessary; no other report
+    # field (including bounded private Clang metadata) reaches the log.
+    if type(actual_exit) is not int or actual_exit != 1:
+        raise ValueError("not a native failure")
+    data = receipt(raw, arch, os_version)
+    phase = Phase(data.pop("phase", None))
+    if "compiler" in data:
+        summary = data.pop("compiler")
+        if phase.value not in COMPILE_STAGES or type(summary) is not dict \
+                or set(summary) != {"stage", "truncated", "items"} \
+                or summary["stage"] != COMPILE_STAGES[phase.value] \
+                or type(summary["truncated"]) is not bool or type(summary["items"]) is not list \
+                or len(summary["items"]) > 4:
+            raise ValueError("private compiler context invalid")
+    if not strict_dict(data, identity(arch, os_version) | {"status": "failed"}):
+        raise ValueError("failure context invalid")
+    return {"schema": SCHEMA, "status": "not-verified", "failure_phase": phase.value}
 
 
 def main():
@@ -74,12 +130,16 @@ def main():
             if (info.st_mtime_ns, info.st_ctime_ns, info.st_size) != (after.st_mtime_ns, after.st_ctime_ns, after.st_size) \
                     or len(raw) != info.st_size:
                 raise ValueError("receipt file changed")
-        result = verify(raw, int(sys.argv[2]), sys.argv[3], sys.argv[4])
+        code = int(sys.argv[2])
+        if code == 0:
+            result = verify(raw, code, sys.argv[3], sys.argv[4])
+        else:
+            result = failure(raw, code, sys.argv[3], sys.argv[4])
     except (OSError, ValueError, RecursionError):
         print(json.dumps({"schema": SCHEMA, "status": "not-verified"}))
         return 1
     print(json.dumps(result, sort_keys=True))
-    return 0
+    return 0 if code == 0 else 1
 
 
 if __name__ == "__main__":

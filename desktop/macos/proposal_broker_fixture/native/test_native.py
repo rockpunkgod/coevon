@@ -1,5 +1,8 @@
 """Portable structural/defensive checks. A fake runner here is not native proof."""
+from contextlib import redirect_stdout
 import importlib.util
+import io
+import json
 import plistlib
 from pathlib import Path
 import shutil
@@ -62,6 +65,58 @@ class TestReceipt(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate.verify(raw, 0, arch, "15.8.4")
 
+    def test_failure_projection_is_closed_and_never_accepts(self):
+        arch, version = "arm64", "15.8.3"
+        base = validate.identity(arch, version) | {"status": "failed"}
+        expected = {"schema": native.SCHEMA, "status": "not-verified"}
+        for phase in validate.Phase:
+            obj = base | {"phase": phase.value}
+            with self.subTest(phase=phase):
+                self.assertEqual(validate.failure(fx.wire(obj), 1, arch, version),
+                                 expected | {"failure_phase": phase.value})
+                with self.assertRaises(ValueError):
+                    validate.verify(fx.wire(obj), 0, arch, version)
+        info = base | {"phase": "service-compile", "compiler": {"stage": "service",
+                       "truncated": False, "items": [{"source": "probe", "line": 1,
+                                                     "column": 2, "kind": "syntax"}]}}
+        self.assertEqual(validate.failure(fx.wire(info), 1, arch, version),
+                         expected | {"failure_phase": "service-compile"})
+        for invalid in (base, base | {"phase": "/private/path"}, info | {"phase": "host-compile"},
+                        info | {"phase": {"kind": "service-compile"}},
+                        info | {"status": "verified"}, info | {"status": "unsupported"},
+                        info | {"provider_execution_verified": True}, info | {"arch": "x86_64"},
+                        info | {"model_requests": False}, info | {"unknown": "any text"},
+                        info | {"compiler": {"stage": "service", "truncated": False, "items": [0] * 5}}):
+            with self.subTest(keys=list(invalid)), self.assertRaises(ValueError):
+                validate.failure(fx.wire(invalid), 1, arch, version)
+        raw = fx.wire(info)
+        with self.assertRaises(ValueError):
+            validate.failure(raw[:-1] + b',"phase":"host-compile"}', 1, arch, version)
+        for code in (0, False, True, 77, 2, -6):
+            with self.subTest(code=code), self.assertRaises(ValueError):
+                validate.failure(raw, code, arch, version)
+
+    def test_failure_validator_cli_always_stays_red(self):
+        arch, version = "x86_64", "15.8.3"
+        base = validate.identity(arch, version) | {"status": "failed", "phase": "launch-signed-host"}
+        expected = {"schema": native.SCHEMA, "status": "not-verified"}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "private-receipt"
+            cmd = [sys.executable, "-I", "-B", str(HERE / "check_evidence.py"), str(path)]
+            for exit_code, obj, projected in (("1", base, expected | {"failure_phase": "launch-signed-host"}),
+                                              ("0", base, expected), ("77", base, expected),
+                                              ("1", base | {"phase": "arbitrary /path"}, expected),
+                                              ("1", self.base(arch), expected)):
+                path.write_bytes(fx.wire(obj))
+                r = subprocess.run(cmd + [exit_code, arch, version], capture_output=True, timeout=5)
+                self.assertEqual(r.returncode, 1)
+                self.assertEqual(r.stderr, b"")
+                self.assertEqual(json.loads(r.stdout), projected)
+            path.write_bytes(fx.wire(self.base(arch)))
+            good = subprocess.run(cmd + ["0", arch, version], capture_output=True, timeout=5)
+            self.assertEqual(good.returncode, 0)
+            self.assertEqual(json.loads(good.stdout), self.base(arch))
+
     def test_private_readout_uses_exact_mode_single_link_not_alias(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -120,8 +175,12 @@ class AdapterTest(unittest.TestCase):
     def test_runner_build_entitlements_and_signing_contract_with_mocked_tools(self):
         trace = []
         calls = []
+        diagnostic = native.Diagnostic()
 
         def compile_fake(args, phase, _env, _root, source, header):
+            expected = {"compile XPC service": native.Phase.COMPILE_SERVICE,
+                        "compile peer-pinning fixture host": native.Phase.COMPILE_HOST}
+            self.assertIs(diagnostic.phase, expected[phase])
             self.assertEqual(source, native.FIXTURE_SOURCE)
             self.assertIn("-fobjc-arc", args)
             self.assertIn("-Werror", args)
@@ -135,6 +194,9 @@ class AdapterTest(unittest.TestCase):
         def tool_fake(args, phase, _env, _root, *, capture_stderr=False, **_):
             path = Path(args[-1])
             calls.append((phase, path.name, tuple(args)))
+            if args[1:2] == ["--sign"]:
+                expect = native.Phase.SIGN_SERVICE if path.suffix == ".xpc" else native.Phase.SIGN_HOST
+                self.assertIs(diagnostic.phase, expect)
             if args[1:2] == ["--sign"] and path.suffix == ".xpc":
                 policy = Path(args[args.index("--entitlements") + 1])
                 self.assertEqual(plistlib.loads(policy.read_bytes()), {"com.apple.security.app-sandbox": True})
@@ -148,7 +210,8 @@ class AdapterTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d, patch.object(native.checked, "compile_fixture", compile_fake), \
                 patch.object(native.checked, "tool", tool_fake):
-            runner = native.Runner(Path(d), SimpleNamespace(getsockname=lambda: ("127.0.0.1", 43001)), {})
+            runner = native.Runner(Path(d), SimpleNamespace(getsockname=lambda: ("127.0.0.1", 43001)),
+                                   {}, diagnostic)
             self.assertEqual([stage for stage, _ in trace],
                              ["compile XPC service", "compile peer-pinning fixture host"])
             self.assertNotIn("MP_REQUIREMENT", trace[0][1])
@@ -162,6 +225,49 @@ class AdapterTest(unittest.TestCase):
             self.assertTrue(any(phase == "verify final fixture service pin" and
                                 "-R=" + runner.requirement in args for phase, _, args in calls))
             runner.unchanged_copies()
+
+    def test_native_main_does_not_forward_exception_text(self):
+        argv = [str(HERE / "check.py"), "--disposable-mac", "--manual-proposal"]
+        secret = "arbitrary error text /private/path or canary bytes"
+
+        def fail(diagnostic):
+            diagnostic.phase = native.Phase.COMPILE_HOST
+            raise native.Refused(secret)
+
+        with patch.object(native.sys, "argv", argv), patch.object(native.sys, "platform", "darwin"), \
+                patch.object(native.platform, "machine", return_value="arm64"), \
+                patch.object(native.platform, "mac_ver", return_value=("15.8.3", (), "")), \
+                patch.object(native, "run_native", side_effect=fail), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(native.main(), 1)
+        raw = output.getvalue()
+        self.assertNotIn(secret, raw)
+        self.assertEqual(validate.failure(raw.encode(), 1, "arm64", "15.8.3")["failure_phase"], "host-compile")
+
+    def test_native_launch_failure_marker_is_closed_and_never_succeeds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def busted(args, _phase, _env, _root, **_):
+                self.assertEqual(args[0], native.checked.OPEN)
+                if marker is not None:
+                    fault.write_bytes(marker)
+                    fault.chmod(0o600)
+                raise native.checked.Failed("existing launch failure must propagate")
+
+            for marker, expected in ((None, native.Phase.LAUNCH), (b"5", native.Phase.DESCRIPTOR),
+                                     (b"?", native.Phase.LAUNCH), (b"5extra", native.Phase.LAUNCH)):
+                runner = native.Runner.__new__(native.Runner)
+                runner.diag = native.Diagnostic()
+                runner.groups, runner.seeds = set(), {1: object(), 2: object()}
+                runner.root, runner.env, runner.app = Path(tmp), {}, Path(tmp) / "fixed-app"
+                runner.independent_controls = lambda: None
+                runner.unchanged_copies = lambda: None
+                fault = Path(tmp) / "failure-1"
+                fault.unlink(missing_ok=True)
+                with patch.object(native.checked, "tool", side_effect=busted), \
+                        self.assertRaisesRegex(native.checked.Failed, "must propagate"):
+                    runner.execute(1)
+                self.assertEqual(runner.diag.phase, expected)
+                self.assertEqual(runner.groups, {1})
+                self.assertFalse((Path(tmp) / "bridge-1.json").exists())
 
     def test_bounded_terminal_timeout_is_not_consent(self):
         import os
