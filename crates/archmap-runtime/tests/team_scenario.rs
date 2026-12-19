@@ -914,6 +914,59 @@ fn silent_child_deadline_and_manual_stop() {
     }
 }
 #[test]
+fn unavailable_stop_check_cancels_and_preserves_the_store_error() {
+    struct UnavailableStop;
+    impl Adapter for UnavailableStop {
+        fn turn(
+            &mut self,
+            q: &TurnRequest,
+            control: &Control<'_>,
+            _: &mut dyn FnMut(&Value) -> Result<(), String>,
+        ) -> Result<Receipt, String> {
+            // Make only the watchdog's stop query fail, then restore it before
+            // the final read-back. No child or real provider is needed.
+            let db =
+                rusqlite::Connection::open(q.cwd.ancestors().nth(3).unwrap().join("runs.sqlite"))
+                    .unwrap();
+            db.execute_batch("ALTER TABLE runs RENAME COLUMN stop TO hidden_stop")
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !control.cancel.load(std::sync::atomic::Ordering::Acquire)
+                && Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            db.execute_batch("ALTER TABLE runs RENAME COLUMN hidden_stop TO stop")
+                .unwrap();
+            assert!(control.cancel.load(std::sync::atomic::Ordering::Acquire));
+            Err("Agent cancelled".into())
+        }
+    }
+
+    let f = Fixture::new();
+    let p = f.configured(Template::Solo.config());
+    let id = p
+        .drive(
+            "offline stop-check fixture",
+            &AtomicBool::new(false),
+            &mut UnavailableStop,
+        )
+        .unwrap();
+    let phase = p.phase(&id).unwrap();
+    assert!(
+        matches!(&phase, Phase::Failed(reason) if reason.starts_with("TEAM_STORE_ERROR:")
+            && reason.contains("no such column: stop")),
+        "{phase:?}"
+    );
+    let events = p.events(&id).unwrap();
+    assert!(events.iter().all(|event| event.kind != "roundAccepted"));
+    assert_eq!(
+        p.prepare_merge(&id).unwrap_err(),
+        "TEAM_NOT_AWAITING_CONFIRMATION"
+    );
+}
+
+#[test]
 fn original_edits_are_observed_across_rounds_and_only_block_a_dirty_merge() {
     let f = Fixture::new();
     // Either line ending is clean in Git, but the raw working-file fingerprints differ.

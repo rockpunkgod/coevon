@@ -361,18 +361,24 @@ impl Project {
                     let (done, rx) = std::sync::mpsc::channel::<()>();
                     let id = &run_id;
                     let stop = &invocation_cancel;
-                    scope.spawn(move || {
+                    let watchdog = scope.spawn(move || {
                         while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
                             rx.recv_timeout(Duration::from_millis(50))
                         {
-                            if cancel.load(Ordering::Acquire)
-                                || Instant::now() >= budget
-                                || self.stopped(id).unwrap_or(true)
-                            {
+                            let stopped =
+                                if cancel.load(Ordering::Acquire) || Instant::now() >= budget {
+                                    Ok(true)
+                                } else {
+                                    self.stopped(id)
+                                };
+                            if !matches!(stopped, Ok(false)) {
+                                // Still stop on a failed read, but do not turn a
+                                // control-store error into an unexplained cancellation.
                                 stop.store(true, Ordering::Release);
-                                break;
+                                return stopped.map(|_| ());
                             }
                         }
+                        Ok(())
                     });
                     let result = adapter.turn(&request, &control, &mut |event| {
                         self.event(
@@ -383,7 +389,10 @@ impl Project {
                         )
                     });
                     drop(done);
-                    result
+                    watchdog
+                        .join()
+                        .expect("Team stop watchdog panicked")
+                        .and(result)
                 });
                 let elapsed = started.elapsed();
                 control
