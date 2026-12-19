@@ -82,6 +82,66 @@ def acceptance_text(row):
     return "\n".join(lines)
 
 
+def integration_outcome_lines(outcome, phase):
+    """Show the host's last result without treating every commit as integrated."""
+    if not isinstance(outcome, dict):
+        return []
+    kind = outcome.get("kind")
+    lines = []
+    if kind == "merge_reverted":
+        lines.append("Integration reverted.")
+    else:
+        title = outcome.get("text")
+        if isinstance(title, str) and title.strip() and title != phase:
+            lines.append(title)
+    label = {
+        "committed_only": "Task-branch commit (not integrated)",
+        "merged": "Integration commit",
+        "merged_with_warning": "Integration commit",
+        "merge_reverted": "Original integration commit",
+    }.get(kind) if isinstance(kind, str) else None
+    commit = outcome.get("commit")
+    if label and isinstance(commit, str) and commit.strip():
+        lines.append(f"{label}: {commit}")
+    reason = outcome.get("reason")
+    if isinstance(reason, str) and reason.strip():
+        lines.append(reason)
+    return lines
+
+
+def host_check_lines(redlines):
+    """Keep the current check projection separate from saved test readbacks."""
+    if not isinstance(redlines, dict):
+        return []
+    state = redlines.get("state")
+    if state == "waiting":
+        return ["\nHost checks · waiting for the active step"]
+    if state == "checking":
+        return ["\nHost checks · checking current evidence"]
+    if state == "error":
+        error = redlines.get("error")
+        lines = ["\nHost checks · could not verify"]
+        if isinstance(error, str) and error.strip():
+            lines.append(error)
+        return lines
+    if state != "ready":
+        return []
+    rows = redlines.get("rows")
+    rows = [row for row in rows if isinstance(row, dict) and isinstance(row.get("title"), str)
+            and row["title"].strip()] if isinstance(rows, list) else []
+    if not rows:
+        return ["\nHost checks · no results available"]
+    lines = ["\nHost checks · current status"]
+    if any(row.get("result") in ("stale", "failed") for row in rows):
+        lines.append("The host reports failed or expired evidence. These checks are not an acceptance receipt.")
+    for row in rows:
+        lines.append(row["title"])
+        detail = row.get("detail")
+        if isinstance(detail, str) and detail.strip():
+            lines.append(f"  {detail}")
+    return lines
+
+
 def revert_ready(preview):
     """Do not arm confirmation without the host's exact form and visible write scope."""
     return (preview.get("ready") is True
@@ -1695,11 +1755,7 @@ class Window(Gtk.ApplicationWindow):
             ("Base commit", data.get("base")),
         ]
         indexed = [f"{label}: {value}" for label, value in rows if value is not None]
-        outcome = data.get("outcome") or {}
-        if outcome.get("kind") == "merge_reverted":
-            indexed.append("Integration reverted.")
-            if outcome.get("commit"):
-                indexed.append(f'Original integration commit: {outcome["commit"]}')
+        indexed.extend(integration_outcome_lines(data.get("outcome"), data.get("phase")))
         for stage in data.get("stages") or []:
             indexed.append(f'\n{stage.get("id")} • {stage.get("state")}')
             delivery = stage.get("delivery") or {}
@@ -1722,6 +1778,7 @@ class Window(Gtk.ApplicationWindow):
                                 row.get("title"), row.get("detail")) if value))
         if data.get("executionBlocked"):
             indexed.append("\nAutomated stages disabled: strict host isolation is not verified.")
+        indexed.extend(host_check_lines(data.get("redlines")))
         tests = data.get("tests") or {}
         # A runTask acknowledgement only starts the read. The same-round
         # results arrive in a later host task state, never in the reply.

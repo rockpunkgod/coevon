@@ -13,6 +13,7 @@ private struct Fixture: Decodable {
     let tasks: String
     let cases: [String: String]
     let environment: [String: String]
+    let savedStageReports: [String: String]
 
     func id(_ name: String) throws -> String { try XCTUnwrap(cases[name]) }
 }
@@ -44,7 +45,8 @@ private final class WindowDriver {
     // visible name (or the only table/detail/form field in the scoped window).
     // Never pick the first result from an ambiguous mutation control.
     private static let buttons: [String: String] = [
-        "worktree.tests": "Read next-stage tests",
+        "worktree.tests": "Read saved tests…",
+        "saved-tests.confirm": "Read saved results",
         "worktree.start": "Start next stage…",
         "worktree.recover": "Recover interrupted run…",
         "worktree.retry": "Start new round…",
@@ -110,6 +112,12 @@ private final class WindowDriver {
             // No generic static-text guess for status: the detail contains
             // related stale-test wording and is not the refusal notice.
             return window.staticTexts.matching(identifier: id).element
+        case "saved-tests.stage":
+            let stages = window.sheets.popUpButtons
+            return identified(stages, id, otherwise: stages.element)
+        case "saved-tests.cancel":
+            let buttons = window.sheets.buttons
+            return identified(buttons, id, otherwise: buttons.matching(identifier: "Cancel").element)
         case "stage.checked":
             return identified(app.checkBoxes, id,
                               otherwise: app.checkBoxes.matching(identifier: "I reviewed these exact changes").element)
@@ -185,6 +193,22 @@ private final class WindowDriver {
         // Validate the bound identity before any test, review, or integration;
         // an equal-looking row from the foreign project is not sufficient.
         try waitForText("worktree.detail", "Task: " + id, "Worktree: " + fixture.tasks + "/" + id + "/work")
+    }
+
+    func openSavedTests(_ name: String, round: Int) throws {
+        let id = try fixture.id(name)
+        try click("worktree.tests")
+        let stages = element("saved-tests.stage")
+        let sheet = window.sheets.element
+        try wait("show the native saved stage picker for \(name)") {
+            guard sheet.exists, stages.exists, stages.isEnabled else { return false }
+            let labels = sheet.staticTexts.allElementsBoundByIndex.map {
+                ($0.value as? String) ?? $0.label
+            }.joined(separator: "\n")
+            return labels.contains(id) && labels.contains("Round \(round)")
+                && labels.contains(fixture.tasks + "/" + id + "/work")
+                && labels.contains("does not run tests")
+        }
     }
 
     func diff(_ content: String) throws {
@@ -307,16 +331,48 @@ final class WorkflowTests: XCTestCase {
         XCTAssertFalse(ui.element("worktree.recover").isEnabled)
         XCTAssertFalse(ui.element("worktree.retry").isEnabled)
         XCTAssertFalse(ui.element("worktree.accept").isEnabled)
-        try ui.click("worktree.tests")
+        try ui.openSavedTests("missing", round: 1)
+        try ui.click("saved-tests.cancel")
+        XCTAssertFalse(ui.text("worktree.detail").contains("Recorded tests ·"))
+        try ui.openSavedTests("missing", round: 1)
+        try ui.click("saved-tests.confirm")
+        try ui.waitForText("worktree.detail", "Recorded tests · build (round 1, last read)")
         try ui.wait("missing test has no configured command") {
             let text = ui.text("worktree.detail")
             return text.contains("missing-check") && ["No command set yet", "还没设置命令"].contains { text.contains($0) }
         }
+        let reports = f.savedStageReports
+        // Stage build is initially suggested and has no tests. The only
+        // eligible stage is validate. Both tasks use the same test name,
+        // so require the independent archive belonging to each worktree.
+        let cases = ["stage-proof-one", "stage-proof-two"]
+        XCTAssertEqual(Set(reports.keys), Set(cases))
+        for (name, other) in [(cases[0], cases[1]), (cases[1], cases[0])] {
+            try ui.select(name)
+            XCTAssertFalse(ui.text("worktree.detail").contains("Recorded tests ·"))
+            XCTAssertFalse(ui.element("worktree.accept").isEnabled)
+            try ui.openSavedTests(name, round: 1)
+            try ui.click("saved-tests.confirm")
+            try ui.waitForText("worktree.detail", "Recorded tests · validate (round 1, last read)",
+                               try XCTUnwrap(reports[name]), "Automated stages disabled")
+            try ui.wait("show the recorded validation pass for \(name)") {
+                let text = ui.text("worktree.detail")
+                return ["Passed", "通过"].contains { text.contains("validate-delivery-file: \($0)") }
+            }
+            XCTAssertFalse(ui.text("worktree.detail").contains(try XCTUnwrap(reports[other])))
+            XCTAssertFalse(ui.element("worktree.start").isEnabled)
+            XCTAssertFalse(ui.element("worktree.accept").isEnabled)
+            XCTAssertFalse(ui.element("worktree.integrate").isEnabled)
+        }
+        try ui.select(cases[0])
+        XCTAssertFalse(ui.text("worktree.detail").contains("Recorded tests ·"))
         try ui.check(.unchanged)
 
         try ui.select("stale")
         XCTAssertFalse(ui.text("worktree.detail").contains("missing-check"))
-        try ui.click("worktree.tests")
+        try ui.openSavedTests("stale", round: 1)
+        try ui.click("saved-tests.confirm")
+        try ui.waitForText("worktree.detail", "Recorded tests · build (round 1, last read)")
         try ui.wait("previous review has expired on this worktree") {
             let text = ui.text("worktree.detail")
             return text.contains("stale-check") && ["Out of date", "已过期"].contains { text.contains($0) }

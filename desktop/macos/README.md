@@ -26,6 +26,9 @@ open -n "/tmp/Coevon.app" --args --map "/absolute/project map.json" --repo "/abs
 4. A successful dispatch selects the worktree opened by the host, not the
    newest-looking row. Select another worktree to inspect its own round,
    changes, tests and acceptance. Review sheets name the worktree and round.
+   **Read saved tests…** lists every stage with required tests. It reads only
+   the recorded rows for the stage you choose and never runs a test or closes
+   an integration or revert preview.
    **Task history…** shows the selected task's paged journal and any saved
    stage delivery diff. These are read-only historical records, not proof of
    what is in the worktree now. After visiting history, use **Load changes**
@@ -74,3 +77,8 @@ final explicit confirmation may commit the one reviewed file. Separate
 read-only Git and journal checks enforce each boundary, including viewing
 two different tasks' saved stage diffs and paging their journals without
 changing the ledgers. Everything happens in a temporary fixture. This does not run a provider or prove Unix confinement.
+
+The same native smoke reads the non-suggested validation stage in two real
+worktrees. Both have the same test name but distinct saved reports. The Git
+state, report bytes and journals must stay unchanged, and nothing in the test
+can arm preview, execution, or acceptance. The packaged app needs no test mode.

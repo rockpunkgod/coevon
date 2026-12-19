@@ -409,5 +409,86 @@ class HistoryTest(unittest.TestCase):
                 self.assertNotIn("report.log", client.detail_text)
 
 
+    def test_cold_integration_outcome_keeps_host_reason_and_commit_meaning(self):
+        client = self.client
+        task = self.proof_task()
+        for kind, next_, title, reason, commit, prefix in (
+            ("committed_only", "resolve", "Task committed; not merged",
+             "Target worktree is dirty.", "task-only-sha", "Task-branch commit (not integrated): "),
+            ("merge_refused", "resolve", "Integration refused",
+             "The target moved after the preview.", None, None),
+            ("merged_with_warning", "inspect", "Merged, but a check found a problem",
+             "Host could not finish the post-merge check.", "integrated-sha", "Integration commit: "),
+            ("external_map_applied", "done", "External map applied; code did not change",
+             "", "unchanged-head", None),
+            ("merge_reverted", "done", "Reverted",
+             "", "original-sha", "Original integration commit: "),
+        ):
+            with self.subTest(kind=kind):
+                client.state({**task, "next": next_, "phase": title,
+                              "outcome": {"kind": kind, "text": title, "reason": reason, "commit": commit}})
+                self.assertEqual(client.detail_text.count(title), 1)
+                if reason:
+                    self.assertIn(reason, client.detail_text)
+                if prefix:
+                    self.assertIn(prefix + commit, client.detail_text)
+                if kind != "merged_with_warning":
+                    self.assertNotIn("Integration commit:", client.detail_text)
+                if kind == "external_map_applied":
+                    self.assertNotIn(commit, client.detail_text)
+                if kind == "merge_reverted":
+                    self.assertIn("Integration reverted.", client.detail_text)
+                self.assertIsNone(client.merge_binding())
+        self.assertEqual(client.host.calls, [])
+
+    def test_current_redlines_do_not_relabel_saved_tests_or_change_acceptance_binding(self):
+        client = self.client
+        task = self.proof_task(stamp="current-diff")
+        task["tests"] = self.saved_report(self.one / "last-read-B.log")
+        client.state(task)
+        acceptance = client.acceptance_binding()
+        self.assertIsNotNone(acceptance)
+        stale = {"title": "Read-only review · Validate · Expired", "result": "stale",
+                 "detail": "The reviewed snapshot no longer matches the worktree."}
+        failed = {"title": "Required tests · Validate · Failed", "result": "failed",
+                  "detail": "The host could not verify the saved report."}
+        for row in (stale, failed):
+            client.state({**task, "redlines": {"state": "ready", "rows": [row], "passed": 0, "total": 1}})
+            detail = client.detail_text
+            self.assertIn("Host checks · current status", detail)
+            self.assertIn("failed or expired evidence", detail)
+            self.assertIn("not an acceptance receipt", detail)
+            self.assertIn(row["title"], detail)
+            self.assertIn(row["detail"], detail)
+            self.assertIn("Recorded tests · B (round 1, last read)", detail)
+            self.assertIn("verify-local: Passed", detail)
+            self.assertEqual(client.acceptance_binding(), acceptance)
+            self.assertIsNone(client.merge_binding())
+        self.assertEqual(client.host.calls, [])
+
+    def test_unknown_or_in_progress_host_checks_do_not_show_cached_success(self):
+        client = self.client
+        first = self.proof_task()
+        before = {"state": "ready", "rows": [{"title": "Previous task scope passed", "result": "passed"}]}
+        client.state({**first, "redlines": before})
+        self.assertIn("Previous task scope passed", client.detail_text)
+        client.selected_id = "second"
+        second = self.proof_task(second=True)
+        for redlines, label in (
+            ({"state": "checking"}, "checking current evidence"),
+            ({"state": "waiting"}, "waiting for the active step"),
+            ({"state": "error", "error": "Cannot read the frozen worktree."}, "Cannot read the frozen worktree."),
+            ({"state": "ready", "rows": []}, "no results available"),
+            (None, None),
+        ):
+            client.state({**second, "redlines": redlines})
+            if label:
+                self.assertIn(label, client.detail_text)
+            self.assertNotIn("Previous task scope passed", client.detail_text)
+            self.assertNotIn("all checks passed", client.detail_text.lower())
+            self.assertIsNone(client.acceptance_binding())
+        self.assertEqual(client.host.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

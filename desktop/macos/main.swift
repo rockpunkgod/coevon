@@ -4,6 +4,7 @@ import Darwin
 
 /// Native diagnostic window. Decisions are deliberately left to the shared coevon-host.
 private final class Host: @unchecked Sendable {
+    static let replyTimeout = "Coevon host did not answer in time."
     private let process = Process()
     private let input = Pipe()
     private let output = Pipe()
@@ -101,7 +102,7 @@ private final class Host: @unchecked Sendable {
                 try input.fileHandleForWriting.write(contentsOf: line)
                 queue.asyncAfter(deadline: .now() + .seconds(90)) { [weak self] in
                     guard let self, let request = self.pending.removeValue(forKey: id) else { return }
-                    let reason = "Coevon host did not answer in time."
+                    let reason = Self.replyTimeout
                     request.completion?(reason)
                     self.onError(reason)
                 }
@@ -296,6 +297,101 @@ private struct EvidenceSelection: Equatable, Sendable {
     let round: Int
     let generation: Int
 }
+
+// BEGIN portable saved-test contract
+// No state can be inferred from a reply that timed out. Only a successful
+// same-host snapshot refresh after a launch can release that uncertain slot.
+struct SavedTestsLaunchFence {
+    private(set) var outstanding: Set<UUID> = []
+
+    var blocksRead: Bool { !outstanding.isEmpty }
+
+    mutating func started() -> UUID {
+        let id = UUID()
+        outstanding.insert(id)
+        return id
+    }
+
+    mutating func answered(_ id: UUID, timedOut: Bool) {
+        if !timedOut { outstanding.remove(id) }
+    }
+
+    mutating func refreshed(_ queuedBeforeRefresh: Set<UUID>) {
+        outstanding.subtract(queuedBeforeRefresh)
+    }
+}
+
+// The task journal supplies these rows. Reading them is never a verdict or
+// authority to apply a workspace change.
+struct SavedTestStage: Equatable {
+    let id: String
+    let names: [String]
+
+    static func choices(in task: [String: Any]) -> [SavedTestStage] {
+        guard let stages = task["stages"] as? [[String: Any]] else { return [] }
+        var seen: Set<String> = []
+        var choices: [SavedTestStage] = []
+        for stage in stages {
+            guard let id = stage["id"] as? String, !id.isEmpty, seen.insert(id).inserted else { return [] }
+            guard let names = stage["requiredTests"] as? [String], !names.isEmpty,
+                  names.allSatisfy({ !$0.isEmpty }), Set(names).count == names.count else { continue }
+            choices.append(SavedTestStage(id: id, names: names))
+        }
+        return choices
+    }
+
+    func recorded(in task: [String: Any]) -> [String] {
+        guard let round = task["attempt"] as? Int, round > 0,
+              let all = task["tests"] as? [String: Any], let rows = all[id] as? [[String: Any]],
+              rows.count == names.count, Set(rows.compactMap { $0["name"] as? String }) == Set(names) else { return [] }
+        var lines = ["\nRecorded tests · \(id) (round \(round), last read)"]
+        for row in rows {
+            guard let name = row["name"] as? String,
+                  let status = row["status"] as? String, !status.isEmpty else { return [] }
+            let detail = row["detail"] as? String ?? ""
+            lines.append("\(name): \(status)" + (detail.isEmpty ? "" : " \(detail)"))
+            if let code = row["exitCode"] as? Int, code != 0 { lines.append("  Exit code: \(code)") }
+            if let report = row["report"] as? String, !report.isEmpty { lines.append("  Report: \(report)") }
+        }
+        return lines
+    }
+}
+
+struct SavedTestsForm: Equatable {
+    let taskID: String
+    let worktree: String
+    let round: Int
+    let stages: [SavedTestStage]
+    let phase: String?
+    let next: String?
+    let snapshot: String?
+    let hasReceipt: Bool?
+
+    init?(_ task: [String: Any]?) {
+        // Host runTask clears its decision previews, even for a test read.
+        guard let task, task["running"] is NSNull, task["merge"] is NSNull,
+              task["revert"] == nil || task["revert"] is NSNull,
+              let id = task["id"] as? String, !id.isEmpty, let path = task["path"] as? String, path.hasPrefix("/"),
+              let round = task["attempt"] as? Int, round > 0 else { return nil }
+        let stages = SavedTestStage.choices(in: task)
+        guard !stages.isEmpty else { return nil }
+        self.taskID = id
+        worktree = path
+        self.round = round
+        self.stages = stages
+        phase = task["phase"] as? String
+        next = task["next"] as? String
+        snapshot = task["stamp"] as? String
+        hasReceipt = task["receipt"] as? Bool
+    }
+
+    func parameters(stage: String) -> [String: Any]? {
+        guard stages.contains(where: { $0.id == stage }) else { return nil }
+        return ["seen": ["task": taskID, "attempt": round] as [String: Any],
+                "run": ["action": "tests", "stage": stage]]
+    }
+}
+// END portable saved-test contract
 
 private struct TaskChangesRead: Equatable, Sendable {
     let files: [String]
@@ -570,6 +666,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private var readingCurrent: EvidenceSelection?
     private var taskHistory: TaskHistorySheet?
     private var readingHistory = false
+    private var savedTestsGeneration = 0
+    private var pendingTaskLaunches = SavedTestsLaunchFence()
     private var lifecyclePending: LifecycleBinding?
     private var revertBusy = false
     private var revertGeneration = 0
@@ -580,7 +678,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let stamp: String
     }
     private lazy var runStageButton = NSButton(title: "Start next stage…", target: self, action: #selector(runStage))
-    private lazy var readTestsButton = NSButton(title: "Read next-stage tests", target: self, action: #selector(readTests))
+    private lazy var readTestsButton = NSButton(title: "Read saved tests…", target: self, action: #selector(readTests))
     private lazy var diffButton = NSButton(title: "Load changes", target: self, action: #selector(loadChanges))
     private lazy var historyButton = NSButton(title: "Task history…", target: self, action: #selector(openTaskHistory))
     private lazy var manualButton = NSButton(title: "Review stage…", target: self, action: #selector(reviewStage))
@@ -709,7 +807,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.status.stringValue = problem
-                    if problem != "Coevon host did not answer in time." {
+                    if problem != Host.replyTimeout {
                         self.hostReady = false
                         self.reviewButtons()
                         self.syncQueue()
@@ -898,20 +996,31 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     @objc private func refresh() {
-        guard refreshButton.isEnabled else { return }
-        host?.send("refreshTasks")
+        guard refreshButton.isEnabled, let host else { return }
+        let previousLaunches = pendingTaskLaunches.outstanding
+        if previousLaunches.isEmpty {
+            host.send("refreshTasks")
+            return
+        }
+        host.send("refreshTasks") { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self, self.host === host, error == nil else { return }
+                // Task state precedes the reply; a launch queued later must
+                // still wait for its own acknowledgement and running state.
+                self.pendingTaskLaunches.refreshed(previousLaunches)
+                self.taskButtons()
+            }
+        }
     }
 
     @objc private func prepareReview() {
         guard reviewButton.isEnabled, window.attachedSheet == nil, let host else { return }
         prepareRequested = true
         reviewButtons()
-        host.send("prepareReview") { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.prepareRequested = false
-                self?.reviewButtons()
-                self?.advanceSmokeTest()
-            }
+        sendTrackedLaunch(host, method: "prepareReview", parameters: [:]) { [weak self] _ in
+            self?.prepareRequested = false
+            self?.reviewButtons()
+            self?.advanceSmokeTest()
         }
     }
 
@@ -1182,8 +1291,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let mayRevert = revertBinding() != nil
         prepareRevertButton.isEnabled = mayRevert && task?["revert"] == nil
         reviewRevertButton.isEnabled = mayRevert && task?["revert"] is [String: Any]
-        runStageButton.isEnabled = stageRequest(execution: true) != nil
-        readTestsButton.isEnabled = stageRequest(execution: false) != nil
+        runStageButton.isEnabled = stageRequest() != nil
+        readTestsButton.isEnabled = savedTestsBinding() != nil
+        readTestsButton.toolTip = pendingTaskLaunches.blocksRead
+            ? "Waiting for the host. Refresh worktrees if the request timed out." : nil
     }
 
     private struct StageRequest: Equatable {
@@ -1195,15 +1306,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let expected: String
     }
 
-    private func stageRequest(execution: Bool) -> StageRequest? {
+    private func stageRequest() -> StageRequest? {
         guard strict, versionedTaskIsCurrent, let project, let task, let id = task["id"] as? String,
               let round = task["attempt"] as? Int, task["running"] is NSNull,
               let target = task["suggested"] as? String,
               let stage = (task["stages"] as? [[String: Any]])?.first(where: { $0["id"] as? String == target }) else { return nil }
-        if !execution {
-            guard let tests = stage["requiredTests"] as? [String], !tests.isEmpty else { return nil }
-            return StageRequest(project: project, id: id, round: round, stage: target, action: "tests", expected: "")
-        }
         guard task["executionBlocked"] is NSNull else { return nil }
         let kind = stage["expected"] as? String
         if kind == "start", stage["startBlocked"] is NSNull {
@@ -1217,24 +1324,68 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private func sendStageRequest(_ request: StageRequest) {
-        var run = ["action": request.action, "stage": request.stage]
-        if !request.expected.isEmpty { run["expected"] = request.expected }
-        host?.send("runTask", parameters: ["seen": ["task": request.id, "attempt": request.round] as [String: Any],
-                                           "run": run])
+        guard let host else { return }
+        sendTrackedLaunch(host, parameters: [
+            "seen": ["task": request.id, "attempt": request.round] as [String: Any],
+            "run": ["action": request.action, "stage": request.stage, "expected": request.expected],
+        ])
+    }
+
+    private struct SavedTestsBinding: Equatable {
+        let host: ObjectIdentifier
+        let selected: EvidenceSelection
+        let generation: Int
+        let form: SavedTestsForm
+    }
+
+    private func savedTestsBinding() -> SavedTestsBinding? {
+        guard strict, versionedTaskIsCurrent, !pendingTaskLaunches.blocksRead,
+              !prepareRequested, !preparing, lifecyclePending == nil, !revertBusy,
+              readingCurrent == nil, taskHistory == nil, !readingHistory,
+              let host, let selected = evidenceSelection(), let form = SavedTestsForm(task),
+              form.taskID == selected.id, form.worktree == selected.worktree,
+              form.round == selected.round else { return nil }
+        return SavedTestsBinding(host: ObjectIdentifier(host), selected: selected,
+                                 generation: savedTestsGeneration, form: form)
     }
 
     @objc private func readTests() {
-        if let request = stageRequest(execution: false) { sendStageRequest(request) }
+        guard window.attachedSheet == nil, let shown = savedTestsBinding() else { return }
+        let alert = NSAlert()
+        alert.messageText = "Read saved required tests"
+        alert.informativeText = "Task: \(shown.selected.id) · Round \(shown.selected.round)\n"
+            + "Worktree: \(shown.selected.worktree)\nThis reads recorded results; it does not run tests."
+        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 360, height: 28), pullsDown: false)
+        identifyControl(picker, "saved-tests.stage")
+        picker.setAccessibilityLabel("Stage with required tests")
+        picker.addItems(withTitles: shown.form.stages.map(\.id))
+        picker.selectItem(at: 0)
+        alert.accessoryView = picker
+        let cancel = alert.addButton(withTitle: "Cancel")
+        identifyControl(cancel, "saved-tests.cancel")
+        cancel.keyEquivalent = "\r"
+        let read = alert.addButton(withTitle: "Read saved results")
+        identifyControl(read, "saved-tests.confirm")
+        read.keyEquivalent = ""
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self else { return }
+            guard shown == self.savedTestsBinding(), let host = self.host,
+                  let stage = picker.selectedItem?.title, let parameters = shown.form.parameters(stage: stage) else {
+                self.status.stringValue = "The task, round or stage changed. Select the test stage again."
+                return
+            }
+            self.sendTrackedLaunch(host, parameters: parameters)
+        }
     }
 
     @objc private func runStage() {
-        guard let request = stageRequest(execution: true) else { return }
+        guard let request = stageRequest() else { return }
         let alert = NSAlert()
         alert.messageText = "Start \(request.expected) for \(request.stage), round \(request.round)?"
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Start")
         alert.beginSheetModal(for: window) { [weak self] response in
-            guard response == .alertSecondButtonReturn, let self, request == self.stageRequest(execution: true) else { return }
+            guard response == .alertSecondButtonReturn, let self, request == self.stageRequest() else { return }
             self.sendStageRequest(request)
         }
     }
@@ -1446,16 +1597,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             request = ["action": "retry", "reason": why]
         }
         lifecyclePending = shown
-        taskButtons()
-        host.send("runTask", parameters: ["seen": ["task": shown.id, "attempt": shown.round] as [String: Any],
-                                         "run": request]) { [weak self] error in
-            DispatchQueue.main.async {
-                guard let self, self.lifecyclePending == shown else { return }
-                self.lifecyclePending = nil
-                self.taskButtons()
-                if let error, self.selectionGeneration == shown.generation {
-                    self.status.stringValue = error
-                }
+        sendTrackedLaunch(host, parameters: ["seen": ["task": shown.id, "attempt": shown.round] as [String: Any],
+                                             "run": request]) { [weak self] error in
+            guard let self, self.lifecyclePending == shown else { return }
+            self.lifecyclePending = nil
+            if let error, self.selectionGeneration == shown.generation {
+                self.status.stringValue = error
             }
         }
     }
@@ -1781,23 +1928,38 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         revertGeneration += 1
         let generation = revertGeneration
         revertBusy = true
-        taskButtons()
-        host.send("runTask", parameters: ["seen": ["task": shown.id, "attempt": shown.round] as [String: Any],
-                                         "run": action]) { [weak self] error in
-            DispatchQueue.main.async {
-                guard let self, self.revertGeneration == generation else { return }
-                self.revertBusy = false
-                self.taskButtons()
-                if let error, self.selectionGeneration == shown.selection { self.status.stringValue = error }
-            }
+        sendTrackedLaunch(host, parameters: ["seen": ["task": shown.id, "attempt": shown.round] as [String: Any],
+                                             "run": action]) { [weak self] error in
+            guard let self, self.revertGeneration == generation else { return }
+            self.revertBusy = false
+            if let error, self.selectionGeneration == shown.selection { self.status.stringValue = error }
         }
     }
 
     private func runTask(_ token: TaskBinding, _ action: [String: Any]) {
-        guard token == taskBinding() else { return }
-        host?.send("runTask", parameters: [
+        guard token == taskBinding(), let host else { return }
+        sendTrackedLaunch(host, parameters: [
             "seen": ["task": token.id, "attempt": token.round] as [String: Any], "run": action,
         ])
+    }
+
+    private func sendTrackedLaunch(_ host: Host, method: String = "runTask", parameters: [String: Any],
+                                   completion: (@MainActor @Sendable (String?) -> Void)? = nil) {
+        // Keep reads unavailable while a decision is in flight, including
+        // before its running/preview state reaches the UI. Returning from a
+        // timeout cannot prove that a decision never began.
+        let launch = pendingTaskLaunches.started()
+        taskButtons()
+        host.send(method, parameters: parameters) { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self, self.host === host else { return }
+                self.pendingTaskLaunches.answered(launch, timedOut: error == Host.replyTimeout)
+                completion?(error)
+                // The reply just updates the launch fence. Recorded rows
+                // come exclusively from the host task state.
+                self.taskButtons()
+            }
+        }
     }
 
     private struct AcceptanceProof: Equatable {
@@ -2005,7 +2167,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 reviewButtons()
                 syncQueue()
             case "extensions":
-                strict = data?["strict"] as? Bool == true
+                let enabled = data?["strict"] as? Bool == true
+                if strict != enabled { savedTestsGeneration += 1 }
+                strict = enabled
                 reviewButtons()
             case "tasks":
                 cards = data?["cards"] as? [[String: Any]] ?? []
@@ -2025,6 +2189,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 if let error = data?["error"] as? String { status.stringValue = error }
             case "review":
                 let hadReview = review != nil
+                if hadReview != (data != nil) { savedTestsGeneration += 1 }
                 review = data
                 reviewButtons()
                 if let data { showReview(data) }
@@ -2035,6 +2200,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                     renderSelectedTask()
                 }
             case "task":
+                if SavedTestsForm(hostTask) != SavedTestsForm(data) { savedTestsGeneration += 1 }
                 hostTask = data
                 renderSelectedTask()
             default: break
@@ -2099,9 +2265,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         if data["executionBlocked"] is String {
             lines.append("\nAutomated stages disabled: strict host isolation is not verified.")
         }
-        for (stage, reports) in (data["tests"] as? [String: [[String: Any]]] ?? [:]).sorted(by: { $0.key < $1.key }) {
-            lines.append("\nRecorded tests · \(stage) (last read)")
-            for item in reports { lines.append("\(item["name"] ?? ""): \(item["status"] ?? "") \(item["detail"] ?? "")") }
+        for stage in SavedTestStage.choices(in: data) {
+            lines.append(contentsOf: stage.recorded(in: data))
         }
         for requirement in data["requirements"] as? [[String: Any]] ?? [] {
             if let goal = requirement["goal"] as? String { lines.append("\n" + goal) }

@@ -173,6 +173,43 @@ def history_baseline(tasks, cases):
     return baseline
 
 
+SAVED_STAGE_CASES = ("stage-proof-one", "stage-proof-two")
+
+
+def saved_stage_baseline(tasks, cases):
+    assert set(SAVED_STAGE_CASES) <= set(cases), "saved-stage oracle requires both independent worktrees"
+    baseline = {}
+    for case in SAVED_STAGE_CASES:
+        id_ = cases[case]
+        folder = tasks / id_
+        db = (folder / "v31.sqlite").resolve(strict=True)
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=5)) as conn:
+            conn.execute("PRAGMA query_only=ON")
+            conn.execute("BEGIN")
+            revision, state = conn.execute("SELECT rev,state FROM v31_tasks WHERE task=?", (id_,)).fetchone()
+            entries = [list(row) for row in conn.execute(
+                "SELECT seq,attempt,at,body FROM v31_activity WHERE task=? ORDER BY seq", (id_,)
+            )]
+        loaded = json.loads(state)
+        reports = folder / "test-results"
+        report, = sorted(reports.glob("test-*.log"))
+        assert report.is_file() and not report.is_symlink() and 0 < report.stat().st_size <= 64 * 1024
+        report_digest = digest(report.read_bytes())
+        events = [json.loads(row[-1]) for row in entries]
+        tests = [event for event in events if event["kind"].startswith("test_")]
+        assert loaded["attempt"] == 1 and loaded["receipt"] is None
+        assert set(loaded["reviews"]) == {"build", "validate"}
+        assert all(row["passed"] for row in loaded["reviews"].values())
+        assert [row["kind"] for row in tests] == ["test_command", "test_started", "test_finished"]
+        assert all(row["stage_id"] == "validate" for row in tests)
+        assert tests[-1]["payload"]["exit_code"] == 0 and tests[-1]["payload"]["log_hash"] == "sha256:" + report_digest
+        assert not any(row["kind"] in {"merge_requested", "accepted", "merged"} for row in events)
+        baseline[case] = {"revision": revision, "state": state, "entries": entries,
+                          "report": str(report), "report_digest": report_digest}
+    assert len({row["report"] for row in baseline.values()}) == 2
+    return baseline
+
+
 def setup(root, bundle, seed, destination):
     root, bundle = root.resolve(strict=True), bundle.resolve(strict=True)
     with (bundle / "Contents/Info.plist").open("rb") as f:
@@ -180,13 +217,16 @@ def setup(root, bundle, seed, destination):
     assert info["CFBundleIdentifier"] == "io.github.rockpunkgod.Coevon"
     assert info["CFBundleExecutable"] == "Coevon"
     spec = json.loads(subprocess.check_output(
-        [str(seed.resolve(strict=True)), str(root / "验收 fixture"), "--lifecycle"], timeout=90,
+        [str(seed.resolve(strict=True)), str(root / "验收 fixture"), "--lifecycle", "--stage-evidence"], timeout=90,
     ))
     repo = Path(spec["project"])
     tasks = Path(spec["tasks"])
     assert repo.is_relative_to(root) and tasks.is_relative_to(root)
     cases = {row["case"]: row["id"] for row in spec["fixtures"]}
-    assert len(set(cases.values())) == len(cases) == 8 and {"orphan", "returned"} <= set(cases)
+    expected = {"passed", "stale", "missing", "out-of-scope", "not-applicable",
+                "orphan", "returned", "foreign", *SAVED_STAGE_CASES}
+    assert set(cases) == expected and len(set(cases.values())) == len(spec["fixtures"]) == len(expected)
+    stage_baseline = saved_stage_baseline(tasks, cases)
     env = {
         "HOME": str(root / "home"), "ARCHMAP_LANGUAGE": "en", "COEVON_HOME": str(root / "coevon"),
         "ARCHMAP_TASK_ROOT": str(tasks), "ARCHMAP_DESKTOP_STATE": str(root / "state/workspace.json"),
@@ -209,6 +249,8 @@ def setup(root, bundle, seed, destination):
         "baseline": baseline, "oracleNonce": secrets.token_hex(16),
         "historyBaseline": history_baseline(tasks, cases),
         "lifecycleBaseline": {case: lifecycle_state(tasks, cases[case]) for case in ("orphan", "returned")},
+        "savedStageBaseline": stage_baseline,
+        "savedStageReports": {case: row["report"] for case, row in stage_baseline.items()},
     }
     destination.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
 
@@ -294,6 +336,7 @@ def check(config, phase):
     check_lifecycle(tasks, cases, spec["lifecycleBaseline"], LIFECYCLE_PHASES.get(phase, 3))
     integration_phase = "unchanged" if phase in LIFECYCLE_PHASES or phase == HISTORY_PHASE else phase
     assert history_baseline(tasks, cases) == spec["historyBaseline"], "read-only history changed journal or saved patch"
+    assert saved_stage_baseline(tasks, cases) == spec["savedStageBaseline"], "saved test read changed its ledger or report files"
     if phase in REVERT_PHASES:
         integration_phase = "merged"
     current = "not-applicable"
