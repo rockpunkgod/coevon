@@ -381,6 +381,11 @@ final class WorkflowTests: XCTestCase {
         try ui.click("merge.apply")
         try ui.waitForText("worktree.detail", "Outcome:", "Commit:")
         try ui.check(.merged)
+        let commitLabel = "Commit: "
+        let originalCommitLine = try XCTUnwrap(ui.text("worktree.detail").split(separator: "\n")
+            .first(where: { $0.hasPrefix(commitLabel) }))
+        let originalIntegration = String(originalCommitLine.dropFirst(commitLabel.count))
+        XCTAssertTrue([40, 64].contains(originalIntegration.count) && originalIntegration.allSatisfy { $0.isHexDigit })
 
         // Preparing, opening and cancelling a revert never touches the landed target.
         try ui.click("worktree.prepare-revert")
@@ -419,7 +424,13 @@ final class WorkflowTests: XCTestCase {
         ui.element("revert.reason").typeText("Undo this integration without rewriting history.")
         try ui.check(.revertPreview)
         try ui.click("revert.apply")
-        try ui.waitForText("worktree.detail", "Outcome: Reverted", "Original integration:")
+        // The packaged host can localize its outcome independently of
+        // AppKit's labels. Require a full terminal line and the exact original SHA.
+        try ui.wait("show the terminal revert of the original integration") {
+            let rows = ui.text("worktree.detail").split(separator: "\n").map(String.init)
+            return (rows.contains("Outcome: Reverted") || rows.contains("Outcome: 已撤回"))
+                && rows.contains("Original integration: \(originalIntegration)")
+        }
         XCTAssertFalse(ui.element("worktree.prepare-revert").isEnabled)
         XCTAssertFalse(ui.element("worktree.review-revert").isEnabled)
         try ui.check(.reverted)
