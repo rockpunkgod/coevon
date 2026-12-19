@@ -121,7 +121,7 @@ private final class WindowDriver {
         let nativeTable = table
         return [
             nativeTable.staticTexts.matching(identifier: "worktree.task." + id).element,
-            nativeTable.rows.matching(identifier: "worktree.row." + id).element,
+            nativeTable.tableRows.matching(identifier: "worktree.row." + id).element,
             nativeTable.staticTexts.matching(identifier: name).element,
         ]
     }
@@ -181,7 +181,7 @@ final class WorkflowTests: XCTestCase {
         let localCases = f.cases.keys.filter { $0 != "foreign" }.sorted()
         try ui.wait("list the project's five worktrees in the native table") {
             let nativeTable = ui.table
-            return nativeTable.exists && nativeTable.rows.count == localCases.count
+            return nativeTable.exists && nativeTable.tableRows.count == localCases.count
         }
         // Inspect every row's actual ID/worktree path, including the task whose
         // title is also used by the foreign fixture. Count plus identities is
