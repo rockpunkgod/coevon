@@ -171,7 +171,7 @@ jobs:
           find "$freeze" -type d -exec chmod 0500 {} +
           arm_rpm_inputs=()
           if [[ "$GUEST_ARCH" == aarch64 ]]; then
-            arm_rpm_inputs=(--arm-rpm-inputs "$RUNNER_TEMP/coevon-fedora-arm-rpms")
+            arm_rpm_inputs=(--arm-rpm-inputs "$RUNNER_TEMP/coevon-fedora-arm-rpms" --arm-host-boot-diagnostics)
           fi
           rc=0
           python3 -I -B "$freeze/packaging/unix/linux_fixture_ci.py" \
