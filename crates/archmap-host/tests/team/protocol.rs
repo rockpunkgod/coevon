@@ -90,8 +90,8 @@ impl Host {
         }
     }
     fn ok(&mut self, method: &str, params: Value) -> Value {
-        let msg = self.call(method, params);
-        assert!(msg.get("error").is_none(), "{method}: {msg}");
+        let msg = self.call(method, params.clone());
+        assert!(msg.get("error").is_none(), "{method} {params}: {msg}");
         msg["result"].clone()
     }
     fn until(&mut self, ready: impl Fn(&Value) -> bool) {
@@ -157,6 +157,34 @@ mod observed_process {
             }
         }
     }
+}
+
+#[test]
+fn failed_extension_persistence_does_not_enable_team() {
+    let temp = tempfile::tempdir().unwrap();
+    let blocked = temp.path().join("state/extensions.json");
+    std::fs::create_dir_all(&blocked).unwrap();
+    let marker = blocked.join("keep");
+    std::fs::write(&marker, b"keep").unwrap();
+
+    let mut host = Host::start(temp.path());
+    assert_eq!(
+        host.call("teamTemplate", json!({"template":"solo"}))["error"],
+        "TEAM_DISABLED"
+    );
+    let denied = host.call("setExtension", json!({"name":"team","on":true}));
+    assert!(
+        denied["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("replace extension settings")),
+        "atomic replacement must fail and identify its phase: {denied}"
+    );
+    assert_eq!(
+        host.call("teamTemplate", json!({"template":"solo"}))["error"],
+        "TEAM_DISABLED",
+        "failed save must not enable Team"
+    );
+    assert_eq!(std::fs::read(marker).unwrap(), b"keep");
 }
 
 #[test]

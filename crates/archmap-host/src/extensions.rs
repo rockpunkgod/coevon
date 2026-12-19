@@ -12,7 +12,7 @@
 use archmap_infra::i18n::say;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{fs, io, path::PathBuf};
+use std::{fs, path::PathBuf};
 
 /// The extensions there are: name, and what the window calls it.
 pub const ALL: [(&str, &str); 1] = [("strict", "严格流程")];
@@ -64,24 +64,33 @@ impl Extensions {
     }
 
     pub fn set(&mut self, name: &str, on: bool) -> Result<(), String> {
+        // Publish the new permissions only after the atomic settings replacement succeeds.
+        let mut staged = self.clone();
         match name {
-            "strict" => self.strict = on,
-            "team" => self.team = on,
+            "strict" => staged.strict = on,
+            "team" => staged.team = on,
             _ => return Err(say("extensions-no-such-extension", &[])),
         }
-        self.save()
-            .map_err(|e| say("extensions-extension-settings-couldn-t", &[("e", &e)]))
+        staged
+            .save()
+            .map_err(|e| say("extensions-extension-settings-couldn-t", &[("e", &e)]))?;
+        *self = staged;
+        Ok(())
     }
 
-    fn save(&mut self) -> io::Result<()> {
+    fn save(&mut self) -> Result<(), String> {
         let path = Self::path();
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            fs::create_dir_all(dir)?;
+        let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
+        if let Some(dir) = dir {
+            fs::create_dir_all(dir)
+                .map_err(|e| format!("create extension settings directory: {e}"))?;
         }
-        let mut file =
-            tempfile::NamedTempFile::new_in(path.parent().unwrap_or(std::path::Path::new(".")))?;
-        serde_json::to_writer_pretty(&mut file, self)?;
-        file.persist(path)?;
+        let mut file = tempfile::NamedTempFile::new_in(dir.unwrap_or(std::path::Path::new(".")))
+            .map_err(|e| format!("create temporary extension settings: {e}"))?;
+        serde_json::to_writer_pretty(&mut file, self)
+            .map_err(|e| format!("write temporary extension settings: {e}"))?;
+        file.persist(path)
+            .map_err(|e| format!("replace extension settings: {}", e.error))?;
         self.seen = Self::stamp();
         Ok(())
     }
