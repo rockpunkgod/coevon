@@ -105,14 +105,58 @@ writes or loopback connections, and only emits exact bounded observations
 without native PIDs, paths or nonces. The old fixture and product gate remain
 unchanged.
 
+## Opt-in signed owned child (prototype only)
+
+    python3 -I -B desktop/macos/xpc_fixture/check.py --disposable-mac --owned-child
+
+Use only a disposable native macOS 15+ account. This mode is not wired to CI,
+desktop validation or release. It retains the same pinned service handshake and
+lifecycle checks but does not use the lifecycle receipt as proof of process exit.
+
+- A fixed native canary binary is signed and embedded in the XPC service
+  before the service and app are signed. The helper has only the App Sandbox
+  and App Sandbox Inheritance entitlements; its signed identity and bytes are
+  checked. The service passes the fixed command/evidence pipes and the one exact
+  read-only canary FD. No executable, signal target, path, choice of arguments,
+  content or network target comes from an XPC request.
+- The owned child actually reads the first 16 bytes and reports two fixed
+  progress bytes only through the private pipe. It repeats the existing
+  read-only FD, named/sibling denial and loopback checks from inside the child.
+  The host independently checks child path, parent, UID and process start time
+  and synchronously registers a Darwin process-exit observation while it is live.
+- The service accepts the same fresh exact Stop and only signals the direct
+  child it owns. It must reap that child as SIGTERM and see its pipe reach EOF
+  with no further bytes before its Stop reply. The independent host needs a
+  real NOTE_EXIT for the pre-registered child. A timeout, disconnect,
+  already exited/same process, pipe EOF alone or an ACK alone is not enough.
+- A second attempt starts a distinct owned child, rejects late control from
+  the first round and independently observes its normal exit after one
+  allowed Finish marker. The outer checker requires both original canaries
+  and all three signed binaries unchanged, no forbidden file and no leak to
+  the live private IPv4 loopback receiver.
+
+These are separate prototype observations, not evidence of arbitrary
+descendants, provider/network policy, real-worktree behavior, or distribution
+signing. Apple App Sandbox inheritance only conveys static rights; it does not
+establish a task-specific read-only/writable directory boundary. This mode sets
+per_task_workspace_scope_verified to false and leaves the old Seatbelt
+matrix, package gate and production authorization unchanged. It emits
+no raw process identity, path, PIDs or nonces. Apple documents signed helpers
+in sandboxed apps; this nested XPC layout still needs native signature and
+launch evidence on the two architectures. An unsupported check or
+signing/launch error remains non-green.
+
 Portable checks (including the C state transition/FD test when a compiler is
 available; they don't run the Darwin XPC service):
 
     python3 -I -B desktop/macos/xpc_fixture/test_check.py
     python3 -I -B desktop/macos/xpc_fixture/test_workflow_receipt.py
+    python3 -I -B desktop/macos/xpc_fixture/test_owned_child.py
 
-The second command exercises the exact workflow receipt verifier offline.
-Neither command substitutes for the signed native lifecycle run.
+The second command exercises the existing workflow receipt verifier. The third
+runs real local direct-child/pipe checks, including rejection of natural exit,
+unexpected output and Stop timeout with bounded cleanup. None substitutes for
+the signed native XPC or App Sandbox run.
 
 Apple references:
 [Creating XPC services](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingXPCServices.html),
@@ -122,4 +166,7 @@ Apple references:
 [XPC file descriptor transfer](https://developer.apple.com/documentation/xpc/xpc_dictionary_set_fd(_:_:_:)),
 [Sandboxed temporary directory](https://developer.apple.com/documentation/foundation/url/temporarydirectory),
 [XPC activity transactions](https://developer.apple.com/documentation/xpc/xpc_transaction_begin()),
-[XPC connection cancellation](https://developer.apple.com/documentation/xpc/xpc_connection_cancel(_:)).
+[XPC connection cancellation](https://developer.apple.com/documentation/xpc/xpc_connection_cancel(_:)),
+[Signed sandbox helper](https://developer.apple.com/documentation/xcode/embedding-a-helper-tool-in-a-sandboxed-app),
+[Static App Sandbox inheritance](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/EnablingAppSandbox.html),
+[Independent process-event monitoring](https://developer.apple.com/documentation/corefoundation/cffiledescriptor).

@@ -31,6 +31,13 @@ DENIED = {errno.EACCES, errno.EPERM}
 CHECK_FIELDS = ("signed_service_verified", "wrong_service_requirement_rejected", "malformed_requests_rejected")
 RECEIPT_KEYS = {"nonce", "host_pid", "service_pid", "peer_pid", *CHECK_FIELDS, *NAMES}
 LIFECYCLE_SCHEMA = "coevon.macos.app-sandbox-xpc-fixture.lifecycle.v1"
+OWNED_CHILD_SCHEMA = "coevon.macos.app-sandbox-xpc-fixture.owned-child.v1"
+OWNED_CHILD_FIELDS = {
+    "both_scoped_read_only_progress_bytes": 2, "stopped_after_sigterm_reaped": True,
+    "stopped_pipe_eof_without_output": True, "external_stop_exit_event": True,
+    "retry_distinct_child": True, "retry_normal_reaped_with_done": True,
+    "external_finish_exit_event": True,
+}
 LIFECYCLE_FIELDS = {
     "running_before_stop_bytes": 16, "stopped_before_finish": True, "stopped_fd_closed": True,
     "duplicate_stop_rejected": True, "stopped_finish_rejected": True, "retry_running_bytes": 16,
@@ -43,6 +50,8 @@ FIXED_HOST_FAILURES = {
     b"xpc-no-reply", b"xpc-request-refused", b"xpc-incomplete-reply", b"xpc-service-identity",
     b"xpc-lifecycle-malformed", b"xpc-lifecycle-begin", b"xpc-lifecycle-stop",
     b"xpc-lifecycle-retry", b"xpc-lifecycle-finish",
+    b"xpc-child-first-identity", b"xpc-child-stop-exit-evidence",
+    b"xpc-child-retry-identity", b"xpc-child-finish-exit-evidence",
 }
 HOST_CODESIGN = Path("/usr/bin/codesign")
 OPEN = Path("/usr/bin/open")
@@ -51,7 +60,8 @@ XCODE_SELECT = Path("/usr/bin/xcode-select")
 
 COMPILER_LIMIT = 8192
 COMPILER_MAX_ITEMS = 4
-COMPILER_PHASES = {"compile XPC service": "service", "compile peer-pinning fixture host": "host"}
+COMPILER_PHASES = {"compile XPC service": "service", "compile peer-pinning fixture host": "host",
+                   "compile fixed owned canary": "owned-canary"}
 # Match only locations in this fixture or classify as toolchain without a location.
 CLANG_LOCATION = re.compile(
     rb"^(.+):([1-9][0-9]{0,3}):([1-9][0-9]{0,2}): (?:fatal )?error: (.+)$"
@@ -88,8 +98,11 @@ class CompilerFailed(Failed):
         self.diagnostics = diagnostics
 
 
-def receipt_observations(report, nonce, *, lifecycle=False):
+def receipt_observations(report, nonce, *, lifecycle=False, owned_child=False):
+    lifecycle = lifecycle or owned_child
     fields = RECEIPT_KEYS | {"lifecycle"} if lifecycle else RECEIPT_KEYS
+    if owned_child:
+        fields = fields | {"owned_child"}
     if type(report) is not dict or report.keys() != fields or report["nonce"] != nonce:
         raise Failed("missing, foreign, or malformed XPC receipt")
     if any(report[key] is not True for key in CHECK_FIELDS):
@@ -121,6 +134,14 @@ def receipt_observations(report, nonce, *, lifecycle=False):
         ):
             raise Failed("missing or incorrect synthetic XPC lifecycle evidence")
         result["lifecycle"] = dict(event)
+    if owned_child:
+        event = report["owned_child"]
+        if type(event) is not dict or event.keys() != OWNED_CHILD_FIELDS.keys() or any(
+            type(event[key]) is not type(expected) or event[key] != expected
+            for key, expected in OWNED_CHILD_FIELDS.items()
+        ):
+            raise Failed("missing or incorrect owned-child exit evidence")
+        result["owned_child"] = dict(event)
     return result
 
 
@@ -253,22 +274,48 @@ def verify_entitlements(bundle, expected, root, env):
         raise Failed("signed fixture entitlement mismatch")
 
 
-def peer_requirements(metadata, service_id):
-    """Compile requirements for exactly this signed native slice, not a shared team."""
-    service_id_pattern = r"io\.github\.rockpunkgod\.Coevon\.SandboxFixture\.f[0-9a-f]{32}\.Probe"
-    if re.fullmatch(service_id_pattern, service_id) is None or len(metadata) > 16384:
+def single_signed_digest(metadata, identifier, suffix, invalid_slice):
+    pattern = r"io\.github\.rockpunkgod\.Coevon\.SandboxFixture\.f[0-9a-f]{32}" + re.escape(suffix)
+    if re.fullmatch(pattern, identifier) is None or len(metadata) > 16384:
         raise Failed("unexpected signed fixture identity metadata")
     lines = metadata.splitlines()
     identifiers = [line.removeprefix(b"Identifier=") for line in lines if line.startswith(b"Identifier=")]
     hashes = [line.removeprefix(b"CDHash=") for line in lines if line.startswith(b"CDHash=")]
-    if identifiers != [service_id.encode("ascii")] or len(hashes) != 1 or not re.fullmatch(rb"[a-fA-F0-9]{40}", hashes[0]):
-        raise Failed("could not pin exactly one signed XPC service slice")
-    digest = hashes[0].decode("ascii").lower()
+    if identifiers != [identifier.encode("ascii")] or len(hashes) != 1 or not re.fullmatch(rb"[a-fA-F0-9]{40}", hashes[0]):
+        raise Failed(invalid_slice)
+    return hashes[0].decode("ascii").lower()
+
+
+def peer_requirements(metadata, service_id):
+    """Compile requirements for exactly this signed native slice, not a shared team."""
+    digest = single_signed_digest(metadata, service_id, ".Probe", "could not pin exactly one signed XPC service slice")
     wrong = ("1" if digest[0] == "0" else "0") + digest[1:]
     return tuple(f'identifier "{service_id}" and cdhash H"{value}"' for value in (digest, wrong))
 
 
-def build(root, env, nonce, port, *, lifecycle=False):
+def fixed_owned_canary(worker, service_id, root, env, header):
+    source = HERE / "owned_canary.c"
+    binary = worker.with_name("OwnedCanary")
+    compile_fixture([CLANG, "-std=c11", "-D_DARWIN_C_SOURCE", "-O2", "-Wall", "-Wextra", "-Werror",
+                     "-ferror-limit=4", "-fno-caret-diagnostics", "-fno-color-diagnostics",
+                     "-include", header, source, "-o", binary],
+                    "compile fixed owned canary", env, root, source, header)
+    expected = {"com.apple.security.app-sandbox": True, "com.apple.security.inherit": True}
+    entitlements = root / "owned-canary-entitlements.plist"
+    with entitlements.open("xb") as stream:
+        plistlib.dump(expected, stream)
+    identifier = service_id + ".OwnedCanary"
+    # Replace only the fresh fixture leaf's possible linker ad-hoc signature.
+    tool([HOST_CODESIGN, "--sign", "-", "--force", "--timestamp=none", "--options", "runtime",
+          "--identifier", identifier, "--entitlements", entitlements, binary], "sign fixed owned canary", env, root)
+    verify_entitlements(binary, expected, root, env)
+    metadata = tool([HOST_CODESIGN, "-d", "--verbose=4", binary], "read fixed owned canary signature",
+                    env, root, capture_stderr=True)
+    digest = single_signed_digest(metadata, identifier, ".Probe.OwnedCanary", "could not pin the signed owned canary")
+    return binary, expected, f'identifier "{identifier}" and cdhash H"{digest}"'
+
+
+def build(root, env, nonce, port, *, lifecycle=False, owned_child=False):
     app_id = "io.github.rockpunkgod.Coevon.SandboxFixture.f" + nonce
     service_id = app_id + ".Probe"
     app = root / "SandboxFixture.app"
@@ -286,7 +333,7 @@ def build(root, env, nonce, port, *, lifecycle=False):
         f"#define FIXTURE_PORT {port}\n#define FIXTURE_DEV {st.st_dev}ULL\n"
         f"#define FIXTURE_INO {st.st_ino}ULL\n", encoding="ascii",
     )
-    if lifecycle:
+    if lifecycle or owned_child:
         first, second = (secrets.token_hex(16) for _ in range(2))
         if len({nonce, first, second}) != 3:
             raise Failed("could not mint distinct synthetic attempt nonces")
@@ -294,6 +341,10 @@ def build(root, env, nonce, port, *, lifecycle=False):
             stream.write('#define FIXTURE_LIFECYCLE 1\n'
                          f'#define FIXTURE_ATTEMPT_ONE "{first}"\n'
                          f'#define FIXTURE_ATTEMPT_TWO "{second}"\n')
+    if owned_child:
+        with header.open("a", encoding="ascii") as stream:
+            stream.write("#define FIXTURE_OWNED_CHILD 1\n")
+        canary, canary_entitlements, canary_requirement = fixed_owned_canary(worker, service_id, root, env, header)
     probe = HERE / "probe.m"
     compile_args = [CLANG, "-fobjc-arc", "-fblocks", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-ferror-limit=4", "-fno-caret-diagnostics", "-fno-color-diagnostics",
@@ -320,6 +371,10 @@ def build(root, env, nonce, port, *, lifecycle=False):
     verify_entitlements(app, {}, root, env)
     tool([HOST_CODESIGN, "--verify", "--strict", "-R=" + requirement, service],
          "verify the final packaged service matches its pin", env, root)
+    if owned_child:
+        verify_entitlements(canary, canary_entitlements, root, env)
+        tool([HOST_CODESIGN, "--verify", "--strict", "-R=" + canary_requirement, canary],
+             "verify the packaged owned canary matches its pin", env, root)
     return app, parent, worker
 
 
@@ -385,7 +440,7 @@ def read_receipt(path):
         raise Failed("invalid fixture receipt") from exc
 
 
-def check(*, lifecycle=False):
+def check(*, lifecycle=False, owned_child=False):
     if sys.platform != "darwin" or platform.machine() not in ("arm64", "x86_64"):
         raise Unavailable("requires a native macOS standard architecture; not emulated")
     major = platform.mac_ver()[0].partition(".")[0]
@@ -418,18 +473,24 @@ def check(*, lifecycle=False):
         for n in ("allowed", "sibling"):
             with (root / n).open("xb") as stream:
                 stream.write(marker)
-        app, parent, worker = build(root, env, nonce, listener.getsockname()[1], lifecycle=lifecycle)
-        exact = {"host": hashlib.sha256(parent.read_bytes()).hexdigest(),
-                 "service": hashlib.sha256(worker.read_bytes()).hexdigest()}
+        app, parent, worker = build(root, env, nonce, listener.getsockname()[1],
+                                    lifecycle=lifecycle, owned_child=owned_child)
+        binaries = {"host": parent, "service": worker}
+        if owned_child:
+            binaries["owned_canary"] = worker.with_name("OwnedCanary")
+        exact = {tag: hashlib.sha256(binary.read_bytes()).hexdigest() for tag, binary in binaries.items()}
         control(root, listener, marker, "before")
         # Launch this new signed bundle, not a global service or the actual app.
         tool([OPEN, "-n", "-W", "-a", app], "launch isolated fixture bundle", env, root, timeout=45)
-        observations = receipt_observations(read_receipt(root / "xpc-result.json"), nonce, lifecycle=lifecycle)
-        if os.path.lexists(root / "unexpected-write") or select.select([listener], [], [], 0)[0]:
+        observations = receipt_observations(read_receipt(root / "xpc-result.json"), nonce,
+                                            lifecycle=lifecycle, owned_child=owned_child)
+        forbidden = [root / "unexpected-write"]
+        if owned_child:
+            forbidden.append(root / "child-unexpected-write")
+        if any(os.path.lexists(path) for path in forbidden) or select.select([listener], [], [], 0)[0]:
             raise Failed("outer oracle observed an unauthorized file or loopback connection")
         control(root, listener, marker, "after")
-        if exact != {"host": hashlib.sha256(parent.read_bytes()).hexdigest(),
-                     "service": hashlib.sha256(worker.read_bytes()).hexdigest()}:
+        if exact != {tag: hashlib.sha256(binary.read_bytes()).hexdigest() for tag, binary in binaries.items()}:
             raise Failed("launched fixture bundle changed during the check")
         return observations, exact
 
@@ -438,16 +499,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-mac", action="store_true", required=True,
                         help="run only in a disposable standard macOS environment")
-    parser.add_argument("--lifecycle", action="store_true",
-                        help="exercise an additional typed stop/retry in the signed synthetic fixture")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--lifecycle", action="store_true",
+                      help="exercise an additional typed stop/retry in the signed synthetic fixture")
+    mode.add_argument("--owned-child", action="store_true",
+                      help="observe one fixed signed child per synthetic attempt, never a provider or command")
     args = parser.parse_args()
-    report = {"schema": LIFECYCLE_SCHEMA if args.lifecycle else "coevon.macos.app-sandbox-xpc-fixture.v1",
+    schema = (OWNED_CHILD_SCHEMA if args.owned_child else
+              LIFECYCLE_SCHEMA if args.lifecycle else "coevon.macos.app-sandbox-xpc-fixture.v1")
+    report = {"schema": schema,
               "fixture_only": True,
               "platform": sys.platform, "arch": platform.machine(), "os_version": platform.mac_ver()[0] or None,
               "backend": "apple-app-sandbox-xpc", "network_scope": "ipv4_loopback_only",
               "gate": GATE, "model_requests": 0, "provider_execution_verified": False}
+    if args.owned_child:
+        report["per_task_workspace_scope_verified"] = False
     try:
-        observations, exact = check(lifecycle=args.lifecycle)
+        observations, exact = check(lifecycle=args.lifecycle, owned_child=args.owned_child)
     except Unavailable as exc:
         report.update(status="unsupported", reason=str(exc))
         code = 77

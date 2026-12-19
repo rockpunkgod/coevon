@@ -1,4 +1,8 @@
-/* Included by the same signed fixture binaries only in --lifecycle mode. */
+/* Included only by the signed synthetic lifecycle fixture modes. */
+#ifdef FIXTURE_OWNED_CHILD
+#include "owned_child_macos.h"
+#endif
+
 #ifdef FIXTURE_SERVICE
 
 static bool parse_lifecycle_request(xpc_object_t request, uint64_t *operation, uint64_t *attempt) {
@@ -20,7 +24,11 @@ static bool parse_lifecycle_request(xpc_object_t request, uint64_t *operation, u
 }
 
 static bool lifecycle_service_request(xpc_connection_t peer, xpc_object_t request,
-                                      struct lifecycle_state *state) {
+                                      struct lifecycle_state *state
+#ifdef FIXTURE_OWNED_CHILD
+                                      , struct owned_child *child
+#endif
+                                      ) {
     uint64_t operation, attempt;
     if (!parse_lifecycle_request(request, &operation, &attempt)) {
         send_request_error(peer, request, EINVAL);
@@ -30,10 +38,21 @@ static bool lifecycle_service_request(xpc_connection_t peer, xpc_object_t reques
     xpc_object_t reply = xpc_dictionary_create_reply(request);
     if (!reply) return false;
     int error;
+#ifdef FIXTURE_OWNED_CHILD
+    pid_t child_pid = child->pid;  // Capture before exact waitpid can clear it.
+#endif
     if (operation == LIFECYCLE_BEGIN) {
         int fd = xpc_dictionary_dup_fd(request, "granted_file");
         error = fd >= 0 && is_bound_read_only(fd) ? lifecycle_begin(state, attempt, fd, FIXTURE_NONCE) : EINVAL;
         if (error && fd >= 0) close(fd);  // Begin did not take ownership.
+#ifdef FIXTURE_OWNED_CHILD
+        if (!error && !owned_spawn(child, fd)) {
+            (void)lifecycle_release(state);
+            state->phase = LIFECYCLE_FAILED;
+            error = EIO;
+        }
+        if (!error) child_pid = child->pid;
+#endif
         if (!error) {
             // Only this explicit lifetime spans the two bounded request handlers.
             xpc_transaction_begin();
@@ -43,7 +62,18 @@ static bool lifecycle_service_request(xpc_connection_t peer, xpc_object_t reques
         }
     } else {
         bool was_running = state->phase == LIFECYCLE_RUNNING;
-        error = lifecycle_end(state, attempt, operation == LIFECYCLE_FINISH, FIXTURE_NONCE);
+#ifdef FIXTURE_OWNED_CHILD
+        // Generation/authentication checks precede every owned process action.
+        if (was_running && state->attempt == attempt
+            && !owned_terminal(child, operation == LIFECYCLE_FINISH, CHILD_LIMIT_MS)) {
+            (void)lifecycle_release(state);
+            state->phase = LIFECYCLE_FAILED;
+            error = EIO;
+        } else
+#endif
+        {
+            error = lifecycle_end(state, attempt, operation == LIFECYCLE_FINISH, FIXTURE_NONCE);
+        }
         if (was_running && state->phase != LIFECYCLE_RUNNING) xpc_transaction_end();
     }
     if (error) {
@@ -55,6 +85,12 @@ static bool lifecycle_service_request(xpc_connection_t peer, xpc_object_t reques
         xpc_dictionary_set_uint64(reply, "bytes", state->bytes);
         xpc_dictionary_set_uint64(reply, "completed", state->completed);
         xpc_dictionary_set_bool(reply, "fd_closed", state->fd == -1);
+#ifdef FIXTURE_OWNED_CHILD
+        xpc_dictionary_set_int64(reply, "child_pid", child_pid);
+        xpc_dictionary_set_uint64(reply, "child_outcome", operation);
+        xpc_dictionary_set_uint64(reply, "child_trace_bytes",
+                                  operation == LIFECYCLE_BEGIN ? 2 : operation == LIFECYCLE_STOP ? 0 : 1);
+#endif
     }
     xpc_connection_send_message(peer, reply);
     return !error && operation == LIFECYCLE_BEGIN;
@@ -63,10 +99,16 @@ static bool lifecycle_service_request(xpc_connection_t peer, xpc_object_t reques
 static void fixture_accept_peer(xpc_connection_t peer) {
     __block bool said_hello = false, owner = false;
     __block struct lifecycle_state state = {.fd = -1};
+#ifdef FIXTURE_OWNED_CHILD
+    __block struct owned_child child = OWNED_CHILD_EMPTY;
+#endif
     xpc_connection_set_target_queue(peer, fixture_serial);
     xpc_connection_set_event_handler(peer, ^(xpc_object_t object) {
         static bool owned = false;  // These handlers share one serial queue.
         if (xpc_get_type(object) == XPC_TYPE_ERROR && owner) {
+#ifdef FIXTURE_OWNED_CHILD
+            owned_abandon(&child);
+#endif
             if (state.phase == LIFECYCLE_RUNNING) {
                 (void)lifecycle_release(&state);
                 xpc_transaction_end();
@@ -86,7 +128,11 @@ static void fixture_accept_peer(xpc_connection_t peer) {
         // The wrong-pin handshake can reach the listener before OS refusal at
         // the client. Claim ownership only after a correctly bound Begin.
         @autoreleasepool {
-            if (lifecycle_service_request(peer, object, &state)) owner = owned = true;
+            if (lifecycle_service_request(peer, object, &state
+#ifdef FIXTURE_OWNED_CHILD
+                                          , &child
+#endif
+                                          )) owner = owned = true;
         }
     });
     xpc_connection_resume(peer);
@@ -146,7 +192,11 @@ static bool lifecycle_reply(xpc_object_t reply, int64_t service_pid, uint64_t at
     bool running = phase == LIFECYCLE_RUNNING;
     // Four typed values below, fd_closed, nonce and both PIDs; Begin also
     // includes all seven original controls, repeated on the retry FD.
-    if (xpc_dictionary_get_count(reply) != (running ? 15 : 8)) return false;
+    size_t count = running ? 15 : 8;
+#ifdef FIXTURE_OWNED_CHILD
+    count += 3;
+#endif
+    if (xpc_dictionary_get_count(reply) != count) return false;
     static const char *const keys[] = {"attempt", "phase", "bytes", "completed"};
     const uint64_t expected[] = {attempt, phase, bytes, completed};
     for (size_t i = 0; i < sizeof keys / sizeof keys[0]; ++i) {
@@ -175,32 +225,78 @@ static bool lifecycle_reply(xpc_object_t reply, int64_t service_pid, uint64_t at
     return true;
 }
 
+#ifdef FIXTURE_OWNED_CHILD
+static bool child_reply_trace(xpc_object_t reply, uint64_t operation, pid_t expected_pid) {
+    xpc_object_t pid = xpc_dictionary_get_value(reply, "child_pid");
+    xpc_object_t outcome = xpc_dictionary_get_value(reply, "child_outcome");
+    xpc_object_t bytes = xpc_dictionary_get_value(reply, "child_trace_bytes");
+    return pid && xpc_get_type(pid) == XPC_TYPE_INT64
+        && (expected_pid <= 1 || xpc_int64_get_value(pid) == expected_pid)
+        && outcome && xpc_get_type(outcome) == XPC_TYPE_UINT64 && xpc_uint64_get_value(outcome) == operation
+        && bytes && xpc_get_type(bytes) == XPC_TYPE_UINT64
+        && xpc_uint64_get_value(bytes) == (operation == LIFECYCLE_BEGIN ? 2U : operation == LIFECYCLE_STOP ? 0U : 1U);
+}
+#endif
+
 static xpc_object_t exercise_lifecycle(xpc_connection_t connection, int fd, int64_t service_pid,
                                        const char **failed) {
-    if (!lifecycle_malformed(connection, fd, false)) return NULL;
+    xpc_object_t first = NULL, stopped = NULL, retry = NULL, done = NULL, result = NULL;
+#ifdef FIXTURE_OWNED_CHILD
+    struct child_watch a = CHILD_WATCH_EMPTY, b = CHILD_WATCH_EMPTY;
+#endif
+    if (!lifecycle_malformed(connection, fd, false)) goto end;
     *failed = "xpc-lifecycle-begin";
-    xpc_object_t first = lifecycle_send(connection, LIFECYCLE_BEGIN, 1, fd);
-    if (!lifecycle_reply(first, service_pid, 1, LIFECYCLE_RUNNING, LIFECYCLE_CHUNK, 0)) return NULL;
+    first = lifecycle_send(connection, LIFECYCLE_BEGIN, 1, fd);
+    if (!lifecycle_reply(first, service_pid, 1, LIFECYCLE_RUNNING, LIFECYCLE_CHUNK, 0)) goto end;
+#ifdef FIXTURE_OWNED_CHILD
+    *failed = "xpc-child-first-identity";
+    if (!child_reply_trace(first, LIFECYCLE_BEGIN, -1) || !watch_child(&a, first, service_pid)) goto end;
+#endif
     *failed = "xpc-lifecycle-malformed";
-    if (!lifecycle_malformed(connection, fd, true)) return NULL;
+    if (!lifecycle_malformed(connection, fd, true)) goto end;
     *failed = "xpc-lifecycle-stop";
-    xpc_object_t stopped = lifecycle_send(connection, LIFECYCLE_STOP, 1, -1);
+#ifdef FIXTURE_OWNED_CHILD
+    if (!child_watch_live(&a, service_pid)) goto end;
+#endif
+    stopped = lifecycle_send(connection, LIFECYCLE_STOP, 1, -1);
     if (!lifecycle_reply(stopped, service_pid, 1, LIFECYCLE_STOPPED, LIFECYCLE_CHUNK, 0)
         || !lifecycle_error(lifecycle_send(connection, LIFECYCLE_STOP, 1, -1), EALREADY)
         || !lifecycle_error(lifecycle_send(connection, LIFECYCLE_FINISH, 1, -1), EALREADY))
-        return NULL;
+        goto end;
+#ifdef FIXTURE_OWNED_CHILD
+    *failed = "xpc-child-stop-exit-evidence";
+    if (!child_reply_trace(stopped, LIFECYCLE_STOP, a.pid) || !watched_exit(&a)) goto end;
+#endif
     *failed = "xpc-lifecycle-retry";
-    xpc_object_t retry = lifecycle_send(connection, LIFECYCLE_BEGIN, 2, fd);
-    if (!lifecycle_reply(retry, service_pid, 2, LIFECYCLE_RUNNING, LIFECYCLE_CHUNK, 0)
-        || !lifecycle_error(lifecycle_send(connection, LIFECYCLE_STOP, 1, -1), ESTALE)
+    retry = lifecycle_send(connection, LIFECYCLE_BEGIN, 2, fd);
+    if (!lifecycle_reply(retry, service_pid, 2, LIFECYCLE_RUNNING, LIFECYCLE_CHUNK, 0)) goto end;
+#ifdef FIXTURE_OWNED_CHILD
+    *failed = "xpc-child-retry-identity";
+    if (!child_reply_trace(retry, LIFECYCLE_BEGIN, -1) || !watch_child(&b, retry, service_pid)
+        || a.pid == b.pid) goto end;
+#endif
+    if (!lifecycle_error(lifecycle_send(connection, LIFECYCLE_STOP, 1, -1), ESTALE)
         || !lifecycle_error(lifecycle_send(connection, LIFECYCLE_FINISH, 1, -1), ESTALE))
-        return NULL;
+        goto end;
+#ifdef FIXTURE_OWNED_CHILD
+    if (!child_watch_live(&b, service_pid)) goto end;
+#endif
     *failed = "xpc-lifecycle-finish";
-    xpc_object_t done = lifecycle_send(connection, LIFECYCLE_FINISH, 2, -1);
+    done = lifecycle_send(connection, LIFECYCLE_FINISH, 2, -1);
     if (!lifecycle_reply(done, service_pid, 2, LIFECYCLE_FINISHED, LIFECYCLE_SIZE, 1)
         || !lifecycle_error(lifecycle_send(connection, LIFECYCLE_FINISH, 2, -1), EALREADY))
-        return NULL;
-    return retry;  // Contains pinned identity and repeated isolation controls, never a received FD.
+        goto end;
+#ifdef FIXTURE_OWNED_CHILD
+    *failed = "xpc-child-finish-exit-evidence";
+    if (!child_reply_trace(done, LIFECYCLE_FINISH, b.pid) || !watched_exit(&b)) goto end;
+#endif
+    result = retry;  // Contains pinned identity and isolation observations, never a received FD.
+end:
+#ifdef FIXTURE_OWNED_CHILD
+    owned_close(&a.queue);
+    owned_close(&b.queue);
+#endif
+    return result;
 }
 
 #endif

@@ -206,6 +206,11 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(&fixture_accept_peer), xp
 
 int main(void) {
     alarm(40);
+#ifdef FIXTURE_OWNED_CHILD
+    // A closed canary pipe fails an explicit Finish without losing its reaper.
+    struct sigaction pipe_policy = {.sa_handler = SIG_IGN};
+    if (sigemptyset(&pipe_policy.sa_mask) != 0 || sigaction(SIGPIPE, &pipe_policy, NULL) != 0) return 1;
+#endif
     fixture_serial = dispatch_queue_create("coevon.xpc.fixture", DISPATCH_QUEUE_SERIAL);
     // xpc_main takes a C function pointer; only the nested event handler is a block.
     xpc_main(fixture_accept_peer);
@@ -352,6 +357,14 @@ int main(void) {
                 "\"retry_running_bytes\":%d,\"stale_round_rejected\":true,\"retry_finished_bytes\":%d,"
                 "\"retry_fd_closed\":true,\"retry_completions\":1,\"duplicate_finish_rejected\":true}",
                 LIFECYCLE_CHUNK, LIFECYCLE_CHUNK, LIFECYCLE_SIZE) < 0) return 8;
+#endif
+#ifdef FIXTURE_OWNED_CHILD
+    /* Only emitted after the owner and independent process observations agree. */
+    if (dprintf(receipt, ",\"owned_child\":{\"both_scoped_read_only_progress_bytes\":2,"
+                "\"stopped_after_sigterm_reaped\":true,\"stopped_pipe_eof_without_output\":true,"
+                "\"external_stop_exit_event\":true,\"retry_distinct_child\":true,"
+                "\"retry_normal_reaped_with_done\":true,\"external_finish_exit_event\":true}") < 0)
+        return 8;
 #endif
     if (dprintf(receipt, "}\n") < 0) return 8;
     return close(receipt) == 0 ? 0 : 8;
