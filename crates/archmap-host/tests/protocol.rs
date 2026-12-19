@@ -1054,6 +1054,218 @@ fn usage_and_limit_decision_survive_log_paging_restart_and_retry() {
 }
 
 #[test]
+fn recover_and_rework_keep_other_worktrees_and_refuse_the_previous_round() {
+    use archmap_infra::{map_edit, worktree::Worktree};
+    use archmap_runtime::{
+        Delivery,
+        journal::{Event, Journal, Source},
+        run_host::TaskHost,
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let tasks = root.join("tasks");
+    let target = git(&repo, &["rev-parse", "HEAD"]);
+    let original_map = fs::read(&map).unwrap();
+    fs::create_dir(&tasks).unwrap();
+    let seed = |step: &str, symbol: &str, returned: bool| {
+        let file = format!("src/{symbol}.py");
+        let work = Worktree::create(&repo, &map, &tasks).unwrap();
+        let folder = work.repo.parent().unwrap();
+        let id = folder.file_name().unwrap().to_str().unwrap().to_owned();
+        let task = TaskHost::initialize(
+            work.clone(),
+            serde_json::from_value(json!({"task":id,"map_revision":map_edit::revision(&map,&original_map).unwrap(),
+                "base":work.base,"branch":work.target,"assignments":{"build":{"role":"backend","provider":"codex",
+                    "model":"offline-fixture","effort":"","steps":[step],"files":[file],"depends_on":[],
+                    "reviewer":"audit","required_tests":[]}}})).unwrap(),
+            serde_json::from_value(json!({"build":{"prompt":"Offline lifecycle fixture",
+                "reviewer":{"provider":"manual","model":"","effort":""}}})).unwrap(),
+        ).unwrap();
+        fs::write(
+            work.repo.join(&file),
+            format!("def {symbol}():\n    return 2\n"),
+        )
+        .unwrap();
+        let mut journal = Journal::open(&folder.join("v31.sqlite")).unwrap();
+        let (seq, mut state) = journal.load(&id).unwrap().unwrap();
+        state.start("build").unwrap();
+        if returned {
+            state
+                .deliver(
+                    "build",
+                    Delivery {
+                        diff: None,
+                        scope_hash: None,
+                        content: work.snapshot().unwrap(),
+                        files: [file].into_iter().collect(),
+                        note: "Synthetic delivery for independent review".into(),
+                    },
+                )
+                .unwrap();
+        }
+        journal
+            .save(
+                seq,
+                &state,
+                &Event {
+                    stage_id: "build".into(),
+                    role_id: "backend".into(),
+                    agent: "fixture".into(),
+                    steps: vec![step.into()],
+                    source: Source::Manual,
+                    kind: if returned {
+                        "fixture_delivered"
+                    } else {
+                        "fixture_started"
+                    }
+                    .into(),
+                    payload: Value::Null,
+                },
+            )
+            .unwrap();
+        drop(journal);
+        if returned {
+            task.manual_review(
+                "build",
+                &task.review_snapshot().unwrap(),
+                "Synthetic return",
+                false,
+                &[],
+            )
+            .unwrap();
+        }
+        (work, id)
+    };
+    let (returned, returned_id) = seed("A2", "b", true);
+    let (orphan, orphan_id) = seed("A1", "a", false);
+    let inspect = |work: &Worktree, id: &str| {
+        let journal = work.repo.parent().unwrap().join("v31.sqlite");
+        (
+            Journal::open_readonly(&journal)
+                .unwrap()
+                .load(id)
+                .unwrap()
+                .unwrap()
+                .0,
+            git(&work.repo, &["rev-parse", "HEAD"]),
+            work.snapshot().unwrap(),
+        )
+    };
+    let returned_before = inspect(&returned, &returned_id);
+    let orphan_before = inspect(&orphan, &orphan_id);
+    let action = |h: &mut Host, task: &str, attempt: u64, run: Value| {
+        h.call(
+            "runTask",
+            json!({"seen":{"task":task,"attempt":attempt},"run":run}),
+        )
+    };
+    let recover = json!({"action":"recover"});
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map":map})).unwrap();
+    host.call("openTask", json!({"id":orphan_id})).unwrap();
+    assert_eq!(host.state["task"]["next"], "recover");
+    assert!(host.state["task"]["running"].is_null());
+    assert!(action(&mut host, &returned_id, 1, recover.clone()).is_err());
+
+    // Simulate a different *live* process, without starting any provider. Its
+    // open descriptor owns the real writer lease until the test releases it.
+    let lease = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(orphan.repo.parent().unwrap().join("v31-writer.lock"))
+        .unwrap();
+    lease.try_lock().unwrap();
+    let notices = host.events.len();
+    action(&mut host, &orphan_id, 1, recover.clone()).unwrap();
+    host.until(
+        "recovery refused while another process owns the lease",
+        |h| {
+            h.events[notices..].iter().any(|event| {
+                event["event"] == "message"
+                    && event["text"]
+                        .as_str()
+                        .is_some_and(|text| text.contains("Task worktree is leased"))
+            })
+        },
+    );
+    assert_eq!(host.state["task"]["next"], "recover");
+    assert_eq!(inspect(&orphan, &orphan_id), orphan_before);
+    lease.unlock().unwrap();
+
+    action(&mut host, &orphan_id, 1, recover.clone()).unwrap();
+    host.until("orphan is stopped without advancing the round", |h| {
+        h.state["task"]["next"] == "rework" && h.state["task"]["running"].is_null()
+    });
+    assert_eq!(host.state["task"]["attempt"], 1);
+    let orphan_recovered = inspect(&orphan, &orphan_id);
+    assert!(
+        orphan_recovered.0 > orphan_before.0,
+        "recovery must be journaled"
+    );
+    assert_eq!(orphan_recovered.1, orphan_before.1);
+    assert_eq!(orphan_recovered.2, orphan_before.2);
+    assert_eq!(inspect(&returned, &returned_id), returned_before);
+
+    host.call("openTask", json!({"id":returned_id})).unwrap();
+    assert_eq!(host.state["task"]["next"], "rework");
+    host.call("taskDiff", json!({})).unwrap();
+    let old_stamp = host.state["task"]["stamp"].clone();
+    assert!(old_stamp.is_string());
+    #[cfg(not(windows))]
+    let old_proof = host.state["task"]["acceptance"]["proof"].clone();
+    let retry = json!({"action":"retry","reason":"Rework independently returned delivery"});
+    assert!(action(&mut host, &orphan_id, 1, retry.clone()).is_err());
+    assert!(action(&mut host, &returned_id, 2, retry.clone()).is_err());
+    action(&mut host, &returned_id, 1, retry).unwrap();
+    host.until("new round waiting for fresh delivery", |h| {
+        h.state["task"]["attempt"] == 2
+            && h.state["task"]["next"] == "start"
+            && h.state["task"]["running"].is_null()
+    });
+    assert!(action(&mut host, &returned_id, 1, json!({
+        "action":"manual","stage":"build","reason":"obsolete review","stamp":old_stamp,"passed":true
+    })).is_err());
+
+    // A reworked task can contain the exact same bytes; that is not permission
+    // to use evidence from the previous journal revision.
+    #[cfg(not(windows))]
+    {
+        host.call("taskDiff", json!({})).unwrap();
+        let current = &host.state["task"]["acceptance"]["proof"];
+        assert_eq!(current["snapshot"], old_proof["snapshot"]);
+        assert_ne!(current["revision"], old_proof["revision"]);
+        assert!(
+            action(
+                &mut host,
+                &returned_id,
+                2,
+                json!({
+                    "action":"accept","proof":old_proof,"prepare":true
+                })
+            )
+            .is_err()
+        );
+    }
+    let returned_state = TaskHost::open(returned.repo.parent().unwrap())
+        .unwrap()
+        .state()
+        .unwrap();
+    assert!(returned_state.reviews().is_empty() && returned_state.receipt().is_none());
+    assert!(host.state["task"]["merge"].is_null());
+    let returned_reworked = inspect(&returned, &returned_id);
+    assert_eq!(returned_reworked.1, returned_before.1);
+    assert_eq!(returned_reworked.2, returned_before.2);
+    assert_eq!(inspect(&orphan, &orphan_id), orphan_recovered);
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), target);
+    assert_eq!(fs::read(&map).unwrap(), original_map);
+}
+
+#[test]
 fn task_cards_and_step_rows_follow_the_open_project_and_incremental_updates() {
     use archmap_runtime::{
         Coordinator,
