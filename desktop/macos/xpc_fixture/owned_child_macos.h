@@ -5,9 +5,20 @@
 #ifdef FIXTURE_SERVICE
 #include <spawn.h>
 
-static bool owned_spawn(struct owned_child *child, int canary) {
+static bool owned_spawn(struct owned_child *child, int canary
+#ifdef FIXTURE_SCOPED_FILES
+                        , int output
+#endif
+                        ) {
     if (child->pid > 1) return false;
-    int cmd[2] = {-1, -1}, echo[2] = {-1, -1}, from[3] = {-1, -1, -1};
+#ifdef FIXTURE_SCOPED_FILES
+    enum { FIRST_SOURCE = SCOPE_OUTPUT_FD + 1 };
+    int from[4] = {-1, -1, -1, -1};
+#else
+    enum { FIRST_SOURCE = CHILD_CANARY_FD + 1 };
+    int from[3] = {-1, -1, -1};
+#endif
+    int cmd[2] = {-1, -1}, echo[2] = {-1, -1};
     posix_spawn_file_actions_t actions;
     posix_spawnattr_t attrs;
     bool action_ready = false, attr_ready = false;
@@ -15,16 +26,24 @@ static bool owned_spawn(struct owned_child *child, int canary) {
     if (pipe(cmd) != 0 || pipe(echo) != 0) goto done;
     // Keep source FDs above every target; fewer or more inherited FDs are
     // never a fallback. The path, executable name and environment are fixed.
-    from[0] = fcntl(cmd[0], F_DUPFD_CLOEXEC, 4);
-    from[1] = fcntl(echo[1], F_DUPFD_CLOEXEC, 4);
-    from[2] = fcntl(canary, F_DUPFD_CLOEXEC, 4);
-    if (from[0] < 0 || from[1] < 0 || from[2] < 0) goto done;
+    from[0] = fcntl(cmd[0], F_DUPFD_CLOEXEC, FIRST_SOURCE);
+    from[1] = fcntl(echo[1], F_DUPFD_CLOEXEC, FIRST_SOURCE);
+    from[2] = fcntl(canary, F_DUPFD_CLOEXEC, FIRST_SOURCE);
+#ifdef FIXTURE_SCOPED_FILES
+    from[3] = fcntl(output, F_DUPFD_CLOEXEC, FIRST_SOURCE);
+#endif
+    for (size_t i = 0; i < sizeof from / sizeof from[0]; ++i)
+        if (from[i] < 0) goto done;
     action_ready = posix_spawn_file_actions_init(&actions) == 0;
     attr_ready = posix_spawnattr_init(&attrs) == 0;
     if (!action_ready || !attr_ready) goto done;
     if (posix_spawn_file_actions_adddup2(&actions, from[0], STDIN_FILENO)
         || posix_spawn_file_actions_adddup2(&actions, from[1], STDOUT_FILENO)
-        || posix_spawn_file_actions_adddup2(&actions, from[2], CHILD_CANARY_FD))
+        || posix_spawn_file_actions_adddup2(&actions, from[2], CHILD_CANARY_FD)
+#ifdef FIXTURE_SCOPED_FILES
+        || posix_spawn_file_actions_adddup2(&actions, from[3], SCOPE_OUTPUT_FD)
+#endif
+        )
         goto done;
     sigset_t mask, defaults;
     if (sigemptyset(&mask) != 0 || sigemptyset(&defaults) != 0
@@ -41,7 +60,7 @@ static bool owned_spawn(struct owned_child *child, int canary) {
 done:
     if (action_ready) (void)posix_spawn_file_actions_destroy(&actions);
     if (attr_ready) (void)posix_spawnattr_destroy(&attrs);
-    for (size_t i = 0; i < 3; ++i) owned_close(&from[i]);
+    for (size_t i = 0; i < sizeof from / sizeof from[0]; ++i) owned_close(&from[i]);
     owned_close(&cmd[0]);
     owned_close(&echo[1]);
     if (pid <= 1) {

@@ -149,6 +149,52 @@ in sandboxed apps; this nested XPC layout still needs native signature and
 launch evidence on the two architectures. An unsupported check or
 signing/launch error remains non-green.
 
+## Opt-in fixed two-file capability (prototype only)
+
+    python3 -I -B desktop/macos/xpc_fixture/check.py --disposable-mac --scoped-files
+
+This mode retains the signed XPC pin, existing sandbox controls, and the
+owned-child activity and independent exit checks. It has a separate receipt
+and is **not** selected by either existing preview workflow. It requires local
+Git and prepares a fresh synthetic repository plus two actual linked Git
+worktrees in the disposable test home. No user checkout or remote is involved.
+
+- On each round, only a pre-opened material FD (O_RDONLY) and a pre-existing
+  output file FD (O_WRONLY) are offered to the fixed signed child. The
+  broker and child bind both to the prescribed device/inode, mode, file type,
+  owner, single link and lengths for that round. Only the fixed control/evidence
+  pipes are inherited besides the two files. The second FD is present only in
+  Begin; cross-round pairs, swapped modes, unexpected keys, malformed
+  descriptors and attempts to attach it on Stop must be refused. The
+  negative requests use only those same two disposable pairs and do not
+  launch another child.
+- The child reads real material, verifies that writing the material and
+  reading the output fail with EBADF, and measures EACCES/EPERM for read and
+  write opens by name of existing files in **both** worktrees and the
+  synthetic repo index with the descriptors live. The ordinary fixture
+  account verifies that those exact names are accessible outside the
+  sandbox. Refused named writes never create or truncate. The existing
+  positive and negative IPv4 loopback controls still apply.
+- Both children must actually write their own different fixed marker via the
+  assigned FD before the positive progress signal. The host independently
+  reads both original output inodes after the refusal cases, before and
+  after stopping A, and after B finishes, so a stray early write cannot be
+  hidden by the later round. The outer checker verifies exact changed bytes
+  at only those two output inodes; material, neighbors, modes, original
+  Git HEADs, refs, indexes, and worktree registration stay unchanged.
+
+Passing means only individual-file descriptor behavior in the fixed signed
+fixture. Two sequential child attempts do not establish isolated worktree
+**directory** scopes, no access to other paths, an arbitrary process tree,
+dynamic providers, product dispatch, or release readiness. The host sending a
+descriptor is not an OS grant of a named path or the whole worktree; a child
+descriptor is not revoked merely by closing the broker's copy. If native
+writes, entry, identity, either watchdog/exit proof or any named negative
+control fail, the result stays non-green. Do not change entitlements, grant
+directories, or switch to an unsandboxed worker to get a pass.
+`per_task_workspace_scope_verified` and `provider_execution_verified` stay
+false; the production and legacy Seatbelt gates stay unchanged.
+
 Portable checks (including the C state transition/FD test when a compiler is
 available; they don't run the Darwin XPC service):
 
@@ -156,12 +202,14 @@ available; they don't run the Darwin XPC service):
     python3 -I -B desktop/macos/xpc_fixture/test_workflow_receipt.py
     python3 -I -B desktop/macos/xpc_fixture/test_owned_child.py
     python3 -I -B desktop/macos/xpc_fixture/test_owned_child_preview.py
+    python3 -I -B desktop/macos/xpc_fixture/test_scoped_files.py
 
 The second command exercises the original workflow receipt verifier. The third
 runs real local direct-child/pipe checks, including rejection of natural exit,
 unexpected output and Stop timeout with bounded cleanup. The last exercises
-the separate owned-child receipt gate. None substitutes for the signed native
-XPC or App Sandbox runs.
+the separate owned-child receipt gate. The additional scoped-file test
+checks actual local descriptor modes and Git oracles; it supplies no Apple
+isolation evidence. None substitutes for the signed native XPC or App Sandbox runs.
 
 Apple references:
 [Creating XPC services](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingXPCServices.html),

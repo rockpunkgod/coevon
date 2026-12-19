@@ -32,6 +32,17 @@ CHECK_FIELDS = ("signed_service_verified", "wrong_service_requirement_rejected",
 RECEIPT_KEYS = {"nonce", "host_pid", "service_pid", "peer_pid", *CHECK_FIELDS, *NAMES}
 LIFECYCLE_SCHEMA = "coevon.macos.app-sandbox-xpc-fixture.lifecycle.v1"
 OWNED_CHILD_SCHEMA = "coevon.macos.app-sandbox-xpc-fixture.owned-child.v1"
+SCOPED_FILES_SCHEMA = "coevon.macos.app-sandbox-xpc-fixture.scoped-files.v1"
+SCOPED_FILES_FIELDS = {
+    "exact_inode_pairs": 2, "malformed_and_mismatched_descriptors_rejected": True,
+    "descriptor_complement_denied": True, "named_live_files_denied": True,
+    "outputs_bound_at_each_checkpoint": True,
+}
+SCOPE_TREES = {"a": "worktree-a", "b": "worktree-b"}
+SCOPE_FILES = ("material", "output", "neighbor")
+SCOPE_REPO = "scope-repo"
+SCOPE_PRISTINE = b".\n"
+SCOPE_OUTPUTS = {"a": b"A\n", "b": b"B\n"}
 OWNED_CHILD_FIELDS = {
     "both_scoped_read_only_progress_bytes": 2, "stopped_after_sigterm_reaped": True,
     "stopped_pipe_eof_without_output": True, "external_stop_exit_event": True,
@@ -52,11 +63,13 @@ FIXED_HOST_FAILURES = {
     b"xpc-lifecycle-retry", b"xpc-lifecycle-finish",
     b"xpc-child-first-identity", b"xpc-child-stop-exit-evidence",
     b"xpc-child-retry-identity", b"xpc-child-finish-exit-evidence",
+    b"xpc-scoped-file-open", b"xpc-scoped-file-controls", b"xpc-scoped-file-checkpoint",
 }
 HOST_CODESIGN = Path("/usr/bin/codesign")
 OPEN = Path("/usr/bin/open")
 CLANG = Path("/usr/bin/clang")
 XCODE_SELECT = Path("/usr/bin/xcode-select")
+GIT = Path("/usr/bin/git")
 
 COMPILER_LIMIT = 8192
 COMPILER_MAX_ITEMS = 4
@@ -98,11 +111,14 @@ class CompilerFailed(Failed):
         self.diagnostics = diagnostics
 
 
-def receipt_observations(report, nonce, *, lifecycle=False, owned_child=False):
+def receipt_observations(report, nonce, *, lifecycle=False, owned_child=False, scoped_files=False):
+    owned_child = owned_child or scoped_files
     lifecycle = lifecycle or owned_child
     fields = RECEIPT_KEYS | {"lifecycle"} if lifecycle else RECEIPT_KEYS
     if owned_child:
         fields = fields | {"owned_child"}
+    if scoped_files:
+        fields = fields | {"scoped_files"}
     if type(report) is not dict or report.keys() != fields or report["nonce"] != nonce:
         raise Failed("missing, foreign, or malformed XPC receipt")
     if any(report[key] is not True for key in CHECK_FIELDS):
@@ -142,6 +158,14 @@ def receipt_observations(report, nonce, *, lifecycle=False, owned_child=False):
         ):
             raise Failed("missing or incorrect owned-child exit evidence")
         result["owned_child"] = dict(event)
+    if scoped_files:
+        event = report["scoped_files"]
+        if type(event) is not dict or event.keys() != SCOPED_FILES_FIELDS.keys() or any(
+            type(event[key]) is not type(expected) or event[key] != expected
+            for key, expected in SCOPED_FILES_FIELDS.items()
+        ):
+            raise Failed("missing or incorrect same-inode synthetic file-scope evidence")
+        result["scoped_files"] = dict(event)
     return result
 
 
@@ -315,7 +339,8 @@ def fixed_owned_canary(worker, service_id, root, env, header):
     return binary, expected, f'identifier "{identifier}" and cdhash H"{digest}"'
 
 
-def build(root, env, nonce, port, *, lifecycle=False, owned_child=False):
+def build(root, env, nonce, port, *, lifecycle=False, owned_child=False, scoped=None):
+    owned_child = owned_child or scoped is not None
     app_id = "io.github.rockpunkgod.Coevon.SandboxFixture.f" + nonce
     service_id = app_id + ".Probe"
     app = root / "SandboxFixture.app"
@@ -344,6 +369,13 @@ def build(root, env, nonce, port, *, lifecycle=False, owned_child=False):
     if owned_child:
         with header.open("a", encoding="ascii") as stream:
             stream.write("#define FIXTURE_OWNED_CHILD 1\n")
+            if scoped is not None:
+                stream.write("#define FIXTURE_SCOPED_FILES 1\n")
+                for attempt, tree in SCOPE_TREES.items():
+                    for name in ("material", "output"):
+                        device, inode = scoped["files"][f"{tree}/{name}"][:2]
+                        key = f"FIXTURE_{name.upper()}_{attempt.upper()}"
+                        stream.write(f"#define {key}_DEV {device}ULL\n#define {key}_INO {inode}ULL\n")
         canary, canary_entitlements, canary_requirement = fixed_owned_canary(worker, service_id, root, env, header)
     probe = HERE / "probe.m"
     compile_args = [CLANG, "-fobjc-arc", "-fblocks", "-O2", "-Wall", "-Wextra", "-Werror",
@@ -440,7 +472,107 @@ def read_receipt(path):
         raise Failed("invalid fixture receipt") from exc
 
 
-def check(*, lifecycle=False, owned_child=False):
+def scope_file_state(path):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1 \
+                or st.st_dev < 0 or st.st_ino < 1 or st.st_size > 8192 or path.resolve(strict=True) != path:
+            raise Failed("unexpected synthetic file identity")
+        data = f.read(8193)
+    if len(data) != st.st_size:
+        raise Failed("synthetic file length changed during observation")
+    return st.st_dev, st.st_ino, st.st_uid, stat.S_IMODE(st.st_mode), data
+
+
+def scope_git(root, env, worktree, *args):
+    # A fresh local repo only. Ignore user/system settings, templates, hooks,
+    # optional index writes and all transport protocols.
+    isolated = env | {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+                      "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
+                      "GIT_ALLOW_PROTOCOL": ""}
+    return tool([GIT, "--no-pager", "-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false",
+                 "-c", "user.name=Coevon Synthetic Fixture", "-c", "user.email=fixture@example.invalid",
+                 "-c", "commit.gpgsign=false", "-C", root / worktree, *args],
+                "local synthetic Git control", isolated, root, timeout=10)
+
+
+def scope_snapshot(root, env):
+    worktrees = (SCOPE_REPO, *SCOPE_TREES.values())
+    files = {f"{tree}/{name}": scope_file_state(root / tree / name)
+             for tree in worktrees for name in SCOPE_FILES}
+    git_metadata = (f"{SCOPE_REPO}/.git/index", f"{SCOPE_REPO}/.git/HEAD",
+                    *(f"{SCOPE_REPO}/.git/worktrees/{tree}/{name}"
+                      for tree in SCOPE_TREES.values() for name in ("index", "HEAD")),
+                    *(f"{tree}/.git" for tree in SCOPE_TREES.values()))
+    metadata = {name: scope_file_state(root / name) for name in git_metadata}
+    heads = {tree: scope_git(root, env, tree, "rev-parse", "HEAD") for tree in worktrees}
+    if len(set(heads.values())) != 1:
+        raise Failed("synthetic branches do not share the original Git commit")
+    refs = scope_git(root, env, SCOPE_REPO, "for-each-ref", "--format=%(refname) %(objectname)")
+    registry = scope_git(root, env, SCOPE_REPO, "worktree", "list", "--porcelain")
+    status = {tree: scope_git(root, env, tree, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+              for tree in worktrees}
+    return {"files": files, "metadata": metadata, "heads": heads, "refs": refs,
+            "registry": registry, "status": status}
+
+
+def scope_positive_controls(root, snapshot):
+    # Demonstrate real names are present and RW-openable by this uid outside
+    # the App Sandbox. No writes or directory grants in this control.
+    names = [f"{tree}/{name}" for tree in SCOPE_TREES.values() for name in SCOPE_FILES]
+    names.append(f"{SCOPE_REPO}/.git/index")
+    originals = snapshot["files"] | snapshot["metadata"]
+    for name in names:
+        fd = os.open(root / name, os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or (st.st_dev, st.st_ino) != originals[name][:2]:
+                raise Failed("ordinary account did not open the exact synthetic file")
+        finally:
+            os.close(fd)
+
+
+def prepare_scope(root, marker, env):
+    scope_git(root, env, ".", "init", "--quiet", "--template=", "--initial-branch=fixture-main", str(root / SCOPE_REPO))
+    for name, data in zip(SCOPE_FILES, (marker, SCOPE_PRISTINE, b"fixed neighbor\n"), strict=True):
+        with (root / SCOPE_REPO / name).open("xb") as f:
+            f.write(data)
+    scope_git(root, env, SCOPE_REPO, "add", "--", *SCOPE_FILES)
+    scope_git(root, env, SCOPE_REPO, "commit", "--quiet", "-m", "Fixed synthetic scope canaries")
+    for tag, tree in SCOPE_TREES.items():
+        scope_git(root, env, SCOPE_REPO, "worktree", "add", "--quiet", "-b", f"fixture-{tag}", str(root / tree))
+    before = scope_snapshot(root, env)
+    identities = [data[:2] for data in before["files"].values()]
+    expected_contents = {"material": marker, "output": SCOPE_PRISTINE, "neighbor": b"fixed neighbor\n"}
+    if len(set(identities)) != len(identities) or any(before["status"].values()) or any(
+        item[-1] != expected_contents[path.rsplit("/", 1)[1]] for path, item in before["files"].items()
+    ):
+        raise Failed("synthetic Git worktrees are not independent, clean canaries")
+    scope_positive_controls(root, before)
+    return before
+
+
+def verify_scope(root, before, env):
+    after = scope_snapshot(root, env)
+    scope_positive_controls(root, after)
+    expected = dict(before["files"])
+    status = {SCOPE_REPO: b""}
+    for tag, tree in SCOPE_TREES.items():
+        output = f"{tree}/output"
+        expected[output] = (*expected[output][:-1], SCOPE_OUTPUTS[tag])
+        status[tree] = b" M output\0"
+    if after["files"] != expected or after["status"] != status:
+        raise Failed("outer oracle did not observe exactly the two assigned writes")
+    if any(before[key] != after[key] for key in ("heads", "refs", "registry", "metadata")):
+        raise Failed("outer oracle observed unexpected Git metadata changes")
+    return {"assigned_outputs_same_inode_and_exact_bytes": 2,
+            "material_neighbors_and_git_state_unchanged": True,
+            "outside_account_access_controls_passed": True}
+
+
+def check(*, lifecycle=False, owned_child=False, scoped_files=False):
+    owned_child = owned_child or scoped_files
     if sys.platform != "darwin" or platform.machine() not in ("arm64", "x86_64"):
         raise Unavailable("requires a native macOS standard architecture; not emulated")
     major = platform.mac_ver()[0].partition(".")[0]
@@ -450,7 +582,8 @@ def check(*, lifecycle=False, owned_child=False):
         raise Unavailable("requires a disposable non-root macOS user")
     import pwd
 
-    for executable in (HOST_CODESIGN, OPEN, CLANG, XCODE_SELECT):
+    executables = (HOST_CODESIGN, OPEN, CLANG, XCODE_SELECT) + ((GIT,) if scoped_files else ())
+    for executable in executables:
         if not executable.is_file() or not os.access(executable, os.X_OK):
             raise Unavailable(f"missing preinstalled tool: {executable.name}")
     home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve(strict=True)
@@ -473,8 +606,11 @@ def check(*, lifecycle=False, owned_child=False):
         for n in ("allowed", "sibling"):
             with (root / n).open("xb") as stream:
                 stream.write(marker)
-        app, parent, worker = build(root, env, nonce, listener.getsockname()[1],
-                                    lifecycle=lifecycle, owned_child=owned_child)
+        scoped = prepare_scope(root, marker, env) if scoped_files else None
+        build_args = {"lifecycle": lifecycle, "owned_child": owned_child}
+        if scoped is not None:
+            build_args["scoped"] = scoped
+        app, parent, worker = build(root, env, nonce, listener.getsockname()[1], **build_args)
         binaries = {"host": parent, "service": worker}
         if owned_child:
             binaries["owned_canary"] = worker.with_name("OwnedCanary")
@@ -483,13 +619,15 @@ def check(*, lifecycle=False, owned_child=False):
         # Launch this new signed bundle, not a global service or the actual app.
         tool([OPEN, "-n", "-W", "-a", app], "launch isolated fixture bundle", env, root, timeout=45)
         observations = receipt_observations(read_receipt(root / "xpc-result.json"), nonce,
-                                            lifecycle=lifecycle, owned_child=owned_child)
+                                            lifecycle=lifecycle, owned_child=owned_child, scoped_files=scoped_files)
         forbidden = [root / "unexpected-write"]
         if owned_child:
             forbidden.append(root / "child-unexpected-write")
         if any(os.path.lexists(path) for path in forbidden) or select.select([listener], [], [], 0)[0]:
             raise Failed("outer oracle observed an unauthorized file or loopback connection")
         control(root, listener, marker, "after")
+        if scoped is not None:
+            observations["scoped_files"].update(verify_scope(root, scoped, env))
         if exact != {tag: hashlib.sha256(binary.read_bytes()).hexdigest() for tag, binary in binaries.items()}:
             raise Failed("launched fixture bundle changed during the check")
         return observations, exact
@@ -504,18 +642,21 @@ def main():
                       help="exercise an additional typed stop/retry in the signed synthetic fixture")
     mode.add_argument("--owned-child", action="store_true",
                       help="observe one fixed signed child per synthetic attempt, never a provider or command")
+    mode.add_argument("--scoped-files", action="store_true",
+                      help="measure only two fixed file descriptors per synthetic attempt, never directory access")
     args = parser.parse_args()
-    schema = (OWNED_CHILD_SCHEMA if args.owned_child else
+    schema = (SCOPED_FILES_SCHEMA if args.scoped_files else OWNED_CHILD_SCHEMA if args.owned_child else
               LIFECYCLE_SCHEMA if args.lifecycle else "coevon.macos.app-sandbox-xpc-fixture.v1")
     report = {"schema": schema,
               "fixture_only": True,
               "platform": sys.platform, "arch": platform.machine(), "os_version": platform.mac_ver()[0] or None,
               "backend": "apple-app-sandbox-xpc", "network_scope": "ipv4_loopback_only",
               "gate": GATE, "model_requests": 0, "provider_execution_verified": False}
-    if args.owned_child:
+    if args.owned_child or args.scoped_files:
         report["per_task_workspace_scope_verified"] = False
     try:
-        observations, exact = check(lifecycle=args.lifecycle, owned_child=args.owned_child)
+        observations, exact = check(lifecycle=args.lifecycle, owned_child=args.owned_child,
+                                    scoped_files=args.scoped_files)
     except Unavailable as exc:
         report.update(status="unsupported", reason=str(exc))
         code = 77

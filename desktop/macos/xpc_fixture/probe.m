@@ -38,6 +38,9 @@ static bool has_nonce(xpc_object_t message) {
 
 #ifdef FIXTURE_LIFECYCLE
 #include "lifecycle_state.h"
+#ifdef FIXTURE_SCOPED_FILES
+#include "scoped_file_io.h"
+#endif
 _Static_assert(sizeof FIXTURE_NONCE - 1 == LIFECYCLE_SIZE, "unexpected fixture body length");
 _Static_assert(sizeof FIXTURE_ATTEMPT_ONE == sizeof FIXTURE_NONCE
                && sizeof FIXTURE_ATTEMPT_TWO == sizeof FIXTURE_NONCE, "unexpected attempt nonce length");
@@ -99,12 +102,14 @@ static int private_write(void) {
     return result;
 }
 
+#ifndef FIXTURE_SCOPED_FILES
 static bool is_bound_read_only(int fd) {
     int flags = fcntl(fd, F_GETFL);
     struct stat st;
     return flags >= 0 && (flags & O_ACCMODE) == O_RDONLY && fstat(fd, &st) == 0
         && S_ISREG(st.st_mode) && (uint64_t)st.st_dev == FIXTURE_DEV && (uint64_t)st.st_ino == FIXTURE_INO;
 }
+#endif
 
 #ifndef FIXTURE_LIFECYCLE
 static bool scoped_fd_request(xpc_object_t request) {
@@ -311,12 +316,20 @@ int main(void) {
 
     // The peer requirement authenticates received messages. Do not grant an
     // FD until after a verified, no-data reply on this very connection.
+#ifndef FIXTURE_SCOPED_FILES
     int granted = open(ALLOWED_FILE, O_RDONLY | O_NOFOLLOW);
     if (granted < 0) return failure("open-granted-fixture", 5);
+#endif
 #ifdef FIXTURE_LIFECYCLE
     const char *failed = "xpc-lifecycle-malformed";
-    xpc_object_t reply = exercise_lifecycle(connection, granted, service_pid, &failed);
+    xpc_object_t reply = exercise_lifecycle(connection,
+#ifndef FIXTURE_SCOPED_FILES
+                                             granted,
+#endif
+                                             service_pid, &failed);
+#ifndef FIXTURE_SCOPED_FILES
     close(granted);
+#endif
     if (!reply) return failure(failed, 6);
 #else
     if (!rejects_malformed_requests(connection, granted)) {
@@ -365,6 +378,13 @@ int main(void) {
                 "\"external_stop_exit_event\":true,\"retry_distinct_child\":true,"
                 "\"retry_normal_reaped_with_done\":true,\"external_finish_exit_event\":true}") < 0)
         return 8;
+#endif
+#ifdef FIXTURE_SCOPED_FILES
+    // Only emitted after both pinned child rounds and measured file checkpoints.
+    if (dprintf(receipt, ",\"scoped_files\":{\"exact_inode_pairs\":2,"
+                "\"malformed_and_mismatched_descriptors_rejected\":true,"
+                "\"descriptor_complement_denied\":true,\"named_live_files_denied\":true,"
+                "\"outputs_bound_at_each_checkpoint\":true}") < 0) return 8;
 #endif
     if (dprintf(receipt, "}\n") < 0) return 8;
     return close(receipt) == 0 ? 0 : 8;

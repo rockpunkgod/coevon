@@ -18,7 +18,13 @@ static bool parse_lifecycle_request(xpc_object_t request, uint64_t *operation, u
     size_t count = xpc_dictionary_get_count(request);
     if (*operation == LIFECYCLE_BEGIN) {
         xpc_object_t descriptor = xpc_dictionary_get_value(request, "granted_file");
+#ifdef FIXTURE_SCOPED_FILES
+        xpc_object_t output = xpc_dictionary_get_value(request, "output_file");
+        return count == 6 && descriptor && xpc_get_type(descriptor) == XPC_TYPE_FD
+            && output && xpc_get_type(output) == XPC_TYPE_FD;
+#else
         return count == 5 && descriptor && xpc_get_type(descriptor) == XPC_TYPE_FD;
+#endif
     }
     return count == 4 && (*operation == LIFECYCLE_STOP || *operation == LIFECYCLE_FINISH);
 }
@@ -43,10 +49,25 @@ static bool lifecycle_service_request(xpc_connection_t peer, xpc_object_t reques
 #endif
     if (operation == LIFECYCLE_BEGIN) {
         int fd = xpc_dictionary_dup_fd(request, "granted_file");
-        error = fd >= 0 && is_bound_read_only(fd) ? lifecycle_begin(state, attempt, fd, FIXTURE_NONCE) : EINVAL;
+#ifdef FIXTURE_SCOPED_FILES
+        int output = xpc_dictionary_dup_fd(request, "output_file");
+        bool exact_pair = fd >= 0 && output >= 0 && scoped_pair_attempt(fd, output) == attempt;
+#else
+        bool exact_pair = fd >= 0 && is_bound_read_only(fd);
+#endif
+        error = exact_pair ? lifecycle_begin(state, attempt, fd, FIXTURE_NONCE) : EINVAL;
         if (error && fd >= 0) close(fd);  // Begin did not take ownership.
 #ifdef FIXTURE_OWNED_CHILD
+#ifdef FIXTURE_SCOPED_FILES
+        bool spawned = !error && owned_spawn(child, fd, output);
+        // Only the single owned child's explicit duplicate survives Begin.
+        // The reply never carries a descriptor, original request or path.
+        bool output_released = output < 0 || close(output) == 0;
+        if (!error && (!spawned || !output_released)) {
+            owned_abandon(child);
+#else
         if (!error && !owned_spawn(child, fd)) {
+#endif
             (void)lifecycle_release(state);
             state->phase = LIFECYCLE_FAILED;
             error = EIO;
@@ -165,7 +186,11 @@ static bool lifecycle_error(xpc_object_t reply, int expected) {
     return code && xpc_get_type(code) == XPC_TYPE_INT64 && xpc_int64_get_value(code) == expected;
 }
 
-static bool lifecycle_malformed(xpc_connection_t connection, int fd, bool running) {
+static bool lifecycle_malformed(xpc_connection_t connection, int fd, bool running
+#ifdef FIXTURE_SCOPED_FILES
+                                , int output
+#endif
+                                ) {
     for (int i = 0; i < (running ? 3 : 5); ++i) {
         xpc_object_t request = lifecycle_request(running ? LIFECYCLE_STOP : LIFECYCLE_BEGIN, 1, fd);
         if (!request) return false;
@@ -174,6 +199,9 @@ static bool lifecycle_malformed(xpc_connection_t connection, int fd, bool runnin
             if (i == 1) xpc_dictionary_set_string(request, "operation", "stop");
             if (i == 2) xpc_dictionary_set_fd(request, "granted_file", fd);
         } else {
+#ifdef FIXTURE_SCOPED_FILES
+            xpc_dictionary_set_fd(request, "output_file", output);
+#endif
             if (i == 0) xpc_dictionary_set_string(request, "nonce", "short");
             if (i == 1) xpc_dictionary_set_int64(request, "nonce", 0);
             if (i == 2) xpc_dictionary_set_int64(request, "granted_file", 0);
@@ -238,22 +266,49 @@ static bool child_reply_trace(xpc_object_t reply, uint64_t operation, pid_t expe
 }
 #endif
 
-static xpc_object_t exercise_lifecycle(xpc_connection_t connection, int fd, int64_t service_pid,
-                                       const char **failed) {
+#ifdef FIXTURE_SCOPED_FILES
+#include "scoped_file_host.h"
+#endif
+
+static xpc_object_t exercise_lifecycle(xpc_connection_t connection,
+#ifndef FIXTURE_SCOPED_FILES
+                                       int fd,
+#endif
+                                       int64_t service_pid, const char **failed) {
     xpc_object_t first = NULL, stopped = NULL, retry = NULL, done = NULL, result = NULL;
 #ifdef FIXTURE_OWNED_CHILD
     struct child_watch a = CHILD_WATCH_EMPTY, b = CHILD_WATCH_EMPTY;
 #endif
+#ifdef FIXTURE_SCOPED_FILES
+    struct scoped_fds left = SCOPED_FDS_EMPTY, right = SCOPED_FDS_EMPTY;
+    *failed = "xpc-scoped-file-open";
+    if (!scoped_open(&left, 1) || !scoped_open(&right, 2) || !scoped_checkpoint(false, false)) goto end;
+    *failed = "xpc-scoped-file-controls";
+    if (!lifecycle_malformed(connection, left.material, false, left.output)
+        || !scoped_descriptor_controls(connection, &left, &right)
+        || !scoped_checkpoint(false, false)) goto end;
+    *failed = "xpc-lifecycle-begin";
+    first = scoped_begin(connection, 1, &left);
+#else
     if (!lifecycle_malformed(connection, fd, false)) goto end;
     *failed = "xpc-lifecycle-begin";
     first = lifecycle_send(connection, LIFECYCLE_BEGIN, 1, fd);
+#endif
     if (!lifecycle_reply(first, service_pid, 1, LIFECYCLE_RUNNING, LIFECYCLE_CHUNK, 0)) goto end;
 #ifdef FIXTURE_OWNED_CHILD
     *failed = "xpc-child-first-identity";
     if (!child_reply_trace(first, LIFECYCLE_BEGIN, -1) || !watch_child(&a, first, service_pid)) goto end;
 #endif
+#ifdef FIXTURE_SCOPED_FILES
+    *failed = "xpc-scoped-file-checkpoint";
+    if (!scoped_checkpoint(true, false)) goto end;
+    *failed = "xpc-lifecycle-malformed";
+    if (!lifecycle_malformed(connection, left.material, true, left.output)
+        || !scoped_stop_with_output_rejected(connection, &left)) goto end;
+#else
     *failed = "xpc-lifecycle-malformed";
     if (!lifecycle_malformed(connection, fd, true)) goto end;
+#endif
     *failed = "xpc-lifecycle-stop";
 #ifdef FIXTURE_OWNED_CHILD
     if (!child_watch_live(&a, service_pid)) goto end;
@@ -267,8 +322,15 @@ static xpc_object_t exercise_lifecycle(xpc_connection_t connection, int fd, int6
     *failed = "xpc-child-stop-exit-evidence";
     if (!child_reply_trace(stopped, LIFECYCLE_STOP, a.pid) || !watched_exit(&a)) goto end;
 #endif
+#ifdef FIXTURE_SCOPED_FILES
+    *failed = "xpc-scoped-file-checkpoint";
+    if (!scoped_checkpoint(true, false)) goto end;
+    *failed = "xpc-lifecycle-retry";
+    retry = scoped_begin(connection, 2, &right);
+#else
     *failed = "xpc-lifecycle-retry";
     retry = lifecycle_send(connection, LIFECYCLE_BEGIN, 2, fd);
+#endif
     if (!lifecycle_reply(retry, service_pid, 2, LIFECYCLE_RUNNING, LIFECYCLE_CHUNK, 0)) goto end;
 #ifdef FIXTURE_OWNED_CHILD
     *failed = "xpc-child-retry-identity";
@@ -290,8 +352,16 @@ static xpc_object_t exercise_lifecycle(xpc_connection_t connection, int fd, int6
     *failed = "xpc-child-finish-exit-evidence";
     if (!child_reply_trace(done, LIFECYCLE_FINISH, b.pid) || !watched_exit(&b)) goto end;
 #endif
+#ifdef FIXTURE_SCOPED_FILES
+    *failed = "xpc-scoped-file-checkpoint";
+    if (!scoped_checkpoint(true, true)) goto end;
+#endif
     result = retry;  // Contains pinned identity and isolation observations, never a received FD.
 end:
+#ifdef FIXTURE_SCOPED_FILES
+    scoped_close(&left);
+    scoped_close(&right);
+#endif
 #ifdef FIXTURE_OWNED_CHILD
     owned_close(&a.queue);
     owned_close(&b.queue);
