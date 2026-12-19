@@ -4,14 +4,18 @@
 Build coevon-host and the archmap-runtime example ledger_seed, then run:
     xvfb-run -a /usr/bin/python3 desktop/linux/workflow_smoke.py HOST LEDGER_SEED
 
-The ledger example seeds deliveries and test results offline. This exercises the
-real review and integration controls, not provider execution or Unix confinement.
+The ledger example seeds deliveries and test results offline. The review and
+integration checkpoint crosses two real GTK/host processes, never a provider.
 """
 import argparse
+from contextlib import closing
+import hashlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 from types import SimpleNamespace
@@ -24,9 +28,12 @@ class ObservedWindow(Window):
 
     def __init__(self, *args):
         self.host_errors = []
+        self.replies = {}
         super().__init__(*args)
 
     def on_message(self, message):
+        if "id" in message:
+            self.replies[message["id"]] = message
         if message.get("error"):
             self.host_errors.append(message["error"])
         elif message.get("event") == "message" and message.get("tone") == "danger":
@@ -303,18 +310,9 @@ def scoped_revert(window, manifest, cases, original_head, task_path):
     assert worktrees() == trees
 
 
-def scoped_workflow(window, manifest):
+def open_fixture(window, manifest):
     repo = Path(manifest["project"])
     cases = {item["case"]: item["id"] for item in manifest["fixtures"]}
-    heads = git(repo, "rev-parse", "HEAD")
-    map_bytes = Path(manifest["map"]).read_bytes()
-    assert not git(repo, "status", "--porcelain")
-
-    def unchanged():
-        assert git(repo, "rev-parse", "HEAD") == heads
-        assert not git(repo, "status", "--porcelain")
-        assert Path(manifest["map"]).read_bytes() == map_bytes
-
     ids = {id_ for case, id_ in cases.items() if case != "foreign"}
     wait(window, "map a native window and receive this project's tasks", lambda: (
         window.get_mapped() and window.get_window() is not None
@@ -326,6 +324,49 @@ def scoped_workflow(window, manifest):
         window.pages.set_current_page(window.worktrees_page)
     wait(window, "show the native task list", window.task_list.get_mapped)
     assert "验收" in window.summary.get_text()
+    return repo, cases
+
+
+def git_checkpoint(manifest, paths):
+    repo = Path(manifest["project"])
+    checkouts = {"target": repo, **{case: Path(path) for case, path in paths.items()}}
+    files = [Path(manifest["map"]), checkouts["missing"] / "cold-reopen-witness.txt"]
+    files.extend(Path(path) / f"{case}.txt" for case, path in paths.items())
+    return {
+        "registrations": git(repo, "worktree", "list", "--porcelain", "-z"),
+        "checkouts": {
+            case: {
+                "head": git(path, "rev-parse", "HEAD"),
+                "shared_git": git(path, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                # Compare index contents, not mutable stat-cache metadata.
+                "index": git(path, "ls-files", "--stage", "-z"),
+                "status": git(path, "status", "--porcelain", "-z"),
+            }
+            for case, path in checkouts.items()
+        },
+        "files": {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in files},
+    }
+
+
+def merge_authorizations(worktree):
+    uri = (worktree.parent / "v31.sqlite").as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        return db.execute(
+            "SELECT COUNT(*) FROM v31_activity WHERE json_extract(body, '$.kind') = 'merge_requested'"
+        ).fetchone()[0]
+
+
+def scoped_workflow(window, manifest):
+    repo, cases = open_fixture(window, manifest)
+    heads = git(repo, "rev-parse", "HEAD")
+    map_bytes = Path(manifest["map"]).read_bytes()
+    assert not git(repo, "status", "--porcelain")
+
+    def unchanged():
+        assert git(repo, "rev-parse", "HEAD") == heads
+        assert not git(repo, "status", "--porcelain")
+        assert Path(manifest["map"]).read_bytes() == map_bytes
+
     scoped_rounds(window, cases, unchanged)
     missing = select(window, cases["missing"])
     assert not window.run_stage_button.get_sensitive()
@@ -402,14 +443,68 @@ def scoped_workflow(window, manifest):
     assert preview["files"] == ["not-applicable.txt"] and preview["external"] is None
     unchanged()
 
+    # A sibling worktree has distinct staged and unstaged contents to make the
+    # index/working-directory preservation check meaningful.
+    witness = missing / "cold-reopen-witness.txt"
+    witness.write_bytes(b"Sibling stage must survive closing the app.\n")
+    git(missing, "add", "--", witness.name)
+    witness.write_bytes(b"Sibling draft must also survive.\n")
+    paths = {"not-applicable": str(current), "missing": str(missing), "stale": str(stale)}
+    before = git_checkpoint(manifest, paths)
+    assert merge_authorizations(current) == 0
+    draft = "Discard this reason when the preview window closes."
+
     def close_uncommitted_dialog(form):
-        # A blank integration reason must not arm confirmation.
-        assert not form.get_widget_for_response(Gtk.ResponseType.ACCEPT).get_sensitive()
+        confirm = form.get_widget_for_response(Gtk.ResponseType.ACCEPT)
+        assert not confirm.get_sensitive()
+        field, = [w for w in descendants(form) if isinstance(w, Gtk.Entry)]
+        field.set_text(draft)
+        assert confirm.get_sensitive()
+        # The dialog is armed, but never authorized.
         return Gtk.ResponseType.CLOSE
 
     dialog(window, window.confirm_merge_button, close_uncommitted_dialog)
     assert window.task["merge"]["snapshot"] == preview["snapshot"]
+    assert git_checkpoint(manifest, paths) == before and merge_authorizations(current) == 0
+    return {"paths": paths, "git": before, "snapshot": preview["snapshot"], "reason": draft}
+
+
+def reopen_workflow(window, manifest, checkpoint):
+    repo, cases = open_fixture(window, manifest)
+    paths = checkpoint["paths"]
+    heads = checkpoint["git"]["checkouts"]["target"]["head"]
+    map_bytes = Path(manifest["map"]).read_bytes()
+    for case in ("missing", "stale", "not-applicable"):
+        assert select(window, cases[case]) == Path(paths[case])
+    missing, stale, current = (Path(paths[case]) for case in ("missing", "stale", "not-applicable"))
+    missing_text = (missing / "missing.txt").read_bytes()
+    stale_text = (stale / "stale.txt").read_bytes()
+
+    def unchanged():
+        assert git_checkpoint(manifest, paths) == checkpoint["git"]
+        assert merge_authorizations(current) == 0
+
+    # Acceptance is durable, but the old host's preview and draft are not.
+    assert window.task["receipt"] is True and window.task["next"] == "merge"
+    assert not window.task.get("merge") and not window.confirm_merge_button.is_sensitive()
+    load_changes(window, "not-applicable.txt")
+    assert not window.confirm_merge_button.is_sensitive()
+    window.confirm_merge_button.clicked()
+    assert window.pending_action is None
+    stale_confirmation = window.host.call("runTask", {
+        "seen": {"task": cases["not-applicable"], "attempt": 1},
+        "run": {"action": "merge", "snapshot": checkpoint["snapshot"],
+                "message": checkpoint["reason"], "external": False},
+    })
+    assert stale_confirmation is not None
+    wait(window, "new host refuses the exact old confirmation", lambda: stale_confirmation in window.replies)
+    assert window.replies[stale_confirmation].get("error"), "old preview may not authorize this host session"
+    assert not window.task.get("merge") and not window.task.get("outcome")
     unchanged()
+
+    wait(window, "enable a new integration preview", window.merge_preview_button.is_sensitive)
+    window.merge_preview_button.clicked()
+    wait(window, "new host preview", lambda: (window.task or {}).get("merge"))
     if hasattr(window, "discard_merge_button"):
         dialog(window, window.discard_merge_button, lambda _: Gtk.ResponseType.ACCEPT)
     else:
@@ -439,6 +534,7 @@ def scoped_workflow(window, manifest):
     assert git(repo, "rev-parse", "HEAD^") == heads
     assert git(repo, "log", "-1", "--format=%s") == message
     assert git(repo, "diff", "--name-only", heads, "HEAD") == "not-applicable.txt"
+    assert merge_authorizations(current) == 1
     assert (current / "not-applicable.txt").read_bytes() == (repo / "not-applicable.txt").read_bytes()
     assert (missing / "missing.txt").read_bytes() == missing_text
     assert (stale / "stale.txt").read_bytes() == stale_text
@@ -447,13 +543,61 @@ def scoped_workflow(window, manifest):
     scoped_revert(window, manifest, cases, heads, current)
 
 
+def window_process(host, phase):
+    request = json.load(sys.stdin)
+    manifest = request["manifest"]
+    fixture = Path(os.environ["COEVON_WORKFLOW_FIXTURE"]).resolve(strict=True)
+    assert Path(manifest["project"]).resolve(strict=True) == fixture / "project"
+    assert Path(manifest["map"]).resolve(strict=True) == fixture / "project/docs/arch-map.json"
+    assert Path(manifest["tasks"]).resolve(strict=True) == fixture / "tasks"
+    assert Path(os.environ["ARCHMAP_TASK_ROOT"]).resolve(strict=True) == fixture / "tasks"
+    app = Gtk.Application(application_id="io.github.rockpunkgod.Coevon.WorkflowSmoke",
+                          flags=Gio.ApplicationFlags.NON_UNIQUE)
+    assert app.register(None)
+    window = ObservedWindow(app, SimpleNamespace(
+        host=host, map=Path(manifest["map"]), repo=Path(manifest["project"]),
+    ))
+    destroyed = []
+    window.connect("destroy", lambda *_: destroyed.append(True))
+    window.show_all()
+    try:
+        if phase == "prepare":
+            result = scoped_workflow(window, manifest)
+        else:
+            reopen_workflow(window, manifest, request["checkpoint"])
+            result = {}
+        # The WM-style close runs the production delete-event handler. Poll
+        # it before reporting success, then wait for the old host to exit.
+        window.close()
+        wait(window, "close the native app and its host input", lambda: (
+            window.host.closed and bool(destroyed)
+        ))
+    finally:
+        window.closing()
+        if not destroyed:
+            window.destroy()
+        if window.host:
+            assert window.host.proc.wait(timeout=15) == 0, "host did not close normally"
+    print(json.dumps({"pid": os.getpid(), "host_pid": window.host.proc.pid, **result}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", type=Path)
     parser.add_argument("seed", type=Path)
+    parser.add_argument("--window-process", choices=("prepare", "resume"), help=argparse.SUPPRESS)
     args = parser.parse_args()
+    host, seed = (str(path.resolve(strict=True)) for path in (args.host, args.seed))
+    if args.window_process:
+        window_process(Path(host), args.window_process)
+        return
     with tempfile.TemporaryDirectory(prefix="coevon 验收 ") as temporary:
         root = Path(temporary).resolve()
+        home = root / "home"
+        home.mkdir()
+        os.environ["HOME"] = str(home)
+        for name in ("CONFIG", "DATA", "CACHE", "STATE"):
+            os.environ["XDG_" + name + "_HOME"] = str(home / name.lower())
         os.environ["COEVON_HOME"] = str(root / "coevon-home")
         os.environ["ARCHMAP_DESKTOP_STATE"] = str(root / "state" / "workspace.json")
         os.environ["ARCHMAP_EXTENSIONS"] = "strict"
@@ -461,27 +605,27 @@ def main():
         os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
         for name in ("ACTIVITY_ROOT", "DATA_DIR", "LEGACY_DATA_DIR"):
             os.environ["ARCHMAP_" + name] = str(root / name.lower())
+        fixture = str(root / "fixture")
         manifest = json.loads(subprocess.check_output(
-            [str(args.seed.resolve(strict=True)), str(root / "fixture"), "--lifecycle"],
+            [seed, fixture, "--lifecycle"],
             text=True, encoding="utf-8", timeout=90,
         ))
         os.environ["ARCHMAP_TASK_ROOT"] = manifest["tasks"]
-        app = Gtk.Application(application_id="io.github.rockpunkgod.Coevon.WorkflowSmoke",
-                              flags=Gio.ApplicationFlags.NON_UNIQUE)
-        assert app.register(None)
-        window = ObservedWindow(app, SimpleNamespace(
-            host=args.host.resolve(strict=True), map=Path(manifest["map"]), repo=Path(manifest["project"]),
-        ))
-        window.show_all()
-        try:
-            scoped_workflow(window, manifest)
-        finally:
-            window.closing()
-            window.destroy()
-            if window.host:
-                assert window.host.proc.wait(timeout=15) == 0, "host did not close normally"
+        os.environ["COEVON_WORKFLOW_FIXTURE"] = fixture
+
+        def launch(phase, checkpoint=None):
+            reply = subprocess.run(
+                [sys.executable, "-B", str(Path(__file__).resolve()), host, seed, "--window-process", phase],
+                input=json.dumps({"manifest": manifest, "checkpoint": checkpoint}),
+                check=True, text=True, encoding="utf-8", stdout=subprocess.PIPE, timeout=120,
+            )
+            return json.loads(reply.stdout)
+
+        first = launch("prepare")
+        second = launch("resume", first)
+        assert first["pid"] != second["pid"] and first["host_pid"] != second["host_pid"]
         print("GTK native window: native task selection, Git worktree isolation, read-only tests, "
-              "recover and rework, stale review refusal, integration and exact revert passed")
+              "recover and rework, cold reopen and old confirmation refusal, integration and exact revert passed")
 
 
 if __name__ == "__main__":
