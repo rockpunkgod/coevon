@@ -29,8 +29,58 @@ private final class WindowDriver {
         self.app = XCUIApplication(url: URL(fileURLWithPath: fixture.app))
     }
 
+    // AppKit can omit an AX identifier from a native container or expose its
+    // title/value instead. Query by actual role, and only fall back to an exact
+    // visible name (or the only table/detail/form field in the scoped window).
+    // Never pick the first result from an ambiguous mutation control.
+    private static let buttons: [String: String] = [
+        "worktree.tests": "Read next-stage tests",
+        "worktree.diff": "Load changes",
+        "worktree.manual": "Review stage…",
+        "worktree.accept": "Review acceptance…",
+        "worktree.preview": "Prepare merge preview…",
+        "worktree.integrate": "Confirm integration…",
+        "worktree.discard": "Discard preview…",
+        "stage.pass": "Pass stage",
+        "accept.verify": "Verify and prepare preview",
+        "merge.discard": "Discard preview",
+        "merge.apply": "Apply confirmed integration",
+    ]
+
+    var window: XCUIElement { app.windows.matching(identifier: "Coevon").element }
+
+    var table: XCUIElement {
+        identified(window.tables, "worktree.table", otherwise: window.tables.element)
+    }
+
+    private func identified(_ query: XCUIElementQuery, _ id: String,
+                            otherwise fallback: @autoclosure () -> XCUIElement) -> XCUIElement {
+        let preferred = query.matching(identifier: id)
+        // `element` (unlike firstMatch) requires exactly one match when used.
+        return preferred.firstMatch.exists ? preferred.element : fallback()
+    }
+
     func element(_ id: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: id).firstMatch
+        if let title = Self.buttons[id] {
+            return identified(app.buttons, id, otherwise: app.buttons.matching(identifier: title).element)
+        }
+        switch id {
+        case "worktree.detail":
+            return identified(window.textViews, id, otherwise: window.textViews.element)
+        case "workspace.status":
+            // No generic static-text guess for status: the detail contains
+            // related stale-test wording and is not the refusal notice.
+            return window.staticTexts.matching(identifier: id).element
+        case "stage.checked":
+            return identified(app.checkBoxes, id,
+                              otherwise: app.checkBoxes.matching(identifier: "I reviewed these exact changes").element)
+        case "stage.reason", "merge.message":
+            // The disposable fixtures require one text input in these native
+            // sheets; read-only diff views are not text fields.
+            return identified(app.textFields, id, otherwise: window.sheets.textFields.element)
+        default:
+            return app.descendants(matching: .any).matching(identifier: id).element
+        }
     }
 
     func text(_ id: String) -> String {
@@ -45,8 +95,12 @@ private final class WindowDriver {
             if predicate() { return }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
         } while ProcessInfo.processInfo.systemUptime < deadline
+        // Only the already checked, isolated fixture app is queried. No
+        // desktop screenshots, other processes, or provider data are logged.
+        print("AppKit workflow timed out: \(description)\n" +
+              String(app.debugDescription.prefix(10_000)))
         throw NSError(domain: "AppKitWorkflow", code: 1, userInfo: [
-            NSLocalizedDescriptionKey: "Timed out: \(description)\n\(app.debugDescription)"
+            NSLocalizedDescriptionKey: "Timed out: \(description)"
         ])
     }
 
@@ -63,19 +117,27 @@ private final class WindowDriver {
         control.click()
     }
 
+    private func taskControls(_ name: String, _ id: String) -> [XCUIElement] {
+        let nativeTable = table
+        return [
+            nativeTable.staticTexts.matching(identifier: "worktree.task." + id).element,
+            nativeTable.rows.matching(identifier: "worktree.row." + id).element,
+            nativeTable.staticTexts.matching(identifier: name).element,
+        ]
+    }
+
     func select(_ name: String) throws {
         let id = try fixture.id(name)
-        let row = "worktree.row." + id
-        let cell = "worktree.task." + id
-        try wait("select task \(id)") {
-            [cell, row].contains { key in
-                let view = element(key)
-                return view.exists && view.isEnabled && view.isHittable
-            }
+        let controls = taskControls(name, id)
+        var selected: XCUIElement?
+        try wait("select task \(name) (\(id))") {
+            selected = controls.first { $0.exists && $0.isEnabled && $0.isHittable }
+            return selected != nil
         }
-        let title = element(cell)
-        try click(title.exists && title.isEnabled && title.isHittable ? cell : row)
-        try waitForText("worktree.detail", id, fixture.tasks + "/" + id + "/work")
+        try XCTUnwrap(selected).click()
+        // Validate the bound identity before any test, review, or integration;
+        // an equal-looking row from the foreign project is not sufficient.
+        try waitForText("worktree.detail", "Task: " + id, "Worktree: " + fixture.tasks + "/" + id + "/work")
     }
 
     func diff(_ content: String) throws {
@@ -115,14 +177,16 @@ final class WorkflowTests: XCTestCase {
         XCTAssertTrue(ui.app.wait(for: .runningForeground, timeout: 15))
         XCTAssertEqual(NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .compactMap { $0.bundleURL?.resolvingSymlinksInPath().path }, [expectedApp.path])
-        XCTAssertTrue(ui.element("worktree.table").waitForExistence(timeout: 15))
-        let foreign = try f.id("foreign")
-        try ui.wait("list every task from the current project") {
-            f.cases.filter { $0.key != "foreign" }.allSatisfy {
-                ui.element("worktree.row." + $0.value).exists || ui.element("worktree.task." + $0.value).exists
-            }
+        try ui.wait("show the native Coevon window") { ui.window.exists }
+        let localCases = f.cases.keys.filter { $0 != "foreign" }.sorted()
+        try ui.wait("list the project's five worktrees in the native table") {
+            let nativeTable = ui.table
+            return nativeTable.exists && nativeTable.rows.count == localCases.count
         }
-        XCTAssertFalse(ui.element("worktree.task." + foreign).exists || ui.element("worktree.row." + foreign).exists)
+        // Inspect every row's actual ID/worktree path, including the task whose
+        // title is also used by the foreign fixture. Count plus identities is
+        // stronger than absence of an optional foreign AX identifier.
+        for name in localCases { try ui.select(name) }
         try ui.select("missing")
         XCTAssertFalse(ui.element("worktree.accept").isEnabled)
         try ui.click("worktree.tests")
