@@ -187,6 +187,122 @@ def scoped_rounds(window, cases, unchanged):
         unchanged()
 
 
+def scoped_revert(window, manifest, cases, original_head, task_path):
+    repo = Path(manifest["project"])
+    project_map = Path(manifest["map"])
+    map_bytes = project_map.read_bytes()
+    id_ = cases["not-applicable"]
+    integrated = git(repo, "rev-parse", "HEAD")
+    proof = (task_path / "not-applicable.txt").read_bytes()
+    other = select(window, cases["missing"])
+    other_bytes = (other / "missing.txt").read_bytes()
+    assert not window.revert_button.get_visible()
+    assert select(window, id_) == task_path
+    assert window.task["next"] == "done" and window.task.get("stamp") is None
+    button = window.revert_button
+    wait(window, "enable revert without loading changes", button.get_mapped)
+
+    later = repo / "later work.txt"
+    later.write_bytes(b"Independent work after integration.\n")
+    git(repo, "add", "--", later.name)
+    git(repo, "commit", "-qm", "Keep a later change outside the reverted files")
+    head = git(repo, "rev-parse", "HEAD")
+    assert git(repo, "rev-parse", "HEAD^") == integrated
+
+    def worktrees():
+        return {line for line in git(repo, "worktree", "list", "--porcelain", "-z").split("\0")
+                if line.startswith("worktree ")}
+
+    trees = worktrees()
+
+    def prepare(ready):
+        wait(window, "allow preparation", button.is_sensitive)
+        button.clicked()
+        wait(window, "return a host revert preview", lambda: (
+            (window.task or {}).get("revert") and button.is_sensitive()
+        ))
+        view = window.task["revert"]
+        assert view["ready"] is ready and view["target"] == "qa-ledger"
+        assert git(repo, "rev-parse", "HEAD") == head
+        return view
+
+    def cancelled():
+        wait(window, "cancel the revert and remove its temporary worktree", lambda: (
+            window.task and not window.task.get("revert") and button.is_sensitive() and worktrees() == trees
+        ))
+        assert git(repo, "rev-parse", "HEAD") == head
+
+    dirty = repo / "uncommitted draft.txt"
+    dirty.write_bytes(b"Must not be moved or modified.\n")
+    blocked = prepare(False)
+    assert blocked["why"] and dirty.name in blocked["files"]
+
+    def read_blocker(form):
+        labels = "\n".join(w.get_text() for w in descendants(form) if isinstance(w, Gtk.Label))
+        assert blocked["why"] in labels and dirty.name in labels
+        assert form.get_widget_for_response(Gtk.ResponseType.ACCEPT) is None
+        return Gtk.ResponseType.CANCEL
+
+    dialog(window, button, read_blocker)
+    cancelled()
+    assert dirty.read_bytes() == b"Must not be moved or modified.\n"
+    dirty.unlink()
+    assert not git(repo, "status", "--porcelain")
+    preview = prepare(True)
+    assert preview["files"] == ["not-applicable.txt"] and preview["external"] is False
+    assert len(worktrees() - trees) == 1
+
+    def review(form, response):
+        text = "\n".join(w.get_text() for w in descendants(form) if isinstance(w, Gtk.Label))
+        assert all(x in text for x in (id_, str(task_path), "qa-ledger", "not-applicable.txt", preview["message"]))
+        field, = [w for w in descendants(form) if isinstance(w, Gtk.Entry)]
+        confirm = form.get_widget_for_response(Gtk.ResponseType.ACCEPT)
+        field.set_text("  ")
+        assert not confirm.get_sensitive()
+        if response == Gtk.ResponseType.ACCEPT:
+            field.set_text("Only undo the reviewed integration; keep the subsequent commit.")
+            assert confirm.get_sensitive()
+        return response
+
+    dialog(window, button, lambda form: review(form, Gtk.ResponseType.CANCEL))
+    cancelled()
+
+    # Navigation drops a prepared form. An older dialog must never confirm
+    # against the now-selected worktree, even after an explicit response.
+    preview = prepare(True)
+
+    def select_away(form):
+        decision = review(form, Gtk.ResponseType.ACCEPT)
+        assert select(window, cases["missing"]) == other
+        return decision
+
+    dialog(window, button, select_away)
+    assert "preview changed" in window.status.get_text()
+    assert not button.get_visible() and worktrees() == trees
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert select(window, id_) == task_path
+    assert not window.task.get("revert")
+
+    preview = prepare(True)
+    dialog(window, button, lambda form: review(form, Gtk.ResponseType.ACCEPT))
+    wait(window, "verify the revert receipt for the original integration", lambda: (
+        ((window.task or {}).get("outcome") or {}).get("kind") == "merge_reverted"
+    ))
+    assert window.task["outcome"]["commit"] == integrated
+    assert "Integration reverted." in detail(window)
+    assert not button.get_visible() and not button.is_sensitive()
+    assert git(repo, "rev-parse", "HEAD^") == head
+    assert git(repo, "log", "-1", "--format=%B") == preview["message"].strip()
+    assert git(repo, "diff", "--name-only", head, "HEAD") == "not-applicable.txt"
+    assert git(repo, "diff", original_head, "HEAD", "--", "not-applicable.txt") == ""
+    assert later.read_bytes() == b"Independent work after integration.\n"
+    assert (task_path / "not-applicable.txt").read_bytes() == proof
+    assert (other / "missing.txt").read_bytes() == other_bytes
+    assert project_map.read_bytes() == map_bytes and not git(repo, "status", "--porcelain")
+    select(window, cases["missing"])
+    assert worktrees() == trees
+
+
 def scoped_workflow(window, manifest):
     repo = Path(manifest["project"])
     cases = {item["case"]: item["id"] for item in manifest["fixtures"]}
@@ -328,6 +444,7 @@ def scoped_workflow(window, manifest):
     assert (stale / "stale.txt").read_bytes() == stale_text
     assert Path(manifest["map"]).read_bytes() == map_bytes
     assert not git(repo, "status", "--porcelain")
+    scoped_revert(window, manifest, cases, heads, current)
 
 
 def main():
@@ -364,7 +481,7 @@ def main():
             if window.host:
                 assert window.host.proc.wait(timeout=15) == 0, "host did not close normally"
         print("GTK native window: native task selection, Git worktree isolation, read-only tests, "
-              "recover and rework, stale review refusal, explicit review and integration passed")
+              "recover and rework, stale review refusal, integration and exact revert passed")
 
 
 if __name__ == "__main__":

@@ -53,6 +53,37 @@ def acceptance_text(row):
     return "\n".join(lines)
 
 
+def revert_ready(preview):
+    """Do not arm confirmation without the host's exact form and visible write scope."""
+    return (preview.get("ready") is True
+            and all(isinstance(preview.get(k), str) and preview[k].strip()
+                    for k in ("form", "target", "message"))
+            and type(preview.get("external")) is bool
+            and isinstance(preview.get("files"), list)
+            and all(isinstance(path, str) and path for path in preview["files"])
+            and bool(preview["files"] or preview["external"]))
+
+
+def revert_text(preview):
+    lines = [f'Target branch: {preview.get("target") or "—"}']
+    if revert_ready(preview):
+        lines.extend((
+            "Adds one revert commit without rewriting history.",
+            f'Git commit message:\n{preview["message"]}',
+        ))
+        if preview["external"]:
+            lines.append("Also restores the external project map to its pre-merge state.")
+    else:
+        lines.append(preview.get("why") or "The host did not provide a confirmable revert preview.")
+    files = preview.get("files")
+    if isinstance(files, list) and files and all(isinstance(path, str) for path in files):
+        lines.append("Files:\n" + "\n".join(files))
+    for conflict in preview.get("conflicts") or []:
+        commits = "\n".join(f'  {entry["when"]} · {entry["subject"]}' for entry in conflict["commits"])
+        lines.append(f'Conflict: {conflict["file"]}\n{commits}'.rstrip())
+    return "\n\n".join(lines)
+
+
 class Host:
     def __init__(self, executable, receive, gone):
         self.receive, self.gone = receive, gone
@@ -178,6 +209,7 @@ class Window(Gtk.ApplicationWindow):
         self.extensions = None
         self.pending_action = None
         self.opening_task = None
+        self.revert_epoch = 0
         self.waiting_for_dispatch = False
         self.steps_binding = None
         self.steps = {}
@@ -251,6 +283,8 @@ class Window(Gtk.ApplicationWindow):
         worktrees.pack_start(lifecycle, False, False, 0)
         self.round_button = self.button(lifecycle, "Recover interrupted round…", self.change_round)
         self.round_button.set_no_show_all(True)
+        self.revert_button = self.button(lifecycle, "Prepare revert", self.revert_merge)
+        self.revert_button.set_no_show_all(True)
         self.summary = Gtk.Label(label="No project open", xalign=0, selectable=True)
         self.summary.set_line_wrap(True)
         box.pack_start(self.summary, False, False, 0)
@@ -358,6 +392,7 @@ class Window(Gtk.ApplicationWindow):
         self.controls()
 
     def disconnected(self, reason):
+        self.revert_epoch += 1
         self.project = None
         self.review = None
         self.task = None
@@ -420,6 +455,8 @@ class Window(Gtk.ApplicationWindow):
                     self.selection.handler_unblock(self.selection_handler)
                 if not self.task_id():
                     self.task = None
+                    if task_id:
+                        self.revert_epoch += 1
                 if (data or {}).get("error"):
                     self.status.set_text(data["error"])
                 elif (data or {}).get("warnings"):
@@ -429,6 +466,8 @@ class Window(Gtk.ApplicationWindow):
                 if data and not data.get("busy") and not data.get("passed"):
                     self.waiting_for_dispatch = False
             elif scope == "task":
+                if (self.host_task or {}).get("revert") != (data or {}).get("revert"):
+                    self.revert_epoch += 1
                 self.host_task = data
                 if data and not self.review and self.waiting_for_dispatch:
                     self.waiting_for_dispatch = False
@@ -475,6 +514,7 @@ class Window(Gtk.ApplicationWindow):
         return None
 
     def clear_project_selection(self):
+        self.revert_epoch += 1
         self.waiting_for_dispatch = False
         self.opening_task = None
         self.host_task = None
@@ -971,6 +1011,71 @@ class Window(Gtk.ApplicationWindow):
         if round_:
             self.round_button.set_label("Recover interrupted round…" if round_[3] == "recover"
                                         else "Start rework round…")
+        revert = self.revert_binding()
+        self.revert_button.set_visible(revert is not None)
+        self.revert_button.set_sensitive(bool(strict and revert))
+        if revert:
+            self.revert_button.set_label("Prepare revert" if revert[-1] is None else "Review revert…")
+
+    def revert_binding(self):
+        task = self.task or {}
+        project = self.project_binding()
+        outcome = task.get("outcome") or {}
+        preview = task.get("revert")
+        if (not project or self.review or self.opening_task is not None or self.task is not self.host_task
+                or task.get("next") != "done" or task.get("canPrepareRevert") is not True
+                or task.get("running") is not None or task.get("merge") is not None
+                or outcome.get("kind") == "merge_reverted" or not task.get("path")
+                or not task.get("id") or task["id"] != self.task_id()
+                or type(task.get("attempt")) is not int or task["attempt"] < 1
+                or (preview is not None and not isinstance(preview, dict))):
+            return None
+        # A landed task can be reopened without loading a diff. Bind to the
+        # selected host task/round and exact preview instead of the diff stamp.
+        return project, self.revert_epoch, task["id"], task["attempt"], task["path"], copy.deepcopy(preview)
+
+    def revert_merge(self, *_):
+        shown = self.revert_binding()
+        if not shown or not self.revert_button.is_sensitive():
+            return
+        _, _, task, attempt, path, preview = shown
+        seen = {"task": task, "attempt": attempt}
+        if preview is None:
+            self.action("runTask", {"seen": seen, "run": {"action": "prepareRevert"}})
+            return
+
+        ready = revert_ready(preview)
+        dialog = Gtk.Dialog(title="Review revert" if ready else "Revert blocked", transient_for=self, modal=True)
+        dialog.add_button("_Cancel preview" if ready else "_Close", Gtk.ResponseType.CANCEL)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.set_default_size(640, 420)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
+        dialog.get_content_area().pack_start(self.scroll(panel), True, True, 0)
+        detail = f"Task: {task} · Round {attempt}\nWorktree: {path}\n\n" + revert_text(preview)
+        panel.pack_start(Gtk.Label(label=detail, xalign=0, wrap=True, selectable=True), False, False, 0)
+        reason = None
+        if ready:
+            confirm = dialog.add_button("_Apply revert", Gtk.ResponseType.ACCEPT)
+            reason = Gtk.Entry(placeholder_text="Reason for reverting (recorded in the task log)")
+            panel.pack_start(reason, False, False, 0)
+            reason.connect("changed", lambda field: confirm.set_sensitive(bool(field.get_text().strip())))
+            confirm.set_sensitive(False)
+        dialog.show_all()
+        try:
+            response = dialog.run()
+            message = reason.get_text().strip() if reason is not None else ""
+        finally:
+            dialog.destroy()
+        if shown != self.revert_binding() or not self.revert_button.is_sensitive():
+            self.status.set_text("The task or revert preview changed. Review the current preview before continuing.")
+            return
+        if response == Gtk.ResponseType.ACCEPT:
+            if not ready or not message:
+                return
+            request = {"action": "revert", "form": preview["form"], "message": message}
+        else:
+            request = {"action": "cancelRevert"}
+        self.action("runTask", {"seen": seen, "run": request})
 
     def round_binding(self):
         task = self.task or {}
@@ -1381,6 +1486,11 @@ class Window(Gtk.ApplicationWindow):
             ("Base commit", data.get("base")),
         ]
         indexed = [f"{label}: {value}" for label, value in rows if value is not None]
+        outcome = data.get("outcome") or {}
+        if outcome.get("kind") == "merge_reverted":
+            indexed.append("Integration reverted.")
+            if outcome.get("commit"):
+                indexed.append(f'Original integration commit: {outcome["commit"]}')
         for stage in data.get("stages") or []:
             indexed.append(f'\n{stage.get("id")} • {stage.get("state")}')
             delivery = stage.get("delivery") or {}
@@ -1422,6 +1532,7 @@ class Window(Gtk.ApplicationWindow):
         self.show_details("\n".join(indexed))
 
     def selected(self, _selection):
+        self.revert_epoch += 1
         if self.review:
             return
         self.task = None

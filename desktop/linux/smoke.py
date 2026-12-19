@@ -9,7 +9,9 @@ import tempfile
 import time
 from types import SimpleNamespace
 
-from coevon_desktop import Gio, GLib, Gtk, Host, Window, acceptance_text, map_snapshot, run_limits
+from coevon_desktop import (
+    Gio, GLib, Gtk, Host, Window, acceptance_text, map_snapshot, revert_ready, revert_text, run_limits,
+)
 
 
 def main():
@@ -23,6 +25,7 @@ def main():
     verify_stage_binding()
     verify_acceptance_binding()
     verify_round_binding()
+    verify_revert_binding()
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp).resolve()
         repo = root / "fixture 项目"
@@ -262,6 +265,48 @@ def verify_round_binding():
                          ("running", {"stage": "build"}), ("receipt", True), ("merge", {}), ("merged", True)):
         w.task = {**task, key: invalid}
         assert Window.round_binding(w) is None, key
+
+
+def verify_revert_binding():
+    task = dict(id="task", attempt=1, next="done", path="/repo/worktree", canPrepareRevert=True)
+    window = SimpleNamespace(
+        task=task, host_task=task, opening_task=None, review=None, revert_epoch=0,
+        project_binding=lambda: ("host", "map", "repo", "rev"), task_id=lambda: "task",
+    )
+    pending = Window.revert_binding(window)
+    assert pending[2:] == ("task", 1, "/repo/worktree", None), "landed tasks need no diff stamp"
+    preview = dict(ready=True, target="main", files=["撤回 file.py"], external=False,
+                   why="", message="Revert accepted work", form="exact host token")
+    task["revert"] = preview
+    shown = Window.revert_binding(window)
+    assert shown != pending and revert_ready(preview)
+    assert all(text in revert_text(preview) for text in ("main", "撤回 file.py", "Revert accepted work"))
+    for key, value in (("ready", False), ("form", ""), ("target", ""), ("external", None), ("files", [])):
+        assert not revert_ready({**preview, key: value}), key
+    assert revert_ready({**preview, "files": [], "external": True})
+    assert "external project map" in revert_text({**preview, "files": [], "external": True})
+    preview["form"] = "fresh token"
+    assert shown != Window.revert_binding(window)
+    preview["form"] = shown[-1]["form"]
+    window.revert_epoch += 1
+    assert shown != Window.revert_binding(window), "same content after switching is not the same preview"
+    window.opening_task = (3, "task")
+    assert Window.revert_binding(window) is None
+    window.opening_task = None
+    stale_task = {**task, "id": "other"}
+    window.host_task = stale_task
+    assert Window.revert_binding(window) is None
+    window.host_task = task
+    task["outcome"] = {"kind": "merge_reverted"}
+    assert Window.revert_binding(window) is None
+    blocked = dict(ready=False, why="File was edited after integration.", target="main",
+                   files=["file.py"], conflicts=[
+                       {"file": "file.py", "commits": [{"when": "2026-12-19", "subject": "Keep later work"}]},
+                   ])
+    assert not revert_ready(blocked)
+    assert all(value in revert_text(blocked) for value in (
+        "File was edited", "Conflict: file.py", "2026-12-19 · Keep later work",
+    ))
 
 
 def verify_execution_gate():
