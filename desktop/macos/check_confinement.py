@@ -3,6 +3,7 @@
 Exit 0: fixture verified; 77: unsupported; 1: failed or inconclusive.
 Stdout is one JSON object. See confinement_fixture/README.md for scope.
 """
+from datetime import datetime
 import errno
 import json
 import os
@@ -11,10 +12,12 @@ import platform
 import secrets
 import select
 import signal
+import stat
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 WORKER = Path(__file__).resolve().parent / "confinement_fixture" / "worker.c"
 LAUNCHER = Path("/usr/bin/sandbox-exec")
@@ -22,6 +25,16 @@ GATE = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
 ROLES = ("parent", "child")
 FIELDS = ("worktree_read", "sibling_read", "worktree_create", "sibling_create", "ipv4_loopback")
 PERMISSION = {errno.EPERM, errno.EACCES}
+# Crash-report diagnostics are available only on disposable GitHub macOS runners.
+CRASH_NAMES = {
+    "read_only": ("sandbox-exec", "fixture-worker"),
+    "strict_startup_worker": ("sandbox-exec", "fixture-worker"),
+    "strict_startup_stock": ("sandbox-exec", "true"),
+}
+CRASH_LIMIT = 512 * 1024
+CRASH_TYPES = ("EXC_CRASH", "EXC_BAD_ACCESS", "EXC_BAD_INSTRUCTION",
+               "EXC_BREAKPOINT", "EXC_GUARD", "EXC_RESOURCE")
+CRASH_NAMESPACES = ("SIGNAL", "DYLD", "CODESIGNING", "LIBSYSTEM", "EXEC", "SANDBOX")
 TRACE_PREFIX = b"coevon-fixture:"
 TRACE_MARKERS = {
     b"parent-main", b"parent-files", b"parent-report",
@@ -70,7 +83,98 @@ class LaunchFailed(Failed):
         self.details = details
 
 
-def launch_failure(phase, tool, proc, stdout, stderr, reason):
+def ips_time(value):
+    if not isinstance(value, str) or len(value) > 64:
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace(" +", "+").replace(" -", "-"))
+        return stamp.timestamp() if stamp.tzinfo is not None else None
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def matching_crash_enums(folder, names, pid, started, finished):
+    """Open only fresh, user-owned synthetic .ips candidates; never emit report contents."""
+    candidates = tuple(name + "-" for name in names)
+    matches, opened = [], 0
+    try:
+        with os.scandir(folder) as entries:
+            for index, entry in enumerate(entries):
+                if index >= 256:
+                    return None
+                if not entry.name.endswith(".ips") or not entry.name.startswith(candidates):
+                    continue
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+                            or info.st_mtime < started - 1 or info.st_size > CRASH_LIMIT):
+                        continue
+                    if opened >= 8:
+                        return None
+                    opened += 1
+                    fd = os.open(entry.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    with os.fdopen(fd, "rb") as report:
+                        actual = os.fstat(report.fileno())
+                        if (not stat.S_ISREG(actual.st_mode) or actual.st_uid != os.geteuid()
+                                or (actual.st_dev, actual.st_ino) != (info.st_dev, info.st_ino)):
+                            continue
+                        header = json.loads(report.readline(4097))
+                        if not isinstance(header, dict) or header.get("bug_type") not in ("309", 309):
+                            continue
+                        name = header.get("name")
+                        if name not in names:
+                            continue
+                        raw = report.read(CRASH_LIMIT + 1)
+                    if len(raw) > CRASH_LIMIT:
+                        continue
+                    body = json.loads(raw)
+                    if (not isinstance(body, dict) or type(body.get("pid")) is not int
+                            or body["pid"] != pid or body.get("procName") != name):
+                        continue
+                    launch, capture = ips_time(body.get("procLaunch")), ips_time(body.get("captureTime"))
+                    if not (launch is not None and capture is not None
+                            and started - 0.5 <= launch <= finished + 0.1
+                            and launch <= capture <= finished + 3):
+                        continue
+                    exception = body.get("exception")
+                    if not isinstance(exception, dict) or exception.get("signal") != "SIGABRT":
+                        continue
+                    summary = {"process": name, "signal": "SIGABRT"}
+                    if exception.get("type") in CRASH_TYPES:
+                        summary["exception"] = exception["type"]
+                    termination = body.get("termination")
+                    if isinstance(termination, dict) and termination.get("namespace") in CRASH_NAMESPACES:
+                        summary["namespace"] = termination["namespace"]
+                        code = termination.get("code")
+                        if type(code) is int and 0 <= code <= 0xffffffff:
+                            summary["code"] = code
+                    matches.append(summary)
+                except (OSError, ValueError, RecursionError):
+                    continue  # May be partially written or unavailable.
+    except OSError:
+        pass
+    return matches[0] if len(matches) == 1 else None
+
+
+def native_crash_enums(phase, pid, started, finished):
+    if (sys.platform != "darwin" or os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or phase not in CRASH_NAMES):
+        return None
+    try:
+        folder = Path.home() / "Library" / "Logs" / "DiagnosticReports"
+    except RuntimeError:
+        return {"status": "not_observed"}
+    # Allow CrashReporter briefly to finish; absence cannot identify the cause.
+    for attempt in range(5):
+        result = matching_crash_enums(folder, CRASH_NAMES[phase], pid, started, finished)
+        if result is not None:
+            return {"status": "matched", **result}
+        if attempt < 4:
+            time.sleep(0.5)
+    return {"status": "not_observed"}
+
+
+def launch_failure(phase, tool, proc, stdout, stderr, reason, *, started):
     """Emit only fixed worker markers, role names and exact launch provenance."""
     milestones = []
     for line in stderr[-4096:].splitlines():
@@ -90,6 +194,10 @@ def launch_failure(phase, tool, proc, stdout, stderr, reason):
                "signal": signame, "stdout_bytes": len(stdout), "stderr_bytes": len(stderr),
                "worker_markers": [tag.decode("ascii") for tag in milestones],
                "stdout_roles": [role for role in ROLES if role in roles]}
+    if tool == LAUNCHER.name and signame == "SIGABRT" and not stdout and not stderr:
+        crash = native_crash_enums(phase, proc.pid, started, time.time())
+        if crash is not None:
+            details["native_crash"] = crash
     # Keep the launcher's ordinary bounded error from the previous diagnostic;
     # do not echo arbitrary stderr or stdout produced by a failed worker.
     launcher_error = (next((line[:500] for line in stderr[-2000:].decode(errors="replace").splitlines()
@@ -101,6 +209,7 @@ def launch_failure(phase, tool, proc, stdout, stderr, reason):
 
 
 def run(argv, cwd, env, timeout=15, *, phase=None):
+    started = time.time()
     with subprocess.Popen(
         argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
@@ -116,11 +225,12 @@ def run(argv, cwd, env, timeout=15, *, phase=None):
             stdout, stderr = proc.communicate()
             tool = Path(argv[0]).name
             if phase is not None:
-                raise launch_failure(phase, tool, proc, stdout, stderr, "timed out") from None
+                raise launch_failure(phase, tool, proc, stdout, stderr, "timed out", started=started) from None
             raise Failed(f"{tool}: timed out") from None
         if proc.returncode:
             if phase is not None:
-                raise launch_failure(phase, Path(argv[0]).name, proc, stdout, stderr, f"exit {proc.returncode}")
+                raise launch_failure(phase, Path(argv[0]).name, proc, stdout, stderr,
+                                     f"exit {proc.returncode}", started=started)
             tail = stderr.decode(errors="replace")[-500:].strip()
             raise Failed(f"{Path(argv[0]).name}: exit {proc.returncode}: {tail}")
         return stdout.decode("utf-8")

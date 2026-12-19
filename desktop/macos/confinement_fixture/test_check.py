@@ -1,4 +1,5 @@
 """The portable tests check the harness, not macOS confinement."""
+from datetime import datetime, timedelta, timezone
 import errno
 import importlib.util
 from io import StringIO
@@ -11,6 +12,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -136,6 +138,53 @@ class FixtureTests(unittest.TestCase):
             result = fixture.strict_startup_controls(worker, Path.cwd(), {})
         self.assertEqual(result["worker"]["status"], "failed")
         self.assertEqual(result["stock"]["status"], "returned_zero")
+
+    @unittest.skipUnless(os.name == "posix", "uses Unix file ownership and symlinks")
+    def test_crash_metadata_requires_exact_identity_and_never_returns_private_fields(self):
+        now = time.time()
+        def stamp(clock):
+            return datetime.fromtimestamp(clock, timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S.%f %z")
+
+        body = {"procName": "fixture-worker", "pid": 110,
+                "procLaunch": stamp(now), "captureTime": stamp(now + 0.1),
+                "exception": {"type": "EXC_CRASH", "signal": "SIGABRT", "message": "private crash text"},
+                "termination": {"namespace": "DYLD", "code": 1, "indicator": "/private/synthetic/data"}}
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            def add(label, payload, name="fixture-worker"):
+                p = folder / f"{name}-{label}.ips"
+                p.write_text(json.dumps({"name": name, "bug_type": "309"}) + "\n" + json.dumps(payload))
+                return p
+
+            def find():
+                return fixture.matching_crash_enums(folder, ("sandbox-exec", "fixture-worker"),
+                                                    110, now - 0.25, now + 0.25)
+
+            add("wrong-pid", {**body, "pid": 111})
+            add("wrong-name", {**body, "procName": "true"})
+            add("stale", {**body, "procLaunch": stamp(now - 10)})
+            add("future-launch", {**body, "procLaunch": stamp(now + 1), "captureTime": stamp(now + 2)})
+            add("wrong-signal", {**body, "exception": {"signal": "SIGSEGV"}})
+            old = add("mtime-stale", body)
+            os.utime(old, (now - 20, now - 20))
+            unrelated = folder / "other-source.ips"
+            unrelated.write_text(json.dumps({"name": "fixture-worker", "bug_type": "309"}) + "\n"
+                                 + json.dumps(body))
+            (folder / "fixture-worker-symlink.ips").symlink_to(unrelated)
+            self.assertIsNone(find())
+            valid = add("valid", body)
+            self.assertEqual(find(), {"process": "fixture-worker", "signal": "SIGABRT",
+                                      "exception": "EXC_CRASH", "namespace": "DYLD", "code": 1})
+            valid.unlink()
+            add("unknown-enums", {**body, "exception": {"type": "private text", "signal": "SIGABRT"},
+                                  "termination": {"namespace": "/private/path", "code": 1}})
+            self.assertEqual(find(), {"process": "fixture-worker", "signal": "SIGABRT"})
+
+    def test_crash_metadata_never_reads_a_local_or_self_hosted_runner_folder(self):
+        for env in ({}, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"}):
+            with patch.dict(os.environ, env, clear=True), patch.object(sys, "platform", "darwin"), \
+                    patch.object(Path, "home", side_effect=AssertionError("must not inspect home")):
+                self.assertIsNone(fixture.native_crash_enums("read_only", 110, 0, 1))
 
     @unittest.skipUnless(os.name == "posix" and shutil.which("cc"), "requires a POSIX C compiler")
     def test_real_control_parent_child_and_loopback(self):

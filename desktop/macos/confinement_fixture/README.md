@@ -47,6 +47,12 @@ shared strict launch failure from one specific to the worker or its normal
 actions. A missing marker is not proof of a pre-main abort, and no
 control result can substitute for the actual policy observations.
 
+On GitHub-hosted macOS only, a silent abort also allows a short search for
+that exact fixture PID/name and recent launch in the runner user's .ips
+reports. Only recognized exception/termination enums and a bounded numeric
+code can appear in the receipt. No raw reports, paths or stacks are retained.
+An absent report is not evidence about where or why the launch failed.
+
 Portable harness regression tests (including the real, *unsandboxed* control):
 `python3 -B desktop/macos/confinement_fixture/test_check.py`.
 
