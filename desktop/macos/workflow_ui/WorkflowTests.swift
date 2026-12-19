@@ -23,6 +23,9 @@ private enum OraclePhase: String {
     case orphanRetried = "orphan-retried"
     case returnedRetried = "returned-retried"
     case unchanged, reviewed, preview, merged
+    case revertPreview = "revert-preview"
+    case revertCancelled = "revert-cancelled"
+    case reverted
 }
 
 @MainActor
@@ -48,6 +51,10 @@ private final class WindowDriver {
         "retry.apply": "Create new round",
         "recover.cancel": "Cancel",
         "retry.cancel": "Cancel",
+        "worktree.prepare-revert": "Prepare revert…",
+        "worktree.review-revert": "Review revert…",
+        "revert.cancel": "Cancel preview",
+        "revert.apply": "Apply revert",
         "worktree.diff": "Load changes",
         "worktree.manual": "Review stage…",
         "worktree.accept": "Review acceptance…",
@@ -101,10 +108,15 @@ private final class WindowDriver {
         case "stage.checked":
             return identified(app.checkBoxes, id,
                               otherwise: app.checkBoxes.matching(identifier: "I reviewed these exact changes").element)
-        case "stage.reason", "merge.message", "retry.reason":
+        case "stage.reason", "merge.message", "retry.reason", "revert.reason":
             // The disposable fixtures require one text input in these native
             // sheets; read-only diff views are not text fields.
             return identified(app.textFields, id, otherwise: window.sheets.textFields.element)
+        case "revert.evidence":
+            let labels = window.sheets.staticTexts
+            let target = labels.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@",
+                                                       "Target branch:", "Target branch:"))
+            return identified(window.sheets.descendants(matching: .any), id, otherwise: target.element)
         default:
             return app.descendants(matching: .any).matching(identifier: id).element
         }
@@ -369,6 +381,48 @@ final class WorkflowTests: XCTestCase {
         try ui.click("merge.apply")
         try ui.waitForText("worktree.detail", "Outcome:", "Commit:")
         try ui.check(.merged)
+
+        // Preparing, opening and cancelling a revert never touches the landed target.
+        try ui.click("worktree.prepare-revert")
+        try ui.click("worktree.review-revert")
+        try ui.waitForText("revert.evidence", "Target branch: qa-ledger", "Prepared commit:", "not-applicable.txt")
+        try ui.click("revert.reason")
+        let apply = ui.element("revert.apply")
+        XCTAssertTrue(apply.exists)
+        XCTAssertFalse(apply.isEnabled)
+        ui.element("revert.reason").typeText("   ")
+        XCTAssertFalse(apply.isEnabled)
+        try ui.check(.revertPreview)
+        try ui.click("revert.cancel")
+        try ui.wait("discard the cancelled revert preview") {
+            ui.element("worktree.prepare-revert").isEnabled && !ui.element("worktree.review-revert").isEnabled
+        }
+        try ui.check(.revertCancelled)
+
+        // A preview cannot survive a change of selection or apply to another worktree.
+        try ui.click("worktree.prepare-revert")
+        try ui.waitForText("worktree.detail", "Prepared revert preview", "not-applicable.txt")
+        try ui.check(.revertPreview)
+        try ui.select("missing")
+        XCTAssertFalse(ui.element("worktree.prepare-revert").isEnabled)
+        XCTAssertFalse(ui.element("worktree.review-revert").isEnabled)
+        try ui.check(.revertCancelled)
+
+        // Reopen the original landed task, normally without a diff stamp.
+        // Confirm the new preview explicitly and verify the actual detached commit lands.
+        try ui.select("not-applicable")
+        XCTAssertFalse(ui.element("worktree.review-revert").isEnabled)
+        try ui.click("worktree.prepare-revert")
+        try ui.click("worktree.review-revert")
+        try ui.waitForText("revert.evidence", "Target branch: qa-ledger", "not-applicable.txt")
+        try ui.click("revert.reason")
+        ui.element("revert.reason").typeText("Undo this integration without rewriting history.")
+        try ui.check(.revertPreview)
+        try ui.click("revert.apply")
+        try ui.waitForText("worktree.detail", "Outcome: Reverted", "Original integration:")
+        XCTAssertFalse(ui.element("worktree.prepare-revert").isEnabled)
+        XCTAssertFalse(ui.element("worktree.review-revert").isEnabled)
+        try ui.check(.reverted)
 
         // A zero-test Xcode exit is not success. The shell requires this
         // final event, after each intermediate check and final Git proof.

@@ -1292,6 +1292,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let worktree: String
         let round: Int
         let originalCommit: String
+        let outcome: String
         let selection: Int
         let generation: Int
         let journal: UInt64?
@@ -1302,14 +1303,19 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         // outcome and selected task, not its obsolete integration form.
         guard strict, versionedTaskIsCurrent, !revertBusy, let project, let task,
               let id = task["id"] as? String, let worktree = task["path"] as? String, worktree.hasPrefix("/"),
-              let round = task["attempt"] as? Int, task["next"] as? String == "done",
+              let round = task["attempt"] as? Int, let next = task["next"] as? String,
               task["running"] is NSNull, task["merge"] is NSNull,
               task["canPrepareRevert"] as? Bool == true, let outcome = task["outcome"] as? [String: Any],
-              let kind = outcome["kind"] as? String, ["merged", "external_map_applied"].contains(kind),
+              let kind = outcome["kind"] as? String,
               let commit = outcome["commit"] as? String, !commit.isEmpty else { return nil }
+        // The host publishes "inspect", not "done", for a merge that
+        // already landed but reported a final warning.
+        let landed = next == "done" && ["merged", "external_map_applied"].contains(kind)
+        guard landed || (next == "inspect" && kind == "merged_with_warning") else { return nil }
         let rows = (task["log"] as? [String: Any])?["rows"] as? [[String: Any]]
         return RevertBinding(project: project, id: id, worktree: worktree, round: round,
-                             originalCommit: commit, selection: selectionGeneration, generation: revertGeneration,
+                             originalCommit: commit, outcome: kind, selection: selectionGeneration,
+                             generation: revertGeneration,
                              journal: rows?.compactMap { $0["seq"] as? UInt64 }.max())
     }
 
@@ -1370,7 +1376,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         if let decision {
             var lines = ["Target branch: \(decision.target)",
                          "Prepared commit: \(decision.message)",
-                         "This adds a commit without rewriting the branch history. The reason is kept in the task journal."]
+                         "Reverting uses a separate commit rather than rewriting the branch history. The reason is kept in the task journal."]
+            if shown.outcome == "merged_with_warning" { lines.append("The original integration landed with a warning.") }
             if !decision.files.isEmpty { lines.append("Files returned to their earlier state:\n" + decision.files.joined(separator: "\n")) }
             if decision.external { lines.append("External map to restore: \(shown.project.map)") }
             evidence = NSTextField(wrappingLabelWithString: lines.joined(separator: "\n\n"))
@@ -1400,7 +1407,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             reason.map { ConfirmationInputGate(note: $0, external: external, apply: apply) }
         }
 
-        alert.beginSheetModal(for: window) { [weak self, gate] response in
+        alert.beginSheetModal(for: window) { [weak self, gate, reason, external] response in
             guard let self else { return }
             guard shown == self.revertBinding(), let current = self.task?["revert"] as? [String: Any],
                   NSDictionary(dictionary: raw).isEqual(NSDictionary(dictionary: current)) else {
@@ -1727,7 +1734,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         }
         if let outcome = data["outcome"] as? [String: Any], let text = outcome["text"] as? String {
             lines.append("\nOutcome: " + text)
-            if let commit = outcome["commit"] as? String { lines.append("Commit: " + commit) }
+            if let commit = outcome["commit"] as? String {
+                let label = outcome["kind"] as? String == "merge_reverted" ? "Original integration: " : "Commit: "
+                lines.append(label + commit)
+            }
             if let why = outcome["reason"] as? String, !why.isEmpty { lines.append(why) }
         }
         if data["executionBlocked"] is String {

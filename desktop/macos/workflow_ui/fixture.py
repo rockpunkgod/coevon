@@ -130,14 +130,88 @@ def setup(root, bundle, seed, destination):
     destination.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
 
 
+REVERT_PHASES = ("revert-preview", "revert-cancelled", "reverted")
+REVERT_REASON = "Undo this integration without rewriting history."
+
+
+def check_revert(phase, spec, repo, tasks, cases, result, entries):
+    current = "not-applicable"
+    task = tasks / cases[current]
+    original = spec["baseline"]["primary"]
+    proof = Path(spec["root"]) / "oracle"
+    merge_path, candidate_path = proof / "merged-revert-baseline.json", proof / "pending-revert.json"
+    live_events = history(tasks, cases[current])
+    source = checkout(task / "work")
+    tracked = {Path(os.fsdecode(e.removeprefix(b"worktree "))) for e in entries if e.startswith(b"worktree ")}
+    persistent = {repo, *(tasks / id_ / "work" for case, id_ in cases.items() if case != "foreign")}
+    transient = tracked - persistent
+    assert transient == set(task.glob("revert-*")), "unexpected registered or leftover revert checkout"
+    if phase == "merged":
+        assert not transient and not candidate_path.exists()
+        assert not any(e["kind"] in ("revert_requested", "revert_refused", "merge_reverted") for e in live_events)
+        merged = {"nonce": spec["oracleNonce"], "head": result, "source": source, "events": live_events}
+        with merge_path.open("x", encoding="utf-8") as f:
+            json.dump(merged, f)
+        return
+
+    merged = json.loads(merge_path.read_text(encoding="utf-8"))
+    assert merged["nonce"] == spec["oracleNonce"]
+    assert source == merged["source"], "revert changed the source worktree"
+    head = merged["head"]["head"]
+    file = (current + ".txt").encode()
+    old_tree = git(repo, "rev-parse", original["head"] + "^{tree}")
+    if phase != "reverted":
+        assert result == merged["head"] and live_events == merged["events"], "preview changed target Git or journal"
+        if phase == "revert-cancelled":
+            assert not transient, "cancel did not unregister the detached revert checkout"
+            candidate_path.unlink(missing_ok=True)
+        else:
+            assert len(transient) == 1, "preview must create one detached checkout"
+            temp, = transient
+            assert git(temp, "rev-parse", "HEAD^").decode().strip() == head
+            assert git(temp, "rev-parse", "HEAD^{tree}") == old_tree, "candidate is not the exact inverse"
+            assert git(temp, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "HEAD") == file + b"\0"
+            assert not git(temp, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+            candidate_path.write_text(json.dumps({
+                "nonce": spec["oracleNonce"],
+                "head": git(temp, "rev-parse", "HEAD").decode().strip(),
+                "message": git(temp, "show", "-s", "--format=%B", "HEAD").decode(),
+            }), encoding="utf-8")
+        return
+
+    candidate = json.loads(candidate_path.read_text(encoding="utf-8"))
+    assert candidate["nonce"] == spec["oracleNonce"] and not transient
+    assert result["ref"] == original["ref"] and not result["status"]
+    assert result["files"] == original["files"] and result["index"] == original["index"]
+    assert git(repo, "rev-parse", "HEAD^{tree}") == old_tree, "target bytes were not restored"
+    assert git(repo, "show", "-s", "--format=%P", "HEAD").decode().strip() == head, "revert must append, not reset"
+    assert git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "HEAD") == file + b"\0"
+    assert result["head"] == candidate["head"], "applied a different revert from the displayed preview"
+    message = git(repo, "show", "-s", "--format=%B", "HEAD").decode()
+    assert message == candidate["message"] and message.startswith("撤回") and REVERT_REASON not in message
+    original_events = merged["events"]
+    assert live_events[:len(original_events)] == original_events
+    events = live_events[len(original_events):]
+    assert [(e["kind"], e["source"], e["role_id"], e["agent"]) for e in events] == [
+        ("revert_requested", "manual", "user", "manual"), ("merge_reverted", "git", "host", "git"),
+    ]
+    request, outcome = (e["payload"] for e in events)
+    branch = original["ref"].removeprefix("refs/heads/")
+    assert request == {"message": REVERT_REASON, "commit": head, "head": head,
+                       "target": branch, "revert": result["head"]}
+    assert outcome == {"commit": head, "revert": result["head"], "target": branch, "files": [file.decode()]}
+
+
 def check(config, phase):
-    if phase not in LIFECYCLE_PHASES and phase not in ("unchanged", "reviewed", "preview", "merged"):
+    if phase not in LIFECYCLE_PHASES and phase not in ("unchanged", "reviewed", "preview", "merged", *REVERT_PHASES):
         raise ValueError(f"Unknown fixture phase: {phase}")
     spec = json.loads(config.read_text(encoding="utf-8"))
     repo, tasks = Path(spec["project"]), Path(spec["tasks"])
     cases, before = spec["cases"], spec["baseline"]
     check_lifecycle(tasks, cases, spec["lifecycleBaseline"], LIFECYCLE_PHASES.get(phase, 3))
     integration_phase = "unchanged" if phase in LIFECYCLE_PHASES else phase
+    if phase in REVERT_PHASES:
+        integration_phase = "merged"
     current = "not-applicable"
     assert digest(Path(spec["map"]).read_bytes()) == before["map_digest"], "project map changed"
     # Check true separate Git worktrees (not two UI rows pointing to one checkout).
@@ -164,7 +238,7 @@ def check(config, phase):
     result = checkout(repo)
     if integration_phase != "merged":
         assert result == before["primary"], f"primary Git changed before explicit integration: {phase}"
-    else:
+    elif phase == "merged":
         expected_files = dict(before["primary"]["files"])
         target = current + ".txt"
         expected_files[target] = before[current]["files"][target]
@@ -173,6 +247,8 @@ def check(config, phase):
         assert git(repo, "show", "-s", "--format=%P", "HEAD").decode().strip() == before["primary"]["head"]
         assert git(repo, "show", "-s", "--format=%s", "HEAD").decode().strip() == "Apply exact AppKit fixture"
         assert git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "HEAD") == target.encode() + b"\0"
+    if integration_phase == "merged":
+        check_revert(phase, spec, repo, tasks, cases, result, entries)
     print(f"Git and journal verified: {phase}")
 
 
@@ -180,7 +256,8 @@ def check(config, phase):
 # until the shell positively verifies the previous boundary against Git/SQLite.
 ORACLE_PHASES = ("lifecycle-before", "orphan-recovered", "orphan-recovered", "orphan-retried",
                  "returned-retried", "unchanged", "unchanged", "unchanged", "reviewed", "reviewed",
-                 "preview", "preview", "preview", "merged")
+                 "preview", "preview", "preview", "merged", "revert-preview", "revert-cancelled",
+                 "revert-preview", "revert-cancelled", "revert-preview", "reverted")
 
 
 # XCTest can report the named activity and the corresponding stderr line.

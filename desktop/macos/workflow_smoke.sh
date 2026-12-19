@@ -35,6 +35,6 @@ python3 -I -B "$root/runner/fixture.py" xcode "$config" \
     -resultBundlePath "$root/Workflow.xcresult" test
 # The shell oracle above already requires every checkpoint plus completion.
 # Independently recheck the final state and the exact app/host bytes.
-python3 -I -B "$root/runner/fixture.py" check "$config" merged
+python3 -I -B "$root/runner/fixture.py" check "$config" reverted
 shasum -a 256 -c "$root/before.sha256"
-echo 'Packaged AppKit: native worktree selection, recovery and rework, read-only evidence, stale denial, manual review, acceptance and explicit integration passed.'
+echo 'Packaged AppKit: native worktree selection, recovery and rework, read-only evidence, stale denial, manual review, acceptance, explicit integration and explicit revert passed.'
