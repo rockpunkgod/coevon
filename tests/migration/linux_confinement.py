@@ -236,6 +236,23 @@ def heartbeat(fd, generation):
     return None
 
 
+# The wrapper reports its own or the initial fixture child's status, not the helper's.
+# Only fixed entry/primary status codes get labels. No raw child output or metadata is logged.
+LIFECYCLE_EXIT_LABELS = {
+    40: "fixture-token", 41: "private-proc", 42: "loopback", 43: "no-new-privileges", 44: "fixture-fork",
+    **{50 + i: "primary-" + label for i, label in enumerate(("open", "file", "lease", "heartbeat", "wait", "backstop"))},
+}
+LIFECYCLE_LIVE_PHASES = ("before_pair", "after_stale_refusal")
+
+
+def require_live_wrapper(code, phase):
+    require(phase in LIFECYCLE_LIVE_PHASES, "invalid lifecycle observation phase")
+    if code is not None:
+        require(type(code) is int and -255 <= code <= 255, "invalid fixture wrapper exit status")
+        label = LIFECYCLE_EXIT_LABELS.get(code, "unclassified")
+        raise Failed(f"fixture wrapper exited before requested stop (phase={phase}, rc={code}, witness_code={label})")
+
+
 def watch_lifecycle(binary, root, run_nonce):
     require(hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"),
             "Linux pidfd is needed for owned fixture cancellation")
@@ -279,18 +296,18 @@ def watch_lifecycle(binary, root, run_nonce):
                         return observed
                     time.sleep(min(0.02, remaining()))
 
-            def live_counters():
-                require(process.poll() is None, "fixture wrapper exited before requested stop")
+            def live_counters(phase):
+                require_live_wrapper(process.poll(), phase)
                 beats = tuple(heartbeat(fd, start_nonce) for fd in fds)
                 if all(beat is not None for beat in beats) and all(lease_held(fd) for fd in fds):
                     return beats
                 return None
 
-            before = await_observation(live_counters)
+            before = await_observation(lambda: live_counters("before_pair"))
             require(not request_owned_fixture_stop(binding, stale, request), "stale fixture start was stopped")
 
             def advanced():
-                observed = live_counters()
+                observed = live_counters("after_stale_refusal")
                 return observed if observed and all(a > b for a, b in zip(observed, before, strict=True)) else None
 
             await_observation(advanced)

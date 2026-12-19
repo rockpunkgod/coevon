@@ -131,6 +131,26 @@ class EvidenceTests(unittest.TestCase):
 
 
 class LifecycleTests(unittest.TestCase):
+    def test_early_wrapper_exit_uses_only_fixed_checked_diagnostic_fields(self):
+        for phase, code, label in (("before_pair", 50, "primary-open"),
+                                   ("after_stale_refusal", 44, "fixture-fork"),
+                                   *(("after_stale_refusal", code, "unclassified") for code in range(60, 66)),
+                                   ("before_pair", 1, "unclassified"),
+                                   ("before_pair", 0, "unclassified"),
+                                   ("before_pair", -9, "unclassified")):
+            with self.subTest(phase=phase, code=code):
+                probe.require_live_wrapper(None, phase)
+                with self.assertRaises(probe.Failed) as error:
+                    probe.require_live_wrapper(code, phase)
+                self.assertEqual(str(error.exception),
+                                 f"fixture wrapper exited before requested stop (phase={phase}, rc={code}, witness_code={label})")
+        for code, phase in ((1, "foreign"), (True, "before_pair"), (256, "before_pair"),
+                            ("not numeric", "after_stale_refusal")):
+            with self.subTest(code=code, phase=phase), self.assertRaises(probe.Failed) as error:
+                probe.require_live_wrapper(code, phase)
+            self.assertIn(str(error.exception),
+                          {"invalid lifecycle observation phase", "invalid fixture wrapper exit status"})
+
     def test_opt_in_requires_exact_fresh_argument_shape(self):
         nonce = "a" * 32
         self.assertIsNone(probe.lifecycle_argument([]))

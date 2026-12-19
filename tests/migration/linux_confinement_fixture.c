@@ -92,34 +92,39 @@ static void status_fields(int *caps, int *single_pid)
 /* The host precreates two disposable fixed-size regular files in the assigned scope.
  * Each role opens its own file description after fork, holds the lease until exit,
  * and only overwrites a bounded canary record. No file is created or unlinked here. */
-static int lifecycle_role(const char *file, const char *token)
+static int lifecycle_role(int helper, const char *token)
 {
     alarm(14); /* Backstop only: longer than the observer's entire success window. */
+    /* Fixed nonzero diagnostics only; a code can never satisfy a witness. */
+    int failure = helper ? 60 : 50;
+    const char *file = helper ? "/worktree/assigned/helper.lease" : "/worktree/assigned/primary.lease";
     int fd = open(file, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
     struct stat st;
-    if (fd < 0 || fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_size != 37
-            || flock(fd, LOCK_EX | LOCK_NB) < 0) return 2;
+    if (fd < 0) return failure;
+    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_size != 37) return failure + 1;
+    if (flock(fd, LOCK_EX | LOCK_NB) < 0) return failure + 2;
 
     for (unsigned int tick = 1; tick <= 240; ++tick) {
         char record[38];
         if (snprintf(record, sizeof(record), "%s:%04u", token, tick) != 37
-                || pwrite(fd, record, 37, 0) != 37) return 2;
+                || pwrite(fd, record, 37, 0) != 37) return failure + 3;
         struct timespec left = {.tv_sec = 0, .tv_nsec = 100000000};
         while (nanosleep(&left, &left) < 0) {
-            if (errno != EINTR) return 2;
+            if (errno != EINTR) return failure + 4;
         }
     }
-    return 2;
+    return failure + 5;
 }
 
 static int lifecycle(const char *token)
 {
-    if (strlen(token) != 32 || strspn(token, "0123456789abcdef") != 32
-            || !own_proc() || only_loopback() != 1 || prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0) != 1) return 2;
+    if (strlen(token) != 32 || strspn(token, "0123456789abcdef") != 32) return 40;
+    if (!own_proc()) return 41;
+    if (only_loopback() != 1) return 42;
+    if (prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0) != 1) return 43;
     pid_t helper = fork();
-    if (helper < 0) return 2;
-    return lifecycle_role(helper == 0 ? "/worktree/assigned/helper.lease"
-                                     : "/worktree/assigned/primary.lease", token);
+    if (helper < 0) return 44;
+    return lifecycle_role(helper == 0, token);
 }
 
 
