@@ -20,7 +20,7 @@ fn ledger_seed_recreates_all_six_window_cases() {
     let root = dunce::canonicalize(temp.path()).unwrap().join("fx");
     // Window scripts create this empty directory before invoking the example.
     fs::create_dir(&root).unwrap();
-    let output = seed::generate(&root).unwrap();
+    let output = seed::generate(&root, false).unwrap();
     assert_eq!(output.lines().count(), 1);
     let manifest: Value = serde_json::from_str(&output).unwrap();
     let project = root.join("project");
@@ -288,5 +288,50 @@ fn ledger_seed_recreates_all_six_window_cases() {
         .unwrap()
         .is_empty());
     // Repeated seeding must not overwrite a previous run.
-    assert!(seed::generate(&root).is_err());
+    assert!(seed::generate(&root, false).is_err());
+}
+
+#[test]
+fn opt_in_ledger_seed_creates_two_isolated_lifecycle_tasks() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(temp.path()).unwrap().join("fx");
+    let spec: Value = serde_json::from_str(&seed::generate(&root, true).unwrap()).unwrap();
+    let fixtures = spec["fixtures"].as_array().unwrap();
+    assert_eq!(fixtures.len(), 8);
+    let cases: BTreeMap<_, _> = fixtures
+        .iter()
+        .map(|f| (f["case"].as_str().unwrap(), f["id"].as_str().unwrap()))
+        .collect();
+    let orphan_folder = root.join("tasks").join(cases["orphan"]);
+    let returned_folder = root.join("tasks").join(cases["returned"]);
+    assert_ne!(orphan_folder, returned_folder);
+    let orphan = TaskHost::open(&orphan_folder).unwrap().state().unwrap();
+    assert_eq!(orphan.attempt(), 1);
+    assert_eq!(orphan.active(), Some("build"));
+    assert!(orphan.deliveries().is_empty() && orphan.receipt().is_none());
+    let returned = TaskHost::open(&returned_folder).unwrap().state().unwrap();
+    assert_eq!(returned.attempt(), 1);
+    assert_eq!(returned.active(), None);
+    assert!(!returned.reviews()["build"].passed && returned.receipt().is_none());
+    for (folder, name, contents) in [
+        (
+            orphan_folder,
+            "orphan.txt",
+            "synthetic interrupted work: orphan\n",
+        ),
+        (
+            returned_folder,
+            "returned.txt",
+            "synthetic delivery: returned\n",
+        ),
+    ] {
+        assert_eq!(
+            fs::read_to_string(folder.join("work").join(name)).unwrap(),
+            contents
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("project").join(name)).unwrap(),
+            "synthetic Git baseline\n"
+        );
+    }
 }

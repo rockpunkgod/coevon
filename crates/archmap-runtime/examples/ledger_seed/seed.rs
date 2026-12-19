@@ -22,11 +22,12 @@ const CASES: [&str; 5] = [
     "out-of-scope",
     "not-applicable",
 ];
+const LIFECYCLE_CASES: [&str; 2] = ["orphan", "returned"];
 const BASELINE: &str = "synthetic Git baseline\n";
 
-fn initialize_repo(repo: &Path, title: &str) -> Result<()> {
+fn initialize_repo(repo: &Path, title: &str, cases: &[&str]) -> Result<()> {
     fs::create_dir_all(repo.join("docs"))?;
-    let nodes: Vec<_> = CASES
+    let nodes: Vec<_> = cases
         .iter()
         .enumerate()
         .map(|(index, case)| {
@@ -39,7 +40,7 @@ fn initialize_repo(repo: &Path, title: &str) -> Result<()> {
         serde_json::to_vec(&json!({"schema": 2, "project": title,
             "stages": [{"id": "B", "name": "任务证据", "main": true, "nodes": nodes}]}))?,
     )?;
-    for case in CASES {
+    for case in cases {
         fs::write(repo.join(format!("{case}.txt")), BASELINE)?;
     }
     git::run(repo, &["init", "-q", "-b", "qa-ledger"])?;
@@ -195,8 +196,7 @@ fn run_fixture_test(
     Ok(())
 }
 
-fn create_task(repo: &Path, tasks: &Path, case: &str, index: usize) -> Result<Value> {
-    let name = CASES[index];
+fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) -> Result<Value> {
     let file = format!("{name}.txt");
     let step = format!("B{}", index + 1);
     let test = format!("{name}-check");
@@ -223,7 +223,7 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, index: usize) -> Result<Va
                 files: files.clone(),
                 depends_on: BTreeSet::new(),
                 reviewer: "audit".into(),
-                required_tests: if name == "not-applicable" {
+                required_tests: if matches!(name, "not-applicable" | "orphan" | "returned") {
                     BTreeSet::new()
                 } else {
                     BTreeSet::from([test.clone()])
@@ -264,6 +264,15 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, index: usize) -> Result<Va
         "fixture_started",
         json!({"case": name}),
     )?;
+    if name == "orphan" {
+        // Leave an active journal entry and a partial edit, but no live worker or
+        // writer lease. The packaged window must ask the real host to recover it.
+        fs::write(
+            work.repo.join(&file),
+            "synthetic interrupted work: orphan\n",
+        )?;
+        return Ok(json!({"case": case, "id": id}));
+    }
     fs::write(
         work.repo.join(&file),
         format!("synthetic delivery: {name}\n"),
@@ -330,10 +339,19 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, index: usize) -> Result<Va
             )?;
         }
     }
+    if name == "returned" {
+        host.manual_review(
+            STAGE,
+            &host.review_snapshot()?,
+            "Synthetic reviewer returned this delivery.",
+            false,
+            &[],
+        )?;
+    }
     Ok(json!({"case": case, "id": id}))
 }
 
-pub fn generate(root: &Path) -> Result<String> {
+pub fn generate(root: &Path, lifecycle: bool) -> Result<String> {
     fs::create_dir_all(root)?;
     let root = dunce::canonicalize(root)?;
     if fs::read_dir(&root)?.next().is_some() {
@@ -343,13 +361,23 @@ pub fn generate(root: &Path) -> Result<String> {
     let foreign = root.join("foreign");
     let tasks = root.join("tasks");
     fs::create_dir(&tasks)?;
-    initialize_repo(&project, "RC7 任务台账验收")?;
-    initialize_repo(&foreign, "RC7 外部项目对照")?;
-    let mut fixtures = Vec::new();
-    for (index, case) in CASES.iter().enumerate() {
-        fixtures.push(create_task(&project, &tasks, case, index)?);
+    let mut cases = CASES.to_vec();
+    if lifecycle {
+        cases.extend(LIFECYCLE_CASES);
     }
-    fixtures.push(create_task(&foreign, &tasks, "foreign", 4)?);
+    initialize_repo(&project, "RC7 任务台账验收", &cases)?;
+    initialize_repo(&foreign, "RC7 外部项目对照", &CASES)?;
+    let mut fixtures = Vec::new();
+    for (index, case) in cases.into_iter().enumerate() {
+        fixtures.push(create_task(&project, &tasks, case, case, index)?);
+    }
+    fixtures.push(create_task(
+        &foreign,
+        &tasks,
+        "foreign",
+        "not-applicable",
+        4,
+    )?);
     Ok(serde_json::to_string(&json!({
         "fixtures": fixtures, "tasks": tasks, "map": project.join("docs/arch-map.json"),
         "project": project,
