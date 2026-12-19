@@ -50,3 +50,22 @@ steps through the native queue, excludes one, opens a review for the remaining
 step, and cancels. It checks that the original HEAD, working tree, and worktree
 count are unchanged. It does not run a model, approve a review, claim native
 executor confinement, or test Retina/accessibility on physical hardware.
+
+For the **independent final review and integration** smoke, Xcode's XCTest UI
+runner opens the exact extracted app by URL. Close other running copies of
+Coevon first. Run this from the repository on a Mac with a GUI session:
+
+~~~sh
+cargo build --locked --offline -p archmap-runtime --example ledger_seed
+sh desktop/macos/workflow_smoke.sh "/absolute/path/to/Coevon.app" "$PWD/target/debug/examples/ledger_seed"
+~~~
+
+The fixture has multiple real Git worktrees, a second project that must stay
+invisible, and a delivery edited after its test and review. Through native
+controls, the test selects the actual tasks, reads existing test evidence,
+rejects stale evidence, and uses the independent **manual** review role on a
+fresh delivery. Acceptance creates only a preview. Discarding a preview or
+opening the integration sheet must leave the checkout untouched; only the
+final explicit confirmation may commit the one reviewed file. Separate
+read-only Git and journal checks enforce each boundary. Everything happens in
+a temporary fixture. This does not run a provider or prove Unix confinement.
