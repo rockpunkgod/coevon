@@ -178,8 +178,8 @@ worktrees in the disposable test home. No user checkout or remote is involved.
 - Both children must actually write their own different fixed marker via the
   assigned FD before the positive progress signal. The host independently
   reads both original output inodes after the refusal cases, before and
-  after stopping A, and after B finishes, so a stray early write cannot be
-  hidden by the later round. The outer checker verifies exact changed bytes
+  after stopping A, and both before and after B finishes. A stray early
+  write cannot be hidden by the later round. The outer checker verifies exact changed bytes
   at only those two output inodes; material, neighbors, modes, original
   Git HEADs, refs, indexes, and worktree registration stay unchanged.
 
@@ -203,6 +203,7 @@ available; they don't run the Darwin XPC service):
     python3 -I -B desktop/macos/xpc_fixture/test_owned_child.py
     python3 -I -B desktop/macos/xpc_fixture/test_owned_child_preview.py
     python3 -I -B desktop/macos/xpc_fixture/test_scoped_files.py
+    python3 -I -B desktop/macos/xpc_fixture/test_scoped_files_preview.py
 
 The second command exercises the original workflow receipt verifier. The third
 runs real local direct-child/pipe checks, including rejection of natural exit,

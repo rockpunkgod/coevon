@@ -343,6 +343,10 @@ static xpc_object_t exercise_lifecycle(xpc_connection_t connection,
 #ifdef FIXTURE_OWNED_CHILD
     if (!child_watch_live(&b, service_pid)) goto end;
 #endif
+#ifdef FIXTURE_SCOPED_FILES
+    *failed = "xpc-scoped-file-checkpoint";
+    if (!scoped_checkpoint(true, true)) goto end;
+#endif
     *failed = "xpc-lifecycle-finish";
     done = lifecycle_send(connection, LIFECYCLE_FINISH, 2, -1);
     if (!lifecycle_reply(done, service_pid, 2, LIFECYCLE_FINISHED, LIFECYCLE_SIZE, 1)
