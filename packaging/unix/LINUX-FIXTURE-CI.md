@@ -48,8 +48,13 @@ does not publish Pages or release assets, and never enables providers.
   turns overflow into verified evidence.
 - Budgets for a first trial: 15 min bootstrap, 5 min measurement, 40 min job cap with separate step caps.
   Budget assumes roughly 0.6 GB image transfer per job, one local copy, a
-  disposable overlay and two 2.5 GiB, two-vCPU TCG boots. These are planning
-  limits, not measured durations. A timeout or incomplete run stays red.
+  disposable overlay and two sequential 2.5 GiB TCG boots. x64 stays at two
+  vCPUs; the bounded ARM comparison uses four multi-threaded TCG vCPUs and
+  refuses to start if runtime CPU affinity exposes fewer than four. The
+  previous ARM attempt reached stock Fedora's device timeouts before udev
+  coldplug completed. Additional CPU capacity is a hypothesis, not a
+  demonstrated fix. No boot, measurement, or job timeout is extended; any
+  timeout or incomplete run stays red.
 
 ## Trigger, trust and retention
 

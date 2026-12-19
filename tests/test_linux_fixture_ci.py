@@ -32,7 +32,10 @@ class TwoBootContract(unittest.TestCase):
                 for bootstrap in (False, True):
                     args = ci.qemu_args(arch, Path("guest file,1.qcow2"), Path("seed.json"), bootstrap=bootstrap)
                     self.assertEqual(args[args.index("-serial") + 1], "stdio")
-                    self.assertEqual(args[args.index("-accel") + 1], "tcg")
+                    self.assertEqual(args[args.index("-accel") + 1],
+                                     "tcg,thread=multi" if arch == "aarch64" else "tcg")
+                    self.assertEqual(args[args.index("-smp") + 1], "4" if arch == "aarch64" else "2")
+                    self.assertEqual(args[args.index("-m") + 1], "2560")
                     self.assertEqual(args[args.index("-monitor") + 1], "none")
                     self.assertFalse(any(x in args for x in ("-enable-kvm", "-virtfs", "-fsdev")))
                     self.assertFalse(any("hostfwd" in x or "guestfwd" in x or "vsock" in x for x in args))
@@ -48,6 +51,13 @@ class TwoBootContract(unittest.TestCase):
                         nic = args[args.index("-nic") + 1]
                         self.assertTrue(nic.startswith("user,") if bootstrap else nic == "none")
                         self.assertFalse(any("romfile=" in x for x in args))
+
+    def test_arm_capacity_must_be_available_before_the_bounded_comparison(self):
+        for available in (0, 2, 3):
+            with self.subTest(available=available), self.assertRaisesRegex(ValueError, "requires 4 available"):
+                ci.check_runner_cpu_capacity("aarch64", available)
+        ci.check_runner_cpu_capacity("aarch64", 4)
+        ci.check_runner_cpu_capacity("x86_64", 2)
 
     def test_bootstrap_seed_never_contains_fixture_and_keeps_signatures(self):
         seed = ci.boot_seed("f" * 32)

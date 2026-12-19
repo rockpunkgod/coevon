@@ -26,6 +26,7 @@ ARCHES = {"x86_64": ("/usr/bin/qemu-system-x86_64", "q35", None),
 ARM_BOOT_NIC_ROM = Path("/usr/lib/ipxe/qemu/efi-virtio.rom")
 BOOT_PREFIX = "COEVON-FEDORA-BOOTSTRAP "
 BOOT_SECONDS, MEASURE_SECONDS = 900, 300
+GUEST_CPUS = {"x86_64": 2, "aarch64": 4}
 PREVIEW = "refs/heads/codex/coevon-native-max-20261218"
 MAC = "52:54:00:13:45:01"
 ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
@@ -128,13 +129,22 @@ def boot_seed(nonce):
             "network-config": json.dumps(network, sort_keys=True) + "\n"}
 
 
+def check_runner_cpu_capacity(arch, available):
+    if arch == "aarch64":
+        require(available >= GUEST_CPUS[arch],
+                f"ARM fixture comparison requires {GUEST_CPUS[arch]} available runner CPUs, found {available}")
+
+
 def qemu_args(arch, overlay, seed, *, bootstrap):
     qemu, machine, bios = ARCHES[arch]
     # JSON blockdev options protect exact paths even when a path contains spaces or commas.
     def block(name, driver, path, readonly):
         return json.dumps({"driver": driver, "node-name": name, "read-only": readonly,
                            "file": {"driver": "file", "filename": str(path), "read-only": readonly}})
-    args = [qemu, "-machine", machine, "-accel", "tcg", "-cpu", "max", "-m", "2560", "-smp", "2",
+    accel = "tcg,thread=multi" if arch == "aarch64" else "tcg"
+    # A single ARM capacity comparison: same emulator, image and time bounds.
+    args = [qemu, "-machine", machine, "-accel", accel, "-cpu", "max", "-m", "2560",
+             "-smp", str(GUEST_CPUS[arch]),
             "-nodefaults", "-no-user-config", "-no-reboot", "-display", "none", "-monitor", "none",
             "-serial", "stdio",
             "-blockdev", block("guest", "qcow2", overlay, False),
@@ -274,7 +284,8 @@ def host_provenance(qemu, arch, bios):
             "version": query("/usr/bin/dpkg-query", "-W", "-f=${Version}", "ipxe-qemu"),
         }
     return {"qemu": query(qemu, "--version").splitlines()[0], "firmware": firmware,
-            "machine": platform.machine(), "kernel": platform.release()}
+            "machine": platform.machine(), "kernel": platform.release(),
+            "runner_cpu_affinity_count": len(os.sched_getaffinity(0))}
 
 
 def main():
@@ -320,7 +331,9 @@ def main():
         evidence.mkdir()
         owns_evidence = True
         write_json(evidence / "plan.json", plan)
-        write_json(evidence / "host.json", host_provenance(qemu, arch, bios))
+        host = host_provenance(qemu, arch, bios)
+        write_json(evidence / "host.json", host)
+        check_runner_cpu_capacity(arch, host["runner_cpu_affinity_count"])
         with args.image.open("rb") as stream, base.open("xb") as local:
             # A pinned vendor image is under 650 MiB; bound disk use on the runner.
             remaining = 700 * 1024 * 1024
