@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,7 +34,8 @@ static int loopback(unsigned short port, const char *nonce, const char *role) {
     addr.sin_len = sizeof addr;
 #endif
     addr.sin_port = htons(port);
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    /* Darwin hides the BSD INADDR_LOOPBACK constant in strict POSIX mode. */
+    if (inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr) != 1) return EINVAL;
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return errno;
     int result = 0;
