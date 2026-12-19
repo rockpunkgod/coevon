@@ -133,6 +133,7 @@ jobs:
           sh desktop/macos/smoke.sh "$BUNDLE/Coevon.app"
           sh desktop/macos/workflow_smoke.sh "$BUNDLE/Coevon.app" "$PWD/target/debug/examples/ledger_seed"
       - name: Record disposable confinement diagnostics (provider execution remains disabled)
+        id: confinement
         timeout-minutes: 5
         run: |
           python3 -I -B tests/test_native_confinement_result.py
@@ -145,9 +146,21 @@ jobs:
           report="$RUNNER_TEMP/native-dist/confinement-$NATIVE_LABEL.json"
           rc=0
           python3 -I -B "$probe" > "$report" || rc=$?
+          if [[ -s "$report" ]]; then
+            printf 'raw_report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          fi
           cat "$report"
           python3 -I -B packaging/unix/check_confinement_result.py "$report" "$rc" "$NATIVE_LABEL"
-      - uses: actions/upload-artifact@v4
+      - name: Retain failed confinement evidence (no application package)
+        if: ${{ failure() && steps.confinement.outcome == 'failure' && steps.confinement.outputs.raw_report != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: confinement-diagnostic-failure-${{ matrix.label }}
+          if-no-files-found: error
+          path: ${{ steps.confinement.outputs.raw_report }}
+      - name: Upload the desktop preview package
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
         with:
           name: native-preview-${{ matrix.label }}
           if-no-files-found: error
