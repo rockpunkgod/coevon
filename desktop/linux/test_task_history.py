@@ -1,0 +1,249 @@
+"""Offline GTK client protocol regression; no display, worker or broker needed.
+
+Run with /usr/bin/python3 -B desktop/linux/test_task_history.py (requires GTK 3 GI).
+The transport is scripted to publish host-v1 state before each reply. Use
+native GTK CI with the actual host for independent widget/host verification.
+"""
+import copy
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+from coevon_desktop import Window
+
+
+class Transport:
+    def __init__(self):
+        self.calls = []
+        self.ready, self.closed = True, False
+
+    def call(self, method, params):
+        if method not in {"openTask", "stageDiff", "taskDiff", "taskLog"}:
+            raise AssertionError(f"Unexpected request: {method}")
+        self.calls.append((method, params))
+        return len(self.calls)
+
+
+class Client:
+    """Exercise the real handlers with a scripted transport and no paint loop."""
+    action, on_message = Window.action, Window.on_message
+    history_binding, delivery_options = Window.history_binding, Window.delivery_options
+    request_delivery_diff, finish_delivery_diff = Window.request_delivery_diff, Window.finish_delivery_diff
+    can_page_activity, read_task_log = Window.can_page_activity, Window.read_task_log
+    show_task, task_binding, stage_binding = Window.show_task, Window.task_binding, Window.stage_binding
+    task_id, project_binding = Window.task_id, Window.project_binding
+    interactive, connected = Window.interactive, Window.connected
+    selected, selection_changed = Window.selected, Window.selection_changed
+
+    def __init__(self, project):
+        self.project = {"map": str(project / "map.json"), "repo": str(project), "revision": "project"}
+        self.host = Transport()
+        self.task = self.host_task = self.review = self.pending_action = self.opening_task = None
+        self.delivery_query = self.delivery_diff = None
+        self.revert_epoch = 0
+        self.waiting_for_dispatch = False
+        self.selected_id = "first"
+        self.selection = SimpleNamespace(
+            get_selected=lambda: ([[self.selected_id]], 0) if self.selected_id else ([], None),
+        )
+        self.delivery_button = SimpleNamespace(get_sensitive=self.interactive)
+        self.status = SimpleNamespace(set_text=lambda message: setattr(self, "notice", message))
+        self.log_buttons = {key: self.delivery_button for key in ("latest", "newer", "older", "earliest")}
+        self.detail_text = ""
+
+    def controls(self):
+        pass
+
+    def show_details(self, text):
+        self.detail_text = text
+
+    def render_page(self):
+        self.show_task(self.task)
+
+    def state(self, task):
+        self.on_message({"event": "state", "scope": "task", "data": copy.deepcopy(task)})
+
+    def reply(self, error=None):
+        message = {"id": len(self.host.calls)}
+        message.update({"error": error} if error else {"result": None})
+        self.on_message(message)
+
+    def read_delivery(self, stage):
+        self.request_delivery_diff(self.history_binding(), stage, self.delivery_options()[stage])
+
+    def select(self, id_):
+        self.selected_id = id_
+        self.selected(self.selection)
+
+
+class HistoryTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix="coevon 历史 ")
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name)
+        self.repo = root / "original"
+        self.repo.mkdir()
+        self.git(self.repo, "init", "-q")
+        (self.repo / "shared.txt").write_text("original\n", encoding="utf-8")
+        self.git(self.repo, "add", "--", "shared.txt")
+        self.git(self.repo, "commit", "-qm", "isolated history fixture")
+        self.one, self.two = root / "worktree one", root / "工作树二"
+        for number, tree in enumerate((self.one, self.two)):
+            self.git(self.repo, "worktree", "add", "-qd", str(tree))
+            (tree / "shared.txt").write_text(f"pending worktree {number}\n", encoding="utf-8")
+        self.before = self.git_guard()
+        self.addCleanup(lambda: self.assertEqual(self.git_guard(), self.before))
+        self.client = Client(self.repo)
+        self.client.state(self.task())
+
+    @staticmethod
+    def git(repo, *args):
+        # A developer's GIT_DIR, GIT_INDEX_FILE, config overrides or worktree
+        # must never leak into disposable fixture commands.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_OPTIONAL_LOCKS="0")
+        return subprocess.check_output(
+            ["git", "-C", str(repo), "-c", f"core.hooksPath={os.devnull}", "-c", "user.name=Fixture",
+             "-c", "user.email=fixture@example.invalid", *args], env=env,
+        )
+
+    def git_guard(self):
+        def evidence(tree):
+            index = self.git(tree, "rev-parse", "--git-path", "index").decode().strip()
+            return (self.git(tree, "rev-parse", "HEAD"), (tree / index).read_bytes(),
+                    (tree / "shared.txt").read_bytes())
+        return tuple(evidence(tree) for tree in (self.repo, self.one, self.two))
+
+    @staticmethod
+    def delta(value, truncated=False):
+        return {"files": ["shared.txt"], "diff": f"--- shared.txt\n+++ shared.txt\n@@ -1 +1 @@\n-original\n+{value}\n",
+                "truncated": truncated}
+
+    def task(self, diff=None, *, stamp="current-proof", attempt=1, second=False):
+        return {
+            "id": "second" if second else "first", "attempt": attempt,
+            "path": str(self.two if second else self.one), "changes": diff or self.delta("current"),
+            "stamp": stamp, "stages": [
+                {"id": stage, "state": "delivered", "expected": "review" if stage == "B" else None,
+                 "delivery": {"snapshot": f"{stage}-{attempt}", "hasDiff": True, "files": ["shared.txt"]}}
+                for stage in ("A", "B")
+            ],
+        }
+
+    def test_a_b_same_file_never_authorizes_review(self):
+        client = self.client
+        self.assertTrue(client.stage_binding())
+        for stage in ("A", "B"):
+            client.read_delivery(stage)
+            self.assertEqual(client.host.calls[-1], ("stageDiff", {"stage": stage}))
+            client.state(self.task(self.delta(f"historical-{stage}", stage == "B"), stamp=None))
+            self.assertNotIn(f"+historical-{stage}", client.detail_text)
+            client.reply()
+            self.assertIn(f"Saved delivery diff · {stage} (round 1)", client.detail_text)
+            self.assertIn(f"+historical-{stage}", client.detail_text)
+            self.assertNotIn("+current", client.detail_text)
+            self.assertIsNone(client.stage_binding())
+        self.assertIn("(truncated)", client.detail_text)
+        client.action("taskDiff")
+        client.state(self.task())
+        client.reply()
+        self.assertIn("+current", client.detail_text)
+        self.assertNotIn("+historical-", client.detail_text)
+        self.assertTrue(client.stage_binding())
+
+    def test_dialog_scope_change_and_delayed_round_reply(self):
+        client = self.client
+        scope, delivery = client.history_binding(), client.delivery_options()["A"]
+        client.selected_id = "second"
+        client.state(self.task(second=True))
+        client.request_delivery_diff(scope, "A", delivery)
+        self.assertEqual(client.host.calls, [])
+        client.read_delivery("A")
+        client.state(self.task(self.delta("unrelated-old-round"), stamp=None, attempt=2, second=True))
+        client.reply()
+        self.assertNotIn("+unrelated-old-round", client.detail_text)
+        self.assertNotIn("Saved delivery diff", client.detail_text)
+        self.assertIsNone(client.stage_binding())
+
+    def test_ack_with_unexpected_stamp_stays_read_only_until_reload(self):
+        client = self.client
+        client.read_delivery("A")
+        client.state(self.task(self.delta("unexpected-stamped-output"), stamp="not-a-review"))
+        client.reply()
+        self.assertNotIn("+unexpected-stamped-output", client.detail_text)
+        self.assertIsNone(client.stage_binding())
+        client.action("taskDiff")
+        client.state(self.task())
+        client.reply()
+        self.assertIsNotNone(client.stage_binding())
+
+    def test_deselect_reopen_same_task_and_retry_keep_historical_provenance(self):
+        client = self.client
+        delivered = self.task(self.delta("retained-delivery-A"), stamp=None)
+        client.read_delivery("A")
+        client.state(delivered)
+        client.reply()
+        client.select(None)
+        self.assertNotIn("retained-delivery-A", client.detail_text)
+        client.select("first")
+        self.assertEqual(client.host.calls[-1], ("openTask", {"id": "first"}))
+        # keep_changes may retain identical state and produce no state event.
+        client.reply()
+        self.assertIn("Saved delivery diff · A", client.detail_text)
+        self.assertIn("+retained-delivery-A", client.detail_text)
+        self.assertNotIn("Current worktree changes", client.detail_text)
+        self.assertIsNone(client.stage_binding())
+        client.read_delivery("A")
+        client.reply(error="Could not read delivery")
+        self.assertIn("Saved delivery diff · A", client.detail_text)
+        client.read_delivery("A")
+        client.reply()  # Retrying the same diff need not emit new state either.
+        self.assertIn("Saved delivery diff · A", client.detail_text)
+        self.assertIsNone(client.stage_binding())
+        client.action("taskDiff")
+        client.state(self.task())
+        client.reply()
+        self.assertIn("Current worktree changes", client.detail_text)
+        self.assertNotIn("retained-delivery-A", client.detail_text)
+        self.assertIsNotNone(client.stage_binding())
+
+    def test_lost_provenance_never_claims_current_changes(self):
+        client = self.client
+        client.state(self.task(self.delta("unbound-delivery"), stamp=None))
+        self.assertIn("Read-only change preview (no review stamp)", client.detail_text)
+        self.assertNotIn("Current worktree changes", client.detail_text)
+        self.assertIsNone(client.stage_binding())
+
+    def test_log_uses_host_directions_without_arming_any_action(self):
+        client = self.client
+        task = self.task()
+        task["log"] = {"page": 1, "pages": 3, "newer": False, "older": True,
+                       "rows": [{"title": "newest from B", "facts": "Round 2 · B"}]}
+        client.state(task)
+        client.read_task_log("newer")
+        self.assertEqual(client.host.calls, [])
+        client.read_task_log("older")
+        self.assertEqual(client.host.calls, [("taskLog", {"page": "older"})])
+        task["log"].update(page=2, newer=True,
+                           rows=[{"title": "old review", "facts": "Round 1 · A", "payload": "raw payload"}])
+        client.state(task)
+        client.reply()
+        self.assertIn("Earlier task activity · page 2 of 3", client.detail_text)
+        self.assertIn("Round 1 · A · old review", client.detail_text)
+        self.assertNotIn("raw payload", client.detail_text)
+        task["log"]["page"] = 1  # A v1 host refresh can retain old rows but reset numbering.
+        client.state(task)
+        self.assertNotIn("page 1 of 3", client.detail_text)
+        self.assertNotIn("Latest task activity", client.detail_text)
+        for page in ("earliest", "latest", "newer"):
+            client.read_task_log(page)
+            self.assertEqual(client.host.calls[-1], ("taskLog", {"page": page}))
+            client.reply()
+        self.assertTrue(client.stage_binding())
+
+
+if __name__ == "__main__":
+    unittest.main()

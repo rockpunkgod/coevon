@@ -238,6 +238,8 @@ class Window(Gtk.ApplicationWindow):
         self.extensions = None
         self.pending_action = None
         self.opening_task = None
+        self.delivery_query = None
+        self.delivery_diff = None
         self.revert_epoch = 0
         self.waiting_for_dispatch = False
         self.steps_binding = None
@@ -314,6 +316,16 @@ class Window(Gtk.ApplicationWindow):
         self.round_button.set_no_show_all(True)
         self.revert_button = self.button(lifecycle, "Prepare revert", self.revert_merge)
         self.revert_button.set_no_show_all(True)
+        history = Gtk.Box(spacing=8)
+        worktrees.pack_start(history, False, False, 0)
+        self.delivery_button = self.button(history, "Stage delivery diff…", self.read_delivery_diff)
+        self.delivery_button.set_tooltip_text("Read the saved diff from a stage's delivery, not current changes")
+        history.pack_start(Gtk.Label(label="Task activity:"), False, False, 0)
+        self.log_buttons = {
+            page: self.button(history, label, lambda *_, page=page: self.read_task_log(page))
+            for page, label in (("latest", "Newest"), ("newer", "Newer"),
+                                ("older", "Older"), ("earliest", "Oldest"))
+        }
         self.summary = Gtk.Label(label="No project open", xalign=0, selectable=True)
         self.summary.set_line_wrap(True)
         box.pack_start(self.summary, False, False, 0)
@@ -409,6 +421,7 @@ class Window(Gtk.ApplicationWindow):
         if request_id is not None:
             self.pending_action = (request_id, method)
             self.controls()
+            return request_id
 
     def start(self):
         if self.host and not self.host.closed:
@@ -433,6 +446,8 @@ class Window(Gtk.ApplicationWindow):
         self.steps_problem = ""
         self.pending_action = None
         self.opening_task = None
+        self.delivery_query = None
+        self.delivery_diff = None
         self.waiting_for_dispatch = False
         self.set_strict_indicator(False)
         self.step_rows.clear()
@@ -528,6 +543,12 @@ class Window(Gtk.ApplicationWindow):
                 self.set_strict_indicator(self.strict_enabled())
             if method == "freezeReview" and msg.get("error"):
                 self.waiting_for_dispatch = False
+            if method == "stageDiff":
+                self.finish_delivery_diff(msg.get("error"))
+            if method == "taskDiff" and not msg.get("error"):
+                self.delivery_diff = None
+            if method in ("stageDiff", "taskDiff"):
+                self.render_page()
             self.controls()
         if self.opening_task and msg.get("id") == self.opening_task[0]:
             _, task_id = self.opening_task
@@ -548,6 +569,7 @@ class Window(Gtk.ApplicationWindow):
         self.opening_task = None
         self.host_task = None
         self.task = None
+        self.delivery_diff = None
         self.selection.handler_block(self.selection_handler)
         try:
             self.selection.unselect_all()
@@ -1007,7 +1029,7 @@ class Window(Gtk.ApplicationWindow):
     def task_binding(self):
         task = self.task or {}
         model, selection = self.selection.get_selected()
-        if selection is None or self.review or not task.get("stamp"):
+        if selection is None or self.review or self.delivery_diff is not None or not task.get("stamp"):
             return None
         if model[selection][0] != task.get("id") or type(task.get("attempt")) is not int:
             return None
@@ -1045,6 +1067,101 @@ class Window(Gtk.ApplicationWindow):
         self.revert_button.set_sensitive(bool(strict and revert))
         if revert:
             self.revert_button.set_label("Prepare revert" if revert[-1] is None else "Review revert…")
+        self.delivery_button.set_sensitive(bool(live and self.delivery_options()))
+        for page, button in self.log_buttons.items():
+            button.set_sensitive(bool(live and self.can_page_activity(page)))
+
+    def history_binding(self):
+        """Unlike acceptance, a read of historical evidence needs no diff stamp."""
+        task, project = self.task, self.project_binding()
+        if (not project or not task or task is not self.host_task or self.opening_task or self.review
+                or not task.get("id") or task["id"] != self.task_id() or not task.get("path")
+                or type(task.get("attempt")) is not int or task["attempt"] < 1):
+            return None
+        return project, task["id"], task["attempt"], task["path"]
+
+    def delivery_options(self):
+        if not self.history_binding() or self.task.get("running") or self.task.get("merge"):
+            return {}
+        options = {}
+        for stage in self.task.get("stages") or []:
+            delivery = stage.get("delivery") or {}
+            files, snapshot = delivery.get("files"), delivery.get("snapshot")
+            if (delivery.get("hasDiff") is True and isinstance(snapshot, str) and snapshot
+                    and isinstance(files, list) and all(isinstance(file, str) for file in files)
+                    and stage.get("id")):
+                options[stage["id"]] = snapshot, tuple(files)
+        return options
+
+    def read_delivery_diff(self, *_):
+        scope, options = self.history_binding(), self.delivery_options()
+        if not scope or not options or not self.delivery_button.get_sensitive():
+            return
+        _, task, attempt, path = scope
+        dialog = Gtk.Dialog(title="Read stage delivery diff", transient_for=self, modal=True)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("_Read saved diff", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        panel = dialog.get_content_area()
+        panel.set_spacing(8)
+        panel.set_border_width(12)
+        panel.pack_start(Gtk.Label(label=f"Task: {task} · Round {attempt}\nWorktree: {path}",
+                                   xalign=0, wrap=True, selectable=True), False, False, 0)
+        choice = Gtk.ComboBoxText()
+        for stage in options:
+            choice.append(stage, stage)
+        choice.set_active(0)
+        label = Gtk.Label(label="_Stage with a saved diff", use_underline=True, xalign=0)
+        label.set_mnemonic_widget(choice)
+        panel.pack_start(label, False, False, 0)
+        panel.pack_start(choice, False, False, 0)
+        dialog.show_all()
+        try:
+            confirmed = dialog.run() == Gtk.ResponseType.ACCEPT
+            stage = choice.get_active_id()
+        finally:
+            dialog.destroy()
+        if confirmed and stage in options:
+            self.request_delivery_diff(scope, stage, options[stage])
+
+    def request_delivery_diff(self, scope, stage, delivery):
+        if (scope is None or delivery is None or scope != self.history_binding()
+                or self.delivery_options().get(stage) != delivery
+                or not self.delivery_button.get_sensitive()):
+            self.status.set_text("The task, round or delivery changed. Select the stage again.")
+            return
+        if self.action("stageDiff", {"stage": stage}) is not None:
+            self.delivery_query = scope, stage, delivery
+            self.render_page()
+
+    def finish_delivery_diff(self, error):
+        query, self.delivery_query = self.delivery_query, None
+        if error or not query:
+            return
+        scope, stage, delivery = query
+        task = self.task or {}
+        changes = task.get("changes")
+        # Host v1 publishes the new task state before the matching reply. Both
+        # diff methods use task.changes, but stageDiff clears the review stamp.
+        # Never label an unrelated (or stamped current) preview as a delivery.
+        valid = (scope == self.history_binding() and delivery == self.delivery_options().get(stage)
+                 and task.get("stamp") is None and isinstance(changes, dict)
+                 and isinstance(changes.get("files"), list) and tuple(changes["files"]) == delivery[1]
+                 and isinstance(changes.get("diff"), str) and type(changes.get("truncated")) is bool)
+        self.delivery_diff = scope, stage, delivery, copy.deepcopy(changes) if valid else None
+        if not valid:
+            self.status.set_text("The saved delivery no longer matches the selected task. Read it again.")
+
+    def can_page_activity(self, page):
+        if not self.history_binding():
+            return False
+        log = self.task.get("log") or {}
+        return (page in ("latest", "newer") and log.get("newer") is True
+                or page in ("older", "earliest") and log.get("older") is True)
+
+    def read_task_log(self, page):
+        if self.can_page_activity(page) and self.log_buttons[page].get_sensitive():
+            self.action("taskLog", {"page": page})
 
     def revert_binding(self):
         task = self.task or {}
@@ -1528,8 +1645,20 @@ class Window(Gtk.ApplicationWindow):
             if delivery:
                 indexed.append(str(delivery.get("note") or ""))
                 indexed.extend(delivery.get("files") or [])
-        for row in (data.get("log") or {}).get("rows", [])[-40:]:
-            indexed.append(" ".join(str(row.get(key) or "") for key in ("time", "title", "detail")))
+        log = data.get("log") or {}
+        if log.get("rows"):
+            heading = "Earlier task activity" if log.get("newer") else "Latest task activity"
+            page, pages = log.get("page"), log.get("pages")
+            # Host v1 can preserve old rows on refresh without preserving the
+            # page number. Use the direction flags if the numbers disagree.
+            if (type(page) is int and type(pages) is int and 1 <= page <= pages
+                    and (page > 1) == log.get("newer") and (page < pages) == log.get("older")):
+                heading += f" · page {page} of {pages}"
+            indexed.append("\n" + heading)
+            for row in log["rows"][:40]:
+                indexed.append(" · ".join(str(value) for value in
+                               (row.get("fullTime") or row.get("time"), row.get("facts"),
+                                row.get("title"), row.get("detail")) if value))
         if data.get("executionBlocked"):
             indexed.append("\nAutomated stages disabled: strict host isolation is not verified.")
         for stage, reports in (data.get("tests") or {}).items():
@@ -1557,8 +1686,28 @@ class Window(Gtk.ApplicationWindow):
             if not self.merge_binding():
                 indexed.append("The current snapshot cannot be confirmed. Load changes or discard this preview.")
         changes = data.get("changes") or {}
-        if changes.get("diff"):
-            indexed.append("\nChange preview" + (" (truncated)" if changes.get("truncated") else ""))
+        reading = self.pending_action and self.pending_action[1] in ("stageDiff", "taskDiff")
+        if reading:
+            indexed.append("\nReading changes…")
+        elif self.delivery_diff is not None:
+            scope, stage, delivery, saved = self.delivery_diff
+            if (data.get("stamp") is None and saved is not None and changes == saved
+                    and scope == self.history_binding()
+                    and delivery == self.delivery_options().get(stage)):
+                title = f"\nSaved delivery diff · {stage} (round {scope[2]})"
+                indexed.append(title + (" (truncated)" if saved["truncated"] else ""))
+                indexed.append("Historical only. Load changes to review or accept the current worktree.")
+                if saved["files"]:
+                    indexed.append("Files at delivery:\n" + "\n".join(saved["files"]))
+                indexed.append(saved["diff"])
+            elif changes:
+                indexed.append("\nThe previous delivery view is no longer current. Read it again or load current changes.")
+        elif changes.get("diff"):
+            # An opened task may inherit host changes with no local provenance.
+            # In particular, the host keeps its stage diff when the same task
+            # is reselected. An unstamped preview is never current review proof.
+            heading = "Current worktree changes" if data.get("stamp") else "Read-only change preview (no review stamp)"
+            indexed.append("\n" + heading + (" (truncated)" if changes.get("truncated") else ""))
             indexed.append(changes["diff"])
         self.show_details("\n".join(indexed))
 
@@ -1569,6 +1718,11 @@ class Window(Gtk.ApplicationWindow):
         self.task = None
         self.opening_task = None
         task_id = self.task_id()
+        # Temporary deselection does not close the host's task. Its next
+        # openTask for this same task can keep the stored diff. The renderer
+        # still checks the full project, worktree, round, delivery and payload.
+        if task_id and self.delivery_diff is not None and task_id != self.delivery_diff[0][1]:
+            self.delivery_diff = None
         if task_id and self.interactive():
             request_id = self.host.call("openTask", {"id": task_id})
             if request_id is not None:
