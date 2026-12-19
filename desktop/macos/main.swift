@@ -2137,6 +2137,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         if let changes = displayedCurrentChanges()?.changes {
             lines.append(changes.truncated ? "\nChange preview (truncated)" : "\nChange preview")
             lines.append(changes.diff)
+        } else if data["changes"] is [String: Any] {
+            // The host can keep a same-task historical payload through a refresh.
+            // Without this selection's explicit current read, label no payload as live.
+            lines.append("\nCurrent worktree changes are not verified. Use Load changes for a fresh read.")
         }
         detail.string = lines.joined(separator: "\n")
     }

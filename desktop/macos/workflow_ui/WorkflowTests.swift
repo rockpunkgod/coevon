@@ -362,8 +362,11 @@ final class WorkflowTests: XCTestCase {
         XCTAssertFalse(ui.text("history.diff").contains("edited after the test and independent review"))
         try ui.check(.historyRead)
         try ui.click("history.close")
-        try ui.wait("hide archive evidence from the live worktree and revoke its review proof") {
-            !ui.element("history.close").exists && !ui.text("worktree.detail").contains("Change preview")
+        try ui.wait("keep a same-task archived snapshot out of the current worktree and review proof") {
+            let shown = ui.text("worktree.detail")
+            return !ui.element("history.close").exists
+                && shown.contains("Current worktree changes are not verified")
+                && !shown.contains("Change preview") && !shown.contains("+synthetic delivery: stale")
                 && !ui.element("worktree.accept").isEnabled
         }
         try ui.diff("edited after the test and independent review")
@@ -380,6 +383,19 @@ final class WorkflowTests: XCTestCase {
         try ui.waitForText("history.diff", "missing.txt", "+synthetic delivery: missing")
         XCTAssertFalse(ui.text("history.diff").contains("stale.txt"))
         try ui.check(.historyRead)
+        try ui.click("history.close")
+
+        // Returning to A must not carry either B's historical display or A's
+        // old current-read marker, even though the task ID/round are unchanged.
+        try ui.select("stale")
+        let returnedToA = ui.text("worktree.detail")
+        XCTAssertFalse(returnedToA.contains("Change preview"))
+        XCTAssertFalse(returnedToA.contains("+synthetic delivery: missing"))
+        XCTAssertFalse(returnedToA.contains("+synthetic delivery: stale"))
+        try ui.click("worktree.history")
+        try ui.waitForText("history.task", f.id("stale"), "Round: 1")
+        try ui.waitForText("history.diff", "Select a stage and read its saved delivery")
+        XCTAssertFalse(ui.text("history.diff").contains("+synthetic delivery: missing"))
         try ui.click("history.close")
 
         // Manual role "audit" independently reviews an existing delivery. No
