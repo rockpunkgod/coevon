@@ -25,7 +25,22 @@ impl Host {
     }
 
     fn start_with(root: &Path, extra: &[(&str, &Path)]) -> Self {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_coevon-host"));
+        // Preview CI runs this same contract against the release sidecar from the
+        // verified, unpacked archive. A bad explicit selection must not silently
+        // fall back to Cargo's debug host. This setting is test-only.
+        let binary = std::env::var_os("COEVON_TEST_PACKAGED_HOST").map_or_else(
+            || std::path::PathBuf::from(env!("CARGO_BIN_EXE_coevon-host")),
+            |path| {
+                let path = std::path::PathBuf::from(path);
+                assert!(
+                    path.is_absolute() && path.is_file(),
+                    "COEVON_TEST_PACKAGED_HOST must name an absolute file: {}",
+                    path.display()
+                );
+                path
+            },
+        );
+        let mut command = Command::new(binary);
         // Most of these tests drive the strict workflow, an extension; a test of the core turns it off.
         command
             .env("ARCHMAP_EXTENSIONS", "strict")

@@ -31,7 +31,8 @@ The Windows WinUI 3 client is unchanged. A Unix CLI or browser bundle does not c
   confirmation of its displayed path and complete diff. Missing or truncated evidence blocks
   confirmation. Closing or discarding a preview does not run an integration.
 - Full parity still requires an isolated Unix agent and test backend, native end-to-end proof,
-  and remaining WinUI options such as editable run limits.
+  and operator acceptance on the supported desktops. Both clients already let the user edit
+  run limits; editing a limit invalidates the previous permission check.
 - The macOS app embeds its host in Contents/Helpers. The Linux development entry point
   requires an explicit absolute executable path. Never start a host from an untrusted project.
 
@@ -51,6 +52,27 @@ writer unnecessarily. Reject a second writer while any guard owns the lock.
 | Packaging | Run bundled windows on Apple Silicon, Intel and supported Linux desktops on x64 and ARM64; build-only status is insufficient. No signing or publishing from the CI-only branch. |
 
 Follow the existing Windows desktop criteria in [migration/ACCEPTANCE.md](../migration/ACCEPTANCE.md).
+
+## Reading the CI evidence
+
+These are separate checks, not interchangeable meanings of “passed”. For the
+candidate under review, use the runs for **its exact commit SHA**. An earlier
+green run, a compile, a headless host test or an uploaded archive is not proof
+that a later native window passed.
+
+| Check | What a passing result establishes | What it does not establish |
+| --- | --- | --- |
+| Windows `CI` → WinUI 3 Desktop | The x64 WinUI client builds. The Rust job separately exercises the host contract. | A Windows GUI, installed app or real provider ran in that workflow. See the [Windows evidence](../migration/ACCEPTANCE.md) for separate operator runs. |
+| Native preview → package and protocol, all four runners | The archive and unpacked file hashes pass. The protocol suite drives the release `coevon-host` selected from that unpacked bundle, with the bundled reader. It tests revision, selected worktree, evidence and explicit confirmation through real Git and host requests. | That the UI exposes each host operation correctly, or any model ran. |
+| Native preview → Linux GTK | The archive launcher maps a window. Real GTK controls exercise selection across distinct worktrees, read-only test evidence, refused stale acceptance, manual review, cancel/discard and a separately confirmed merge into a disposable repository. | Physical desktop integration, Wayland/assistive-technology coverage or in-app automated workers. |
+| Native preview → macOS AppKit | The first smoke opens the packaged app, reviews only selected items, then cancels without changing Git. The separate workflow smoke must drive the packaged app on each architecture and demonstrate the worktree/review/integration path; the first smoke alone is not sufficient. | Developer ID/notarization, physical-mac accessibility or general end-to-end provider support. |
+
+The macOS and Linux workflow fixtures seed delivery/test evidence offline.
+Always distinguish **reading evidence** from **running a required command**, and
+**a reviewed human merge in a disposable repo** from **publishing a release**.
+A fixture result cannot arm the Unix provider or independently authorize network
+access. The host must still refuse automated implementation/review and external
+test execution without the necessary production guarantees.
 
 ## Preview entry points
 
