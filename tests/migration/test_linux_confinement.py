@@ -1,10 +1,13 @@
 """Receipt-validator regression tests, not operating-system isolation evidence."""
+from contextlib import redirect_stdout
 import copy
 import errno
+import io
 import json
 from pathlib import Path
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -125,6 +128,143 @@ class EvidenceTests(unittest.TestCase):
                 row[key] = wrong
                 with self.assertRaises(probe.Failed):
                     probe.check_control(row, self.host)
+
+
+class LifecycleTests(unittest.TestCase):
+    def test_opt_in_requires_exact_fresh_argument_shape(self):
+        nonce = "a" * 32
+        self.assertIsNone(probe.lifecycle_argument([]))
+        self.assertEqual(probe.lifecycle_argument(["--fixture-lifecycle", nonce]), nonce)
+        for argv in (["--fixture-lifecycle"], ["--fixture-lifecycle", "A" * 32],
+                     ["--fixture-lifecycle", nonce, "extra"], ["--unknown", nonce]):
+            with self.subTest(argv=argv), self.assertRaises(probe.Failed):
+                probe.lifecycle_argument(argv)
+        for argv in ([], ["--fixture-lifecycle", nonce]):
+            with self.subTest(argv=argv), patch.object(probe.os, "geteuid", return_value=0):
+                with redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(probe.main(argv), 77)
+                row = json.loads(out.getvalue())
+                if argv:
+                    self.assertEqual(row["lifecycle"], {
+                        "schema": probe.LIFECYCLE_SCHEMA, "run": nonce, "status": "not_run"})
+                else:
+                    self.assertNotIn("lifecycle", row)
+
+    def test_stale_receipt_must_not_satisfy_current_expected_run(self):
+        old, current = "a" * 32, "b" * 32
+        sample = {"schema": probe.LIFECYCLE_SCHEMA, "run": old, "status": "verified",
+                  "facts": dict.fromkeys(probe.LIFECYCLE_FACTS, True)}
+        self.assertEqual(probe.validate_lifecycle_receipt(sample, old), sample)
+        with self.assertRaisesRegex(probe.Failed, "stale lifecycle receipt"):
+            probe.validate_lifecycle_receipt(sample, current)
+        sample["run"] = current
+        for key in probe.LIFECYCLE_FACTS:
+            for ambiguous in (False, 1, "true", None):
+                with self.subTest(key=key, ambiguous=ambiguous), self.assertRaises(probe.Failed):
+                    probe.validate_lifecycle_receipt(dict(sample, facts={**sample["facts"], key: ambiguous}), current)
+        with self.assertRaises(probe.Failed):
+            probe.validate_lifecycle_receipt(dict(sample, facts={}), current)
+
+    @unittest.skipUnless(probe.sys.platform == "linux", "Linux file lease semantics")
+    def test_independent_open_file_description_observes_a_real_lease_and_exact_heartbeat(self):
+        import fcntl
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "local-witness"
+            nonce = "a" * 32
+            path.write_bytes((nonce + ":0012").encode("ascii"))
+            with path.open("rb") as holder, path.open("rb") as observer:
+                self.assertFalse(probe.lease_held(observer.fileno()))
+                fcntl.flock(holder.fileno(), fcntl.LOCK_EX)
+                self.assertTrue(probe.lease_held(observer.fileno()))
+                self.assertEqual(probe.heartbeat(observer.fileno(), nonce), 12)
+                self.assertIsNone(probe.heartbeat(observer.fileno(), "b" * 32))
+                fcntl.flock(holder.fileno(), fcntl.LOCK_UN)
+                self.assertFalse(probe.lease_held(observer.fileno()))
+
+    def test_wrong_start_or_vm_binding_never_calls_an_owned_handle(self):
+        current = ("a" * 32, "b" * 32)
+        signals = []
+        stop = lambda: signals.append("owned fixture")
+        self.assertFalse(probe.request_owned_fixture_stop(current, (current[0], "c" * 32), stop))
+        self.assertFalse(probe.request_owned_fixture_stop(current, ("c" * 32, current[1]), stop))
+        self.assertEqual(signals, [])
+        self.assertTrue(probe.request_owned_fixture_stop(current, current, stop))
+        self.assertEqual(signals, ["owned fixture"])
+
+    @unittest.skipUnless(hasattr(probe.os, "pidfd_open") and hasattr(probe.signal, "pidfd_send_signal"),
+                         "Linux pidfd interface")
+    def test_wrap_reap_alone_and_ambiguous_lifetime_facts_do_not_pass(self):
+        nonce = "c" * 32
+        original_close = probe.os.close
+        for fault in (None, "no_heartbeat_progress", "helper_still_live", "changed_file", "wrong_wait_status"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                clock = 0.0
+                sent, counters = [], {}
+                pidfd = 900001
+
+                class Owner:
+                    pid, returncode = 400001, None
+
+                    def poll(self):
+                        return self.returncode
+
+                    def wait(self, *, timeout):
+                        self.returncode = 0 if fault == "wrong_wait_status" else -probe.signal.SIGKILL
+                        return self.returncode
+
+                    def kill(self):
+                        raise AssertionError("the success path must not signal a numeric PID")
+
+                owner = Owner()
+
+                def spawn(args, **options):
+                    self.assertIn("--unshare-net", args)
+                    self.assertIn("--new-session", args)
+                    self.assertIn("--die-with-parent", args)
+                    self.assertEqual(args[-2], "--lifecycle")
+                    self.assertTrue(options["close_fds"])
+                    self.assertNotIn("pass_fds", options)
+                    return owner
+
+                def lookup(pid):
+                    self.assertEqual(pid, owner.pid)
+                    return pidfd
+
+                def send(descriptor, sig):
+                    self.assertEqual((descriptor, sig), (pidfd, probe.signal.SIGKILL))
+                    sent.append(descriptor)
+
+                def sleep(seconds):
+                    nonlocal clock
+                    clock += seconds
+                    if fault == "changed_file" and seconds == probe.LIFECYCLE_QUIET:
+                        write = root / "lifecycle" / "worktree" / "assigned" / probe.LIFECYCLE_FILES[1]
+                        write.write_bytes(b"unexpected late work")
+
+                def heartbeat(fd, _):
+                    previous = counters.get(fd, 0)
+                    counters[fd] = previous + 1
+                    return 1 if fault == "no_heartbeat_progress" else counters[fd]
+
+                def held(fd):
+                    return not sent or (fault == "helper_still_live" and fd == next(reversed(counters)))
+
+                with patch.object(probe.subprocess, "Popen", side_effect=spawn), \
+                        patch.object(probe.os, "pidfd_open", side_effect=lookup), \
+                        patch.object(probe.signal, "pidfd_send_signal", side_effect=send), \
+                        patch.object(probe.os, "close", side_effect=lambda fd: None if fd == pidfd else original_close(fd)), \
+                        patch.object(probe, "time", SimpleNamespace(monotonic=lambda: clock, sleep=sleep)), \
+                        patch.object(probe, "heartbeat", side_effect=heartbeat), \
+                        patch.object(probe, "lease_held", side_effect=held):
+                    if fault:
+                        with self.assertRaises(probe.Failed):
+                            probe.watch_lifecycle(root / "not-executed", root, nonce)
+                    else:
+                        report = probe.watch_lifecycle(root / "not-executed", root, nonce)
+                        self.assertEqual(probe.validate_lifecycle_receipt(report, nonce), report)
+                    self.assertEqual(sent, [pidfd])
+
 
 
 if __name__ == "__main__":

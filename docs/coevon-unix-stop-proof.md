@@ -22,6 +22,34 @@ already set or cannot be read. The prelaunch check is an additional guard,
 not an atomic guarantee against a concurrent stop; in-flight polling remains
 in effect.
 
+## Linux owned-wrapper lifecycle (separate opt-in)
+
+The extra Linux synthetic witness is intentionally not wired into CI or the
+guest launcher. In an approved, disposable Linux offline fixture environment,
+the existing probe accepts **--fixture-lifecycle RUN_NONCE** optionally, where
+the caller selects one fresh 32-character lowercase hex nonce. It has the
+same filesystem and network policy; it does not install or run a provider.
+
+The already-validated workspace-write wrapper runs one cooperating process
+and one ordinary helper. Each opens its own lease and writes only one fixed
+size heartbeat in the assigned temporary directory. The observer verifies
+both independent locks, refuses an old start binding without signalling
+anything, and verifies that both counters keep advancing. It then stops only
+its own wrapper via the pidfd of the freshly spawned direct child. A valid
+receipt requires the wrapper to be reaped after that signal **and** both
+original leases to be released with no further write observed over a bounded
+interval. Reaping, EOF or a status message by itself cannot be a pass. The
+two witness processes have a timeout backstop later than the observer's
+success window; a failure never enables a weaker verification fallback.
+
+The receipt validator requires a separately supplied expected run nonce; an
+old structurally valid receipt does not match a fresh run. There is no second
+live task in this experiment, so it does **not** prove between-task isolation
+or selective stopping of another running task. It also does not prove desktop
+StopTask, real provider/process-tree stop, service-side cancellation or
+billing. The normal fixture run and its status are unchanged when this
+experiment is not requested. The production gate remains closed.
+
 ## What still needs native execution evidence
 
 - The **exact packaged launcher and provider**, separately for each supported

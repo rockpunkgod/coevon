@@ -3,21 +3,27 @@
 Run as a normal user: python3 -I -B tests/migration/linux_confinement.py
 Stdout: one JSON diagnostic. Exit 0 = both profiles observed, 77 = known unsupported
 environment, 1 = failed/inconclusive. Never use this receipt to enable production.
+Optional synthetic owned-process witness: --fixture-lifecycle followed by a fresh
+32-character lowercase hexadecimal run nonce. Reported separately; opt-in only.
 No sudo, host-policy edits, or weaker fallback. Requires Bubblewrap >= 0.8 with
 --disable-userns and a system C compiler with static libc (e.g. musl-tools).
 """
+from contextlib import ExitStack
 import errno
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import secrets
 import select
+import signal
 import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 GATE = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
 BWRAP = Path("/usr/bin/bwrap")
@@ -171,6 +177,159 @@ def wrapper(binary, paths, mode):
     return cmd + ["--chdir", "/worktree", "--remount-ro", "/", "--", "/probe"]
 
 
+
+LIFECYCLE_SCHEMA = "coevon.linux.owned-fixture-lifecycle/v1"
+LIFECYCLE_FILES = ("primary.lease", "helper.lease")
+HEARTBEAT_BYTES = 37
+LIFECYCLE_SECONDS = 9
+LIFECYCLE_QUIET = 0.25
+LIFECYCLE_FACTS = (
+    "both_leases_live", "stale_start_rejected", "both_heartbeats_advance_after_refusal",
+    "owned_wrapper_reaped_after_signal", "both_original_leases_released", "original_files_quiet",
+)
+
+
+def lifecycle_argument(argv):
+    if not argv:
+        return None
+    require(len(argv) == 2 and argv[0] == "--fixture-lifecycle"
+            and re.fullmatch(r"[a-f0-9]{32}", argv[1]), "expected --fixture-lifecycle with one exact run nonce")
+    return argv[1]
+
+
+def validate_lifecycle_receipt(receipt, expected_run):
+    """Require an independently selected expected run, not a nonce taken from the receipt."""
+    require(isinstance(expected_run, str) and re.fullmatch(r"[a-f0-9]{32}", expected_run),
+            "invalid expected fixture run")
+    require(isinstance(receipt, dict) and set(receipt) == {"schema", "run", "status", "facts"}
+            and receipt["schema"] == LIFECYCLE_SCHEMA and receipt["run"] == expected_run
+            and receipt["status"] == "verified", "missing, unsuccessful or stale lifecycle receipt")
+    facts = receipt["facts"]
+    require(isinstance(facts, dict) and set(facts) == set(LIFECYCLE_FACTS)
+            and all(value is True for value in facts.values()), "incomplete Linux lifecycle observations")
+    return receipt
+
+
+def request_owned_fixture_stop(binding, seen, request):
+    """A verified stop can target only the pidfd owned by the current fixture."""
+    if seen != binding:
+        return False
+    request()
+    return True
+
+
+def lease_held(fd):
+    import fcntl
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    fcntl.flock(fd, fcntl.LOCK_UN)
+    return False
+
+
+def heartbeat(fd, generation):
+    data = os.pread(fd, HEARTBEAT_BYTES, 0)
+    if (len(data) == HEARTBEAT_BYTES and data[:33] == (generation + ":").encode("ascii")
+            and data[33:].isdigit()):
+        return int(data[33:]) or None
+    return None
+
+
+def watch_lifecycle(binary, root, run_nonce):
+    require(hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal"),
+            "Linux pidfd is needed for owned fixture cancellation")
+    start_nonce = secrets.token_hex(16)
+    binding = (run_nonce, start_nonce)
+    stale = (run_nonce, "0" * 32 if start_nonce != "0" * 32 else "1" * 32)
+    paths = directories(root, "lifecycle", start_nonce)
+    files = [paths[0] / name for name in LIFECYCLE_FILES]
+    with ExitStack() as handles:
+        for path in files:
+            with path.open("xb") as stream:
+                stream.write(bytes(HEARTBEAT_BYTES))
+        fds = [handles.enter_context(path.open("rb", buffering=0)).fileno() for path in files]
+        inodes = [(info.st_dev, info.st_ino) for info in (os.fstat(fd) for fd in fds)]
+        require(len(set(inodes)) == 2 and all(stat.S_ISREG(os.fstat(fd).st_mode) for fd in fds),
+                "need two independent regular fixture files")
+        cmd = [*wrapper(binary, paths, "workspace-write"), "--lifecycle", start_nonce]
+        deadline = time.monotonic() + LIFECYCLE_SECONDS
+        process = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, env=ENV, close_fds=True)
+        pidfd = None
+        try:
+            # Do not reap the direct Popen child before obtaining its identity-bound descriptor.
+            # This descriptor is opened after spawn and is never passed into the sandbox.
+            pidfd = os.pidfd_open(process.pid)
+
+            def request():
+                signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+
+            def remaining():
+                left = deadline - time.monotonic()
+                require(left > 0, "Linux synthetic lifecycle deadline expired")
+                return left
+
+            def await_observation(check):
+                while True:
+                    remaining()
+                    observed = check()
+                    if observed:
+                        remaining()
+                        return observed
+                    time.sleep(min(0.02, remaining()))
+
+            def live_counters():
+                require(process.poll() is None, "fixture wrapper exited before requested stop")
+                beats = tuple(heartbeat(fd, start_nonce) for fd in fds)
+                if all(beat is not None for beat in beats) and all(lease_held(fd) for fd in fds):
+                    return beats
+                return None
+
+            before = await_observation(live_counters)
+            require(not request_owned_fixture_stop(binding, stale, request), "stale fixture start was stopped")
+
+            def advanced():
+                observed = live_counters()
+                return observed if observed and all(a > b for a, b in zip(observed, before, strict=True)) else None
+
+            await_observation(advanced)
+            require(request_owned_fixture_stop(binding, binding, request), "current fixture stop refused")
+            require(process.wait(timeout=remaining()) == -signal.SIGKILL, "owned wrapper was not reaped after stop")
+            await_observation(lambda: all(not lease_held(fd) for fd in fds))
+
+            def unchanged_inodes():
+                actual = [os.stat(path, follow_symlinks=False) for path in files]
+                return all(stat.S_ISREG(info.st_mode) and (info.st_dev, info.st_ino) == inode
+                           for info, inode in zip(actual, inodes, strict=True))
+
+            require(unchanged_inodes() and remaining() > LIFECYCLE_QUIET, "no bounded original-file quiet window")
+            after = [os.pread(fd, HEARTBEAT_BYTES, 0) for fd in fds]
+            time.sleep(LIFECYCLE_QUIET)
+            remaining()
+            require(unchanged_inodes() and all(not lease_held(fd) for fd in fds)
+                    and after == [os.pread(fd, HEARTBEAT_BYTES, 0) for fd in fds],
+                    "fixture file or lease changed after the owned wrapper was stopped")
+        finally:
+            try:
+                if process.returncode is None:
+                    # Failure cleanup can only touch the same direct child. Absence of a pidfd
+                    # here can never turn a failed probe into a verified lifecycle receipt.
+                    try:
+                        request_owned_fixture_stop(
+                            binding, binding,
+                            process.kill if pidfd is None else lambda: signal.pidfd_send_signal(pidfd, signal.SIGKILL))
+                    except ProcessLookupError:
+                        pass
+                    process.wait(timeout=2)
+            finally:
+                if pidfd is not None:
+                    os.close(pidfd)
+    receipt = {"schema": LIFECYCLE_SCHEMA, "run": run_nonce, "status": "verified",
+               "facts": dict.fromkeys(LIFECYCLE_FACTS, True)}
+    return validate_lifecycle_receipt(receipt, run_nonce)
+
+
 def verify_handshake(listener, token):
     listener.settimeout(2)
     with listener.accept()[0] as peer:
@@ -179,7 +338,7 @@ def verify_handshake(listener, token):
             require(wire.read(len(token) + 1) == token.encode("ascii"), "incorrect loopback witness")
 
 
-def measure(report, root, listener):
+def measure(report, root, listener, lifecycle_run=None):
     compiler = next((p for p in ("/usr/bin/musl-gcc", "/usr/bin/cc") if os.access(p, os.X_OK)), None)
     if not compiler:
         raise Unavailable("static fixture compiler unavailable")
@@ -226,13 +385,20 @@ def measure(report, root, listener):
         seen["host_listener_still_reachable"] = True
         report["modes"][mode]["status"] = "verified"
 
+    if lifecycle_run is not None:
+        report["lifecycle"]["status"] = "failed"
+        report["lifecycle"] = watch_lifecycle(binary, root, lifecycle_run)
 
 
-def main():
+
+def main(argv=None):
     report = {"schema": "coevon.linux.confinement-probe/v1", "fixture_only": True,
               "gate": GATE, "model_requests": 0, "machine": platform.machine(),
               "host_control": "not_run", "modes": {mode: {"status": "not_run"} for mode in MODES}}
     try:
+        lifecycle_run = lifecycle_argument(sys.argv[1:] if argv is None else argv)
+        if lifecycle_run is not None:
+            report["lifecycle"] = {"schema": LIFECYCLE_SCHEMA, "run": lifecycle_run, "status": "not_run"}
         if sys.platform != "linux" or os.geteuid() == 0:
             raise Unavailable("requires a non-root Linux user")
         if not os.access(BWRAP, os.X_OK):
@@ -251,7 +417,7 @@ def main():
                     raise Unavailable("host policy denied local socket") from e
                 raise
             with listener:
-                measure(report, Path(tmp).resolve(), listener)
+                measure(report, Path(tmp).resolve(), listener, lifecycle_run)
         report["status"], exit_code = "verified", 0
     except Unavailable as e:
         report["status"], report["reason"], exit_code = "unsupported", str(e), 77

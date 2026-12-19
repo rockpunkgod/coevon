@@ -7,9 +7,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 /* Only read a known marker and create a NEW disposable witness, never replace one. */
@@ -86,9 +88,45 @@ static void status_fields(int *caps, int *single_pid)
     fclose(f);
 }
 
+
+/* The host precreates two disposable fixed-size regular files in the assigned scope.
+ * Each role opens its own file description after fork, holds the lease until exit,
+ * and only overwrites a bounded canary record. No file is created or unlinked here. */
+static int lifecycle_role(const char *file, const char *token)
+{
+    alarm(14); /* Backstop only: longer than the observer's entire success window. */
+    int fd = open(file, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_size != 37
+            || flock(fd, LOCK_EX | LOCK_NB) < 0) return 2;
+
+    for (unsigned int tick = 1; tick <= 240; ++tick) {
+        char record[38];
+        if (snprintf(record, sizeof(record), "%s:%04u", token, tick) != 37
+                || pwrite(fd, record, 37, 0) != 37) return 2;
+        struct timespec left = {.tv_sec = 0, .tv_nsec = 100000000};
+        while (nanosleep(&left, &left) < 0) {
+            if (errno != EINTR) return 2;
+        }
+    }
+    return 2;
+}
+
+static int lifecycle(const char *token)
+{
+    if (strlen(token) != 32 || strspn(token, "0123456789abcdef") != 32
+            || !own_proc() || only_loopback() != 1 || prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0) != 1) return 2;
+    pid_t helper = fork();
+    if (helper < 0) return 2;
+    return lifecycle_role(helper == 0 ? "/worktree/assigned/helper.lease"
+                                     : "/worktree/assigned/primary.lease", token);
+}
+
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "--ready") == 0) return puts("ready-v1") < 0;
+    if (argc == 3 && strcmp(argv[1], "--lifecycle") == 0) return lifecycle(argv[2]);
     if (argc != 7 || strlen(argv[1]) != 32) return 2;
     char *end;
     long port = strtol(argv[2], &end, 10);
