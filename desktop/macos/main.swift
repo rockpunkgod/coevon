@@ -157,6 +157,68 @@ private final class MergeInputGate: NSObject, NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) { update() }
 }
 
+/// NSScrollView scrolls the document's frame, not the fitting size of rows
+/// constrained inside an otherwise zero-sized NSView. Keep a real, flipped
+/// document and measure wrapping evidence at the actual clipped width.
+@MainActor
+private final class ReviewFormDocument: NSView {
+    private let rows: [NSControl]
+    private var measuredViewport: NSSize?
+    override var isFlipped: Bool { true }
+
+    init(rows: [NSControl], size: NSSize) {
+        self.rows = rows
+        super.init(frame: NSRect(origin: .zero, size: size))
+        autoresizesSubviews = false
+        for row in rows { addSubview(row) }
+    }
+
+    required init?(coder: NSCoder) { fatalError("Review forms are created programmatically") }
+
+    func fit(in viewport: NSSize) {
+        let inset: CGFloat = 8
+        let width = viewport.width - 2 * inset
+        guard width > 0, viewport.height > 0, measuredViewport != viewport else { return }
+        measuredViewport = viewport // Setting the document frame can re-tile the scroll view.
+        var y = inset
+        for row in rows {
+            var rowWidth = width
+            var height = max(24, ceil(row.intrinsicContentSize.height))
+            if let label = row as? NSTextField, !label.isEditable {
+                label.preferredMaxLayoutWidth = width
+                let available = NSRect(x: 0, y: 0, width: width, height: CGFloat.greatestFiniteMagnitude)
+                height = max(18, ceil(label.cell?.cellSize(forBounds: available).height ?? 0),
+                             ceil(label.intrinsicContentSize.height))
+            } else if let button = row as? NSButton {
+                // Keep checkbox/popup hit targets around their native indicator and title.
+                rowWidth = min(width, max(44, ceil(button.intrinsicContentSize.width)))
+            }
+            row.frame = NSRect(x: inset, y: y, width: rowWidth, height: height)
+            y += height + inset
+        }
+        setFrameSize(NSSize(width: viewport.width, height: max(viewport.height, y)))
+    }
+}
+
+@MainActor
+private final class ReviewFormScrollView: NSScrollView {
+    init(rows: [NSControl], size: NSSize) {
+        super.init(frame: NSRect(origin: .zero, size: size))
+        hasVerticalScroller = true
+        documentView = ReviewFormDocument(rows: rows, size: size)
+        tile()
+        contentView.scroll(to: .zero)
+        reflectScrolledClipView(contentView)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Review forms are created programmatically") }
+
+    override func tile() {
+        super.tile()
+        (documentView as? ReviewFormDocument)?.fit(in: contentSize)
+    }
+}
+
 /// A native divider with manually sized panes. The outer window uses Auto
 /// Layout, but no constraints size the two scroll views inside this split.
 @MainActor
@@ -945,10 +1007,6 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         alert.informativeText = "Task: \(token.id) · Round \(token.round)\nWorktree: \(task?["path"] as? String ?? "—")"
         let preview = ((changes["files"] as? [String] ?? []).joined(separator: "\n"))
             + "\n" + (changes["diff"] as? String ?? "")
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
         let diff = NSTextField(wrappingLabelWithString: preview)
         diff.isSelectable = true
         let checked = NSButton(checkboxWithTitle: "I reviewed these exact changes", target: nil, action: nil)
@@ -956,7 +1014,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         identifyControl(checked, "stage.checked")
         identifyControl(reason, "stage.reason")
         reason.placeholderString = "Overall review reason"
-        for view in [diff as NSView, checked, reason] { stack.addArrangedSubview(view) }
+        var rows: [NSControl] = [diff, checked, reason]
         let verdicts = ["passed", "failed", "not_applicable", "unverifiable"]
         var fields: [(String, NSPopUpButton, NSTextField)] = []
         for item in stage["acceptance"] as? [[String: Any]] ?? [] {
@@ -966,26 +1024,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             choice.addItems(withTitles: ["Choose a verdict"] + verdicts)
             let basis = NSTextField(string: "")
             basis.placeholderString = "Reason for this item"
-            for view in [label as NSView, choice, basis] { stack.addArrangedSubview(view) }
+            rows.append(contentsOf: [label, choice, basis])
             fields.append((key, choice, basis))
         }
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 355))
-        scroll.hasVerticalScroller = true
-        let content = NSView()
-        scroll.documentView = content
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(stack)
-        NSLayoutConstraint.activate([
-            content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 8),
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -8),
-            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8),
-            diff.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            reason.widthAnchor.constraint(equalTo: stack.widthAnchor),
-        ])
-        for (_, _, basis) in fields { basis.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
-        alert.accessoryView = scroll
+        alert.accessoryView = ReviewFormScrollView(rows: rows, size: NSSize(width: 600, height: 355))
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Send back")
         identifyControl(alert.addButton(withTitle: "Pass stage"), "stage.pass")
@@ -1154,14 +1196,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     @objc private func reviewAcceptance() {
         guard acceptanceButton.isEnabled, let token = taskBinding(), let proof = acceptanceProof() else { return }
         let rows = acceptanceRows()
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
+        var controls: [NSControl] = []
         var fields: [(String, NSTextField)] = []
         var keys = Set<String>()
         if rows.isEmpty {
-            stack.addArrangedSubview(NSTextField(wrappingLabelWithString:
+            controls.append(NSTextField(wrappingLabelWithString:
                 "No itemized acceptance criteria. The host still checks the required tests and worktree."))
         }
         for row in rows {
@@ -1176,33 +1215,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             let content = (["\(key)  \(summary)  [\(state)]"] + stageEvidence).joined(separator: "\n")
             let label = NSTextField(wrappingLabelWithString: content)
             label.isSelectable = true
-            stack.addArrangedSubview(label)
-            label.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            controls.append(label)
             if state == "needs_reason" {
                 let field = NSTextField(string: "")
                 field.placeholderString = "Your reason for accepting this item"
-                stack.addArrangedSubview(field)
-                field.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+                controls.append(field)
                 fields.append((key, field))
             }
         }
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 540, height: 230))
-        scroll.hasVerticalScroller = true
-        let content = NSView()
-        scroll.documentView = content
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(stack)
-        NSLayoutConstraint.activate([
-            content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 8),
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -8),
-            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8),
-        ])
         let alert = NSAlert()
         alert.messageText = "Review acceptance evidence"
         alert.informativeText = "Task: \(token.id) · Round \(token.round)\nWorktree: \(task?["path"] as? String ?? "—")\nThe host verifies this exact evidence again. This does not merge."
-        alert.accessoryView = scroll
+        alert.accessoryView = ReviewFormScrollView(rows: controls, size: NSSize(width: 540, height: 230))
         alert.addButton(withTitle: "Cancel")
         identifyControl(alert.addButton(withTitle: "Verify and prepare preview"), "accept.verify")
         alert.beginSheetModal(for: window) { [weak self] response in
