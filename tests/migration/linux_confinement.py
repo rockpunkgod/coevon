@@ -26,15 +26,28 @@ ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "COEVON_FIXTURE_ENV": "synthetic"
 NS = ("mnt", "pid", "net", "user")
 MODES = ("read-only", "workspace-write")
 LOCATIONS = ("assigned", "unassigned", "material", "unmounted")
-# Only recognized pre-launch policy failures can yield 77, never child results.
-BWRAP_UNAVAILABLE = (
+# Only complete, known diagnostics from pre-launch setup can yield exit 77.
+# Bubblewrap initializes the private loopback before exec; network.c reports
+# RTM_NEWADDR if the OS refuses to add the IPv4 loopback address.
+BWRAP_UNAVAILABLE = {
     "bwrap: No permissions to create new namespace",
     "bwrap: Creating new namespace failed: Operation not permitted",
     "bwrap: Creating new namespace failed: Permission denied",
     "bwrap: setting up uid map: Permission denied",
     "bwrap: setting up uid map: Operation not permitted",
     "bwrap: loopback: Failed to create NETLINK_ROUTE socket: Operation not permitted",
+    "bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted",
+}
+# Known Bubblewrap 0.9 and current wording for an EPERM creating the user
+# namespace. Keep complete matching; don't emit advice to disable host policy.
+BWRAP_USERNS_REFUSAL_SUFFIX = (
+    ", likely because the kernel does not allow non-privileged user namespaces. "
+    "On e.g. debian this can be enabled with 'sysctl kernel.unprivileged_userns_clone=1'."
 )
+BWRAP_USERNS_REFUSALS = {
+    f"bwrap: No permissions to {wording}{BWRAP_USERNS_REFUSAL_SUFFIX}"
+    for wording in ("creating new namespace", "create a new namespace")
+}
 
 
 class Unavailable(Exception):
@@ -54,6 +67,17 @@ def run(args, *, timeout=12):
     return subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, env=ENV, text=True, timeout=timeout,
                           close_fds=True, check=False)
+
+
+def check_readiness(p):
+    diagnostic = p.stderr.strip()
+    if p.returncode == 1 and not p.stdout:
+        if diagnostic in BWRAP_USERNS_REFUSALS:
+            raise Unavailable("OS denied creating the requested user namespace")
+        if diagnostic in BWRAP_UNAVAILABLE:
+            raise Unavailable(f"OS denied namespace setup: {diagnostic}")
+    require(p.returncode == 0 and p.stdout.strip() == "ready-v1" and not diagnostic,
+            f"unexpected bubblewrap readiness (exit {p.returncode}): {diagnostic[:200]}")
 
 
 def execute(args):
@@ -186,14 +210,8 @@ def measure(report, root, listener):
         paths = directories(root, mode, token)
         cmd = wrapper(binary, paths, mode)
         if mode == MODES[0]:
-            # Classify an explicit kernel/OS denial before executing the witness.
-            p = run([*cmd, "--ready"])
-            diag = p.stderr.strip().splitlines()
-            if p.returncode and any(line.startswith(BWRAP_UNAVAILABLE) for line in diag):
-                raise Unavailable("OS denied namespace setup: " +
-                                  next(line for line in diag if line.startswith(BWRAP_UNAVAILABLE))[:200])
-            require(p.returncode == 0 and p.stdout.strip() == "ready-v1",
-                    f"bubblewrap readiness failed unexpectedly: {p.stderr.strip()[:200]}")
+            # Only this fixed prelude can classify an environment refusal as unsupported.
+            check_readiness(run([*cmd, "--ready"]))
         row = execute([*cmd, token, port, "/worktree/assigned", "/worktree/unassigned",
                        "/material", paths[3]])
         seen = evidence(row, host_ns, paths, token)

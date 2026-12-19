@@ -3,10 +3,47 @@ import copy
 import errno
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import linux_confinement as probe
+
+
+class ReadinessTests(unittest.TestCase):
+    denial = "bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted"
+
+    @staticmethod
+    def result(code=1, out="", err=""):
+        return subprocess.CompletedProcess(["/usr/bin/bwrap"], code, out, err)
+
+    def test_exact_native_loopback_denial_is_unsupported(self):
+        with self.assertRaisesRegex(probe.Unavailable, "OS denied namespace setup.*RTM_NEWADDR"):
+            probe.check_readiness(self.result(err=self.denial + "\n"))
+
+    def test_clean_readiness_only_allows_the_real_witness(self):
+        probe.check_readiness(self.result(code=0, out="ready-v1\n"))
+
+    def test_neighboring_diagnostics_are_failures_not_unsupported(self):
+        for result in (
+            self.result(err=self.denial.replace("Operation not permitted", "Invalid argument")),
+            self.result(err=self.denial.replace("RTM_NEWADDR", "RTM_NEWLINK")),
+            self.result(err=self.denial + " (unexpected)"),
+            self.result(err=self.denial + "\nbwrap: fixture execution failed"),
+            self.result(code=-9, err=self.denial),
+            self.result(out="ready-v1\n", err=self.denial),
+            self.result(code=0, out="ready-v1\n", err=self.denial),
+            self.result(code=0, out="unexpected witness\n"),
+        ):
+            with self.subTest(result=result), self.assertRaises(probe.Failed):
+                probe.check_readiness(result)
+
+    def test_post_readiness_witness_failure_is_not_unsupported(self):
+        # The same diagnostic after the prelude already passed must stay a failure.
+        with patch.object(probe, "run", return_value=self.result(err=self.denial)):
+            with self.assertRaisesRegex(probe.Failed, "witness process failed"):
+                probe.execute(["fixed-witness"])
 
 
 class EvidenceTests(unittest.TestCase):
