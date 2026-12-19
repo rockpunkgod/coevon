@@ -18,3 +18,28 @@ The native window, its matching host and the pinned code reader are in the same 
 Git is needed for project and worktree operations. Do not remove the files beside the
 launcher or inside the macOS bundle. No system-wide install is performed. Automated
 stage execution remains disabled on both platforms until Unix confinement is verified.
+
+### Offline archive check
+
+From the checkout that built the preview, Python 3.11 or later can check a
+preview tarball and its adjacent checksum without extracting it or running the
+desktop, host, or reader:
+
+    python3 -B packaging/unix/package_desktop.py --label linux-x86_64 --verify /path/to/Coevon-DesktopPreview-1.1.0-linux-x86_64.tar.gz
+
+Use the archive's label (`linux-x86_64`, `linux-arm64`, `macos-x86_64` or
+`macos-arm64`); the verifier does not need a machine of that architecture.
+It checks the archive name, exact file manifest and permissions, package
+layout, native entry point CPU headers, and the pinned code reader digest.
+Its JSON confirms archive structure only. A checksum alongside the archive
+is not a signing identity.
+
+The [native preview CI](../../.github/workflows/desktop-native-preview.yml)
+also extracts the archives into a fresh directory and runs the actual entries.
+The macOS tests run the extracted executable in an isolated repository, then
+drive the same packaged app with XCUITest; this is not a first download test
+under Gatekeeper. Linux tests start the packaged launcher with a clean home
+and GTK dependencies under Xvfb, then exercise the bundled client and host.
+That covers an X11 window, not every Linux distribution or Wayland compositor.
+Neither test changes the preview's signing, installation, or automatic
+execution support.
