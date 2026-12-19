@@ -116,16 +116,25 @@ def select(window, id_):
     return Path(window.task["path"]).resolve(strict=True)
 
 
-def read_test(window, name):
-    wait(window, "enable the recorded test button", window.tests_button.get_sensitive)
-    window.tests_button.clicked()
+def read_test(window, name, stage="build"):
+    def select_stage(form):
+        choice, = [w for w in descendants(form) if isinstance(w, Gtk.ComboBoxText)]
+        assert choice.set_active_id(stage)
+        labels = "\n".join(w.get_text() for w in descendants(form) if isinstance(w, Gtk.Label))
+        assert "does not run tests" in labels and window.task["path"] in labels
+        return Gtk.ResponseType.ACCEPT
+
+    dialog(window, window.tests_button, select_stage)
 
     def reported():
-        return any(row.get("name") == name for row in ((window.task or {}).get("tests") or {}).get("build", []))
+        task = window.task or {}
+        reports = (task.get("tests") or {}).get(stage, [])
+        return not task.get("running") and any(row.get("name") == name for row in reports)
 
     wait(window, f"read {name} evidence", reported)
+    assert f"Recorded tests · {stage} (round {window.task['attempt']}, last read)" in detail(window)
     assert name in detail(window)
-    return next(row for row in window.task["tests"]["build"] if row["name"] == name)
+    return next(row for row in window.task["tests"][stage] if row["name"] == name)
 
 
 def load_changes(window, file):

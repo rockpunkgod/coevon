@@ -21,8 +21,11 @@ class Transport:
         self.ready, self.closed = True, False
 
     def call(self, method, params):
-        if method not in {"openTask", "stageDiff", "taskDiff", "taskLog"}:
+        if method not in {"openTask", "stageDiff", "taskDiff", "taskLog", "runTask"}:
             raise AssertionError(f"Unexpected request: {method}")
+        if method == "runTask":
+            assert set(params) == {"seen", "run"} and set(params["seen"]) == {"task", "attempt"}
+            assert params["run"]["action"] == "tests" and set(params["run"]) == {"action", "stage"}
         self.calls.append((method, params))
         return len(self.calls)
 
@@ -34,6 +37,9 @@ class Client:
     request_delivery_diff, finish_delivery_diff = Window.request_delivery_diff, Window.finish_delivery_diff
     can_page_activity, read_task_log = Window.can_page_activity, Window.read_task_log
     show_task, task_binding, stage_binding = Window.show_task, Window.task_binding, Window.stage_binding
+    acceptance_binding, merge_binding = Window.acceptance_binding, Window.merge_binding
+    required_test_stages, test_read_binding = Window.required_test_stages, Window.test_read_binding
+    request_stage_tests = Window.request_stage_tests
     task_id, project_binding = Window.task_id, Window.project_binding
     interactive, connected = Window.interactive, Window.connected
     selected, selection_changed = Window.selected, Window.selection_changed
@@ -44,18 +50,24 @@ class Client:
         self.task = self.host_task = self.review = self.pending_action = self.opening_task = None
         self.delivery_query = self.delivery_diff = None
         self.revert_epoch = 0
+        self.page = self.worktrees_page = 2
+        self.strict = True
         self.waiting_for_dispatch = False
         self.selected_id = "first"
         self.selection = SimpleNamespace(
             get_selected=lambda: ([[self.selected_id]], 0) if self.selected_id else ([], None),
         )
         self.delivery_button = SimpleNamespace(get_sensitive=self.interactive)
+        self.tests_button = SimpleNamespace(get_sensitive=lambda: self.test_read_binding() is not None)
         self.status = SimpleNamespace(set_text=lambda message: setattr(self, "notice", message))
         self.log_buttons = {key: self.delivery_button for key in ("latest", "newer", "older", "earliest")}
         self.detail_text = ""
 
     def controls(self):
         pass
+
+    def strict_enabled(self):
+        return self.strict
 
     def show_details(self, text):
         self.detail_text = text
@@ -243,6 +255,158 @@ class HistoryTest(unittest.TestCase):
             self.assertEqual(client.host.calls[-1], ("taskLog", {"page": page}))
             client.reply()
         self.assertTrue(client.stage_binding())
+
+
+    def proof_task(self, *, second=False, attempt=1, stamp=None, next_="accept"):
+        task = self.task(second=second, attempt=attempt, stamp=stamp)
+        task.update(next=next_, suggested="A", running=None, merge=None, revert=None, tests={},
+                    receipt=False, executionBlocked="UNIX_EXECUTION_CONFINEMENT_UNVERIFIED")
+        task["stages"] = [
+            {"id": "A", "role": "Prepare", "requiredTests": []},
+            {"id": "B", "role": "Validate", "requiredTests": ["verify-local"]},
+        ]
+        if stamp:
+            task["acceptance"] = {"proof": {"revision": "45", "snapshot": stamp}, "rows": []}
+        return task
+
+    @staticmethod
+    def saved_report(path, *, status="Passed"):
+        return {"B": [{"name": "verify-local", "status": status, "detail": "Host readback",
+                       "report": str(path), "command": "not displayed"}]}
+
+    def test_read_later_stage_at_cold_acceptance_without_diff_stamp(self):
+        client = self.client
+        task = self.proof_task()
+        client.state(task)
+        shown = client.test_read_binding()
+        self.assertEqual(shown[-1], {"B": ("Validate", ("verify-local",))})
+        self.assertIsNone(client.task_binding())
+        client.request_stage_tests(shown, "A")
+        self.assertEqual(client.host.calls, [])
+        client.request_stage_tests(shown, "B")
+        self.assertEqual(client.host.calls, [("runTask", {"seen": {"task": "first", "attempt": 1},
+                                                        "run": {"action": "tests", "stage": "B"}})])
+        self.assertIsNone(client.test_read_binding(), "duplicate read while awaiting ACK")
+        client.reply()  # ACK may precede the asynchronous result.
+        self.assertNotIn("Recorded tests", client.detail_text)
+        client.state({**task, "running": {"id": "first", "stage": None}})
+        self.assertIsNone(client.test_read_binding(), "host read is already in flight")
+        client.state({**task, "tests": self.saved_report(self.one / "result-B.log")})
+        self.assertIn("Recorded tests · B (round 1, last read)", client.detail_text)
+        self.assertIn("verify-local: Passed", client.detail_text)
+        self.assertIn("result-B.log", client.detail_text)
+        self.assertNotIn("not displayed", client.detail_text)
+        self.assertIsNone(client.task_binding(), "reading evidence cannot load a current review stamp")
+        self.assertIsNone(client.acceptance_binding())
+        self.assertIn("Automated stages disabled", client.detail_text)
+
+    def test_saved_tests_preserve_current_review_and_do_not_claim_ack_is_evidence(self):
+        client = self.client
+        task = self.proof_task(stamp="reviewed")
+        task["tests"] = self.saved_report(self.one / "first-B.log")
+        task["stages"][0]["requiredTests"] = ["quick-check"]
+        client.state(task)
+        acceptance = client.acceptance_binding()
+        self.assertIsNotNone(acceptance)
+        self.assertEqual(tuple(client.test_read_binding()[-1]), ("A", "B"))
+        client.request_stage_tests(client.test_read_binding(), "B")
+        self.assertEqual(client.host.calls[-1][1]["run"], {"action": "tests", "stage": "B"})
+        client.reply()  # Host can deduplicate an unchanged result.
+        self.assertIn("round 1, last read", client.detail_text)
+        self.assertEqual(client.acceptance_binding(), acceptance)
+        client.request_stage_tests(client.test_read_binding(), "B")
+        client.state({**task, "tests": self.saved_report(self.one / "first-B.log", status="Stale")})
+        client.reply()  # State can also precede the launch ACK.
+        self.assertIn("verify-local: Stale", client.detail_text)
+        self.assertNotIn("verify-local: Passed", client.detail_text)
+        self.assertEqual(client.acceptance_binding(), acceptance)
+
+    def test_recheck_task_round_stage_and_forms_after_the_picker_opens(self):
+        client = self.client
+        task = self.proof_task()
+        client.state(task)
+        shown = client.test_read_binding()
+        for change in (
+            {"attempt": 2}, {"path": str(self.two)}, {"next": "merge", "receipt": True},
+            {"stages": [{**task["stages"][1], "requiredTests": ["replacement"]}]},
+            {"running": {"id": "first"}}, {"merge": {"snapshot": "reserved"}},
+            {"revert": {"form": "reserved"}},
+        ):
+            with self.subTest(change=change):
+                client.state({**task, **change})
+                client.request_stage_tests(shown, "B")
+                self.assertEqual(client.host.calls, [])
+                if any(key in change for key in ("running", "merge", "revert")):
+                    self.assertIsNone(client.test_read_binding())
+                for key in ("merge", "revert"):
+                    if key in change:
+                        self.assertEqual(client.task[key], change[key])
+        client.state(task)
+        for attr, value in (
+            ("strict", False), ("page", 0), ("opening_task", (9, "first")),
+            ("pending_action", (99, "runTask")), ("review", {"revision": "other"}),
+        ):
+            before = getattr(client, attr)
+            shown = client.test_read_binding()
+            self.assertIsNotNone(shown)
+            setattr(client, attr, value)
+            client.request_stage_tests(shown, "B")
+            self.assertEqual(client.host.calls, [])
+            setattr(client, attr, before)
+        shown = client.test_read_binding()
+        client.host = Transport()  # Even a same-project reconnect invalidates a picker.
+        client.request_stage_tests(shown, "B")
+        self.assertEqual(client.host.calls, [])
+        shown = client.test_read_binding()
+        client.project["revision"] = "changed-map"
+        client.request_stage_tests(shown, "B")
+        self.assertEqual(client.host.calls, [])
+        shown = client.test_read_binding()
+        client.select(None)
+        client.select("first")
+        client.reply()
+        client.request_stage_tests(shown, "B")
+        self.assertEqual(client.host.calls, [("openTask", {"id": "first"})])
+
+    def test_late_result_cannot_cross_worktrees_or_rounds(self):
+        client = self.client
+        first, second = self.proof_task(), self.proof_task(second=True)
+        old_first = {**first, "tests": self.saved_report(self.one / "first-B.log")}
+        client.state(first)
+        client.request_stage_tests(client.test_read_binding(), "B")
+        client.reply()
+        client.select("second")
+        client.state(old_first)
+        self.assertNotIn("first-B.log", client.detail_text)
+        client.state(second)
+        client.reply()
+        self.assertIsNone(client.task_binding())
+        self.assertNotIn("Recorded tests", client.detail_text)
+        client.request_stage_tests(client.test_read_binding(), "B")
+        self.assertEqual(client.host.calls[-1][1]["seen"], {"task": "second", "attempt": 1})
+        # A delayed launch ACK does not carry evidence or replace task state.
+        client.state(self.proof_task(second=True, attempt=2))
+        client.reply()
+        self.assertNotIn("Recorded tests", client.detail_text)
+        client.request_stage_tests(client.test_read_binding(), "B")
+        self.assertEqual(client.host.calls[-1][1]["seen"], {"task": "second", "attempt": 2})
+        current = self.saved_report(self.two / "second-round-2.log")
+        client.state({**self.proof_task(second=True, attempt=2), "tests": current})
+        client.reply()
+        self.assertIn("Recorded tests · B (round 2, last read)", client.detail_text)
+        self.assertIn("second-round-2.log", client.detail_text)
+        self.assertNotIn("first-B.log", client.detail_text)
+
+    def test_only_complete_rows_for_the_planned_stage_are_labeled(self):
+        client = self.client
+        task = self.proof_task()
+        proof = self.saved_report(self.one / "report.log")["B"][0]
+        for reports in ({"A": [proof]}, {"unplanned": [proof]}, {"B": [proof, proof]},
+                        {"B": [{**proof, "name": "old-requirement"}]}, {"B": []}):
+            with self.subTest(reports=reports):
+                client.state({**task, "tests": reports})
+                self.assertNotIn("Recorded tests", client.detail_text)
+                self.assertNotIn("report.log", client.detail_text)
 
 
 if __name__ == "__main__":

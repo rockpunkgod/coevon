@@ -309,7 +309,7 @@ class Window(Gtk.ApplicationWindow):
         self.manual_button = self.button(stages, "Review stage…", self.review_stage)
         self.stop_button = self.button(stages, "Stop stage…", self.stop_stage)
         self.run_stage_button = self.button(stages, "Start next stage…", self.run_stage)
-        self.tests_button = self.button(stages, "Read next-stage tests", self.read_stage_tests)
+        self.tests_button = self.button(stages, "Read saved tests…", self.read_stage_tests)
         lifecycle = Gtk.Box(spacing=8)
         worktrees.pack_start(lifecycle, False, False, 0)
         self.round_button = self.button(lifecycle, "Recover interrupted round…", self.change_round)
@@ -1054,8 +1054,7 @@ class Window(Gtk.ApplicationWindow):
         self.manual_button.set_sensitive(bool(strict and self.stage_binding()))
         self.stop_button.set_sensitive(bool(live and self.stop_binding()))
         self.run_stage_button.set_sensitive(bool(strict and self.execution_binding()))
-        selected = self.next_stage()
-        self.tests_button.set_sensitive(bool(strict and selected and selected[2].get("requiredTests")))
+        self.tests_button.set_sensitive(self.test_read_binding() is not None)
         round_ = self.round_binding()
         self.round_button.set_visible(round_ is not None)
         self.round_button.set_sensitive(bool(strict and round_))
@@ -1322,12 +1321,74 @@ class Window(Gtk.ApplicationWindow):
             return None
         return task["id"], task["attempt"], choice
 
+    def required_test_stages(self):
+        if not self.history_binding():
+            return {}
+        choices = {}
+        for stage in self.task.get("stages") or []:
+            id_, names = stage.get("id"), stage.get("requiredTests")
+            if (isinstance(id_, str) and id_ and isinstance(names, list) and names
+                    and all(isinstance(name, str) and name for name in names)):
+                choices[id_] = stage.get("role") or id_, tuple(names)
+        return choices
+
+    def test_read_binding(self):
+        scope = self.history_binding()
+        task = self.task or {}
+        if (not scope or not self.interactive() or not self.strict_enabled()
+                or self.page != self.worktrees_page
+                or any(task.get(key) is not None for key in ("running", "merge", "revert"))):
+            # runTask clears session-owned previews. Never dismiss a decision
+            # by reading evidence while one is open.
+            return None
+        choices = self.required_test_stages()
+        if not choices:
+            return None
+        # Also stale a picker if its selection left and returned or a revert
+        # preview appeared and then disappeared while the picker was open.
+        view = self.revert_epoch, task.get("next"), task.get("receipt"), task.get("stamp")
+        return scope, view, choices
+
     def read_stage_tests(self, *_):
-        shown = self.next_stage()
-        if shown and self.tests_button.get_sensitive():
-            task, round_, stage = shown
-            self.action("runTask", {"seen":{"task":task,"attempt":round_},
-                                      "run":{"action":"tests","stage":stage["id"]}})
+        shown = self.test_read_binding()
+        if not shown or not self.tests_button.get_sensitive():
+            return
+        (_, task, attempt, path), _, choices = shown
+        dialog = Gtk.Dialog(title="Read saved required tests", transient_for=self, modal=True)
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("_Read saved results", Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        panel = dialog.get_content_area()
+        panel.set_spacing(8)
+        panel.set_border_width(12)
+        panel.pack_start(Gtk.Label(label=f"Task: {task} · Round {attempt}\nWorktree: {path}\n"
+                                         "Only reads recorded results; does not run tests.",
+                                   xalign=0, wrap=True, selectable=True), False, False, 0)
+        choice = Gtk.ComboBoxText()
+        for stage, (role, _) in choices.items():
+            choice.append(stage, stage if role == stage else f"{role} · {stage}")
+        choice.set_active(0)
+        label = Gtk.Label(label="_Stage with required tests", use_underline=True, xalign=0)
+        label.set_mnemonic_widget(choice)
+        panel.pack_start(label, False, False, 0)
+        panel.pack_start(choice, False, False, 0)
+        dialog.show_all()
+        try:
+            accepted = dialog.run() == Gtk.ResponseType.ACCEPT
+            stage = choice.get_active_id()
+        finally:
+            dialog.destroy()
+        if accepted:
+            self.request_stage_tests(shown, stage)
+
+    def request_stage_tests(self, shown, stage):
+        if (not shown or shown != self.test_read_binding() or stage not in shown[-1]
+                or not self.tests_button.get_sensitive()):
+            self.status.set_text("The task, round or stage changed. Select the test stage again.")
+            return
+        (_, task, attempt, _), _, _ = shown
+        self.action("runTask", {"seen": {"task": task, "attempt": attempt},
+                                "run": {"action": "tests", "stage": stage}})
 
     def execution_binding(self):
         shown = self.next_stage()
@@ -1661,10 +1722,21 @@ class Window(Gtk.ApplicationWindow):
                                 row.get("title"), row.get("detail")) if value))
         if data.get("executionBlocked"):
             indexed.append("\nAutomated stages disabled: strict host isolation is not verified.")
-        for stage, reports in (data.get("tests") or {}).items():
-            indexed.append(f"\nRecorded tests · {stage} (last read)")
+        tests = data.get("tests") or {}
+        # A runTask acknowledgement only starts the read. The same-round
+        # results arrive in a later host task state, never in the reply.
+        for stage, (_, names) in self.required_test_stages().items():
+            reports = tests.get(stage)
+            if (not isinstance(reports, list) or len(reports) != len(names)
+                    or any(not isinstance(item, dict) or not isinstance(item.get("name"), str)
+                           for item in reports)
+                    or {item["name"] for item in reports} != set(names)):
+                continue
+            indexed.append(f'\nRecorded tests · {stage} (round {data["attempt"]}, last read)')
             for item in reports:
-                indexed.append(f'{item.get("name")}: {item.get("status")} {item.get("detail") or ""}')
+                indexed.append(f'{item["name"]}: {item.get("status")} {item.get("detail") or ""}'.rstrip())
+                if isinstance(item.get("report"), str) and item["report"]:
+                    indexed.append(f'  Report: {item["report"]}')
         items = data.get("requirements") or []
         if items:
             indexed.append("\nAcceptance requirements")
