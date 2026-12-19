@@ -53,6 +53,20 @@ private final class WindowDriver {
         identified(window.tables, "worktree.table", otherwise: window.tables.element)
     }
 
+    func hasUsableWorktreePanes(_ expectedRows: Int) -> Bool {
+        let nativeTable = table
+        let detail = element("worktree.detail")
+        let viewport = window.scrollViews.containing(.table, identifier: nil).element
+        guard nativeTable.exists, viewport.exists, detail.exists else { return false }
+        let visibleTable = viewport.frame.intersection(nativeTable.frame)
+        let visibleDetail = detail.frame.intersection(window.frame)
+        // Content can retain its intrinsic width even when its split pane
+        // collapses. Check the clipped left pane as well as the right detail.
+        return visibleTable.width >= 240 && visibleDetail.width >= 280
+            && visibleTable.maxX <= visibleDetail.minX + 1
+            && nativeTable.tableRows.count == expectedRows
+    }
+
     private func identified(_ query: XCUIElementQuery, _ id: String,
                             otherwise fallback: @autoclosure () -> XCUIElement) -> XCUIElement {
         let preferred = query.matching(identifier: id)
@@ -95,10 +109,11 @@ private final class WindowDriver {
             if predicate() { return }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
         } while ProcessInfo.processInfo.systemUptime < deadline
-        // Only the already checked, isolated fixture app is queried. No
-        // desktop screenshots, other processes, or provider data are logged.
-        print("AppKit workflow timed out: \(description)\n" +
-              String(app.debugDescription.prefix(10_000)))
+        // Only the expected native window, never the app-wide AX tree
+        // (which includes the system menu and recent items) or screenshots.
+        let diagnostics = window.exists ? String(window.debugDescription.prefix(10_000))
+            : "Expected Coevon window not exposed; window count: \(app.windows.count)"
+        print("AppKit workflow timed out: \(description)\n" + diagnostics)
         throw NSError(domain: "AppKitWorkflow", code: 1, userInfo: [
             NSLocalizedDescriptionKey: "Timed out: \(description)"
         ])
@@ -179,9 +194,8 @@ final class WorkflowTests: XCTestCase {
             .compactMap { $0.bundleURL?.resolvingSymlinksInPath().path }, [expectedApp.path])
         try ui.wait("show the native Coevon window") { ui.window.exists }
         let localCases = f.cases.keys.filter { $0 != "foreign" }.sorted()
-        try ui.wait("list the project's five worktrees in the native table") {
-            let nativeTable = ui.table
-            return nativeTable.exists && nativeTable.tableRows.count == localCases.count
+        try ui.wait("display five worktrees and a usable detail pane on first launch") {
+            ui.hasUsableWorktreePanes(localCases.count)
         }
         // Inspect every row's actual ID/worktree path, including the task whose
         // title is also used by the foreign fixture. Count plus identities is
@@ -210,7 +224,7 @@ final class WorkflowTests: XCTestCase {
             // Some releases block the expired proof at the host rather than
             // disabling the form. Require the actual refusal, not a sleep.
             try ui.click("worktree.accept")
-            let oldStatus = ui.text("workspace.status")
+            let oldStatus = ui.text("workspace.status").lowercased()
             try ui.click("accept.verify")
             try ui.wait("refuse the expired proof") {
                 let value = ui.text("workspace.status").lowercased()
@@ -247,7 +261,11 @@ final class WorkflowTests: XCTestCase {
         // Discard the first accepted preview: acceptance still must not merge.
         try ui.click("worktree.discard")
         try ui.click("merge.discard")
-        try ui.wait("discard the snapshot without applying it") { !ui.element("worktree.discard").isEnabled }
+        try ui.wait("discard the snapshot without applying it") {
+            let shown = ui.text("worktree.detail")
+            return !shown.isEmpty && !shown.contains("Verified integration snapshot")
+                && !ui.element("worktree.discard").isEnabled
+        }
         try ui.check("preview")
         if !ui.element("worktree.preview").isEnabled { try ui.diff("synthetic delivery: not-applicable") }
         try ui.click("worktree.preview")
