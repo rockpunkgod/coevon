@@ -157,6 +157,76 @@ private final class MergeInputGate: NSObject, NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) { update() }
 }
 
+/// A native divider with manually sized panes. The outer window uses Auto
+/// Layout, but no constraints size the two scroll views inside this split.
+@MainActor
+private final class WorktreeSplitView: NSSplitView, NSSplitViewDelegate {
+    private static let initialListWidth: CGFloat = 330
+    private static let minimumListWidth: CGFloat = 280
+    private static let minimumEvidenceWidth: CGFloat = 320
+    private let worktrees: NSScrollView
+    private let evidence: NSScrollView
+
+    init(size: NSSize, worktrees: NSScrollView, evidence: NSScrollView) {
+        self.worktrees = worktrees
+        self.evidence = evidence
+        super.init(frame: NSRect(origin: .zero, size: size))
+        isVertical = true
+        dividerStyle = .thin
+        // Give both real child views their initial frames before AppKit can
+        // arrange them; attaching a zero-width pane can mark it as collapsed.
+        placePanes(preferredListWidth: Self.initialListWidth)
+        addArrangedSubview(worktrees)
+        addArrangedSubview(evidence)
+        delegate = self
+        placePanes(preferredListWidth: Self.initialListWidth)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Worktree split is created programmatically") }
+
+    private var availableWidth: CGFloat { max(0, bounds.width - dividerThickness) }
+
+    private var listWidthRange: ClosedRange<CGFloat> {
+        let maximum = availableWidth - Self.minimumEvidenceWidth
+        if maximum >= Self.minimumListWidth { return Self.minimumListWidth...maximum }
+        // An intermediate bounds change can come in before the window applies
+        // its minimum size. Keep both panes proportional in that case.
+        let share = Self.minimumListWidth / (Self.minimumListWidth + Self.minimumEvidenceWidth)
+        let interim = availableWidth * share
+        return interim...interim
+    }
+
+    private func placePanes(preferredListWidth: CGFloat) {
+        guard availableWidth > 0, bounds.height > 0 else { return }
+        let range = listWidthRange
+        let width = min(max(preferredListWidth, range.lowerBound), range.upperBound)
+        let listFrame = NSRect(x: bounds.minX, y: bounds.minY, width: width, height: bounds.height)
+        worktrees.frame = listFrame
+        evidence.frame = NSRect(x: listFrame.maxX + dividerThickness, y: bounds.minY,
+                                width: availableWidth - width, height: bounds.height)
+        needsDisplay = true
+    }
+
+    func positionInitialPanes() { placePanes(preferredListWidth: Self.initialListWidth) }
+
+    func splitView(_ splitView: NSSplitView, resizeSubviewsWithOldSize oldSize: NSSize) {
+        let width = worktrees.frame.width
+        placePanes(preferredListWidth: width > 0 ? width : Self.initialListWidth)
+    }
+
+    func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposedMinimumPosition: CGFloat,
+                   ofSubviewAt dividerIndex: Int) -> CGFloat {
+        max(proposedMinimumPosition, bounds.minX + listWidthRange.lowerBound)
+    }
+
+    func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat,
+                   ofSubviewAt dividerIndex: Int) -> CGFloat {
+        min(proposedMaximumPosition, bounds.minX + listWidthRange.upperBound)
+    }
+
+    func splitView(_ splitView: NSSplitView, canCollapseSubview subview: NSView) -> Bool { false }
+}
+
 @MainActor
 private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1050, height: 680),
@@ -233,18 +303,6 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private lazy var closeReviewButton = NSButton(title: "Close review", target: self,
                                                   action: #selector(closeReview))
 
-    private func paneItem(_ view: NSView, minimumWidth: CGFloat,
-                          holdingPriority: NSLayoutConstraint.Priority) -> NSSplitViewItem {
-        let child = NSViewController()
-        child.view = view
-        let item = NSSplitViewItem(viewController: child)
-        item.minimumThickness = minimumWidth
-        item.holdingPriority = holdingPriority
-        item.canCollapse = false
-        item.canCollapseFromWindowResize = false
-        return item
-    }
-
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.title = "Coevon"
         window.contentMinSize = NSSize(width: 740, height: 510)
@@ -274,25 +332,25 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         detail.isEditable = false
         detail.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        let windowSize = window.contentRect(forFrameRect: window.frame).size
         let list = NSScrollView()
-        list.documentView = table
         list.hasVerticalScroller = true
         let right = NSScrollView()
-        right.documentView = detail
         right.hasVerticalScroller = true
+        let panes = WorktreeSplitView(size: NSSize(width: windowSize.width - 32, height: 240),
+                                      worktrees: list, evidence: right)
+        table.frame = NSRect(origin: .zero, size: list.contentSize)
+        list.documentView = table
+        let detailSize = right.contentSize
+        detail.frame = NSRect(origin: .zero, size: detailSize)
+        detail.minSize = NSSize(width: 0, height: detailSize.height)
+        detail.maxSize = NSSize(width: .greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         detail.autoresizingMask = [.width]
+        detail.isHorizontallyResizable = false
         detail.isVerticallyResizable = true
+        detail.textContainer?.size = NSSize(width: detailSize.width, height: .greatestFiniteMagnitude)
         detail.textContainer?.widthTracksTextView = true
-        // Let AppKit enforce bounded, draggable panes for both divider drags
-        // and window resizing. The detail pane absorbs size changes first.
-        let split = NSSplitViewController()
-        let panes = split.splitView
-        panes.isVertical = true
-        panes.dividerStyle = .thin
-        let worktrees = paneItem(list, minimumWidth: 280, holdingPriority: .defaultHigh)
-        let evidence = paneItem(right, minimumWidth: 320, holdingPriority: .defaultLow)
-        split.addSplitViewItem(worktrees)
-        split.addSplitViewItem(evidence)
+        right.documentView = detail
         let stageActions = NSStackView(views: [runStageButton, readTestsButton, diffButton, manualButton, stopButton])
         let integrationActions = NSStackView(views: [acceptanceButton, mergePreviewButton, confirmMergeButton, discardButton])
         let root = NSStackView(views: [toolbar, reviewActions, stageActions, integrationActions, status, title, panes])
@@ -300,11 +358,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         root.alignment = .leading
         root.spacing = 12
         root.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
-        root.frame = NSRect(origin: .zero, size: window.contentRect(forFrameRect: window.frame).size)
-        let workspace = NSViewController()
-        workspace.view = root
-        workspace.addChild(split)
-        window.contentViewController = workspace
+        root.frame = NSRect(origin: .zero, size: windowSize)
+        window.contentView = root
         NSLayoutConstraint.activate([
             panes.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -32),
             panes.heightAnchor.constraint(greaterThanOrEqualToConstant: 230),
@@ -314,14 +369,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         title.lineBreakMode = .byTruncatingMiddle
         status.lineBreakMode = .byTruncatingTail
         window.center()
-        root.layoutSubtreeIfNeeded()
-        // setPosition behaves like a drag. Calling it before the split has a
-        // real width could collapse the list before the window becomes visible.
-        let lastDividerPosition = panes.bounds.width - panes.dividerThickness - evidence.minimumThickness
-        if lastDividerPosition >= worktrees.minimumThickness {
-            panes.setPosition(min(330, lastDividerPosition), ofDividerAt: 0)
-        }
         window.makeKeyAndOrderFront(nil)
+        root.layoutSubtreeIfNeeded()
+        panes.positionInitialPanes()
         armSmokeTest()
 
         // A build embeds the matching executable in Contents/Helpers. No PATH or
