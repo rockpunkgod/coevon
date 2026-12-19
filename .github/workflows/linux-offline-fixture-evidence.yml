@@ -177,7 +177,7 @@ jobs:
             --image "$source_dir/Fedora-Cloud-Base-Generic-45-1.4.$GUEST_ARCH.qcow2" \
             --checksum "$source_dir/Fedora-Cloud-45-1.4-$GUEST_ARCH-CHECKSUM" \
             --keyring "$source_dir/fedora.gpg" --output "$evidence" \
-            --execute-fixture-boots "${arm_rpm_inputs[@]}" || rc=$?
+            --execute-fixture-boots --fixture-lifecycle "${arm_rpm_inputs[@]}" || rc=$?
           case "$rc" in
             0) test -s "$evidence/retained/result.json"
                echo 'Verified in this Fedora fixture only. Automated providers remain disabled.' >> "$GITHUB_STEP_SUMMARY" ;;
