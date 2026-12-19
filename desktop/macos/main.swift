@@ -712,9 +712,17 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     // round's evidence during the gap between their two frames.
     private var cardMatchesHostRound: Bool {
         let row = table.selectedRow
-        guard cards.indices.contains(row) else { return false }
-        guard let round = cards[row]["attempt"] as? Int else { return true } // legacy/read-only card
-        return round == hostTask?["attempt"] as? Int
+        guard cards.indices.contains(row), let hostTask, let legacy = hostTask["legacy"] as? Bool else {
+            return false
+        }
+        let card = cards[row]
+        if let round = card["attempt"] as? Int {
+            return !legacy && round > 0 && round == hostTask["attempt"] as? Int
+        }
+        // Only an explicitly legacy card and detail may agree without a
+        // round. A new legacy card alone cannot authorize cached modern detail.
+        return legacy && card["attempt"] is NSNull && card["group"] as? String == "legacy"
+            && hostTask["attempt"] as? Int == 0
     }
 
     private var selectionIsCurrent: Bool {
@@ -724,8 +732,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         return true
     }
 
+    private var versionedTaskIsCurrent: Bool {
+        selectionIsCurrent && task?["legacy"] as? Bool == false
+    }
+
     private func taskBinding() -> TaskBinding? {
-        guard strict, selectionIsCurrent, let project, let task,
+        guard strict, versionedTaskIsCurrent, let project, let task,
               let id = task["id"] as? String, let round = task["attempt"] as? Int,
               let stamp = task["stamp"] as? String, !stamp.isEmpty else { return nil }
         return TaskBinding(project: project, id: id, round: round, stamp: stamp)
@@ -757,7 +769,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private func stageRequest(execution: Bool) -> StageRequest? {
-        guard strict, selectionIsCurrent, let project, let task, let id = task["id"] as? String,
+        guard strict, versionedTaskIsCurrent, let project, let task, let id = task["id"] as? String,
               let round = task["attempt"] as? Int, task["running"] is NSNull,
               let target = task["suggested"] as? String,
               let stage = (task["stages"] as? [[String: Any]])?.first(where: { $0["id"] as? String == target }) else { return nil }
@@ -813,7 +825,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private func stopBinding() -> StopBinding? {
-        guard selectionIsCurrent, let project, let task, let id = task["id"] as? String,
+        guard versionedTaskIsCurrent, let project, let task, let id = task["id"] as? String,
               let round = task["attempt"] as? Int, let run = task["running"] as? [String: Any],
               run["id"] as? String == id, run["stoppable"] as? Bool == true, run["stopping"] as? Bool == false,
               let stage = run["stage"] as? String, let started = run["startedAt"] as? UInt64 else { return nil }
@@ -934,7 +946,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     // Discarding a preview does not write Git. It must remain possible when
     // strict mode is off or a truncated/unusable preview cannot be applied.
     private func discardablePreview() -> [String: Any]? {
-        guard selectionIsCurrent, let task, task["running"] is NSNull,
+        guard versionedTaskIsCurrent, let task, task["running"] is NSNull,
               let round = task["attempt"] as? Int, let form = task["merge"] as? [String: Any],
               form["attempt"] as? Int == round else { return nil }
         return form
@@ -1240,11 +1252,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 if old?.repository != project?.repository || old?.map != project?.map {
                     draft = []
                     preparing = false
-                    selectionGeneration += 1
-                    openingSelection = false
-                    selectedID = nil
+                    invalidateTaskSelection()
                     hostTask = nil
-                    task = nil
                     cards = []
                     refreshingTable = true
                     table.reloadData()
@@ -1272,8 +1281,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                    let index = cards.firstIndex(where: { $0["id"] as? String == id }) {
                     table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
                 } else {
-                    selectedID = nil
-                    task = nil
+                    if selectedID != nil || openingSelection { invalidateTaskSelection() }
+                    table.deselectAll(nil)
                     taskButtons()
                     if review == nil { detail.string = "" }
                 }
@@ -1298,6 +1307,15 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             }
         default: break
         }
+    }
+
+    private func invalidateTaskSelection() {
+        // A vanished row supersedes its pending openTask. The old reply must
+        // neither touch the new selection nor leave dispatch navigation blocked.
+        selectionGeneration += 1
+        openingSelection = false
+        selectedID = nil
+        task = nil
     }
 
     private func renderSelectedTask() {
