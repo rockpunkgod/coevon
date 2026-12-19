@@ -132,6 +132,61 @@ def load_changes(window, file):
     ))
 
 
+def scoped_rounds(window, cases, unchanged):
+    returned = select(window, cases["returned"])
+    orphan = select(window, cases["orphan"])
+    assert returned != orphan and window.task["next"] == "recover"
+    paths = [returned / "returned.txt", orphan / "orphan.txt"]
+    before = [p.read_bytes() for p in paths]
+    button = window.round_button
+    wait(window, "show the interrupted worktree control", button.get_mapped)
+    dialog(window, button, lambda _: Gtk.ResponseType.CANCEL)
+    assert window.task["next"] == "recover" and window.task["attempt"] == 1
+    dialog(window, button, lambda _: Gtk.ResponseType.ACCEPT)
+    wait(window, "recover without changing rounds", lambda: (
+        window.task and window.task["next"] == "rework" and window.task["attempt"] == 1
+        and button.is_sensitive()
+    ))
+
+    def retry(form, replace):
+        entries = {w.get_placeholder_text(): w for w in descendants(form) if isinstance(w, Gtk.Entry)}
+        confirm = form.get_widget_for_response(Gtk.ResponseType.ACCEPT)
+        reason = entries["Reason for the new round"]
+        reason.set_text("  ")
+        assert not confirm.get_sensitive()
+        reason.set_text("Preserve the worktree and recheck the returned change.")
+        assert confirm.get_sensitive()
+        if replace:
+            toggle, = [w for w in descendants(form) if isinstance(w, Gtk.CheckButton)]
+            toggle.set_active(True)
+            actions = entries["Action limit (blank for no limit)"]
+            actions.set_text("-1")
+            assert not confirm.get_sensitive()
+            actions.set_text("7")
+            assert confirm.get_sensitive()
+        return Gtk.ResponseType.ACCEPT
+
+    for case in ("orphan", "returned"):
+        if case == "returned":
+            assert select(window, cases[case]) == returned
+        assert window.task["next"] == "rework"
+        wait(window, "show the new round control", button.get_mapped)
+        dialog(window, button, lambda _: Gtk.ResponseType.CANCEL)
+        assert window.task["attempt"] == 1
+        dialog(window, button, lambda form: retry(form, case == "returned"))
+        wait(window, f"reopen {case} without execution", lambda: (
+            window.task and window.task["id"] == cases[case] and window.task["attempt"] == 2
+            and window.task["next"] == "start" and window.interactive()
+        ))
+        assert not window.task["running"] and not window.task["receipt"] and not window.task["merge"]
+        assert all(not stage["review"] for stage in window.task["stages"])
+        if case == "returned":
+            assert all(stage.get("limits") == {"actions": 7} for stage in window.task["stages"])
+        assert not window.run_stage_button.is_sensitive()
+        assert [p.read_bytes() for p in paths] == before
+        unchanged()
+
+
 def scoped_workflow(window, manifest):
     repo = Path(manifest["project"])
     cases = {item["case"]: item["id"] for item in manifest["fixtures"]}
@@ -144,16 +199,18 @@ def scoped_workflow(window, manifest):
         assert not git(repo, "status", "--porcelain")
         assert Path(manifest["map"]).read_bytes() == map_bytes
 
-    wait(window, "map a native window and receive the projects' five tasks", lambda: (
+    ids = {id_ for case, id_ in cases.items() if case != "foreign"}
+    wait(window, "map a native window and receive this project's tasks", lambda: (
         window.get_mapped() and window.get_window() is not None
-        and window.project and len(window.rows) == 5
+        and window.project and len(window.rows) == len(ids)
     ))
-    assert {row[0] for row in window.rows} == {id_ for case, id_ in cases.items() if case != "foreign"}
+    assert {row[0] for row in window.rows} == ids
     assert Path(window.project["repo"]).resolve() == repo
     if hasattr(window, "worktrees_page"):
         window.pages.set_current_page(window.worktrees_page)
     wait(window, "show the native task list", window.task_list.get_mapped)
     assert "验收" in window.summary.get_text()
+    scoped_rounds(window, cases, unchanged)
     missing = select(window, cases["missing"])
     assert not window.run_stage_button.get_sensitive()
     assert not window.accept_button.get_sensitive()
@@ -209,6 +266,7 @@ def scoped_workflow(window, manifest):
     # reviewed snapshot rather than reusing the previous stamp.
     if not window.task.get("stamp"):
         load_changes(window, "not-applicable.txt")
+
     def verify_worktree(form):
         labels = "\n".join(w.get_text() for w in descendants(form) if isinstance(w, Gtk.Label))
         assert str(current) in labels and cases["not-applicable"] in labels and "Round 1" in labels
@@ -287,7 +345,7 @@ def main():
         for name in ("ACTIVITY_ROOT", "DATA_DIR", "LEGACY_DATA_DIR"):
             os.environ["ARCHMAP_" + name] = str(root / name.lower())
         manifest = json.loads(subprocess.check_output(
-            [str(args.seed.resolve(strict=True)), str(root / "fixture")],
+            [str(args.seed.resolve(strict=True)), str(root / "fixture"), "--lifecycle"],
             text=True, encoding="utf-8", timeout=90,
         ))
         os.environ["ARCHMAP_TASK_ROOT"] = manifest["tasks"]
@@ -306,7 +364,7 @@ def main():
             if window.host:
                 assert window.host.proc.wait(timeout=15) == 0, "host did not close normally"
         print("GTK native window: native task selection, Git worktree isolation, read-only tests, "
-              "stale review refusal, explicit review and integration passed")
+              "recover and rework, stale review refusal, explicit review and integration passed")
 
 
 if __name__ == "__main__":

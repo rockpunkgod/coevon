@@ -247,6 +247,10 @@ class Window(Gtk.ApplicationWindow):
         self.stop_button = self.button(stages, "Stop stage…", self.stop_stage)
         self.run_stage_button = self.button(stages, "Start next stage…", self.run_stage)
         self.tests_button = self.button(stages, "Read next-stage tests", self.read_stage_tests)
+        lifecycle = Gtk.Box(spacing=8)
+        worktrees.pack_start(lifecycle, False, False, 0)
+        self.round_button = self.button(lifecycle, "Recover interrupted round…", self.change_round)
+        self.round_button.set_no_show_all(True)
         self.summary = Gtk.Label(label="No project open", xalign=0, selectable=True)
         self.summary.set_line_wrap(True)
         box.pack_start(self.summary, False, False, 0)
@@ -961,6 +965,98 @@ class Window(Gtk.ApplicationWindow):
         self.run_stage_button.set_sensitive(bool(strict and self.execution_binding()))
         selected = self.next_stage()
         self.tests_button.set_sensitive(bool(strict and selected and selected[2].get("requiredTests")))
+        round_ = self.round_binding()
+        self.round_button.set_visible(round_ is not None)
+        self.round_button.set_sensitive(bool(strict and round_))
+        if round_:
+            self.round_button.set_label("Recover interrupted round…" if round_[3] == "recover"
+                                        else "Start rework round…")
+
+    def round_binding(self):
+        task = self.task or {}
+        project = self.project_binding()
+        if (not project or self.review or task.get("next") not in ("recover", "rework")
+                or not task.get("id") or task["id"] != self.task_id()
+                or type(task.get("attempt")) is not int or task["attempt"] < 1
+                or not task.get("path") or task.get("running") is not None
+                or task.get("merge") is not None or task.get("receipt") is not False or task.get("merged")):
+            return None
+        # These actions close an abandoned round or open a new one, not sign
+        # a diff. No loaded diff/stamp is required. Bind the selection and the
+        # limits shown in the sheet so a refreshed task cannot inherit a click.
+        limits = [(stage["id"], copy.deepcopy(stage.get("limits") or {}))
+                  for stage in task.get("stages") or []]
+        return project, task["id"], task["attempt"], task["next"], task["path"], limits
+
+    def change_round(self, *_):
+        shown = self.round_binding()
+        if not shown or not self.round_button.get_sensitive():
+            return
+        _, task, attempt, step, path, limits = shown
+        recover = step == "recover"
+        title = "Recover interrupted round" if recover else "Start rework round"
+        form = Gtk.Dialog(title=title, transient_for=self, modal=True)
+        form.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        confirm = form.add_button("_Recover" if recover else "_Open new round", Gtk.ResponseType.ACCEPT)
+        form.set_default_response(Gtk.ResponseType.CANCEL)
+        form.set_default_size(540, 220 if recover else 420)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+        form.get_content_area().pack_start(self.scroll(panel), True, True, 0)
+        explanation = ("The host will check whether the previous run still owns this worktree. "
+                       "An abandoned run will be marked interrupted; no new round or agent starts."
+                       if recover else "Keep the worktree files and open the next round. Previous reviews "
+                       "do not authorize this round. No agent will start.")
+        panel.pack_start(Gtk.Label(label=f"Task: {task} · Round {attempt}\nWorktree: {path}\n{explanation}",
+                                   xalign=0, wrap=True, selectable=True), False, False, 0)
+        request = {"action": "recover"}
+        if not recover:
+            reason = Gtk.Entry(placeholder_text="Reason for the new round")
+            change_limits = Gtk.CheckButton(label="Replace run limits for every stage")
+            actions = Gtk.Entry(placeholder_text="Action limit (blank for no limit)")
+            minutes = Gtk.Entry(placeholder_text="Time limit in minutes (blank for no limit)")
+            hint = Gtk.Label(xalign=0, wrap=True)
+            # Preserve even differing per-stage limits unless explicitly replaced.
+            for key, existing in limits:
+                panel.pack_start(Gtk.Label(label=f'{key}: actions {existing.get("actions", "unlimited")}, '
+                                                 f'minutes {existing.get("minutes", "unlimited")}',
+                                           xalign=0, wrap=True), False, False, 0)
+            for widget in (reason, change_limits, actions, minutes, hint):
+                panel.pack_start(widget, False, False, 0)
+
+            def request_from_fields(*_):
+                replace = change_limits.get_active()
+                actions.set_sensitive(replace)
+                minutes.set_sensitive(replace)
+                result = {"action": "retry", "reason": reason.get_text().strip()}
+                try:
+                    if replace:
+                        result["limits"] = run_limits(actions.get_text(), minutes.get_text())
+                    valid = bool(result["reason"])
+                    hint.set_text("Previous limits are kept." if not replace else
+                                  "Both limits will be replaced; a blank field clears that limit.")
+                except ValueError as error:
+                    valid = False
+                    hint.set_text(str(error))
+                confirm.set_sensitive(valid)
+                return result if valid else None
+
+            for field in (reason, actions, minutes):
+                field.connect("changed", request_from_fields)
+            change_limits.connect("toggled", request_from_fields)
+            request_from_fields()
+        form.show_all()
+        try:
+            ok = form.run() == Gtk.ResponseType.ACCEPT
+            if ok and not recover:
+                request = request_from_fields()
+        finally:
+            form.destroy()
+        if not ok or not request:
+            return
+        if shown != self.round_binding() or not self.round_button.get_sensitive():
+            self.status.set_text("The task or round changed. Review the current worktree before continuing.")
+            return
+        self.action("runTask", {"seen": {"task": task, "attempt": attempt}, "run": request})
 
     def next_stage(self):
         task = self.task or {}

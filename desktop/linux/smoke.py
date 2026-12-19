@@ -22,6 +22,7 @@ def main():
     verify_integration_binding()
     verify_stage_binding()
     verify_acceptance_binding()
+    verify_round_binding()
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp).resolve()
         repo = root / "fixture 项目"
@@ -243,6 +244,24 @@ def verify_acceptance_binding():
     assert shown != Window.acceptance_binding(window), "a journal update must invalidate the dialog"
     proof["snapshot"] = "new-diff"
     assert Window.acceptance_binding(window) is None
+
+
+def verify_round_binding():
+    task = dict(id="task", attempt=1, next="recover", path="/repo/worktree", receipt=False,
+                stages=[{"id": "build", "limits": {"actions": 32}}, {"id": "audit"}])
+    w = SimpleNamespace(task=task, review=None, project_binding=lambda: ("host", "map", "repo", "rev"),
+                        task_id=lambda: "task")
+    original = Window.round_binding(w)
+    assert original[1:4] == ("task", 1, "recover")
+    task["next"] = "rework"
+    assert original != Window.round_binding(w)
+    retry = Window.round_binding(w)
+    task["stages"][0]["limits"]["actions"] = 64
+    assert retry != Window.round_binding(w)
+    for key, invalid in (("id", "different"), ("next", "start"), ("attempt", 0),
+                         ("running", {"stage": "build"}), ("receipt", True), ("merge", {}), ("merged", True)):
+        w.task = {**task, key: invalid}
+        assert Window.round_binding(w) is None, key
 
 
 def verify_execution_gate():
