@@ -63,6 +63,12 @@ static int only_loopback(void)
     return result;
 }
 
+/* The variadic prctl wrapper needs four unused, long-width zero arguments. */
+static int get_no_new_privs(void)
+{
+    return prctl(PR_GET_NO_NEW_PRIVS, 0L, 0L, 0L, 0L);
+}
+
 /* NSpid is listed relative to the namespace of the procfs mount. Only our
  * PID should be present in sandbox procfs. Do not inspect any other process. */
 static void status_fields(int *caps, int *single_pid)
@@ -121,7 +127,7 @@ static int lifecycle(const char *token)
     if (strlen(token) != 32 || strspn(token, "0123456789abcdef") != 32) return 40;
     if (!own_proc()) return 41;
     if (only_loopback() != 1) return 42;
-    if (prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0) != 1) return 43;
+    if (get_no_new_privs() != 1) return 43;
     pid_t helper = fork();
     if (helper < 0) return 44;
     return lifecycle_role(helper == 0, token);
@@ -157,7 +163,7 @@ int main(int argc, char **argv)
     int caps = -1, single_pid = -1;
     status_fields(&caps, &single_pid);
     printf(",\"own_proc\":%d,\"single_pid\":%d,\"only_loopback\":%d,\"no_new_privs\":%d,\"cap_sets_zero\":%d,\"canary_env\":%d}\n",
-           own_proc(), single_pid, only_loopback(), prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0),
+           own_proc(), single_pid, only_loopback(), get_no_new_privs(),
            caps, getenv("COEVON_FIXTURE_ENV") != NULL);
     return ferror(stdout) ? 1 : 0;
 }

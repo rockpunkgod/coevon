@@ -79,7 +79,8 @@ class EvidenceTests(unittest.TestCase):
     def test_negative_network_and_environment_controls(self):
         for key, wrong in (("socket_open", 0), ("host_loopback_errno", 0),
                            ("host_loopback_errno", errno.EBADF), ("only_loopback", -1),
-                           ("no_new_privs", 0), ("cap_sets_zero", -1), ("canary_env", 1),
+                           ("no_new_privs", 0), ("no_new_privs", -1), ("no_new_privs", 2),
+                           ("cap_sets_zero", -1), ("canary_env", 1),
                            ("single_pid", 0), ("own_proc", 0)):
             with self.subTest(key=key):
                 row = self.observed("workspace-write")
@@ -128,6 +129,57 @@ class EvidenceTests(unittest.TestCase):
                 row[key] = wrong
                 with self.assertRaises(probe.Failed):
                     probe.check_control(row, self.host)
+
+
+@unittest.skipUnless(probe.sys.platform == "linux" and Path("/usr/bin/cc").is_file(),
+                     "Linux prctl headers and compiler")
+class FixturePrctlTests(unittest.TestCase):
+    def run_native_check(self, setup, check):
+        # Test the real fixture's private getter without running its isolation or lifecycle paths.
+        source = ("#define _GNU_SOURCE\n#include <sys/prctl.h>\n#include <stdlib.h>\n" + setup
+                  + '\n#define main fixture_main\n#include "linux_confinement_fixture.c"\n#undef main\n'
+                  + "int main(void) {\n" + check + "\n}\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "native-test"
+            compiled = subprocess.run(
+                ["/usr/bin/cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+                 "-I", str(probe.SOURCE.parent.resolve()), "-x", "c", "-", "-o", binary],
+                input=source, capture_output=True, text=True, timeout=20)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            exercised = subprocess.run([binary], stdin=subprocess.DEVNULL,
+                                       capture_output=True, text=True, timeout=3)
+            self.assertEqual(exercised.returncode, 0, exercised.stderr)
+            return exercised.stdout
+
+    def test_prctl_argument_count_width_values_and_raw_results(self):
+        self.run_native_check(r"""
+static int expected, calls;
+static int checked_prctl(int option, long a, long b, long c, long d)
+{
+    if (option != PR_GET_NO_NEW_PRIVS || a || b || c || d) abort();
+    ++calls;
+    return expected;
+}
+/* Macro arity rejects short variadic calls; _Generic rejects int-width zeros. */
+#define LONG_WORD(x) ((x) + 0L * (long)sizeof(char[_Generic((x), long: 1, default: -1)]))
+#define prctl(op, a, b, c, d) checked_prctl(op, LONG_WORD(a), LONG_WORD(b), LONG_WORD(c), LONG_WORD(d))
+""", """
+    for (expected = -1; expected <= 2; ++expected)
+        if (get_no_new_privs() != expected) return 1;
+    return calls != 4;
+""")
+
+    def test_prctl_on_owned_child_before_and_after_enabling(self):
+        observed = self.run_native_check("", r"""
+    int before = get_no_new_privs();
+    if (before != 0 && before != 1) return 1;
+    /* Changes only this disposable test process; a parent may already enforce it. */
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) != 0) return 2;
+    int after = get_no_new_privs();
+    printf("%d -> %d\n", before, after);
+    return after != 1;
+""")
+        self.assertIn(observed, ("0 -> 1\n", "1 -> 1\n"))
 
 
 class LifecycleTests(unittest.TestCase):
