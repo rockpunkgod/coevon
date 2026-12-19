@@ -209,7 +209,13 @@ def scoped_workflow(window, manifest):
     # reviewed snapshot rather than reusing the previous stamp.
     if not window.task.get("stamp"):
         load_changes(window, "not-applicable.txt")
-    dialog(window, window.accept_button, lambda _: Gtk.ResponseType.ACCEPT)
+    def verify_worktree(form):
+        labels = "\n".join(w.get_text() for w in descendants(form) if isinstance(w, Gtk.Label))
+        assert str(current) in labels and cases["not-applicable"] in labels and "Round 1" in labels
+        assert "No itemized acceptance criteria" in labels
+        return Gtk.ResponseType.ACCEPT
+
+    dialog(window, window.accept_button, verify_worktree)
     wait(window, "verified preview, but not integration", lambda: (
         (window.task or {}).get("receipt") and window.task.get("merge")
     ))

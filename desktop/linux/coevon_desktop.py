@@ -42,6 +42,17 @@ def run_limits(actions, minutes):
     return limits
 
 
+def acceptance_text(row):
+    """Keep each recorded verdict and its original reason next to its requirement."""
+    lines = [f'{row["key"]}  {row["text"]}  [{row["status"]}]']
+    for record in row["stages"]:
+        source = record.get("role") or record["stage"]
+        lines.append(f'  {source} · {record["verdict"]}: {record["reason"]}')
+    if not row["stages"]:
+        lines.append("  No stage verdict recorded.")
+    return "\n".join(lines)
+
+
 class Host:
     def __init__(self, executable, receive, gone):
         self.receive, self.gone = receive, gone
@@ -1217,7 +1228,7 @@ class Window(Gtk.ApplicationWindow):
         shown = self.acceptance_binding()
         if not shown or not self.accept_button.get_sensitive():
             return
-        _, proof, rows = shown
+        (task, attempt, _), proof, rows = shown
         pending = [row for row in rows if row.get("status") == "needs_reason"]
         dialog = Gtk.Dialog(title="Review acceptance evidence", transient_for=self, modal=True)
         dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
@@ -1226,14 +1237,19 @@ class Window(Gtk.ApplicationWindow):
         dialog.set_default_size(620, 420)
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
         dialog.get_content_area().pack_start(self.scroll(content), True, True, 0)
-        note = Gtk.Label(label="The Rust host verifies this round again. This does not merge.",
+        note = Gtk.Label(label=f'Task: {task} · Round {attempt}\nWorktree: {self.task["path"]}\n'
+                               "The host verifies this round again. This does not merge.",
                          xalign=0, wrap=True)
         content.pack_start(note, False, False, 0)
+        if not rows:
+            content.pack_start(Gtk.Label(
+                label="No itemized acceptance criteria. Required tests and worktree checks still apply.",
+                xalign=0, wrap=True,
+            ), False, False, 0)
         fields = {}
         for row in rows:
             key = str(row.get("key") or "")
-            label = Gtk.Label(label=f'{key}  {row.get("text") or ""}  [{row.get("status", "—")}]',
-                              xalign=0, wrap=True, selectable=True)
+            label = Gtk.Label(label=acceptance_text(row), xalign=0, wrap=True, selectable=True)
             content.pack_start(label, False, False, 0)
             if row in pending and key:
                 field = Gtk.Entry(placeholder_text="Your reason for accepting this item")
