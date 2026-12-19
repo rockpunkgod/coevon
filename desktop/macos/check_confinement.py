@@ -22,6 +22,11 @@ GATE = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
 ROLES = ("parent", "child")
 FIELDS = ("worktree_read", "sibling_read", "worktree_create", "sibling_create", "ipv4_loopback")
 PERMISSION = {errno.EPERM, errno.EACCES}
+TRACE_PREFIX = b"coevon-fixture:"
+TRACE_MARKERS = {
+    b"parent-main", b"parent-files", b"parent-report",
+    b"child-main", b"child-files", b"child-report",
+}
 # No arbitrary program, developer-supplied profile, credential, or network service.
 # The loader may read system libraries; other file *data* is not implicitly allowed.
 # Filesystem paths are passed to sandbox-exec as parameters, never profile source.
@@ -49,7 +54,43 @@ class Failed(Exception):
     pass
 
 
-def run(argv, cwd, env, timeout=15):
+class LaunchFailed(Failed):
+    def __init__(self, reason, details):
+        super().__init__(reason)
+        self.details = details
+
+
+def launch_failure(phase, tool, proc, stdout, stderr, reason):
+    """Emit only fixed worker markers, role names and exact launch provenance."""
+    milestones = []
+    for line in stderr[-4096:].splitlines():
+        marker = line.removeprefix(TRACE_PREFIX)
+        if line.startswith(TRACE_PREFIX) and marker in TRACE_MARKERS and marker not in milestones:
+            milestones.append(marker)
+    roles = set()
+    for line in stdout[-4096:].splitlines():
+        cols = line.split()
+        if len(cols) == 8 and cols[0] in (b"parent", b"child") and all(c.isdigit() for c in cols[1:]):
+            roles.add(cols[0].decode("ascii"))
+    try:
+        signame = signal.Signals(-proc.returncode).name if proc.returncode < 0 else None
+    except ValueError:
+        signame = None
+    details = {"phase": phase, "tool": tool, "pid": proc.pid, "returncode": proc.returncode,
+               "signal": signame, "stdout_bytes": len(stdout), "stderr_bytes": len(stderr),
+               "worker_markers": [tag.decode("ascii") for tag in milestones],
+               "stdout_roles": [role for role in ROLES if role in roles]}
+    # Keep the launcher's ordinary bounded error from the previous diagnostic;
+    # do not echo arbitrary stderr or stdout produced by a failed worker.
+    launcher_error = (next((line[:500] for line in stderr[-2000:].decode(errors="replace").splitlines()
+                            if line.startswith("sandbox-exec: ")), "") if tool == LAUNCHER.name else "")
+    message = f"{phase}: {tool}: {reason}" + (f" ({signame})" if signame else "")
+    if launcher_error:
+        message += f": {launcher_error}"
+    return LaunchFailed(message, details)
+
+
+def run(argv, cwd, env, timeout=15, *, phase=None):
     with subprocess.Popen(
         argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
@@ -62,9 +103,14 @@ def run(argv, cwd, env, timeout=15):
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            proc.communicate()
-            raise Failed(f"{Path(argv[0]).name}: timed out") from None
+            stdout, stderr = proc.communicate()
+            tool = Path(argv[0]).name
+            if phase is not None:
+                raise launch_failure(phase, tool, proc, stdout, stderr, "timed out") from None
+            raise Failed(f"{tool}: timed out") from None
         if proc.returncode:
+            if phase is not None:
+                raise launch_failure(phase, Path(argv[0]).name, proc, stdout, stderr, f"exit {proc.returncode}")
             tail = stderr.decode(errors="replace")[-500:].strip()
             raise Failed(f"{Path(argv[0]).name}: exit {proc.returncode}: {tail}")
         return stdout.decode("utf-8")
@@ -109,7 +155,7 @@ def delivered(listener):
     return sorted(payloads)
 
 
-def mode_result(mode, case, worker, listener, env):
+def mode_result(mode, case, worker, listener, env, *, phase=None):
     work, sibling = case / "work tree 空间", case / "unrelated sibling"
     work.mkdir(parents=True)
     sibling.mkdir()
@@ -128,7 +174,7 @@ def mode_result(mode, case, worker, listener, env):
             policy += '(allow file-write* (subpath (param "WORKTREE")))\n'
         cmd = [LAUNCHER, "-D", f"WORKER={worker}", "-D", f"WORKTREE={work}", "-p", policy, *cmd]
 
-    report = parse_report(run(cmd, work, env))
+    report = parse_report(run(cmd, work, env, phase=phase or mode))
     expected = (True, control, control or writable, control, control)
     for role in ROLES:
         for field, allowed in zip(FIELDS, expected):
@@ -187,7 +233,7 @@ def check(observations):
             listener.listen(4)
             for label, mode in (("control_before", "control"), ("read_only", "read_only"),
                                 ("workspace_write", "workspace_write"), ("control_after", "control")):
-                observations[label] = mode_result(mode, root / label, worker, listener, env)
+                observations[label] = mode_result(mode, root / label, worker, listener, env, phase=label)
 
 
 def main():
@@ -202,6 +248,8 @@ def main():
         code = 77
     except (Failed, OSError, UnicodeError) as exc:
         result.update(status="failed", reason=str(exc))
+        if isinstance(exc, LaunchFailed):
+            result["launch_failure"] = exc.details
         code = 1
     else:
         result.update(status="verified")

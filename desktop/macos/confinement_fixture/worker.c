@@ -14,6 +14,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+/* Fixed best-effort stderr milestones, never part of the success witness. */
+#define TRACE_STAGE(tag) \
+    ((void)write(STDERR_FILENO, "coevon-fixture:" tag "\n", sizeof("coevon-fixture:" tag "\n") - 1))
+
 static int file_action(const char *dir, const char *name, const char *nonce, int create) {
     char path[PATH_MAX], buf[128];
     const size_t len = strlen(nonce);
@@ -61,6 +65,8 @@ static int observe(const char *role, char **argv, unsigned short port) {
     int b = file_action(argv[2], "canary", argv[3], 0);
     int c = file_action(argv[1], output_name, argv[3], 1);
     int d = file_action(argv[2], output_name, argv[3], 1);
+    if (role[0] == 'p') TRACE_STAGE("parent-files");
+    else TRACE_STAGE("child-files");
     int e = loopback(port, argv[3], role);
     if (printf("%s %ld %ld %d %d %d %d %d\n", role, (long)getpid(),
                (long)getppid(), a, b, c, d, e) < 0 || fflush(stdout)) return 1;
@@ -68,6 +74,7 @@ static int observe(const char *role, char **argv, unsigned short port) {
 }
 
 int main(int argc, char **argv) {
+    TRACE_STAGE("parent-main");
     if (argc != 5 || strlen(argv[3]) != 32) return 2;
     char *end = NULL;
     long port = strtol(argv[4], &end, 10);
@@ -75,11 +82,15 @@ int main(int argc, char **argv) {
     alarm(8);
     int status = observe("parent", argv, (unsigned short)port);
     if (status) return status;
+    TRACE_STAGE("parent-report");
     pid_t child = fork();
     if (child == -1) return 3;
     if (child == 0) {
+        TRACE_STAGE("child-main");
         alarm(4); /* Alarms are not inherited across fork. */
-        _exit(observe("child", argv, (unsigned short)port));
+        int result = observe("child", argv, (unsigned short)port);
+        if (!result) TRACE_STAGE("child-report");
+        _exit(result);
     }
     int child_status = 0;
     if (waitpid(child, &child_status, 0) != child || !WIFEXITED(child_status)) return 4;

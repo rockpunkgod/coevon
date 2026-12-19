@@ -1,10 +1,12 @@
 """The portable tests check the harness, not macOS confinement."""
 import errno
 import importlib.util
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -55,6 +57,35 @@ class FixtureTests(unittest.TestCase):
     def test_independent_observers_override_report(self):
         self.check_rejected("workspace_write", fake_rows(work_write=0), "marker was not written")
         self.check_rejected("read_only", fake_rows(), "receiver disagrees", packet=True)
+
+    def test_abort_keeps_bounded_diagnostics_not_proof(self):
+        def fail_with_rows(observations):
+            with patch.object(fixture.subprocess, "Popen") as popen:
+                proc = popen.return_value.__enter__.return_value
+                proc.pid, proc.returncode = 110, -signal.SIGABRT
+                proc.communicate.return_value = (
+                    fake_rows().encode(),
+                    b"coevon-fixture:parent-main\ncoevon-fixture:child-report\n"
+                    b"coevon-fixture:unexpected-source-content\n",
+                )
+                fixture.run([fixture.LAUNCHER], Path.cwd(), {}, phase="read_only")
+
+        output = StringIO()
+        with patch.object(fixture, "check", side_effect=fail_with_rows), patch.object(sys, "stdout", output):
+            self.assertEqual(fixture.main(), 1)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["observations"], {})
+        self.assertEqual(report["gate"], fixture.GATE)
+        self.assertIs(report["provider_execution_verified"], False)
+        self.assertNotIn("unexpected-source-content", output.getvalue())
+        failure = report["launch_failure"]
+        self.assertEqual(failure["phase"], "read_only")
+        self.assertEqual(failure["returncode"], -signal.SIGABRT)
+        self.assertEqual(failure["signal"], "SIGABRT")
+        self.assertEqual(failure["pid"], 110)
+        self.assertEqual(failure["worker_markers"], ["parent-main", "child-report"])
+        self.assertEqual(failure["stdout_roles"], ["parent", "child"])
 
     @unittest.skipUnless(os.name == "posix" and shutil.which("cc"), "requires a POSIX C compiler")
     def test_real_control_parent_child_and_loopback(self):
