@@ -18,6 +18,7 @@ import tempfile
 SCHEMA = "coevon.linux-offline-vm-fixture/v2"
 PREFIX = "COEVON-LINUX-FIXTURE "
 GUEST_DIR = "/var/lib/coevon-linux-fixture"
+GUEST_TTYS = {"x86_64": "ttyS0", "aarch64": "ttyAMA0"}
 GUEST = Path(__file__).with_name("linux_fixture_guest.py")
 GUEST_SOURCE = "packaging/unix/linux_fixture_guest.py"
 CHECKER_SOURCE = "packaging/unix/check_confinement_result.py"
@@ -133,8 +134,11 @@ def seed_files(commit, arch, reviewed, image, *, nonce=None, bootstrap=None):
                 {"path": f"{GUEST_DIR}/{name}", "owner": "root:root", "permissions": "0444",
                  "encoding": "b64", "content": base64.b64encode(data).decode("ascii")}
                 for name, data in payload.items()],
+            # Quiesce the disposable guest's login prompt on the capture console.
+            # Keep the witness unprivileged and let any setup failure fail closed.
             "runcmd": [["/bin/sh", "-c",
-                        f"/usr/sbin/runuser --user coevon-fixture -- /usr/bin/python3 -I -B "
+                        f"/usr/bin/systemctl stop serial-getty@{GUEST_TTYS[arch]}.service && "
+                        f"exec /usr/sbin/runuser --user coevon-fixture -- /usr/bin/python3 -I -B "
                         f"{GUEST_DIR}/{GUEST.name} >/dev/console 2>&1"]],
             "power_state": {"mode": "poweroff", "timeout": 120}}
     return run, {"user-data": "#cloud-config\n" + json.dumps(user, sort_keys=True) + "\n",

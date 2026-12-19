@@ -78,7 +78,8 @@ jobs:
           cd "$RUNNER_TEMP/coevon-fixture-source"
           case "$GUEST_ARCH" in
             x86_64) qemu=(qemu-system-x86) ;;
-            aarch64) qemu=(qemu-system-arm qemu-efi-aarch64) ;;
+            # Ubuntu ships the ARM provisioning NIC's EFI ROM in ipxe-qemu.
+            aarch64) qemu=(qemu-system-arm qemu-efi-aarch64 ipxe-qemu) ;;
             *) exit 1 ;;
           esac
           sudo apt-get update

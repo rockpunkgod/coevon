@@ -34,15 +34,20 @@ class TwoBootContract(unittest.TestCase):
                     self.assertEqual(args[args.index("-serial") + 1], "stdio")
                     self.assertEqual(args[args.index("-accel") + 1], "tcg")
                     self.assertEqual(args[args.index("-monitor") + 1], "none")
-                    self.assertFalse(any(x in args for x in ("-enable-kvm", "-virtfs", "-fsdev", "-netdev")))
+                    self.assertFalse(any(x in args for x in ("-enable-kvm", "-virtfs", "-fsdev")))
                     self.assertFalse(any("hostfwd" in x or "guestfwd" in x or "vsock" in x for x in args))
                     seed = json.loads(args[args.index("-blockdev", args.index("-blockdev") + 1) + 1])
                     self.assertTrue(seed["read-only"] and seed["file"]["read-only"])
-                    nic = args[args.index("-nic") + 1]
-                    if bootstrap:
-                        self.assertTrue(nic.startswith("user,"))
+                    if bootstrap and arch == "aarch64":
+                        self.assertEqual(args[args.index("-netdev") + 1], "user,id=fixture_bootstrap")
+                        self.assertIn("virtio-net-pci,netdev=fixture_bootstrap,mac=52:54:00:13:45:01,"
+                                      "romfile=/usr/lib/ipxe/qemu/efi-virtio.rom", args)
+                        self.assertNotIn("-nic", args)
                     else:
-                        self.assertEqual(nic, "none")
+                        self.assertNotIn("-netdev", args)
+                        nic = args[args.index("-nic") + 1]
+                        self.assertTrue(nic.startswith("user,") if bootstrap else nic == "none")
+                        self.assertFalse(any("romfile=" in x for x in args))
 
     def test_bootstrap_seed_never_contains_fixture_and_keeps_signatures(self):
         seed = ci.boot_seed("f" * 32)

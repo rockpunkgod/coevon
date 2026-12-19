@@ -23,8 +23,11 @@ does not publish Pages or release assets, and never enables providers.
   independently signed repository metadata or byte-pinned RPMs and firmware.
   Both boots must agree on the full installed RPM NEVRAs (including epoch)
   and guest kernel. The runner records QEMU and firmware package versions.
-  No repository source,
-  account secrets, model assets or port forwards enter the bootstrap guest.
+  On ARM the provisioning NIC uses the stock Ubuntu
+  [`ipxe-qemu` ROM](https://packages.ubuntu.com/noble/all/ipxe-qemu/filelist);
+  its package version and digest are recorded. That NIC and ROM are never
+  attached to the measurement boot. No repository source, account secrets,
+  model assets or port forwards enter the bootstrap guest.
   Do not relax host or guest security settings to get a passing result.
 - The second boot has **no virtual NIC** and no host mounts, socket, monitor or
   pass-through. The only devices attached are the guest overlay and a fresh
@@ -38,7 +41,9 @@ does not publish Pages or release assets, and never enables providers.
   correlates the package bootstrap and the measurement's exact run, kernel
   and package versions. Each QEMU exit is recorded separately from the fixture
   subprocess exit. Console/QEMU output is streamed into a 4 MiB cap per boot;
-  limit or time exceedance stops the process. Retention rechecks regular-file
+  limit or time exceedance stops the process. The measurement seed stops
+  only its guest serial login prompt and frames a new strict receipt line;
+  a missing, duplicate or malformed line remains a failure. Retention rechecks regular-file
   size limits, copies only approved evidence into a new directory, and never
   turns overflow into verified evidence.
 - Budgets for a first trial: 15 min bootstrap, 5 min measurement, 40 min job cap with separate step caps.

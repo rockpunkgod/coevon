@@ -1,6 +1,8 @@
 """Opt-in guest packaging contracts only; no Fedora guest, image download, or provider."""
 import base64
 import copy
+from contextlib import redirect_stdout
+import io
 import hashlib
 import json
 from pathlib import Path
@@ -12,6 +14,7 @@ from unittest.mock import patch
 
 SRC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SRC / "packaging/unix"))
+import linux_fixture_guest as guest
 import linux_fixture_vm as vm
 
 
@@ -62,7 +65,13 @@ class OfflineFixtureTests(unittest.TestCase):
         self.assertTrue(all(row["owner"] == "root:root" and row["permissions"] == "0444" for row in rows))
         embedded_run = next(row for row in rows if row["path"].endswith("/run.json"))
         self.assertEqual(json.loads(base64.b64decode(embedded_run["content"])), run)
-        self.assertIn("runuser --user coevon-fixture", config["runcmd"][0][2])
+        launch = config["runcmd"][0][2]
+        self.assertIn("systemctl stop serial-getty@ttyAMA0.service && exec ", launch)
+        self.assertIn("runuser --user coevon-fixture", launch)
+        x64_run, x64_seed = vm.seed_files(sha, "x86_64", reviewed_sources(), vm.pinned_image("x86_64"))
+        self.assertEqual(x64_run["arch"], "x86_64")
+        x64_config = json.loads(x64_seed["user-data"].split("\n", 1)[1])
+        self.assertIn("systemctl stop serial-getty@ttyS0.service && exec ", x64_config["runcmd"][0][2])
         self.assertNotIn("packages", config)
         self.assertNotIn("ssh_authorized_keys", seed["user-data"])
 
@@ -96,6 +105,23 @@ class OfflineFixtureTests(unittest.TestCase):
         changed["image"]["sha256"] = "f" * 64
         with self.assertRaises(ValueError):
             vm.collect(changed, self.line(dict(receipt, image=changed["image"])), reviewed_sources())
+
+    def test_guest_framing_keeps_strict_collector_after_console_prompt(self):
+        run, receipt = self.valid_receipt()
+        # The observed guest receipt was larger than 4 KiB, but within the unchanged cap.
+        receipt["fixture_test_padding"] = "x" * 4300
+        console = io.StringIO()
+        console.write("localhost login: ")
+        with redirect_stdout(console):
+            guest.emit_receipt(receipt)
+        serial = console.getvalue()
+        self.assertEqual(len(serial.splitlines()), 2)
+        self.assertTrue(serial.endswith("\n"))
+        self.assertTrue(serial.startswith("localhost login: \n" + vm.PREFIX))
+        self.assertEqual(vm.collect(run, serial, reviewed_sources())[::2], ("unsupported", 77))
+        for fragment in ("localhost login: ", "arbitrary log prefix ", " "):
+            with self.subTest(fragment=fragment), self.assertRaisesRegex(ValueError, "fixture report"):
+                vm.collect(run, fragment + self.line(receipt), reviewed_sources())
 
     def test_dirty_reviewed_source_and_running_rpm_change_are_refused(self):
         run, receipt = self.valid_receipt()

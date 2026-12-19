@@ -5,9 +5,17 @@ import os
 from pathlib import Path
 import platform
 import subprocess
+import sys
 
 HERE = Path(__file__).parent
 PREFIX = "COEVON-LINUX-FIXTURE "
+
+
+def emit_receipt(receipt):
+    # Start a fresh line even if a boot message left the serial console midway
+    # through a line. The host still requires exactly one strict receipt line.
+    sys.stdout.write("\n" + PREFIX + json.dumps(receipt, sort_keys=True) + "\n")
+    sys.stdout.flush()
 
 
 def main():
@@ -53,7 +61,7 @@ def main():
         receipt.update(bubblewrap=version, probe_exit=p.returncode, probe=json.loads(p.stdout))
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
         receipt["error"] = str(exc)[:250]
-    print(PREFIX + json.dumps(receipt, sort_keys=True), flush=True)
+    emit_receipt(receipt)
     return 1 if "error" in receipt else receipt["probe_exit"]
 
 

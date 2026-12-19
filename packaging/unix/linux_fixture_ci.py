@@ -23,6 +23,7 @@ import types
 PACKAGES = ("bubblewrap", "python3", "gcc", "glibc-static")
 ARCHES = {"x86_64": ("/usr/bin/qemu-system-x86_64", "q35", None),
           "aarch64": ("/usr/bin/qemu-system-aarch64", "virt", "/usr/share/qemu-efi-aarch64/QEMU_EFI.fd")}
+ARM_BOOT_NIC_ROM = Path("/usr/lib/ipxe/qemu/efi-virtio.rom")
 BOOT_PREFIX = "COEVON-FEDORA-BOOTSTRAP "
 BOOT_SECONDS, MEASURE_SECONDS = 900, 300
 PREVIEW = "refs/heads/codex/coevon-native-max-20261218"
@@ -63,7 +64,7 @@ packages = dict(
                                    text=True, timeout=10))
     for name in ("bubblewrap", "python3", "gcc", "glibc-static")
 )
-print("COEVON-FEDORA-BOOTSTRAP " + json.dumps(dict(run=sys.argv[1], arch=platform.machine(),
+print("\\nCOEVON-FEDORA-BOOTSTRAP " + json.dumps(dict(run=sys.argv[1], arch=platform.machine(),
       distro=["fedora", "45"], kernel=platform.release(), packages=packages, selinux_enforcing=True)), flush=True)
 """
 
@@ -142,7 +143,15 @@ def qemu_args(arch, overlay, seed, *, bootstrap):
             "-device", "virtio-blk-pci,drive=seed"]
     if bios:
         args.extend(("-bios", bios))
-    args.extend(("-nic", f"user,model=virtio-net-pci,mac={MAC}" if bootstrap else "none"))
+    if not bootstrap:
+        args.extend(("-nic", "none"))
+    elif arch == "aarch64":
+        # Ubuntu's stock ipxe-qemu ROM is not installed by --no-install-recommends.
+        # Only the provisioning boot has a network device or consumes this firmware.
+        args.extend(("-netdev", "user,id=fixture_bootstrap", "-device",
+                     f"virtio-net-pci,netdev=fixture_bootstrap,mac={MAC},romfile={ARM_BOOT_NIC_ROM}"))
+    else:
+        args.extend(("-nic", f"user,model=virtio-net-pci,mac={MAC}"))
     return args
 
 
@@ -256,6 +265,14 @@ def host_provenance(qemu, arch, bios):
         with Path(bios).open("rb") as f:
             firmware["sha256"] = hashlib.file_digest(f, "sha256").hexdigest()
         firmware["filename"] = Path(bios).name
+    if arch == "aarch64":
+        require(ARM_BOOT_NIC_ROM.is_file(), "missing stock Ubuntu ipxe-qemu efi-virtio.rom")
+        with ARM_BOOT_NIC_ROM.open("rb") as f:
+            rom_digest = hashlib.file_digest(f, "sha256").hexdigest()
+        firmware["bootstrap_nic_rom"] = {
+            "filename": ARM_BOOT_NIC_ROM.name, "sha256": rom_digest, "package": "ipxe-qemu",
+            "version": query("/usr/bin/dpkg-query", "-W", "-f=${Version}", "ipxe-qemu"),
+        }
     return {"qemu": query(qemu, "--version").splitlines()[0], "firmware": firmware,
             "machine": platform.machine(), "kernel": platform.release()}
 
