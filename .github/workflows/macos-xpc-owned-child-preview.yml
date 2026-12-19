@@ -2,6 +2,7 @@ name: macOS signed owned-child XPC fixture (preview only)
 
 # Opt in only by changing this exact file in the final preview HEAD.
 # This diagnostic supplements, never replaces, the existing XPC and Seatbelt checks.
+# Recheck the canary pretest in the same Darwin header namespace as its native build.
 on:
   push:
     branches: [codex/coevon-native-max-20261218]
