@@ -109,9 +109,12 @@ unchanged.
 
     python3 -I -B desktop/macos/xpc_fixture/check.py --disposable-mac --owned-child
 
-Use only a disposable native macOS 15+ account. This mode is not wired to CI,
-desktop validation or release. It retains the same pinned service handshake and
-lifecycle checks but does not use the lifecycle receipt as proof of process exit.
+Use only a disposable native macOS 15+ account. The separate owned-child
+preview job is opt-in only: it requires a change to its own workflow file in
+the exact HEAD commit on the trusted preview branch. Neither shipping, desktop
+package validation nor the original XPC lifecycle workflow consumes its receipt.
+It retains the pinned service handshake and lifecycle checks, but it does not
+use the lifecycle receipt as proof of process exit.
 
 - A fixed native canary binary is signed and embedded in the XPC service
   before the service and app are signed. The helper has only the App Sandbox
@@ -152,11 +155,13 @@ available; they don't run the Darwin XPC service):
     python3 -I -B desktop/macos/xpc_fixture/test_check.py
     python3 -I -B desktop/macos/xpc_fixture/test_workflow_receipt.py
     python3 -I -B desktop/macos/xpc_fixture/test_owned_child.py
+    python3 -I -B desktop/macos/xpc_fixture/test_owned_child_preview.py
 
-The second command exercises the existing workflow receipt verifier. The third
+The second command exercises the original workflow receipt verifier. The third
 runs real local direct-child/pipe checks, including rejection of natural exit,
-unexpected output and Stop timeout with bounded cleanup. None substitutes for
-the signed native XPC or App Sandbox run.
+unexpected output and Stop timeout with bounded cleanup. The last exercises
+the separate owned-child receipt gate. None substitutes for the signed native
+XPC or App Sandbox runs.
 
 Apple references:
 [Creating XPC services](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingXPCServices.html),
