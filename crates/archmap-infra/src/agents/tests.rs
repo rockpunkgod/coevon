@@ -2,6 +2,8 @@ use super::*;
 use std::fs;
 #[cfg(windows)]
 use std::time::Instant;
+#[cfg(unix)]
+mod unix_stop;
 #[cfg(windows)]
 mod usage;
 
