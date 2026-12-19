@@ -299,6 +299,14 @@ def verify_revert_binding():
     window.host_task = task
     task["outcome"] = {"kind": "merge_reverted"}
     assert Window.revert_binding(window) is None
+    task.update(next="inspect", outcome={"kind": "merged_with_warning"}, revert=None)
+    assert Window.revert_binding(window) is not None, "an already landed merge can be reverted despite a warning"
+    task["canPrepareRevert"] = False
+    assert Window.revert_binding(window) is None
+    task["canPrepareRevert"] = True
+    for kind in (None, "committed_only", "merge_refused", "merge_reverted"):
+        task["outcome"] = {"kind": kind}
+        assert Window.revert_binding(window) is None, kind
     blocked = dict(ready=False, why="File was edited after integration.", target="main",
                    files=["file.py"], conflicts=[
                        {"file": "file.py", "commits": [{"when": "2026-12-19", "subject": "Keep later work"}]},

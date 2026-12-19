@@ -1020,12 +1020,14 @@ class Window(Gtk.ApplicationWindow):
     def revert_binding(self):
         task = self.task or {}
         project = self.project_binding()
-        outcome = task.get("outcome") or {}
+        kind = (task.get("outcome") or {}).get("kind")
+        next_ = task.get("next")
+        landed = next_ == "done" or (next_ == "inspect" and kind == "merged_with_warning")
         preview = task.get("revert")
         if (not project or self.review or self.opening_task is not None or self.task is not self.host_task
-                or task.get("next") != "done" or task.get("canPrepareRevert") is not True
+                or not landed or task.get("canPrepareRevert") is not True
                 or task.get("running") is not None or task.get("merge") is not None
-                or outcome.get("kind") == "merge_reverted" or not task.get("path")
+                or kind == "merge_reverted" or not task.get("path")
                 or not task.get("id") or task["id"] != self.task_id()
                 or type(task.get("attempt")) is not int or task["attempt"] < 1
                 or (preview is not None and not isinstance(preview, dict))):
