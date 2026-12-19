@@ -141,6 +141,7 @@ jobs:
           python3 -I -B packaging/unix/linux_fixture_ci.py stage-arm-rpms \
             --repo . --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/coevon-fedora-arm-rpms"
       # This preview-only trial records bounded wrapper exit diagnostics, not provider-stop proof.
+      # Recheck both fixture paths with the corrected Linux no-new-privileges getter.
       - name: Measure the disposable Fedora fixture only
         id: measurement
         timeout-minutes: 22
