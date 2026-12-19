@@ -33,8 +33,8 @@ python3 -I -B "$root/runner/fixture.py" xcode "$config" \
     -project "$root/runner/WorkflowUITests.xcodeproj" -scheme WorkflowUITests -configuration Debug \
     -destination 'platform=macOS' -parallel-testing-enabled NO -derivedDataPath "$root/derived" \
     -resultBundlePath "$root/Workflow.xcresult" test
-# Never accept zero discovered tests, an early return, or a changed app/host.
-test -f "$root/finished"
+# The shell oracle above already requires nine checkpoints plus completion.
+# Independently recheck the final state and the exact app/host bytes.
 python3 -I -B "$root/runner/fixture.py" check "$config" merged
 shasum -a 256 -c "$root/before.sha256"
 echo 'Packaged AppKit: native dual worktree selection, read-only evidence, stale denial, manual review, acceptance and explicit integration passed.'

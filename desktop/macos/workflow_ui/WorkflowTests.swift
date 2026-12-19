@@ -7,6 +7,7 @@ import XCTest
 private struct Fixture: Decodable {
     let app: String
     let root: String
+    let oracleNonce: String
     let project: String
     let map: String
     let tasks: String
@@ -163,18 +164,28 @@ private final class WindowDriver {
         try waitForText("worktree.detail", "Change preview", content)
     }
 
-    /// The host shell owns the read-only Git/ledger oracle. XCTest stays
-    /// inside its normal sandbox and can request only named checkpoints in
-    /// this disposable fixture; it cannot pass an executable, path or command.
+    // Report a fixed, run-specific console event instead of writing to the
+    // fixture from inside the sandbox. Avoid Foundation's print buffering.
+    private func announce(_ name: String) {
+        let marker = "COEVON_APPKIT_ORACLE \(fixture.oracleNonce) \(name)"
+        XCTContext.runActivity(named: marker) { _ in }
+        FileHandle.standardError.write(Data((marker + "\n").utf8))
+    }
+
+    /// The shell owns the read-only Git/ledger check. The runner only reads
+    /// the corresponding receipt under the already granted fixture path.
     func check(_ phase: OraclePhase) throws {
         let directory = URL(fileURLWithPath: fixture.root).appendingPathComponent("oracle", isDirectory: true)
         let name = "phase-\(nextOracleCheck)-\(phase.rawValue)"
-        let request = directory.appendingPathComponent(name + ".request", isDirectory: true)
         let reply = directory.appendingPathComponent(name + ".ok", isDirectory: true)
         let failed = directory.appendingPathComponent("failed", isDirectory: true)
         let files = FileManager.default
-        // A mkdir is atomic. The shell never observes partial requests.
-        try files.createDirectory(at: request, withIntermediateDirectories: false)
+        guard !files.fileExists(atPath: reply.path) else {
+            throw NSError(domain: "AppKitWorkflow", code: 3, userInfo: [
+                NSLocalizedDescriptionKey: "Unexpected early receipt for \(name)"
+            ])
+        }
+        announce(name)
         try wait("check Git and journal at \(name)") {
             files.fileExists(atPath: reply.path) || files.fileExists(atPath: failed.path)
         }
@@ -185,6 +196,8 @@ private final class WindowDriver {
         }
         nextOracleCheck += 1
     }
+
+    func finishChecks() { announce("finished") }
 }
 
 final class WorkflowTests: XCTestCase {
@@ -298,9 +311,8 @@ final class WorkflowTests: XCTestCase {
         try ui.waitForText("worktree.detail", "Outcome:", "Commit:")
         try ui.check(.merged)
 
-        // The launcher requires this and rechecks the final Git state; success
-        // from xcodebuild with zero discovered tests is not a passing smoke run.
-        try Data("passed\n".utf8).write(to: URL(fileURLWithPath: f.root).appendingPathComponent("finished"),
-                                       options: .withoutOverwriting)
+        // A zero-test Xcode exit is not success. The shell requires this
+        // final event, after each intermediate check and final Git proof.
+        ui.finishChecks()
     }
 }

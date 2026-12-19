@@ -5,6 +5,9 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
+import secrets
+import selectors
 import sqlite3
 import subprocess
 import sys
@@ -82,7 +85,7 @@ def setup(root, bundle, seed, destination):
     assert not (tasks / cases["missing"] / "test-results").exists()
     manifest = {
         **spec, "cases": cases, "app": str(bundle), "environment": env, "root": str(root),
-        "baseline": baseline,
+        "baseline": baseline, "oracleNonce": secrets.token_hex(16),
     }
     destination.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
 
@@ -137,73 +140,113 @@ ORACLE_PHASES = ("unchanged", "unchanged", "unchanged", "reviewed", "reviewed",
                  "preview", "preview", "preview", "merged")
 
 
+# XCTest can report the named activity and the corresponding stderr line.
+# Neither includes a path, command, or any data used by the Git oracle.
+ORACLE_EVENT = re.compile(
+    rb"(?:\s*t\s*=\s*[0-9.]+s\s+(?:Start Activity:?\s+)?)?"
+    rb"COEVON_APPKIT_ORACLE ([0-9a-f]{32}) ([a-z0-9-]{1,48})\s*"
+)
+
+
 class OracleHandshake:
-    def __init__(self, directory):
+    def __init__(self, directory, nonce):
+        if not isinstance(nonce, str) or re.fullmatch(r"[0-9a-f]{32}", nonce) is None:
+            raise ValueError("Invalid AppKit oracle fixture nonce")
         self.directory = directory
+        self.nonce = nonce.encode("ascii")
         self.names = tuple(f"phase-{i}-{phase}" for i, phase in enumerate(ORACLE_PHASES, 1))
         self.completed = 0
+        self.done = False
+        self.pending = b""
+        self.skip_line = False
 
-    @property
-    def done(self):
-        return self.completed == len(self.names)
-
-    def poll(self, verify):
-        requests = {p.name: p for p in self.directory.glob("*.request")}
-        prior = {name + ".request" for name in self.names[:self.completed]}
-        permitted = {name + ".request" for name in self.names[:self.completed + 1]}
-        if not prior <= requests.keys() or not requests.keys() <= permitted:
-            raise RuntimeError("AppKit oracle saw an out-of-order, missing, or unknown checkpoint")
-        replies = {p.name for p in self.directory.glob("*.ok")}
-        if replies != {name + ".ok" for name in self.names[:self.completed]}:
+    def receive(self, line, verify):
+        event = ORACLE_EVENT.fullmatch(line)
+        if event is None:
+            return
+        nonce, label = event.groups()
+        if nonce != self.nonce:
+            raise RuntimeError("AppKit oracle received a checkpoint for a different fixture")
+        name = label.decode("ascii")
+        acknowledged = self.names[:self.completed]
+        if {p.name for p in self.directory.glob("*.ok")} != {mark + ".ok" for mark in acknowledged}:
             raise RuntimeError("AppKit oracle saw a missing or unsolicited validation receipt")
-        if any(path.is_symlink() or not path.is_dir() for path in requests.values()):
-            raise RuntimeError("AppKit oracle expected an ordinary fixture directory marker")
-        if self.done:
+        # A duplicate activity/stderr event cannot advance the phase twice.
+        if name in acknowledged or (self.done and name == "finished"):
             return
-        name = self.names[self.completed]
-        if name + ".request" not in requests:
+        if self.completed == len(self.names) and name == "finished":
+            self.done = True
             return
-        # The phase and target are established by the shell, not the marker.
-        # No external input is read as program text or used as a Git argument.
+        if self.completed == len(self.names) or name != self.names[self.completed]:
+            raise RuntimeError("AppKit oracle saw an out-of-order, missing, or unknown checkpoint")
         print(f"AppKit oracle checkpoint: {name}", flush=True)
         verify(ORACLE_PHASES[self.completed])
         (self.directory / (name + ".ok")).mkdir()
         self.completed += 1
 
+    def consume(self, chunk, verify):
+        # Xcode can print long unrelated command lines. Forward them, but
+        # bound the partial line stored for parsing our fixed protocol.
+        *lines, tail = (self.pending + chunk).split(b"\n")
+        for line in lines:
+            if not self.skip_line and len(line) <= 4096:
+                self.receive(line, verify)
+            self.skip_line = False
+        if len(tail) > 4096:
+            tail = b""
+            self.skip_line = True
+        self.pending = tail
+
 
 def supervise_xcode(config, command, *, timeout=540):
-    root = Path(json.loads(config.read_text(encoding="utf-8"))["root"]).resolve(strict=True)
+    manifest = json.loads(config.read_text(encoding="utf-8"))
+    root = Path(manifest["root"]).resolve(strict=True)
     if not config.resolve(strict=True).is_relative_to(root):
         raise ValueError("The AppKit oracle must use this disposable fixture's manifest")
     directory = root / "oracle"
     directory.mkdir(mode=0o700)
-    protocol = OracleHandshake(directory)
+    protocol = OracleHandshake(directory, manifest["oracleNonce"])
     env = {name: value for name, value in os.environ.items()
            if not name.startswith(("GIT_", "ARCHMAP_", "COEVON_"))}
-    process = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL)
+    process = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     deadline = time.monotonic() + timeout
+    verify = lambda phase: check(config, phase)
+    assert process.stdout is not None
     try:
-        while time.monotonic() < deadline:
-            status = process.poll()
-            if status is not None and status != 0:
-                return status
-            protocol.poll(lambda phase: check(config, phase))
-            if status == 0:
-                if not protocol.done:
-                    raise RuntimeError("XCTest exited without all independently verified checkpoints")
-                return 0
-            time.sleep(0.1)
-        raise TimeoutError("XCTest exceeded the AppKit fixture deadline")
+        with selectors.DefaultSelector() as events:
+            events.register(process.stdout, selectors.EVENT_READ)
+            while time.monotonic() < deadline:
+                if events.get_map():
+                    for key, _ in events.select(timeout=0.1):
+                        chunk = os.read(key.fd, 65536)
+                        if not chunk:
+                            events.unregister(key.fd)
+                            continue
+                        sys.stdout.buffer.write(chunk)
+                        sys.stdout.flush()
+                        protocol.consume(chunk, verify)
+                else:
+                    status = process.poll()
+                    if status is not None:
+                        if status != 0:
+                            return status
+                        if not protocol.done:
+                            raise RuntimeError("XCTest exited without all independently verified checkpoints and completion")
+                        return 0
+                    time.sleep(0.1)
+        raise TimeoutError("XCTest exceeded the AppKit fixture deadline while awaiting console events")
     except (AssertionError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         print(f"Independent AppKit oracle failed: {error}", file=sys.stderr, flush=True)
         (directory / "failed").mkdir(exist_ok=True)
-        # Let XCTest observe the failure and close its own app instance.
+        # Let XCTest observe the failure and close the app from its own runner.
         try:
             process.wait(timeout=10)
         except subprocess.TimeoutExpired:
             pass
         raise
     finally:
+        process.stdout.close()
         if process.poll() is None:
             process.terminate()
             try:
