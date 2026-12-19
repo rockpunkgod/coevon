@@ -46,7 +46,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            musl-tools shellcheck python3-gi gir1.2-gtk-3.0 xvfb xauth x11-utils
+            musl-tools bubblewrap shellcheck python3-gi gir1.2-gtk-3.0 xvfb xauth x11-utils
           shellcheck packaging/unix/launch_desktop_linux.sh desktop/macos/build.sh desktop/macos/smoke.sh
       - name: Fetch the locked workspace and check offline package inputs
         # The package notice audit resolves the whole workspace, not just archmap-host.
@@ -132,6 +132,21 @@ jobs:
         run: |
           sh desktop/macos/smoke.sh "$BUNDLE/Coevon.app"
           sh desktop/macos/workflow_smoke.sh "$BUNDLE/Coevon.app" "$PWD/target/debug/examples/ledger_seed"
+      - name: Record disposable confinement diagnostics (provider execution remains disabled)
+        timeout-minutes: 5
+        run: |
+          python3 -I -B tests/test_native_confinement_result.py
+          case "$RUNNER_OS" in
+            Linux) probe=tests/migration/linux_confinement.py ;;
+            macOS) probe=desktop/macos/check_confinement.py ;;
+            *) exit 1 ;;
+          esac
+          # Do not run as root, relax runner security settings or make model requests.
+          report="$RUNNER_TEMP/native-dist/confinement-$NATIVE_LABEL.json"
+          rc=0
+          python3 -I -B "$probe" > "$report" || rc=$?
+          cat "$report"
+          python3 -I -B packaging/unix/check_confinement_result.py "$report" "$rc"
       - uses: actions/upload-artifact@v4
         with:
           name: native-preview-${{ matrix.label }}
@@ -140,3 +155,4 @@ jobs:
           path: |
             ${{ runner.temp }}/native-dist/Coevon-DesktopPreview-*.tar.gz
             ${{ runner.temp }}/native-dist/Coevon-DesktopPreview-*.tar.gz.sha256
+            ${{ runner.temp }}/native-dist/confinement-*.json

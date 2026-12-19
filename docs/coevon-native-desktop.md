@@ -74,6 +74,14 @@ A fixture result cannot arm the Unix provider or independently authorize network
 access. The host must still refuse automated implementation/review and external
 test execution without the necessary production guarantees.
 
+Each successful preview artifact also includes a separate
+`confinement-<platform>.json` diagnostic (not part of the runtime archive).
+Exit 0 plus `verified` applies **only to the disposable probe**; exit 77 plus
+`unsupported` is **not verified**, even if the UI job passes. A failed,
+malformed or inconsistent report fails the job. The raw report is also in the
+job log. Neither a successful probe nor a green UI build certifies that an
+installed provider or its descendants can safely execute or be stopped.
+
 ## Preview entry points
 
 - Linux: run desktop/linux/coevon_desktop.py with system Python 3, --host /absolute/path/to/coevon-host,
