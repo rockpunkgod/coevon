@@ -2,6 +2,14 @@ import AppKit
 import CryptoKit
 import Foundation
 
+/// Stable native control identity for accessibility clients. Never dispatch by
+/// a visible (localized, and potentially duplicate) task name.
+@MainActor
+func identifyControl(_ view: NSView, _ id: String) {
+    view.identifier = NSUserInterfaceItemIdentifier(id)
+    view.setAccessibilityIdentifier(id)
+}
+
 struct ProjectBinding: Equatable, Sendable {
     let map: String
     let repository: String
@@ -169,6 +177,10 @@ final class DispatchQueueSheet: NSObject, NSTableViewDataSource, NSTableViewDele
         super.init()
         window.title = "Dispatch queue"
         window.isReleasedWhenClosed = false
+        for (view, id) in [(mapTable as NSView, "dispatch.steps"), (queueTable, "dispatch.entries"),
+                           (add, "dispatch.add"), (toggle, "dispatch.toggle"), (done, "dispatch.done")] {
+            identifyControl(view, id)
+        }
         search.delegate = self
         search.placeholderString = "Find a step or stage"
         note.placeholderString = "Note for the selected queue entry"

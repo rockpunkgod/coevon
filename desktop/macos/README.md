@@ -9,6 +9,13 @@ sh desktop/macos/build.sh "$PWD/target/debug/coevon-host" "/tmp/Coevon.app"
 open "/tmp/Coevon.app"
 ~~~
 
+To open a specific map and Git checkout from a terminal (paths can contain
+spaces), pass absolute local paths. Opening is not dispatch or approval:
+
+~~~sh
+open -n "/tmp/Coevon.app" --args --map "/absolute/project map.json" --repo "/absolute/repository"
+~~~
+
 1. Open the project's map with **Open Project Map…**. Use **File → Open Map
    with a Repository…** when the map is stored outside the Git directory.
 2. Open **Dispatch queue…**, select the map steps, and add them. Include or
@@ -16,10 +23,13 @@ open "/tmp/Coevon.app"
 3. If strict workflow is off, choose **Enable strict workflow…**. **Prepare dispatch…** shows only
    included entries. Review roles, files, dependencies, required tests, and
    run limits. Changing them requires a fresh local permissions check.
-4. Select an existing worktree on the left for stage changes, required test
-   evidence, review, and acceptance. Integration is a separate confirmation
-   of the host's reviewed snapshot. No confirmation should move the original
-   repository until explicitly applied.
+4. A successful dispatch selects the worktree opened by the host, not the
+   newest-looking row. Select another worktree to inspect its own round,
+   changes, tests and acceptance. Review sheets name the worktree and round.
+5. Acceptance prepares a preview; it does not apply it. Integration requires
+   a commit message and, when applicable, separate consent to write the
+   external map. **Discard preview…** closes even an unusable preview without
+   writing Git or the external map.
 
 The bundled host is the decision-maker. In this preview, an unverified Unix
 execution environment still blocks automated stages; the AppKit window does not

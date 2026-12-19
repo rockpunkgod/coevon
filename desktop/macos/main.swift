@@ -129,6 +129,34 @@ private final class Host: @unchecked Sendable {
     func close() { queue.sync { if !closed { shutdown() } } }
 }
 
+/// Keep the apply button disarmed until the user has provided a decision. The
+/// completion independently rechecks this gate and the exact host-bound form.
+@MainActor
+private final class MergeInputGate: NSObject, NSTextFieldDelegate {
+    private let note: NSTextField
+    private let external: NSButton?
+    private let apply: NSButton
+
+    init(note: NSTextField, external: NSButton?, apply: NSButton) {
+        self.note = note
+        self.external = external
+        self.apply = apply
+        super.init()
+        note.delegate = self
+        external?.target = self
+        external?.action = #selector(update)
+        update()
+    }
+
+    var isReady: Bool {
+        !note.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (external == nil || external?.state == .on)
+    }
+
+    @objc private func update() { apply.isEnabled = isReady }
+    func controlTextDidChange(_ notification: Notification) { update() }
+}
+
 @MainActor
 private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1050, height: 680),
@@ -140,6 +168,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private let detail = NSTextView()
     private var cards: [[String: Any]] = []
     private var selectedID: String?
+    // The host streams changed scopes, not a new task frame on every open.
+    // Keep its selection distinct from what this window has asked to show.
+    private var hostTask: [String: Any]?
+    private var selectionGeneration = 0
+    private var openingSelection = false
     private var refreshingTable = false
     private var host: Host?
     private var hostReady = false
@@ -160,6 +193,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private var review: [String: Any]?
     private var task: [String: Any]?
     private struct TaskBinding: Equatable {
+        let project: ProjectBinding
         let id: String
         let round: Int
         let stamp: String
@@ -175,6 +209,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                                                    action: #selector(prepareMergePreview))
     private lazy var confirmMergeButton = NSButton(title: "Confirm integration…", target: self,
                                                    action: #selector(confirmMerge))
+    private lazy var discardButton = NSButton(title: "Discard preview…", target: self,
+                                               action: #selector(discardMerge))
     private lazy var openButton = NSButton(title: "Open project map…", target: self,
                                            action: #selector(openProject))
     private lazy var refreshButton = NSButton(title: "Refresh worktrees", target: self,
@@ -204,8 +240,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         installMenu()
         let toolbar = NSStackView(views: [openButton, refreshButton, queueButton, reviewButton, strictButton])
         let reviewActions = NSStackView(views: [editReviewButton, limitsButton, checkButton, confirmButton, closeReviewButton])
+        let identifiers: [(NSView, String)] = [
+            (table, "worktree.table"), (detail, "worktree.detail"), (status, "workspace.status"),
+            (queueButton, "dispatch.queue"), (reviewButton, "dispatch.prepare"),
+            (checkButton, "dispatch.check"), (confirmButton, "dispatch.confirm"),
+            (readTestsButton, "worktree.tests"), (diffButton, "worktree.diff"),
+            (manualButton, "worktree.manual"), (acceptanceButton, "worktree.accept"),
+            (mergePreviewButton, "worktree.preview"), (confirmMergeButton, "worktree.integrate"),
+            (discardButton, "worktree.discard"), (runStageButton, "worktree.start")
+        ]
+        for (view, id) in identifiers { identifyControl(view, id) }
         reviewButtons()
-        for (key, label, width) in [("title", "Task", 220.0), ("phase", "Phase", 105.0)] {
+        for (key, label, width) in [("title", "Task", 155.0), ("attempt", "Round", 52.0), ("phase", "Phase", 105.0)] {
             let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(key))
             col.title = label
             col.width = width
@@ -230,7 +276,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         panes.addArrangedSubview(list)
         panes.addArrangedSubview(right)
         let stageActions = NSStackView(views: [runStageButton, readTestsButton, diffButton, manualButton, stopButton])
-        let integrationActions = NSStackView(views: [acceptanceButton, mergePreviewButton, confirmMergeButton])
+        let integrationActions = NSStackView(views: [acceptanceButton, mergePreviewButton, confirmMergeButton, discardButton])
         let root = NSStackView(views: [toolbar, reviewActions, stageActions, integrationActions, status, title, panes])
         root.orientation = .vertical
         root.alignment = .leading
@@ -299,6 +345,26 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         NSApplication.shared.mainMenu = main
     }
 
+    // Optional explicit startup paths are equivalent to the native open panels.
+    // Nothing in the command line can enable strict mode or confirm a workflow.
+    private func openLaunchProject() {
+        let args = Array(CommandLine.arguments.dropFirst())
+        guard args.contains("--map") || args.contains("--repo") else { return }
+        let usage = "Use --map /absolute/map.json [--repo /absolute/repository]."
+        guard let mapIndex = args.firstIndex(of: "--map"), args.filter({ $0 == "--map" }).count == 1,
+              args.indices.contains(mapIndex + 1), args[mapIndex + 1].hasPrefix("/") else {
+            status.stringValue = usage
+            return
+        }
+        var repo: String?
+        if let index = args.firstIndex(of: "--repo") {
+            guard args.filter({ $0 == "--repo" }).count == 1, args.indices.contains(index + 1),
+                  args[index + 1].hasPrefix("/") else { status.stringValue = usage; return }
+            repo = args[index + 1]
+        }
+        requestProject(args[mapIndex + 1], repository: repo)
+    }
+
     @objc private func openProject() { chooseMap(bindRepository: false) }
     @objc private func openBoundProject() { chooseMap(bindRepository: true) }
 
@@ -342,6 +408,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 self.reviewButtons()
                 if let error { self.status.stringValue = error }
                 else if self.mapProblem != nil { self.loadSteps(for: self.project) }
+                self.renderSelectedTask()
                 self.advanceSmokeTest()
             }
         }
@@ -635,23 +702,45 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         }
     }
 
+    private var selectedRowID: String? {
+        let row = table.selectedRow
+        guard cards.indices.contains(row) else { return nil }
+        return cards[row]["id"] as? String
+    }
+
+    // Cards and task detail are independent scopes. Do not reuse a previous
+    // round's evidence during the gap between their two frames.
+    private var cardMatchesHostRound: Bool {
+        let row = table.selectedRow
+        guard cards.indices.contains(row) else { return false }
+        guard let round = cards[row]["attempt"] as? Int else { return true } // legacy/read-only card
+        return round == hostTask?["attempt"] as? Int
+    }
+
+    private var selectionIsCurrent: Bool {
+        guard hostReady, project != nil, !projectBusy, review == nil, !openingSelection,
+              cardMatchesHostRound, let id = selectedID, id == selectedRowID, id == hostTask?["id"] as? String,
+              id == task?["id"] as? String else { return false }
+        return true
+    }
+
     private func taskBinding() -> TaskBinding? {
-        guard hostReady, !projectBusy, review == nil, let task,
-              let id = task["id"] as? String, id == selectedID,
-              let round = task["attempt"] as? Int,
+        guard strict, selectionIsCurrent, let project, let task,
+              let id = task["id"] as? String, let round = task["attempt"] as? Int,
               let stamp = task["stamp"] as? String, !stamp.isEmpty else { return nil }
-        return TaskBinding(id: id, round: round, stamp: stamp)
+        return TaskBinding(project: project, id: id, round: round, stamp: stamp)
     }
 
     private func taskButtons() {
-        let available = taskBinding() != nil && task?["running"] as? [String: Any] == nil
-            && task?["merge"] as? [String: Any] == nil
+        let available = taskBinding() != nil && task?["running"] is NSNull
+            && task?["merge"] is NSNull
         acceptanceButton.isEnabled = available && task?["next"] as? String == "accept"
             && task?["acceptBlocked"] as? String == nil && acceptanceProof() != nil
         let next = task?["next"] as? String
         mergePreviewButton.isEnabled = available && (next == "merge" || next == "resolve")
         confirmMergeButton.isEnabled = mergeForm() != nil
-        diffButton.isEnabled = hostReady && !projectBusy && review == nil && task != nil && task?["running"] is NSNull
+        discardButton.isEnabled = discardablePreview() != nil
+        diffButton.isEnabled = selectionIsCurrent && task?["running"] is NSNull
         manualButton.isEnabled = stageForm() != nil
         stopButton.isEnabled = stopBinding() != nil
         runStageButton.isEnabled = stageRequest(execution: true) != nil
@@ -659,6 +748,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private struct StageRequest: Equatable {
+        let project: ProjectBinding
         let id: String
         let round: Int
         let stage: String
@@ -667,22 +757,22 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private func stageRequest(execution: Bool) -> StageRequest? {
-        guard hostReady, !projectBusy, review == nil, let task, let id = task["id"] as? String, id == selectedID,
+        guard strict, selectionIsCurrent, let project, let task, let id = task["id"] as? String,
               let round = task["attempt"] as? Int, task["running"] is NSNull,
               let target = task["suggested"] as? String,
               let stage = (task["stages"] as? [[String: Any]])?.first(where: { $0["id"] as? String == target }) else { return nil }
         if !execution {
             guard let tests = stage["requiredTests"] as? [String], !tests.isEmpty else { return nil }
-            return StageRequest(id: id, round: round, stage: target, action: "tests", expected: "")
+            return StageRequest(project: project, id: id, round: round, stage: target, action: "tests", expected: "")
         }
         guard task["executionBlocked"] is NSNull else { return nil }
         let kind = stage["expected"] as? String
         if kind == "start", stage["startBlocked"] is NSNull {
-            return StageRequest(id: id, round: round, stage: target, action: "implement", expected: "start")
+            return StageRequest(project: project, id: id, round: round, stage: target, action: "implement", expected: "start")
         }
         if kind == "review", task["reviewBlocked"] is NSNull,
            let provider = stage["reviewProvider"] as? String, provider != "manual" {
-            return StageRequest(id: id, round: round, stage: target, action: "review", expected: "review")
+            return StageRequest(project: project, id: id, round: round, stage: target, action: "review", expected: "review")
         }
         return nil
     }
@@ -715,6 +805,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private struct StopBinding: Equatable {
+        let project: ProjectBinding
         let task: String
         let round: Int
         let stage: String
@@ -722,11 +813,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     }
 
     private func stopBinding() -> StopBinding? {
-        guard hostReady, !projectBusy, review == nil, let task, let id = task["id"] as? String, id == selectedID,
+        guard selectionIsCurrent, let project, let task, let id = task["id"] as? String,
               let round = task["attempt"] as? Int, let run = task["running"] as? [String: Any],
               run["id"] as? String == id, run["stoppable"] as? Bool == true, run["stopping"] as? Bool == false,
               let stage = run["stage"] as? String, let started = run["startedAt"] as? UInt64 else { return nil }
-        return StopBinding(task: id, round: round, stage: stage, started: started)
+        return StopBinding(project: project, task: id, round: round, stage: stage, started: started)
     }
 
     @objc private func stopStage() {
@@ -747,7 +838,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
     private func stageForm() -> (TaskBinding, [String: Any], [String: Any])? {
         guard let token = taskBinding(), let task, task["running"] is NSNull,
               task["reviewBlocked"] is NSNull, let changes = task["changes"] as? [String: Any],
-              changes["truncated"] as? Bool == false, let stages = task["stages"] as? [[String: Any]] else { return nil }
+              changes["truncated"] as? Bool == false, changes["diff"] is String, changes["files"] is [String],
+              let stages = task["stages"] as? [[String: Any]] else { return nil }
         let candidates = stages.filter { $0["expected"] as? String == "review" }
         guard candidates.count == 1, let stage = candidates.first, stage["id"] is String,
               stage["reviewProvider"] is NSNull || stage["reviewProvider"] as? String == "manual" else { return nil }
@@ -758,6 +850,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         guard let (token, stage, changes) = stageForm(), let id = stage["id"] as? String else { return }
         let alert = NSAlert()
         alert.messageText = "Manual review: \(id)"
+        alert.informativeText = "Task: \(token.id) · Round \(token.round)\nWorktree: \(task?["path"] as? String ?? "—")"
         let preview = ((changes["files"] as? [String] ?? []).joined(separator: "\n"))
             + "\n" + (changes["diff"] as? String ?? "")
         let stack = NSStackView()
@@ -768,6 +861,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         diff.isSelectable = true
         let checked = NSButton(checkboxWithTitle: "I reviewed these exact changes", target: nil, action: nil)
         let reason = NSTextField(string: "")
+        identifyControl(checked, "stage.checked")
+        identifyControl(reason, "stage.reason")
         reason.placeholderString = "Overall review reason"
         for view in [diff as NSView, checked, reason] { stack.addArrangedSubview(view) }
         let verdicts = ["passed", "failed", "not_applicable", "unverifiable"]
@@ -801,7 +896,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         alert.accessoryView = scroll
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Send back")
-        alert.addButton(withTitle: "Pass stage")
+        identifyControl(alert.addButton(withTitle: "Pass stage"), "stage.pass")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .alertSecondButtonReturn || response == .alertThirdButtonReturn else { return }
             guard let (current, currentStage, currentDelta) = self.stageForm(), current == token,
@@ -836,8 +931,32 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         runTask(token, ["action": "prepareMerge"])
     }
 
+    // Discarding a preview does not write Git. It must remain possible when
+    // strict mode is off or a truncated/unusable preview cannot be applied.
+    private func discardablePreview() -> [String: Any]? {
+        guard selectionIsCurrent, let task, task["running"] is NSNull,
+              let round = task["attempt"] as? Int, let form = task["merge"] as? [String: Any],
+              form["attempt"] as? Int == round else { return nil }
+        return form
+    }
+
+    @objc private func discardMerge() {
+        guard let shown = discardablePreview(), let context = project, let id = selectedID else { return }
+        let alert = NSAlert()
+        alert.messageText = "Discard this integration preview?"
+        alert.informativeText = "Task: \(id)\nThis closes the preview without changing Git or the project map."
+        alert.addButton(withTitle: "Keep preview")
+        identifyControl(alert.addButton(withTitle: "Discard preview"), "merge.discard")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertSecondButtonReturn, let self, context == self.project,
+                  id == self.selectedID, let current = self.discardablePreview(),
+                  NSDictionary(dictionary: shown).isEqual(NSDictionary(dictionary: current)) else { return }
+            self.host?.send("cancelMerge")
+        }
+    }
+
     private func mergeForm() -> [String: Any]? {
-        guard let token = taskBinding(), let task, task["running"] as? [String: Any] == nil,
+        guard let token = taskBinding(), let task, task["running"] is NSNull,
               task["receipt"] as? Bool == true, let form = task["merge"] as? [String: Any],
               form["attempt"] as? Int == token.round, let files = form["files"] as? [String],
               ["target", "base", "snapshot"].allSatisfy({ nonempty(form[$0]) }) else { return nil }
@@ -861,7 +980,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let external = form["external"] as? [String: Any]
         let alert = NSAlert()
         alert.messageText = "Confirm exact integration snapshot"
-        alert.informativeText = "Target: \(form["target"] ?? "")\nBase: \(form["base"] ?? "")\nSnapshot: \(snapshot)"
+        alert.informativeText = "Task: \(token.id) · Round \(token.round)\nTarget: \(form["target"] ?? "")\nBase: \(form["base"] ?? "")\nSnapshot: \(snapshot)"
         let details = NSTextView(frame: NSRect(x: 0, y: 0, width: 515, height: 160))
         details.isEditable = false
         details.isVerticallyResizable = true
@@ -877,6 +996,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         scroll.widthAnchor.constraint(equalToConstant: 515).isActive = true
         scroll.heightAnchor.constraint(equalToConstant: 160).isActive = true
         let message = NSTextField(string: "")
+        identifyControl(message, "merge.message")
         message.placeholderString = "Commit message or map update note"
         let externalCheck = NSButton(checkboxWithTitle: "Also write the external map shown above",
                                      target: nil, action: nil)
@@ -890,17 +1010,15 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         panel.frame = NSRect(origin: .zero, size: panel.fittingSize)
         alert.accessoryView = panel
         alert.addButton(withTitle: "Close")
-        alert.addButton(withTitle: "Apply confirmed integration")
-        alert.addButton(withTitle: "Discard preview")
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .alertSecondButtonReturn || response == .alertThirdButtonReturn else { return }
+        let apply = alert.addButton(withTitle: "Apply confirmed integration")
+        identifyControl(apply, "merge.apply")
+        let gate = MergeInputGate(note: message, external: external != nil ? externalCheck : nil, apply: apply)
+        // The controls keep their delegates/targets weak; retain the gate until dismissal.
+        alert.beginSheetModal(for: window) { [weak self, gate] response in
+            guard let self, response == .alertSecondButtonReturn, gate.isReady else { return }
             guard self.confirmMergeButton.isEnabled, token == self.taskBinding(), let current = self.mergeForm(),
                   NSDictionary(dictionary: form).isEqual(NSDictionary(dictionary: current)) else {
                 self.status.stringValue = "The integration preview changed. Reopen it before confirming."
-                return
-            }
-            if response == .alertThirdButtonReturn {
-                self.host?.send("cancelMerge")
                 return
             }
             let note = message.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -930,7 +1048,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
 
     private func acceptanceProof() -> AcceptanceProof? {
         guard let task = taskBinding(), let acceptance = self.task?["acceptance"] as? [String: Any],
-              let proof = acceptance["proof"] as? [String: Any],
+              acceptance["rows"] is [[String: Any]], let proof = acceptance["proof"] as? [String: Any],
               let revision = proof["revision"] as? String, !revision.isEmpty,
               let snapshot = proof["snapshot"] as? String, snapshot == task.stamp else { return nil }
         return AcceptanceProof(revision: revision, snapshot: snapshot)
@@ -991,10 +1109,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         ])
         let alert = NSAlert()
         alert.messageText = "Review acceptance evidence"
-        alert.informativeText = "The host verifies this exact task round again. This does not merge."
+        alert.informativeText = "Task: \(token.id) · Round \(token.round)\nWorktree: \(task?["path"] as? String ?? "—")\nThe host verifies this exact evidence again. This does not merge."
         alert.accessoryView = scroll
         alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Verify and prepare preview")
+        identifyControl(alert.addButton(withTitle: "Verify and prepare preview"), "accept.verify")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertSecondButtonReturn, let self else { return }
             guard self.acceptanceButton.isEnabled, token == self.taskBinding(),
@@ -1024,7 +1142,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         let base = displayed["base"] as? String ?? "—"
         alert.informativeText = "Target: \(branch)\nBase: \(base)\nReview: \(token)\nThe host will check this exact review again."
         alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Confirm")
+        identifyControl(alert.addButton(withTitle: "Confirm"), "dispatch.apply")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertSecondButtonReturn, let self else { return }
             guard self.confirmButton.isEnabled, self.review?["revision"] as? String == token else {
@@ -1104,8 +1222,13 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             hostReady = true
             reviewButtons()
             status.stringValue = "Connected · Coevon desktop preview"
+            openLaunchProject()
         case "message":
             if let text = msg["text"] as? String { status.stringValue = text }
+        case "navigate":
+            // freeze_confirmed publishes review=nil, the new card and the opened
+            // task before this event. Never guess the newest row (cards reorder).
+            if msg["page"] as? String == "tasks" { selectDispatchedWorktree() }
         case "state":
             let data = msg["data"] as? [String: Any]
             switch msg["scope"] as? String {
@@ -1117,7 +1240,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 if old?.repository != project?.repository || old?.map != project?.map {
                     draft = []
                     preparing = false
+                    selectionGeneration += 1
+                    openingSelection = false
                     selectedID = nil
+                    hostTask = nil
                     task = nil
                     cards = []
                     refreshingTable = true
@@ -1149,9 +1275,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                     selectedID = nil
                     task = nil
                     taskButtons()
-                    detail.string = ""
+                    if review == nil { detail.string = "" }
                 }
                 refreshingTable = false
+                if review == nil { renderSelectedTask() }
                 if let error = data?["error"] as? String { status.stringValue = error }
             case "review":
                 let hadReview = review != nil
@@ -1159,93 +1286,158 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 reviewButtons()
                 if let data { showReview(data) }
                 else if hadReview {
-                    detail.string = ""
-                    if let selectedID { host?.send("openTask", parameters: ["id": selectedID]) }
+                    // Cancelling should restore the unchanged selection. A
+                    // successful dispatch will instead navigate to its new ID.
+                    // Reopening the old ID here would race the host's new task.
+                    renderSelectedTask()
                 }
             case "task":
-                if data == nil {
-                    task = nil
-                    taskButtons()
-                }
-                guard review == nil, let data, let id = data["id"] as? String, selectedID == id else { return }
-                task = data
-                taskButtons()
-                let rows = [("Task", data["id"]), ("Round", data["attempt"]),
-                            ("Phase", data["phase"]), ("Worktree", data["path"]), ("Base commit", data["base"])]
-                var lines: [String] = rows.compactMap { label, value in
-                    guard let value, !(value is NSNull) else { return nil }
-                    return "\(label): \(value)"
-                }
-                for stage in data["stages"] as? [[String: Any]] ?? [] {
-                    lines.append("\n\(stage["id"] ?? "") • \(stage["state"] ?? "")")
-                    if let delivery = stage["delivery"] as? [String: Any] {
-                        if let note = delivery["note"] as? String { lines.append(note) }
-                        lines.append(contentsOf: delivery["files"] as? [String] ?? [])
-                    }
-                    if let verdict = stage["review"] as? [String: Any] {
-                        let passed = verdict["passed"] as? Bool == true
-                        lines.append("Review: " + (passed ? "passed" : "sent back") + " · \(verdict["reviewer"] ?? "—")")
-                        if let evidence = verdict["evidence"] as? String { lines.append(evidence) }
-                    }
-                }
-                if let log = data["log"] as? [String: Any], let rows = log["rows"] as? [[String: Any]] {
-                    for row in rows.suffix(40) {
-                        lines.append(["time", "title", "detail"].compactMap { row[$0] as? String }.joined(separator: " "))
-                    }
-                }
-                if data["executionBlocked"] is String {
-                    lines.append("\nAutomated stages disabled: strict host isolation is not verified.")
-                }
-                for (stage, reports) in (data["tests"] as? [String: [[String: Any]]] ?? [:]).sorted(by: { $0.key < $1.key }) {
-                    lines.append("\nRecorded tests · \(stage) (last read)")
-                    for item in reports { lines.append("\(item["name"] ?? ""): \(item["status"] ?? "") \(item["detail"] ?? "")") }
-                }
-                for requirement in data["requirements"] as? [[String: Any]] ?? [] {
-                    if let goal = requirement["goal"] as? String { lines.append("\n" + goal) }
-                    lines.append(contentsOf: (requirement["items"] as? [String] ?? []).map { "  • " + $0 })
-                }
-                if let problem = data["acceptBlocked"] as? String {
-                    lines.append("\nAcceptance blocked: " + problem)
-                } else if data["next"] as? String == "accept", acceptanceProof() == nil {
-                    lines.append("\nLoad the current changes before reviewing acceptance.")
-                }
-                if let merge = data["merge"] as? [String: Any] {
-                    lines.append("\nVerified integration snapshot (review separately before applying)")
-                    for key in ["target", "base", "snapshot", "attempt", "files"] {
-                        if let value = merge[key] { lines.append("  \(key): \(value)") }
-                    }
-                    if let external = merge["external"] as? [String: Any] {
-                        lines.append("External map requires a separate confirmation.")
-                        if let diff = external["diff"] as? String { lines.append(diff) }
-                    }
-                }
-                if let changes = data["changes"] as? [String: Any], let diff = changes["diff"] as? String {
-                    let truncated = changes["truncated"] as? Bool ?? false
-                    lines.append(truncated ? "\nChange preview (truncated)" : "\nChange preview")
-                    lines.append(diff)
-                }
-                detail.string = lines.joined(separator: "\n")
+                hostTask = data
+                renderSelectedTask()
             default: break
             }
         default: break
         }
     }
 
+    private func renderSelectedTask() {
+        guard review == nil else { return }
+        guard !openingSelection, cardMatchesHostRound, let selectedID, selectedID == selectedRowID,
+              let data = hostTask, selectedID == data["id"] as? String else {
+            task = nil
+            taskButtons()
+            detail.string = ""
+            return
+        }
+        task = data
+        taskButtons()
+        let rows = [("Task", data["id"]), ("Round", data["attempt"]),
+                    ("Phase", data["phase"]), ("Worktree", data["path"]), ("Base commit", data["base"])]
+        var lines: [String] = rows.compactMap { label, value in
+            guard let value, !(value is NSNull) else { return nil }
+            return "\(label): \(value)"
+        }
+        for stage in data["stages"] as? [[String: Any]] ?? [] {
+            lines.append("\n\(stage["id"] ?? "") • \(stage["state"] ?? "")")
+            if let delivery = stage["delivery"] as? [String: Any] {
+                if let note = delivery["note"] as? String { lines.append(note) }
+                lines.append(contentsOf: delivery["files"] as? [String] ?? [])
+            }
+            if let verdict = stage["review"] as? [String: Any] {
+                let passed = verdict["passed"] as? Bool == true
+                lines.append("Review: " + (passed ? "passed" : "sent back") + " · \(verdict["reviewer"] ?? "—")")
+                if let evidence = verdict["evidence"] as? String { lines.append(evidence) }
+            }
+        }
+        if let log = data["log"] as? [String: Any], let rows = log["rows"] as? [[String: Any]] {
+            for row in rows.suffix(40) {
+                lines.append(["time", "title", "detail"].compactMap { row[$0] as? String }.joined(separator: " "))
+            }
+        }
+        if let outcome = data["outcome"] as? [String: Any], let text = outcome["text"] as? String {
+            lines.append("\nOutcome: " + text)
+            if let commit = outcome["commit"] as? String { lines.append("Commit: " + commit) }
+            if let why = outcome["reason"] as? String, !why.isEmpty { lines.append(why) }
+        }
+        if data["executionBlocked"] is String {
+            lines.append("\nAutomated stages disabled: strict host isolation is not verified.")
+        }
+        for (stage, reports) in (data["tests"] as? [String: [[String: Any]]] ?? [:]).sorted(by: { $0.key < $1.key }) {
+            lines.append("\nRecorded tests · \(stage) (last read)")
+            for item in reports { lines.append("\(item["name"] ?? ""): \(item["status"] ?? "") \(item["detail"] ?? "")") }
+        }
+        for requirement in data["requirements"] as? [[String: Any]] ?? [] {
+            if let goal = requirement["goal"] as? String { lines.append("\n" + goal) }
+            lines.append(contentsOf: (requirement["items"] as? [String] ?? []).map { "  • " + $0 })
+        }
+        if let problem = data["acceptBlocked"] as? String {
+            lines.append("\nAcceptance blocked: " + problem)
+        } else if data["next"] as? String == "accept", acceptanceProof() == nil {
+            lines.append("\nLoad the current changes before reviewing acceptance.")
+        }
+        if let merge = data["merge"] as? [String: Any] {
+            lines.append("\nVerified integration snapshot (review separately before applying)")
+            for key in ["target", "base", "snapshot", "attempt", "files"] {
+                if let value = merge[key] { lines.append("  \(key): \(value)") }
+            }
+            if let external = merge["external"] as? [String: Any] {
+                lines.append("External map requires a separate confirmation.")
+                if let diff = external["diff"] as? String { lines.append(diff) }
+            }
+            if mergeForm() == nil {
+                lines.append("Cannot apply this preview. Load the current changes, or discard the preview.")
+            }
+        }
+        if let changes = data["changes"] as? [String: Any], let diff = changes["diff"] as? String {
+            let truncated = changes["truncated"] as? Bool ?? false
+            lines.append(truncated ? "\nChange preview (truncated)" : "\nChange preview")
+            lines.append(diff)
+        }
+        detail.string = lines.joined(separator: "\n")
+    }
+
+    private func selectDispatchedWorktree() {
+        guard hostReady, !projectBusy, !openingSelection, project != nil, review == nil,
+              let id = hostTask?["id"] as? String,
+              let row = cards.firstIndex(where: { $0["id"] as? String == id }) else { return }
+        selectionGeneration += 1
+        refreshingTable = true
+        selectedID = id
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        table.scrollRowToVisible(row)
+        refreshingTable = false
+        renderSelectedTask()
+    }
+
     func numberOfRows(in tableView: NSTableView) -> Int { cards.count }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        guard cards.indices.contains(row), let id = cards[row]["id"] as? String else { return nil }
+        let view = NSTableRowView(frame: .zero)
+        identifyControl(view, "worktree.row." + id)
+        return view
+    }
 
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         guard let key = column?.identifier.rawValue, cards.indices.contains(row) else { return nil }
-        return NSTextField(labelWithString: cards[row][key] as? String ?? "—")
+        let card = cards[row]
+        let id = card["id"] as? String ?? ""
+        let value: String
+        switch key {
+        case "title": value = card["title"] as? String ?? id
+        case "attempt": value = (card["attempt"] as? Int).map { String($0) } ?? "—"
+        default: value = card[key] as? String ?? card["group"] as? String ?? "—"
+        }
+        let label = NSTextField(labelWithString: value)
+        label.toolTip = id
+        if key == "title" { identifyControl(label, "worktree.task." + id) }
+        return label
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard !refreshingTable, review == nil else { return }
-        let row = table.selectedRow
+        selectionGeneration += 1
+        let generation = selectionGeneration
+        selectedID = selectedRowID
+        openingSelection = selectedID != nil
         task = nil
         taskButtons()
         detail.string = ""
-        selectedID = cards.indices.contains(row) ? cards[row]["id"] as? String : nil
-        if let selectedID { host?.send("openTask", parameters: ["id": selectedID]) }
+        guard let id = selectedID, let host else { return }
+        // Wait for this request's acknowledgement. An older, already queued
+        // A frame must not unlock actions while switching A → B → A.
+        host.send("openTask", parameters: ["id": id]) { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self, self.selectionGeneration == generation, self.selectedID == id else { return }
+                self.openingSelection = false
+                if let error {
+                    self.hostTask = nil
+                    self.status.stringValue = error
+                }
+                self.renderSelectedTask()
+                self.advanceSmokeTest()
+            }
+        }
     }
 
 
