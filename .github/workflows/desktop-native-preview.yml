@@ -146,7 +146,7 @@ jobs:
           rc=0
           python3 -I -B "$probe" > "$report" || rc=$?
           cat "$report"
-          python3 -I -B packaging/unix/check_confinement_result.py "$report" "$rc"
+          python3 -I -B packaging/unix/check_confinement_result.py "$report" "$rc" "$NATIVE_LABEL"
       - uses: actions/upload-artifact@v4
         with:
           name: native-preview-${{ matrix.label }}
