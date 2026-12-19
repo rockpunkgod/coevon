@@ -26,6 +26,7 @@ jobs:
             arch: x86_64
           # The ARM fixture compares four MTTCG vCPUs within the standard runner allocation.
           # The launcher checks and records the actual process affinity before boot.
+          # The slow ARM guest must also prove its two required devices and mounts.
           - runner: ubuntu-24.04-arm
             arch: aarch64
     runs-on: ${{ matrix.runner }}

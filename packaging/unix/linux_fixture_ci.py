@@ -5,6 +5,7 @@ boot has outbound networking only to provision stock signed Fedora dependencies;
 the second has no NIC. Use an ephemeral standard CI VM without private material.
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -25,6 +26,27 @@ ARCHES = {"x86_64": ("/usr/bin/qemu-system-x86_64", "q35", None),
           "aarch64": ("/usr/bin/qemu-system-aarch64", "virt", "/usr/share/qemu-efi-aarch64/QEMU_EFI.fd")}
 ARM_BOOT_NIC_ROM = Path("/usr/lib/ipxe/qemu/efi-virtio.rom")
 BOOT_PREFIX = "COEVON-FEDORA-BOOTSTRAP "
+
+# These device identities belong only to the pinned aarch64 Fedora 45-1.4 image.
+# A finite per-device job wait does not waive the mounts or change the host deadlines.
+ARM_ROOT = "d751d330-1a8f-4e36-a511-d727edf3dbca"
+ARM_EFI = "E9A8-37B4"
+ARM_WAIT_UNITS = tuple(r"dev-disk-by\x2duuid-" + u.replace("-", r"\x2d") + ".device"
+                       for u in (ARM_ROOT, ARM_EFI))
+ARM_WAIT_SECONDS = 120
+ARM_READY_PATH = "/var/lib/coevon-arm-device-readiness.py"
+ARM_READY_PREFIX = "COEVON-FEDORA-ARM-DEVICES "
+ARM_READY_PLAN = {
+    "devices": {u: {"ActiveState": "active", "JobRunningTimeoutUSec": "2min"} for u in ARM_WAIT_UNITS},
+    "mounts": {
+        "/": {"uuid": ARM_ROOT, "fstype": "btrfs", "fsroot": "/root"},
+        "/boot": {"uuid": ARM_ROOT, "fstype": "btrfs", "fsroot": "/boot"},
+        "/home": {"uuid": ARM_ROOT, "fstype": "btrfs", "fsroot": "/home"},
+        "/var": {"uuid": ARM_ROOT, "fstype": "btrfs", "fsroot": "/var"},
+        "/boot/efi": {"uuid": ARM_EFI, "fstype": "vfat", "fsroot": "/"},
+    },
+    "job_running_timeout_seconds": ARM_WAIT_SECONDS,
+}
 BOOT_SECONDS, MEASURE_SECONDS = 900, 300
 GUEST_CPUS = {"x86_64": 2, "aarch64": 4}
 PREVIEW = "refs/heads/codex/coevon-native-max-20261218"
@@ -112,7 +134,103 @@ def execution_scope(env, commit, arch):
     # This is a scope check, not provenance or privilege attestation.
 
 
-def boot_seed(nonce):
+
+# The checked-in launcher builds this fixed, read-only witness. Bootstrap carries
+# only readiness/provisioning witnesses, never the worktree or probe material.
+ARM_READY_WITNESS = ("PLAN = " + repr(ARM_READY_PLAN) + "\nPREFIX = " + repr(ARM_READY_PREFIX) + "\n"
+                     + r"""import json
+from pathlib import Path
+import platform
+import stat
+import subprocess
+import sys
+
+def capture(*argv):
+    return subprocess.check_output(argv, stdin=subprocess.DEVNULL, timeout=6, text=True,
+                                   env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+
+def verify():
+    for unit, properties in PLAN["devices"].items():
+        result = capture("/usr/bin/systemctl", "show", "--property=ActiveState",
+                         "--property=JobRunningTimeoutUSec", "--", unit)
+        if sorted(result.splitlines()) != sorted(f"{key}={value}" for key, value in properties.items()):
+            raise ValueError("required device is inactive or the finite wait was not applied: " + unit)
+    for target, wanted in PLAN["mounts"].items():
+        rows = json.loads(capture("/usr/bin/findmnt", "--kernel", "--json", "--list", "--nofsroot",
+                                  "--mountpoint", target, "--output", "TARGET,SOURCE,FSTYPE,FSROOT"))["filesystems"]
+        if len(rows) != 1:
+            raise ValueError("missing or ambiguous mount: " + target)
+        row = rows[0]
+        source = row.get("source")
+        if (row.get("target") != target or row.get("fstype") != wanted["fstype"]
+                or row.get("fsroot") != wanted["fsroot"]
+                or not isinstance(source, str) or not source.startswith("/dev/")):
+            raise ValueError("mount does not match the signed fixture layout: " + target)
+        observed = Path(source).stat()
+        pinned = (Path("/dev/disk/by-uuid") / wanted["uuid"]).stat()
+        if (not stat.S_ISBLK(observed.st_mode) or not stat.S_ISBLK(pinned.st_mode)
+                or observed.st_rdev != pinned.st_rdev):
+            raise ValueError("mounted device does not match the expected UUID: " + target)
+
+if __name__ == "__main__":
+    try:
+        if platform.machine() != "aarch64":
+            raise ValueError("ARM readiness witness ran on another architecture")
+        verify()
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        sys.exit("ARM fixture readiness failed: " + str(exc)[:250])
+    nonce, phase = sys.argv[1:]
+    sys.stdout.write("\n" + PREFIX + json.dumps(dict(PLAN, run=nonce, phase=phase), sort_keys=True) + "\n")
+    sys.stdout.flush()
+""")
+
+
+def arm_wait_options():
+    payload = base64.b64encode(
+        f"[Unit]\nJobRunningTimeoutSec={ARM_WAIT_SECONDS}s\n".encode("ascii")).decode("ascii")
+    # SMBIOS is only a channel for these two public, reviewed configuration strings.
+    return [value for unit in ARM_WAIT_UNITS for value in (
+        "-smbios", f"type=11,value=io.systemd.credential.binary:systemd.unit-dropin."
+                   f"{unit}~99-coevon-fixture-device={payload}")]
+
+
+def arm_ready_file():
+    return {"path": ARM_READY_PATH, "owner": "root:root", "permissions": "0444",
+            "content": ARM_READY_WITNESS}
+
+
+def arm_ready_command(nonce, phase):
+    require(re.fullmatch("[0-9a-f]{32}", nonce) and phase in ("bootstrap", "measurement"),
+            "invalid ARM readiness witness identifier")
+    runuser = "/usr/sbin/runuser --user coevon-fixture -- " if phase == "measurement" else ""
+    return (f"{runuser}/usr/bin/python3 -I -B {ARM_READY_PATH} {nonce} {phase} "
+            ">/dev/console 2>&1")
+
+
+def arm_measurement_seed(seed, nonce):
+    config = json.loads(seed["user-data"].split("\n", 1)[1])
+    launch, = config["runcmd"]
+    require(launch[:2] == ["/bin/sh", "-c"] and len(launch) == 3,
+            "unexpected measurement seed launch")
+    stop, sep, guest = launch[2].partition(" && exec ")
+    require(sep and guest.startswith("/usr/sbin/runuser --user coevon-fixture -- ")
+            and stop == "/usr/bin/systemctl stop serial-getty@ttyAMA0.service",
+            "expected the unprivileged measurement launch after stopping the fixture login prompt")
+    launch[2] = stop + " && " + arm_ready_command(nonce, "measurement") + " && exec " + guest
+    config["write_files"].append(arm_ready_file())
+    return {**seed, "user-data": "#cloud-config\n" + json.dumps(config, sort_keys=True) + "\n"}
+
+
+def parse_arm_readiness(serial, nonce, phase):
+    rows = [x[len(ARM_READY_PREFIX):] for x in serial.splitlines() if x.startswith(ARM_READY_PREFIX)]
+    require(len(rows) == 1 and len(rows[0]) <= SMALL_CAP, "missing, duplicate or oversize ARM readiness report")
+    received = json.loads(rows[0])
+    require(received == dict(ARM_READY_PLAN, run=nonce, phase=phase),
+            "ARM readiness did not verify the two device waits and required mounts")
+    return received
+
+
+def boot_seed(nonce, arch="x86_64"):
     require(re.fullmatch("[0-9a-f]{32}", nonce), "invalid bootstrap instance identifier")
     witness = "/var/lib/coevon-fixture-bootstrap.py"
     user = {
@@ -123,6 +241,9 @@ def boot_seed(nonce):
                     f"/usr/bin/python3 -I -B {witness} {nonce} >/dev/console"]],
         "power_state": {"mode": "poweroff", "timeout": 120},
     }
+    if arch == "aarch64":
+        user["write_files"].append(arm_ready_file())
+        user["runcmd"][0][2] = arm_ready_command(nonce, "bootstrap") + " && " + user["runcmd"][0][2]
     network = {"version": 2, "ethernets": {"bootstrap": {"match": {"macaddress": MAC}, "dhcp4": True}}}
     return {"user-data": "#cloud-config\n" + json.dumps(user, sort_keys=True) + "\n",
             "meta-data": f"instance-id: coevon-bootstrap-{nonce}\n",
@@ -153,6 +274,8 @@ def qemu_args(arch, overlay, seed, *, bootstrap):
             "-device", "virtio-blk-pci,drive=seed"]
     if bios:
         args.extend(("-bios", bios))
+    if arch == "aarch64":
+        args.extend(arm_wait_options())
     if not bootstrap:
         args.extend(("-nic", "none"))
     elif arch == "aarch64":
@@ -346,19 +469,31 @@ def main():
         nonce = secrets.token_hex(16)
         run(["/usr/bin/qemu-img", "create", "-f", "qcow2", "-F", "qcow2", "-b", base, disk],
             30, evidence / "overlay.log")
-        pack_seed(out / "bootstrap", boot_seed(nonce))
+        pack_seed(out / "bootstrap", boot_seed(nonce, arch))
         boot_rc = run(plans["bootstrap"], BOOT_SECONDS, evidence / "bootstrap.log", LOG_CAP)
-        bootstrap = parse_boot(collect_serial(evidence / "bootstrap.log"), nonce, arch)
-        write_json(evidence / "bootstrap.json", bootstrap)
+        boot_serial = collect_serial(evidence / "bootstrap.log")
+        arm_ready = {}
+        if arch == "aarch64":
+            arm_ready["bootstrap"] = parse_arm_readiness(boot_serial, nonce, "bootstrap")
+        bootstrap = parse_boot(boot_serial, nonce, arch)
+        write_json(evidence / "bootstrap.json", dict(bootstrap, arm_readiness=arm_ready["bootstrap"])
+                   if arm_ready else bootstrap)
         boundary = {"kernel": bootstrap["kernel"], "packages": bootstrap["packages"]}
         run_id, measurement = vm.seed_files(args.commit, arch, sources, image, nonce=nonce, bootstrap=boundary)
         write_json(evidence / "run.json", run_id)
+        if arch == "aarch64":
+            measurement = arm_measurement_seed(measurement, nonce)
         pack_seed(out / "measurement", measurement)
         vm_rc = run(plans["measurement"], MEASURE_SECONDS, evidence / "measurement.log", LOG_CAP)
-        status, receipt, rc = vm.collect(run_id, collect_serial(evidence / "measurement.log"), sources)
+        measured_serial = collect_serial(evidence / "measurement.log")
+        if arch == "aarch64":
+            arm_ready["measurement"] = parse_arm_readiness(measured_serial, nonce, "measurement")
+        status, receipt, rc = vm.collect(run_id, measured_serial, sources)
         result = {"status": status, "fixture_only": True, "provider_execution_verified": False,
                   "bootstrap": bootstrap, "receipt": receipt,
                   "qemu_exits": {"bootstrap": boot_rc, "measurement": vm_rc}}
+        if arm_ready:
+            result["arm_readiness"] = arm_ready
         write_json(evidence / "result.json", result)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         print(f"Linux fixture evidence: {exc}", file=sys.stderr)

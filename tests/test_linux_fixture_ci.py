@@ -1,10 +1,13 @@
 """Dry-run/CLI validation for a two-boot CI draft. Never boots a guest."""
+import base64
 import importlib.util
 import json
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "packaging/unix/linux_fixture_ci.py"
@@ -15,6 +18,109 @@ SHA = "a" * 40
 
 
 class TwoBootContract(unittest.TestCase):
+    def test_arm_wait_data_changes_only_two_exact_device_jobs(self):
+        payloads = []
+        for phase in (False, True):
+            args = ci.qemu_args("aarch64", Path("guest.qcow2"), Path("seed.iso"), bootstrap=phase)
+            options = [args[i + 1] for i, flag in enumerate(args) if flag == "-smbios"]
+            self.assertEqual(len(options), 2)
+            rows = {}
+            for value in options:
+                prefix = "type=11,value=io.systemd.credential.binary:systemd.unit-dropin."
+                self.assertTrue(value.startswith(prefix))
+                label, _, encoded = value[len(prefix):].partition("=")
+                self.assertTrue(label.endswith("~99-coevon-fixture-device"))
+                rows[label.split("~")[0]] = base64.b64decode(encoded, validate=True)
+            self.assertEqual(rows, {
+                r"dev-disk-by\x2duuid-E9A8\x2d37B4.device": b"[Unit]\nJobRunningTimeoutSec=120s\n",
+                r"dev-disk-by\x2duuid-d751d330\x2d1a8f\x2d4e36\x2da511\x2dd727edf3dbca.device":
+                    b"[Unit]\nJobRunningTimeoutSec=120s\n",
+            })
+            payloads.append(options)
+        self.assertEqual(*payloads)
+        self.assertNotIn("-smbios", ci.qemu_args("x86_64", Path("d"), Path("s"), bootstrap=False))
+        self.assertEqual((ci.BOOT_SECONDS, ci.MEASURE_SECONDS), (900, 300))
+
+    def test_arm_readiness_seed_preserves_provisioning_and_unprivileged_fixture(self):
+        nonce = "b" * 32
+        boot = json.loads(ci.boot_seed(nonce, "aarch64")["user-data"].split("\n", 1)[1])
+        command = boot["runcmd"][0][2]
+        self.assertLess(command.index(ci.ARM_READY_PATH), command.index("/usr/bin/dnf"))
+        self.assertEqual(boot["write_files"][-1], ci.arm_ready_file())
+        self.assertNotIn(ci.ARM_READY_PATH, ci.boot_seed(nonce, "x86_64")["user-data"])
+        seed_cfg = {"write_files": [], "runcmd": [["/bin/sh", "-c",
+                    "/usr/bin/systemctl stop serial-getty@ttyAMA0.service && "
+                    "exec /usr/sbin/runuser --user coevon-fixture -- /usr/bin/python3 original-probe"]]}
+        seed = {"user-data": "#cloud-config\n" + json.dumps(seed_cfg), "meta-data": "unchanged"}
+        updated = ci.arm_measurement_seed(seed, nonce)
+        actual = json.loads(updated["user-data"].split("\n", 1)[1])
+        expected = ("stop serial-getty@ttyAMA0.service && /usr/sbin/runuser --user coevon-fixture -- "
+                    f"/usr/bin/python3 -I -B {ci.ARM_READY_PATH}")
+        self.assertIn(expected, actual["runcmd"][0][2])
+        self.assertTrue(actual["runcmd"][0][2].endswith("&& exec " + seed_cfg["runcmd"][0][2].split("&& exec ")[1]))
+        self.assertEqual(actual["write_files"], [ci.arm_ready_file()])
+        self.assertEqual(updated["meta-data"], seed["meta-data"])
+        self.assertIn("--repo=fedora", command)
+        bad_seed = dict(seed, **{"user-data": seed["user-data"].replace("ttyAMA0", "tty0")})
+        with self.assertRaises(ValueError):
+            ci.arm_measurement_seed(bad_seed, nonce)
+
+    def test_arm_witness_rejects_mount_and_device_mismatches(self):
+        ns = {"__name__": "readiness_contract_only"}
+        exec(compile(ci.ARM_READY_WITNESS, "readiness_witness", "exec"), ns)
+        real_dev = {"/dev/vda1": 25301, "/dev/vda2": 25302,
+                    "/dev/disk/by-uuid/" + ci.ARM_EFI: 25301,
+                    "/dev/disk/by-uuid/" + ci.ARM_ROOT: 25302}
+
+        class Device:
+            def __init__(self, value):
+                self.value = value
+            def __truediv__(self, name):
+                return Device(f"{self.value}/{name}")
+            def stat(self):
+                return SimpleNamespace(st_mode=stat.S_IFBLK, st_rdev=real_dev[self.value])
+
+        def capture(*args):
+            if args[0] == "/usr/bin/systemctl":
+                self.assertIn(args[-1], ci.ARM_WAIT_UNITS)
+                return "ActiveState=active\nJobRunningTimeoutUSec=2min\n"
+            self.assertEqual(args[0], "/usr/bin/findmnt")
+            target = args[args.index("--mountpoint") + 1]
+            want = ci.ARM_READY_PLAN["mounts"][target]
+            row = {"target": target, "fstype": want["fstype"], "fsroot": want["fsroot"],
+                   "source": "/dev/vda1" if want["uuid"] == ci.ARM_EFI else "/dev/vda2"}
+            return json.dumps({"filesystems": [row]})
+
+        ns.update(Path=Device, capture=capture)
+        ns["verify"]()
+        for old, new in (("=2min", "=45s"), ("=active", "=inactive"),
+                         ('"source": "/dev/vda1"', '"source": "/dev/vda2"'),
+                         ('"fsroot": "/home"', '"fsroot": "/root"'),
+                         ('"filesystems": [', '"filesystems": [], "ignored": [')):
+            with self.subTest(old=old, new=new):
+                ns["capture"] = lambda *args: capture(*args).replace(old, new)
+                with self.assertRaises(ValueError):
+                    ns["verify"]()
+        ns["capture"] = capture
+        real_dev["/dev/disk/by-uuid/" + ci.ARM_EFI] = 999
+        with self.assertRaisesRegex(ValueError, "expected UUID"):
+            ns["verify"]()
+
+    def test_arm_readiness_reports_are_complete_phase_bound_and_exact(self):
+        nonce = "c" * 32
+        good = dict(ci.ARM_READY_PLAN, run=nonce, phase="bootstrap")
+        def framed(value):
+            return ci.ARM_READY_PREFIX + json.dumps(value) + "\n"
+        self.assertEqual(ci.parse_arm_readiness(framed(good), nonce, "bootstrap"), good)
+        for bad in (dict(good, phase="measurement"), dict(good, run="9" * 32),
+                    dict(good, mounts={}), dict(good, devices={}),
+                    dict(good, job_running_timeout_seconds=999)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ci.parse_arm_readiness(framed(bad), nonce, "bootstrap")
+        for serial in ("", framed(good) * 2, "prefix " + framed(good)):
+            with self.assertRaises(ValueError):
+                ci.parse_arm_readiness(serial, nonce, "bootstrap")
+
     def test_only_reviewed_public_push_with_exact_arch_and_sha_can_execute(self):
         env = {"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "rockpunkgod/coevon",
                "GITHUB_EVENT_NAME": "push", "GITHUB_REF": ci.PREVIEW, "GITHUB_SHA": SHA,

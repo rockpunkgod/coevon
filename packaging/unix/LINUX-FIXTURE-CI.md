@@ -56,6 +56,25 @@ does not publish Pages or release assets, and never enables providers.
   demonstrated fix. No boot, measurement, or job timeout is extended; any
   timeout or incomplete run stays red.
 
+### ARM device readiness
+
+The same stock image reached the root filesystem in both the successful and
+slower failed trials. `udev-trigger` had returned before the failure but
+does not await completion of its event queue. Only the two required disk UUID
+aliases of this specific signed image receive a finite 120-second systemd
+device-job allowance. It is delivered as two public static SMBIOS type 11
+configuration strings with only `JobRunningTimeoutSec=`; the base, fstab,
+mount rules, SELinux, and the 900/300-second process limits are unchanged.
+No global `udevadm settle`, service masking or missing-mount skip is used.
+
+Both ARM boots must observe the effective wait and active devices, and verify
+the exact required mountpoints, filesystem roots and types against the actual
+block devices behind the two UUIDs. The bootstrap read-only check precedes
+package installation; measurement validates the same checks as the ordinary
+fixture user before running the existing probe. A missing check or mismatch
+is a failure. This tolerates a slower guest startup; it is not a claim about
+physical devices or proof of the runner's underlying slowdown.
+
 ## Trigger, trust and retention
 
 The workflow accepts only a non-forced push to
