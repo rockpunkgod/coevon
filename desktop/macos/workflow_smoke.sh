@@ -28,7 +28,9 @@ config="$root/runner/fixture.json"
 python3 -I -B "$root/runner/fixture.py" setup "$root" "$bundle" "$2" "$config"
 python3 -I -B "$root/runner/fixture.py" check "$config" unchanged
 shasum -a 256 "$bundle/Contents/MacOS/Coevon" "$bundle/Contents/Helpers/coevon-host" > "$root/before.sha256"
-xcodebuild -project "$root/runner/WorkflowUITests.xcodeproj" -scheme WorkflowUITests -configuration Debug \
+# Keep Git outside XCTest's App Sandbox, without changing any permissions.
+python3 -I -B "$root/runner/fixture.py" xcode "$config" \
+    -project "$root/runner/WorkflowUITests.xcodeproj" -scheme WorkflowUITests -configuration Debug \
     -destination 'platform=macOS' -parallel-testing-enabled NO -derivedDataPath "$root/derived" \
     -resultBundlePath "$root/Workflow.xcresult" test
 # Never accept zero discovered tests, an early return, or a changed app/host.

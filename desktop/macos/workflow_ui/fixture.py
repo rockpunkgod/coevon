@@ -8,6 +8,7 @@ import plistlib
 import sqlite3
 import subprocess
 import sys
+import time
 
 
 def git(path, *args):
@@ -81,8 +82,7 @@ def setup(root, bundle, seed, destination):
     assert not (tasks / cases["missing"] / "test-results").exists()
     manifest = {
         **spec, "cases": cases, "app": str(bundle), "environment": env, "root": str(root),
-        "baseline": baseline, "python": sys.executable,
-        "oracle": str(Path(__file__).resolve(strict=True)),
+        "baseline": baseline,
     }
     destination.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
 
@@ -131,10 +131,94 @@ def check(config, phase):
     print(f"Git and journal verified: {phase}")
 
 
+# Match WorkflowTests.swift: no native acceptance or integration may proceed
+# until the shell positively verifies the previous boundary against Git/SQLite.
+ORACLE_PHASES = ("unchanged", "unchanged", "unchanged", "reviewed", "reviewed",
+                 "preview", "preview", "preview", "merged")
+
+
+class OracleHandshake:
+    def __init__(self, directory):
+        self.directory = directory
+        self.names = tuple(f"phase-{i}-{phase}" for i, phase in enumerate(ORACLE_PHASES, 1))
+        self.completed = 0
+
+    @property
+    def done(self):
+        return self.completed == len(self.names)
+
+    def poll(self, verify):
+        requests = {p.name: p for p in self.directory.glob("*.request")}
+        prior = {name + ".request" for name in self.names[:self.completed]}
+        permitted = {name + ".request" for name in self.names[:self.completed + 1]}
+        if not prior <= requests.keys() or not requests.keys() <= permitted:
+            raise RuntimeError("AppKit oracle saw an out-of-order, missing, or unknown checkpoint")
+        replies = {p.name for p in self.directory.glob("*.ok")}
+        if replies != {name + ".ok" for name in self.names[:self.completed]}:
+            raise RuntimeError("AppKit oracle saw a missing or unsolicited validation receipt")
+        if any(path.is_symlink() or not path.is_dir() for path in requests.values()):
+            raise RuntimeError("AppKit oracle expected an ordinary fixture directory marker")
+        if self.done:
+            return
+        name = self.names[self.completed]
+        if name + ".request" not in requests:
+            return
+        # The phase and target are established by the shell, not the marker.
+        # No external input is read as program text or used as a Git argument.
+        print(f"AppKit oracle checkpoint: {name}", flush=True)
+        verify(ORACLE_PHASES[self.completed])
+        (self.directory / (name + ".ok")).mkdir()
+        self.completed += 1
+
+
+def supervise_xcode(config, command, *, timeout=540):
+    root = Path(json.loads(config.read_text(encoding="utf-8"))["root"]).resolve(strict=True)
+    if not config.resolve(strict=True).is_relative_to(root):
+        raise ValueError("The AppKit oracle must use this disposable fixture's manifest")
+    directory = root / "oracle"
+    directory.mkdir(mode=0o700)
+    protocol = OracleHandshake(directory)
+    env = {name: value for name, value in os.environ.items()
+           if not name.startswith(("GIT_", "ARCHMAP_", "COEVON_"))}
+    process = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL)
+    deadline = time.monotonic() + timeout
+    try:
+        while time.monotonic() < deadline:
+            status = process.poll()
+            if status is not None and status != 0:
+                return status
+            protocol.poll(lambda phase: check(config, phase))
+            if status == 0:
+                if not protocol.done:
+                    raise RuntimeError("XCTest exited without all independently verified checkpoints")
+                return 0
+            time.sleep(0.1)
+        raise TimeoutError("XCTest exceeded the AppKit fixture deadline")
+    except (AssertionError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"Independent AppKit oracle failed: {error}", file=sys.stderr, flush=True)
+        (directory / "failed").mkdir(exist_ok=True)
+        # Let XCTest observe the failure and close its own app instance.
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        raise
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "setup" and len(sys.argv) == 6:
         setup(*map(Path, sys.argv[2:]))
     elif sys.argv[1] == "check" and len(sys.argv) == 4:
         check(Path(sys.argv[2]), sys.argv[3])
+    elif sys.argv[1] == "xcode" and len(sys.argv) > 3:
+        raise SystemExit(supervise_xcode(Path(sys.argv[2]), ["xcodebuild", *sys.argv[3:]]))
     else:
-        raise SystemExit("usage: fixture.py setup ROOT APP LEDGER_SEED OUTPUT | check FIXTURE PHASE")
+        raise SystemExit("usage: fixture.py setup ROOT APP LEDGER_SEED OUTPUT | check FIXTURE PHASE | xcode FIXTURE ARGS")

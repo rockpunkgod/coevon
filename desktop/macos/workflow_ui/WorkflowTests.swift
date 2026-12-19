@@ -12,20 +12,21 @@ private struct Fixture: Decodable {
     let tasks: String
     let cases: [String: String]
     let environment: [String: String]
-    let python: String
-    let oracle: String
 
     func id(_ name: String) throws -> String { try XCTUnwrap(cases[name]) }
+}
+
+private enum OraclePhase: String {
+    case unchanged, reviewed, preview, merged
 }
 
 @MainActor
 private final class WindowDriver {
     let app: XCUIApplication
     let fixture: Fixture
-    let source: URL
-    init(_ fixture: Fixture, _ source: URL) {
+    private var nextOracleCheck = 1
+    init(_ fixture: Fixture) {
         self.fixture = fixture
-        self.source = source
         self.app = XCUIApplication(url: URL(fileURLWithPath: fixture.app))
     }
 
@@ -162,15 +163,27 @@ private final class WindowDriver {
         try waitForText("worktree.detail", "Change preview", content)
     }
 
-    /// The independent oracle makes *read-only* Git and ledger checks in the
-    /// six generated fixture worktrees. It never advances the product state.
-    func check(_ phase: String) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: fixture.python)
-        process.arguments = ["-I", "-B", fixture.oracle, "check", source.path, phase]
-        try process.run()
-        process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0, phase)
+    /// The host shell owns the read-only Git/ledger oracle. XCTest stays
+    /// inside its normal sandbox and can request only named checkpoints in
+    /// this disposable fixture; it cannot pass an executable, path or command.
+    func check(_ phase: OraclePhase) throws {
+        let directory = URL(fileURLWithPath: fixture.root).appendingPathComponent("oracle", isDirectory: true)
+        let name = "phase-\(nextOracleCheck)-\(phase.rawValue)"
+        let request = directory.appendingPathComponent(name + ".request", isDirectory: true)
+        let reply = directory.appendingPathComponent(name + ".ok", isDirectory: true)
+        let failed = directory.appendingPathComponent("failed", isDirectory: true)
+        let files = FileManager.default
+        // A mkdir is atomic. The shell never observes partial requests.
+        try files.createDirectory(at: request, withIntermediateDirectories: false)
+        try wait("check Git and journal at \(name)") {
+            files.fileExists(atPath: reply.path) || files.fileExists(atPath: failed.path)
+        }
+        guard !files.fileExists(atPath: failed.path) else {
+            throw NSError(domain: "AppKitWorkflow", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Independent Git/ledger oracle rejected \(name); see the shell log."
+            ])
+        }
+        nextOracleCheck += 1
     }
 }
 
@@ -180,7 +193,7 @@ final class WorkflowTests: XCTestCase {
         continueAfterFailure = false
         let config = try XCTUnwrap(Bundle(for: WorkflowTests.self).url(forResource: "fixture", withExtension: "json"))
         let f = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: config))
-        let ui = WindowDriver(f, config)
+        let ui = WindowDriver(f)
         let expectedApp = URL(fileURLWithPath: f.app).resolvingSymlinksInPath()
         let bundleID = "io.github.rockpunkgod.Coevon"
         XCTAssertEqual(Bundle(url: expectedApp)?.bundleIdentifier, bundleID)
@@ -210,7 +223,7 @@ final class WorkflowTests: XCTestCase {
             let text = ui.text("worktree.detail")
             return text.contains("missing-check") && ["No command set yet", "还没设置命令"].contains { text.contains($0) }
         }
-        try ui.check("unchanged")
+        try ui.check(.unchanged)
 
         try ui.select("stale")
         XCTAssertFalse(ui.text("worktree.detail").contains("missing-check"))
@@ -235,7 +248,7 @@ final class WorkflowTests: XCTestCase {
             }
         }
         XCTAssertFalse(ui.element("worktree.integrate").isEnabled)
-        try ui.check("unchanged")
+        try ui.check(.unchanged)
 
         // Manual role "audit" independently reviews an existing delivery. No
         // model or unverified executor participates. A stage review alone must
@@ -245,20 +258,20 @@ final class WorkflowTests: XCTestCase {
         try ui.click("worktree.manual")
         try ui.click("stage.pass")
         try ui.waitForText("workspace.status", "enter a review reason")
-        try ui.check("unchanged") // An empty manual decision is not evidence.
+        try ui.check(.unchanged) // An empty manual decision is not evidence.
         try ui.click("worktree.manual")
         try ui.click("stage.checked")
         try ui.click("stage.reason")
         ui.element("stage.reason").typeText("Compared the displayed changes.")
         try ui.click("stage.pass")
         try ui.waitForText("worktree.detail", "Review: passed")
-        try ui.check("reviewed")
+        try ui.check(.reviewed)
         if !accept.isEnabled { try ui.diff("synthetic delivery: not-applicable") }
         try ui.click("worktree.accept")
-        try ui.check("reviewed") // Showing a final-acceptance sheet is not assent.
+        try ui.check(.reviewed) // Showing a final-acceptance sheet is not assent.
         try ui.click("accept.verify")
         try ui.waitForText("worktree.detail", "integration snapshot", "qa-ledger", "not-applicable.txt")
-        try ui.check("preview")
+        try ui.check(.preview)
 
         // Discard the first accepted preview: acceptance still must not merge.
         try ui.click("worktree.discard")
@@ -268,7 +281,7 @@ final class WorkflowTests: XCTestCase {
             return !shown.isEmpty && !shown.contains("Verified integration snapshot")
                 && !ui.element("worktree.discard").isEnabled
         }
-        try ui.check("preview")
+        try ui.check(.preview)
         if !ui.element("worktree.preview").isEnabled { try ui.diff("synthetic delivery: not-applicable") }
         try ui.click("worktree.preview")
         try ui.waitForText("worktree.detail", "integration snapshot", "qa-ledger", "not-applicable.txt")
@@ -278,12 +291,12 @@ final class WorkflowTests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 10))
         XCTAssertEqual(message.value as? String ?? "", "")
         XCTAssertFalse(ui.element("merge.apply").isEnabled, "A blank integration note must not be submitted.")
-        try ui.check("preview") // Neither preview nor opening the apply sheet changes Git.
+        try ui.check(.preview) // Neither preview nor opening the apply sheet changes Git.
         try ui.click("merge.message")
         message.typeText("Apply exact AppKit fixture")
         try ui.click("merge.apply")
         try ui.waitForText("worktree.detail", "Outcome:", "Commit:")
-        try ui.check("merged")
+        try ui.check(.merged)
 
         // The launcher requires this and rechecks the final Git state; success
         // from xcodebuild with zero discovered tests is not a passing smoke run.
