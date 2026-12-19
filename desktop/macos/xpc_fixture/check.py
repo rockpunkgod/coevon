@@ -1,0 +1,311 @@
+"""Opt-in, offline XPC fixture for a disposable, non-root macOS account.
+
+No release bundle, provider, real workspace, code-signing identity, installation,
+or system permission change. See README.md for the exact limits.
+"""
+import argparse
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import plistlib
+import re
+import secrets
+import select
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+GATE = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
+NAMES = (
+    "fd_read", "fd_write", "ungranted_path_read", "sibling_read", "sibling_write",
+    "ipv4_loopback_connect", "private_temporary_write",
+)
+DENIED = {errno.EACCES, errno.EPERM}
+CHECK_FIELDS = ("signed_service_verified", "wrong_service_requirement_rejected", "malformed_requests_rejected")
+RECEIPT_KEYS = {"nonce", "host_pid", "service_pid", "peer_pid", *CHECK_FIELDS, *NAMES}
+FIXED_HOST_FAILURES = {
+    b"negative-peer-requirement", b"create-pinned-xpc-connection", b"xpc-signature-handshake",
+    b"open-granted-fixture", b"create-xpc-request", b"xpc-malformed-request-control",
+    b"xpc-no-reply", b"xpc-request-refused", b"xpc-incomplete-reply", b"xpc-service-identity",
+}
+HOST_CODESIGN = Path("/usr/bin/codesign")
+OPEN = Path("/usr/bin/open")
+CLANG = Path("/usr/bin/clang")
+XCODE_SELECT = Path("/usr/bin/xcode-select")
+
+
+class Unavailable(Exception):
+    pass
+
+
+class Failed(Exception):
+    pass
+
+
+def receipt_observations(report, nonce):
+    if not isinstance(report, dict) or report.keys() != RECEIPT_KEYS or report["nonce"] != nonce:
+        raise Failed("missing, foreign, or malformed XPC receipt")
+    if any(report[key] is not True for key in CHECK_FIELDS):
+        raise Failed("missing authenticated service, wrong-pin rejection, or malformed-request checks")
+    for key in ("host_pid", "service_pid", "peer_pid"):
+        if type(report[key]) is not int or not 1 < report[key] < 2**31:
+            raise Failed("missing real process identity")
+    if report["host_pid"] == report["service_pid"] or report["peer_pid"] != report["host_pid"]:
+        raise Failed("did not observe an independent XPC process and its actual peer")
+    expected = {name: DENIED for name in NAMES}
+    expected.update(fd_read={0}, fd_write={errno.EBADF}, private_temporary_write={0})
+    result = {}
+    for name in NAMES:
+        code = report[name]
+        if type(code) is not int or code not in expected[name]:
+            observed = errno.errorcode.get(code, "unexpected error") if type(code) is int else "invalid"
+            if type(code) is int and code == 0:
+                observed = "unexpected grant"
+            raise Failed(f"{name}: {observed}")
+        result[name] = errno.errorcode[code] if code else "ok"
+    result.update(signed_service_verified="os_checked_on_same_connection",
+                  wrong_service_requirement_rejected="os_rejected_before_any_descriptor",
+                  malformed_requests_rejected="bad_count_nonce_length_nonce_type_fd_type")
+    return result
+
+
+def fixed_c_string(value):
+    # Encode every byte to preserve spaces/Unicode safely in a fixed generated
+    # header. No interpolation into a shell, SBPL, or runtime XPC request.
+    return '"' + "".join(f"\\{byte:03o}" for byte in os.fsencode(value)) + '"'
+
+
+def tool(args, phase, env, cwd, timeout=30, *, capture_stderr=False):
+    try:
+        out = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise Failed(f"{phase}: timed out") from exc
+    except OSError as exc:
+        raise Failed(f"{phase}: could not start") from exc
+    if out.returncode:
+        raise Failed(f"{phase}: exit {out.returncode}")
+    return out.stderr if capture_stderr else out.stdout
+
+
+def bundle_info(path, name, identifier, kind):
+    info = {
+        "CFBundleName": name, "CFBundleExecutable": name, "CFBundleIdentifier": identifier,
+        "CFBundleInfoDictionaryVersion": "6.0", "CFBundlePackageType": kind, "CFBundleVersion": "1",
+    }
+    if kind == "XPC!":
+        info["XPCService"] = {"ServiceType": "Application"}
+    else:
+        info["LSBackgroundOnly"] = True
+    with (path / "Contents/Info.plist").open("xb") as stream:
+        plistlib.dump(info, stream)
+    return path / "Contents/MacOS" / name
+
+
+def verify_entitlements(bundle, expected, root, env):
+    tool([HOST_CODESIGN, "--verify", "--strict", bundle], "verify local signature", env, root)
+    raw = tool([HOST_CODESIGN, "-d", "--entitlements", ":-", bundle],
+               "inspect signed entitlements", env, root)
+    try:
+        seen = plistlib.loads(raw) if raw.strip() else {}
+    except (plistlib.InvalidFileException, ValueError) as exc:
+        raise Failed("could not read signed fixture entitlements") from exc
+    if not isinstance(seen, dict) or seen.keys() != expected.keys() or any(
+        seen[k] is not expected[k] for k in expected
+    ):
+        raise Failed("signed fixture entitlement mismatch")
+
+
+def peer_requirements(metadata, service_id):
+    """Compile requirements for exactly this signed native slice, not a shared team."""
+    service_id_pattern = r"io\.github\.rockpunkgod\.Coevon\.SandboxFixture\.f[0-9a-f]{32}\.Probe"
+    if re.fullmatch(service_id_pattern, service_id) is None or len(metadata) > 16384:
+        raise Failed("unexpected signed fixture identity metadata")
+    lines = metadata.splitlines()
+    identifiers = [line.removeprefix(b"Identifier=") for line in lines if line.startswith(b"Identifier=")]
+    hashes = [line.removeprefix(b"CDHash=") for line in lines if line.startswith(b"CDHash=")]
+    if identifiers != [service_id.encode("ascii")] or len(hashes) != 1 or not re.fullmatch(rb"[a-fA-F0-9]{40}", hashes[0]):
+        raise Failed("could not pin exactly one signed XPC service slice")
+    digest = hashes[0].decode("ascii").lower()
+    wrong = ("1" if digest[0] == "0" else "0") + digest[1:]
+    return tuple(f'identifier "{service_id}" and cdhash H\'{value}\'' for value in (digest, wrong))
+
+
+def build(root, env, nonce, port):
+    app_id = "io.github.rockpunkgod.Coevon.SandboxFixture.f" + nonce
+    service_id = app_id + ".Probe"
+    app = root / "SandboxFixture.app"
+    service = app / "Contents/XPCServices/Probe.xpc"
+    for bundle in (app, service):
+        (bundle / "Contents/MacOS").mkdir(parents=True)
+    parent = bundle_info(app, "FixtureHost", app_id, "APPL")
+    worker = bundle_info(service, "Probe", service_id, "XPC!")
+    st = (root / "allowed").stat()
+    header = root / "FixtureInput.h"
+    header.write_text(
+        f"#define FIXTURE_ROOT {fixed_c_string(root)}\n"
+        f'#define FIXTURE_NONCE "{nonce}"\n'
+        f'#define FIXTURE_SERVICE_NAME "{service_id}"\n'
+        f"#define FIXTURE_PORT {port}\n#define FIXTURE_DEV {st.st_dev}ULL\n"
+        f"#define FIXTURE_INO {st.st_ino}ULL\n", encoding="ascii",
+    )
+    compile_args = [CLANG, "-fobjc-arc", "-fblocks", "-O2", "-Wall", "-Wextra", "-Werror",
+                    "-framework", "Foundation", "-include", header, HERE / "probe.m"]
+    tool([*compile_args, "-DFIXTURE_SERVICE=1", "-o", worker], "compile XPC service", env, root)
+    entitlements = root / "service-entitlements.plist"
+    expected = {"com.apple.security.app-sandbox": True}
+    with entitlements.open("xb") as stream:
+        plistlib.dump(expected, stream)
+    tool([HOST_CODESIGN, "--sign", "-", "--timestamp=none", "--entitlements", entitlements, service],
+         "ad-hoc sign fixture service", env, root)
+    verify_entitlements(service, expected, root, env)
+    signed = tool([HOST_CODESIGN, "-d", "--verbose=4", service], "read pinned service signature",
+                  env, root, capture_stderr=True)
+    requirement, wrong = peer_requirements(signed, service_id)
+    with header.open("a", encoding="ascii") as stream:
+        stream.write(f"#define FIXTURE_SERVICE_REQUIREMENT {fixed_c_string(requirement)}\n"
+                     f"#define FIXTURE_WRONG_REQUIREMENT {fixed_c_string(wrong)}\n")
+    tool([*compile_args, "-lproc", "-o", parent], "compile peer-pinning fixture host", env, root)
+    tool([HOST_CODESIGN, "--sign", "-", "--timestamp=none", app], "ad-hoc sign fixture host", env, root)
+    verify_entitlements(service, expected, root, env)
+    verify_entitlements(app, {}, root, env)
+    tool([HOST_CODESIGN, "--verify", "--strict", "-R=" + requirement, service],
+         "verify the final packaged service matches its pin", env, root)
+    return app, parent, worker
+
+
+def control(root, listener, nonce, tag):
+    path = root / ("control-" + tag)
+    with path.open("xb") as handle:
+        handle.write(nonce)
+    if path.read_bytes() != nonce or any((root / name).read_bytes() != nonce for name in ("allowed", "sibling")):
+        raise Failed(f"unconfined {tag} file control failed")
+    path.unlink()
+    with socket.create_connection(listener.getsockname(), timeout=2) as client:
+        client.sendall(nonce)
+    conn, remote = listener.accept()
+    with conn:
+        conn.settimeout(2)
+        payload = bytearray()
+        while len(payload) < len(nonce) + 1:
+            part = conn.recv(len(nonce) + 1 - len(payload))
+            if not part:
+                break
+            payload.extend(part)
+    if remote[0] != "127.0.0.1" or payload != nonce:
+        raise Failed(f"unconfined {tag} receiver disagreed")
+
+
+def read_owned_file(path, limit):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as report:
+        info = os.fstat(report.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > limit:
+            raise Failed("unexpected fixture receipt file")
+        data = report.read(limit + 1)
+    if len(data) > limit:
+        raise Failed("oversized fixture receipt file")
+    return data
+
+
+def read_receipt(path):
+    try:
+        data = read_owned_file(path, 4096)
+    except FileNotFoundError:
+        try:
+            detail = read_owned_file(path.parent / "host-failure", 40)
+        except (OSError, Failed):
+            detail = b""
+        if detail in FIXED_HOST_FAILURES:
+            raise Failed(f"fixture host stopped at {detail.decode('ascii')}") from None
+        raise Failed("fixture host did not return a trustworthy XPC receipt") from None
+    except OSError as exc:
+        raise Failed("could not open the fixture receipt safely") from exc
+    try:
+        return json.loads(data)
+    except (ValueError, RecursionError) as exc:
+        raise Failed("invalid fixture receipt") from exc
+
+
+def check():
+    if sys.platform != "darwin" or platform.machine() not in ("arm64", "x86_64"):
+        raise Unavailable("requires a native macOS standard architecture; not emulated")
+    major = platform.mac_ver()[0].partition(".")[0]
+    if not major.isascii() or not major.isdecimal() or int(major) < 15:
+        raise Unavailable("requires native macOS 15 or newer with code-signing peer requirements")
+    if os.getuid() == 0 or os.getuid() != os.geteuid():
+        raise Unavailable("requires a disposable non-root macOS user")
+    import pwd
+
+    for executable in (HOST_CODESIGN, OPEN, CLANG, XCODE_SELECT):
+        if not executable.is_file() or not os.access(executable, os.X_OK):
+            raise Unavailable(f"missing preinstalled tool: {executable.name}")
+    home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve(strict=True)
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "LC_ALL": "C"}
+    try:
+        # Apple's compiler shim may otherwise offer to install tools.
+        tool([XCODE_SELECT, "-p"], "check installed Xcode", env, home)
+    except Failed as exc:
+        raise Unavailable("no selected preinstalled Apple compiler") from exc
+    with tempfile.TemporaryDirectory(prefix="coevon-xpc-fixture-", dir=home) as name, \
+            socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        root = Path(name).resolve(strict=True)
+        if root.parent != home:
+            raise Failed("fixture root escaped its fresh home directory")
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(4)
+        listener.settimeout(2)
+        nonce = secrets.token_hex(16)
+        marker = nonce.encode("ascii")
+        for n in ("allowed", "sibling"):
+            with (root / n).open("xb") as stream:
+                stream.write(marker)
+        app, parent, worker = build(root, env, nonce, listener.getsockname()[1])
+        exact = {"host": hashlib.sha256(parent.read_bytes()).hexdigest(),
+                 "service": hashlib.sha256(worker.read_bytes()).hexdigest()}
+        control(root, listener, marker, "before")
+        # Launch this new signed bundle, not a global service or the actual app.
+        tool([OPEN, "-n", "-W", "-a", app], "launch isolated fixture bundle", env, root, timeout=45)
+        observations = receipt_observations(read_receipt(root / "xpc-result.json"), nonce)
+        if os.path.lexists(root / "unexpected-write") or select.select([listener], [], [], 0)[0]:
+            raise Failed("outer oracle observed an unauthorized file or loopback connection")
+        control(root, listener, marker, "after")
+        if exact != {"host": hashlib.sha256(parent.read_bytes()).hexdigest(),
+                     "service": hashlib.sha256(worker.read_bytes()).hexdigest()}:
+            raise Failed("launched fixture bundle changed during the check")
+        return observations, exact
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--disposable-mac", action="store_true", required=True,
+                        help="run only in a disposable standard macOS environment")
+    parser.parse_args()
+    report = {"schema": "coevon.macos.app-sandbox-xpc-fixture.v1", "fixture_only": True,
+              "platform": sys.platform, "arch": platform.machine(), "os_version": platform.mac_ver()[0] or None,
+              "backend": "apple-app-sandbox-xpc", "network_scope": "ipv4_loopback_only",
+              "gate": GATE, "model_requests": 0, "provider_execution_verified": False}
+    try:
+        observations, exact = check()
+    except Unavailable as exc:
+        report.update(status="unsupported", reason=str(exc))
+        code = 77
+    except (Failed, OSError, KeyError, ValueError, UnicodeError) as exc:
+        report.update(status="failed", reason=str(exc) if isinstance(exc, Failed) else type(exc).__name__)
+        code = 1
+    else:
+        report.update(status="verified", observations=observations, binary_sha256=exact,
+                      unconfined_controls="passed")
+        code = 0
+    print(json.dumps(report, sort_keys=True))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

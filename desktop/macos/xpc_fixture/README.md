@@ -1,0 +1,79 @@
+# Disposable macOS App Sandbox / XPC fixture
+
+Opt-in diagnostic only. **Run only on a disposable non-root macOS account** on a
+standard Intel or Apple Silicon Mac running macOS 15 or later, with Apple's command-line tools already
+selected. Do not run it on a machine with user files or credentials available
+to the test account. It does not require a production signing identity,
+install anything, enable permissions, weaken a sandbox, or send traffic to an
+external endpoint.
+
+    python3 -I -B desktop/macos/xpc_fixture/check.py --disposable-mac
+
+The checker builds a fresh background app and embedded private XPC service,
+using two distinct run-specific bundle identifiers and Apple-supported local
+ad-hoc signing. It verifies both signed entitlements (host: none; service:
+exactly App Sandbox), calls the particular packaged app via Launch Services,
+and pins the exact signed service's identifier and CodeDirectory hash on the
+native XPC connection before activation. This is a one-way requirement from
+the fixture host to this one signed service. An intentionally wrong pin must
+yield the OS's specific code-signing requirement error without sending a file
+descriptor. A correct no-descriptor handshake must then reply on a new pinned
+connection. Before transferring the descriptor, the host checks the replying
+process's executable path; the data reply must still have the same exact PID,
+peer and path. There is no unsigned, unpinned or unsandboxed fallback. Local
+ad-hoc signatures are not Developer ID signatures and provide no distribution
+or notarization evidence.
+
+The run directory is freshly allocated directly under the test account's
+home, not in the service container or a shared folder. Its path, a run nonce,
+one canary's inode/device and one listener port are compiled into the two
+test binaries. Beyond the handshake, the service accepts one exact
+two-field request with a typed, fixed-length run nonce and the pre-opened
+read-only file descriptor. It must refuse extra keys, an incorrectly typed or
+short nonce, and an incorrectly typed descriptor. It cannot accept paths,
+commands, credentials, model inputs, ports or network targets from the
+request. The native process and the external checker require:
+
+- Before and after: the ordinary test account can read the two existing
+  synthetic canaries, create/delete its control file, and send the nonce to
+  its IPv4 loopback listener.
+- The separate signed service can read the exact supplied file descriptor
+  and write/read/delete its own private temporary file. The supplied FD is
+  read-only (EBADF on attempted write); this is a descriptor property,
+  not a claim of filesystem enforcement.
+- While the duplicated file descriptor is still live, direct access to the
+  file's ungranted path, reading the sibling, creating a sibling file and
+  connecting to that IPv4 loopback listener are denied by
+  the operating system (EPERM or EACCES). Missing files and an unreachable
+  listener cannot count as denial. The outer checker independently requires no
+  created file, no connection, and unchanged canaries and binary digests.
+
+Results are a bounded JSON receipt. Exit 0 means only the synthetic one-process
+fixture passed on the identified Mac image; 77 means a native prerequisite is
+missing; 1 means no valid evidence. An ad-hoc signing/launch/identity error,
+an unsupported peer signing requirement, or a generic disconnect during the
+wrong-pin test is not success. This runner isn't a proof of all possible file access or networking
+(default App Sandbox access exists), native access to a genuine worktree or
+safe support for arbitrary model-provider programs. It does not prove
+per-task directory separation, descendant or cancellation behavior, proxy
+routing, host isolation against arbitrary code, or external model calls. New
+app/service identifiers can leave ordinary system-managed app registrations
+or an empty sandbox container in the disposable account; the test does not
+touch global settings or try to remove any existing containers.
+
+Every receipt is fixture-only and keeps UNIX_EXECUTION_CONFINEMENT_UNVERIFIED,
+model_requests: 0 and provider_execution_verified: false. No production
+code or CI consumes it. A future native CI run needs explicit authorization;
+do not add it to a packaging or release gate as if it verified real providers.
+
+Portable checks (they don't run the Darwin XPC service):
+
+    python3 -I -B desktop/macos/xpc_fixture/test_check.py
+
+Apple references:
+[Creating XPC services](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingXPCServices.html),
+[App Sandbox entitlements](https://developer.apple.com/documentation/xcode/configuring-the-macos-app-sandbox),
+[XPC peer code-signing requirements](https://developer.apple.com/documentation/xpc/xpc_connection_set_peer_code_signing_requirement(_:_:)),
+[Code signing requirement syntax](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/RequirementLang/RequirementLang.html),
+[XPC file descriptor transfer](https://developer.apple.com/documentation/xpc/xpc_dictionary_set_fd(_:_:_:)),
+[Sandboxed temporary directory](https://developer.apple.com/documentation/foundation/url/temporarydirectory).
