@@ -1,0 +1,90 @@
+name: macOS signed owned-child XPC fixture (preview only)
+
+# Opt in only by changing this exact file in the final preview HEAD.
+# This diagnostic supplements, never replaces, the existing XPC and Seatbelt checks.
+on:
+  push:
+    branches: [codex/coevon-native-max-20261218]
+    paths: [.github/workflows/macos-xpc-owned-child-preview.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    if: >-
+      github.repository == 'rockpunkgod/coevon' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/codex/coevon-native-max-20261218'
+    name: Synthetic owned-child XPC fixture (${{ matrix.machine }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, machine: arm64, python_arch: arm64}
+          - {runner: macos-15-intel, machine: x86_64, python_arch: x64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    env:
+      EXPECTED_MACHINE: ${{ matrix.machine }}
+      PYTHON_ARCH: ${{ matrix.python_arch }}
+    steps:
+      - name: Check out the exact preview commit without persisting credentials
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Run the single fixed owned-child diagnostic and check bounded evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = rockpunkgod/coevon
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/codex/coevon-native-max-20261218
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = "$EXPECTED_MACHINE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version=$(sw_vers -productVersion)
+          [[ "$version" =~ ^15\.[0-9]{1,3}(\.[0-9]{1,3})?$ ]]
+
+          # Path filters alone are not evidence of authorization. Also keep
+          # the exact R25 lifecycle verifier as a separate, unchanged check.
+          path=.github/workflows/macos-xpc-owned-child-preview.yml
+          changed=0
+          git diff --quiet --no-ext-diff HEAD^ HEAD -- "$path" || changed=$?
+          if (( changed != 1 )); then
+            echo '::error::The head commit did not explicitly opt in; no owned-child evidence collected.'
+            exit 1
+          fi
+          test "$(git rev-parse HEAD:.github/workflows/macos-xpc-fixture-preview.yml)" = e10c55f7786110e43fa6a4a36873d108af34ad6b
+
+          # Use only the original preinstalled native tooling, with no fallback.
+          shopt -s nullglob
+          set -- "${RUNNER_TOOL_CACHE:?}"/Python/3.12.*/"$PYTHON_ARCH"/bin/python3
+          if (( $# != 1 )) || [[ ! -x "$1" ]]; then
+            echo '::error::Expected one preinstalled native CPython 3.12; no owned-child evidence collected.'
+            exit 1
+          fi
+          python="$1"
+          "$python" -I -B -c 'import platform, sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and platform.machine() == sys.argv[1] else 1)' "$EXPECTED_MACHINE"
+          printf 'Synthetic signed owned-child fixture only: commit %s, macOS %s (%s), %s\n' \
+            "$GITHUB_SHA" "$version" "$(sw_vers -buildVersion)" "$EXPECTED_MACHINE"
+
+          for test_file in test_check.py test_workflow_receipt.py test_owned_child.py test_owned_child_preview.py; do
+            /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" LC_ALL=C \
+              "$python" -I -B "desktop/macos/xpc_fixture/$test_file"
+          done
+
+          report=$(mktemp "${RUNNER_TEMP:?}/coevon-owned-child.XXXXXXXX")
+          trap 'rm -f "$report"' EXIT
+          code=0
+          /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" LC_ALL=C \
+            "$python" -I -B desktop/macos/xpc_fixture/check.py --disposable-mac --owned-child >"$report" 2>/dev/null || code=$?
+
+          # The verifier only emits bounded typed fixture evidence.
+          # Exit 77 remains red, and no result authorizes or ships a product.
+          /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" LC_ALL=C \
+            "$python" -I -B desktop/macos/xpc_fixture/check_owned_child_evidence.py \
+              "$report" "$code" "$version" "$EXPECTED_MACHINE"
