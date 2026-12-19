@@ -66,7 +66,45 @@ model_requests: 0 and provider_execution_verified: false. No production
 code or CI consumes it. A future native CI run needs explicit authorization;
 do not add it to a packaging or release gate as if it verified real providers.
 
-Portable checks (they don't run the Darwin XPC service):
+## Opt-in synthetic task lifecycle
+
+On the same disposable macOS 15+ setup, a separate fixture mode reuses the
+same signed app/service, strict pin-and-handshake checks, exact read-only FD
+and sandbox controls:
+
+    python3 -I -B desktop/macos/xpc_fixture/check.py --disposable-mac --lifecycle
+
+This is not the default probe, is not wired to CI or release, and has a
+different evidence schema. On the verified connection, the service accepts
+only fixed Begin, Stop and Finish requests with exact types, shapes, the run
+nonce and one of two distinct attempt nonces. Begin acquires just one
+duplicate of the same read-only canary FD, verifies the first 16 bytes and
+returns Running. It holds that FD read-only until a later request; it has four
+fixed tests of the original named paths/loopback while the FD is live.
+
+1. Attempt 1 is actively holding that FD and has done its first read. A
+   malformed control is refused. A valid explicit Stop closes the FD without
+   consuming the next chunk, checks that the descriptor is closed, and
+   terminates the attempt before sending Stopped; completed count is still
+   zero. A repeat Stop and a late Finish are refused.
+2. Attempt 2 starts with its own nonce and another duplicate of the canary.
+   Stop and Finish from attempt 1 cannot change it. Valid Finish reads the
+   remaining 16 bytes, closes the FD before replying and returns one result.
+   A repeat Finish is refused.
+
+All transitions are serialized. A missing reply, timeout, incorrect signature
+or disconnect does not count as a Stop or a completion. A fixture process
+may remain alive until the connection closes; this stops only a cooperative,
+two-step synthetic operation at its defined boundary. It does not interrupt an
+in-flight syscall, stop arbitrary processes/descendants, run a provider,
+write into a worktree, or test product dispatch, review or packaging. The
+outer checker verifies both signed binaries, file canaries, lack of unexpected
+writes or loopback connections, and only emits exact bounded observations
+without native PIDs, paths or nonces. The old fixture and product gate remain
+unchanged.
+
+Portable checks (including the C state transition/FD test when a compiler is
+available; they don't run the Darwin XPC service):
 
     python3 -I -B desktop/macos/xpc_fixture/test_check.py
 
@@ -76,4 +114,6 @@ Apple references:
 [XPC peer code-signing requirements](https://developer.apple.com/documentation/xpc/xpc_connection_set_peer_code_signing_requirement(_:_:)),
 [Code signing requirement syntax](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/RequirementLang/RequirementLang.html),
 [XPC file descriptor transfer](https://developer.apple.com/documentation/xpc/xpc_dictionary_set_fd(_:_:_:)),
-[Sandboxed temporary directory](https://developer.apple.com/documentation/foundation/url/temporarydirectory).
+[Sandboxed temporary directory](https://developer.apple.com/documentation/foundation/url/temporarydirectory),
+[XPC activity transactions](https://developer.apple.com/documentation/xpc/xpc_transaction_begin()),
+[XPC connection cancellation](https://developer.apple.com/documentation/xpc/xpc_connection_cancel(_:)).

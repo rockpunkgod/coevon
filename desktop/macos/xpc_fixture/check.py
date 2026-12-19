@@ -30,10 +30,19 @@ NAMES = (
 DENIED = {errno.EACCES, errno.EPERM}
 CHECK_FIELDS = ("signed_service_verified", "wrong_service_requirement_rejected", "malformed_requests_rejected")
 RECEIPT_KEYS = {"nonce", "host_pid", "service_pid", "peer_pid", *CHECK_FIELDS, *NAMES}
+LIFECYCLE_SCHEMA = "coevon.macos.app-sandbox-xpc-fixture.lifecycle.v1"
+LIFECYCLE_FIELDS = {
+    "running_before_stop_bytes": 16, "stopped_before_finish": True, "stopped_fd_closed": True,
+    "duplicate_stop_rejected": True, "stopped_finish_rejected": True, "retry_running_bytes": 16,
+    "stale_round_rejected": True, "retry_finished_bytes": 32, "retry_fd_closed": True,
+    "retry_completions": 1, "duplicate_finish_rejected": True,
+}
 FIXED_HOST_FAILURES = {
     b"negative-peer-requirement", b"create-pinned-xpc-connection", b"xpc-signature-handshake",
     b"open-granted-fixture", b"create-xpc-request", b"xpc-malformed-request-control",
     b"xpc-no-reply", b"xpc-request-refused", b"xpc-incomplete-reply", b"xpc-service-identity",
+    b"xpc-lifecycle-malformed", b"xpc-lifecycle-begin", b"xpc-lifecycle-stop",
+    b"xpc-lifecycle-retry", b"xpc-lifecycle-finish",
 }
 HOST_CODESIGN = Path("/usr/bin/codesign")
 OPEN = Path("/usr/bin/open")
@@ -79,8 +88,9 @@ class CompilerFailed(Failed):
         self.diagnostics = diagnostics
 
 
-def receipt_observations(report, nonce):
-    if not isinstance(report, dict) or report.keys() != RECEIPT_KEYS or report["nonce"] != nonce:
+def receipt_observations(report, nonce, *, lifecycle=False):
+    fields = RECEIPT_KEYS | {"lifecycle"} if lifecycle else RECEIPT_KEYS
+    if type(report) is not dict or report.keys() != fields or report["nonce"] != nonce:
         raise Failed("missing, foreign, or malformed XPC receipt")
     if any(report[key] is not True for key in CHECK_FIELDS):
         raise Failed("missing authenticated service, wrong-pin rejection, or malformed-request checks")
@@ -103,6 +113,14 @@ def receipt_observations(report, nonce):
     result.update(signed_service_verified="os_checked_on_same_connection",
                   wrong_service_requirement_rejected="os_rejected_before_any_descriptor",
                   malformed_requests_rejected="bad_count_nonce_length_nonce_type_fd_type")
+    if lifecycle:
+        event = report["lifecycle"]
+        if type(event) is not dict or event.keys() != LIFECYCLE_FIELDS.keys() or any(
+            type(event[key]) is not type(expected) or event[key] != expected
+            for key, expected in LIFECYCLE_FIELDS.items()
+        ):
+            raise Failed("missing or incorrect synthetic XPC lifecycle evidence")
+        result["lifecycle"] = dict(event)
     return result
 
 
@@ -250,7 +268,7 @@ def peer_requirements(metadata, service_id):
     return tuple(f'identifier "{service_id}" and cdhash H"{value}"' for value in (digest, wrong))
 
 
-def build(root, env, nonce, port):
+def build(root, env, nonce, port, *, lifecycle=False):
     app_id = "io.github.rockpunkgod.Coevon.SandboxFixture.f" + nonce
     service_id = app_id + ".Probe"
     app = root / "SandboxFixture.app"
@@ -268,6 +286,14 @@ def build(root, env, nonce, port):
         f"#define FIXTURE_PORT {port}\n#define FIXTURE_DEV {st.st_dev}ULL\n"
         f"#define FIXTURE_INO {st.st_ino}ULL\n", encoding="ascii",
     )
+    if lifecycle:
+        first, second = (secrets.token_hex(16) for _ in range(2))
+        if len({nonce, first, second}) != 3:
+            raise Failed("could not mint distinct synthetic attempt nonces")
+        with header.open("a", encoding="ascii") as stream:
+            stream.write('#define FIXTURE_LIFECYCLE 1\n'
+                         f'#define FIXTURE_ATTEMPT_ONE "{first}"\n'
+                         f'#define FIXTURE_ATTEMPT_TWO "{second}"\n')
     probe = HERE / "probe.m"
     compile_args = [CLANG, "-fobjc-arc", "-fblocks", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-ferror-limit=4", "-fno-caret-diagnostics", "-fno-color-diagnostics",
@@ -331,6 +357,15 @@ def read_owned_file(path, limit):
     return data
 
 
+def unique_object(items):
+    output = {}
+    for key, value in items:
+        if key in output:
+            raise ValueError("duplicate fixture evidence field")
+        output[key] = value
+    return output
+
+
 def read_receipt(path):
     try:
         data = read_owned_file(path, 4096)
@@ -345,12 +380,12 @@ def read_receipt(path):
     except OSError as exc:
         raise Failed("could not open the fixture receipt safely") from exc
     try:
-        return json.loads(data)
+        return json.loads(data, object_pairs_hook=unique_object)
     except (ValueError, RecursionError) as exc:
         raise Failed("invalid fixture receipt") from exc
 
 
-def check():
+def check(*, lifecycle=False):
     if sys.platform != "darwin" or platform.machine() not in ("arm64", "x86_64"):
         raise Unavailable("requires a native macOS standard architecture; not emulated")
     major = platform.mac_ver()[0].partition(".")[0]
@@ -383,13 +418,13 @@ def check():
         for n in ("allowed", "sibling"):
             with (root / n).open("xb") as stream:
                 stream.write(marker)
-        app, parent, worker = build(root, env, nonce, listener.getsockname()[1])
+        app, parent, worker = build(root, env, nonce, listener.getsockname()[1], lifecycle=lifecycle)
         exact = {"host": hashlib.sha256(parent.read_bytes()).hexdigest(),
                  "service": hashlib.sha256(worker.read_bytes()).hexdigest()}
         control(root, listener, marker, "before")
         # Launch this new signed bundle, not a global service or the actual app.
         tool([OPEN, "-n", "-W", "-a", app], "launch isolated fixture bundle", env, root, timeout=45)
-        observations = receipt_observations(read_receipt(root / "xpc-result.json"), nonce)
+        observations = receipt_observations(read_receipt(root / "xpc-result.json"), nonce, lifecycle=lifecycle)
         if os.path.lexists(root / "unexpected-write") or select.select([listener], [], [], 0)[0]:
             raise Failed("outer oracle observed an unauthorized file or loopback connection")
         control(root, listener, marker, "after")
@@ -403,13 +438,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disposable-mac", action="store_true", required=True,
                         help="run only in a disposable standard macOS environment")
-    parser.parse_args()
-    report = {"schema": "coevon.macos.app-sandbox-xpc-fixture.v1", "fixture_only": True,
+    parser.add_argument("--lifecycle", action="store_true",
+                        help="exercise an additional typed stop/retry in the signed synthetic fixture")
+    args = parser.parse_args()
+    report = {"schema": LIFECYCLE_SCHEMA if args.lifecycle else "coevon.macos.app-sandbox-xpc-fixture.v1",
+              "fixture_only": True,
               "platform": sys.platform, "arch": platform.machine(), "os_version": platform.mac_ver()[0] or None,
               "backend": "apple-app-sandbox-xpc", "network_scope": "ipv4_loopback_only",
               "gate": GATE, "model_requests": 0, "provider_execution_verified": False}
     try:
-        observations, exact = check()
+        observations, exact = check(lifecycle=args.lifecycle)
     except Unavailable as exc:
         report.update(status="unsupported", reason=str(exc))
         code = 77

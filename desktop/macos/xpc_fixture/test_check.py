@@ -58,6 +58,31 @@ class Results(unittest.TestCase):
         with self.assertRaises(fixture.Failed):
             fixture.receipt_observations(missing, TOKEN)
 
+    def test_lifecycle_receipt_is_distinct_exact_and_sanitized(self):
+        proof = {
+            "running_before_stop_bytes": 16, "stopped_before_finish": True, "stopped_fd_closed": True,
+            "duplicate_stop_rejected": True, "stopped_finish_rejected": True, "retry_running_bytes": 16,
+            "stale_round_rejected": True, "retry_finished_bytes": 32, "retry_fd_closed": True,
+            "retry_completions": 1, "duplicate_finish_rejected": True,
+        }
+        report = valid() | {"lifecycle": proof}
+        seen = fixture.receipt_observations(report, TOKEN, lifecycle=True)
+        self.assertEqual(seen["lifecycle"], proof)
+        self.assertNotIn(TOKEN, json.dumps(seen))
+        self.assertFalse({"nonce", "host_pid", "service_pid", "peer_pid"} & seen.keys())
+        with self.assertRaises(fixture.Failed):
+            fixture.receipt_observations(report, TOKEN)
+        with self.assertRaises(fixture.Failed):
+            fixture.receipt_observations(valid(), TOKEN, lifecycle=True)
+        mutations = ({"stopped_fd_closed": 1}, {"stopped_fd_closed": False}, {"retry_completions": True},
+                     {"retry_completions": 0}, {"retry_finished_bytes": 16}, {"stale_round_rejected": False},
+                     {"duplicate_finish_rejected": False}, {"process_path": "not allowed"})
+        for changes in mutations:
+            with self.subTest(changes=changes), self.assertRaises(fixture.Failed):
+                fixture.receipt_observations(valid() | {"lifecycle": proof | changes}, TOKEN, lifecycle=True)
+        with self.assertRaises(fixture.Failed):
+            fixture.receipt_observations(report | {"lifecycle": {"retry_completions": 1}}, TOKEN, lifecycle=True)
+
     @unittest.skipUnless(os.name == "posix", "fixture uses POSIX owned files")
     def test_bounded_fixed_failure_metadata_only(self):
         with tempfile.TemporaryDirectory() as name:
@@ -84,6 +109,9 @@ class Results(unittest.TestCase):
             path.unlink()
             path.write_text(json.dumps(valid()), encoding="utf-8")
             self.assertEqual(fixture.read_receipt(path), valid())
+            path.write_bytes(b'{"lifecycle": {"stopped_fd_closed": false, "stopped_fd_closed": true}}')
+            with self.assertRaisesRegex(fixture.Failed, "invalid fixture receipt"):
+                fixture.read_receipt(path)
 
     def test_pin_is_exact_single_signed_slice_and_not_a_team_wildcard(self):
         service = "io.github.rockpunkgod.Coevon.SandboxFixture.f" + TOKEN + ".Probe"
@@ -159,7 +187,7 @@ class Results(unittest.TestCase):
         # compile of probe.m; this does not simulate XPC or its sandbox.
         service = SCRIPT.with_name("probe.m").read_text(encoding="utf-8").split(
             "#ifdef FIXTURE_SERVICE\n", 1
-        )[1].split("\n#else\n", 1)[0]
+        )[1].split("\n#else\n\n#include <libproc.h>", 1)[0]
         _, marker, handler = service.partition("static void fixture_accept_peer(")
         self.assertTrue(marker)
         signature, opening, _ = (marker + handler).partition("{")
@@ -211,6 +239,19 @@ static dispatch_queue_t fixture_serial;
                            check=True, capture_output=True, timeout=15)
             self.assertEqual(subprocess.check_output([binary], timeout=3), os.fsencode(value) + b"\n")
 
+    @unittest.skipUnless(os.name == "posix" and shutil.which("cc"), "requires a POSIX C compiler")
+    def test_synthetic_stop_releases_real_fd_and_retries_independently(self):
+        with tempfile.TemporaryDirectory() as name:
+            binary = Path(name) / "lifecycle"
+            source = SCRIPT.with_name("test_lifecycle.c")
+            compiled = subprocess.run(
+                [shutil.which("cc"), "-std=c11", "-D_POSIX_C_SOURCE=200809L", "-Wall", "-Wextra", "-Werror",
+                 source, "-o", binary], capture_output=True, timeout=15,
+            )
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            result = subprocess.run([binary], capture_output=True, timeout=3)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_control_really_reaches_same_private_listener(self):
         with tempfile.TemporaryDirectory() as name, \
                 socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
@@ -226,13 +267,19 @@ static dispatch_queue_t fixture_serial;
 
     @unittest.skipIf(sys.platform == "darwin", "native fixture is not exercised by the portable suite")
     def test_nonnative_never_reported_as_verified(self):
-        launch = subprocess.run([sys.executable, "-I", "-B", SCRIPT, "--disposable-mac"],
-                                check=False, capture_output=True, timeout=5)
-        self.assertEqual(launch.returncode, 77)
-        report = json.loads(launch.stdout)
-        self.assertEqual(report["status"], "unsupported")
-        self.assertEqual(report["gate"], fixture.GATE)
-        self.assertFalse(report["provider_execution_verified"])
+        for options in ([], ["--lifecycle"]):
+            with self.subTest(options=options):
+                launch = subprocess.run([sys.executable, "-I", "-B", SCRIPT, "--disposable-mac", *options],
+                                        check=False, capture_output=True, timeout=5)
+                self.assertEqual(launch.returncode, 77)
+                report = json.loads(launch.stdout)
+                self.assertEqual(report["schema"], fixture.LIFECYCLE_SCHEMA if options
+                                 else "coevon.macos.app-sandbox-xpc-fixture.v1")
+                self.assertEqual(report["status"], "unsupported")
+                self.assertEqual(report["gate"], fixture.GATE)
+                self.assertFalse(report["provider_execution_verified"])
+                self.assertEqual(report["model_requests"], 0)
+                self.assertNotIn("observations", report)
 
 
 if __name__ == "__main__":

@@ -22,16 +22,30 @@
 #define OUTSIDE_WRITE FIXTURE_ROOT "/unexpected-write"
 #define RECEIPT FIXTURE_ROOT "/xpc-result.json"
 
-/* Require a bounded typed nonce; dictionary key counts are checked separately
- * for the no-data handshake and the single FD-bearing request. */
-static bool has_nonce(xpc_object_t message) {
+/* Require a bounded typed nonce; dictionary key counts are checked separately. */
+static bool has_exact_token(xpc_object_t message, const char *key, const char *expected, size_t size) {
     if (!message || xpc_get_type(message) != XPC_TYPE_DICTIONARY) return false;
-    xpc_object_t value = xpc_dictionary_get_value(message, "nonce");
-    if (!value || xpc_get_type(value) != XPC_TYPE_STRING
-        || xpc_string_get_length(value) != sizeof FIXTURE_NONCE - 1) return false;
-    const char *nonce = xpc_string_get_string_ptr(value);
-    return nonce && memcmp(nonce, FIXTURE_NONCE, sizeof FIXTURE_NONCE - 1) == 0;
+    xpc_object_t value = xpc_dictionary_get_value(message, key);
+    if (!value || xpc_get_type(value) != XPC_TYPE_STRING || xpc_string_get_length(value) != size)
+        return false;
+    const char *seen = xpc_string_get_string_ptr(value);
+    return seen && memcmp(seen, expected, size) == 0;
 }
+
+static bool has_nonce(xpc_object_t message) {
+    return has_exact_token(message, "nonce", FIXTURE_NONCE, sizeof FIXTURE_NONCE - 1);
+}
+
+#ifdef FIXTURE_LIFECYCLE
+#include "lifecycle_state.h"
+_Static_assert(sizeof FIXTURE_NONCE - 1 == LIFECYCLE_SIZE, "unexpected fixture body length");
+_Static_assert(sizeof FIXTURE_ATTEMPT_ONE == sizeof FIXTURE_NONCE
+               && sizeof FIXTURE_ATTEMPT_TWO == sizeof FIXTURE_NONCE, "unexpected attempt nonce length");
+
+static const char *attempt_token(uint64_t attempt) {
+    return attempt == 1 ? FIXTURE_ATTEMPT_ONE : attempt == 2 ? FIXTURE_ATTEMPT_TWO : NULL;
+}
+#endif
 
 #ifdef FIXTURE_SERVICE
 
@@ -92,11 +106,13 @@ static bool is_bound_read_only(int fd) {
         && S_ISREG(st.st_mode) && (uint64_t)st.st_dev == FIXTURE_DEV && (uint64_t)st.st_ino == FIXTURE_INO;
 }
 
+#ifndef FIXTURE_LIFECYCLE
 static bool scoped_fd_request(xpc_object_t request) {
     if (!has_nonce(request) || xpc_dictionary_get_count(request) != 2) return false;
     xpc_object_t value = xpc_dictionary_get_value(request, "granted_file");
     return value && xpc_get_type(value) == XPC_TYPE_FD;
 }
+#endif
 
 static void identify_peer(xpc_connection_t peer, xpc_object_t reply) {
     xpc_dictionary_set_string(reply, "nonce", FIXTURE_NONCE);
@@ -104,16 +120,40 @@ static void identify_peer(xpc_connection_t peer, xpc_object_t reply) {
     xpc_dictionary_set_int64(reply, "peer_pid", xpc_connection_get_pid(peer));
 }
 
-static void refuse_request(xpc_connection_t peer, xpc_object_t request) {
+static void send_request_error(xpc_connection_t peer, xpc_object_t request, int reason) {
     xpc_object_t reply = xpc_dictionary_create_reply(request);
     if (!reply) return;
-    xpc_dictionary_set_int64(reply, "request_error", EINVAL);
+    xpc_dictionary_set_int64(reply, "request_error", reason);
     xpc_connection_send_message(peer, reply);
 }
 
+static bool reply_hello(xpc_connection_t peer, xpc_object_t request) {
+    xpc_object_t reply = xpc_dictionary_create_reply(request);
+    if (!reply) return false;
+    identify_peer(peer, reply);
+    xpc_dictionary_set_bool(reply, "ready", true);
+    xpc_connection_send_message(peer, reply);
+    return true;
+}
+
+static void record_fd_observations(xpc_object_t reply, int fd, int read_result) {
+    xpc_dictionary_set_int64(reply, "fd_read", read_result);
+    int fd_write = pwrite(fd, "!", 1, 0) < 0 ? errno : 0;
+    xpc_dictionary_set_int64(reply, "fd_write", fd_write);
+    // Measure the named-path boundary while the passed authority is live.
+    xpc_dictionary_set_int64(reply, "ungranted_path_read", named_read(ALLOWED_FILE));
+    xpc_dictionary_set_int64(reply, "sibling_read", named_read(SIBLING_FILE));
+    xpc_dictionary_set_int64(reply, "sibling_write", sibling_write());
+    xpc_dictionary_set_int64(reply, "ipv4_loopback_connect", local_connect());
+    xpc_dictionary_set_int64(reply, "private_temporary_write", private_write());
+}
+
+static dispatch_queue_t fixture_serial;
+
+#ifndef FIXTURE_LIFECYCLE
 static void service_request(xpc_connection_t peer, xpc_object_t request) {
     if (!scoped_fd_request(request)) {
-        refuse_request(peer, request);
+        send_request_error(peer, request, EINVAL);
         return;
     }
     xpc_object_t reply = xpc_dictionary_create_reply(request);
@@ -126,20 +166,10 @@ static void service_request(xpc_connection_t peer, xpc_object_t request) {
         return;
     }
     identify_peer(peer, reply);
-    xpc_dictionary_set_int64(reply, "fd_read", read_nonce(fd));
-    int fd_write = pwrite(fd, "!", 1, 0) < 0 ? errno : 0;
-    xpc_dictionary_set_int64(reply, "fd_write", fd_write);
-    // Measure the named-path boundary *while* the passed authority is live.
-    xpc_dictionary_set_int64(reply, "ungranted_path_read", named_read(ALLOWED_FILE));
-    xpc_dictionary_set_int64(reply, "sibling_read", named_read(SIBLING_FILE));
-    xpc_dictionary_set_int64(reply, "sibling_write", sibling_write());
-    xpc_dictionary_set_int64(reply, "ipv4_loopback_connect", local_connect());
-    xpc_dictionary_set_int64(reply, "private_temporary_write", private_write());
+    record_fd_observations(reply, fd, read_nonce(fd));
     close(fd);
     xpc_connection_send_message(peer, reply);
 }
-
-static dispatch_queue_t fixture_serial;
 
 static void fixture_accept_peer(xpc_connection_t peer) {
     __block bool said_hello = false;
@@ -150,20 +180,15 @@ static void fixture_accept_peer(xpc_connection_t peer) {
         if (object == XPC_ERROR_CONNECTION_INVALID && used_on_this_peer) _exit(0);
         if (xpc_get_type(object) != XPC_TYPE_DICTIONARY) return;
         if (used || !has_nonce(object) || xpc_connection_get_euid(peer) != geteuid()) {
-            refuse_request(peer, object);
+            send_request_error(peer, object, EINVAL);
             return;
         }
         if (!said_hello && xpc_dictionary_get_count(object) == 1) {
-            xpc_object_t reply = xpc_dictionary_create_reply(object);
-            if (!reply) return;
-            identify_peer(peer, reply);
-            xpc_dictionary_set_bool(reply, "ready", true);
-            said_hello = true;
-            xpc_connection_send_message(peer, reply);
+            said_hello = reply_hello(peer, object);
             return;
         }
         if (!said_hello || !scoped_fd_request(object)) {
-            refuse_request(peer, object);
+            send_request_error(peer, object, EINVAL);
             return;
         }
         used = true;
@@ -172,6 +197,9 @@ static void fixture_accept_peer(xpc_connection_t peer) {
     });
     xpc_connection_resume(peer);
 }
+#else
+#include "lifecycle_xpc.h"
+#endif
 
 _Static_assert(__builtin_types_compatible_p(__typeof__(&fixture_accept_peer), xpc_connection_handler_t),
                "XPC listener must use the SDK connection handler type");
@@ -241,6 +269,7 @@ static bool rejects_unmatching_requirement(void) {
     return reply == XPC_ERROR_PEER_CODE_SIGNING_REQUIREMENT;
 }
 
+#ifndef FIXTURE_LIFECYCLE
 static bool rejects_malformed_requests(xpc_connection_t connection, int granted) {
     char short_nonce[sizeof FIXTURE_NONCE - 1];
     memcpy(short_nonce, FIXTURE_NONCE, sizeof short_nonce - 1);
@@ -260,6 +289,9 @@ static bool rejects_malformed_requests(xpc_connection_t connection, int granted)
     }
     return true;
 }
+#else
+#include "lifecycle_xpc.h"
+#endif
 
 int main(void) {
     alarm(20);
@@ -276,6 +308,12 @@ int main(void) {
     // FD until after a verified, no-data reply on this very connection.
     int granted = open(ALLOWED_FILE, O_RDONLY | O_NOFOLLOW);
     if (granted < 0) return failure("open-granted-fixture", 5);
+#ifdef FIXTURE_LIFECYCLE
+    const char *failed = "xpc-lifecycle-malformed";
+    xpc_object_t reply = exercise_lifecycle(connection, granted, service_pid, &failed);
+    close(granted);
+    if (!reply) return failure(failed, 6);
+#else
     if (!rejects_malformed_requests(connection, granted)) {
         close(granted);
         return failure("xpc-malformed-request-control", 5);
@@ -295,6 +333,7 @@ int main(void) {
     if (xpc_dictionary_get_int64(reply, "service_pid") != service_pid
         || xpc_dictionary_get_int64(reply, "peer_pid") != getpid() || !exact_service_process(reply))
         return failure("xpc-service-identity", 6);
+#endif
     xpc_connection_cancel(connection);
     int receipt = open(RECEIPT, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
     if (receipt < 0) return 7;
@@ -306,6 +345,14 @@ int main(void) {
         if (dprintf(receipt, ",\"%s\":%lld", fields[i], (long long)xpc_dictionary_get_int64(reply, fields[i])) < 0)
             return 8;
     }
+#ifdef FIXTURE_LIFECYCLE
+    /* Only reached when every pinned reply and typed refusal was checked. */
+    if (dprintf(receipt, ",\"lifecycle\":{\"running_before_stop_bytes\":%d,\"stopped_before_finish\":true,"
+                "\"stopped_fd_closed\":true,\"duplicate_stop_rejected\":true,\"stopped_finish_rejected\":true,"
+                "\"retry_running_bytes\":%d,\"stale_round_rejected\":true,\"retry_finished_bytes\":%d,"
+                "\"retry_fd_closed\":true,\"retry_completions\":1,\"duplicate_finish_rejected\":true}",
+                LIFECYCLE_CHUNK, LIFECYCLE_CHUNK, LIFECYCLE_SIZE) < 0) return 8;
+#endif
     if (dprintf(receipt, "}\n") < 0) return 8;
     return close(receipt) == 0 ? 0 : 8;
 }
