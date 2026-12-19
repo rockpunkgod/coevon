@@ -152,6 +152,40 @@ class Results(unittest.TestCase):
                 fixture.compile_fixture([sys.executable, "-I", "-B", "-c", "import time;time.sleep(2)"],
                                         "compile XPC service", {}, root, probe, header, timeout=0.1)
 
+    @unittest.skipUnless(shutil.which("cc"), "requires a local C compiler")
+    def test_xpc_entry_matches_the_connection_function_pointer_contract(self):
+        # Exercise the real entrypoint declaration/call as C with a minimal
+        # stand-in for Apple's types. Native SDK validation remains in Clang's
+        # compile of probe.m; this does not simulate XPC or its sandbox.
+        service = SCRIPT.with_name("probe.m").read_text(encoding="utf-8").split(
+            "#ifdef FIXTURE_SERVICE\n", 1
+        )[1].split("\n#else\n", 1)[0]
+        _, marker, handler = service.partition("static void fixture_accept_peer(")
+        self.assertTrue(marker)
+        signature, opening, _ = (marker + handler).partition("{")
+        self.assertTrue(opening)
+        _, assertion, entrypoint = service.partition("_Static_assert(")
+        self.assertTrue(assertion)
+        definitions = """typedef struct probe_connection *xpc_connection_t;
+typedef struct probe_queue *dispatch_queue_t;
+typedef void (*xpc_connection_handler_t)(xpc_connection_t);
+extern void xpc_main(xpc_connection_handler_t);
+extern dispatch_queue_t dispatch_queue_create(const char *, dispatch_queue_t);
+extern unsigned int alarm(unsigned int);
+#define DISPATCH_QUEUE_SERIAL ((dispatch_queue_t)0)
+static dispatch_queue_t fixture_serial;
+"""
+        program = definitions + signature + "{ (void)peer; }\n" + assertion + entrypoint
+        args = [shutil.which("cc"), "-Wall", "-Wextra", "-Werror", "-std=gnu11",
+                "-x", "c", "-fsyntax-only", "-"]
+        good = subprocess.run(args, input=program.encode("ascii"), capture_output=True, timeout=15)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        wrong = program.replace("(*xpc_connection_handler_t)(xpc_connection_t)",
+                                "(*xpc_connection_handler_t)(int)")
+        bad = subprocess.run(args, input=wrong.encode("ascii"), capture_output=True, timeout=15)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn(b"XPC listener must use the SDK connection handler type", bad.stderr)
+
     def test_signed_profile_must_be_exact(self):
         expected = {"com.apple.security.app-sandbox": True}
         bundle = Path("synthetic.xpc")

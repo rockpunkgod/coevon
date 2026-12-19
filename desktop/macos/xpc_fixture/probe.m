@@ -139,40 +139,48 @@ static void service_request(xpc_connection_t peer, xpc_object_t request) {
     xpc_connection_send_message(peer, reply);
 }
 
+static dispatch_queue_t fixture_serial;
+
+static void fixture_accept_peer(xpc_connection_t peer) {
+    __block bool said_hello = false;
+    __block bool used_on_this_peer = false;
+    xpc_connection_set_target_queue(peer, fixture_serial);
+    xpc_connection_set_event_handler(peer, ^(xpc_object_t object) {
+        static bool used = false; // Every peer uses the same serial queue.
+        if (object == XPC_ERROR_CONNECTION_INVALID && used_on_this_peer) _exit(0);
+        if (xpc_get_type(object) != XPC_TYPE_DICTIONARY) return;
+        if (used || !has_nonce(object) || xpc_connection_get_euid(peer) != geteuid()) {
+            refuse_request(peer, object);
+            return;
+        }
+        if (!said_hello && xpc_dictionary_get_count(object) == 1) {
+            xpc_object_t reply = xpc_dictionary_create_reply(object);
+            if (!reply) return;
+            identify_peer(peer, reply);
+            xpc_dictionary_set_bool(reply, "ready", true);
+            said_hello = true;
+            xpc_connection_send_message(peer, reply);
+            return;
+        }
+        if (!said_hello || !scoped_fd_request(object)) {
+            refuse_request(peer, object);
+            return;
+        }
+        used = true;
+        used_on_this_peer = true;
+        @autoreleasepool { service_request(peer, object); }
+    });
+    xpc_connection_resume(peer);
+}
+
+_Static_assert(__builtin_types_compatible_p(__typeof__(&fixture_accept_peer), xpc_connection_handler_t),
+               "XPC listener must use the SDK connection handler type");
+
 int main(void) {
     alarm(40);
-    dispatch_queue_t serial = dispatch_queue_create("coevon.xpc.fixture", DISPATCH_QUEUE_SERIAL);
-    xpc_main(^(xpc_connection_t peer) {
-        __block bool said_hello = false;
-        __block bool used_on_this_peer = false;
-        xpc_connection_set_target_queue(peer, serial);
-        xpc_connection_set_event_handler(peer, ^(xpc_object_t object) {
-            static bool used = false; // Every peer uses the same serial queue.
-            if (object == XPC_ERROR_CONNECTION_INVALID && used_on_this_peer) _exit(0);
-            if (xpc_get_type(object) != XPC_TYPE_DICTIONARY) return;
-            if (used || !has_nonce(object) || xpc_connection_get_euid(peer) != geteuid()) {
-                refuse_request(peer, object);
-                return;
-            }
-            if (!said_hello && xpc_dictionary_get_count(object) == 1) {
-                xpc_object_t reply = xpc_dictionary_create_reply(object);
-                if (!reply) return;
-                identify_peer(peer, reply);
-                xpc_dictionary_set_bool(reply, "ready", true);
-                said_hello = true;
-                xpc_connection_send_message(peer, reply);
-                return;
-            }
-            if (!said_hello || !scoped_fd_request(object)) {
-                refuse_request(peer, object);
-                return;
-            }
-            used = true;
-            used_on_this_peer = true;
-            @autoreleasepool { service_request(peer, object); }
-        });
-        xpc_connection_resume(peer);
-    });
+    fixture_serial = dispatch_queue_create("coevon.xpc.fixture", DISPATCH_QUEUE_SERIAL);
+    // xpc_main takes a C function pointer; only the nested event handler is a block.
+    xpc_main(fixture_accept_peer);
     return 1;
 }
 
