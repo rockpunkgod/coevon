@@ -70,6 +70,7 @@ jobs:
           mkdir "$unpack"
           python -B packaging/unix/package_desktop.py --label "$NATIVE_LABEL" \
             --host "$PWD/target/$NATIVE_TARGET/release/coevon-host" --cbm-dir "$RUNNER_TEMP/cbm" --out "$dist"
+          source_tree="$PWD"
           cd "$dist"
           set -- Coevon-DesktopPreview-*.tar.gz
           test "$#" -eq 1
@@ -80,6 +81,7 @@ jobs:
           else
             shasum -a 256 -c "$archive.sha256"
           fi
+          python -I -B "$source_tree/packaging/unix/package_desktop.py" --label "$NATIVE_LABEL" --verify "$archive"
           tar -xzf "$archive" -C "$unpack"
           bundle="$unpack/${archive%.tar.gz}"
           cd "$bundle"
@@ -119,6 +121,7 @@ jobs:
         env:
           BUNDLE: ${{ steps.package.outputs.bundle }}
         run: |
+          /usr/bin/python3 -B desktop/linux/test_task_history.py
           xvfb-run -a /usr/bin/python3 -B packaging/unix/smoke_desktop_linux.py "$BUNDLE"
           cp desktop/linux/smoke.py "$RUNNER_TEMP/smoke-gtk.py"
           PYTHONPATH="$BUNDLE/libexec" xvfb-run -a /usr/bin/python3 -B "$RUNNER_TEMP/smoke-gtk.py" "$BUNDLE/libexec/coevon-host"
