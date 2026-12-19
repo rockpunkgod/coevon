@@ -35,6 +35,18 @@ CRASH_LIMIT = 512 * 1024
 CRASH_TYPES = ("EXC_CRASH", "EXC_BAD_ACCESS", "EXC_BAD_INSTRUCTION",
                "EXC_BREAKPOINT", "EXC_GUARD", "EXC_RESOURCE")
 CRASH_NAMESPACES = ("SIGNAL", "DYLD", "CODESIGNING", "LIBSYSTEM", "EXEC", "SANDBOX")
+# Supplemental context only. XNU exit-reason namespaces can identify a
+# reporting component, not a denied operation, path or defective policy rule.
+STARTUP_NAMESPACES = {"DYLD": "loader", "LIBSYSTEM": "libsystem",
+                      "CODESIGNING": "system_policy", "SANDBOX": "system_policy",
+                      "SECINIT": "system_policy"}
+STARTUP_FRAMES = {
+    ("dyld", "/usr/lib/dyld", "dyld4::halt"): "loader",
+    ("libSystem.B.dylib", "/usr/lib/libSystem.B.dylib", "libSystem_initializer"): "libsystem",
+}
+STARTUP_THREAD_LIMIT = 64
+STARTUP_IMAGE_LIMIT = 512
+STARTUP_FRAME_LIMIT = 12
 TRACE_PREFIX = b"coevon-fixture:"
 TRACE_MARKERS = {
     b"parent-main", b"parent-files", b"parent-report",
@@ -93,6 +105,96 @@ def ips_time(value):
         return None
 
 
+def crash_json(raw):
+    # Preserve the legacy parser's last-value semantics for the old summary.
+    # A duplicate anywhere in the same bounded document disables only the
+    # supplemental projection, even if the duplicate values agree.
+    repeated_fields = False
+
+    def object_pairs(at):
+        nonlocal repeated_fields
+        parsed = {}
+        for key, value in at:
+            if key in parsed:
+                repeated_fields = True
+            parsed[key] = value
+        return parsed
+
+    return json.loads(raw, object_pairs_hook=object_pairs), repeated_fields
+
+
+def faulting_startup_context(body):
+    """Empty means no marker; None means malformed or ambiguous frame evidence."""
+    if "faultingThread" not in body:
+        return set()
+    ordinal, threads, images = body["faultingThread"], body.get("threads"), body.get("usedImages")
+    if (type(ordinal) is not int or not isinstance(threads, list)
+            or not 0 <= ordinal < len(threads) <= STARTUP_THREAD_LIMIT
+            or not isinstance(images, list) or not 0 < len(images) <= STARTUP_IMAGE_LIMIT
+            or any(not isinstance(row, dict) for row in threads)):
+        return None
+    for index, row in enumerate(threads):
+        if "triggered" in row and row["triggered"] is not (index == ordinal):
+            return None
+    frames = threads[ordinal].get("frames")
+    if not isinstance(frames, list) or not frames:
+        return None
+    contexts = set()
+    for frame in frames[:STARTUP_FRAME_LIMIT]:
+        if not isinstance(frame, dict):
+            return None
+        image_index = frame.get("imageIndex")
+        if type(image_index) is not int or not 0 <= image_index < len(images):
+            return None
+        image = images[image_index]
+        if not isinstance(image, dict):
+            return None
+        name, path, symbol = image.get("name"), image.get("path"), frame.get("symbol")
+        # No raw symbol or path is returned, including for known system frames.
+        # Ordinary dyld start/entry frames and generic abort wrappers say little.
+        if any(value is not None and type(value) is not str for value in (name, path, symbol)):
+            return None
+        if not name or not path or not symbol or len(symbol) > 128:
+            continue
+        stem, typed, arguments = symbol.partition("(")
+        if typed and not arguments.endswith(")"):
+            continue
+        category = STARTUP_FRAMES.get((name, path, stem))
+        if category is not None:
+            contexts.add(category)
+    return contexts
+
+
+def startup_crash_context(body):
+    exception = body.get("exception")
+    if not isinstance(exception, dict) or exception.get("type") != "EXC_CRASH" or exception.get("signal") != "SIGABRT":
+        return None
+    frames = faulting_startup_context(body)
+    if frames is None:
+        return None
+    namespace = None
+    if "termination" in body:
+        termination = body["termination"]
+        if not isinstance(termination, dict):
+            return None
+        name, code = termination.get("namespace"), termination.get("code")
+        if (name is not None and type(name) is not str) or (
+                "code" in termination and (type(code) is not int or not 0 <= code <= 0xffffffff)):
+            return None
+        if name == "SIGNAL":
+            if code is not None and code != signal.SIGABRT:
+                return None
+        elif name is not None:
+            namespace = STARTUP_NAMESPACES.get(name)
+            if namespace is None or code is None:
+                return None
+    contexts = frames | ({namespace} if namespace is not None else set())
+    if len(contexts) != 1:
+        return None
+    return {"category": next(iter(contexts)),
+            "basis": "termination_namespace" if namespace is not None else "faulting_startup_frame"}
+
+
 def matching_crash_enums(folder, names, pid, started, finished):
     """Open only fresh, user-owned synthetic .ips candidates; never emit report contents."""
     candidates = tuple(name + "-" for name in names)
@@ -118,7 +220,7 @@ def matching_crash_enums(folder, names, pid, started, finished):
                         if (not stat.S_ISREG(actual.st_mode) or actual.st_uid != os.geteuid()
                                 or (actual.st_dev, actual.st_ino) != (info.st_dev, info.st_ino)):
                             continue
-                        header = json.loads(report.readline(4097))
+                        header, repeated_header = crash_json(report.readline(4097))
                         if not isinstance(header, dict) or header.get("bug_type") not in ("309", 309):
                             continue
                         name = header.get("name")
@@ -127,7 +229,7 @@ def matching_crash_enums(folder, names, pid, started, finished):
                         raw = report.read(CRASH_LIMIT + 1)
                     if len(raw) > CRASH_LIMIT:
                         continue
-                    body = json.loads(raw)
+                    body, repeated_body = crash_json(raw)
                     if (not isinstance(body, dict) or type(body.get("pid")) is not int
                             or body["pid"] != pid or body.get("procName") != name):
                         continue
@@ -148,6 +250,10 @@ def matching_crash_enums(folder, names, pid, started, finished):
                         code = termination.get("code")
                         if type(code) is int and 0 <= code <= 0xffffffff:
                             summary["code"] = code
+                    if not repeated_header and not repeated_body:
+                        context = startup_crash_context(body)
+                        if context is not None:
+                            summary["startup_context"] = context
                     matches.append(summary)
                 except (OSError, ValueError, RecursionError):
                     continue  # May be partially written or unavailable.

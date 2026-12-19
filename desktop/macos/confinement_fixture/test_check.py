@@ -173,12 +173,109 @@ class FixtureTests(unittest.TestCase):
             (folder / "fixture-worker-symlink.ips").symlink_to(unrelated)
             self.assertIsNone(find())
             valid = add("valid", body)
-            self.assertEqual(find(), {"process": "fixture-worker", "signal": "SIGABRT",
-                                      "exception": "EXC_CRASH", "namespace": "DYLD", "code": 1})
+            legacy = {"process": "fixture-worker", "signal": "SIGABRT",
+                      "exception": "EXC_CRASH", "namespace": "DYLD", "code": 1}
+            self.assertEqual(find(), legacy | {"startup_context": {
+                "category": "loader", "basis": "termination_namespace",
+            }})
+            second = add("valid-second", body)
+            self.assertIsNone(find(), "an ambiguous exact match cannot emit a context")
+            second.unlink()
+            # Duplicates cannot add hints. Legacy fields stay identical to the
+            # old last-value parse, even if the duplicate matched values agree.
+            valid.write_text('{"name":"fixture-worker","bug_type":"309","bug_type":"309"}\n' + json.dumps(body))
+            self.assertEqual(find(), legacy)
+            valid.write_text(json.dumps({"name": "fixture-worker", "bug_type": "309"}) + "\n"
+                             + '{"pid":110,' + json.dumps(body)[1:])
+            self.assertEqual(find(), legacy)
             valid.unlink()
             add("unknown-enums", {**body, "exception": {"type": "private text", "signal": "SIGABRT"},
                                   "termination": {"namespace": "/private/path", "code": 1}})
             self.assertEqual(find(), {"process": "fixture-worker", "signal": "SIGABRT"})
+
+    def test_startup_context_uses_exact_faulting_frame_not_generic_abort_or_dyld_entry(self):
+        loader = {"name": "dyld", "path": "/usr/lib/dyld"}
+        kernel = {"name": "libsystem_kernel.dylib", "path": "/usr/lib/system/libsystem_kernel.dylib"}
+        libsystem = {"name": "libSystem.B.dylib", "path": "/usr/lib/libSystem.B.dylib"}
+        returner = {"imageIndex": 2, "symbol": "start"}
+        aborter = {"imageIndex": 0, "symbol": "__pthread_kill"}
+        verified_loader = {"imageIndex": 2, "symbol": "dyld4::halt(char const*, dyld4::StructuredError const*)"}
+        verified_init = {"imageIndex": 1, "symbol": "libSystem_initializer"}
+        apple_images = [kernel, libsystem, loader]
+        def body(frames, **rest):
+            return {"exception": {"signal": "SIGABRT", "type": "EXC_CRASH"}, "faultingThread": 1,
+                    "threads": [{"triggered": False, "frames": [verified_loader]},
+                                {"triggered": True, "frames": frames}],
+                    "usedImages": apple_images} | rest
+
+        self.assertEqual(fixture.startup_crash_context(body([aborter, verified_loader])), {
+            "category": "loader", "basis": "faulting_startup_frame",
+        })
+        self.assertEqual(fixture.startup_crash_context(body([aborter, verified_init], termination={
+            "namespace": "SIGNAL", "code": int(signal.SIGABRT)})), {
+            "category": "libsystem", "basis": "faulting_startup_frame",
+        })
+        self.assertIsNone(fixture.startup_crash_context(body([aborter, returner])))
+        self.assertIsNone(fixture.startup_crash_context(body([aborter, verified_loader, verified_init])))
+        for wrong_report in (
+                body([verified_loader], faultingThread=True),
+                body([verified_loader], faultingThread=0),
+                body([verified_loader], faultingThread=2),
+                body([verified_loader], usedImages=[*apple_images[:2], {"name": "dyld", "path": "/elsewhere/dyld"}]),
+                body([verified_loader], usedImages=[*apple_images[:2], {"name": "dyld", "path": ["bad"]}]),
+                body([verified_loader], usedImages=apple_images + [{}] * fixture.STARTUP_IMAGE_LIMIT),
+                body([verified_loader], threads=[{}] * (fixture.STARTUP_THREAD_LIMIT + 1)),
+                body([{"imageIndex": True, "symbol": "libSystem_initializer"}]),
+                body([{"imageIndex": 2, "symbol": "dyld4::halt("}]),
+                body([{"imageIndex": 2, "symbol": ["dyld4::halt"]}]),
+                body([{"imageIndex": 7, "symbol": "dyld4::halt"}]),
+                body([aborter] * fixture.STARTUP_FRAME_LIMIT + [verified_loader]),
+                body([verified_loader], termination={"namespace": "LIBSYSTEM", "code": 1}),
+                body([verified_loader], termination={"namespace": "SIGNAL", "code": 7})):
+            with self.subTest(case=wrong_report.get("termination"), ordinal=wrong_report.get("faultingThread")):
+                self.assertIsNone(fixture.startup_crash_context(wrong_report))
+
+    def test_startup_namespace_requires_a_bounded_exact_witness(self):
+        abort = {"exception": {"type": "EXC_CRASH", "signal": "SIGABRT"}, "other": "private text"}
+        for name, category in (("DYLD", "loader"), ("LIBSYSTEM", "libsystem"),
+                               ("CODESIGNING", "system_policy"), ("SANDBOX", "system_policy"),
+                               ("SECINIT", "system_policy")):
+            with self.subTest(name=name):
+                projected = fixture.startup_crash_context(abort | {"termination": {
+                    "namespace": name, "code": 1, "indicator": "private path", "byPid": 45}})
+                self.assertEqual(projected, {"category": category, "basis": "termination_namespace"})
+        for termination in (None, "DYLD", {"namespace": ["DYLD"], "code": 1}, {"namespace": "DYLD"},
+                            {"namespace": "DYLD", "code": True}, {"namespace": "DYLD", "code": -1},
+                            {"namespace": "DYLD", "code": 2**32}, {"namespace": "OTHER", "code": 1}):
+            with self.subTest(termination=termination):
+                self.assertIsNone(fixture.startup_crash_context(abort | {"termination": termination}))
+        self.assertIsNone(fixture.startup_crash_context({"termination": {"namespace": "DYLD", "code": 1}}))
+
+    def test_startup_context_cannot_change_the_strict_exit_and_reason(self):
+        def fail_with_context(_observations):
+            with patch.object(fixture.subprocess, "Popen") as popen:
+                proc = popen.return_value.__enter__.return_value
+                proc.pid, proc.returncode = 110, -signal.SIGABRT
+                proc.communicate.return_value = (b"", b"")
+                fixture.run([fixture.LAUNCHER], Path.cwd(), {}, phase="read_only")
+
+        sanitized = {"status": "matched", "process": "fixture-worker", "signal": "SIGABRT",
+                     "startup_context": {"category": "loader", "basis": "faulting_startup_frame"}}
+        results = []
+        for context in (None, sanitized):
+            output = StringIO()
+            with patch.object(fixture, "check", side_effect=fail_with_context), \
+                    patch.object(fixture, "native_crash_enums", return_value=context) as read, \
+                    patch.object(sys, "stdout", output):
+                self.assertEqual(fixture.main(), 1)
+            read.assert_called_once()
+            results.append(json.loads(output.getvalue()))
+        previous, with_context = results
+        self.assertEqual(with_context["launch_failure"].pop("native_crash"), sanitized)
+        self.assertEqual(with_context, previous)
+        self.assertEqual(previous["gate"], fixture.GATE)
+        self.assertEqual(previous["observations"], {})
+        self.assertEqual(previous["status"], "failed")
 
     def test_crash_metadata_never_reads_a_local_or_self_hosted_runner_folder(self):
         for env in ({}, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"}):

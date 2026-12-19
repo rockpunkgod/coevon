@@ -49,9 +49,21 @@ control result can substitute for the actual policy observations.
 
 On GitHub-hosted macOS only, a silent abort also allows a short search for
 that exact fixture PID/name and recent launch in the runner user's .ips
-reports. Only recognized exception/termination enums and a bounded numeric
-code can appear in the receipt. No raw reports, paths or stacks are retained.
-An absent report is not evidence about where or why the launch failed.
+reports. The original exception/termination enums and numeric code are
+unchanged. A uniquely matched record may add `startup_context`: a closed
+category (`loader`, `libsystem`, `system_policy`) and basis
+(`termination_namespace` or `faulting_startup_frame`). The optional
+projection uses only the report already read, a documented namespace or
+an exact recognized startup symbol in its expected system image on the
+actual crashing thread. General abort wrappers and a plain dyld entry
+frame do not qualify. Unknown, malformed, duplicate, conflicting or
+missing evidence yields no supplemental context. No raw reports, new
+paths, symbols or stack frames appear in the receipt. This is a clue
+about the reporting component, not evidence of a denied operation,
+a pre-main abort, any policy rule, or a verified boundary. The policy,
+probe timeouts, and handling of every original result stay unchanged.
+See Apple's [JSON crash format](https://developer.apple.com/documentation/xcode/interpreting-the-json-format-of-a-crash-report)
+and [reason namespaces](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/reason.h).
 
 Portable harness regression tests (including the real, *unsandboxed* control):
 `python3 -B desktop/macos/confinement_fixture/test_check.py`.
