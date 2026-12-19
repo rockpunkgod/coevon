@@ -46,6 +46,16 @@ PROFILE = """(version 1)
 """
 
 
+# A separate launch-only control, used only with this stock binary and never
+# with the worker or production commands. It cannot certify any boundary.
+STOCK_TRUE = Path("/usr/bin/true")
+STOCK_LAUNCH_PROFILE = """(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+"""
+
+
 class Unavailable(Exception):
     pass
 
@@ -116,6 +126,25 @@ def run(argv, cwd, env, timeout=15, *, phase=None):
         return stdout.decode("utf-8")
 
 
+def stock_launcher_control(work, env):
+    results = {}
+    for label, cmd in (("bare", [STOCK_TRUE]),
+                       ("sandboxed", [LAUNCHER, "-p", STOCK_LAUNCH_PROFILE, STOCK_TRUE])):
+        try:
+            output = run(cmd, work, env, timeout=3, phase=f"stock_{label}")
+        except LaunchFailed as exc:
+            results[label] = {"status": "failed", "launch_failure": exc.details}
+            break
+        except (OSError, UnicodeError) as exc:
+            results[label] = {"status": "failed", "error": type(exc).__name__}
+            break
+        if output:
+            results[label] = {"status": "unexpected_stdout"}
+            break
+        results[label] = {"status": "returned_zero"}
+    return results
+
+
 def parse_report(stdout):
     reports, pids = {}, {}
     for line in stdout.splitlines():
@@ -174,7 +203,15 @@ def mode_result(mode, case, worker, listener, env, *, phase=None):
             policy += '(allow file-write* (subpath (param "WORKTREE")))\n'
         cmd = [LAUNCHER, "-D", f"WORKER={worker}", "-D", f"WORKTREE={work}", "-p", policy, *cmd]
 
-    report = parse_report(run(cmd, work, env, phase=phase or mode))
+    try:
+        stdout = run(cmd, work, env, phase=phase or mode)
+    except LaunchFailed as exc:
+        failure = exc.details
+        if (mode == "read_only" and failure["returncode"] == -signal.SIGABRT
+                and failure["stdout_bytes"] == failure["stderr_bytes"] == 0):
+            failure["stock_launcher_control"] = stock_launcher_control(work, env)
+        raise  # The original strict result always takes precedence.
+    report = parse_report(stdout)
     expected = (True, control, control or writable, control, control)
     for role in ROLES:
         for field, allowed in zip(FIELDS, expected):

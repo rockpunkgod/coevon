@@ -87,6 +87,30 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(failure["worker_markers"], ["parent-main", "child-report"])
         self.assertEqual(failure["stdout_roles"], ["parent", "child"])
 
+    def test_empty_strict_abort_remains_failed_with_stock_launch_control(self):
+        listener = Mock(getsockname=lambda: ("127.0.0.1", 12345))
+        abort = {"returncode": -signal.SIGABRT, "stdout_bytes": 0, "stderr_bytes": 0}
+        for reason, control_stimulus, expected in (
+                ("both returned zero", ["", ""], {"bare": "returned_zero", "sandboxed": "returned_zero"}),
+                ("sandboxed SIGABRT", ["", fixture.LaunchFailed("stock abort", abort)],
+                 {"bare": "returned_zero", "sandboxed": "failed"}),
+                ("bare binary missing", [FileNotFoundError()], {"bare": "failed"})):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                primary = fixture.LaunchFailed("original strict read-only abort", dict(abort))
+                with patch.object(fixture, "run", side_effect=[primary, *control_stimulus]) as probe:
+                    with self.assertRaises(fixture.LaunchFailed) as failed:
+                        fixture.mode_result("read_only", root / "case", root / "worker", listener, {})
+                self.assertIs(failed.exception, primary)
+                self.assertEqual(str(primary), "original strict read-only abort")
+                observed = primary.details["stock_launcher_control"]
+                self.assertEqual({label: info["status"] for label, info in observed.items()}, expected)
+                advertised = [[fixture.STOCK_TRUE], [fixture.LAUNCHER, "-p", fixture.STOCK_LAUNCH_PROFILE,
+                                                      fixture.STOCK_TRUE]]
+                self.assertEqual([c.args[0] for c in probe.call_args_list[1:]], advertised[:len(expected)])
+                self.assertTrue(all(c.kwargs["timeout"] == 3 and c.args[2] == {}
+                                    for c in probe.call_args_list[1:]))
+
     @unittest.skipUnless(os.name == "posix" and shutil.which("cc"), "requires a POSIX C compiler")
     def test_real_control_parent_child_and_loopback(self):
         with tempfile.TemporaryDirectory(prefix="Coevon real control 空格 ") as name:

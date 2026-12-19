@@ -34,6 +34,12 @@ reported OS/architecture; **77** means the platform/tooling is unavailable;
 **1** means the checks failed or evidence was inconclusive. All retain
 `fixture_only: true`, `gate: UNIX_EXECUTION_CONFINEMENT_UNVERIFIED` and
 `model_requests: 0`. The runtime does not consume these receipts.
+If the initial strict read-only launch aborts with no output, the failed
+receipt also records a bounded launch-only comparison using the fixed Apple
+`/usr/bin/true`, first alone and then through `sandbox-exec` with its own
+no-network/no-file-write profile. A zero means only that this stock binary
+returned; it is not a boundary observation and cannot change the strict result.
+
 Portable harness regression tests (including the real, *unsandboxed* control):
 `python3 -B desktop/macos/confinement_fixture/test_check.py`.
 
