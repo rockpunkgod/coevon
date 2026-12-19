@@ -101,7 +101,10 @@ class OwnedChildTests(unittest.TestCase):
                               f'#define FIXTURE_NONCE "{TOKEN}"\n'
                               '#define FIXTURE_PORT 1\n#define FIXTURE_DEV 1ULL\n#define FIXTURE_INO 1ULL\n',
                               encoding="ascii")
-            step = subprocess.run([cc, *flags, "-fsyntax-only", "-include", header, HERE / "owned_canary.c"],
+            # Darwin exposes O_NOFOLLOW in the same namespace as the real canary build.
+            feature = "-D_DARWIN_C_SOURCE" if sys.platform == "darwin" else "-D_POSIX_C_SOURCE=200809L"
+            canary_flags = [feature if flag == "-D_POSIX_C_SOURCE=200809L" else flag for flag in flags]
+            step = subprocess.run([cc, *canary_flags, "-fsyntax-only", "-include", header, HERE / "owned_canary.c"],
                                   capture_output=True, timeout=15)
             self.assertEqual(step.returncode, 0, step.stderr)
 
