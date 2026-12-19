@@ -491,6 +491,13 @@ def reopen_workflow(window, manifest, checkpoint):
     assert not window.confirm_merge_button.is_sensitive()
     window.confirm_merge_button.clicked()
     assert window.pending_action is None
+
+    # The wire reply has a localized error, not a machine-readable code.
+    # Pin this test host's language and verify it before checking the guard.
+    language = window.host.call("setLanguage", {"code": "en"})
+    assert language is not None
+    wait(window, "select deterministic host error language", lambda: language in window.replies)
+    assert window.replies[language] == {"id": language, "result": {"language": "en"}}
     stale_confirmation = window.host.call("runTask", {
         "seen": {"task": cases["not-applicable"], "attempt": 1},
         "run": {"action": "merge", "snapshot": checkpoint["snapshot"],
@@ -498,7 +505,11 @@ def reopen_workflow(window, manifest, checkpoint):
     })
     assert stale_confirmation is not None
     wait(window, "new host refuses the exact old confirmation", lambda: stale_confirmation in window.replies)
-    assert window.replies[stale_confirmation].get("error"), "old preview may not authorize this host session"
+    refusal = window.replies[stale_confirmation]
+    assert refusal == {
+        "id": stale_confirmation,
+        "error": "What will be merged has changed; review it again.",
+    }, refusal
     assert not window.task.get("merge") and not window.task.get("outcome")
     unchanged()
 
@@ -614,6 +625,8 @@ def main():
         os.environ["COEVON_WORKFLOW_FIXTURE"] = fixture
 
         def launch(phase, checkpoint=None):
+            # The timeout bounds the test window process. If it is killed,
+            # its private host pipe closes and the host owns EOF shutdown.
             reply = subprocess.run(
                 [sys.executable, "-B", str(Path(__file__).resolve()), host, seed, "--window-process", phase],
                 input=json.dumps({"manifest": manifest, "checkpoint": checkpoint}),
