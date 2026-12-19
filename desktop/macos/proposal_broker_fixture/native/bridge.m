@@ -388,7 +388,8 @@ static bool readout(unsigned group, NSDictionary *proposal) {
         @"session": [NSString stringWithUTF8String:group_tokens[group - 1]], @"producer": proposal,
         @"wrong_pin_no_fd": @YES, @"pinned_peer_before_fd": @YES,
         @"read_only_input_and_live_controls": @YES, @"finish_closed_before_reply": @YES,
-        @"stopped_and_stale_controls": @(group == 1)
+        // Objective-C boxes C comparisons as integers; the wire requires JSON booleans.
+        @"stopped_and_stale_controls": group == 1 ? @YES : @NO
     };
     NSData *data = [NSJSONSerialization dataWithJSONObject:evidence options:0 error:NULL];
     if (!data || data.length == 0 || data.length > 4096) return false;
