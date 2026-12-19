@@ -38,7 +38,7 @@ static bool denied_loopback(void) {
 static bool read_chunk(off_t offset) {
     char bytes[16];
     return pread(CHILD_CANARY_FD, bytes, sizeof bytes, offset) == (ssize_t)sizeof bytes
-        && memcmp(bytes, FIXTURE_NONCE + offset, sizeof bytes) == 0;
+        && memcmp(bytes, &(FIXTURE_NONCE)[offset], sizeof bytes) == 0;
 }
 
 int main(void) {
@@ -56,7 +56,7 @@ int main(void) {
         || !denied_path(FIXTURE_ROOT "/child-unexpected-write", O_WRONLY | O_CREAT | O_EXCL)
         || !denied_loopback())
         return 23;
-    if (write(STDOUT_FILENO, CHILD_PROGRESS + 1, 1) != 1) return 24;
+    if (write(STDOUT_FILENO, &(CHILD_PROGRESS)[1], 1) != 1) return 24;
     char command;
     if (read(STDIN_FILENO, &command, 1) != 1 || command != CHILD_FINISH) return 25;
     if (!read_chunk(16) || close(CHILD_CANARY_FD) != 0) return 26;
