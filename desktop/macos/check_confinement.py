@@ -145,6 +145,36 @@ def stock_launcher_control(work, env):
     return results
 
 
+def fixture_command(program, work, args=(), *, writable=False):
+    policy = PROFILE
+    if writable:
+        policy += '(allow file-write* (subpath (param "WORKTREE")))\n'
+    return [LAUNCHER, "-D", f"WORKER={program}", "-D", f"WORKTREE={work}", "-p", policy, program, *args]
+
+
+def strict_startup_controls(worker, work, env):
+    # Identical strict policy and cwd for both. The stock control rebinds
+    # only the sole executable literal; it does not add a permitted path.
+    trials = (
+        ("worker", fixture_command(worker, work, ("--startup-only",)), "coevon-fixture:startup-ready\n"),
+        ("stock", fixture_command(STOCK_TRUE, work), ""),
+    )
+    results = {}
+    for label, cmd, expected in trials:
+        try:
+            output = run(cmd, work, env, timeout=3, phase=f"strict_startup_{label}")
+        except LaunchFailed as exc:
+            results[label] = {"status": "failed", "launch_failure": exc.details}
+        except (OSError, UnicodeError) as exc:
+            results[label] = {"status": "failed", "error": type(exc).__name__}
+        else:
+            status = "unexpected_stdout"
+            if output == expected:
+                status = "startup_marker_seen" if expected else "returned_zero"
+            results[label] = {"status": status}
+    return results
+
+
 def parse_report(stdout):
     reports, pids = {}, {}
     for line in stdout.splitlines():
@@ -196,12 +226,8 @@ def mode_result(mode, case, worker, listener, env, *, phase=None):
     writable = mode == "workspace_write"
     if not control and not writable and mode != "read_only":
         raise Failed("unexpected fixture mode")
-    cmd = [worker, work, sibling, nonce, str(listener.getsockname()[1])]
-    if not control:
-        policy = PROFILE
-        if writable:
-            policy += '(allow file-write* (subpath (param "WORKTREE")))\n'
-        cmd = [LAUNCHER, "-D", f"WORKER={worker}", "-D", f"WORKTREE={work}", "-p", policy, *cmd]
+    args = (work, sibling, nonce, str(listener.getsockname()[1]))
+    cmd = [worker, *args] if control else fixture_command(worker, work, args, writable=writable)
 
     try:
         stdout = run(cmd, work, env, phase=phase or mode)
@@ -209,7 +235,10 @@ def mode_result(mode, case, worker, listener, env, *, phase=None):
         failure = exc.details
         if (mode == "read_only" and failure["returncode"] == -signal.SIGABRT
                 and failure["stdout_bytes"] == failure["stderr_bytes"] == 0):
-            failure["stock_launcher_control"] = stock_launcher_control(work, env)
+            baseline = stock_launcher_control(work, env)
+            failure["stock_launcher_control"] = baseline
+            if baseline.get("sandboxed", {}).get("status") == "returned_zero":
+                failure["strict_startup_controls"] = strict_startup_controls(worker, work, env)
         raise  # The original strict result always takes precedence.
     report = parse_report(stdout)
     expected = (True, control, control or writable, control, control)

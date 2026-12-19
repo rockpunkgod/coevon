@@ -74,6 +74,11 @@ static int observe(const char *role, char **argv, unsigned short port) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--startup-only") == 0) {
+        /* Same binary and loader, but no opens, network or process creation. */
+        static const char ready[] = "coevon-fixture:startup-ready\n";
+        return write(STDOUT_FILENO, ready, sizeof ready - 1) == (ssize_t)(sizeof ready - 1) ? 0 : 5;
+    }
     TRACE_STAGE("parent-main");
     if (argc != 5 || strlen(argv[3]) != 32) return 2;
     char *end = NULL;

@@ -91,7 +91,8 @@ class FixtureTests(unittest.TestCase):
         listener = Mock(getsockname=lambda: ("127.0.0.1", 12345))
         abort = {"returncode": -signal.SIGABRT, "stdout_bytes": 0, "stderr_bytes": 0}
         for reason, control_stimulus, expected in (
-                ("both returned zero", ["", ""], {"bare": "returned_zero", "sandboxed": "returned_zero"}),
+                ("both returned zero", ["", "", "coevon-fixture:startup-ready\n", ""],
+                 {"bare": "returned_zero", "sandboxed": "returned_zero"}),
                 ("sandboxed SIGABRT", ["", fixture.LaunchFailed("stock abort", abort)],
                  {"bare": "returned_zero", "sandboxed": "failed"}),
                 ("bare binary missing", [FileNotFoundError()], {"bare": "failed"})):
@@ -107,9 +108,34 @@ class FixtureTests(unittest.TestCase):
                 self.assertEqual({label: info["status"] for label, info in observed.items()}, expected)
                 advertised = [[fixture.STOCK_TRUE], [fixture.LAUNCHER, "-p", fixture.STOCK_LAUNCH_PROFILE,
                                                       fixture.STOCK_TRUE]]
-                self.assertEqual([c.args[0] for c in probe.call_args_list[1:]], advertised[:len(expected)])
-                self.assertTrue(all(c.kwargs["timeout"] == 3 and c.args[2] == {}
-                                    for c in probe.call_args_list[1:]))
+                calls = probe.call_args_list
+                self.assertEqual([c.args[0] for c in calls[1:1 + len(expected)]], advertised[:len(expected)])
+                self.assertTrue(all(c.kwargs["timeout"] == 3 and c.args[2] == {} for c in calls[1:]))
+                if expected.get("sandboxed") != "returned_zero":
+                    self.assertNotIn("strict_startup_controls", primary.details)
+                    self.assertEqual(len(calls), 1 + len(expected))
+                    continue
+                self.assertEqual(primary.details["strict_startup_controls"], {
+                    "worker": {"status": "startup_marker_seen"}, "stock": {"status": "returned_zero"},
+                })
+                original, same_worker, strict_stock = (calls[n].args for n in (0, 3, 4))
+                self.assertEqual(same_worker[0], original[0][:8] + ["--startup-only"])
+                self.assertEqual(strict_stock[0], [
+                    fixture.LAUNCHER, "-D", f"WORKER={fixture.STOCK_TRUE}", "-D",
+                    original[0][4], "-p", original[0][6], fixture.STOCK_TRUE,
+                ])
+                self.assertEqual(same_worker[1:], original[1:])
+                self.assertEqual(strict_stock[1:], original[1:])
+
+    def test_startup_marker_must_be_exact_and_failure_never_blocks_stock_control(self):
+        worker = Path("worker")
+        with patch.object(fixture, "run", side_effect=["prefix coevon-fixture:startup-ready\n", ""]):
+            result = fixture.strict_startup_controls(worker, Path.cwd(), {})
+        self.assertEqual(result["worker"]["status"], "unexpected_stdout")
+        with patch.object(fixture, "run", side_effect=[OSError(), ""]):
+            result = fixture.strict_startup_controls(worker, Path.cwd(), {})
+        self.assertEqual(result["worker"]["status"], "failed")
+        self.assertEqual(result["stock"]["status"], "returned_zero")
 
     @unittest.skipUnless(os.name == "posix" and shutil.which("cc"), "requires a POSIX C compiler")
     def test_real_control_parent_child_and_loopback(self):
@@ -118,6 +144,10 @@ class FixtureTests(unittest.TestCase):
             env = fixture.environment(root)
             worker = root / "worker"
             fixture.build(worker, shutil.which("cc"), root, env)
+            before = set(root.iterdir())
+            self.assertEqual(fixture.run([worker, "--startup-only"], root, env),
+                             "coevon-fixture:startup-ready\n")
+            self.assertEqual(set(root.iterdir()), before)
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
                 listener.bind(("127.0.0.1", 0))
                 listener.listen(4)

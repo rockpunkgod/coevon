@@ -39,6 +39,13 @@ receipt also records a bounded launch-only comparison using the fixed Apple
 `/usr/bin/true`, first alone and then through `sandbox-exec` with its own
 no-network/no-file-write profile. A zero means only that this stock binary
 returned; it is not a boundary observation and cannot change the strict result.
+If both stock launches return zero, the same strict read-only profile and
+test directory are also used for the worker's startup-only mode (one fixed
+pipe marker, no file/socket/fork probes) and the stock binary. For the latter,
+only the one permitted executable is rebound. These controls help separate a
+shared strict launch failure from one specific to the worker or its normal
+actions. A missing marker is not proof of a pre-main abort, and no
+control result can substitute for the actual policy observations.
 
 Portable harness regression tests (including the real, *unsandboxed* control):
 `python3 -B desktop/macos/confinement_fixture/test_check.py`.
