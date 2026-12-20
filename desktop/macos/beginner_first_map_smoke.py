@@ -73,8 +73,13 @@ def sha256(path):
 
 
 def files(root, excluding=()):
+    require(root.is_dir() and root.resolve(strict=True) == root, "Fixture snapshot directory is not canonical")
+
+    def read_error(error):
+        raise error
+
     result = {}
-    for parent, directories, names in os.walk(root, followlinks=False):
+    for parent, directories, names in os.walk(root, followlinks=False, onerror=read_error):
         directories[:] = sorted(d for d in directories if d not in excluding)
         for name in directories + sorted(names):
             path = Path(parent) / name
@@ -144,9 +149,8 @@ def check_draft(env, repo):
     return map_path
 
 
-def timeout_evidence(error, root, app):
+def xcode_evidence(captured, root, app, *, tail_chars=5000, tail_lines=30):
     """Report only bounded evidence already collected for this failed fixture."""
-    captured = error.stdout
     if isinstance(captured, bytes):
         captured = captured[-262144:].decode("utf-8", errors="replace")
     elif isinstance(captured, str):
@@ -166,21 +170,37 @@ def timeout_evidence(error, root, app):
     else:
         where = "No XCTest case or native checkpoint was observed in the captured output."
 
+    predicates = []
+    for label, marker in (
+        ("Return attempted", "pressing-default-cancel"),
+        ("Return sheet dismissed", "default-cancel-sheet-dismissed"),
+        ("Return unmapped view", "default-cancel-observed"),
+        ("Escape sheet dismissed", "escape-cancel-sheet-dismissed"),
+        ("Escape unmapped view", "escape-cancel-observed"),
+        ("explicit Create checkpoint", "confirming-offline-draft"),
+    ):
+        predicates.append(f"{label}={'observed' if marker in stages else 'not captured'}")
+
     # Only this disposable fixture's output is involved. Redact its local
     # paths and indent lines so they cannot become GitHub Actions commands.
     for path, label in ((str(root), "<fixture-root>"), (str(app), "<staged-app>")):
         captured = captured.replace(path, label)
         if path.startswith("/private/var/"):
             captured = captured.replace(path.removeprefix("/private"), label)
-    lines = captured[-5000:].splitlines()
+    lines = captured[-tail_chars:].splitlines()
     def inert(line):
         printable = "".join(c for c in line if c.isprintable())
         # Neutralize legacy markers even in the middle of a captured line.
         return printable.replace("##[", "# #[").replace("::", ": :")
 
-    tail = "\n".join("  | " + inert(line) for line in lines[-30:] if line.strip())
-    return (f"Xcode did not finish within {error.timeout} seconds; no native pass was recorded.\n{where}\n"
+    tail = "\n".join("  | " + inert(line) for line in lines[-tail_lines:] if line.strip())
+    return (where + "\nLast predicate checkpoints: " + "; ".join(predicates) + ".\n"
             + ("Captured output tail:\n" + tail if tail else "No partial Xcode output was captured."))
+
+
+def timeout_evidence(error, root, app):
+    return (f"Xcode did not finish within {error.timeout} seconds; no native pass was recorded.\n"
+            + xcode_evidence(error.stdout, root, app))
 
 
 def run_xcode(launch, runner, build_env, root, app):
@@ -190,6 +210,70 @@ def run_xcode(launch, runner, build_env, root, app):
                               encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired as error:
         raise ValueError(timeout_evidence(error, root, app)) from error
+
+
+def bundle_hashes(paths):
+    require(all(path.is_file() and path.resolve(strict=True) == path for path in paths),
+            "A staged executable or Info.plist is no longer a canonical file")
+    return {path: sha256(path) for path in paths}
+
+
+def failed_draft_inventory(env, cancel, confirmed):
+    # Observe only bounded, canonical files in the disposable state directory.
+    # Absence here is not evidence that a request was never attempted.
+    counts = {"cancel": 0, "confirmed": 0, "other-or-unreadable": 0}
+    state = Path(env["ARCHMAP_DESKTOP_STATE"]).parent
+    require(state.is_dir() and state.resolve(strict=True) == state, "Fixture state directory is not canonical")
+    maps = state / "maps"
+    try:
+        present = stat.S_ISDIR(maps.lstat().st_mode)
+    except FileNotFoundError:
+        return counts
+    require(present, "Fixture maps directory is not a directory")
+    bindings = {str(cancel): "cancel", str(confirmed): "confirmed"}
+    for i, slot in enumerate(maps.iterdir()):
+        require(i < 32, "Fixture draft inventory exceeds the diagnostic bound")
+        if not stat.S_ISDIR(slot.lstat().st_mode):
+            counts["other-or-unreadable"] += 1
+            continue
+        path = slot / "arch-map.json"
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            continue
+        try:
+            require(stat.S_ISREG(info.st_mode) and path.resolve(strict=True) == path,
+                    "Fixture draft is not a canonical file")
+            with path.open("rb") as source:
+                raw = source.read(1_048_577)
+            require(len(raw) <= 1_048_576, "Fixture draft exceeds the diagnostic bound")
+            body = json.loads(raw)
+            repo = body.get("repo") if isinstance(body, dict) else None
+            kind = bindings.get(repo, "other-or-unreadable") if isinstance(repo, str) else "other-or-unreadable"
+        except (OSError, ValueError, RecursionError):
+            kind = "other-or-unreadable"
+        counts[kind] += 1
+    return counts
+
+
+def red_path_evidence(checks, env, cancel, confirmed):
+    # Each read is independent: a corrupted snapshot must not hide the others
+    # or cause the original XCTest failure to be replaced.
+    states = []
+    for label, read, before in checks:
+        try:
+            state = "unchanged" if read() == before else "CHANGED"
+        except (OSError, ValueError, subprocess.SubprocessError):
+            state = "unavailable"
+        states.append(f"{label}={state}")
+    try:
+        drafts_seen = failed_draft_inventory(env, cancel, confirmed)
+        draft_text = ", ".join(f"{key}={count}" for key, count in drafts_seen.items())
+    except (OSError, ValueError):
+        draft_text = "unavailable"
+    return ("Red-path fixture snapshots (at observation time): " + "; ".join(states) + ".\n"
+            + "Persisted fixture drafts: " + draft_text
+            + " (not evidence of whether a request was attempted; no acceptance inferred).")
 
 
 def smoke(app, root):
@@ -210,7 +294,19 @@ def smoke(app, root):
             "Preview must include its own desktop executable, CLI and native Rust Host")
     paths.append(app / "Contents" / "Info.plist")
     require(paths[-1].resolve(strict=True) == paths[-1], "Preview Info.plist must be inside the bundle")
-    package = {path: sha256(path) for path in paths}
+    package = bundle_hashes(paths)
+    # Preserve a full on-disk Git baseline, including refs/index and worktree
+    # metadata. On red we can compare it without running Git against changed state.
+    checks = []
+    for role, repo in (("cancel", cancel), ("confirmed", confirmed)):
+        checks.extend([
+            (f"{role} source", lambda repo=repo: files(repo, excluding=(".git",)), originals[repo][-1]),
+            (f"{role} Git", lambda repo=repo: files(repo / ".git"), files(repo / ".git")),
+        ])
+    checks.extend([
+        ("task ledger", lambda: files(ledger), before_ledger),
+        ("staged package", lambda: bundle_hashes(paths), package),
+    ])
 
     runner = root / "runner"
     runner.mkdir()
@@ -234,20 +330,23 @@ def smoke(app, root):
     build_env = {key: env[key] for key in ("PATH", "HOME", "TMPDIR", "LC_ALL")}
     if os.environ.get("DEVELOPER_DIR"):
         build_env["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
-    result = run_xcode(launch, runner, build_env, root, app)
-    # A passing build alone cannot replace the exact completed XCTest method.
-    completed = any("testCancelThenCreateRealOfflineDraft" in line and "passed (" in line
-                    for line in result.stdout.splitlines())
-    if result.returncode or not completed:
-        raise ValueError(f"The AppKit test did not pass:\n{result.stdout[-10000:]}")
+    try:
+        result = run_xcode(launch, runner, build_env, root, app)
+        # A passing build alone cannot replace the exact completed XCTest method.
+        completed = any("testCancelThenCreateRealOfflineDraft" in line and "passed (" in line
+                        for line in (result.stdout or "").splitlines())
+        if result.returncode or not completed:
+            raise ValueError(f"The AppKit test did not pass (exit {result.returncode}); no native pass was recorded.\n"
+                             + xcode_evidence(result.stdout, root, app, tail_chars=8000, tail_lines=55))
 
-    check_draft(env, confirmed)
-    for repo, before in originals.items():
-        require(snapshot(repo, env) == before,
-                f"{repo.name}: source bytes, Git refs/index or worktree state changed")
-    require(files(ledger) == before_ledger, "Drafting created or changed a task ledger")
-    require(all(sha256(path) == digest for path, digest in package.items()),
-            "The packaged app or its sidecars changed during the smoke")
+        check_draft(env, confirmed)
+        for repo, before in originals.items():
+            require(snapshot(repo, env) == before,
+                    f"{repo.name}: source bytes, Git refs/index or worktree state changed")
+        require(files(ledger) == before_ledger, "Drafting created or changed a task ledger")
+        require(bundle_hashes(paths) == package, "The packaged app or its sidecars changed during the smoke")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise ValueError(f"{error}\n{red_path_evidence(checks, env, cancel, confirmed)}") from error
     print("Packaged AppKit first map: cancelled control produced no map; confirmed kernel overview "
           "came from the staged Host; source, Git, task ledger, and bundled binaries unchanged.")
 

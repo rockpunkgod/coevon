@@ -639,8 +639,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             let alert = NSAlert()
             alert.messageText = "Open or draft the first map?"
             alert.informativeText = "\(source.path)\n\nIf Coevon already keeps a map for this folder, it will reopen it. Otherwise the local service reads the source and saves a draft in Coevon’s data folder, not the checkout. No model starts. To use an existing JSON elsewhere, cancel and choose Open Project."
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Create Offline Draft")
+            let cancel = alert.addButton(withTitle: "Cancel")
+            let create = alert.addButton(withTitle: "Create Offline Draft")
+            create.keyEquivalent = ""
+            // AppKit gives a button titled Cancel the Escape key equivalent.
+            // Explicitly make Cancel the window's Return/Enter default as
+            // well; never rely on its insertion order to make creation safe.
+            alert.layout()
+            let sheet = alert.window
+            sheet.defaultButtonCell = cancel.cell as? NSButtonCell
+            sheet.initialFirstResponder = cancel
+            cancel.keyEquivalent = "\u{1b}"
+            cancel.keyEquivalentModifierMask = []
             alert.beginSheetModal(for: self.window) { [weak self] choice in
                 guard let self = self, self.canStartFirstMap, choice == .alertSecondButtonReturn else { return }
                 self.beginFirstMap(source: source.path)

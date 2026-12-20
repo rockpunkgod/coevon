@@ -136,15 +136,32 @@ private final class Driver {
 
     func cancelFromDefault() throws {
         announce("checking-default-cancel")
-        let cancel = reviewSheet.buttons.matching(identifier: "Cancel").element
+        let sheet = reviewSheet
+        let cancel = sheet.buttons.matching(identifier: "Cancel").element
         try wait("offer Cancel before requesting a draft") { self.isUsable(cancel) }
-        // Return is deliberately used instead of clicking Cancel: opening the
-        // confirmation must not make draft creation the default action.
+        // Keep this a plain Return sent to the actual app, without clicking
+        // or focusing Cancel from the test. It must be the safe default.
         announce("pressing-default-cancel")
         app.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
         let intake = window.buttons.matching(identifier: "GuideOpenSource").element
-        try wait("return to the unmapped view after default cancellation") {
-            !self.reviewSheet.exists && self.isUsable(intake)
+        var sawDismissal = false
+        var observed = "No confirmation state was observed after Return."
+        // Keep the original single wait budget, while distinguishing the
+        // modal staying open from the idle intake not being ready afterward.
+        try wait("return to the unmapped view after default cancellation", detail: { observed }) {
+            guard !sheet.exists else {
+                observed = "First-map confirmation is still present after Return."
+                return false
+            }
+            if !sawDismissal {
+                sawDismissal = true
+                announce("default-cancel-sheet-dismissed")
+            }
+            let present = intake.exists
+            let enabled = present && intake.isEnabled
+            let hittable = enabled && intake.isHittable
+            observed = "Confirmation dismissed; Open Source Folder present=\(present), enabled=\(enabled), hittable=\(hittable)."
+            return hittable
         }
     }
 
