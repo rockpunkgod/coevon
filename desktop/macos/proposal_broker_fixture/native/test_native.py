@@ -148,6 +148,25 @@ class TestReceipt(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate.failure(raw, 77, arch, version)
 
+    def test_bound_bridge_field_is_optional_closed_and_failure_only(self):
+        arch, version = "x86_64", "15.8.3"
+        base = validate.identity(arch, version) | {"status": "failed", "phase": "launch-signed-host"}
+        for case in validate.LaunchCase:
+            for seen in validate.BridgeObservation:
+                detail = {"kind": "open-nonzero-exit", "case": case.value, "bridge_receipt": seen.value}
+                if case is validate.LaunchCase.STALE_SELECTION:
+                    detail["main_entry"] = validate.MainEntry.UNOBSERVED.value
+                raw = fx.wire(base | {"launch": detail})
+                projected = validate.failure(raw, 1, arch, version)
+                self.assertEqual(projected, {"schema": native.SCHEMA, "status": "not-verified",
+                                             "failure_phase": base["phase"], "launch": detail})
+                with self.assertRaises(ValueError):
+                    validate.verify(raw, 0, arch, version)
+                for invalid in (detail | {"kind": "open-timeout"}, detail | {"bridge_receipt": True},
+                                detail | {"bridge_receipt": "unlisted"}, detail | {"witness": WITNESS}):
+                    with self.assertRaises(ValueError):
+                        validate.failure(fx.wire(base | {"launch": invalid}), 1, arch, version)
+
     def test_failure_validator_cli_always_stays_red(self):
         arch, version = "x86_64", "15.8.3"
         base = validate.identity(arch, version) | {"status": "failed", "phase": "launch-signed-host"}
@@ -162,9 +181,13 @@ class TestReceipt(unittest.TestCase):
                      "main_entry": "fixture-main-entry-observed"}
             stale_report = base | {"launch": stale}
             stale_projection = expected | {"failure_phase": "launch-signed-host", "launch": stale}
+            matched = stale | {"bridge_receipt": validate.BridgeObservation.MATCHED.value}
+            matched_report = base | {"launch": matched}
+            matched_projection = expected | {"failure_phase": "launch-signed-host", "launch": matched}
             for exit_code, obj, projected in (("1", base, expected | {"failure_phase": "launch-signed-host"}),
                                               ("1", stale_report, stale_projection), ("0", stale_report, expected),
                                               ("77", stale_report, expected),
+                                              ("1", matched_report, matched_projection), ("0", matched_report, expected),
                                               ("1", stale_report | {"phase": "xpc-descriptor-lifecycle"}, expected),
                                               ("1", declared, launch_projection), ("0", declared, expected),
                                               ("77", declared, expected),
@@ -500,6 +523,65 @@ class AdapterTest(unittest.TestCase):
             self.assertFalse(sent.exists())
             self.assertIsNone(runner.diag.main_entry)
             self.assertIsNone(runner.diag.launch)
+
+    def test_nonzero_observes_only_its_bound_bridge_without_consuming_or_retrying(self):
+        with fx.Workspace() as workspace:
+            a, b = workspace.snapshot(fx.A), workspace.snapshot(fx.B)
+            cases = [(g, "valid") for g in native.GROUPS] + [(3, k) for k in
+                     ("missing", "wrong-run", "wrong-attempt", "truncated", "mode", "fault", "preexisting")]
+            for group, case in cases:
+                with self.subTest(group=group, case=case), tempfile.TemporaryDirectory() as tmp:
+                    runner = native.Runner.__new__(native.Runner)
+                    slot = 2 if group == 1 else group
+                    snapshot = b if group == 1 else a
+                    runner.root, runner.env, runner.app = Path(tmp), {}, Path(tmp) / "fixed-app"
+                    runner.diag, runner.groups = native.Diagnostic(), set()
+                    runner.seeds = {1: native.Seed(a, b"", WITNESS), slot: native.Seed(snapshot, b"", WITNESS)}
+                    runner.nonce = "a" * 32
+                    runner.group_nonces = [f"{i + 10:032x}" for i in range(native.SLOTS)]
+                    runner.slot_nonces = [f"{i + 50:032x}" for i in range(native.SLOTS)]
+                    runner.unchanged_copies = lambda: None
+                    runner.independent_controls = lambda: None
+                    sent = runner.root / f"bridge-{group}.json"
+                    record = sample(group, snapshot)
+                    record.update(run=RUN if case == "wrong-run" else runner.nonce,
+                                  session=runner.group_nonces[group - 1])
+                    record["producer"]["attempt"] = (ATTEMPT if case == "wrong-attempt"
+                                                     else runner.slot_nonces[slot - 1])
+                    raw = fx.wire(record)
+                    if case == "preexisting":
+                        sent.write_bytes(raw)
+                        sent.chmod(0o600)
+
+                    def failed_open(*_):
+                        if case != "missing":
+                            sent.write_bytes(raw[:-1] if case == "truncated" else raw)
+                            sent.chmod(0o644 if case == "mode" else 0o600)
+                        if case == "fault":
+                            fault = runner.root / f"failure-{group}"
+                            fault.write_bytes(b"5")
+                            fault.chmod(0o600)
+                        return native.LaunchKind.NONZERO
+
+                    with patch.object(runner, "open_group", side_effect=failed_open) as opened, \
+                            patch.object(native.VerifiedReply, "claim", side_effect=AssertionError("no apply")):
+                        if case == "preexisting":
+                            with self.assertRaisesRegex(native.Refused, "receipt_not_fresh"):
+                                runner.execute(group)
+                            opened.assert_not_called()
+                        else:
+                            with self.assertRaises(native.checked.Failed):
+                                runner.execute(group)
+                            opened.assert_called_once_with(group)
+                    if case in ("fault", "preexisting"):
+                        self.assertIsNone(runner.diag.bridge_receipt)
+                        self.assertIsNone(runner.diag.launch)
+                    else:
+                        self.assertEqual(runner.diag.launch, (native.LaunchKind.NONZERO, native.LAUNCH_CASES[group]))
+                        self.assertIs(runner.diag.bridge_receipt, native.BridgeObservation.MATCHED
+                                      if case == "valid" else native.BridgeObservation.UNOBSERVED)
+                    if case == "valid":
+                        self.assertEqual(sent.read_bytes(), raw)
 
     def test_zero_opener_exit_still_requires_the_private_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:

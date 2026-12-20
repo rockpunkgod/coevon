@@ -111,3 +111,13 @@ No witness, path, process output or identifier is emitted. The marker is
 removed with the same temporary directory; a marker error cannot prevent the
 host from completing or change any positive receipt check. The same closed
 positive receipt is still required for success.
+
+Only when the one-shot opener exits nonzero and no recognized bridge fault
+takes precedence, the harness also inspects the group's existing private
+bridge file once. It reports only whether a full receipt matched the current
+run, group, slot, attempt, witness and frozen proposal at that instant.
+Unobserved covers absence, incomplete writes, unreadable or invalid data;
+it does not prove the host never ran. A match is not proof of normal exit,
+post-launch checks, consent or broker completion. Neither outcome permits
+a retry or use of the proposal; the invocation remains failed. No raw receipt,
+paths, timings, nonces or process output are exported.

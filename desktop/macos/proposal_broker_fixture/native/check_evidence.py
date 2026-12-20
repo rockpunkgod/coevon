@@ -63,6 +63,11 @@ class MainEntry(str, Enum):
     UNOBSERVED = "fixture-main-entry-unobserved"
 
 
+class BridgeObservation(str, Enum):
+    MATCHED = "bound-bridge-receipt-observed"
+    UNOBSERVED = "bound-bridge-receipt-unobserved"
+
+
 COMPILE_STAGES = {Phase.COMPILE_SERVICE.value: "service", Phase.COMPILE_HOST.value: "host"}
 
 
@@ -126,11 +131,16 @@ def failure(raw, actual_exit, arch, os_version):
     if "launch" in data:
         launch = data.pop("launch")
         keys = {"kind", "case"}
-        if phase is not Phase.LAUNCH or type(launch) is not dict or set(launch) not in (keys, keys | {"main_entry"}) \
+        if phase is not Phase.LAUNCH or type(launch) is not dict \
+                or not keys <= launch.keys() <= (keys | {"main_entry", "bridge_receipt"}) \
                 or any(type(value) is not str for value in launch.values()):
             raise ValueError("private launch context invalid")
         kind, case = LaunchKind(launch["kind"]), LaunchCase(launch["case"])
         result["launch"] = {"kind": kind.value, "case": case.value}
+        if "bridge_receipt" in launch:
+            if kind is not LaunchKind.NONZERO:
+                raise ValueError("private bridge observation context invalid")
+            result["launch"]["bridge_receipt"] = BridgeObservation(launch["bridge_receipt"]).value
         if "main_entry" in launch:
             if kind is not LaunchKind.NONZERO or case is not LaunchCase.STALE_SELECTION:
                 raise ValueError("private entry context invalid")

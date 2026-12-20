@@ -42,7 +42,7 @@ except (ImportError, ValueError, OSError) as error:
 # A packaged launcher invokes Python with -I. Only add the installed sibling
 # directory; never search the current working directory or project for code.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from feature_map import Guide, Project, read_source
+from feature_map import Guide, Project, change_report_checks, read_source
 
 
 class Host:
@@ -900,13 +900,13 @@ class Window(Gtk.ApplicationWindow):
         else:
             fields = {
                 key: data[key] for key in (
-                    "id", "title", "phase", "trialGoal", "planBase", "path", "worktree",
-                    "stages", "redlines", "tests", "outcome",
+                    "id", "title", "phase", "trialGoal", "base", "planBase", "path", "worktree",
+                    "stages", "outcome",
                 ) if key in data and data[key] is not None
             }
-            text = json.dumps(fields, indent=2, ensure_ascii=False) if fields else (
-                "No change evidence is recorded for this task."
-            )
+            text = "\n".join(change_report_checks(data))
+            if fields:
+                text += "\n\nTask details (not verification):\n" + json.dumps(fields, indent=2, ensure_ascii=False)
         self.report.get_buffer().set_text(text)
 
 

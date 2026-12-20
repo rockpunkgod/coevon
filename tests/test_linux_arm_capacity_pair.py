@@ -70,10 +70,8 @@ def evidence(root, cpus, rc, nonce=None, guest_local=234):
         status = "verified" if rc == 0 else "unsupported"
         probe = {"schema": "coevon.linux.confinement-probe/v1", "fixture_only": True,
                  "gate": "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED", "machine": ARCH, "model_requests": 0,
-                 "status": status, "reason": "future test placeholder", "host_control": "passed",
-                 "control_observations": {"loopback_nonce_received": True},
-                 "modes": {name: {"status": "verified", "observations": {"ok": 1}}
-                           for name in ("read-only", "workspace-write")},
+                 "status": status, "reason": "synthetic lifecycle test",
+                 **json.loads((ROOT / "tests/fixtures/linux-confinement-observations.json").read_text(encoding="utf-8")),
                  "lifecycle": {"schema": vm.LIFECYCLE_SCHEMA, "run": n, "status": status,
                                "facts": dict.fromkeys(vm.LIFECYCLE_FACTS, True)}}
         if rc == 77:

@@ -13,7 +13,7 @@ import time
 from types import SimpleNamespace
 import unittest
 
-from feature_map import Guide, Project, read_source
+from feature_map import Guide, Project, change_report_checks, read_source
 
 
 PROJECTION = {
@@ -86,6 +86,44 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(list(guide.ordered("")), [0, 1, 2])
         self.assertEqual(guide.evidence(1)[1][1][1].label, "src/orders.py:2")
         self.assertEqual(guide.evidence(2)[0][1][0].file, "src/help.py")
+
+    def test_current_report_does_not_use_cached_test_status(self):
+        task = {"running": None, "tests": {"A": [{"name": "old-result", "status": "Passed"}]}}
+        rows = [{"test": "checkout", "result": "failed"}, {"title": "Internal map", "result": "passed"}]
+        for state in ("waiting", "checking", "error"):
+            with self.subTest(state=state):
+                task["redlines"] = {"state": state, "rows": rows}
+                report = "\n".join(change_report_checks(task))
+                self.assertIn("No verified project-test result", report)
+                self.assertNotIn("checkout", report)
+                self.assertNotIn("old-result", report)
+        task["redlines"] = {"state": "ready", "scope": "clean", "rows": rows}
+        for result in ("failed", "stale", "unverified", "passed"):
+            rows[0]["result"] = result
+            report = "\n".join(change_report_checks(task))
+            self.assertIn(f"Project test · checkout: {result}", report)
+            self.assertNotIn("old-result", report)
+            self.assertNotIn("Project test · Internal map", report)
+            self.assertEqual("No verified project-test result" in report, result in ("stale", "unverified"))
+        task["running"] = {}
+        self.assertIn("No verified project-test result", "\n".join(change_report_checks(task)))
+        task["running"] = None
+        rows.pop(0)
+        self.assertIn("No verified project-test result", "\n".join(change_report_checks(task)))
+
+    def test_same_test_name_keeps_its_host_stage_title(self):
+        report = "\n".join(change_report_checks({
+            "tests": {"cached": [{"name": "old-command", "status": "Passed"}]},
+            "redlines": {"state": "ready", "rows": [
+                {"test": "checkout", "title": "Required test · Build · checkout", "result": "passed"},
+                {"test": "checkout", "title": "Required test · Review · checkout", "result": "failed",
+                 "detail": "Current fixture did not pass."},
+            ]},
+        }))
+        self.assertIn("Project test · Required test · Build · checkout: passed", report)
+        self.assertIn("Project test · Required test · Review · checkout: failed", report)
+        self.assertEqual(report.count("Current fixture did not pass."), 1)
+        self.assertNotIn("old-command", report)
 
     def test_source_read_only_bounded(self):
         with tempfile.TemporaryDirectory(prefix="coevon-model-") as directory:
@@ -168,7 +206,12 @@ for line in sys.stdin:
     elif method == "openTask":
         assert params == {"id": "test-report"}
         state("task", {"id": "test-report", "trialGoal": "Fixture only",
-                       "redlines": {"state": "ready", "rows": [{"outside": ["src/example.py"]}]}})
+                       "tests": {"stage": [{"name": "old-result", "status": "Passed"}]},
+                       "redlines": {"state": "ready", "scope": "violated", "rows": [
+                           {"test": None, "title": "Role scope", "result": "failed", "outside": ["src/example.py"]},
+                           {"test": "checkout", "title": "Required test · Build · checkout", "result": "passed"},
+                           {"test": "checkout", "title": "Required test · Review · checkout", "result": "failed",
+                            "detail": "Current fixture did not pass."}]}})
     else:
         raise AssertionError(f"Unexpected request: {method}")
     send(id=req["id"], result=None)
@@ -253,7 +296,12 @@ def fixture_app(root):
 
         w.tasks.set_active_id("test-report")
         w.open_task.clicked()
-        wait_for(lambda: "src/example.py" in text(w.report), "read-only change report")
+        wait_for(lambda: "Outside scope: src/example.py" in text(w.report), "read-only change report")
+        summary = text(w.report)
+        require("Project test · Required test · Build · checkout: passed" in summary
+                and "Project test · Required test · Review · checkout: failed" in summary
+                and summary.count("Current fixture did not pass.") == 1 and "old-result" not in summary,
+                "The report lost a stage title, current result or evidence boundary")
         w.try_button.clicked()
         wait_for(lambda: "Cannot read the feature map" in w.notice.get_text(), "stale CLI result rejected")
         require(not w.chosen and w.guide is None and not w.try_button.get_sensitive(),

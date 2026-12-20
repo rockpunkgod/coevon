@@ -50,6 +50,7 @@ independent = fixed_module("native_proposal_oracle", HERE.parent / "test_fixture
 diagnostic_schema = fixed_module("native_proposal_diagnostic_schema", HERE / "check_evidence.py")
 Phase, LaunchKind, LaunchCase = diagnostic_schema.Phase, diagnostic_schema.LaunchKind, diagnostic_schema.LaunchCase
 MainEntry = diagnostic_schema.MainEntry
+BridgeObservation = diagnostic_schema.BridgeObservation
 BRIDGE_FAULTS = {b"3": Phase.WRONG_PIN, b"4": Phase.HELLO, b"5": Phase.DESCRIPTOR,
                  b"6": Phase.FINISH, b"7": Phase.BRIDGE}
 LAUNCH_CASES = {1: LaunchCase.STOP_AND_B, 3: LaunchCase.CANCEL, 4: LaunchCase.STALE_SELECTION,
@@ -61,6 +62,7 @@ class Diagnostic:
     phase: Phase = Phase.PREFLIGHT
     launch: tuple[LaunchKind, LaunchCase] | None = None
     main_entry: MainEntry | None = None
+    bridge_receipt: BridgeObservation | None = None
 
 
 class Refused(Exception):
@@ -315,6 +317,17 @@ class Runner:
         # This describes only the private read immediately after opener failure.
         return MainEntry.UNOBSERVED
 
+    def observe_bridge(self, path, group, slot):
+        # execute() already required this exact path absent before the one launch.
+        # Inspect once, never claim, unlink, retry, or hand the decoded reply to the broker.
+        try:
+            raw, _ = safe_read(path, 0o600, PRIVATE_LIMIT)
+            decode_bridge(raw, group, self.nonce, self.group_nonces[group - 1],
+                          self.slot_nonces[slot - 1], self.seeds[slot])
+        except (OSError, Refused, ValueError, RecursionError):
+            return BridgeObservation.UNOBSERVED
+        return BridgeObservation.MATCHED
+
     def open_group(self, group):
         # Same one-shot Apple opener, stdio, environment and deadline as the
         # base fixture. Only a fixed failure enum ever leaves this boundary.
@@ -338,6 +351,7 @@ class Runner:
         self.diag.phase = Phase.PRE_LAUNCH
         self.diag.launch = None
         self.diag.main_entry = None
+        self.diag.bridge_receipt = None
         require(type(group) is int and group in GROUPS and group not in self.groups, "native_group")
         slot = 2 if group == 1 else group
         required = {1, 2} if group == 1 else {group}
@@ -356,8 +370,10 @@ class Runner:
             # A valid existing host marker says more than the opener did.
             if self.diag.phase is Phase.LAUNCH:
                 self.diag.launch = (open_failure, LAUNCH_CASES[group])
-                if group == ENTRY_GROUP and open_failure is LaunchKind.NONZERO:
-                    self.diag.main_entry = self.observe_main_entry(entry_was_absent)
+                if open_failure is LaunchKind.NONZERO:
+                    if group == ENTRY_GROUP:
+                        self.diag.main_entry = self.observe_main_entry(entry_was_absent)
+                    self.diag.bridge_receipt = self.observe_bridge(sent, group, slot)
             raise checked.Failed("launch bounded signed proposal fixture did not pass")
         self.diag.phase = Phase.POST_LAUNCH
         require(not os.path.lexists(self.root / "unexpected-write") and not
@@ -592,6 +608,8 @@ def main():
             base["launch"] = {"kind": kind.value, "case": group.value}
             if diagnostic.main_entry is not None:
                 base["launch"]["main_entry"] = diagnostic.main_entry.value
+            if diagnostic.bridge_receipt is not None:
+                base["launch"]["bridge_receipt"] = diagnostic.bridge_receipt.value
         code = 1
     else:
         base.update(status="verified", observations=verified, binary_sha256=hashes)

@@ -182,10 +182,8 @@ class OfflineFixtureTests(unittest.TestCase):
                                nonce=nonce, fixture_lifecycle=True)
         # Satisfy the existing fixture classifier so every negative below tests
         # the extra host gate instead of failing earlier on process/files/network.
-        probe = {**receipt["probe"], "status": "verified", "host_control": "passed",
-                 "control_observations": {"loopback_nonce_received": True},
-                 "modes": {name: {"status": "verified", "observations": {"observed": 1}}
-                           for name in ("read-only", "workspace-write")},
+        probe = {**receipt["probe"], "status": "verified",
+                 **json.loads((SRC / "tests/fixtures/linux-confinement-observations.json").read_text(encoding="utf-8")),
                  "lifecycle": {"schema": vm.LIFECYCLE_SCHEMA, "run": nonce, "status": "verified",
                                "facts": dict.fromkeys(vm.LIFECYCLE_FACTS, True)}}
         return run, dict(receipt, run=nonce, probe_exit=0, probe=probe)

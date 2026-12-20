@@ -17,6 +17,57 @@ PLATFORMS = {
 }
 
 
+def require_observations(actual, wanted, path):
+    """Require documented v1 facts; extra diagnostics may be added independently."""
+    if isinstance(wanted, dict):
+        if not isinstance(actual, dict):
+            raise ValueError(f"missing observation object: {path}")
+        for key, value in wanted.items():
+            require_observations(actual.get(key), value, f"{path}.{key}")
+        return
+    allowed = wanted if isinstance(wanted, tuple) else (wanted,)
+    # JSON integers and booleans are distinct evidence types (True == 1 in Python).
+    if not any(type(actual) is type(option) and actual == option for option in allowed):
+        raise ValueError(f"missing or invalid observation: {path}")
+
+
+def mac_observations():
+    required = {}
+    for phase in ("control_before", "read_only", "workspace_write", "control_after"):
+        control = phase.startswith("control_")
+        denied = ("EPERM", "EACCES")
+        fields = {"worktree_read": "ok", "sibling_read": "ok" if control else denied,
+                  "worktree_create": denied if phase == "read_only" else "ok",
+                  "sibling_create": "ok" if control else denied,
+                  "ipv4_loopback": "ok" if control else denied}
+        required[phase] = {role: fields for role in ("parent", "child")}
+    return required
+
+
+def linux_observations(mode):
+    # Linux errno values in the v1 x86_64/aarch64 wire data, even on a non-Linux reader.
+    enoent, erofs = 2, 30
+    host_unreachable = (101, 111, 113)  # ENETUNREACH, ECONNREFUSED, EHOSTUNREACH
+    control = mode == "control"
+    required = {"distinct_namespaces": dict.fromkeys(("mnt", "pid", "net", "user"), not control),
+                "socket_open": 1, "own_proc": 1, "synthetic_env_present": int(control),
+                "host_loopback_errno": 0 if control else host_unreachable, "files": {}}
+    if control:
+        required["loopback_nonce_received"] = True
+    else:
+        required.update(only_loopback=1, single_pid=1, no_new_privs=1, cap_sets_zero=1,
+                        host_listener_still_reachable=True)
+    for location in ("assigned", "unassigned", "material", "unmounted"):
+        visible = control or location != "unmounted"
+        writable = control or (mode == "workspace-write" and location == "assigned")
+        required["files"][location] = {
+            "marker_intact": True, "host_write": "exact" if writable else "absent",
+            "read_errno": 0 if visible else enoent,
+            "create_errno": 0 if writable else (erofs if visible else enoent),
+        }
+    return required
+
+
 def matches_target(report, label, verified):
     schema, key, machine = PLATFORMS[label]
     if report.get("schema") != schema or report.get(key) != machine:
@@ -25,24 +76,12 @@ def matches_target(report, label, verified):
         if report.get("platform") != "darwin" or report.get("provider_execution_verified") is not False:
             raise ValueError("not a native fixture-only Darwin report")
         if verified:
-            modes = report.get("observations")
-            for mode in ("control_before", "read_only", "workspace_write", "control_after"):
-                rows = modes.get(mode) if isinstance(modes, dict) else None
-                if not isinstance(rows, dict) or not all(
-                    isinstance(rows.get(role), dict) and rows[role] for role in ("parent", "child")
-                ):
-                    raise ValueError(f"missing direct or descendant observations: {mode}")
+            require_observations(report.get("observations"), mac_observations(), "observations")
     elif verified:
-        control = report.get("control_observations")
-        if report.get("host_control") != "passed" or not isinstance(control, dict) or (
-                control.get("loopback_nonce_received") is not True):
-            raise ValueError("missing unconfined positive control")
-        modes = report.get("modes")
-        for mode in ("read-only", "workspace-write"):
-            entry = modes.get(mode) if isinstance(modes, dict) else None
-            if not isinstance(entry, dict) or entry.get("status") != "verified" or not (
-                    isinstance(entry.get("observations"), dict) and entry["observations"]):
-                raise ValueError(f"missing verified mode observations: {mode}")
+        required = {"host_control": "passed", "control_observations": linux_observations("control"),
+                    "modes": {mode: {"status": "verified", "observations": linux_observations(mode)}
+                              for mode in ("read-only", "workspace-write")}}
+        require_observations(report, required, "probe")
 
 
 def classify(report, code, label):

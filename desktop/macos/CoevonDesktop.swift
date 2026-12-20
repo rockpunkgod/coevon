@@ -1114,6 +1114,40 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         }
     }
 
+    private func currentCheckLines(_ task: Object) -> [String] {
+        // Only the current redline evidence belongs in the acceptance report.
+        // task["tests"] is the separate test panel's cached command state.
+        let redlines = task["redlines"] as? Object
+        let running = task["running"].map { !($0 is NSNull) } ?? false
+        let state = running ? "waiting" : (redlines?["state"] as? String ?? "not recorded")
+        guard state == "ready", let rows = redlines?["rows"] as? [Object] else {
+            var lines = ["Current host checks: \(state). No verified project-test result."]
+            if state == "error", let error = redlines?["error"] as? String { lines.append(error) }
+            return lines
+        }
+        var lines = ["Current scope: \(redlines?["scope"] as? String ?? "not recorded")"]
+        var recorded = false
+        for row in rows {
+            let label: String
+            let title: String? = (row["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let result = row["result"] as? String ?? "not recorded"
+            // Keep the host title: the same test name can appear in more than one stage.
+            // A built-in map check has no project test name.
+            if let name = row["test"] as? String, !name.isEmpty {
+                recorded = recorded || result == "passed" || result == "failed"
+                label = "Project test · " + (title ?? name)
+            } else {
+                label = title ?? "Host check"
+            }
+            lines.append("\(label): \(result)")
+            if let outside = row["outside"] as? [String], !outside.isEmpty {
+                lines.append("Outside scope: " + outside.joined(separator: ", "))
+            }
+        }
+        if !recorded { lines.append("No verified project-test result.") }
+        return lines
+    }
+
     private func renderTasks() {
         let list = tasks.compactMap { row -> (String, String)? in
             guard let id = row["id"] as? String else { return nil }
@@ -1144,21 +1178,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 }
             }
         }
-        if let redlines = task["redlines"] as? Object {
-            lines.append("Host scope checks: \(redlines["scope"] as? String ?? redlines["state"] as? String ?? "Not recorded")")
-            for row in redlines["rows"] as? [Object] ?? [] {
-                let outside = (row["outside"] as? [String] ?? []).joined(separator: ", ")
-                lines.append("\(row["title"] as? String ?? "Check") — \(row["result"] as? String ?? "Not recorded")"
-                    + (outside.isEmpty ? "" : "\nOutside scope: " + outside))
-            }
-        } else { lines.append("Host scope checks: not recorded.") }
-        if let tests = task["tests"] as? [String: [Object]], !tests.isEmpty {
-            for stage in tests.keys.sorted() {
-                for test in tests[stage] ?? [] {
-                    lines.append("Host test · \(test["name"] as? String ?? stage): \(test["status"] as? String ?? "Not recorded")")
-                }
-            }
-        } else { lines.append("No host test recorded. Verify the behavior in a test environment before accepting it.") }
+        lines.append(contentsOf: currentCheckLines(task))
         if let changes = task["changes"] as? Object, let diff = changes["diff"] as? String, !diff.isEmpty {
             lines.append("Recorded Git diff preview" + (changes["truncated"] as? Bool == true ? " (truncated)" : "") + "\n" + diff)
         } else {
@@ -1233,6 +1253,39 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         evidence.performClick(nil)
         guard panel == .evidence && report.string.contains("src/api/orders.py:") && chosen == ["file:api/orders.py"] else {
             endSmoke(error: "source evidence missing or viewing it expanded permission")
+            return
+        }
+        // Synthetic read-only task states rendered in the actual report widget.
+        // No host request, worktree, or provider is involved.
+        let cached: Object = ["stage": [["name": "old-result", "status": "Passed"]]]
+        let builtIn: Object = ["title": "Internal map", "result": "passed", "test": NSNull()]
+        var fixture: Object = ["id": "report-fixture", "running": NSNull(), "tests": cached]
+        func shows(_ checks: Object, _ expected: String) -> Bool {
+            fixture["redlines"] = checks
+            task = fixture
+            show(.tasks)
+            return report.string.contains(expected) && !report.string.contains("old-result")
+                && !report.string.contains("Project test · Internal map")
+        }
+        let passed: Object = ["test": "checkout", "title": "Required test · Build · checkout", "result": "passed"]
+        let failed: Object = ["test": "checkout", "title": "Required test · Review · checkout", "result": "failed",
+                              "detail": "Unrendered fixture test detail"]
+        let ready: Object = ["state": "ready", "rows": [passed, failed, builtIn]]
+        let buildResult = "Project test · Required test · Build · checkout: passed"
+        let reviewResult = "Project test · Required test · Review · checkout: failed"
+        guard shows(["state": "checking", "rows": [failed]], "No verified project-test result"),
+              !report.string.contains(reviewResult),
+              shows(ready, reviewResult), report.string.contains(buildResult),
+              !report.string.contains("Unrendered fixture test detail"),
+              shows(["state": "ready", "rows": [["test": "checkout", "result": "passed"]]], "Project test · checkout: passed"),
+              shows(["state": "ready", "rows": [builtIn]], "No verified project-test result") else {
+            endSmoke(error: "the change report did not distinguish current project tests from cached or built-in checks")
+            return
+        }
+        fixture["running"] = ["role": "worker"]
+        guard shows(ready, "No verified project-test result"),
+              !report.string.contains(buildResult), !report.string.contains(reviewResult) else {
+            endSmoke(error: "a running task showed an acceptance result")
             return
         }
         endSmoke(error: nil)

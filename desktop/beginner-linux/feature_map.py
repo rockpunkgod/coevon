@@ -260,6 +260,46 @@ class Guide:
         )
 
 
+def change_report_checks(task):
+    """Current acceptance evidence, not the test panel's cached command results."""
+    redlines = task.get("redlines")
+    if not isinstance(redlines, dict):
+        redlines = {}
+    state = "waiting" if task.get("running") is not None else redlines.get("state")
+    rows = redlines.get("rows")
+    if state != "ready" or not isinstance(rows, list):
+        result = [f"Current host checks: {state or 'not recorded'}. No verified project-test result."]
+        if state == "error" and isinstance(redlines.get("error"), str):
+            result.append(redlines["error"])
+        return result
+    lines = [f"Current scope: {redlines.get('scope') or 'not recorded'}"]
+    recorded = False
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        # The host deliberately omits 'test' for its built-in map check.
+        name = row.get("test")
+        is_test = isinstance(name, str) and bool(name)
+        result = row.get("result") or "not recorded"
+        recorded = recorded or (is_test and result in ("passed", "failed"))
+        title = row.get("title")
+        if not isinstance(title, str) or not title:
+            title = name if is_test else "Host check"
+        # The host title carries stage context. A test name alone is ambiguous
+        # when more than one stage uses it.
+        label = f"Project test · {title}" if is_test else title
+        lines.append(f"{label}: {result}")
+        detail = row.get("detail")
+        if isinstance(detail, str) and detail and detail not in (title, result):
+            lines.append(detail)
+        outside = row.get("outside")
+        if isinstance(outside, list) and outside and all(isinstance(file, str) for file in outside):
+            lines.append("Outside scope: " + ", ".join(outside))
+    if not recorded:
+        lines.append("No verified project-test result.")
+    return lines
+
+
 def read_source(repo, file):
     """Open only a regular, bounded, non-symlink file beneath the bound repo."""
     parts = path_parts(file)
