@@ -315,14 +315,13 @@ pub fn overview(doc: &MapDocument, ws: &Workspace) -> Result<Value, String> {
     // Map flow edges point forward. Sequential layout alone is not evidence of a call.
     let mut consumers = vec![BTreeSet::new(); groups.len()];
     for edge in &links {
-        // A registration depends on its handler. Changing the registration
-        // path can also affect every caller of that handler.
-        if matches!(edge.kind, "map" | "mount") {
-            consumers[edge.from].insert(edge.to);
-        }
-        if edge.kind != "map" {
-            consumers[edge.to].insert(edge.from);
-        }
+        // A changed registration affects its mounted handlers and their
+        // callers. A handler edit must not climb back to a shared registration
+        // and make unrelated sibling routes appear affected.
+        match edge.kind {
+            "map" | "mount" => consumers[edge.from].insert(edge.to),
+            _ => consumers[edge.to].insert(edge.from),
+        };
     }
     for (idx, g) in groups.iter_mut().enumerate() {
         let mut pending = std::collections::VecDeque::from([idx]);
