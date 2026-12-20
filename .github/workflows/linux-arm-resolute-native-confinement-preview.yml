@@ -1,0 +1,224 @@
+name: ARM native confinement fixture on Ubuntu 26.04 (preview only)
+
+# A single same-policy fixture measurement on the stock runner, not a release gate.
+on:
+  push:
+    branches: [codex/coevon-native-max-20261218]
+    paths: [.github/workflows/linux-arm-resolute-native-confinement-preview.yml]
+
+permissions: {}
+
+jobs:
+  evidence:
+    if: >-
+      github.repository == 'rockpunkgod/coevon' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/codex/coevon-native-max-20261218' &&
+      github.event.repository.private == false &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.before == 'c88ce5fa1ea932a328c12fa780bfcba25c815ea5' &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 12
+    steps:
+      - name: Check existing stock prerequisites and verify the fixed fixture only if they are already present
+        timeout-minutes: 8
+        shell: bash
+        env:
+          PREVIOUS_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/bin:/bin LC_ALL=C
+          report() { printf 'COEVON_ARM64_CONFINEMENT=%s\n' "$1"; }
+          if [[ "${GITHUB_REPOSITORY:-}" != rockpunkgod/coevon || "${GITHUB_EVENT_NAME:-}" != push ||
+                "${GITHUB_REF:-}" != refs/heads/codex/coevon-native-max-20261218 ||
+                "${RUNNER_ENVIRONMENT:-}" != github-hosted || "${GITHUB_RUN_ATTEMPT:-}" != 1 ||
+                "${PREVIOUS_SHA:-}" != c88ce5fa1ea932a328c12fa780bfcba25c815ea5 ||
+                ! "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ ]]; then
+            report NOT_RUN_SCOPE_REJECTED
+            exit 1
+          fi
+          if ! work="$(mktemp -d "${RUNNER_TEMP:?}/coevon-stock-arm64.XXXXXXXX" 2>/dev/null)"; then
+            report NOT_RUN_SETUP_FAILED
+            exit 1
+          fi
+          trap 'rm -rf -- "$work" >/dev/null 2>&1' EXIT
+          stock_rc=0
+          /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$work" TMPDIR="$work" \
+            /usr/bin/python3 -I -B - "$work/stock.json" \
+            >"$work/preflight.stdout" 2>"$work/preflight.stderr" <<'STOCK' || stock_rc=$?
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import platform
+          import re
+          import stat
+          import subprocess
+          import sys
+
+          def read_tool(*args):
+              return subprocess.run(args, text=True, capture_output=True, timeout=6, check=True).stdout.strip()
+
+          def installed(package):
+              record = read_tool("/usr/bin/dpkg-query", "-W", "-f=${Status}\t${Architecture}\t${Version}", package)
+              state, arch, version = record.split("\t")
+              if state != "install ok installed" or arch != "arm64" or not version:
+                  raise ValueError("Required stock package is not installed in the correct architecture.")
+              if read_tool("/usr/bin/dpkg", "--verify", package):
+                  raise ValueError("Installed package did not match the stock package registry.")
+              return version
+
+          def root_executable(path, allow_symlink):
+              if not allow_symlink and path.is_symlink():
+                  raise ValueError("Expected the original stock executable, not a symlink.")
+              actual = path.resolve(strict=True)
+              info = actual.stat()
+              if (not actual.is_relative_to("/usr/bin") or not stat.S_ISREG(info.st_mode)
+                      or info.st_uid != 0 or bool(info.st_mode & 0o6022) or not os.access(path, os.X_OK)):
+                  raise ValueError("Not a protected, ordinary stock executable.")
+              return actual
+
+          def owner(path):
+              result = read_tool("/usr/bin/dpkg-query", "-S", str(path))
+              name, sep, target = result.partition(": ")
+              if not sep or target != str(path):
+                  raise ValueError("Executable is not matched by one installed stock package.")
+              return name.removesuffix(":arm64")
+
+          def fingerprint(path):
+              with path.open("rb") as f:
+                  return hashlib.file_digest(f, "sha256").hexdigest()
+
+          release = platform.freedesktop_os_release()
+          if (os.geteuid() == 0 or platform.machine() != "aarch64"
+              or tuple(release.get(k) for k in ("ID", "VERSION_ID", "VERSION_CODENAME")) !=
+                 ("ubuntu", "26.04", "resolute")
+              or read_tool("/usr/bin/dpkg", "--print-architecture") != "arm64"
+              or read_tool("/usr/bin/dpkg", "--audit")):
+              raise SystemExit(1)
+          try:
+              bwrap = root_executable(Path("/usr/bin/bwrap"), allow_symlink=False)
+              if owner(bwrap) != "bubblewrap":
+                  raise ValueError("Bubblewrap is not owned by the expected stock package.")
+              bwrap_version = installed("bubblewrap")
+          except (OSError, ValueError, subprocess.SubprocessError):
+              raise SystemExit(77)
+
+          try:
+              musl = Path("/usr/bin/musl-gcc")
+              # Match the fixed probe's existing search order; select no alternate manually.
+              if os.access(musl, os.X_OK):
+                  compiler = root_executable(musl, allow_symlink=True)
+                  if owner(compiler) != "musl-tools":
+                      raise ValueError("Unexpected stock compiler package.")
+                  compiler_version = installed("musl-tools")
+                  installed("musl-dev")
+              else:
+                  compiler = root_executable(Path("/usr/bin/cc"), allow_symlink=True)
+                  gcc = owner(compiler)
+                  if re.fullmatch(r"gcc-[0-9]+(?:-aarch64-linux-gnu)?", gcc) is None:
+                      raise ValueError("Unexpected stock compiler package.")
+                  compiler_version = installed(gcc)
+                  installed("libc6-dev")
+          except (OSError, ValueError, subprocess.SubprocessError):
+              raise SystemExit(78)
+
+          Path(sys.argv[1]).write_text(json.dumps({
+              "bubblewrap_version": bwrap_version,
+              "bubblewrap_sha256": fingerprint(bwrap),
+              "compiler_version": compiler_version,
+              "compiler_sha256": fingerprint(compiler),
+          }), encoding="ascii")
+          STOCK
+          case "$stock_rc" in
+            0) ;;
+            77) report NOT_RUN_STOCK_BWRAP_UNAVAILABLE_OR_UNVERIFIED; exit 77 ;;
+            78) report NOT_RUN_STOCK_STATIC_TOOLCHAIN_UNAVAILABLE_OR_UNVERIFIED; exit 77 ;;
+            *) report NOT_RUN_SETUP_FAILED; exit 1 ;;
+          esac
+
+          if ! /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$work" \
+            /bin/bash -euo pipefail -s -- "$work" "$PREVIOUS_SHA" "$GITHUB_SHA" \
+            >"$work/freeze.stdout" 2>"$work/freeze.stderr" <<'FREEZE'; then
+          work=$1
+          parent=$2
+          head=$3
+          frozen="$work/frozen"
+          mkdir "$work/git" "$work/git-home" "$frozen"
+          git_public() {
+            /usr/bin/env -i PATH=/usr/bin:/bin HOME="$work/git-home" LC_ALL=C \
+              GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+              GIT_ASKPASS=/bin/false GIT_ALLOW_PROTOCOL=https GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 \
+              /usr/bin/git -c credential.helper= -c http.followRedirects=false -C "$work/git" "$@"
+          }
+          git_public init -q
+          git_public fetch -q --no-tags --depth=1 https://github.com/rockpunkgod/coevon.git "$parent" "$head"
+          test "$(git_public cat-file -t "$parent")" = commit
+          test "$(git_public cat-file -t "$head")" = commit
+          parents="$(git_public cat-file commit "$head" | awk 'BEGIN { h=1 } /^$/ { h=0 } h && /^parent / {print}')"
+          test "$parents" = "parent $parent"
+          test "$(git_public diff --name-status --no-renames "$parent" "$head")" = \
+            $'A\t.github/workflows/linux-arm-resolute-native-confinement-preview.yml'
+          for path in tests/migration/linux_confinement.py tests/migration/linux_confinement_fixture.c \
+              packaging/unix/check_confinement_result.py; do
+            case "$path" in
+              tests/migration/linux_confinement.py) expected=6c68aced2e791e0d8b93da9d136c5181e6b6c1c5 ;;
+              tests/migration/linux_confinement_fixture.c) expected=4c2694bb719063322054498d83f333f3fde54a0e ;;
+              packaging/unix/check_confinement_result.py) expected=9174c876b76278adfe866e51b4036f74c459c979 ;;
+              *) exit 1 ;;
+            esac
+            read -r mode kind oid <<< "$(git_public ls-tree --format='%(objectmode) %(objecttype) %(objectname)' "$parent" -- "$path")"
+            test "$kind" = blob
+            test "$oid" = "$expected"
+            case "$mode" in 100644|100755) ;; *) exit 1 ;; esac
+            size="$(git_public cat-file -s "$oid")"
+            test "$size" -gt 0
+            test "$size" -le 65536
+            mkdir -p "$frozen/$(dirname "$path")"
+            git_public cat-file blob "$oid" > "$frozen/$path"
+            test "$(wc -c < "$frozen/$path")" -eq "$size"
+            chmod 0400 "$frozen/$path"
+          done
+          git_public hash-object --no-filters "$frozen/tests/migration/linux_confinement.py" \
+             "$frozen/tests/migration/linux_confinement_fixture.c" \
+             "$frozen/packaging/unix/check_confinement_result.py" > "$work/frozen-oids"
+          test "$(cat "$work/frozen-oids")" = $'6c68aced2e791e0d8b93da9d136c5181e6b6c1c5\n4c2694bb719063322054498d83f333f3fde54a0e\n9174c876b76278adfe866e51b4036f74c459c979'
+          FREEZE
+            report NOT_RUN_FIXTURE_PROVENANCE_UNVERIFIED
+            exit 1
+          fi
+
+          # The old public packaging validator is reused on private raw output.
+          # No raw bytes, paths, stderr, package data or CI summary are published.
+          rc=0
+          /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$work" TMPDIR="$work" \
+            /usr/bin/python3 -I -B "$work/frozen/tests/migration/linux_confinement.py" \
+            >"$work/probe.stdout" 2>"$work/probe.stderr" || rc=$?
+          if [[ ! -s "$work/probe.stdout" || "$(wc -c < "$work/probe.stdout")" -gt 16384 ]]; then
+            report NOT_VERIFIED_INVALID_OR_MISSING_RECEIPT
+            exit 1
+          fi
+          validator_rc=0
+          /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$work" TMPDIR="$work" \
+            /usr/bin/python3 -I -B "$work/frozen/packaging/unix/check_confinement_result.py" \
+            "$work/probe.stdout" "$rc" linux-arm64 \
+            >"$work/validator.stdout" 2>"$work/validator.stderr" || validator_rc=$?
+          if [[ "$rc" == 0 && "$validator_rc" == 0 ]]; then
+            report VERIFIED_FIXED_ARM64_FIXTURE_ONLY_PRODUCT_GATE_CLOSED
+            exit 0
+          fi
+          if [[ "$rc" == 77 && "$validator_rc" == 0 ]]; then
+            report NOT_VERIFIED_STOCK_RUNNER_UNSUPPORTED
+            exit 77
+          fi
+          if [[ "$rc" == 1 && "$validator_rc" == 1 ]] && \
+             grep -Fqx 'Confinement diagnostic: FAILED: fixture execution or an expected boundary did not match. Automated providers remain disabled.' "$work/validator.stdout"; then
+            report NOT_VERIFIED_FIXTURE_FAILED
+            exit 1
+          fi
+          report NOT_VERIFIED_INVALID_OR_MISSING_RECEIPT
+          exit 1
