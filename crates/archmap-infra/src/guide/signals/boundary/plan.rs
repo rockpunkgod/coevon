@@ -1,6 +1,6 @@
 //! The host owns the mandatory matrix. An agent can add concrete inputs or
 //! expectations, never replace a case, change a target or supply executable code.
-use super::{scan, Target};
+use super::{native, scan, Target};
 use serde::Serialize;
 use serde_json::{json, Value};
 use tree_sitter::{Node, Parser};
@@ -15,6 +15,8 @@ pub(super) struct Signature {
     pub source: std::ops::Range<usize>,
     #[serde(skip)]
     pub javascript: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub native: Option<native::Definition>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -180,6 +182,7 @@ fn extract(n: Node, src: &str, definition: Node) -> Option<Signature> {
         line: definition.start_position().row + 1,
         source: definition.byte_range(),
         javascript: func.kind() != "function_definition",
+        native: None,
     })
 }
 
@@ -199,6 +202,9 @@ pub(super) fn signature(
     let tree = parser
         .parse(src, None)
         .ok_or("Cannot parse selected file")?;
+    if let Some(language) = native::Language::of(&t.file) {
+        return native::signature(t, src, tree.root_node(), previous, language);
+    }
     if tree.root_node().has_error() {
         return Ok(None);
     }
@@ -233,6 +239,9 @@ pub(super) fn signature(
 }
 
 pub(super) fn generate(target: usize, sig: &Signature) -> Vec<Case> {
+    if let Some(def) = &sig.native {
+        return native::generate(target, def);
+    }
     // JSON numbers must survive the round-trip through the selected runtime.
     let (low, high) = if sig.javascript {
         (-9_007_199_254_740_991i64, 9_007_199_254_740_991i64)

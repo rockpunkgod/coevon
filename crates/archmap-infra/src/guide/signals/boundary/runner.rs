@@ -1,6 +1,6 @@
 //! Generate a bounded test file and data in a private worktree. Interpret only
 //! numbered case outcomes, never process logs or precomputed agent results.
-use super::{isolated, plan, Case, Signature, Target};
+use super::{isolated, native, plan, Case, Signature, Target};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -106,8 +106,10 @@ pub(super) fn execute(
     signatures: &[Option<Signature>],
     cases: &[Case],
     programs: &[Option<PathBuf>; 2],
+    compilers: &native::Compilers,
 ) -> Result<Vec<Value>, String> {
     let mut results = vec![Value::Null; cases.len()];
+    native::execute(root, targets, signatures, cases, compilers, &mut results)?;
     for (runtime, program) in programs.iter().enumerate() {
         let js = runtime == 1;
         let mut bindings = BTreeMap::<_, Vec<_>>::new();
@@ -117,7 +119,7 @@ pub(super) fn execute(
             let Some(sig) = &signatures[index] else {
                 continue;
             };
-            if js != isolated::javascript(Path::new(&t.file)) {
+            if sig.native.is_some() || js != isolated::javascript(Path::new(&t.file)) {
                 continue;
             }
             let mut tests = vec![];

@@ -13,12 +13,18 @@ internal sealed partial class SignalPanel
     bool bySelection;
     string? boundaryStep;
 
+    static bool BoundaryEligible(SignalNode n) => Eligible(n) || (n.Symbol.Length > 0 &&
+        Path.GetExtension(n.File) is ".c" or ".h" or ".cpp" or ".hpp" or ".cc" or ".cxx" or ".hh" or ".hxx" or ".rs");
+
     internal static UIElement BoundarySummary(BoundaryRun run)
     {
         var summary = Kit.Tone(run.Failed > 0 ? "danger" : run.Passed == run.Cases.Length && run.Skipped.Length == 0 ? "success" : "warn", run.Summary);
         AutomationProperties.SetAutomationId(summary, "BoundaryOutcome");
         AutomationProperties.SetName(summary, run.Summary);
-        return Kit.Column(4, summary, Kit.Hint(run.Source + " · " + Tr.T("boundary-cleaned")));
+        var column = Kit.Column(4, summary, Kit.Hint(run.Source + " · " + Tr.T("boundary-cleaned")));
+        if (run.GuardFailed > 0)
+            column.Children.Add(Kit.Hint(Tr.T("boundary-guard-count", ("count", run.GuardFailed))));
+        return column;
     }
 
     static UIElement CaseView(BoundaryCase test, int? primarySite = null)
@@ -31,7 +37,8 @@ internal sealed partial class SignalPanel
             AutomationProperties.SetName(values, test.Details);
         }
         var category = test.Category == "agent" ? "extra" : test.Category;
-        return Kit.Column(3, Kit.Tone(test.Tone, Tr.T("boundary-" + test.Status) + " · " + Tr.T("boundary-" + category)),
+        var issue = string.IsNullOrEmpty(test.Issue) || category == test.Issue ? "" : " · " + Tr.T("boundary-" + test.Issue);
+        return Kit.Column(3, Kit.Tone(test.Tone, Tr.T("boundary-" + test.Status) + " · " + Tr.T("boundary-" + category) + issue),
             values, Kit.Hint(test.BasisText));
     }
 
@@ -54,10 +61,11 @@ internal sealed partial class SignalPanel
     {
         if (string.IsNullOrEmpty(data.Report.Head)) return Kit.Tone("warn", Tr.T("boundary-git"));
         // The graph search also returns neighbours. Don't select them for execution.
-        var options = data.Report.Nodes.Where(n => Eligible(n) && (!bySelection || n.Steps.Any(shell.SelSet.Contains))).ToArray();
+        var options = data.Report.Nodes.Where(n => BoundaryEligible(n) && (!bySelection || n.Steps.Any(shell.SelSet.Contains))).ToArray();
         if (options.Length == 0) return Kit.Tone("warn", Tr.T("boundary-unsupported"));
         var choices = new Dictionary<int, CheckBox>();
         var content = Kit.Column(8, Kit.Hint(Tr.T("boundary-help")));
+        if (options.Any(n => !Eligible(n))) content.Children.Add(Kit.Hint(Tr.T("boundary-native")));
         if (bySelection)
         {
             var uncovered = shell.Sel.Where(id => !options.Any(n => n.Steps.Contains(id))).ToArray();
@@ -86,7 +94,7 @@ internal sealed partial class SignalPanel
         AutomationProperties.SetAutomationId(agent, "BoundaryAgent");
         content.Children.Add(agent);
         content.Children.Add(Kit.Hint(Tr.T(canAsk ? "boundary-provider" : "boundary-local")));
-        string? python = null, node = null;
+        string? python = null, node = null, clang = null, rustc = null;
         content.Children.Add(Kit.Disclosure(Tr.T("boundary-runtime"), () =>
         {
             var paths = Kit.Hint("");
@@ -97,11 +105,13 @@ internal sealed partial class SignalPanel
                 if (path == null) return true;
                 if (string.Equals(Path.GetFileName(path), "python.exe", StringComparison.OrdinalIgnoreCase)) python = path;
                 else if (string.Equals(Path.GetFileName(path), "node.exe", StringComparison.OrdinalIgnoreCase)) node = path;
-                else { paths.Text = Tr.T("signals-program"); return false; }
-                paths.Text = string.Join("\n", new[] { python, node }.Where(s => s != null));
+                else if (Path.GetFileName(path).ToLowerInvariant() is "clang.exe" or "clang++.exe") clang = path;
+                else if (string.Equals(Path.GetFileName(path), "rustc.exe", StringComparison.OrdinalIgnoreCase)) rustc = path;
+                else { paths.Text = Tr.T("boundary-tools"); return false; }
+                paths.Text = string.Join("\n", new[] { python, node, clang, rustc }.Where(s => s != null));
                 return true;
             }
-            return Kit.Column(4, Kit.Ghost("\uE8E5", Tr.T("changes-open-file"), Pick), paths);
+            return Kit.Column(4, Kit.Hint(Tr.T("boundary-tools")), Kit.Ghost("\uE8E5", Tr.T("changes-open-file"), Pick), paths);
         }));
         content.Children.Add(Kit.Tone("warn", Tr.T("boundary-consent")));
         async Task<bool> Run()
@@ -111,7 +121,7 @@ internal sealed partial class SignalPanel
             if (targets.Length is < 1 or > 16) { status.Text = Tr.T("boundary-count"); return false; }
             var ask = canAsk && agent.IsChecked == true;
             var request = JsonSerializer.Serialize(new {
-                head = data.Report.Head, compare = compare.IsChecked == true, python, node,
+                head = data.Report.Head, compare = compare.IsChecked == true, python, node, clang, rustc,
                 agent = ask ? new { provider = chat!.Provider, model = chat.Model, effort = string.IsNullOrEmpty(chat.Effort) ? null : chat.Effort } : null,
                 targets = targets.Select(n => new { n.File, n.Symbol, n.Line })
             }, HostClient.Json);

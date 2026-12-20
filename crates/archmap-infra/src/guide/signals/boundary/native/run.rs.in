@@ -1,0 +1,29 @@
+// Generated inside a disposable checkout. Print a bounded observation for
+// every call, even when checked Rust arithmetic panics.
+#[path = "@MODULE@"]
+mod coevon_selected;
+fn main() {
+    std::panic::set_hook(Box::new(|_| {}));
+    for id in [@IDS@] {
+        let record = match std::panic::catch_unwind(|| coevon_selected::coevon_test_one(id)) {
+            Ok(Ok(Some(n))) => format!("V {n}"),
+            Ok(Ok(None)) => String::from("N"),
+            Ok(Err(())) => String::from("E"),
+            Err(payload) => {
+                let reason = payload.downcast_ref::<String>().map(|s|s.as_str())
+                    .or_else(||payload.downcast_ref::<&str>().copied()).unwrap_or("");
+                let tag = if reason.contains("divide by zero") || reason.contains("divisor of zero") {
+                    "D"
+                } else if reason.contains("shift") && reason.contains("overflow") {
+                    "S"
+                } else if reason.contains("overflow") {
+                    "O"
+                } else {
+                    "P"
+                };
+                tag.to_owned()
+            }
+        };
+        println!("\n@MARK@ {id} {record}");
+    }
+}

@@ -369,11 +369,17 @@ public sealed class DetailsPane : UserControl
                 if (site.Missing) signals.Children.Add(Kit.Tone("warn", Tr.T("signals-missing")));
                 if (layer.Values.TryGetValue(site.Id, out var values))
                     foreach (var sample in values.Take(4)) signals.Children.Add(Kit.Mono(sample.Display));
-                foreach (var e in site.Events.Take(6))
+                foreach (var group in site.Events.GroupBy(e => (e.Kind, e.Key)).Take(6))
                 {
+                    var e = group.First();
                     var label = $"{SignalPanel.Kind(e.Kind)} · {e.Key}";
                     if (e.Kind is "read" or "write")
-                        signals.Children.Add(Kit.Ghost(null, label, () => _ = SignalPanel.Show(host, d, e.Key)));
+                    {
+                        var lines = group.Select(item => item.Line).Distinct().Order().ToArray();
+                        if (lines.Length > 1) label += $"  ×{lines.Length}";
+                        signals.Children.Add(Kit.Ghost(null, label, () => _ = SignalPanel.Show(host, d, e.Key),
+                            $"{site.File} · {string.Join(", ", lines.Take(16))}"));
+                    }
                     else signals.Children.Add(Kit.Tone(e.Risk ? "warn" : "neutral", label));
                 }
                 foreach (var link in layer.Report.Edges.Where(e => e.From == site.Id).Take(4))

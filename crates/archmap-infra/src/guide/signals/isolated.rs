@@ -40,8 +40,13 @@ pub(super) fn validate_files<'a>(
     for file in files {
         let path = Path::new(file);
         let js = javascript(path);
+        // A manual probe must remain restricted to its chosen interpreter.
+        let native = runtime.is_none() && super::boundary::native_source(file);
         if file.len() > 512
-            || (!js && !file.ends_with(".py"))
+            || file
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '"' | '<' | '>'))
+            || (!js && !file.ends_with(".py") && !native)
             || runtime.is_some_and(|want| want != js)
             || !tracked.contains(file.as_bytes())
             || !path.starts_with(scope)

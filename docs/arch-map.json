@@ -533,7 +533,7 @@
         {
           "id": "G10",
           "title": "框选链路，自动测试边界值",
-          "what": "在全图按住 Shift 框选步骤。Agent 和本地规则生成负数、零、空值、极值等用例，隔离运行并清理工作树。点失败节点核对输入、预期依据和实测结果。",
+          "what": "在全图按住 Shift 框选步骤。Agent 和本地规则为 Python、Node.js、C/C++ 和 Rust 生成边界用例，隔离运行并清理工作树。点失败节点核对输入、预期和实测值，可追查 IIO 换算的符号、溢出和除零问题。",
           "code": [
             "crates/archmap-infra/src/guide/signals/boundary/mod.rs",
             "crates/archmap-infra/src/guide/signals/boundary/plan.rs",
@@ -546,7 +546,19 @@
             "crates/archmap-infra/src/guide/signals/isolated.rs",
             "win/Model/Boundary.cs",
             "win/Views/SignalPanel.Boundary.cs",
-            "win/Views/SelectionBar.cs"
+            "win/Views/SelectionBar.cs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/mod.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/signature.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/harness.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/compile.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/checked.h",
+            "crates/archmap-infra/src/guide/signals/boundary/native/run.c.in",
+            "crates/archmap-infra/src/guide/signals/boundary/native/run.rs.in",
+            "crates/archmap-infra/src/guide/signals/boundary/native/iio.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/iio.h",
+            "crates/archmap-infra/src/guide/signals/boundary/native/kunit.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/tests.rs",
+            "tests/native_boundary_smoke.py"
           ],
           "anchors": [
             {
@@ -608,6 +620,66 @@
               "id": "a12",
               "kind": "file",
               "file": "win/Views/SelectionBar.cs"
+            },
+            {
+              "id": "a13",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/mod.rs"
+            },
+            {
+              "id": "a14",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/signature.rs"
+            },
+            {
+              "id": "a15",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/harness.rs"
+            },
+            {
+              "id": "a16",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/compile.rs"
+            },
+            {
+              "id": "a17",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/checked.h"
+            },
+            {
+              "id": "a18",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/run.c.in"
+            },
+            {
+              "id": "a19",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/run.rs.in"
+            },
+            {
+              "id": "a20",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/iio.rs"
+            },
+            {
+              "id": "a21",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/iio.h"
+            },
+            {
+              "id": "a22",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/kunit.rs"
+            },
+            {
+              "id": "a23",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/tests.rs"
+            },
+            {
+              "id": "a24",
+              "kind": "file",
+              "file": "tests/native_boundary_smoke.py"
             }
           ]
         }
@@ -3001,6 +3073,14 @@
         "G10"
       ],
       "note": "增加无需复现脚本的边界测试。在临时副本里测试所选函数，把失败用例和预期来源标回图上，结束后自动清理。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 19:26",
+      "ids": [
+        "G10"
+      ],
+      "note": "支持 C/C++ 与 Rust 整数边界测试，按 IIO 换算和已有断言核对结果，区分数值偏差与保护检查。",
       "by": "Codex"
     }
   ]

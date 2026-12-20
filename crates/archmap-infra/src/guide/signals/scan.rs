@@ -38,7 +38,7 @@ pub(in crate::guide) fn language(ext: &str) -> Option<tree_sitter::Language> {
             "cs" => tree_sitter_c_sharp::LANGUAGE,
             "rs" => tree_sitter_rust::LANGUAGE,
             "c" | "h" => tree_sitter_c::LANGUAGE,
-            "cpp" | "hpp" | "cc" | "cxx" => tree_sitter_cpp::LANGUAGE,
+            "cpp" | "hpp" | "cc" | "cxx" | "hh" | "hxx" => tree_sitter_cpp::LANGUAGE,
             "ts" | "mts" | "cts" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
             "tsx" => tree_sitter_typescript::LANGUAGE_TSX,
             "js" | "jsx" | "mjs" | "cjs" => tree_sitter_javascript::LANGUAGE,

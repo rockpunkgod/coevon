@@ -24,13 +24,30 @@ Windows 开发预览。在**功能地图**或**全图**点**排障**。静态查
 1. 在全图按住 **Shift** 拖动，框选可疑步骤。按住 **Ctrl + Shift** 拖动可以追加选择。点操作条上的**边界测试**，核对勾选的函数。图上相关的邻居会保留为线索，只有勾选的函数参与测试。也可以从排障搜索结果里展开**边界测试**。
 2. 点**确认生成并运行**。无需复现脚本。默认使用已选的对话模型，启用时会向模型提供项目代码，可能产生费用。Agent 根据函数说明、测试和其他约束提出输入与预期，宿主校验后生成测试文件。关闭 Agent、没有模型或模型未返回有效计划时仍会运行本地用例，结果栏标明生成方式。
 3. 结束后自动定位首个可映射的失败步骤。例如节点上的 `-1 → -1 ≠ 1` 表示输入为 `-1`、预期为 `-1`，实际返回了 `1`。悬停或点节点看完整输入和预期依据，展开**其余用例**查看该函数的其他结果。摘要统计整轮测试。没有地图定位的结果仍可在排障面板中看。
-4. 每次从当前 HEAD 新建临时工作树。默认在另一个临时工作树里用相同输入测试第一父提交，可取消勾选。每种解释器在每个副本中限时 30 秒。测试结束、失败或超时后会清理工作树和生成的文件。如遇清理失败，界面会显示目录。不会写入原项目或把生成的测试加入任务。
+4. 每次从当前 HEAD 新建临时工作树。默认在另一个临时工作树里用相同输入测试第一父提交，可取消勾选。每次编译或运行限时 30 秒。测试结束、失败或超时后会清理工作树和生成的文件。如遇清理失败，界面会显示目录。不会写入原项目或把生成的测试加入任务。
 
 **怎样判断失败。** 先采用能匹配到相同函数和输入的现有字面量断言，再使用 Agent 提出且能定位到仓库文件行的预期。找不到明确预期时，依次参照上一提交的可比结果和简单返回类型。显示的来源可以帮助核对依据。模型可能误解需求，历史差异也可能是有意的行为变化。返回类型只能检查类型。没有独立依据、只有无出处的推断或结果无法可靠比较时会标为**待核对**。解释器缺失、模块加载失败等会标为**未运行**。
 
-**覆盖范围。** 可同时选 1 至 16 个模块级 Python 和 Node.js 函数，支持常见异步函数和运行时能直接加载的 TypeScript。对 1 至 4 个简单形参逐一传入 `-1`、`0`、`null`（Python 为 `None`）、有符号 32 位整型上下界，以及 Python 的 64 位整型上下界或 JavaScript 的安全整数上下界。其余参数用简单占位值。Agent 可补充业务特有的边界值。用例分别调用所选函数，同一模块可能共享运行时状态。类方法、生成器、复杂签名以及名称可能含敏感信息的函数或参数会被跳过。
+**覆盖范围。** 可混选 1 至 16 个 Python、Node.js、C、C++ 和 Rust 函数。Python 和 Node.js 支持模块级函数、常见异步函数和运行时能直接加载的 TypeScript。脚本函数对 1 至 4 个简单形参逐一传入 `-1`、`0`、`null`（Python 为 `None`）、有符号 32 位整型上下界，以及 Python 的 64 位整型上下界或 JavaScript 的安全整数上下界。其余参数用简单占位值。Agent 可补充业务特有的边界值。用例分别调用所选函数，同一模块可能共享运行时状态。类方法、生成器、复杂签名以及名称可能含敏感信息的函数或参数会被跳过。
 
 **运行环境。** 使用可信的干净 Git 仓库和通过检查的 Windows Codex MXC 沙箱。自动从 PATH 查找 `python.exe`、`node.exe`，也可手动选择仓库外的解释器。模块会被加载并执行，测试进程禁用网络。不会安装依赖。返回的标量、异常类型和输入可能包含隐私，请使用模拟数据。过长的字符串、容器等只记录类型。清除叠层或重载地图即可移除窗口中的结果。
+
+### C、C++ 和 Rust 的整数边界
+
+框选方式与脚本函数相同。选中哪几个函数，就分别对它们调用测试。跨语言链路共用一次选择，各节点展示独立输入，无法从单元测试推断跨进程的真实调用顺序。
+
+- **选取签名。** 支持 1 至 4 个简单整数参数的 C 函数、C++ 自由函数（含具名命名空间）和 Rust 文件顶层函数。按声明生成 8、16、32 或 64 位整数。C/C++ 支持标准定宽类型及常见内核整数别名，宽度按 Windows 目标确定（例如 C 的 `long` 为 32 位）。Rust 支持 `Option<T>` 参数和返回值，也接受 `Result<T, E>` 和 `Result<Option<T>, E>` 返回值。`Ok` 取内层值，`Err` 只对比错误分支，不记录载荷。多重指针、缓冲区访问、重载、泛型、成员方法和依赖硬件的接口会跳过或标为未运行。
+- **生成输入。** 逐个参数检查零、正负一和类型上下界，再配对检查 `MIN / -1`、`MIN × -1`、`MAX × 2` 和符号组合。无符号参数只用非负值。只给可单值解引用的整数指针传空指针，给 Rust `Option` 传 `None`。Agent 补充的输入必须符合形参的类型和范围，模型只返回结构化数据。
+- **核对结果。** 可从项目里的 `assert`、`EXPECT_EQ`、`KUNIT_EXPECT_EQ`、`assert_eq!` 等提取匹配的字面量断言。实际值与有依据的非零预期符号相反时标明**符号翻转**。C/C++ 使用 Clang 整数检查，Rust 开启溢出检查并捕获 panic。除零、有符号溢出、非法移位、空指针解引用和未捕获异常均会显示为失败。缺少独立结果时，保护检查只要求不触发这类错误。摘要单列这部分失败数，需确认调用方是否允许这些输入。无符号回绕或隐式窄化可能出于设计，会提示核对。上一提交触发同一算术错误也不会据此判为通过。
+- **编译环境。** 需有仓库外的 LLVM Clang 和 LLD（C/C++）或带 rust-lld 的 rustc（Rust），并配置 Windows SDK、C/C++ 头文件与库的搜索路径。可以从已配置环境的开发者终端启动 Coevon。默认查找 PATH 和常见安装目录，可展开**解释器和编译器**指定可执行文件，或设置 `COEVON_CLANG` 和 `COEVON_RUSTC`。每个源文件在禁网沙箱里单独编译并运行，采用 GNU C17、C++17 或 Rust 2021。不会启动 CMake、Cargo、Kbuild 或安装依赖。无法独立编译或链接的文件标为**未运行**，其他可执行文件继续测试。
+
+### Linux IIO 换算示例
+
+在图上选中 `rescale_process_offset` 和 `rescale_process_scale`。识别出对应 C 函数签名时，Coevon 在工作树中用最小的结构体、常量和除法辅助函数编译选中的原函数体。只验证换算逻辑，不加载内核模块、不连接设备。此处的运算检查不能代替目标架构上的 KUnit 或硬件验证。
+
+例如 `offset=6`、`schan_off=1`、`scale=-1` 和 MICRO 的 `scale2=500000` 合起来表示 `−1.5`。预期为 `6 / (−1.5) + 1 = −3`。误读成 `−0.5` 会得到 `−11`。同一输入也会在 NANO 下用 `500000000` 验证。节点详情保留各字段、换算值和预期来源。
+
+优先核对同一源码范围内 `drivers/iio/test/iio-test-rescale.c` 的 `offset_cases`，匹配到明确的测试行时标出文件和行号。其余支持的换算用 128 位整数独立计算，再与返回类型及输出字段比较。对零分母、结果越界等没有确定数值预期的输入，先核对函数的允许范围。原仓库的测试文件只用于提取预期。
 
 ## 用已有脚本采样
 
@@ -74,11 +91,17 @@ $result = ($request | ConvertTo-Json -Depth 6 -Compress) |
 $result.cases | Where-Object status -eq 'failed' | ConvertTo-Json -Depth 6
 ```
 
-To opt in to model generation, set `$request.agent = @{ provider = 'codex'; model = $model }` before sending the request. Use the model ID selected in the app. Providers are `codex`, `claude` and `gemini`. The host accepts bounded JSON proposals only. It owns the mandatory cases, test files and runtime arguments. Optional `python` and `node` fields specify absolute interpreter paths. The request is limited to 16 KiB. Cases reference the zero-based index in `targets`. Check `status`, `basis`, `evidence`, `input`, `expected` and `actual`. An absent expectation is JSON `null`. An expected null return is `{"value":null}`. A successful CLI invocation returns the report even when cases fail. Check `success` for an all-pass result.
+To opt in to model generation, set `$request.agent = @{ provider = 'codex'; model = $model }` before sending the request. Use the model ID selected in the app. Providers are `codex`, `claude` and `gemini`. The host accepts bounded JSON proposals only. It owns the mandatory cases, test files and runtime arguments. Optional `python`, `node`, `clang` and `rustc` fields specify absolute executable paths outside the repository. The request is limited to 16 KiB. Cases reference the zero-based index in `targets`. Check `issue`, `status`, `basis`, `evidence`, `input`, `expected` and `actual`. An absent expectation is JSON `null`. An expected null return is `{"value":null}`. A successful CLI invocation returns the report even when cases fail. Check `success` for an all-pass result.
+
+For native targets, `guardFailed` counts the subset of failed cases with only a guard expectation (`basis: "checked"`). The value `{"kind":"guarded"}` requires a call to handle the input without an arithmetic fault or unhandled exception. `{"kind":"Err"}` denotes an explicit Rust error result. `basis: "iio"` identifies the independent rescale calculation. The runner never accepts compiler flags, code or a reproduction command from the model.
 
 Run the desktop regression in an interactive PowerShell 7.4+ session. Use `-Boundary` alone to verify generated tests, node values and cleanup without a model or script. Add `-Probe` to exercise the Python and Node runtimes and the full probe UI with synthetic data. Add `-Trace` to start from a traceback with a dependency frame instead of the button label.
 
 ```powershell
 ./packaging/windows/signals-smoke.ps1 -Desktop (Join-Path $publish 'coevon-desktop.exe') -Probe
 ./packaging/windows/signals-smoke.ps1 -Desktop (Join-Path $publish 'coevon-desktop.exe') -Boundary
+./packaging/windows/signals-smoke.ps1 -Desktop (Join-Path $publish 'coevon-desktop.exe') -Native
+python -B tests/native_boundary_smoke.py --cli (Join-Path $publish 'coevon.exe')
 ```
+
+The native smoke tests use disposable fixtures. Add `--timeout-test` to exercise cleanup after a timed-out Rust call and check that the C++ results remain available. To check local Linux revisions, pass `--iio-before <old-tree> --iio-after <fixed-tree>` to the Python smoke test. It expects the pre-fix driver and the revision with the matching MICRO and NANO KUnit rows. The desktop test also accepts `-Native -IioSource <old-iio-rescale.c>`.

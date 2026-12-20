@@ -1,7 +1,9 @@
 #Requires -Version 7.4
 # Private test profile, temporary Git repository, no model or user project.
-param([Parameter(Mandatory)][string]$Desktop, [switch]$Probe, [switch]$Trace, [switch]$Boundary)
+param([Parameter(Mandatory)][string]$Desktop, [switch]$Probe, [switch]$Trace, [switch]$Boundary, [switch]$Native, [string]$IioSource)
 $ErrorActionPreference = 'Stop'
+if ($IioSource) { $Native = $true }
+if ($Native) { $Boundary = $true }
 $exe = (Resolve-Path -LiteralPath $Desktop).Path
 $cli = Join-Path (Split-Path -Parent $exe) 'coevon.exe'
 $work = [IO.Directory]::CreateTempSubdirectory('coevon-signals-').FullName
@@ -46,6 +48,25 @@ if ($Boundary) {
     $changed = $code['api.py']
     $code['api.py'] = $changed.Replace('(-amount,)', '(amount,)')
 }
+if ($Native) {
+    # Standalone arithmetic regression or an explicitly supplied old Linux driver.
+    $arithmetic = @'
+int rescale_process_offset(struct rescale *rescale, int scale_type,
+    int scale, int scale2, int schan_off, int *val, int *val2) {
+    long long unit = (scale_type == IIO_VAL_INT_PLUS_MICRO) ? MICRO : NANO;
+    if (scale_type != IIO_VAL_INT_PLUS_MICRO && scale_type != IIO_VAL_INT_PLUS_NANO)
+        unit = 1;
+    *val = (rescale->offset * unit) / (scale * unit + scale2) + schan_off;
+    return IIO_VAL_INT;
+}
+'@
+    if ($IioSource) { $arithmetic = Get-Content -LiteralPath $IioSource -Raw }
+    $code = @{
+        'iio-rescale.c' = $arithmetic
+        'gain.cpp' = 'static int ratio(int n,int d) { return n/d; }'
+        'convert.rs' = 'fn amplify(x: i32, gain: i32) -> i32 { x*gain }'
+    }
+}
 foreach ($f in $code.Keys) { [IO.File]::WriteAllText((Join-Path $repo $f), $code[$f]) }
 $steps = [ordered]@{
     'shop.tsx:Buy' = '点击「立即支付」'
@@ -53,18 +74,26 @@ $steps = [ordered]@{
     'api.py:checkout' = '接收订单金额'
     'api.py:save' = '写入订单表'
 }
+if ($Native) {
+    $steps = [ordered]@{
+        'iio-rescale.c:rescale_process_offset' = '换算传感器偏移'
+        'gain.cpp:ratio' = '计算增益比'
+        'convert.rs:amplify' = '放大读数'
+    }
+}
 $index = 0
 $nodes = foreach ($item in $steps.Keys) {
     $index++
     @{id="A$index";title=$steps[$item];what=$item;code=@($item)}
 }
 $doc = @{schema=2;project='订单结算示例';repo=$repo;root='.';stages=@(@{id='A';name='支付';nodes=$nodes})}
+if ($Native) { $doc.project = 'IIO 边界测试示例'; $doc.stages[0].name = '传感器换算' }
 [IO.File]::WriteAllText($map, (ConvertTo-Json $doc -Depth 8))
 git -C $repo init -q
 git -C $repo -c core.autocrlf=false add .
 git -C $repo -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgSign=false commit -qm fixture
 if ($LASTEXITCODE) { throw "Cannot prepare $work" }
-if ($Boundary) {
+if ($Boundary -and !$Native) {
     [IO.File]::WriteAllText("$repo/api.py", $changed)
     git -C $repo -c core.autocrlf=false add -- api.py
     git -C $repo -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgSign=false commit -qm regression
@@ -72,7 +101,12 @@ if ($Boundary) {
 }
 & $cli --map $map --repo $repo check | Out-Null
 if ($LASTEXITCODE) { throw "Invalid fixture map in $work" }
-if ($Boundary) {
+if ($Native) {
+    $selected = '' | & $cli --map $map --repo $repo signals --step A1 --step A2 --step A3 | ConvertFrom-Json
+    $watch = @($selected.nodes | Where-Object { $_.symbol -in 'rescale_process_offset','ratio','amplify' })
+    $site = $watch | Where-Object symbol -eq 'rescale_process_offset' | Select-Object -First 1
+    if ($watch.Count -ne 3 -or $site.steps -notcontains 'A1') { throw "Missing native steps in $work" }
+} elseif ($Boundary) {
     $selected = '' | & $cli --map $map --repo $repo signals --step A3 --step A4 | ConvertFrom-Json
     $site = $selected.nodes | Where-Object symbol -eq 'checkout' | Select-Object -First 1
     if ($site.steps -notcontains 'A3') { throw "Missing checkout step in $work" }
@@ -90,7 +124,7 @@ if ($Probe) {
     }
 }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
-$seconds = if ($Boundary) { 24 } elseif ($Probe) { 23 } else { 12 }
+$seconds = if ($Native) { 35 } elseif ($Boundary) { 24 } elseif ($Probe) { 23 } else { 12 }
 $settings = @{
     ARCHMAP_LANGUAGE='zh-CN'; ARCHMAP_SHOT_DELAY=($seconds * 1000).ToString()
     ARCHMAP_DESKTOP_STATE="$work\state\workspace.json"; ARCHMAP_DATA_DIR="$work\data"
@@ -98,7 +132,8 @@ $settings = @{
     ARCHMAP_LEGACY_DATA_DIR="$work\legacy"; ARCHMAP_CLI=$null; ARCHMAP_HOST=$null
 }
 $argsList = @('--map', """$map""", '--repo', """$repo""", '--shot', """$shot""", '--size', '1440x900','--view','graph')
-if ($Boundary) { $argsList += @('--select','A3,A4') }
+if ($Native) { $argsList += @('--select','A1,A2,A3') }
+elseif ($Boundary) { $argsList += @('--select','A3,A4') }
 $app = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -Environment $settings -ArgumentList $argsList
 $until = [DateTime]::UtcNow.AddSeconds($seconds)
 do {
@@ -123,8 +158,10 @@ $invoke = [System.Windows.Automation.InvokePattern]::Pattern
 if ($Boundary) {
     (Wait-SignalControl 'SelectionBoundary').GetCurrentPattern($invoke).Invoke()
     $toggle = [System.Windows.Automation.TogglePattern]::Pattern
-    foreach ($line in 6,10) {
-        $control = Wait-SignalControl "BoundaryWatch-api.py-$line"
+    $ids = if ($Native) { $watch | ForEach-Object { "BoundaryWatch-$($_.file)-$($_.line)" } }
+        else { "BoundaryWatch-api.py-6","BoundaryWatch-api.py-10" }
+    foreach ($controlId in $ids) {
+        $control = Wait-SignalControl $controlId
         if ($control.GetCurrentPattern($toggle).Current.ToggleState -ne 'On') { throw 'Missing selection' }
     }
     # Exercise the offline generator. Never use the operator's model account.
@@ -133,9 +170,14 @@ if ($Boundary) {
     if ($agent.Current.ToggleState -ne 'Off') { throw 'Agent was not disabled' }
     (Wait-SignalControl 'BoundaryRun').GetCurrentPattern($invoke).Invoke()
     $summary = (Wait-SignalControl 'BoundaryOutcome').Current.Name
-    if ($summary -notmatch '通过 2 .*失败 12 .*待核对 0 .*未运行 0') { throw "Unexpected results $summary in $work" }
     $detail = (Wait-SignalControl "BoundaryFirst-$($site.id)").Current.Name
-    if ($detail -notmatch '输入\s+\{\s*"value"\s*:\s*-1\s*\}\s+预期\s+-1\s+实际\s+1') { throw "Unexpected node outcome $detail in $work" }
+    if ($Native) {
+        if ($summary -notmatch '失败 [1-9]\d* .*未运行 0' -or $summary -match '跳过函数' -or
+            $detail -notmatch 'IIO\s+-1\.5\s+预期\s+-3\s+实际\s+-11') { throw "Unexpected native outcomes $summary $detail in $work" }
+    } else {
+        if ($summary -notmatch '通过 2 .*失败 12 .*待核对 0 .*未运行 0') { throw "Unexpected results $summary in $work" }
+        if ($detail -notmatch '输入\s+\{\s*"value"\s*:\s*-1\s*\}\s+预期\s+-1\s+实际\s+1') { throw "Unexpected node outcome $detail in $work" }
+    }
     if ((git -C $repo status --porcelain) -or @(git -C $repo worktree list).Count -ne 1) { throw 'Boundary worktree left behind' }
 } else {
     (Wait-SignalControl 'SignalsBtn').GetCurrentPattern($invoke).Invoke()
@@ -172,6 +214,6 @@ $pattern = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::
 if ($pattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) {
     $pattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
 }
-if (!$app.WaitForExit(32000) -or $app.ExitCode -ne 0 -or !(Test-Path -LiteralPath $shot)) { throw "Missing screenshot in $work" }
+if (!$app.WaitForExit(43000) -or $app.ExitCode -ne 0 -or !(Test-Path -LiteralPath $shot)) { throw "Missing screenshot in $work" }
 if ((Get-Item -LiteralPath $shot).Length -lt 4096) { throw "Blank or minimized screenshot in $work" }
 Write-Output $shot

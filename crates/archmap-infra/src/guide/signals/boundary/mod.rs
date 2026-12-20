@@ -2,6 +2,7 @@
 //! come from independent evidence. Current outputs never become their own oracle.
 mod agent;
 mod assertions;
+mod native;
 mod plan;
 mod runner;
 
@@ -30,6 +31,12 @@ struct Request {
     agent: Option<agent::Config>,
     python: Option<PathBuf>,
     node: Option<PathBuf>,
+    clang: Option<PathBuf>,
+    rustc: Option<PathBuf>,
+}
+
+pub(super) fn native_source(file: &str) -> bool {
+    native::Language::of(file).is_some()
 }
 
 fn source(root: &Path, file: &str) -> Option<String> {
@@ -62,6 +69,7 @@ fn equivalent(expected: &Value, actual: &Value) -> bool {
                 && a.as_f64()
                     .is_some_and(|n| n.abs() <= 9_007_199_254_740_991.0);
         }
+        return false;
     }
     expected == actual
 }
@@ -69,7 +77,38 @@ fn equivalent(expected: &Value, actual: &Value) -> bool {
 fn comparable(outcome: &Value) -> bool {
     outcome.get("value").is_some()
         || outcome.get("exception").is_some()
-        || outcome["kind"] == "undefined"
+        || matches!(outcome["kind"].as_str(), Some("undefined" | "Err"))
+}
+
+fn problem(outcome: &Value) -> Option<&'static str> {
+    match outcome["exception"].as_str()? {
+        "DivisionByZero" => Some("divzero"),
+        "IntegerOverflow" => Some("overflow"),
+        "InvalidShift" => Some("shift"),
+        "NullDereference" => Some("nullaccess"),
+        "Panic" | "Throw" => Some("panic"),
+        _ => None,
+    }
+}
+
+fn opposite_sign(expected: &Value, actual: &Value) -> bool {
+    fn negative(outcome: &Value) -> Option<bool> {
+        let value = &outcome["value"];
+        if let Some(n) = value.as_f64() {
+            return (n != 0.0).then_some(n < 0.0);
+        }
+        let a = value["val"].as_i64()?;
+        let b = value["val2"].as_i64()?;
+        match value["format"].as_str()? {
+            "MICRO" | "NANO" if a != 0 || b != 0 => Some(a < 0 || b < 0),
+            "FRACTIONAL" if a != 0 && b != 0 => Some((a < 0) ^ (b < 0)),
+            "LOG2" if a != 0 => Some(a < 0),
+            _ => None,
+        }
+    }
+    negative(expected)
+        .zip(negative(actual))
+        .is_some_and(|(a, b)| a != b)
 }
 
 fn judge(
@@ -84,30 +123,44 @@ fn judge(
         expected: json!({"kind":kind}),
         evidence: None,
     });
-    let prior_result = prior.filter(|_| comparable(before)).map(|id| Expectation {
-        basis: "previous",
-        expected: before.clone(),
-        evidence: Some(id.chars().take(10).collect()),
+    let native = sig.native.is_some();
+    let fault = native.then(|| problem(actual)).flatten();
+    let prior_result = prior
+        .filter(|_| comparable(before) && (!native || problem(before).is_none()))
+        .map(|id| Expectation {
+            basis: "previous",
+            expected: before.clone(),
+            evidence: Some(id.chars().take(10).collect()),
+        });
+    let explicit = case.expected.as_ref().filter(|v| {
+        v.basis != "agent" || (v.evidence.is_some() && !(native && problem(&v.expected).is_some()))
     });
-    let explicit = case
-        .expected
-        .as_ref()
-        .filter(|v| v.basis != "agent" || v.evidence.is_some());
+    let guard = fault.map(|_| Expectation {
+        basis: "checked",
+        expected: json!({"kind":"guarded"}),
+        evidence: None,
+    });
     let rule = explicit
         .or(prior_result.as_ref())
+        .or(guard.as_ref())
         .or(typed.as_ref())
         .or(case.expected.as_ref());
+    let warning = native && actual.get("warning").is_some();
     let status = if actual.is_null() || actual.get("error").is_some() {
         "blocked"
+    } else if fault.is_some() {
+        "failed"
     } else if let Some(rule) = rule {
+        let matches = equivalent(&rule.expected, actual);
         if (rule.basis == "type"
             && (actual.get("exception").is_some() || case.args.iter().any(Value::is_null)))
             || (rule.basis == "agent" && rule.evidence.is_none())
             || (rule.expected["value"].is_string() && actual["kind"] == "string")
             || (rule.expected["value"].is_number() && actual["kind"] == "largeInteger")
+            || (warning && matches && rule.basis == "previous")
         {
             "review"
-        } else if equivalent(&rule.expected, actual) {
+        } else if matches {
             "passed"
         } else {
             "failed"
@@ -121,7 +174,16 @@ fn judge(
         .cloned()
         .zip(case.args.iter().cloned())
         .collect();
-    json!({"target":case.target,"category":case.category,"input":input,
+    let issue = fault.or_else(|| {
+        if status == "failed" && rule.is_some_and(|r| opposite_sign(&r.expected, actual)) {
+            Some("sign")
+        } else if warning {
+            Some("conversion")
+        } else {
+            None
+        }
+    });
+    json!({"target":case.target,"category":case.category,"input":input,"issue":issue,
         "expected":rule.map(|e|&e.expected),"basis":rule.map(|e|e.basis).unwrap_or("unknown"),
         "evidence":rule.and_then(|e|e.evidence.as_ref()),"actual":actual,"status":status})
 }
@@ -148,6 +210,8 @@ pub fn run(ws: &Workspace, input: &str) -> Result<Value, String> {
     } else {
         None
     };
+    let compilers =
+        native::Compilers::new(&ws.repo, request.clang.as_deref(), request.rustc.as_deref());
     let programs = [
         runner::program(&ws.repo, false, request.python.as_deref()),
         runner::program(&ws.repo, true, request.node.as_deref()),
@@ -180,6 +244,7 @@ pub fn run(ws: &Workspace, input: &str) -> Result<Value, String> {
         } else {
             "local"
         };
+        native::apply_iio_contract(root, scope, targets, &sigs, &mut cases);
         // Existing assertions win even for extra, project-specific agent cases.
         assertions::infer(root, scope, targets, &mut cases);
         let before = if let Some(id) = prior.as_deref().filter(|_| !cases.is_empty()) {
@@ -192,15 +257,15 @@ pub fn run(ws: &Workspace, input: &str) -> Result<Value, String> {
                         isolated::validate_files(ws, base, std::iter::once(t.file.as_str()), None)
                             .ok()?;
                         let sig = plan::signature(t, &source(base, &t.file)?, true).ok()??;
-                        (sig.names == now.names).then_some(sig)
+                        (sig.names == now.names && sig.native == now.native).then_some(sig)
                     })
                     .collect::<Vec<_>>();
-                runner::execute(base, targets, &old, &cases, &programs)
+                runner::execute(base, targets, &old, &cases, &programs, &compilers)
             })?
         } else {
             vec![Value::Null; cases.len()]
         };
-        let results = runner::execute(root, targets, &sigs, &cases, &programs)?;
+        let results = runner::execute(root, targets, &sigs, &cases, &programs, &compilers)?;
         let rows = cases
             .iter()
             .enumerate()
@@ -213,11 +278,15 @@ pub fn run(ws: &Workspace, input: &str) -> Result<Value, String> {
             .collect::<Vec<_>>();
         let count = |s: &str| rows.iter().filter(|r| r["status"] == s).count();
         let failed = count("failed");
+        let guard_failed = rows
+            .iter()
+            .filter(|r| r["status"] == "failed" && r["basis"] == "checked")
+            .count();
         let blocked = count("blocked");
         let review = count("review");
         Ok(
             json!({"head":head,"previous":prior,"generator":mode,"proposals":proposals,
-            "passed":count("passed"),"failed":failed,"review":review,"blocked":blocked,
+            "passed":count("passed"),"failed":failed,"guardFailed":guard_failed,"review":review,"blocked":blocked,
             "skipped":skipped,"cases":rows,"cleaned":true,
             "success":failed==0 && blocked==0 && review==0 && skipped.is_empty() && !rows.is_empty()}),
         )

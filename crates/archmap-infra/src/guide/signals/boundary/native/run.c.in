@@ -1,0 +1,28 @@
+static void coevon_test_one(int coevon_id) {
+    coevon_note = 0;
+    switch (setjmp(coevon_recover)) {
+        case 1: COEVON_RECORD("D"); return;
+        case 2: COEVON_RECORD("O"); return;
+        case 3: COEVON_RECORD("S"); return;
+        case 4: COEVON_RECORD("Z"); return;
+        default: break;
+    }
+#ifdef __cplusplus
+    try {
+#endif
+    switch (coevon_id) {
+@CALLS@
+    }
+#ifdef __cplusplus
+    } catch (...) {
+        COEVON_RECORD("P");
+    }
+#endif
+}
+int main(void) {
+    const int ids[] = { @IDS@ };
+    for (unsigned i=0; i < sizeof(ids)/sizeof(ids[0]); ++i) {
+        coevon_test_one(ids[i]);
+    }
+    return 0;
+}

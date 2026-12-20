@@ -195,11 +195,14 @@ internal sealed partial class SignalPanel
             if (data.Missed.Count > 0) body.Children.Add(Kit.Tone("warn", Tr.T("signals-missed") + " · " +
                 string.Join(", ", data.Missed.Select(i => data.Nodes[i].Name))));
         }
-        if (r.Nodes.Any(Eligible))
+        if (r.Nodes.Any(BoundaryEligible))
         {
             var tests = Kit.Disclosure(Tr.T("boundary-title"), () => BoundaryEditor(data));
             AutomationProperties.SetAutomationId(tests, "SignalsBoundary");
             body.Children.Add(tests);
+        }
+        if (r.Nodes.Any(Eligible))
+        {
             var probe = Kit.Disclosure(Tr.T("signals-probe"), () => Probe(data));
             AutomationProperties.SetAutomationId(probe, "SignalsProbe");
             body.Children.Add(probe);

@@ -34,7 +34,7 @@ New projects open on the **Feature map**. Select the orders API to see which pag
 
 Build this branch to try the preview. [See the walkthrough, undo behavior and read-only editor setup](docs/feature-map.md#command-line-and-mcp).
 
-Open **Investigate** to trace a stack, URL or button label, inspect shared state and Git co-changes, or sample runtime values. On Windows, Shift-drag over a chain and choose **Boundary tests**. Coevon generates and runs cases in temporary Git worktrees, then shows each failure's input, expected and actual result on the map. No reproduction script is required. [See the CLI and MCP examples](docs/signals.md#cli-and-read-only-mcp).
+Open **Investigate** to trace a stack, URL or button label, inspect shared state and Git co-changes, or sample runtime values. On Windows, Shift-drag over a chain and choose **Boundary tests**. Coevon tests Python, Node.js, C/C++ and Rust functions in temporary Git worktrees. It checks signed values, overflow and division by zero, including Linux IIO rescale arithmetic. It shows each failure's input, expected and actual result on the map. No reproduction script is required. [See the CLI and MCP examples](docs/signals.md#cli-and-read-only-mcp).
 
 ## 🐧 Real-World Proof: Linux Kernel Maps & Upstream Patch
 

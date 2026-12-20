@@ -88,6 +88,7 @@ fn failed_review_blocked_and_undefined_are_distinct() {
         line: 1,
         source: 0..0,
         javascript: false,
+        native: None,
     };
     let mut c = plan::generate(0, &sig).remove(0);
     let actual = json!({"value":1});
