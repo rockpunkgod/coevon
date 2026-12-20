@@ -281,7 +281,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
     private var environment: [String: String]
     private var target: (repo: String, map: String)?
-    private var project: ProjectBinding?
+    private var firstMap: FirstMapIntake?, firstMapBindingTimer = false
+    private var firstMapNotice: (ProjectBinding, String)?
+    private var project: ProjectBinding?, hasBoundProject = false
+    private var projectMapEmpty: Bool?, firstMapReadOnly: ProjectBinding?
+    private var projectButtons: [NSButton] = []
     private var map: FeatureMap?, names: [String] = [], visible: [Int] = []
     private var load: GuideRead?, loadID = 0
     private var chosen: Set<String> = []
@@ -332,10 +336,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         host.onReady = { [weak self] in
             guard let self = self else { return }
             if let repo = self.options.repo, let map = self.options.map { self.open(repo: repo, map: map) }
-            else { self.setStatus("Open a repository and its existing map to begin. Nothing starts unlocked.") }
+            else { self.render(); self.setStatus("Open a source folder or choose an existing map. Nothing starts unlocked.") }
         }
         host.onLost = { [weak self] message in
             guard let self = self else { return }
+            self.firstMap = nil
+            self.firstMapBindingTimer = false
             self.loadID += 1
             self.load?.cancel()
             self.load = nil
@@ -391,10 +397,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         let open = ActionButton("Open Project…", id: "GuideOpen") { [weak self] in self?.pickProject() }
         let refresh = ActionButton("Reload", id: "GuideReload") { [weak self] in self?.reloadCurrent() }
         let taskButton = ActionButton("Change Reports", id: "GuideReports") { [weak self] in
-            self?.panel = .tasks
-            self?.render()
-            self?.request("refreshTasks")
+            guard let self = self, self.firstMap == nil else { return }
+            self.panel = .tasks
+            self.render()
+            self.request("refreshTasks")
         }
+        projectButtons = [open, refresh, taskButton]
         let toolbar = NSStackView(views: [heading, spacer, taskButton, refresh, open])
         toolbar.spacing = 8
         main.addArrangedSubview(toolbar)
@@ -513,7 +521,30 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         refreshTable()
     }
 
+    private func hostMapEmpty(_ payload: Object?) -> Bool? {
+        guard let mapState = payload?["mapState"] as? Object, let empty = mapState["empty"] as? NSNumber,
+              CFGetTypeID(empty) == CFBooleanGetTypeID() else { return nil }
+        return empty.boolValue
+    }
+
+    private var mayEditMap: Bool {
+        guard let binding = project else { return false }
+        return FirstMapIntake.Disposition.permitsChanges(hostEmpty: projectMapEmpty, explicitlyReadOnly: firstMapReadOnly == binding)
+    }
+
     private func state(_ scope: String, _ value: Any) {
+        if let intake = firstMap, scope == "project" || scope == "creating" {
+            if scope == "project" {
+                let data = value as? Object
+                intake.project = data.flatMap { try? decode(ProjectBinding.self, $0) }
+                intake.name = data?["name"] as? String
+                intake.hostEmpty = hostMapEmpty(data)
+            } else if let object = value as? Object, let frame = try? decode(FirstMapIntake.Frame.self, object) {
+                intake.observe(frame)
+            }
+            reconcileFirstMap()
+            return
+        }
         switch scope {
         case "project":
             guard let target = target, let payload = value as? Object,
@@ -530,8 +561,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 }
                 return
             }
-            guard bound != project else { return }
+            let previousEmpty = projectMapEmpty
+            projectMapEmpty = hostMapEmpty(payload)
+            guard bound != project else {
+                if previousEmpty != projectMapEmpty {
+                    if !mayEditMap { chosen.removeAll() }
+                    refreshTable()
+                    render()
+                }
+                return
+            }
             project = bound
+            hasBoundProject = true
             let name = payload["name"] as? String ?? ""
             heading.stringValue = name.isEmpty ? "Feature Map" : "Feature Map · \(name)"
             heading.toolTip = name
@@ -567,6 +608,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func request(_ method: String, _ params: Object = [:], then: ((Any) -> Void)? = nil) {
+        guard firstMap == nil else { return }
         host.call(method, params) { [weak self] result in
             guard let self = self else { return }
             switch result {
@@ -576,8 +618,124 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         }
     }
 
+    // Cold-start entry only. Switching an already-open project retains the external
+    // map picker and never silently starts a scan.
+    private func pickFirstMapSource() {
+        guard canStartFirstMap else { return }
+        let picker = NSOpenPanel()
+        picker.title = "Open a Source Folder"
+        picker.prompt = "Choose Source Folder"
+        picker.canChooseFiles = false
+        picker.canChooseDirectories = true
+        picker.allowsMultipleSelection = false
+        picker.beginSheetModal(for: window) { [weak self] response in
+            guard let self = self, self.canStartFirstMap, response == .OK, let url = picker.url else { return }
+            let source = url.resolvingSymlinksInPath().standardizedFileURL
+            let conventional = source.appendingPathComponent("docs/arch-map.json")
+            if FileManager.default.fileExists(atPath: conventional.path) {
+                self.open(repo: source.path, map: conventional.path)
+                return
+            }
+            let alert = NSAlert()
+            alert.messageText = "Open or draft the first map?"
+            alert.informativeText = "\(source.path)\n\nIf Coevon already keeps a map for this folder, it will reopen it. Otherwise the local service reads the source and saves a draft in Coevon’s data folder, not the checkout. No model starts. To use an existing JSON elsewhere, cancel and choose Open Project."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Create Offline Draft")
+            alert.beginSheetModal(for: self.window) { [weak self] choice in
+                guard let self = self, self.canStartFirstMap, choice == .alertSecondButtonReturn else { return }
+                self.beginFirstMap(source: source.path)
+            }
+        }
+    }
+
+    private var showsFirstMapEntry: Bool {
+        // target can be only an unbound JSON for Reload after a failed open.
+        // A previously bound session is not a new session, even if a switch failed.
+        !hasBoundProject && project == nil && !options.smoke
+    }
+
+    private var canStartFirstMap: Bool {
+        host.ready && showsFirstMapEntry && firstMap == nil && !opening && !actionPending && !preparing && review == nil
+    }
+
+    private func beginFirstMap(source: String) {
+        guard canStartFirstMap else { return }
+        let intake = FirstMapIntake(source: source)
+        firstMap = intake
+        firstMapBindingTimer = false
+        firstMapNotice = nil
+        panel = .plan
+        render()
+        setStatus("Requesting the local draft…")
+        watchFirstMap(intake, .scan, after: 120)
+        host.call("createMap", ["repo": source, "aside": false]) { [weak self] result in
+            guard let self = self, self.firstMap === intake else { return }
+            switch result {
+            case .success(let value):
+                guard let object = value as? Object, let reply = try? decode(FirstMapIntake.Reply.self, object) else {
+                    self.endFirstMap("The service did not identify the first map.")
+                    return
+                }
+                intake.reply = reply
+                self.reconcileFirstMap()
+            case .failure(let error):
+                self.endFirstMap(error.localizedDescription)
+            }
+        }
+    }
+
+    private func endFirstMap(_ message: String) {
+        firstMap = nil
+        firstMapBindingTimer = false
+        panel = .plan
+        render()
+        setStatus(message)
+    }
+
+    private func watchFirstMap(_ intake: FirstMapIntake, _ wait: FirstMapIntake.Wait, after seconds: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self, weak intake] in
+            guard let self = self, let intake = intake, self.firstMap === intake,
+                  intake.watchdogElapsed(wait) else { return }
+            self.render()
+        }
+    }
+
+    private func reconcileFirstMap() {
+        guard let intake = firstMap else { return }
+        switch intake.outcome {
+        case .closed(let message):
+            endFirstMap(message)
+        case .open(let bound, let notice, let disposition):
+            firstMap = nil
+            firstMapBindingTimer = false
+            firstMapNotice = (bound, notice)
+            if disposition != .available { firstMapReadOnly = bound }
+            target = (repo: bound.repo, map: bound.map)
+            // Feed the already verified snapshot through the ordinary binding gate.
+            // No second openProject, task, grant or review action is sent.
+            var payload = bound.wire
+            payload["name"] = intake.name
+            if let empty = intake.hostEmpty { payload["mapState"] = ["empty": empty] }
+            state("project", payload)
+        case .waiting:
+            if intake.stopRequested, !intake.stopSent, let id = intake.reply?.asked, id > 0,
+               intake.current?.state != "done" && intake.current?.state != "empty" && intake.current?.state != "failed" {
+                intake.stopSent = true
+                host.call("cancelCreateMap", ["asked": id]) { [weak self] result in
+                    guard let self = self, self.firstMap === intake else { return }
+                    if case .failure(let error) = result { self.setStatus(error.localizedDescription) }
+                }
+            }
+            if !firstMapBindingTimer && intake.awaitingProject {
+                firstMapBindingTimer = true
+                watchFirstMap(intake, .binding, after: 10)
+            }
+            render()
+        }
+    }
+
     private func pickProject() {
-        guard host.ready && !opening && !actionPending && !options.smoke else { return }
+        guard host.ready && !opening && !actionPending && firstMap == nil && !options.smoke else { return }
         let repoPicker = NSOpenPanel()
         repoPicker.title = "Choose the Git worktree"
         repoPicker.canChooseFiles = false
@@ -599,12 +757,13 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func open(repo: String, map: String) {
-        guard !opening, !actionPending, !preparing, review == nil else {
+        guard firstMap == nil, !opening, !actionPending, !preparing, review == nil else {
             setStatus("Close the current trial review before opening another project.")
             return
         }
         guard host.ready else { return }
         opening = true
+        firstMapNotice = nil
         loadID += 1
         load?.cancel()
         load = nil
@@ -634,7 +793,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func reloadCurrent() {
-        guard host.ready, !opening, !actionPending, !preparing, review == nil else { return }
+        guard host.ready, firstMap == nil, !opening, !actionPending, !preparing, review == nil else { return }
         guard let project = project else {
             if let target = target { open(repo: target.repo, map: target.map) }
             return
@@ -664,7 +823,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                     self.pinned = nil
                     self.refreshTable()
                     self.render()
-                    self.setStatus("Feature map loaded. Only the files you explicitly allow can enter a trial.")
+                    let notice = self.firstMapNotice.flatMap { $0.0 == project ? $0.1 : nil }
+                    self.setStatus(notice ?? "Feature map loaded. Only the files you explicitly allow can enter a trial.")
                     if self.options.smoke && !self.ranSmoke {
                         DispatchQueue.main.async { [weak self] in self?.runSmoke() }
                     }
@@ -704,7 +864,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     func numberOfRows(in tableView: NSTableView) -> Int { visible.count }
 
     private func rowStatus(_ group: FeatureMap.Group) -> String {
-        !group.grantable ? "Read only" : chosen.contains(group.id) ? "Allowed" : "Locked"
+        !mayEditMap || !group.grantable ? "Read only" : chosen.contains(group.id) ? "Allowed" : "Locked"
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -727,8 +887,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         }
         toggle.setContentCompressionResistancePriority(.required, for: .horizontal)
         toggle.setAccessibilityLabel("\(name): \(rowStatus(group))")
-        toggle.isEnabled = group.grantable && project != nil
-        toggle.contentTintColor = group.grantable ? (chosen.contains(group.id) ? .systemGreen : .systemRed) : .secondaryLabelColor
+        toggle.isEnabled = mayEditMap && group.grantable
+        toggle.contentTintColor = toggle.isEnabled ? (chosen.contains(group.id) ? .systemGreen : .systemRed) : .secondaryLabelColor
         let cell = NSTableCellView()
         let frame = NSStackView(views: [labels, toggle])
         frame.alignment = .centerY
@@ -751,7 +911,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func toggle(_ id: String) {
-        guard let map = map, let i = map.groups.firstIndex(where: { $0.id == id }),
+        guard mayEditMap, let map = map, let i = map.groups.firstIndex(where: { $0.id == id }),
               map.groups[i].grantable, project?.revision == map.revision, host.ready else { return }
         if !chosen.insert(id).inserted { chosen.remove(id) }
         focusedID = id
@@ -761,11 +921,13 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func show(_ panel: Panel) {
+        guard firstMap == nil else { return }
         self.panel = panel
         render()
     }
 
     private func showDetails() {
+        guard firstMap == nil else { return }
         drill = nil
         drillPath = []
         panel = .code
@@ -834,20 +996,55 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     private var goalText: String { goal.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func render() {
+        for button in projectButtons { button.isEnabled = firstMap == nil }
         for view in controls.arrangedSubviews { controls.removeArrangedSubview(view); view.removeFromSuperview() }
-        goal.isHidden = panel != .plan
+        goal.isHidden = panel != .plan || firstMap != nil || (map != nil && !mayEditMap)
         if let map = map {
             let c = map.coverage
             coverage.stringValue = "\(visible.count) of \(map.groups.count) features · \(c.parsed) read · \(c.skipped) skipped · \(c.unmatched) unmatched"
                 + (c.limited ? " · scan capped" : "")
         } else { coverage.stringValue = "Read-only relationships are hints, not permission to change another feature." }
+        if let intake = firstMap {
+            let stage = intake.current?.stage ?? "waiting for the local service"
+            let progress = intake.stopRequested ? "Waiting for the service to confirm the stop." :
+                "Reading \(intake.source)\n\(stage). Drafting starts no provider or task."
+            if let recovery = intake.recovery {
+                setReport("First Map", recovery.detail + " No map was opened here. A draft may already have been saved. Keep waiting, or close and reopen Coevon before trying again.")
+            } else {
+                setReport("First Map", progress)
+            }
+            addControl("Stop Draft", id: "GuideCancelFirstMap", enabled: !intake.stopRequested && !intake.awaitingProject) { [weak self] in
+                guard let self = self, self.firstMap === intake, !intake.stopRequested, !intake.awaitingProject else { return }
+                intake.stopRequested = true
+                self.watchFirstMap(intake, .stop, after: 15)
+                self.reconcileFirstMap()
+            }
+            if intake.recovery != nil {
+                // A timeout is not a stop receipt. Keep listening, and do not open a
+                // second project against this host while the outcome is unknown.
+                addControl("Close Window", id: "GuideCloseUnconfirmedFirstMap") { [weak self] in
+                    guard let self = self, self.firstMap === intake else { return }
+                    self.window.performClose(nil)
+                }
+            }
+            return
+        }
         if panel == .tasks { renderTasks(); return }
         if panel == .review { renderReview(); return }
         guard let map = map else {
-            setReport("Start with a map", "Open a project and an existing map JSON. This macOS preview does not draft the first map or start an AI provider.")
+            if showsFirstMapEntry {
+                setReport("Start with a map", "Choose a source folder to open its map or create an offline draft. Use Open Project for a map JSON stored elsewhere.")
+                addControl("Open Source Folder…", id: "GuideOpenSource", enabled: canStartFirstMap) { [weak self] in self?.pickFirstMapSource() }
+            } else {
+                setReport("Start with a map", "Use Open Project to choose an existing map JSON, or Reload to retry the current map.")
+            }
             return
         }
         if panel == .plan {
+            guard mayEditMap else {
+                setReport("Read-only Map", "An empty or retained draft is not ready for changes. You can inspect its details and evidence without selecting a scope or preparing a trial.")
+                return
+            }
             let scope = map.scope(for: chosen)
             var text = "All features are locked until you allow them. Affected features stay locked unless chosen explicitly."
             if !chosen.isEmpty {
@@ -885,7 +1082,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             let note = "Paths and positive line numbers are relative to the repository. Static discovery may miss dynamic paths or external systems."
             setReport("Evidence · \(names[i])", ([note] + (facts.isEmpty ? ["No relationship locations were recorded."] : facts) + group.files)
                 .joined(separator: "\n\n"))
-            if group.readOnlyFile != nil {
+            if mayEditMap && group.readOnlyFile != nil {
                 addControl("Add to Map…", id: "GuidePin", enabled: !actionPending && review == nil && !preparing && !options.smoke) { [weak self] in
                     self?.addFeature(i)
                 }
@@ -979,7 +1176,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func prepareTrial() {
-        guard !options.smoke, let bound = project, let map = map, map.revision == bound.revision,
+        guard !options.smoke, mayEditMap, let bound = project, let map = map, map.revision == bound.revision,
               !actionPending, !opening, !preparing else { return }
         if review != nil { show(.review); return }
         let requested = chosen
@@ -987,7 +1184,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         let note = goalText
         guard allow.canReview, !note.isEmpty, note.unicodeScalars.count <= 2000 else { return }
         let buildReview: () -> Void = { [weak self] in
-            guard let self = self, self.project == bound, self.chosen == requested,
+            guard let self = self, self.mayEditMap, self.project == bound, self.chosen == requested,
                   self.goalText == note, self.review == nil, !self.preparing, self.strict else { return }
             var params = bound.wire
             params["groups"] = requested.sorted()
@@ -1017,7 +1214,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         alert.addButton(withTitle: "Enable and Review")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self = self, response == .alertSecondButtonReturn,
-                  self.project == bound, self.chosen == requested, self.goalText == note,
+                  self.mayEditMap, self.project == bound, self.chosen == requested, self.goalText == note,
                   !self.actionPending, self.review == nil, !self.preparing else { return }
             self.request("setExtension", ["name": "strict", "on": true]) { _ in buildReview() }
         }
@@ -1067,7 +1264,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func addFeature(_ i: Int) {
-        guard let bound = project, let map = map, map.revision == bound.revision, map.groups.indices.contains(i),
+        guard mayEditMap, let bound = project, let map = map, map.revision == bound.revision, map.groups.indices.contains(i),
               let file = map.groups[i].readOnlyFile, !actionPending, !preparing, review == nil else { return }
         let alert = NSAlert()
         alert.messageText = "Add this file to the map?"
@@ -1079,7 +1276,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         alert.addButton(withTitle: "Add to Map")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self = self, response == .alertSecondButtonReturn,
-                  self.project == bound, self.map?.groups.indices.contains(i) == true,
+                  self.mayEditMap, self.project == bound, self.map?.groups.indices.contains(i) == true,
                   self.map?.groups[i].readOnlyFile == file, !self.actionPending, !self.preparing, self.review == nil else { return }
             let title = name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty, title.unicodeScalars.count <= 160 else {

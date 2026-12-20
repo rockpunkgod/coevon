@@ -965,7 +965,7 @@ class Window(Gtk.ApplicationWindow):
         self.report_target = self.report_pending = self.report_diff = self.report_export = None
         self.set_report(None)
 
-    def report_command(self, target, method, params, accept):
+    def report_command(self, target, method, params, accept, *, current=None):
         pending = (method, target, self.report_selection)
         self.report_pending = pending
         self.refresh_report()
@@ -974,7 +974,8 @@ class Window(Gtk.ApplicationWindow):
             if self.report_pending is not pending:
                 return
             self.report_pending = None
-            if self.selected_report_target() == target and self.report_selection == pending[2]:
+            if (self.selected_report_target() == target and self.report_selection == pending[2]
+                    and (current is None or current())):
                 if error is not None:
                     self.say(error)
                 else:
@@ -1022,8 +1023,6 @@ class Window(Gtk.ApplicationWindow):
         task, attempt, _, _ = key[1]
 
         def saved(result):
-            if self.current_export_key() != key:
-                return
             file = result.get("file") if isinstance(result, dict) else None
             if not isinstance(file, str) or not file.startswith("/") or not file.isprintable():
                 self.say("The host did not return a displayable export path. Inspect the task folder before trying again.")
@@ -1031,7 +1030,8 @@ class Window(Gtk.ApplicationWindow):
             # Display only: the host owns the destination and the file write.
             self.report_export = (key, file)
 
-        self.report_command(key[0], "exportTaskDiff", {"seen": {"task": task, "attempt": attempt}}, saved)
+        self.report_command(key[0], "exportTaskDiff", {"seen": {"task": task, "attempt": attempt}}, saved,
+                            current=lambda: self.current_export_key() == key)
 
     def set_report(self, data, preview=None, exported=None):
         if not data:
@@ -1057,10 +1057,10 @@ class Window(Gtk.ApplicationWindow):
             criteria = task_acceptance_lines(data)
             if criteria:
                 text += "\n\n" + "\n".join(criteria)
+            if exported:
+                text = "Last explicit export for this round (not a live diff):\n" + exported + "\n\n" + text
             if fields:
                 text += "\n\nTask details (not verification):\n" + json.dumps(fields, indent=2, ensure_ascii=False)
-            if exported:
-                text += "\n\nLast explicit export for this round (not a live diff):\n" + exported
             if preview:
                 text += "\n\n" + preview
         self.report.get_buffer().set_text(text.replace("\0", "␀"))

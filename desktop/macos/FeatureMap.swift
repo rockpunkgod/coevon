@@ -70,6 +70,130 @@ struct ProjectBinding: Decodable, Equatable {
     }
 }
 
+// createMap's answer and its state notifications are independent. Nothing becomes
+// the active project until this request, its selected source, and the opened map agree.
+final class FirstMapIntake {
+    struct Reply: Decodable {
+        var asked: Int? = nil
+        var opened: Bool? = nil
+        var repo: String? = nil
+    }
+    struct Frame: Decodable {
+        let asked: Int
+        let state: String
+        var repo: String? = nil
+        var source: String? = nil
+        var map: String? = nil
+        var opened: Bool? = nil
+        var aside: Bool? = nil
+        var stage: String? = nil
+        var problem: String? = nil
+    }
+    enum Disposition: Equatable {
+        case available, empty, retained
+
+        static func permitsChanges(hostEmpty: Bool?, explicitlyReadOnly: Bool) -> Bool {
+            // Empty Host maps may still contain editable-looking package modules.
+            hostEmpty == false && !explicitlyReadOnly
+        }
+    }
+    enum Outcome: Equatable {
+        case waiting
+        case open(ProjectBinding, String, Disposition)
+        case closed(String)
+    }
+    enum Wait: Equatable {
+        case scan, stop, binding
+
+        var detail: String {
+            switch self {
+            case .scan: return "The local service has not reported a draft result yet."
+            case .stop: return "The local service has not confirmed the stop."
+            case .binding: return "The local service has not confirmed the matching opened map."
+            }
+        }
+    }
+
+    let source: String
+    var reply: Reply?
+    var project: ProjectBinding?
+    var name: String?
+    var hostEmpty: Bool?
+    var stopRequested = false, stopSent = false
+    private(set) var recovery: Wait?
+    private var frames: [Int: Frame] = [:]
+
+    init(source: String) { self.source = source }
+    func observe(_ frame: Frame) {
+        guard frame.asked > 0, reply?.asked == nil || reply?.asked == frame.asked else { return }
+        // Before the RPC answer an older creating snapshot can also arrive.
+        if frames.count >= 4, frames[frame.asked] == nil, let oldest = frames.keys.min() {
+            frames.removeValue(forKey: oldest)
+        }
+        frames[frame.asked] = frame
+    }
+    var current: Frame? { (reply?.asked).flatMap { frames[$0] } }
+    var awaitingProject: Bool {
+        reply?.opened == true ||
+            (current?.opened == true && ["done", "empty", "failed"].contains(current?.state ?? ""))
+    }
+
+    // The watchdog offers a way out without turning an uncertain result into a
+    // cancellation, clearing the request's identity, or preempting a late receipt.
+    @discardableResult func watchdogElapsed(_ wait: Wait) -> Bool {
+        guard outcome == .waiting else { return false }
+        switch wait {
+        case .scan: guard !stopRequested, !awaitingProject else { return false }
+        case .stop: guard stopRequested, !awaitingProject else { return false }
+        case .binding: guard awaitingProject else { return false }
+        }
+        recovery = wait
+        return true
+    }
+
+    private func opened(_ project: ProjectBinding, _ message: String, _ disposition: Disposition) -> Outcome {
+        .open(project, stopRequested ? "The map opened before the service confirmed a stop. \(message)" : message, disposition)
+    }
+
+    var outcome: Outcome {
+        guard let reply = reply else { return .waiting }
+        let root = reply.repo ?? source
+        guard root.hasPrefix("/"), source.hasPrefix("/") else { return .closed("The service did not identify the source folder.") }
+        let r = URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let s = URL(fileURLWithPath: source).resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        guard s.starts(with: r) else { return .closed("The service returned a different checkout.") }
+        if reply.opened == true && reply.asked == nil {
+            // A fresh project notification plus this specific createMap reply: the host
+            // checked the saved map's exact source before reusing it.
+            guard let p = project, !p.revision.isEmpty, p.map.hasPrefix("/"),
+                  ProjectBinding.sameLocation(p.repo, root) else { return .waiting }
+            return opened(p, "Opened the existing map for this source folder.", .available)
+        }
+        guard let id = reply.asked, id > 0, reply.opened != true else { return .closed("The service did not identify the draft request.") }
+        guard let frame = frames[id] else { return .waiting }
+        switch frame.state {
+        case "reading", "stopping": return .waiting
+        case "cancelled": return .closed("Draft stopped by the service. No new map was opened.")
+        case "failed" where frame.opened != true: return .closed(frame.problem ?? "The first map could not be made.")
+        case "done", "empty", "failed": break
+        default: return .closed("The service returned an unknown draft outcome.")
+        }
+        guard frame.opened == true, frame.aside == false,
+              let repo = frame.repo, ProjectBinding.sameLocation(repo, root),
+              ProjectBinding.sameLocation(frame.source ?? repo, source),
+              let file = frame.map, file.hasPrefix("/") else {
+            return .closed("The draft did not open for the selected source. No map was adopted.")
+        }
+        guard let p = project, !p.revision.isEmpty, ProjectBinding.sameLocation(p.repo, repo),
+              ProjectBinding.sameLocation(p.map, file) else { return .waiting }
+        switch frame.state {
+        case "failed": return opened(p, frame.problem ?? "The new read failed. The earlier map was retained.", .retained)
+        case "empty": return opened(p, frame.problem ?? "No steps were found. This draft has not been reviewed.", .empty)
+        default: return opened(p, "First map drafted locally, not yet reviewed.", .available)
+        }
+    }
+}
+
 struct FeatureMap: Decodable {
     struct Group: Decodable {
         struct Route: Decodable {
@@ -245,6 +369,88 @@ enum FeatureMapSelfTest {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
         try check((try? SourcePreview.text(repo: canonical, file: "link.py", around: 1)) == nil, "symlink not followed")
         try check((try? SourcePreview.text(repo: canonical, file: "../order.py", around: 1)) == nil, "traversal unsupported")
+        let draftSource = "/cold/checkout/src", draftRepo = "/cold/checkout", draftPath = "/cold/state/map.json"
+        let bound = ProjectBinding(map: draftPath, repo: draftRepo, revision: "first")
+        let ack = FirstMapIntake.Reply(asked: 7, repo: draftRepo)
+        let done = FirstMapIntake.Frame(asked: 7, state: "done", repo: draftRepo, source: draftSource,
+                                        map: draftPath, opened: true, aside: false)
+        for early in [false, true] {
+            let intake = FirstMapIntake(source: draftSource)
+            if early { intake.project = bound; intake.observe(done) }
+            try check(intake.outcome == .waiting, "project and draft before ACK cannot open a map")
+            intake.reply = ack
+            if !early {
+                try check(intake.outcome == .waiting, "ACK alone cannot open a map")
+                intake.observe(.init(asked: 6, state: "cancelled"))
+                intake.project = bound
+                try check(intake.outcome == .waiting, "unrelated prior draft cannot complete a request")
+                intake.observe(done)
+            }
+            guard case .open(let opened, _, .available) = intake.outcome, opened == bound else {
+                throw DesktopError.message("Feature-map self-test: matched draft did not open")
+            }
+        }
+        let draft = FirstMapIntake(source: draftSource)
+        draft.reply = ack
+        draft.observe(done)
+        draft.project = .init(map: "/cold/state/other.json", repo: draftRepo, revision: "other")
+        try check(draft.outcome == .waiting, "wrong map from the same checkout cannot be adopted")
+        var wrong = done
+        wrong.source = "/cold/checkout/other"
+        draft.observe(wrong)
+        guard case .closed = draft.outcome else { throw DesktopError.message("mismatched source was not refused") }
+        draft.project = bound
+        draft.observe(.init(asked: 7, state: "stopping"))
+        try check(draft.outcome == .waiting, "stop requested is not stopped")
+        draft.observe(.init(asked: 7, state: "cancelled"))
+        guard case .closed = draft.outcome else { throw DesktopError.message("cancelled draft opened") }
+        draft.observe(.init(asked: 7, state: "failed", problem: "host failure"))
+        try check(draft.outcome == .closed("host failure"), "failed draft does not open an earlier map")
+        let kept: FirstMapIntake.Frame = .init(asked: 7, state: "failed", repo: draftRepo, source: draftSource, map: draftPath, opened: true, aside: false, problem: "retained prior map")
+        draft.observe(kept)
+        try check(draft.outcome == .open(bound, "retained prior map", .retained), "an explicitly retained map remains marked read-only")
+        let empty = FirstMapIntake(source: draftSource)
+        empty.reply = ack
+        let emptyFrame = FirstMapIntake.Frame(asked: 7, state: "empty", repo: draftRepo, source: draftSource,
+                                             map: draftPath, opened: true, aside: false)
+        empty.observe(emptyFrame)
+        try check(!empty.watchdogElapsed(.scan) && empty.watchdogElapsed(.binding) && empty.recovery == .binding,
+                  "empty terminal without matching project requires binding recovery, not scan recovery")
+        try check(empty.outcome == .waiting, "binding timeout must not open or discard an empty map")
+        empty.project = bound
+        try check(empty.outcome == .open(bound, "No steps were found. This draft has not been reviewed.", .empty),
+                  "confirmed empty draft stays distinct from editable work")
+        try check(!FirstMapIntake.Disposition.permitsChanges(hostEmpty: true, explicitlyReadOnly: false)
+                  && !FirstMapIntake.Disposition.permitsChanges(hostEmpty: nil, explicitlyReadOnly: false)
+                  && !FirstMapIntake.Disposition.permitsChanges(hostEmpty: false, explicitlyReadOnly: true)
+                  && FirstMapIntake.Disposition.permitsChanges(hostEmpty: false, explicitlyReadOnly: false),
+                  "host-confirmed nonempty map is necessary; an empty or retained outcome stays read-only")
+        let race = FirstMapIntake(source: draftSource)
+        race.reply = ack
+        race.observe(.init(asked: 7, state: "reading", stage: "listing"))
+        try check(!race.watchdogElapsed(.stop) && race.watchdogElapsed(.scan) && race.recovery == .scan,
+                  "long read exposes recovery without asking the service to stop")
+        race.stopRequested = true
+        race.stopSent = true
+        race.observe(.init(asked: 7, state: "stopping"))
+        try check(race.watchdogElapsed(.stop) && race.recovery == .stop && race.outcome == .waiting,
+                  "lost stop receipt exposes recovery without claiming cancellation")
+        race.project = bound
+        race.observe(done)
+        try check(race.outcome == .open(bound, "The map opened before the service confirmed a stop. First map drafted locally, not yet reviewed.", .available)
+                  && !race.watchdogElapsed(.stop), "completion can win the stop race and keeps its real outcome")
+        let recoveredStop = FirstMapIntake(source: draftSource)
+        recoveredStop.reply = ack
+        recoveredStop.stopRequested = true
+        try check(recoveredStop.watchdogElapsed(.stop), "missing stop receipt can time out")
+        recoveredStop.observe(.init(asked: 7, state: "cancelled"))
+        try check(recoveredStop.outcome == .closed("Draft stopped by the service. No new map was opened."),
+                  "late matching cancellation is accepted after the watchdog")
+        let reused = FirstMapIntake(source: draftSource)
+        reused.reply = .init(opened: true, repo: draftRepo)
+        try check(reused.outcome == .waiting, "saved-map ACK without matching project")
+        reused.project = bound
+        guard case .open = reused.outcome else { throw DesktopError.message("bound saved map was not reused") }
         print("feature-map-model-self-test: ok")
     }
 }

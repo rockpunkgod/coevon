@@ -237,7 +237,9 @@ def main():
     parser.add_argument("--export-only", action="store_true",
                         help="Exercise one explicit full-diff export in a fresh isolated fixture")
     args = parser.parse_args()
-    caller_env = dict(os.environ)
+    # Forward only the isolated display, never CI credentials, to the second process.
+    caller_env = {k: os.environ[k] for k in ("DISPLAY", "XAUTHORITY") if k in os.environ}
+    caller_env.update(PATH="/usr/bin:/bin", LC_ALL="C.UTF-8")
     preview, seed = args.preview.resolve(strict=True), args.seed.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="coevon-worktree-report-") as tmp:
         root = Path(tmp).resolve()

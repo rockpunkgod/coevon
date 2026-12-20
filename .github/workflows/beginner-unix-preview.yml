@@ -69,6 +69,10 @@ jobs:
         run: |
           python3 -B tests/feature_map_smoke.py --prepare "$FIXTURE"
           python3 -B packaging/unix/beginner_verify.py --preview "$PREVIEW" --appkit-fixture "$FIXTURE"
+      - name: Verify first map through the packaged AppKit app and real host
+        if: runner.os == 'macOS'
+        timeout-minutes: 8
+        run: python3 -I -B desktop/macos/beginner_first_map_smoke.py --preview "$PREVIEW"
       - name: Verify real GTK window and actions
         if: runner.os == 'Linux'
         run: |
