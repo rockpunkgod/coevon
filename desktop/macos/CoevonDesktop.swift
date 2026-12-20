@@ -263,6 +263,163 @@ private struct LaunchOptions {
     }
 }
 
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+// Compiled only in a separate disposable diagnostic build. This probe never
+// alters, consumes, or repeats a key, and never affects the alert response.
+@MainActor
+private final class FirstMapSheetProbe {
+    static let toggle = "COEVON_MAC_FIRST_MAP_SHEET_PROBE"
+    private let sink: FileHandle
+    private weak var parent, sheet: NSWindow?
+    private weak var cancel, create: NSButton?
+    private var monitor: Any?
+    private var presented = false, sawReturn = false, completed = false
+
+    init?(parent: NSWindow, sheet: NSWindow, cancel: NSButton, create: NSButton) {
+        guard let sink = Self.openFixtureSink() else { return nil }
+        self.sink = sink
+        self.parent = parent
+        self.sheet = sheet
+        self.cancel = cancel
+        self.create = create
+    }
+
+    private static func openFixtureSink() -> FileHandle? {
+        let env = ProcessInfo.processInfo.environment
+        guard env[toggle] == "1", let path = env["TMPDIR"], path.hasPrefix("/"),
+              let real = path.withCString({ Darwin.realpath($0, nil) }) else { return nil }
+        defer { Darwin.free(real) }
+        guard String(cString: real) == path else { return nil }
+        let tmp = URL(fileURLWithPath: path, isDirectory: true)
+        let fixture = tmp.deletingLastPathComponent()
+        var root = stat()
+        guard tmp.lastPathComponent == "tmp", fixture.lastPathComponent.hasPrefix("coevon-first-map-"),
+              fixture.path.withCString({ Darwin.lstat($0, &root) }) == 0,
+              (root.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
+              (root.st_mode & 0o777) == 0o700, root.st_uid == geteuid() else { return nil }
+        // Never create, truncate, follow a symlink, or accept an arbitrary
+        // output path. Only the fixture creates this fixed empty file.
+        let leaf = tmp.appendingPathComponent("coevon-first-map-sheet-probe.jsonl").path
+        let fd = leaf.withCString { Darwin.open($0, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK) }
+        guard fd >= 0 else { return nil }
+        var file = stat()
+        guard Darwin.fstat(fd, &file) == 0, (file.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              (file.st_mode & 0o777) == 0o600, file.st_uid == geteuid(),
+              file.st_nlink == 1, file.st_size == 0 else {
+            _ = Darwin.close(fd)
+            return nil
+        }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    func start() {
+        guard !completed else { return }
+        // One app-local event for this visible sheet, only before dispatch.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.observeReturn(event)
+            return event
+        }
+        pollForPresentation(remaining: 40)
+        // Keep the owner alive to guarantee token removal even if the sheet
+        // is never completed. The local monitor records no event contents.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self.stopMonitor() }
+    }
+
+    func finish(_ response: NSApplication.ModalResponse) {
+        guard !completed else { return }
+        completed = true
+        stopMonitor()
+        let outcome = response == .alertFirstButtonReturn ? "cancel"
+            : response == .alertSecondButtonReturn ? "create" : "other"
+        emit("completion", ["outcome": outcome, "presented": presented, "return_observed": sawReturn])
+        try? sink.close()
+    }
+
+    private func pollForPresentation(remaining: Int) {
+        guard !completed, !presented, remaining > 0 else { return }
+        if snapshotIfPresented() != nil { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.pollForPresentation(remaining: remaining - 1)
+        }
+    }
+
+    private func observeReturn(_ event: NSEvent) {
+        guard !completed, !sawReturn, !event.isARepeat, event.charactersIgnoringModifiers == "\r",
+              event.modifierFlags.intersection([.command, .control, .option, .shift, .function]).isEmpty,
+              var snapshot = snapshotIfPresented() else { return }
+        sawReturn = true
+        snapshot["event_window"] = windowKind(event.window)
+        emit("return-observed", snapshot)
+        DispatchQueue.main.async { [weak self] in self?.stopMonitor() }
+    }
+
+    private func snapshotIfPresented() -> Object? {
+        guard let parent, let sheet, let cancel, let create,
+              parent.attachedSheet === sheet, sheet.isVisible else { return nil }
+        let key = NSApp.keyWindow
+        let cell = sheet.defaultButtonCell
+        let defaultButton = cell == nil ? "none"
+            : cell === cancel.cell ? "cancel" : cell === create.cell ? "create" : "other"
+        let snapshot: Object = [
+            "key_window": windowKind(key),
+            "sheet_first_responder": responderKind(sheet.firstResponder),
+            "key_first_responder": responderKind(key?.firstResponder),
+            "default_button": defaultButton,
+            "cancel_key": keyKind(cancel.keyEquivalent), "create_key": keyKind(create.keyEquivalent),
+            "cancel_plain": cancel.keyEquivalentModifierMask.isEmpty,
+            "create_plain": create.keyEquivalentModifierMask.isEmpty,
+            "app_active": NSApp.isActive,
+        ]
+        if !presented {
+            presented = true
+            var record = snapshot
+            record["monitor_armed"] = monitor != nil
+            emit("presented", record)
+        }
+        return snapshot
+    }
+
+    private func windowKind(_ candidate: NSWindow?) -> String {
+        guard let candidate else { return "none" }
+        return candidate === sheet ? "sheet" : candidate === parent ? "parent" : "other"
+    }
+
+    private func responderKind(_ candidate: NSResponder?) -> String {
+        guard let candidate else { return "none" }
+        if candidate === cancel { return "cancel" }
+        if candidate === create { return "create" }
+        if candidate is NSWindow { return "window" }
+        if candidate is NSTextView || candidate is NSTextField { return "text" }
+        return "other"
+    }
+
+    private func keyKind(_ key: String) -> String {
+        switch key {
+        case "\r": return "return"
+        case "\u{1b}": return "escape"
+        case "": return "none"
+        default: return "other"
+        }
+    }
+
+    private func emit(_ phase: String, _ values: Object) {
+        var record = values
+        record["version"] = 1
+        record["dialog"] = 1
+        record["phase"] = phase
+        guard var data = try? JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]),
+              data.count <= 768 else { return }
+        data.append(0x0a)
+        try? sink.write(contentsOf: data)
+    }
+
+    private func stopMonitor() {
+        guard let token = monitor else { return }
+        monitor = nil
+        NSEvent.removeMonitor(token)
+    }
+}
+#endif
 private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableViewDelegate, NSTableViewDataSource, NSSearchFieldDelegate {
     enum Panel { case plan, evidence, code, explain, review, tasks }
 
@@ -283,6 +440,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     private var target: (repo: String, map: String)?
     private var firstMap: FirstMapIntake?, firstMapBindingTimer = false
     private var firstMapNotice: (ProjectBinding, String)?
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+    private var observedFirstMapSheet = false
+#endif
     private var project: ProjectBinding?, hasBoundProject = false
     private var projectMapEmpty: Bool?, firstMapReadOnly: ProjectBinding?
     private var projectButtons: [NSButton] = []
@@ -311,6 +471,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         let sidecars = try Sidecars()
         self.sidecars = sidecars
         var env = ProcessInfo.processInfo.environment
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+        env[FirstMapSheetProbe.toggle] = nil
+#endif
         env["ARCHMAP_CLI"] = sidecars.cli.path
         if options.smoke {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("coevon-mac-smoke-\(UUID().uuidString)")
@@ -651,10 +814,21 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             sheet.initialFirstResponder = cancel
             cancel.keyEquivalent = "\u{1b}"
             cancel.keyEquivalentModifierMask = []
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+            let probe = self.observedFirstMapSheet ? nil
+                : FirstMapSheetProbe(parent: self.window, sheet: sheet, cancel: cancel, create: create)
+            if probe != nil { self.observedFirstMapSheet = true }
+#endif
             alert.beginSheetModal(for: self.window) { [weak self] choice in
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+                probe?.finish(choice)
+#endif
                 guard let self = self, self.canStartFirstMap, choice == .alertSecondButtonReturn else { return }
                 self.beginFirstMap(source: source.path)
             }
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+            probe?.start()
+#endif
         }
     }
 

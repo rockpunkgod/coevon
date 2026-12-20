@@ -70,9 +70,52 @@ jobs:
           python3 -B tests/feature_map_smoke.py --prepare "$FIXTURE"
           python3 -B packaging/unix/beginner_verify.py --preview "$PREVIEW" --appkit-fixture "$FIXTURE"
       - name: Verify first map through the packaged AppKit app and real host
+        id: first_map_appkit
         if: runner.os == 'macOS'
         timeout-minutes: 8
         run: python3 -I -B desktop/macos/beginner_first_map_smoke.py --preview "$PREVIEW"
+      - name: Observe the AppKit first-map sheet after an ordinary failure (diagnostic only)
+        if: >-
+          failure() && runner.os == 'macOS' &&
+          github.ref == 'refs/heads/codex/coevon-native-max-20261218' &&
+          steps.first_map_appkit.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 9
+        shell: bash
+        run: |
+          work=$(mktemp -d "$RUNNER_TEMP/coevon-first-map-diagnostic.XXXXXXXX")
+          diagnostic="$work/preview"
+          ordinary="$PREVIEW/Coevon.app/Contents"
+          original_files() {
+            shasum -a 256 "$ordinary/Info.plist" "$ordinary/MacOS/"{coevon-desktop,coevon,coevon-host}
+          }
+          before=$(original_files)
+          # Run the same packager into another directory. Never install, launch, or upload a release.
+          python3 -B packaging/unix/beginner_preview.py --bin-dir target/release --out "$diagnostic"
+          contents="$diagnostic/Coevon.app/Contents"
+          cmp -s "$ordinary/Info.plist" "$contents/Info.plist"
+          for name in coevon coevon-host; do
+            cmp -s "$ordinary/MacOS/$name" "$contents/MacOS/$name"
+          done
+          /usr/bin/swiftc -swift-version 5 -O -D COEVON_TEST_FIRST_MAP_SHEET_PROBE \
+            desktop/macos/FeatureMap.swift desktop/macos/CoevonDesktop.swift -o "$work/coevon-desktop"
+          python3 -I -B - "$ordinary/MacOS/coevon-desktop" "$work/coevon-desktop" <<'PY'
+          import sys
+          from pathlib import Path
+
+          marker = b"COEVON_MAC_FIRST_MAP_SHEET_PROBE"
+          ordinary, probe = map(Path, sys.argv[1:])
+          if marker in ordinary.read_bytes() or marker not in probe.read_bytes():
+              raise SystemExit("Wrong instrumentation boundary; no diagnostic ran")
+          PY
+          install -m 755 "$work/coevon-desktop" "$contents/MacOS/coevon-desktop"
+          rc=0
+          python3 -I -B desktop/macos/beginner_first_map_smoke.py \
+            --preview "$diagnostic" --observe-presented-sheet || rc=$?
+          after=$(original_files)
+          test "$before" = "$after"
+          printf 'Diagnostic preview exited %s; the ordinary AppKit gate is unchanged.\n' "$rc"
+          exit "$rc"
       - name: Verify real GTK window and actions
         if: runner.os == 'Linux'
         run: |

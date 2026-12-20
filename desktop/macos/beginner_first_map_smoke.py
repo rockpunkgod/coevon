@@ -6,6 +6,7 @@ are needed. Run on a macOS host with Xcode and an interactive GUI session:
     python3 -I -B desktop/macos/beginner_first_map_smoke.py --preview "$PREVIEW"
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -23,6 +24,25 @@ KERNEL = "First Map Kernel Fixture"
 XCTEST_TIMEOUT = 300
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 PHASE = re.compile(r"\bCOEVON_FIRST_MAP_PHASE ([a-z][a-z-]{0,47})\b")
+SHEET_PROBE_FLAG = "COEVON_MAC_FIRST_MAP_SHEET_PROBE"
+SHEET_PROBE_FILE = "coevon-first-map-sheet-probe.jsonl"
+SHEET_PROBE_LIMIT = 4096
+KEY_WINDOW = ("sheet", "parent", "other", "none")
+RESPONDER = ("cancel", "create", "window", "text", "other", "none")
+SHEET_STATE_FIELDS = {
+    "key_window": KEY_WINDOW,
+    "sheet_first_responder": RESPONDER,
+    "key_first_responder": RESPONDER,
+    "default_button": ("cancel", "create", "other", "none"),
+    "cancel_key": ("return", "escape", "other", "none"),
+    "create_key": ("return", "escape", "other", "none"),
+    "cancel_plain": bool, "create_plain": bool, "app_active": bool,
+}
+SHEET_PHASE_FIELDS = {
+    "presented": {**SHEET_STATE_FIELDS, "monitor_armed": bool},
+    "return-observed": {**SHEET_STATE_FIELDS, "event_window": KEY_WINDOW},
+    "completion": {"outcome": ("cancel", "create", "other"), "presented": bool, "return_observed": bool},
+}
 # Same shape as the no-reader overview contract in archmap-host/tests/protocol.rs.
 SOURCES = {
     "Kbuild": "obj-y += init/\n",
@@ -276,8 +296,142 @@ def red_path_evidence(checks, env, cancel, confirmed):
             + " (not evidence of whether a request was attempted; no acceptance inferred).")
 
 
-def smoke(app, root):
+def device_inode(info):
+    return info.st_dev, info.st_ino
+
+
+def probe_file_info(info):
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and info.st_nlink == 1
+            and stat.S_IMODE(info.st_mode) == 0o600, "Unsafe fixture observation file")
+    return device_inode(info), info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+@contextmanager
+def own_sheet_probe(root, env, enabled):
+    """Create a fresh fixture-only sink and hold a read-only descriptor to the original inode."""
+    if not enabled:
+        yield None
+        return
+    directory, fd = None, None
+    try:
+        tmp = root / "tmp"
+        root_info = root.lstat()
+        tmp_info = tmp.lstat()
+        require(root.name.startswith("coevon-first-map-") and root.resolve(strict=True) == root
+                and stat.S_ISDIR(root_info.st_mode) and root_info.st_uid == os.geteuid()
+                and root_info.st_mode & 0o077 == 0, "Not a private disposable first-map root")
+        require(tmp.resolve(strict=True) == tmp and env["TMPDIR"] == str(tmp)
+                and stat.S_ISDIR(tmp_info.st_mode) and tmp_info.st_uid == os.geteuid(),
+                "Not the fixture's original temporary directory")
+        readonly = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+        directory = os.open(tmp, readonly | os.O_DIRECTORY)
+        require(device_inode(os.fstat(directory)) == device_inode(tmp_info), "Fixture directory moved")
+        fd = os.open(SHEET_PROBE_FILE, readonly | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+        require(probe_file_info(os.fstat(fd))[1] == 0, "The new fixture observation file was not empty")
+    except (OSError, ValueError):
+        if fd is not None:
+            os.close(fd)
+        fd = None
+    finally:
+        if directory is not None:
+            os.close(directory)
+    if fd is None:
+        yield None
+        return
+    try:
+        # This literal is delivered only to the fixture app. It cannot pick a
+        # path or influence the original UI/Host acceptance conditions.
+        env[SHEET_PROBE_FLAG] = "1"
+        yield fd, tmp / SHEET_PROBE_FILE
+    finally:
+        os.close(fd)
+
+
+def parse_sheet_records(raw):
+    require(len(raw) <= SHEET_PROBE_LIMIT, "Oversize fixture observation")
+    if not raw:
+        return {}
+    require(raw.endswith(b"\n"), "Incomplete fixture observation")
+    lines = raw.decode("utf-8").splitlines()
+    require(1 <= len(lines) <= len(SHEET_PHASE_FIELDS), "Unexpected number of fixture observations")
+
+    def unique_fields(pairs):
+        values = {}
+        for key, value in pairs:
+            require(key not in values, "Duplicate fixture observation field")
+            values[key] = value
+        return values
+
+    records = {}
+    ordering = tuple(SHEET_PHASE_FIELDS)
+    previous = -1
+    for line in lines:
+        record = json.loads(line, object_pairs_hook=unique_fields)
+        require(isinstance(record, dict), "Not a fixture observation object")
+        phase = record.get("phase")
+        require(isinstance(phase, str) and phase in SHEET_PHASE_FIELDS, "Unknown fixture observation phase")
+        index = ordering.index(phase)
+        fields = SHEET_PHASE_FIELDS[phase]
+        require(index > previous and set(record) == fields.keys() | {"version", "dialog", "phase"},
+                "Unexpected or overlapping fixture observations")
+        require(all(type(record[key]) is int and record[key] == 1 for key in ("version", "dialog")),
+                "Wrong fixture observation version or dialog")
+        for name, allowed in fields.items():
+            value = record[name]
+            require(type(value) is bool if allowed is bool else type(value) is str and value in allowed,
+                    "Invalid fixture observation value")
+        records[phase] = record
+        previous = index
+    if "return-observed" in records:
+        require(records.get("presented", {}).get("monitor_armed") is True, "Return observation without an armed sheet")
+    if "completion" in records:
+        end = records["completion"]
+        require(end["presented"] == ("presented" in records) and end["return_observed"] == ("return-observed" in records),
+                "Incomplete fixture observation trail")
+    return records
+
+
+def sheet_probe_evidence(receipt):
+    if receipt is None:
+        return "AppKit sheet observations (diagnostic only): not captured."
+    fd, path = receipt
+    try:
+        before = probe_file_info(os.fstat(fd))
+        require(before == probe_file_info(path.lstat()), "Fixture observation path changed")
+        require(before[1] <= SHEET_PROBE_LIMIT, "Oversize fixture observation")
+        raw = os.pread(fd, SHEET_PROBE_LIMIT + 1, 0)
+        require(before == probe_file_info(os.fstat(fd)) == probe_file_info(path.lstat()) and len(raw) == before[1],
+                "Fixture observation did not stay stable during capture")
+        records = parse_sheet_records(raw)
+    except (OSError, ValueError, RecursionError):
+        return "AppKit sheet observations (diagnostic only): unusable; no UI outcome inferred."
+    report = []
+    for phase, label in (("presented", "Presented sheet"), ("return-observed", "Return event at app"),
+                         ("completion", "AppKit modal completion")):
+        record = records.get(phase)
+        fields = SHEET_PHASE_FIELDS[phase]
+        values = ", ".join(f"{key}={record[key]}" for key in fields) if record else "not captured"
+        report.append(f"{label}: {values}.")
+    return "AppKit sheet observations (diagnostic only):\n" + "\n".join(report)
+
+
+def smoke(app, root, *, observe_presented=False):
     env = environment(root)
+    with own_sheet_probe(root, env, observe_presented) as receipt:
+        try:
+            smoke_fixture(app, root, env)
+        finally:
+            # Incomplete or missing diagnostics do not change the XCTest,
+            # actual draft, and byte-for-byte fixture verdict above.
+            if observe_presented:
+                try:
+                    print(sheet_probe_evidence(receipt), flush=True)
+                except OSError:
+                    # Reporting I/O must not mask an existing fixture failure.
+                    pass
+
+
+def smoke_fixture(app, root, env):
     sources = root / "Sources"
     sources.mkdir()
     cancel, confirmed = sources / CANCEL, sources / KERNEL
@@ -354,13 +508,17 @@ def smoke(app, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview", type=Path, required=True, help="staged beginner preview directory")
+    parser.add_argument("--observe-presented-sheet", action="store_true",
+                        help="collect optional window observations from an instrumented diagnostic preview")
     args = parser.parse_args()
+    if args.observe_presented_sheet:
+        print("Optional diagnostic preview observations requested; not an ordinary preview receipt.", flush=True)
     try:
         require(sys.platform == "darwin", "A macOS GUI and Xcode are required; no pass was recorded")
         app = args.preview.resolve(strict=True) / "Coevon.app"
         require(app.is_dir() and app.resolve(strict=True) == app, "Expected the original staged Coevon.app")
         with tempfile.TemporaryDirectory(prefix="coevon-first-map-") as tmp:
-            smoke(app, Path(tmp).resolve(strict=True))
+            smoke(app, Path(tmp).resolve(strict=True), observe_presented=args.observe_presented_sheet)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"First-map AppKit smoke failed: {error}\n")
 
