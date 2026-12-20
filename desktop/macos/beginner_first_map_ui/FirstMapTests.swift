@@ -77,53 +77,27 @@ private final class Driver {
         try click(intake, "Open Source Folder")
         let picker = window.sheets.containing(.button, identifier: pickerAction).element
         let choose = picker.buttons.matching(identifier: pickerAction).element
-        try wait("show the native folder picker") { picker.exists && choose.exists }
+        // Both runner architectures expose the native Go to Folder editor
+        // as PathTextField. Restrict checks to its actual modal presentations.
+        let pathEditor = NSPredicate(format: "identifier == %@", "PathTextField")
+        let modalEditors = [
+            window.sheets.textFields.matching(pathEditor).firstMatch,
+            window.popovers.textFields.matching(pathEditor).firstMatch,
+        ]
+        try wait("show the native folder picker without Go to Folder") {
+            picker.exists && choose.exists && modalEditors.allSatisfy { !$0.exists }
+        }
         phase("picker-visible")
-
-        // The native chooser can represent Go to Folder as a subsidiary
-        // sheet or popover. Exclude inputs already visible in these modal
-        // surfaces (such as the ordinary file picker search box).
-        let pathFields = [window.sheets.textFields, window.sheets.searchFields, window.sheets.comboBoxes,
-                          window.popovers.textFields, window.popovers.searchFields, window.popovers.comboBoxes]
-        func identity(_ field: XCUIElement) -> String {
-            if !field.identifier.isEmpty || !field.label.isEmpty {
-                return "\(field.elementType.rawValue):\(field.identifier):\(field.label)"
-            }
-            return "\(field.elementType.rawValue):\(field.frame)"
-        }
-        let existing = Set(pathFields.flatMap { $0.allElementsBoundByIndex.filter(\.exists).map(identity) })
-        func newEditors(in query: XCUIElementQuery) -> [XCUIElement] {
-            query.allElementsBoundByIndex.filter { self.isUsable($0) && !existing.contains(identity($0)) }
-        }
 
         phase("sending-go-to-shortcut")
         app.typeKey("g", modifierFlags: [.command, .shift])
         phase("looking-for-go-to-input")
-        var navigationField: XCUIElement?
-        var navigationRole: Int?
-        var observedEditorCounts: [Int] = []
-        try wait("find the new native Go to Folder field", detail: {
-            "New editor counts for queried text/search/combo roles: \(observedEditorCounts)."
-        }) {
-            // Keep the exact former role order and uniqueness requirement,
-            // but don't traverse unused roles after the editor is found.
-            observedEditorCounts = []
-            for role in 0..<3 {
-                let matches = newEditors(in: pathFields[role]) + newEditors(in: pathFields[role + 3])
-                let unique = Dictionary(grouping: matches) { "\(identity($0)):\($0.frame)" }
-                observedEditorCounts.append(unique.count)
-                guard unique.count <= 1 else { return false }
-                if let only = unique.values.first?.first {
-                    navigationField = only
-                    navigationRole = role
-                    return true
-                }
-            }
-            return false
+        // Require the unique exact editor in this window before typing or
+        // clicking. firstMatch above is only used to check presence/absence.
+        let pathField = window.textFields.matching(pathEditor).element
+        try wait("find the native Go to Folder field") {
+            modalEditors.contains { $0.exists } && self.isUsable(pathField)
         }
-        let pathField = try XCTUnwrap(navigationField)
-        let role = try XCTUnwrap(navigationRole)
-        let submittedEditor = identity(pathField)
         phase("clicking-go-to-input")
         try click(pathField, "the Go to Folder field")
         // Navigate directly to the existing fixture directory. The content
@@ -143,15 +117,10 @@ private final class Driver {
         phase("submitting-go-to-path")
         pathField.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
         phase("waiting-for-go-to-dismissal")
-        // Re-query the matched role in both native presentations, not the
-        // indexed element saved while Go to Folder was open. A disabled
-        // navigation editor is still present and must not count as closed.
+        // Probe only the editor, not the file chooser's directory entries.
+        // Being disabled or covered is not the same as being dismissed.
         try wait("dismiss the submitted Go to Folder editor") {
-            [pathFields[role], pathFields[role + 3]].allSatisfy { query in
-                !query.allElementsBoundByIndex.contains { field in
-                    field.exists && identity(field) == submittedEditor
-                }
-            }
+            modalEditors.allSatisfy { !$0.exists }
         }
         phase("choosing-folder")
         try click(choose, pickerAction)
