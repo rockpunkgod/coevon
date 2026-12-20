@@ -13,11 +13,16 @@ import time
 from types import SimpleNamespace
 import unittest
 
+# The callback subprocess uses isolated Python; import only this script's
+# sibling sources, not the caller's working directory or PYTHONPATH.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from feature_map import (
     Guide, Project, TrialReviewRequest, change_report_checks, read_source, task_acceptance_lines,
     task_diff_identity, task_diff_preview,
 )
 
+
+FIRST_MAP_CALLBACKS_OK = "GTK first-map callback fixture passed."
 
 PROJECTION = {
     "revision": "synthetic-r1",
@@ -569,7 +574,6 @@ def fixture_app(root):
 def first_map_callbacks(root):
     """Real GTK controls with an in-memory wire so event order is deterministic."""
     from unittest.mock import patch
-    from gi.repository import Gio
     import coevon_desktop as ui
 
     class Wire:
@@ -593,10 +597,8 @@ def first_map_callbacks(root):
     outsider = root / "existing external map.json"
     outsider.write_bytes(b'{"fixture":"unchanged"}\n')
     snapshot = outsider.read_bytes()
-    # fixture_app already registered the anonymous object on this process's
-    # session bus. This fixture needs its own local-only application identity.
-    app = ui.Gtk.Application(application_id="org.coevon.test.FirstMapCallbacks",
-                             flags=Gio.ApplicationFlags.NON_UNIQUE)
+    require(ui.Gtk.init_check(None)[0], "The first-map callback fixture requires an isolated display")
+    app = ui.Gtk.Application()
     require(app.register() and not app.get_is_remote(), "Could not register the GTK callback fixture")
     config = SimpleNamespace(cli=root / "fake-cli", host=root / "fake-host", map=None, repo=None)
     context = ui.GLib.MainContext.default()
@@ -750,6 +752,28 @@ def first_map_callbacks(root):
                 w.destroy()
 
 
+def run_first_map_callbacks(root):
+    # The two GTK application fixtures must never register objects on the same
+    # D-Bus connection. Keep the job's display and bus, but start new Python.
+    keys = ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR",
+            "GDK_BACKEND", "DBUS_SESSION_BUS_ADDRESS", "LANG", "LC_ALL")
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    env["PATH"] = "/usr/bin:/bin"
+    for key, dirname in (("HOME", "home"), ("TMPDIR", "tmp"), ("XDG_CONFIG_HOME", "config"),
+                         ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")):
+        path = root / dirname
+        path.mkdir(parents=True)
+        env[key] = str(path)
+    run = subprocess.run(
+        [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--first-map-callbacks-only"],
+        cwd=root, env=env, stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+        capture_output=True, timeout=45,
+    )
+    require(run.returncode == 0 and run.stdout.splitlines().count(FIRST_MAP_CALLBACKS_OK) == 1,
+            f"First-map callback subprocess exited {run.returncode}:\n{run.stderr[-3500:]}\n{run.stdout[-1500:]}")
+    print(FIRST_MAP_CALLBACKS_OK)
+
+
 def package_smoke(root, desktop, fixture_script):
     # Keep provider keys, user settings, Git hooks and Git configuration out of the package smoke.
     sys.path.insert(0, str(fixture_script.parent))
@@ -803,10 +827,16 @@ def main():
     method = parser.add_mutually_exclusive_group()
     method.add_argument("--desktop", type=Path, help="Also exercise the actual installed GTK launcher in X11")
     method.add_argument("--model-only", action="store_true")
+    method.add_argument("--first-map-callbacks-only", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--fixture-script", type=Path, help="Path to tests/feature_map_smoke.py for installed proof")
     args = parser.parse_args()
     if bool(args.desktop) != bool(args.fixture_script):
         parser.error("--desktop and --fixture-script are needed together")
+    if args.first_map_callbacks_only:
+        with tempfile.TemporaryDirectory(prefix="coevon-first-map-callbacks-") as temp:
+            first_map_callbacks(Path(temp).resolve())
+        print(FIRST_MAP_CALLBACKS_OK)
+        return 0
     results = unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromTestCase(ModelTest))
     if not results.wasSuccessful():
         return 1
@@ -817,7 +847,7 @@ def main():
         fixture = root / "widgets"
         fixture.mkdir()
         fixture_app(fixture)
-        first_map_callbacks(root / "first map callbacks")
+        run_first_map_callbacks(root / "first map callbacks")
         print("GTK widgets and fixture-only host protocol passed. No model or worktree started.")
         if args.desktop:
             package_smoke(root, args.desktop.resolve(strict=True), args.fixture_script.resolve(strict=True))
