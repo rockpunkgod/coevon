@@ -16,7 +16,7 @@ from map_runtime import query_details
 
 class NativeQueries(unittest.TestCase):
     def test_engine_uses_only_trusted_absolute_locations(self):
-        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True):
+        with tempfile.TemporaryDirectory() as directory, patch.object(os, "environ", {}):
             root = Path(directory)
             name = "archmap.exe" if os.name == "nt" else "archmap"
             (root / name).touch()
@@ -38,7 +38,7 @@ class NativeQueries(unittest.TestCase):
                     self.assertIsNone(native.engine(root))
 
     def test_scan_resolves_the_root_and_falls_back_once(self):
-        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True):
+        with tempfile.TemporaryDirectory() as directory, patch.object(os, "environ", {}):
             root = Path(directory)
             argv = ["scan", "--map", "missing", "--root", str(root), "--all"]
             with patch.object(native, "execute", return_value=False) as execute, \
@@ -63,7 +63,7 @@ class NativeQueries(unittest.TestCase):
             root = Path(directory)
             path = root / "docs/arch-map.json"
             argv = ["--map", "old", "impact", "A1", "--both", "--repo", str(root), "--map", str(path)]
-            with patch.dict(os.environ, {"ARCHMAP_CLI": sys.executable}, clear=True), \
+            with patch.object(os, "environ", {"ARCHMAP_CLI": sys.executable}), \
                     patch.object(subprocess, "run") as spawn:
                 spawn.return_value = subprocess.CompletedProcess([], 0, "结果\n".encode(), b"")
                 with redirect_stdout(io.StringIO()) as output:
@@ -90,8 +90,8 @@ class NativeQueries(unittest.TestCase):
                     self.assertEqual(output.getvalue(), "")
 
     def test_where_keeps_legacy_presentation_of_module_config(self):
-        with tempfile.TemporaryDirectory() as directory, patch.dict(
-            os.environ, {"ARCHMAP_CLI": sys.executable}, clear=True
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            os, "environ", {"ARCHMAP_CLI": sys.executable}
         ), patch.object(native, "_execute", return_value=True) as execute:
             root = Path(directory)
             path = root / "arch-map.json"

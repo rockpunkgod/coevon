@@ -11,6 +11,7 @@ pub mod evidence;
 pub mod facts;
 pub mod first_map;
 pub mod git;
+pub mod guide;
 pub mod i18n;
 pub mod map_code;
 pub mod map_edit;

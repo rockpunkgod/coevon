@@ -159,7 +159,7 @@ public sealed partial class MainWindow
 
     void FitSearch()
     {
-        var full = Tr.T("title-search");
+        var full = Tr.T(view == "guide" ? "guide-search" : "title-search");
         var query = FindPart<Button>(Search, "QueryButton");
         if (query != null) Kit.Name(query, Tr.T("search-short"));
         var placeholder = FindPart<ContentControl>(Search, "PlaceholderTextContentPresenter");

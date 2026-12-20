@@ -85,6 +85,15 @@ impl Review {
         storage: &Path,
         proposal: Option<usize>,
     ) -> Result<Self, String> {
+        Self::prepare_filtered(p, prefs, storage, proposal, None)
+    }
+    pub(super) fn prepare_filtered(
+        p: &Project,
+        prefs: &Prefs,
+        storage: &Path,
+        proposal: Option<usize>,
+        allowed: Option<&BTreeSet<String>>,
+    ) -> Result<Self, String> {
         let binding = p.binding();
         let repo = binding.repo.clone();
         let base = git::text(&repo, &["rev-parse", "--verify", "HEAD"])?;
@@ -307,6 +316,9 @@ impl Review {
                 {
                     let name = anchor.split_once(':').map_or(anchor, |(f, _)| f);
                     let rel = scope_file(&binding.source, &repo, name)?;
+                    if allowed.is_some_and(|set| !set.contains(&rel)) {
+                        continue;
+                    }
                     if todo.work.is_some()
                         && fs::canonicalize(repo.join(&rel)).ok().as_ref() == Some(&p.path)
                     {
@@ -401,6 +413,7 @@ impl Review {
             blockers.extend(checks.conflicts.iter().map(conflict_text));
         }
         Ok(Self {
+            trial: None,
             map_file: p.map_file.clone(),
             map_material,
             explicit_map_tests,

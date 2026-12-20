@@ -23,6 +23,8 @@ pub struct Redline {
     pub test: Option<String>,
     pub result: TestResult,
     pub detail: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub outside: Vec<String>,
 }
 
 impl Redline {
@@ -33,6 +35,7 @@ impl Redline {
             test: None,
             result,
             detail: detail.into(),
+            outside: Vec::new(),
         }
     }
 
@@ -80,7 +83,8 @@ impl TaskHost {
                 Workspace,
                 workspace.map(|()| say("redlines-checked-task-worktree-target", &[])),
             ),
-            Redline::checked(Scope, self.redline_scope(&s)),
+            self.redline_scope(&s)
+                .unwrap_or_else(|error| Redline::row(Scope, Failed, error)),
             Redline::checked(Anchors, self.verify_map()),
         ];
         for (stage, assignment) in &s.state.plan().assignments {
@@ -240,7 +244,7 @@ impl TaskHost {
             .collect()
     }
 
-    fn redline_scope(&self, s: &Session) -> Result<String, String> {
+    fn redline_scope(&self, s: &Session) -> Result<Redline, String> {
         let plan = s.state.plan();
         plan.validate()?;
         let changes = self.final_changes()?;
@@ -269,21 +273,26 @@ impl TaskHost {
             }
         }
         if outside.is_empty() {
-            Ok(say(
-                "redlines-checked-frozen-role-scope",
-                &[("changes_count", &changes.len())],
+            Ok(Redline::row(
+                RedlineKind::Scope,
+                Passed,
+                say(
+                    "redlines-checked-frozen-role-scope",
+                    &[("changes_count", &changes.len())],
+                ),
             ))
         } else {
-            Err(say(
-                "redlines-outside-frozen-scope",
-                &[(
-                    "into_iter",
-                    &(outside
-                        .into_iter()
-                        .collect::<Vec<_>>()
-                        .join(&say("list-sep", &[]))),
-                )],
-            ))
+            let outside = outside.into_iter().collect::<Vec<_>>();
+            let mut row = Redline::row(
+                RedlineKind::Scope,
+                Failed,
+                say(
+                    "redlines-outside-frozen-scope",
+                    &[("into_iter", &outside.join(&say("list-sep", &[])))],
+                ),
+            );
+            row.outside = outside;
+            Ok(row)
         }
     }
 }

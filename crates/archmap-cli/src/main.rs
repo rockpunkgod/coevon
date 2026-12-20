@@ -1,5 +1,6 @@
 mod across;
 mod check;
+mod connect;
 mod facts;
 mod lookup;
 mod mcp;
@@ -202,6 +203,10 @@ enum Command {
         query: Vec<String>,
     },
     Facts(facts::Request),
+    /// Read-only business view of the map, web routes and possible impact.
+    Guide,
+    /// Detect editors. Only --apply with one client configures a read-only connection.
+    Connect(connect::Options),
     Overlay,
     /// Print the stdio configuration for an external MCP client without installing it.
     McpConfig {
@@ -468,6 +473,16 @@ fn run(args: Args) -> Result<(), String> {
         | Command::SetCriteria(_)
         | Command::BindTests(_)
         | Command::Decision(_) => unreachable!(),
+        Command::Connect(options) => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            connect::run(&full, &ws.repo, options)?
+        }
+        Command::Guide => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            archmap_infra::guide::for_map(&doc, &ws, &full, &bytes)?
+        }
         Command::McpConfig { agent, read_only } => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
             println!(

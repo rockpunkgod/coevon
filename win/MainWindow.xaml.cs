@@ -39,6 +39,7 @@ public sealed partial class MainWindow : Window, IShell
 
     readonly LaunchOptions options;
     readonly GraphView graph;
+    readonly GuideView guide;
     readonly FlowView flow;
     readonly ModulesView modules;
     readonly DetailsPane details;
@@ -78,10 +79,12 @@ public sealed partial class MainWindow : Window, IShell
 
         Host = new HostClient(DispatcherQueue);
         graph = new GraphView(this);
+        guide = new GuideView(this);
         flow = new FlowView(this);
         modules = new ModulesView(this);
         todo = new TodoPage(this);
         tasks = new TasksPage(this);
+        guide.FeaturesReady += () => { if (view == "tasks") tasks.Refresh(); };
         team = new TeamPage(this);
         changes = new ChangesPage(this);
         details = new DetailsPane(this);
@@ -91,6 +94,7 @@ public sealed partial class MainWindow : Window, IShell
         StripHost.Child = strip;
         SelectionHost.Child = selection;
         pages["graph"] = graph;
+        pages["guide"] = guide;
         pages["flow"] = flow;
         pages["modules"] = modules;
         pages["todo"] = todo;
@@ -121,7 +125,7 @@ public sealed partial class MainWindow : Window, IShell
         activityTimer = new(q, TimeSpan.FromMilliseconds(350), () => _ = ReadActivity());
         Root.PreviewKeyDown += OnPreviewKeyDown;
         Root.ActualThemeChanged += (_, _) => { graph.Refresh(); details.Rebuild(); };
-        Closed += (_, _) => { overlayRead?.Cancel(); activityWatch?.Dispose(); chat.SaveDraft(); SaveState(); SaveWindow(); Host.Dispose(); };
+        Closed += (_, _) => { guide.ClearProject(); overlayRead?.Cancel(); activityWatch?.Dispose(); chat.SaveDraft(); SaveState(); SaveWindow(); Host.Dispose(); };
         Info.Closed += (_, _) => infoTimer.Stop();
         ProjectMenu.Opening += (_, _) => FillRecent();
         WireHost();
@@ -152,7 +156,7 @@ public sealed partial class MainWindow : Window, IShell
         LayoutProbe.Start(Root, Environment.GetEnvironmentVariable("ARCHMAP_LAYOUT_PROBE"));
         SetTheme(Environment.GetEnvironmentVariable("ARCHMAP_THEME") ?? savedTheme);
         (Motion.Choice switch { "on" => MotionOn, "reduced" => MotionReduced, _ => MotionSystem }).IsChecked = true;
-        SetView(options.View ?? "graph", animate: false);
+        SetView(options.View ?? "guide", animate: false);
         PaneTabs.SelectedItem = options.Agent ? ChatTab : DetailsTab;
         if (options.Map != null) _ = OpenMap(options.Map, options.Repo);
         else _ = OpenLast();
@@ -292,10 +296,11 @@ public sealed partial class MainWindow : Window, IShell
         repoPath = string.IsNullOrWhiteSpace(repo) ? null : Path.GetFullPath(repo);
         if (!walkingTrail) Trail(p, repoPath);
         Data = null;
+        guide.ClearProject();
         State = AppState.Load(p);
         sel = new(); SelSet = new(); TraceDir = null; Traced = new(); FocusId = null; anchor = null;
         firstLoad = true;
-        if (options.View == null) SetView(State.View, animate: false);
+        if (options.View == null) SetView(options.Select != null || options.Trace != null ? "graph" : State.View, animate: false);
         graph.AllEdges = State.AllEdges;
         AllEdgesBtn.IsChecked = State.AllEdges;
         if (options.Agent) State.Details = true;
@@ -309,6 +314,8 @@ public sealed partial class MainWindow : Window, IShell
         else if (Host.Connected) await OpenInHost(p);
         else await Connect();
         await load;
+        // A restored view may have appeared before either half of the project was ready.
+        if (view == "tasks" && mapPath == p && Data != null) await tasks.OpenedAsync();
     }
 
     async Task Reload(bool external)
@@ -362,6 +369,8 @@ public sealed partial class MainWindow : Window, IShell
         }
         if (first && trace is "down" or "up") TraceDir = trace;
         graph.SetData(d, keepView: !first);
+        guide.SetProject(d);
+        if (view == "tasks") guide.Open();
         flow.SetData(d);
         modules.SetData(d);
         // The flow list was rebuilt; its rows take the requirement states again.
@@ -507,8 +516,10 @@ public sealed partial class MainWindow : Window, IShell
         navSync = false;
         if (EmptyHost.Visibility != Visibility.Visible) ShowPage();
         if (changed && animate) Moves.Enter(pages[key], y: 20, milliseconds: 220);
-        if (key == "team") team.Opened();
-        else if (key == "tasks") _ = tasks.OpenedAsync();
+        if (changed) FitSearch();
+        if (key == "guide") { guide.Filter(Search.Text.Trim()); guide.Open(); }
+        else if (key == "team") team.Opened();
+        else if (key == "tasks" && Data != null) { guide.Open(); _ = tasks.OpenedAsync(); }
         else if (key == "changes") changes.Refresh();
         else if (key == "flow") DispatcherQueue.TryEnqueue(() => App.Guard(() => { flow.Refresh(); if (sel.Count > 0) flow.Reveal(FocusId ?? sel[0], focus: false); }));
         else if (key == "modules") DispatcherQueue.TryEnqueue(() => App.Guard(() => { modules.Refresh(); var m = sel.FirstOrDefault(i => Data?.IsMod(i) == true); if (m != null) modules.Reveal(m, focus: false); }));
@@ -682,6 +693,7 @@ public sealed partial class MainWindow : Window, IShell
     {
         var d = Data;
         var q = text.Trim();
+        if (view == "guide") guide.Filter(q);
         Matches = d == null || q.Length == 0 ? null : d.Search(q);
         Recompute();
         if (!quiet) RefreshAll();

@@ -28,6 +28,12 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 
+## Start with a feature (Windows development preview)
+
+New projects open on the **Feature map**. Select the orders API to see which pages might need a check. Review the allowed files before creating a trial copy. The task report calls out changes outside that scope, distinguishes test results from the author's description and suggests a manual check. Open **Details** for the underlying code and diff.
+
+Build this branch to try the preview. [See the walkthrough, undo behavior and read-only editor setup](docs/feature-map.md#command-line-and-mcp).
+
 ## 🐧 Real-World Proof: Linux Kernel Maps & Upstream Patch
 
 To prove **Coevon v1.1** on real systems C instead of toy repos, we ran v1.1's zero-LLM C mapper (with `#ifdef` conditional body recovery and C callback/route dispatch tracing) directly against the **Linux kernel**:

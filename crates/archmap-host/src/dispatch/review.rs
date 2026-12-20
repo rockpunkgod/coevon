@@ -17,6 +17,7 @@ use std::{
 
 #[derive(Clone, PartialEq)]
 pub struct Review {
+    pub trial: Option<super::Trial>,
     pub limits: archmap_runtime::limits::RunLimits,
     pub repo: PathBuf,
     pub map: PathBuf,
@@ -173,12 +174,19 @@ impl Review {
             "已确认的范围与业务待办\n{}\n只在当前任务工作树实施，交付时列出改动和验证依据。",
             material
         );
+        if self.trial.is_some() {
+            prompt.push_str("\n这是功能地图里的试运行。只有 scope 列出的文件可改，其他文件全部锁定，即使它们属于同一个步骤。需要更多文件时请停下并说明原因。交付说明开头请用用户的语言简述改动前后的行为、实际完成的验证、仍未验证的部分，以及用户可以在测试环境操作的一步验收。");
+        }
         let map_work = entries.iter().find_map(|e| e.map.as_ref());
         if let Some(sections) = self.map_material.as_ref().filter(|_| map_work.is_some()) {
             prompt.push_str("\n本次只允许更新这张地图。");
             prompt.push_str(sections);
         }
         StageInput {
+            trial_goal: self
+                .trial
+                .as_ref()
+                .map(|trial| trial.note.trim().to_owned()),
             map_check: role.files.contains(&self.map_file),
             map_work: map_work.cloned(),
             limits: self.limits,

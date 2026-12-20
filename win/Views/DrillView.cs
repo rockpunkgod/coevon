@@ -409,7 +409,7 @@ public sealed partial class DrillView : UserControl
         var functions = List(layer, "functions").ToList();
         var d = shell.Data;
         var id = Str(layer, "id");
-        var (prev, next) = d?.Around([id]) ?? (null, null);
+        var (prev, next) = d?.Around(new[] { id }) ?? (null, null);
         // Where the step's work comes from and goes to on the map, as ways out of this layer.
         var left = Pad;
         if (prev != null)

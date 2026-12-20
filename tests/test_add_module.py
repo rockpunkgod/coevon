@@ -31,6 +31,8 @@ class ManualModuleTests(unittest.TestCase):
         }
         self.map.write_text(json.dumps(self.doc, ensure_ascii=False), encoding="utf8")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("ARCHMAP_TASK_")}
+        if self.env.get("COEVON_CBM"):
+            self.env["ARCHMAP_CBM"] = self.env.pop("COEVON_CBM")
         self.env.update(LOCALAPPDATA=str(self.base / "appdata"), PYTHONIOENCODING="utf8")
 
     def command(self, *args, **kwargs):

@@ -130,6 +130,7 @@ pub fn poll(s: &mut Session) {
                 return;
             }
             let evidence = s.decision_evidence.load_main(&next);
+            crate::checks::discard_trial(s);
             s.project = Some(next);
             crate::chat::refresh_context(s);
             s.notice = say("map-watch-loaded-map-changed-outside", &[]);
@@ -152,6 +153,7 @@ pub fn reload(s: &mut Session) -> Result<(), String> {
         return Ok(());
     }
     let _ = s.decision_evidence.load_main(&next);
+    crate::checks::discard_trial(s);
     s.project = Some(next);
     s.watcher = None;
     crate::chat::refresh_context(s);

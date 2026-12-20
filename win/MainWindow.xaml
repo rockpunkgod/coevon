@@ -134,6 +134,9 @@
                         IsSettingsVisible="False" OpenPaneLength="200" CompactModeThresholdWidth="0" ExpandedModeThresholdWidth="1200"
                         SelectionChanged="OnNavSelection">
             <NavigationView.MenuItems>
+                <NavigationViewItem Content="功能地图" Tag="guide" AutomationProperties.AutomationId="GuideHome">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE80F;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItemHeader x:Name="ExploreHeader" Content="架构探索" />
                 <NavigationViewItem Content="全图" Tag="graph" ToolTipService.ToolTip="全图（Ctrl+1）">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE707;" /></NavigationViewItem.Icon>

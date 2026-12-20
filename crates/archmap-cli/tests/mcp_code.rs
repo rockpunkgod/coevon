@@ -297,6 +297,63 @@ fn scoped_changes_distinguish_identical_names_and_keep_spaces() {
 }
 
 #[test]
+fn the_read_only_feature_map_matches_the_cli_without_a_code_index() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    let map = repo.join("arch-map.json");
+    let contents=json!({"schema":2,"project":"cart","stages":[
+        {"id":"A","name":"Checkout","nodes":[{"id":"A1","title":"Buy","code":["page.tsx:Pay"]}]},
+        {"id":"B","name":"Orders","nodes":[{"id":"B1","title":"Receive","code":["orders.py:order"]}]}
+    ]}).to_string();
+    fs::write(&map, &contents).unwrap();
+    fs::write(
+        repo.join("page.tsx"),
+        "function Pay(){ return fetch('/orders'); }",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("orders.py"),
+        "@app.get('/orders')\ndef order(): pass\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_coevon"))
+        .arg("--map")
+        .arg(&map)
+        .arg("--repo")
+        .arg(repo)
+        .arg("guide")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let via_cli: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let replies = exchange(
+        repo,
+        &map,
+        &[
+            json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+            json!({"jsonrpc":"2.0","method":"tools/list","id":1}),
+            json!({"jsonrpc":"2.0","method":"tools/call","id":2,"params":{"name":"feature_map","arguments":{}}}),
+            json!({"jsonrpc":"2.0","method":"tools/call","id":3,"params":{"name":"feature_map","arguments":{"repo":".."}}}),
+        ],
+    );
+    assert!(replies[1]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["name"] == "feature_map"));
+    let guide: Value =
+        serde_json::from_str(replies[2]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(guide, via_cli);
+    assert_eq!(guide["links"][0]["label"], "GET /orders");
+    assert!(replies[3]["result"]["isError"] == true || replies[3].get("error").is_some());
+    assert_eq!(fs::read_to_string(&map).unwrap(), contents);
+}
+
+#[test]
 fn advertised_file_symbols_operation_matches_its_cli_alias() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path();

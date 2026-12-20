@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Linux feature-map smoke. Test fixtures only; never start an executor."""
+import argparse
+import copy
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+
+from feature_map import Guide, Project, read_source
+
+
+PROJECTION = {
+    "revision": "synthetic-r1",
+    "groups": [
+        {
+            "id": "file:checkout", "name": "Checkout", "ids": ["checkout"],
+            "files": ["src/checkout.py", "src/shared.py"], "tests": [], "shared": [1],
+            "routes": [], "topic": "checkout", "affected": [],
+        },
+        {
+            "id": "file:orders", "name": "Orders", "ids": ["orders"],
+            "files": ["src/orders.py", "src/shared.py"], "tests": [], "shared": [0],
+            "routes": [{"kind": "api", "path": "/api/orders", "method": "POST", "file": "src/orders.py", "line": 2}],
+            "topic": "order", "affected": [0],
+        },
+        {
+            "id": "file:help", "name": "Help", "ids": [], "files": [], "tests": [],
+            "readOnlyFile": "src/help.py", "shared": [], "routes": [], "topic": "", "affected": [],
+        },
+    ],
+    "links": [{"from": 0, "to": 1, "kind": "http", "label": "POST /api/orders",
+               "file": "src/checkout.py", "line": 1, "targetFile": "src/orders.py", "targetLine": 2}],
+    "coverage": {"parsed": 3, "skipped": 0, "unmatched": 0, "limited": False},
+}
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+class ModelTest(unittest.TestCase):
+    def guide(self, raw=None):
+        return Guide(raw or PROJECTION, Project(Path("/map"), Path("/repo"), "synthetic-r1"))
+
+    def test_defaults_and_shared(self):
+        g = self.guide()
+        self.assertEqual(g.scope(set()).files, ())
+        scope = g.scope({1})
+        self.assertEqual(scope.ids, ("file:orders",))
+        self.assertEqual(scope.files, ("src/orders.py",))
+        self.assertEqual(scope.shared, ("src/shared.py",))
+        self.assertEqual(scope.affected, (0,))
+        self.assertEqual(scope.locked_by, (0,))
+        self.assertFalse(scope.empty_group)
+        self.assertEqual(g.scope({0, 1}).files, ("src/checkout.py", "src/orders.py", "src/shared.py"))
+
+    def test_shared_only_or_bad_selection(self):
+        raw = copy.deepcopy(PROJECTION)
+        raw["groups"][1]["files"] = ["src/shared.py"]
+        self.assertTrue(self.guide(raw).scope({1}).empty_group)
+        for bad in ({2}, {-1}, {True}, {4}):
+            with self.assertRaises(ValueError):
+                self.guide().scope(bad)
+
+    def test_stale_and_malformed(self):
+        raw = copy.deepcopy(PROJECTION)
+        raw["revision"] = "synthetic-r2"
+        with self.assertRaisesRegex(ValueError, "map changed"):
+            self.guide(raw)
+        raw = copy.deepcopy(PROJECTION)
+        raw["links"][0]["to"] = 3
+        with self.assertRaisesRegex(ValueError, "index"):
+            self.guide(raw)
+
+    def test_links_keep_locations_searchable(self):
+        guide = self.guide()
+        self.assertEqual(list(guide.ordered("/api/orders")), [1])
+        self.assertEqual(list(guide.ordered("")), [0, 1, 2])
+        self.assertEqual(guide.evidence(1)[1][1][1].label, "src/orders.py:2")
+        self.assertEqual(guide.evidence(2)[0][1][0].file, "src/help.py")
+
+    def test_source_read_only_bounded(self):
+        with tempfile.TemporaryDirectory(prefix="coevon-model-") as directory:
+            parent = Path(directory)
+            root = parent / "repo"
+            root.mkdir()
+            (root / "small.py").write_bytes(b"def f(): pass\n")
+            self.assertEqual(read_source(root, "small.py"), "def f(): pass\n")
+            (root / "max.py").write_bytes(b"x" * 1_048_577)
+            (root / "link.py").symlink_to(root / "small.py")
+            for path in ("/small.py", "../small.py", ".git/config", ".GIT/config", "max.py", "link.py"):
+                with self.subTest(path=path), self.assertRaises((OSError, ValueError)):
+                    read_source(root, path)
+
+
+FAKE_CLI = '''import json
+from pathlib import Path
+import sys
+
+root = Path(__file__).parent
+with (root / "cli-calls").open("a", encoding="utf-8") as fp:
+    fp.write(json.dumps(sys.argv[1:]) + "\\n")
+assert sys.argv[1:] == ["--repo", str(root / "fixture repo"), "--map", str(root / "fixture map.json"), "guide"]
+print((root / "projection.json").read_text())
+'''
+FAKE_HOST = '''import json
+from pathlib import Path
+import sys
+
+root = Path(__file__).parent
+
+def send(**values):
+    print(json.dumps(values), flush=True)
+
+def state(scope, data):
+    send(event="state", scope=scope, data=data)
+
+send(event="ready", protocol=1)
+state("extensions", {"strict": True})
+state("todos", {"preparing": False})
+state("review", None)
+opens = 0
+for line in sys.stdin:
+    req = json.loads(line)
+    with (root / "host-calls").open("a", encoding="utf-8") as fp:
+        fp.write(json.dumps(req) + "\\n")
+    method, params = req["method"], req["params"]
+    if method == "openProject":
+        opens += 1
+        assert params == {"map": str(root / "fixture map.json"), "repo": str(root / "fixture repo")}
+        state("project", {**params, "revision": f"synthetic-r{opens}"})
+        state("tasks", {"cards": [{"id": "test-report", "title": "Fixture report"}]})
+    elif method == "prepareTrial":
+        assert params == {"map": str(root / "fixture map.json"), "repo": str(root / "fixture repo"),
+                          "revision": "synthetic-r1", "groups": ["file:orders"], "files": ["src/orders.py"],
+                          "note": "Show one confirmation"}
+        state("todos", {"preparing": True})
+        send(id=req["id"], result=None)
+        # The actual Rust host publishes todos before review on completion.
+        state("todos", {"preparing": False})
+        state("review", {"mapRevision": "synthetic-r1", "revision": "review-r1", "trial": True,
+                         "trialGroups": ["file:orders"], "roles": [{"id": "implement", "files": ["src/orders.py"]}],
+                         "entries": [{"note": "Show one confirmation"}],
+                         "problems": ["Synthetic host: provider execution is unavailable"]})
+        continue
+    elif method == "closeReview":
+        assert params == {}
+        state("review", None)
+    elif method == "openTask":
+        assert params == {"id": "test-report"}
+        state("task", {"id": "test-report", "trialGoal": "Fixture only",
+                       "redlines": {"state": "ready", "rows": [{"outside": ["src/example.py"]}]}})
+    else:
+        raise AssertionError(f"Unexpected request: {method}")
+    send(id=req["id"], result=None)
+'''
+
+
+def fixture_app(root):
+    from coevon_desktop import Desktop, GLib, Gtk
+
+    require(Gtk.init_check(None)[0], "Run GTK smoke with an isolated X11 or Wayland display")
+    repo = root / "fixture repo"
+    repo.mkdir()
+    (repo / "src").mkdir()
+    (repo / "src/orders.py").write_text("# fixture\nx = 1\n", encoding="utf-8")
+    m = root / "fixture map.json"
+    m.write_text("{}\n", encoding="utf-8")
+    (root / "projection.json").write_text(json.dumps(PROJECTION), encoding="utf-8")
+    for name, program in (("fake-cli", FAKE_CLI), ("fake-host", FAKE_HOST)):
+        path = root / name
+        path.write_text("#!/usr/bin/python3\n" + program, encoding="utf-8")
+        path.chmod(0o700)
+    app = Desktop(SimpleNamespace(cli=root / "fake-cli", host=root / "fake-host", map=m, repo=repo))
+    app.register()
+    app.activate()
+    w = app.window
+    context = GLib.MainContext.default()
+
+    def wait_for(condition, description):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            while context.pending():
+                context.iteration(False)
+            if condition():
+                return
+            time.sleep(.015)
+        raise AssertionError(f"Timed out: {description}. GTK status: {w.notice.get_text()}")
+
+    def text(view):
+        buf = view.get_buffer()
+        return buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True)
+
+    try:
+        wait_for(lambda: w.guide is not None, "host-bound guide")
+        require(w.get_visible() and w.get_title().endswith("3 features"), "No mapped GTK feature map")
+        require(not w.chosen and not w.try_button.get_sensitive(), "A file was pre-granted")
+        require(not w.toggles[2].get_sensitive(), "Read-only discovery was grantable")
+        w.toggles[1].set_active(True)
+        require(not w.toggles[0].get_active() and w.chosen == {1}, "A caller was automatically granted")
+        plan = w.scope_label.get_text()
+        require("src/orders.py" in plan and "Shared files stay locked:\nsrc/shared.py" in plan
+                and "Possible impact · not granted:\nCheckout" in plan, "Wrong permit/impact presentation")
+        require(not w.try_button.get_sensitive(), "Trial was allowed without a user goal")
+        w.goal.get_buffer().set_text("Show one confirmation")
+
+        checked = []
+        def inspect_evidence():
+            dialogs = [d for d in Gtk.Window.list_toplevels() if isinstance(d, Gtk.Dialog) and d.get_visible()]
+            if not dialogs:
+                return GLib.SOURCE_CONTINUE
+            d = dialogs[-1]
+            def contents(widget):
+                yield widget
+                if isinstance(widget, Gtk.Container):
+                    for child in widget.get_children():
+                        yield from contents(child)
+            labels = [a.get_label() for a in contents(d) if isinstance(a, Gtk.Button)]
+            checked.append("src/orders.py:2" in labels and "src/checkout.py:1" in labels)
+            d.response(Gtk.ResponseType.CLOSE)
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(inspect_evidence)
+        w.details(w.guide, 1)
+        require(checked == [True] and w.chosen == {1}, "Native details lost source links or changed a grant")
+        require(w.try_button.get_sensitive(), "Exact valid trial scope was not available")
+        w.try_button.clicked()
+        wait_for(lambda: w.trial_review is not None, "async trial review after preparing=false")
+        require("src/orders.py" in text(w.review_text) and "src/shared.py" not in text(w.review_text),
+                "The review did not use host-confirmed file scope")
+        require("provider execution is unavailable" in text(w.review_text), "Host blocker is not visible")
+        w.close_review.clicked()
+        wait_for(lambda: w.trial_review is None and w.operation is None, "discarded own review")
+
+        w.tasks.set_active_id("test-report")
+        w.open_task.clicked()
+        wait_for(lambda: "src/example.py" in text(w.report), "read-only change report")
+        w.reload_button.clicked()
+        wait_for(lambda: "map changed" in w.notice.get_text(), "stale CLI result rejected")
+        require(not w.chosen and w.guide is None and not w.try_button.get_sensitive(),
+                "Grant survived a map revision change")
+        methods = [json.loads(line)["method"] for line in (root / "host-calls").read_text().splitlines()]
+        require(methods == ["openProject", "prepareTrial", "closeReview", "openTask", "openProject"], methods)
+        require(m.read_text() == "{}\n", "Reading and preparing changed the map")
+    finally:
+        app.stop()
+        if w.host:
+            w.host.child.wait(timeout=8)
+
+
+def package_smoke(root, desktop, fixture_script):
+    # Keep provider keys, user settings, Git hooks and Git configuration out of the package smoke.
+    sys.path.insert(0, str(fixture_script.parent))
+    from feature_map_smoke import create_fixture, snapshot
+
+    repo, map_path = create_fixture(root / "sample")
+    keep = {"PATH", "DISPLAY", "XAUTHORITY", "LANG", "LC_ALL", "GDK_BACKEND", "LD_LIBRARY_PATH"}
+    env = {key: value for key, value in os.environ.items() if key in keep}
+    home = root / "fake home"
+    home.mkdir()
+    env.update(
+        HOME=str(home), XDG_CONFIG_HOME=str(home / "config"), XDG_DATA_HOME=str(home / "data"),
+        GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM="1",
+        GIT_OPTIONAL_LOCKS="0", ARCHMAP_DATA_DIR=str(root / "data"),
+        ARCHMAP_LEGACY_DATA_DIR=str(root / "legacy"), ARCHMAP_ACTIVITY_ROOT=str(root / "activity"),
+        ARCHMAP_TASK_ROOT=str(root / "tasks"), GDK_BACKEND="x11",
+    )
+    before = snapshot(repo, map_path, env)
+    with tempfile.TemporaryFile(mode="w+b") as log:
+        child = subprocess.Popen([str(desktop), "--map", str(map_path), "--repo", str(repo)],
+                                 env=env, stdout=log, stderr=log)
+        try:
+            deadline = time.monotonic() + 40
+            loaded = False
+            while time.monotonic() < deadline and child.poll() is None:
+                result = subprocess.run(
+                    ["xwininfo", "-root", "-tree"], env=env, capture_output=True,
+                    text=True, timeout=4, check=True,
+                )
+                if re.search(r"Coevon Feature Map.{0,5}5 features", result.stdout):
+                    loaded = True
+                    break
+                time.sleep(.12)
+            if not loaded:
+                log.seek(0)
+                raise AssertionError(f"Installed launcher did not map the fixture UI: {log.read(4000)!r}")
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+        require(child.returncode == 0, "The GTK launcher did not shut its host down cleanly")
+    require(snapshot(repo, map_path, env) == before, "Opening the packaged UI changed the fixture")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    method = parser.add_mutually_exclusive_group()
+    method.add_argument("--desktop", type=Path, help="Also exercise the actual installed GTK launcher in X11")
+    method.add_argument("--model-only", action="store_true")
+    parser.add_argument("--fixture-script", type=Path, help="Path to tests/feature_map_smoke.py for installed proof")
+    args = parser.parse_args()
+    if bool(args.desktop) != bool(args.fixture_script):
+        parser.error("--desktop and --fixture-script are needed together")
+    results = unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromTestCase(ModelTest))
+    if not results.wasSuccessful():
+        return 1
+    if args.model_only:
+        return 0
+    with tempfile.TemporaryDirectory(prefix="coevon-gtk-smoke-") as temp:
+        root = Path(temp).resolve()
+        fixture = root / "widgets"
+        fixture.mkdir()
+        fixture_app(fixture)
+        print("GTK widgets and fixture-only host protocol passed. No model or worktree started.")
+        if args.desktop:
+            package_smoke(root, args.desktop.resolve(strict=True), args.fixture_script.resolve(strict=True))
+            print("GTK packaged launcher loaded five real Rust-projected fixture features without writing project files.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

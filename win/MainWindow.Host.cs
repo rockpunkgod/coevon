@@ -39,9 +39,14 @@ public sealed partial class MainWindow
         Closed += (_, _) => RunOverlay.Read -= ShareActivity;
         Host.Message += (tone, text) => ShowMessage(text, error: tone is "danger" or "warn");
         Host.Copy += text => CopyText(text, Tr.T("hostui-copied"));
-        Host.Navigate += GoTo;
+        Host.Navigate += (page, trial) =>
+        {
+            // The host opens Tasks after it has successfully created the reviewed copy.
+            if (trial) guide.FinishTrial();
+            GoTo(page);
+        };
         // A restarted host has none of the activity the window read, so the next reading is shared again.
-        Host.Lost += text => { sharedRevision = null; strip.ShowLost(text); todo.Refresh(); tasks.Refresh(); chat.Refresh(); };
+        Host.Lost += text => { sharedRevision = null; guide.UpdateActions(); strip.ShowLost(text); todo.Refresh(); tasks.Refresh(); chat.Refresh(); };
         strip.Reconnect += () => _ = Connect();
         Activated += (_, e) =>
         {
@@ -108,6 +113,7 @@ public sealed partial class MainWindow
 
     void OnHostState(string scope)
     {
+        if (scope is "task" or "tasks" or "project" or "extensions" or "review" or "todos") guide.UpdateActions();
         switch (scope)
         {
             case "project":
@@ -331,7 +337,7 @@ public sealed partial class MainWindow
         var note = State.Note;
         var basket = new Basket { Ids = sel.ToList(), Action = State.Action, Goals = State.Goals.ToList(), Note = note };
         // The note is cleared only once it is safely in the list, and only if nothing was typed meanwhile.
-        if (!await AddBaskets([basket]) || State.Note != note) return;
+        if (!await AddBaskets(new[] { basket }) || State.Note != note) return;
         State.Note = "";
         details.SyncComposer();
         SaveState();
@@ -346,6 +352,8 @@ public sealed partial class MainWindow
         SetView("tasks");
         if (Host.Get<TaskState>("task")?.Id != id) await Ask("openTask", new { id });
     }
+
+    public bool HasChatDraft => chat.HasDraft;
 
     public async void OpenChat(string? mode = null)
     {

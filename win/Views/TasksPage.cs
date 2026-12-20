@@ -93,8 +93,9 @@ public sealed partial class TasksPage : UserControl
     /// <summary>Reads the tasks again and, in a wide window, opens the most urgent one, so the page starts with an answer.</summary>
     public async Task OpenedAsync()
     {
-        if (!shell.Host.Connected || shell.Host.Get<ProjectState>("project") == null) return;
-        if (!await shell.Ask("refreshTasks") || narrow || shell.Host.Get<TaskState>("task") != null) return;
+        if (!shell.Host.Connected || shell.Data is not { } map || shell.Host.Get<ProjectState>("project") is not { } project
+            || !MainWindow.SamePath(project.Map, map.MapPath) || !MainWindow.SamePath(project.Repo, map.Repo)) return;
+        if (!await shell.Ask("refreshTasks") || narrow || shell.Data != map || shell.Host.Get<TaskState>("task") != null) return;
         if (shell.Host.Get<TasksState>("tasks")?.Cards?.FirstOrDefault(c => c.Group is "running" or "waiting") is { } first)
             await shell.Ask("openTask", new { id = first.Id });
     }
@@ -303,25 +304,28 @@ public sealed partial class TasksPage : UserControl
             ("head", KeyedStack.Version(narrow, t.Id, t.Title, t.Attempt, t.Phase, t.Tone, t.Path, t.Base, t.Legacy, t.Merged, t.Running?.Id), () => Head(t)),
             ("now", KeyedStack.Version(t.Id, t.Attempt, t.Next, t.Running, t.Outcome, t.Merge != null, t.Receipt, t.Merged, t.AcceptBlocked, t.ReviewBlocked,
                 stage?.Id, stage?.Guidance, stage?.StartBlocked, stage?.Expected, stage?.ReviewProvider, stage?.Provider, stage?.Model, stage?.Reviewer, t.Legacy,
-                t.Revert != null, t.CanPrepareRevert, t.Phase), () => Now(t, stage)),
+                t.Revert != null, t.CanPrepareRevert, t.Phase, HasReport(t), OutsideScope(t)), () => Now(t, stage)),
         };
         if (t.Requirements is { Count: > 0 } origins)
             rows.Insert(1, ("origin", KeyedStack.Version(t.Id, origins.Select(o => KeyedStack.Version(o.Goal, o.Version, o.Items))), () => Origin(origins)));
+        if (!HasReport(t) && t.TrialGoal is { Length: > 0 } goal)
+            rows.Insert(1, ("goal", KeyedStack.Version(t.Id, t.Attempt, goal, t.Path, t.Base), () => TrialStart(t, goal)));
+        if (HasReport(t))
+            rows.Insert(1, ("acceptance", KeyedStack.Version(t.Id, t.Attempt, t.Stamp, t.Merged, t.Running?.Id, t.Redlines,
+                t.Changes?.Files, t.TrialGoal, t.Stages!.Select(s => s.Delivery?.Note),
+                shell.Data?.Features?.Revision), () => TrialReport(t)));
         // What the task has cost so far. Not in the "now" card, which a screen reader follows, so a running count is not read out.
         if (t.Usage is { Text.Length: > 0 } usage) rows.Add(("usage", usage.Line + "|" + usage.Text, () => Usage(usage)));
         if (t.Merge is { } merge) rows.Add(("merge", KeyedStack.Version(t.Id, t.Attempt, merge), () => Merge(t, merge)));
-        if (t.Revert is { } revert) rows.Add(("revert", KeyedStack.Version(t.Id, t.Attempt, revert), () => Revert(t, revert)));
+        if (t.Revert is { } revert) rows.Insert(1, ("revert", KeyedStack.Version(t.Id, t.Attempt, revert), () => Revert(t, revert)));
         top.Show(rows);
         ShowStages(t, stage);
         ShowLog(t);
         // A running task's activity is open too, so each action can be followed as it happens.
-        tags.Show(now, stage == null ? LegacyTags(t) : Tags(t, stage), t.Running != null ? "log" : null);
-        // A stage waiting for the person's own review opens at that form, once.
-        if (stage is { Expected: "review", ReviewProvider: "manual" } && t.Running == null && reviewOpened != $"{subject}|{stage.Id}")
-        {
-            reviewOpened = $"{subject}|{stage.Id}";
-            tags.OpenTag("review");
-        }
+        tags.Show(now, stage == null ? LegacyTags(t) : Tags(t, stage), t.Running != null ? "log" : null,
+            startCollapsed: t.TrialGoal != null);
+        // Keep the scope verdict visible. The manual review button opens its form
+        // on demand instead of scrolling past a potential block on entry.
         AskForDiff(t);
     }
 
@@ -389,6 +393,8 @@ public sealed partial class TasksPage : UserControl
         var tone = stage?.Guidance.Tone ?? "neutral";
         var title = stage?.Guidance.Title ?? Tr.T("tasks-older-task-2");
         var hint = stage?.Guidance.Hint ?? Tr.T("tasks-you-can-see-its");
+        if (OutsideScope(t) && t.Next is "review" or "accept" or "merge")
+            (tone, title, hint) = ("danger", Tr.T("guide-resolve"), Tr.T("guide-scope-error"));
         var heading = Kit.Wrap(Kit.Pill(tone, Tr.T("tasks-now")), Kit.Strong(title));
         var text = Kit.Column(4, heading, Res.Text(hint, "SecondaryTextStyle"));
         if (t.Running is { } running)
@@ -408,6 +414,7 @@ public sealed partial class TasksPage : UserControl
         }
         var card = Kit.Card(body);
         AutomationProperties.SetLiveSetting(card, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        if (t.TrialGoal != null || HasReport(t) || t.Revert != null) return card;
         // The first task anyone opens says where their part is. The tip points at the heading, so the buttons stay clear, and
         // waits for the layout so the heading has a size.
         card.Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => App.Guard(() =>
@@ -431,6 +438,10 @@ public sealed partial class TasksPage : UserControl
         }
         switch (t.Next)
         {
+            case "review" or "accept" or "merge" when OutsideScope(t):
+                row.Children.Add(Kit.Secondary("\uE8A5", Tr.T("tasks-see-phase-s-changes"), () => tags.OpenTag("changes")));
+                row.Children.Add(Kit.Primary("\uE7A7", Tr.T("tasks-send-back-start-new"), () => _ = RetryAsync(t)));
+                break;
             case "recover":
                 row.Children.Add(Kit.Primary("\uE895", Tr.T("tasks-check-unfinished-runs"), () => Run(t, new { action = "recover" })));
                 break;
@@ -447,7 +458,7 @@ public sealed partial class TasksPage : UserControl
                 break;
             case "done":
                 if (Revertable(t))
-                    row.Children.Add(Kit.Secondary("\uE7A7", Tr.T("tasks-revert-merge"), () => Run(t, new { action = "prepareRevert" }),
+                    row.Children.Add(Kit.Secondary("\uE7A7", Tr.T("guide-undo"), () => Run(t, new { action = "prepareRevert" }),
                         Tr.T("tasks-first-prepares-revert-commit")));
                 row.Children.Add(Kit.Secondary("\uE9D5", Tr.T("tasks-open-do-list"), () => shell.GoTo("todo")));
                 break;
@@ -584,7 +595,7 @@ public sealed partial class TasksPage : UserControl
             new("changes", "\uE8A5", Tr.T("tasks-changed-files"), changed, red?.Scope switch { "violated" => "danger", "clean" => "success", _ => "neutral" }, red?.Scope == "violated",
                 KeyedStack.Version(id, t.Changes, s.Delivery?.Files, t.Running != null), () => Changes(t, s), Check),
             new("review", "\uEA18", Tr.T("tasks-review-evidence"), review, s.Review is { } done ? done.Passed ? "success" : "danger" : manual ? "warn" : "neutral", s.Review?.Passed == false,
-                KeyedStack.Version(id, s.Review, manual, t.Stamp, t.ReviewBlocked, t.Running != null), () => Review(t, s, manual), Check),
+                KeyedStack.Version(id, s.Review, manual, t.Stamp, t.ReviewBlocked, t.Running != null, OutsideScope(t)), () => Review(t, s, manual), Check),
             new("redlines", "\uE730", Tr.T("tasks-red-lines"), red?.State switch
                 {
                     "ready" when red.Passed == red.Total => Tr.T("redlines-all-passed", ("total", red.Total)),
@@ -797,7 +808,7 @@ public sealed partial class TasksPage : UserControl
         // The empty line says whether a first action is on its way; its words are its version, so it changes with them.
         var empty = t.Running != null ? Tr.T("tasks-waiting-for-first-action") : Tr.T("tasks-no-records-yet");
         logRows.Show(rows.Count == 0
-            ? [("empty", empty, () => Kit.Hint(empty))]
+            ? new (string, string, Func<UIElement>)[] { ("empty", empty, () => Kit.Hint(empty)) }
             : rows.Select(row => (row.Seq.ToString(), KeyedStack.Version(Tr.Current, row), (Func<UIElement>)(() => Row(row)))));
     }
 
@@ -954,9 +965,9 @@ public sealed partial class TasksPage : UserControl
                 : items.Any(Unanswered) ? Tr.T("tasks-every-acceptance-condition-needs")
                 : reason.Text.Trim().Length == 0 ? Tr.T("tasks-fill-in-reason-first") : null);
             var failedItem = items.Any(item => itemDrafts.GetValueOrDefault(Draft(item)).Verdict == "failed");
-            pass.IsEnabled = blocked == null && !failedItem;
+            pass.IsEnabled = blocked == null && !failedItem && !OutsideScope(t);
             back.IsEnabled = blocked == null;
-            why.Text = blocked ?? (failedItem ? Tr.T("tasks-one-item-was-judged") : "");
+            why.Text = OutsideScope(t) ? Tr.T("guide-scope-error") : blocked ?? (failedItem ? Tr.T("tasks-one-item-was-judged") : "");
         }
         bool Unanswered(AcceptanceItemView item)
         {
@@ -1039,7 +1050,7 @@ public sealed partial class TasksPage : UserControl
 
     // The section whose evidence was asked for, one whose read was refused, and one whose read the host took on. The host's
     // changes arrive before its answer, so once the answer is in, the read shows as running until it ends.
-    string? testsAsked, testsFailed, testsSent, reviewOpened;
+    string? testsAsked, testsFailed, testsSent;
 
     /// <summary>
     /// Reads a stage's saved test evidence. Opened by the section while it is being built, it draws nothing then; a press of
@@ -1413,6 +1424,7 @@ public sealed partial class TasksPage : UserControl
                 stopped.Children.Add(Kit.Inset(lines));
             }
             if (conflicts.Count > 0) stopped.Children.Add(Kit.Hint(Tr.T("tasks-these-files-were-changed")));
+            stopped.Children.Add(Details(t));
             stopped.Children.Add(Kit.Secondary(null, Tr.T("library-close"), () => Run(t, new { action = "cancelRevert" })));
             return Kit.Card(stopped);
         }

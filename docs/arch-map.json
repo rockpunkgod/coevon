@@ -382,6 +382,63 @@
               "file": "win/MainWindow.Drill.cs"
             }
           ]
+        },
+        {
+          "id": "G5",
+          "title": "功能地图和影响提示",
+          "what": "功能地图沿页面、组件、请求和调用关系提示可能受影响的功能。可以查看路径与行号、下钻原图、按需准备提问，也可以点选可改范围。",
+          "code": [
+            "crates/archmap-infra/src/guide/mod.rs",
+            "crates/archmap-infra/src/guide/web.rs",
+            "crates/archmap-infra/src/guide/web/mounts.rs",
+            "win/Model/Guide.cs",
+            "win/Views/GuideView.cs",
+            "win/Views/GuideView.Actions.cs",
+            "crates/archmap-infra/src/guide/web/aliases.rs",
+            "crates/archmap-infra/src/guide/web/bindings.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/mod.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/web.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/web/mounts.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Model/Guide.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/GuideView.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Views/GuideView.Actions.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/web/aliases.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/web/bindings.rs"
+            }
+          ]
         }
       ]
     },
@@ -502,15 +559,27 @@
         {
           "id": "J5",
           "title": "Agent 用的 MCP 工具",
-          "what": "Agent 自己查一步里的函数、谁调用谁、工作区改到了哪些步骤，或者起一张草图。",
+          "what": "Agent 自己查一步里的函数、谁调用谁、工作区改到了哪些步骤，或者起一张草图。只读工具 feature_map 与窗口共用同一份功能关系。用户指定编辑器后才写入连接设置。",
           "code": [
-            "crates/archmap-cli/src/mcp.rs"
+            "crates/archmap-cli/src/mcp.rs",
+            "crates/archmap-cli/src/connect.rs",
+            "win/Views/GuideView.Editors.cs"
           ],
           "anchors": [
             {
               "id": "a1",
               "kind": "file",
               "file": "crates/archmap-cli/src/mcp.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/connect.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Views/GuideView.Editors.cs"
             }
           ]
         }
@@ -1242,7 +1311,7 @@
         {
           "id": "A3",
           "title": "派工前预演与圈定范围",
-          "what": "生成终审单时，核对条目涉及的步骤、文件和角色、已批准的地图差异，以及其他任务占用的范围。有冲突时，写明是哪个任务占用了哪些步骤或文件，并阻止派工。确认前会再次核对。完整的影响分析由 CLI 的 preview 提供。",
+          "what": "生成终审单时，核对条目涉及的步骤、文件和角色、已批准的地图差异，以及其他任务占用的范围。有冲突时，写明是哪个任务占用了哪些步骤或文件，并阻止派工。确认前会再次核对。完整的影响分析由 CLI 的 preview 提供。试运行按当次点选单独核定文件。其他功能仍在使用的共享文件保持锁定。",
           "code": [
             "scripts/map_runtime.py",
             "scripts/worktask.py",
@@ -1251,7 +1320,8 @@
             "crates/archmap-host/src/dispatch/scope.rs",
             "crates/archmap-infra/src/preview.rs",
             "crates/archmap-cli/src/task.rs",
-            "crates/archmap-infra/src/proposal/approval.rs"
+            "crates/archmap-infra/src/proposal/approval.rs",
+            "crates/archmap-host/src/dispatch/trial.rs"
           ],
           "anchors": [
             {
@@ -1293,6 +1363,11 @@
               "id": "a8",
               "kind": "file",
               "file": "crates/archmap-infra/src/proposal/approval.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-host/src/dispatch/trial.rs"
             }
           ]
         },
@@ -1418,7 +1493,7 @@
         {
           "id": "B3",
           "title": "核对本次交付",
-          "what": "任务中心先说明现在的状态和下一步，再显示红线、差异、交付单、测试和验收证据。下一步规则由宿主按任务状态机给出。人工验收要勾选已核对差异并写明理由，只对看到的那份内容有效。全部通过并核验回执后，用户审阅合入内容、填写说明并确认，才会提交和快进合入；外置地图要单独确认。",
+          "what": "任务中心先说明现在的状态和下一步，再显示红线、差异、交付单、测试和验收证据。下一步规则由宿主按任务状态机给出。人工验收要勾选已核对差异并写明理由，只对看到的那份内容有效。全部通过并核验回执后，用户审阅合入内容、填写说明并确认，才会提交和快进合入；外置地图要单独确认。验收单列出越界文件、执行者说明及可核对的测试结果。详情保留副本路径与完整差异。",
           "code": [
             "win/Views/TasksPage.cs",
             "win/Ui/DiffView.cs",
@@ -1429,7 +1504,11 @@
             "crates/archmap-runtime/src/integration.rs",
             "crates/archmap-runtime/src/run_host/integrate.rs",
             "crates/archmap-infra/src/worktree/external.rs",
-            "crates/archmap-runtime/src/run_host/worktask.rs"
+            "crates/archmap-runtime/src/run_host/worktask.rs",
+            "win/Views/TasksPage.Acceptance.cs",
+            "crates/archmap-runtime/src/run_host/redlines.rs",
+            "crates/archmap-host/src/task_view.rs",
+            "win/Ui/SectionList.cs"
           ],
           "anchors": [
             {
@@ -1481,6 +1560,26 @@
               "id": "a10",
               "kind": "file",
               "file": "crates/archmap-runtime/src/run_host/worktask.rs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "win/Views/TasksPage.Acceptance.cs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/redlines.rs"
+            },
+            {
+              "id": "a13",
+              "kind": "file",
+              "file": "crates/archmap-host/src/task_view.rs"
+            },
+            {
+              "id": "a14",
+              "kind": "file",
+              "file": "win/Ui/SectionList.cs"
             }
           ]
         },

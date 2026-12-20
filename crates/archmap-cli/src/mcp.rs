@@ -81,7 +81,8 @@ const TOOLS: [(&str, &str); 4] = [
     ("criteria", "验收标准与历史决策"),
 ];
 /// Tools that read the code itself (through the code index), not only the map.
-const CODE_TOOLS: [(&str, &str); 4] = [
+const CODE_TOOLS: [(&str, &str); 5] = [
+    ("feature_map", "只读查看业务功能、页面、组件、接口及可能受影响的功能，包含静态证据和未匹配数量"),
     (
         "library",
         "在模块库里找：仓库组里所有仓库（没有仓库组时是这个项目）的段、步骤和接口，按名字、说明、函数名找，中文英文都行；动手写之前先查有没有现成的",
@@ -141,7 +142,7 @@ fn invoke(
         "functions" => &["step", "file", "name"],
         "changes" => &["scope"],
         "library" => &["query"],
-        "first_map" => &[],
+        "first_map" | "feature_map" => &[],
         _ => &["ids"],
     };
     if args.keys().any(|k| !allowed.contains(&k.as_str())) {
@@ -166,8 +167,8 @@ fn invoke(
             ids.push(id)
         }
     }
-    let doc: MapDocument = serde_json::from_slice(&std::fs::read(path).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let doc: MapDocument = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     let ws = Workspace::bind(path, &doc, Some(repo))?;
     if !ws.source.starts_with(&ws.repo) {
         return Err("WORKSPACE_MISMATCH".into());
@@ -215,6 +216,9 @@ fn invoke(
         "functions" => functions(&doc, &ws, args, code),
         "changes" => changes_now(&doc, &ws, args, code),
         "library" => library(path, &doc.project, args),
+        "feature_map" => Ok(archmap_infra::python_json(&archmap_infra::guide::for_map(
+            &doc, &ws, path, &bytes,
+        )?)),
         "first_map" => {
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (map, index) =

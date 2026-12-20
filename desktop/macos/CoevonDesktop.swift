@@ -1,0 +1,1277 @@
+import AppKit
+import Darwin
+import CoreFoundation
+import Foundation
+
+private typealias Object = [String: Any]
+
+private func jsonObject(_ data: Data) throws -> Object {
+    guard let object = try JSONSerialization.jsonObject(with: data) as? Object else {
+        throw DesktopError.message("Expected a JSON object from the bundled service.")
+    }
+    return object
+}
+
+private func decode<T: Decodable>(_ type: T.Type, _ object: Object) throws -> T {
+    try JSONDecoder().decode(type, from: JSONSerialization.data(withJSONObject: object))
+}
+
+private struct Sidecars {
+    let cli, host: URL
+
+    init() throws {
+        guard let executable = Bundle.main.executableURL else {
+            throw DesktopError.message("Cannot locate the Coevon app bundle.")
+        }
+        let directory = executable.deletingLastPathComponent()
+        cli = directory.appendingPathComponent("coevon")
+        host = directory.appendingPathComponent("coevon-host")
+        guard [cli, host].allSatisfy({ FileManager.default.isExecutableFile(atPath: $0.path) }) else {
+            throw DesktopError.message("The app is incomplete. Install Coevon with both bundled helpers.")
+        }
+    }
+}
+
+// Keep draining oversized output without retaining it or blocking the engine's pipes.
+private func readBounded(_ handle: FileHandle, limit: Int) throws -> Data {
+    var result = Data()
+    var overflow = false
+    while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+        if result.count + chunk.count <= limit && !overflow { result.append(chunk) }
+        else { overflow = true }
+    }
+    guard !overflow else { throw DesktopError.message("The bundled helper returned too much data.") }
+    return result
+}
+
+private final class GuideRead {
+    private let process = Process()
+    init(executable: URL, project: ProjectBinding, environment: [String: String],
+         completion: @escaping (Result<FeatureMap, Error>) -> Void) throws {
+        let output = Pipe(), errors = Pipe(), readers = DispatchGroup()
+        process.executableURL = executable
+        process.arguments = ["--repo", project.repo, "--map", project.map, "guide"]
+        process.currentDirectoryURL = URL(fileURLWithPath: project.repo, isDirectory: true)
+        process.environment = environment
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        // Pipe readers and process wait must all make progress concurrently.
+        let queues = (DispatchQueue(label: "org.coevon.guide.output"), DispatchQueue(label: "org.coevon.guide.stderr"))
+        final class Captures {
+            var output: Result<Data, Error>?
+            var errors: Result<Data, Error>?
+        }
+        let captures = Captures()
+        readers.enter()
+        queues.0.async {
+            captures.output = Result { try readBounded(output.fileHandleForReading, limit: 64 * 1024 * 1024) }
+            readers.leave()
+        }
+        readers.enter()
+        queues.1.async {
+            captures.errors = Result { try readBounded(errors.fileHandleForReading, limit: 128 * 1024) }
+            readers.leave()
+        }
+        let started = process
+        readers.notify(queue: .global(qos: .utility)) {
+            started.waitUntilExit()
+            let result = Result {
+                guard started.terminationStatus == 0 else {
+                    let detail = captures.errors.flatMap { try? $0.get() }
+                        .map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
+                    throw DesktopError.message(detail.flatMap { $0.isEmpty ? nil : $0 } ?? "The feature-map reader failed.")
+                }
+                guard let data = try captures.output?.get() else {
+                    throw DesktopError.message("The feature-map reader returned no data.")
+                }
+                return try FeatureMap.decode(data, currentRevision: project.revision)
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+    func cancel() {
+        if process.isRunning { process.terminate() }
+    }
+}
+
+// Small transport only: policy, worktree creation, and provider execution stay in the Rust host.
+private final class HostSession {
+    typealias Reply = (Result<Any, Error>) -> Void
+    private let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
+    private var pending: [Int: Reply] = [:]
+    private var nextID = 0
+    private(set) var ready = false
+    private var closing = false
+    var onReady: (() -> Void)?
+    var onLost: ((String) -> Void)?
+    var onState: ((String, Any) -> Void)?
+    var onMessage: ((String, String) -> Void)?
+
+    func start(executable: URL, environment: [String: String]) throws {
+        process.executableURL = executable
+        process.currentDirectoryURL = executable.deletingLastPathComponent()
+        process.environment = environment
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        let read = output.fileHandleForReading, stderr = errors.fileHandleForReading
+        DispatchQueue.global(qos: .utility).async { _ = try? readBounded(stderr, limit: 128 * 1024) }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            do {
+                var data = Data(), chunk = [UInt8](repeating: 0, count: 64 * 1024)
+                while true {
+                    // A live JSONL pipe may contain only one short response.
+                    // One POSIX read must not wait for a full 64 KiB or EOF.
+                    let count = chunk.withUnsafeMutableBytes { buffer -> Int in
+                        while true {
+                            let n = Darwin.read(read.fileDescriptor, buffer.baseAddress, buffer.count)
+                            if n >= 0 || errno != EINTR { return n }
+                        }
+                    }
+                    guard count >= 0 else { throw DesktopError.message("Reading the bundled service failed.") }
+                    guard count > 0 else { break }
+                    data.append(contentsOf: chunk.prefix(count))
+                    while let newline = data.firstIndex(of: 10) {
+                        let line = Data(data.prefix(upTo: newline))
+                        data.removeSubrange(...newline)
+                        if !line.isEmpty {
+                            let message = try jsonObject(line)
+                            DispatchQueue.main.async { [weak self] in self?.receive(message) }
+                        }
+                    }
+                    if data.count > 64 * 1024 * 1024 {
+                        throw DesktopError.message("The host sent an oversized response.")
+                    }
+                }
+                DispatchQueue.main.async { [weak self] in self?.fail("The background service disconnected.") }
+            } catch {
+                DispatchQueue.main.async { [weak self] in self?.fail(error.localizedDescription) }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+            guard let self = self, !self.ready, !self.closing else { return }
+            self.fail("The bundled service did not complete its startup handshake.")
+        }
+    }
+
+    private func receive(_ message: Object) {
+        guard !closing else { return }
+        switch message["event"] as? String {
+        case "ready":
+            guard !ready, let protocolNumber = message["protocol"] as? NSNumber,
+                  CFGetTypeID(protocolNumber) != CFBooleanGetTypeID(), protocolNumber.doubleValue == 1 else {
+                fail("The app and background service have different protocol versions.")
+                return
+            }
+            ready = true
+            onReady?()
+        case "state":
+            if ready, let scope = message["scope"] as? String, let data = message["data"] {
+                onState?(scope, data)
+            }
+        case "message":
+            if ready, let text = message["text"] as? String {
+                onMessage?(message["tone"] as? String ?? "", text)
+            }
+        default:
+            guard ready, let id = message["id"] as? Int, let callback = pending.removeValue(forKey: id) else { return }
+            if let error = message["error"] as? String { callback(.failure(DesktopError.message(error))) }
+            else { callback(.success(message["result"] ?? NSNull())) }
+        }
+    }
+
+    func call(_ method: String, _ params: Object = [:], reply: @escaping Reply) {
+        guard ready, !closing, pending.count < 16 else {
+            reply(.failure(DesktopError.message("The bundled service is disconnected or busy.")))
+            return
+        }
+        nextID += 1
+        let id = nextID
+        pending[id] = reply
+        do {
+            var data = try JSONSerialization.data(withJSONObject: ["id": id, "method": method, "params": params])
+            data.append(10)
+            try input.fileHandleForWriting.write(contentsOf: data)
+        } catch {
+            fail("Could not send a request to the bundled service.")
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self = self, self.pending[id] != nil else { return }
+            // Close on timeout rather than allow a late state/reply to authorize a different project.
+            self.fail("The background service did not answer. Reopen the app before retrying.")
+        }
+    }
+
+    func stop() {
+        guard !closing else { return }
+        closing = true
+        ready = false
+        try? input.fileHandleForWriting.close()
+        let unfinished = pending
+        pending.removeAll()
+        for callback in unfinished.values { callback(.failure(DesktopError.message("The background service closed."))) }
+    }
+    private func fail(_ detail: String) {
+        guard !closing else { return }
+        stop()
+        onLost?(detail)
+    }
+}
+
+private final class ActionButton: NSButton {
+    private let invoke: () -> Void
+    init(_ title: String, id: String? = nil, action: @escaping () -> Void) {
+        self.invoke = action
+        super.init(frame: .zero)
+        self.title = title
+        bezelStyle = .rounded
+        target = self
+        self.action = #selector(clicked)
+        if let id = id { setAccessibilityIdentifier(id) }
+    }
+
+    @objc private func clicked() { invoke() }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+}
+
+private struct LaunchOptions {
+    var repo, map: String?
+    var smoke = false, selfTest = false
+    init(_ args: [String]) throws {
+        var i = 0
+        while i < args.count {
+            switch args[i] {
+            case "--repo", "--map":
+                guard i + 1 < args.count else { throw DesktopError.message("Provide a path after \(args[i]).") }
+                let path = URL(fileURLWithPath: (args[i + 1] as NSString).expandingTildeInPath).standardizedFileURL.path
+                if args[i] == "--repo" { repo = path } else { map = path }
+                i += 1
+            case "--feature-map-smoke": smoke = true
+            case "--feature-map-self-test": selfTest = true
+            // Finder may include a process serial number on older macOS versions.
+            default:
+                guard args[i].hasPrefix("-psn_") else { throw DesktopError.message("Unknown option: \(args[i]).") }
+            }
+            i += 1
+        }
+        guard (repo == nil) == (map == nil), !smoke || (repo != nil && !selfTest) else {
+            throw DesktopError.message("--repo and --map must be supplied together. The smoke test requires both.")
+        }
+    }
+}
+
+private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableViewDelegate, NSTableViewDataSource, NSTextFieldDelegate {
+    enum Panel { case plan, evidence, code, explain, review, tasks }
+
+    private let options: LaunchOptions, sidecars: Sidecars
+    private let host = HostSession()
+    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1110, height: 760),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                  backing: .buffered, defer: false)
+    private let search = NSSearchField(), table = NSTableView(), goal = NSTextField()
+    private let summaryTitle = NSTextField(labelWithString: ""), status = NSTextField(labelWithString: "")
+    private let coverage = NSTextField(labelWithString: ""), heading = NSTextField(labelWithString: "Feature Map")
+    private let reading = NSTextView.scrollableTextView(), controls = NSStackView()
+    private var report: NSTextView {
+        // AppKit supplies the text view and its scrolling/layout defaults together.
+        reading.documentView as! NSTextView
+    }
+    private var environment: [String: String]
+    private var target: (repo: String, map: String)?
+    private var project: ProjectBinding?
+    private var map: FeatureMap?, names: [String] = [], visible: [Int] = []
+    private var load: GuideRead?, loadID = 0
+    private var chosen: Set<String> = []
+    private var focusedID: String?
+    private var focus: Int? { focusedID.flatMap { id in map?.groups.firstIndex { $0.id == id } } }
+    private var panel: Panel = .plan
+    private var review: Object?, tasks: [Object] = [], task: Object?, drill: Object?
+    private struct TrialRequest {
+        let project: ProjectBinding
+        let groups, files: [String]
+    }
+    private var requestedTrial: TrialRequest?
+    private var ownReviewToken: String?
+    private var drillPath: [Object] = []
+    private var drillID = 0, drillPending = false
+    private var sourcePreview: String?
+    private var preparing = false, strict = false, actionPending = false, opening = false
+    private var pinned: String?
+    private var renderingTable = false, ranSmoke = false
+
+    init(_ options: LaunchOptions) throws {
+        self.options = options
+        let sidecars = try Sidecars()
+        self.sidecars = sidecars
+        var env = ProcessInfo.processInfo.environment
+        env["ARCHMAP_CLI"] = sidecars.cli.path
+        if options.smoke {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("coevon-mac-smoke-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            env["HOME"] = root.path
+            env["XDG_CONFIG_HOME"] = root.path
+            env["XDG_DATA_HOME"] = root.path
+            env["XDG_CACHE_HOME"] = root.path
+            env["ARCHMAP_DESKTOP_STATE"] = root.appendingPathComponent("workspace.json").path
+            env["ARCHMAP_TASK_ROOT"] = root.appendingPathComponent("tasks").path
+            env["ARCHMAP_DATA_DIR"] = root.appendingPathComponent("data").path
+            env["ARCHMAP_ACTIVITY_ROOT"] = root.appendingPathComponent("activity").path
+            env["COEVON_CBM"] = nil
+            env["ARCHMAP_CBM"] = nil
+            env["ARCHMAP_LEGACY_DATA_DIR"] = root.appendingPathComponent("no-legacy").path
+        }
+        self.environment = env
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        buildWindow()
+        host.onReady = { [weak self] in
+            guard let self = self else { return }
+            if let repo = self.options.repo, let map = self.options.map { self.open(repo: repo, map: map) }
+            else { self.setStatus("Open a repository and its existing map to begin. Nothing starts unlocked.") }
+        }
+        host.onLost = { [weak self] message in
+            guard let self = self else { return }
+            self.loadID += 1
+            self.load?.cancel()
+            self.load = nil
+            self.project = nil
+            self.resetMap(clearGoal: false)
+            self.panel = .plan
+            self.render()
+            self.setStatus(message)
+            if self.options.smoke { self.endSmoke(error: message) }
+        }
+        host.onMessage = { [weak self] tone, text in
+            guard let self = self else { return }
+            self.setStatus(text)
+            if self.options.smoke && self.map == nil && tone == "danger" { self.endSmoke(error: text) }
+        }
+        host.onState = { [weak self] scope, value in self?.state(scope, value) }
+        do { try host.start(executable: sidecars.host, environment: environment) }
+        catch {
+            setStatus(error.localizedDescription)
+            if options.smoke { endSmoke(error: error.localizedDescription) }
+        }
+        if options.smoke {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in self?.endSmoke(error: "native window did not finish its smoke test") }
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ notification: Notification) { host.stop(); load?.cancel() }
+
+    private func buildWindow() {
+        window.title = "Coevon · Feature Map — macOS Preview"
+        window.minSize = NSSize(width: 840, height: 590)
+        window.delegate = self
+        window.isReleasedWhenClosed = false
+        let root = NSView()
+        window.contentView = root
+        let main = NSStackView()
+        main.orientation = .vertical
+        main.alignment = .leading
+        main.spacing = 10
+        main.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(main)
+        NSLayoutConstraint.activate([
+            main.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            main.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
+            main.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
+            main.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -14)
+        ])
+
+        heading.font = .systemFont(ofSize: 26, weight: .semibold)
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let open = ActionButton("Open Project…", id: "GuideOpen") { [weak self] in self?.pickProject() }
+        let refresh = ActionButton("Reload", id: "GuideReload") { [weak self] in self?.reloadCurrent() }
+        let taskButton = ActionButton("Change Reports", id: "GuideReports") { [weak self] in
+            self?.panel = .tasks
+            self?.render()
+            self?.request("refreshTasks")
+        }
+        let toolbar = NSStackView(views: [heading, spacer, taskButton, refresh, open])
+        toolbar.spacing = 8
+        main.addArrangedSubview(toolbar)
+        toolbar.widthAnchor.constraint(equalTo: main.widthAnchor).isActive = true
+
+        coverage.textColor = .secondaryLabelColor
+        coverage.setAccessibilityIdentifier("GuideCoverage")
+        coverage.lineBreakMode = .byTruncatingTail
+        main.addArrangedSubview(coverage)
+        coverage.widthAnchor.constraint(equalTo: main.widthAnchor).isActive = true
+
+        let sideBySide = NSStackView()
+        sideBySide.alignment = .top
+        sideBySide.spacing = 14
+        let left = NSStackView(), right = NSStackView()
+        for pane in [left, right] {
+            pane.orientation = .vertical
+            pane.alignment = .leading
+            pane.spacing = 8
+            sideBySide.addArrangedSubview(pane)
+            pane.heightAnchor.constraint(equalTo: sideBySide.heightAnchor).isActive = true
+        }
+        left.widthAnchor.constraint(equalTo: sideBySide.widthAnchor, multiplier: 0.5, constant: -7).isActive = true
+        main.addArrangedSubview(sideBySide)
+        sideBySide.widthAnchor.constraint(equalTo: main.widthAnchor).isActive = true
+        sideBySide.setContentHuggingPriority(.defaultLow, for: .vertical)
+
+        search.placeholderString = "Search features, routes, or files"
+        search.setAccessibilityIdentifier("GuideSearch")
+        search.delegate = self
+        left.addArrangedSubview(search)
+        search.widthAnchor.constraint(equalTo: left.widthAnchor).isActive = true
+
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("feature"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        table.headerView = nil
+        table.rowHeight = 60
+        table.delegate = self
+        table.dataSource = self
+        table.usesAlternatingRowBackgroundColors = true
+        table.setAccessibilityIdentifier("GuideCards")
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .bezelBorder
+        scroll.documentView = table
+        left.addArrangedSubview(scroll)
+        scroll.widthAnchor.constraint(equalTo: left.widthAnchor).isActive = true
+        scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
+
+        goal.placeholderString = "What should change? (up to 2,000 characters)"
+        goal.setAccessibilityIdentifier("GuideGoal")
+        goal.delegate = self
+        let details = ActionButton("Details", id: "GuideDetails") { [weak self] in self?.showDetails() }
+        let evidence = ActionButton("Evidence", id: "GuideEvidence") { [weak self] in self?.show(.evidence) }
+        let explain = ActionButton("Explanation Draft", id: "GuideExplain") { [weak self] in self?.show(.explain) }
+        let plan = ActionButton("Change Plan", id: "GuidePlan") { [weak self] in self?.show(.plan) }
+        let tabs = NSStackView(views: [plan, details, evidence, explain])
+        tabs.spacing = 4
+        right.addArrangedSubview(tabs)
+        right.addArrangedSubview(goal)
+        goal.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
+
+        summaryTitle.font = .systemFont(ofSize: 16, weight: .semibold)
+        summaryTitle.lineBreakMode = .byTruncatingTail
+        summaryTitle.setAccessibilityIdentifier("GuideInspectorTitle")
+        right.addArrangedSubview(summaryTitle)
+        summaryTitle.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
+        report.isEditable = false
+        report.isSelectable = true
+        report.font = .systemFont(ofSize: 13)
+        report.textColor = .labelColor
+        report.backgroundColor = .textBackgroundColor
+        report.textContainerInset = NSSize(width: 10, height: 8)
+        report.setAccessibilityIdentifier("GuideInspector")
+        report.isVerticallyResizable = true
+        report.isHorizontallyResizable = false
+        report.autoresizingMask = .width
+        report.textContainer?.widthTracksTextView = true
+        report.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        reading.hasVerticalScroller = true
+        reading.borderType = .bezelBorder
+        reading.documentView = report
+        right.addArrangedSubview(reading)
+        reading.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
+        reading.setContentHuggingPriority(.defaultLow, for: .vertical)
+        controls.spacing = 4
+        right.addArrangedSubview(controls)
+        controls.widthAnchor.constraint(lessThanOrEqualTo: right.widthAnchor).isActive = true
+
+        status.textColor = .secondaryLabelColor
+        status.setAccessibilityIdentifier("GuideStatus")
+        status.lineBreakMode = .byTruncatingTail
+        main.addArrangedSubview(status)
+        status.widthAnchor.constraint(equalTo: main.widthAnchor).isActive = true
+        setStatus("Starting the bundled service…")
+        render()
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func resetMap(clearGoal: Bool) {
+        chosen.removeAll()
+        map = nil
+        names = []
+        focusedID = nil
+        drillID += 1
+        sourcePreview = nil
+        drillPending = false
+        drillPath = []
+        drill = nil
+        if clearGoal { goal.stringValue = ""; search.stringValue = ""; pinned = nil }
+        refreshTable()
+    }
+
+    private func state(_ scope: String, _ value: Any) {
+        switch scope {
+        case "project":
+            guard let target = target, let payload = value as? Object,
+                  let bound = try? decode(ProjectBinding.self, payload),
+                  ProjectBinding.sameLocation(bound.map, target.map),
+                  ProjectBinding.sameLocation(bound.repo, target.repo) else {
+                if project != nil {
+                    loadID += 1
+                    load?.cancel()
+                    load = nil
+                    project = nil
+                    resetMap(clearGoal: false)
+                    render()
+                }
+                return
+            }
+            guard bound != project else { return }
+            project = bound
+            let name = payload["name"] as? String ?? ""
+            heading.stringValue = name.isEmpty ? "Feature Map" : "Feature Map · \(name)"
+            heading.toolTip = name
+            startRead(bound)
+        case "todos":
+            preparing = (value as? Object)?["preparing"] as? Bool == true
+        case "extensions":
+            strict = (value as? Object)?["strict"] as? Bool == true
+        case "review":
+            review = value as? Object
+            if let review = review {
+                if reviewedFiles(review) != nil { ownReviewToken = review["revision"] as? String }
+            } else {
+                requestedTrial = nil
+                ownReviewToken = nil
+            }
+        case "tasks":
+            tasks = (value as? Object)?["cards"] as? [Object] ?? []
+        case "task":
+            task = value as? Object
+        case "drill":
+            drill = value as? Object
+            if drillPending { return }
+        default:
+            return
+        }
+        render()
+    }
+
+    private func setStatus(_ message: String) {
+        status.stringValue = message
+        status.toolTip = message
+    }
+
+    private func request(_ method: String, _ params: Object = [:], then: ((Any) -> Void)? = nil) {
+        host.call(method, params) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let value): then?(value)
+            case .failure(let error): self.setStatus(error.localizedDescription)
+            }
+        }
+    }
+
+    private func pickProject() {
+        guard host.ready && !opening && !actionPending && !options.smoke else { return }
+        let repoPicker = NSOpenPanel()
+        repoPicker.title = "Choose the Git worktree"
+        repoPicker.canChooseFiles = false
+        repoPicker.canChooseDirectories = true
+        repoPicker.allowsMultipleSelection = false
+        repoPicker.beginSheetModal(for: window) { [weak self] response in
+            guard let self = self, response == .OK, let repo = repoPicker.url else { return }
+            let picker = NSOpenPanel()
+            picker.title = "Choose the repository's feature map JSON"
+            picker.canChooseFiles = true
+            picker.canChooseDirectories = false
+            picker.allowsMultipleSelection = false
+            picker.directoryURL = repo.appendingPathComponent("docs", isDirectory: true)
+            picker.beginSheetModal(for: self.window) { [weak self] response in
+                guard response == .OK, let map = picker.url else { return }
+                self?.open(repo: repo.path, map: map.path)
+            }
+        }
+    }
+
+    private func open(repo: String, map: String) {
+        guard !opening, !actionPending, !preparing, review == nil else {
+            setStatus("Close the current trial review before opening another project.")
+            return
+        }
+        guard host.ready else { return }
+        opening = true
+        loadID += 1
+        load?.cancel()
+        load = nil
+        target = (repo: repo, map: map)
+        project = nil
+        resetMap(clearGoal: true)
+        task = nil
+        tasks = []
+        panel = .plan
+        render()
+        setStatus("Opening project…")
+        host.call("openProject", ["repo": repo, "map": map]) { [weak self] result in
+            guard let self = self else { return }
+            self.opening = false
+            switch result {
+            case .failure(let error):
+                self.setStatus(error.localizedDescription)
+                if self.options.smoke { self.endSmoke(error: error.localizedDescription) }
+            case .success:
+                if self.project == nil {
+                    self.setStatus("The background service could not bind this map to that worktree.")
+                    if self.options.smoke { self.endSmoke(error: "no canonical project state") }
+                }
+            }
+            self.render()
+        }
+    }
+
+    private func reloadCurrent() {
+        guard host.ready, !opening, !actionPending, !preparing, review == nil else { return }
+        guard let project = project else {
+            if let target = target { open(repo: target.repo, map: target.map) }
+            return
+        }
+        startRead(project)
+    }
+
+    private func startRead(_ project: ProjectBinding) {
+        loadID += 1
+        let id = loadID
+        load?.cancel()
+        resetMap(clearGoal: false)
+        panel = .plan
+        render()
+        setStatus("Reading the shared feature map…")
+        do {
+            load = try GuideRead(executable: sidecars.cli, project: project, environment: environment) { [weak self] result in
+                guard let self = self, self.loadID == id, self.project == project else { return }
+                self.load = nil
+                switch result {
+                case .success(let guide):
+                    self.map = guide
+                    self.names = guide.titles()
+                    if let pinned = self.pinned {
+                        self.focusedID = guide.groups.first { $0.files.contains(pinned) }?.id
+                    }
+                    self.pinned = nil
+                    self.refreshTable()
+                    self.render()
+                    self.setStatus("Feature map loaded. Only the files you explicitly allow can enter a trial.")
+                    if self.options.smoke && !self.ranSmoke {
+                        DispatchQueue.main.async { [weak self] in self?.runSmoke() }
+                    }
+                case .failure(let error):
+                    self.setStatus(error.localizedDescription)
+                    if self.options.smoke { self.endSmoke(error: error.localizedDescription) }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+                guard let self = self, self.loadID == id, self.load != nil else { return }
+                self.loadID += 1
+                self.load?.cancel()
+                self.load = nil
+                self.setStatus("Reading the feature map took too long. Use Reload to retry without any selections.")
+            }
+        } catch {
+            setStatus(error.localizedDescription)
+            if options.smoke { endSmoke(error: error.localizedDescription) }
+        }
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        if (obj.object as? NSTextField) === search { refreshTable(); render() }
+        if (obj.object as? NSTextField) === goal && panel == .plan { render() }
+    }
+
+    private func refreshTable() {
+        renderingTable = true
+        visible = map?.visible(query: search.stringValue, names: names) ?? []
+        table.reloadData()
+        if let focused = focus, let row = visible.firstIndex(of: focused) {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        } else { table.deselectAll(nil) }
+        renderingTable = false
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { visible.count }
+
+    private func rowStatus(_ group: FeatureMap.Group) -> String {
+        !group.grantable ? "Read only" : chosen.contains(group.id) ? "Allowed" : "Locked"
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard let map = map, visible.indices.contains(row) else { return nil }
+        let i = visible[row], group = map.groups[i], name = names[i]
+        let main = NSTextField(labelWithString: name)
+        main.font = .systemFont(ofSize: 14, weight: .semibold)
+        main.lineBreakMode = .byTruncatingTail
+        let relationship = map.links.first { $0.from == i && $0.to != i }.map { " → " + names[$0.to] } ?? ""
+        let sub = NSTextField(labelWithString: (group.routes.first?.label ?? group.readOnlyFile ?? group.files.first ?? group.id) + relationship)
+        sub.textColor = .secondaryLabelColor
+        sub.font = .systemFont(ofSize: 11)
+        sub.lineBreakMode = .byTruncatingTail
+        let labels = NSStackView(views: [main, sub])
+        labels.orientation = .vertical
+        labels.alignment = .leading
+        labels.spacing = 3
+        let toggle = ActionButton(rowStatus(group), id: "GuideSelect-" + group.id) { [weak self] in
+            self?.toggle(group.id)
+        }
+        toggle.setContentCompressionResistancePriority(.required, for: .horizontal)
+        toggle.setAccessibilityLabel("\(name): \(rowStatus(group))")
+        toggle.isEnabled = group.grantable && project != nil
+        toggle.contentTintColor = group.grantable ? (chosen.contains(group.id) ? .systemGreen : .systemRed) : .secondaryLabelColor
+        let cell = NSTableCellView()
+        let frame = NSStackView(views: [labels, toggle])
+        frame.alignment = .centerY
+        frame.spacing = 8
+        frame.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(frame)
+        NSLayoutConstraint.activate([
+            frame.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 9),
+            frame.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -9),
+            frame.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+        return cell
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        guard !renderingTable, visible.indices.contains(table.selectedRow), let map = map else { return }
+        focusedID = map.groups[visible[table.selectedRow]].id
+        if panel == .code { showDetails() }
+        else { render() }
+    }
+
+    private func toggle(_ id: String) {
+        guard let map = map, let i = map.groups.firstIndex(where: { $0.id == id }),
+              map.groups[i].grantable, project?.revision == map.revision, host.ready else { return }
+        if !chosen.insert(id).inserted { chosen.remove(id) }
+        focusedID = id
+        panel = .plan
+        refreshTable()
+        render()
+    }
+
+    private func show(_ panel: Panel) {
+        self.panel = panel
+        render()
+    }
+
+    private func showDetails() {
+        drill = nil
+        drillPath = []
+        panel = .code
+        guard let map = map, let i = focus, let bound = project, map.revision == bound.revision else { render(); return }
+        let group = map.groups[i]
+        if group.id.hasPrefix("stage:") { drillPath = [["kind": "stage", "id": String(group.id.dropFirst(6))]] }
+        else if group.id.hasPrefix("module:") { drillPath = [["kind": "module", "id": String(group.id.dropFirst(7))]] }
+        else if group.id.hasPrefix("file:") {
+            // Use repository-relative files, not the source-relative ID suffix.
+            if let file = group.readOnlyFile ?? group.files.first {
+                drillPath = [["kind": "file", "file": file]]
+            }
+        } else if let step = group.ids.first { drillPath = [["kind": "step", "id": step]] }
+        readDrill()
+    }
+
+    private func readDrill() {
+        drillID += 1
+        let requestID = drillID
+        let bound = project
+        drill = nil
+        sourcePreview = nil
+        drillPending = !drillPath.isEmpty
+        if let bound = bound, let map = map, let i = focus, drillPath.last?["kind"] as? String == "file",
+           let file = drillPath.last?["file"] as? String,
+           map.groups[i].files.contains(file) || map.groups[i].readOnlyFile == file {
+            let line = map.groups[i].routes.first { $0.file == file }?.line ?? 1
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let preview: String
+                do { preview = try SourcePreview.text(repo: bound.repo, file: file, around: line) }
+                catch { preview = error.localizedDescription }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.drillID == requestID, self.project == bound else { return }
+                    self.sourcePreview = preview
+                    self.render()
+                }
+            }
+        }
+        render()
+        guard drillPending else { return }
+        host.call("drill", ["path": drillPath]) { [weak self] result in
+            guard let self = self, self.drillID == requestID, self.project == bound else { return }
+            self.drillPending = false
+            if case .failure(let error) = result {
+                self.drill = ["problem": error.localizedDescription]
+                self.setStatus(error.localizedDescription)
+            }
+            self.render()
+            if self.options.smoke && self.ranSmoke {
+                self.finishInspectionSmoke()
+            }
+        }
+    }
+
+    private func addControl(_ title: String, id: String? = nil, enabled: Bool = true, _ action: @escaping () -> Void) {
+        let button = ActionButton(title, id: id, action: action)
+        button.isEnabled = enabled
+        controls.addArrangedSubview(button)
+    }
+
+    private func setReport(_ title: String, _ text: String) {
+        summaryTitle.stringValue = title
+        if report.string != text { report.string = text; report.scrollRangeToVisible(NSRange(location: 0, length: 0)) }
+    }
+
+    private var goalText: String { goal.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func render() {
+        for view in controls.arrangedSubviews { controls.removeArrangedSubview(view); view.removeFromSuperview() }
+        goal.isHidden = panel != .plan
+        if let map = map {
+            let c = map.coverage
+            coverage.stringValue = "\(visible.count) of \(map.groups.count) features · \(c.parsed) read · \(c.skipped) skipped · \(c.unmatched) unmatched"
+                + (c.limited ? " · scan capped" : "")
+        } else { coverage.stringValue = "Read-only relationships are hints, not permission to change another feature." }
+        if panel == .tasks { renderTasks(); return }
+        if panel == .review { renderReview(); return }
+        guard let map = map else {
+            setReport("Start with a map", "Open a project and an existing map JSON. This macOS preview does not draft the first map or start an AI provider.")
+            return
+        }
+        if panel == .plan {
+            let scope = map.scope(for: chosen)
+            var text = "All features are locked until you allow them. Affected features stay locked unless chosen explicitly."
+            if !chosen.isEmpty {
+                let impact = map.affected(by: chosen)
+                let selected = map.groups.indices.filter { chosen.contains(map.groups[$0].id) }
+                text = "Allowed features\n" + selected.map { "  " + names[$0] }.joined(separator: "\n")
+                text += "\n\nPossible effects · no permission change\n" + (impact.isEmpty ? "  No effects were identified." : impact.map { "  " + names[$0] }.joined(separator: "\n"))
+                text += "\n\nAllowed files (\(scope.files.count))\n" + (scope.files.isEmpty ? "  None." : scope.files.map { "  " + $0 }.joined(separator: "\n"))
+                if !scope.lockedFiles.isEmpty {
+                    text += "\n\nShared files still locked\n" + scope.lockedFiles.map { "  " + $0 }.joined(separator: "\n")
+                    text += "\nOther owners: " + scope.lockedBy.map { names[$0] }.joined(separator: ", ")
+                }
+                if scope.containsEmptyGroup { text += "\n\nOne selected feature has no remaining allowed files." }
+            }
+            text += "\n\nA red lock describes a delivery boundary, not operating-system file permissions."
+            setReport("Change Plan", text)
+            addControl("Review Trial", id: "GuideTry",
+                       enabled: scope.canReview && !goalText.isEmpty && goalText.unicodeScalars.count <= 2000
+                           && !opening && !actionPending && !preparing && host.ready) { [weak self] in self?.prepareTrial() }
+            addControl("Clear Selection", enabled: !chosen.isEmpty) { [weak self] in
+                self?.chosen.removeAll()
+                self?.refreshTable()
+                self?.render()
+            }
+            return
+        }
+        guard let i = focus else {
+            setReport("Inspect a feature", "Choose a feature row to see its details and evidence. Viewing a feature never unlocks it.")
+            return
+        }
+        let group = map.groups[i]
+        let facts = map.evidence(for: i, names: names)
+        switch panel {
+        case .evidence:
+            let note = "Paths and positive line numbers are relative to the repository. Static discovery may miss dynamic paths or external systems."
+            setReport("Evidence · \(names[i])", ([note] + (facts.isEmpty ? ["No relationship locations were recorded."] : facts) + group.files)
+                .joined(separator: "\n\n"))
+            if group.readOnlyFile != nil {
+                addControl("Add to Map…", id: "GuidePin", enabled: !actionPending && review == nil && !preparing && !options.smoke) { [weak self] in
+                    self?.addFeature(i)
+                }
+            }
+        case .code:
+            renderCode(i, facts: facts)
+        case .explain:
+            let text = "Explain how \(names[i]) works, with its entry point, callers, dependencies, and relevant acceptance checks. Do not change any files."
+                + (facts.isEmpty ? "" : "\n\nKnown evidence:\n" + facts.prefix(12).joined(separator: "\n"))
+            setReport("Explanation Draft · \(names[i])", "This is a local draft only. It does not alter permissions or send a model request.\n\n" + text)
+            addControl("Copy Draft", id: "GuideCopyDraft") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            }
+        default: break
+        }
+    }
+
+    private func renderCode(_ i: Int, facts: [String]) {
+        let state = drillPending ? nil : drill
+        let current = state?["layer"] as? Object
+        var text = state?["problem"] as? String ?? ""
+        let path = (state?["path"] as? [Object] ?? []).compactMap { $0["label"] as? String }
+        if !path.isEmpty { text += "\n" + path.joined(separator: " › ") }
+        let functions = current?["functions"] as? [Object]
+            ?? (current?["uses"] as? [Object] ?? []).flatMap { $0["functions"] as? [Object] ?? [] }
+        if !functions.isEmpty {
+            text += "\n\nFunctions\n" + functions.map(functionLabel).joined(separator: "\n")
+            let picker = NSPopUpButton(frame: .zero, pullsDown: false)
+            picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            picker.setAccessibilityIdentifier("GuideFunction")
+            picker.addItems(withTitles: functions.map(functionLabel))
+            controls.addArrangedSubview(picker)
+            addControl("Inspect Function") { [weak self] in
+                let at = picker.indexOfSelectedItem
+                guard let self = self, functions.indices.contains(at), self.panel == .code, self.focus == i,
+                      let file = functions[at]["file"] as? String, let name = functions[at]["name"] as? String,
+                      let line = functions[at]["line"] as? Int, self.drillPath.count < 16 else { return }
+                self.drillPath.append(["kind": "function", "file": file, "name": name, "line": line])
+                self.readDrill()
+            }
+        } else if let files = current?["files"] as? [Object], !files.isEmpty {
+            text += "\n\nFiles\n" + files.compactMap { $0["file"] as? String }.joined(separator: "\n")
+            let paths = files.compactMap { $0["file"] as? String }
+            let picker = NSPopUpButton(frame: .zero, pullsDown: false)
+            picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            picker.addItems(withTitles: paths)
+            controls.addArrangedSubview(picker)
+            addControl("Inspect File") { [weak self] in
+                guard let self = self, self.panel == .code, self.focus == i, paths.indices.contains(picker.indexOfSelectedItem),
+                      self.drillPath.count < 16 else { return }
+                self.drillPath.append(["kind": "file", "file": paths[picker.indexOfSelectedItem]])
+                self.readDrill()
+            }
+        } else if !drillPath.isEmpty && (drillPending || state?["state"] as? String == "reading") {
+            text += "\nReading code details…"
+        } else if current != nil {
+            text += "\nNo indexed functions were returned for this layer."
+        }
+        if let current = current, let function = current["function"] as? Object {
+            text += "\n\n" + functionLabel(function)
+            for key in ["callers", "callees"] {
+                let bag = current[key] as? Object
+                let rows = (bag?["groups"] as? [Object] ?? []).flatMap { $0["functions"] as? [Object] ?? [] }
+                text += "\n\n" + key.capitalized + "\n" + (rows.isEmpty ? "  No indexed links." : rows.map(functionLabel).joined(separator: "\n"))
+            }
+            if let source = current["source"] as? Object, let lines = source["lines"] as? [String] {
+                text += "\n\nSource\n" + lines.joined(separator: "\n")
+            }
+        }
+        if drillPath.count > 1 {
+            addControl("Back") { [weak self] in
+                guard let self = self else { return }
+                self.drillPath.removeLast()
+                self.readDrill()
+            }
+        }
+        if let source = sourcePreview {
+            text += "\n\nCheckout source preview (not an index)\n" + source
+            if state?["state"] as? String == "failed" {
+                text += "\n\nIndexed callers and callees are unavailable on this host."
+            }
+        }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { text = "This feature has no indexed code step." }
+        setReport("Details · \(names[i])", text + (facts.isEmpty ? "" : "\n\nLocations\n" + facts.joined(separator: "\n")))
+    }
+
+    private func functionLabel(_ f: Object) -> String {
+        let name = (f["short"] ?? f["name"]) as? String ?? "Function"
+        return "\(name)   \(f["file"] as? String ?? ""):\(f["line"] as? Int ?? 0)"
+    }
+
+    private func prepareTrial() {
+        guard !options.smoke, let bound = project, let map = map, map.revision == bound.revision,
+              !actionPending, !opening, !preparing else { return }
+        if review != nil { show(.review); return }
+        let requested = chosen
+        let allow = map.scope(for: requested)
+        let note = goalText
+        guard allow.canReview, !note.isEmpty, note.unicodeScalars.count <= 2000 else { return }
+        let buildReview: () -> Void = { [weak self] in
+            guard let self = self, self.project == bound, self.chosen == requested,
+                  self.goalText == note, self.review == nil, !self.preparing, self.strict else { return }
+            var params = bound.wire
+            params["groups"] = requested.sorted()
+            params["files"] = allow.files
+            params["note"] = note
+            self.requestedTrial = TrialRequest(project: bound, groups: requested.sorted(), files: allow.files)
+            self.ownReviewToken = nil
+            self.actionPending = true
+            self.panel = .review
+            self.render()
+            self.host.call("prepareTrial", params) { [weak self] result in
+                guard let self = self else { return }
+                self.actionPending = false
+                if case .failure(let error) = result {
+                    self.requestedTrial = nil
+                    self.ownReviewToken = nil
+                    self.setStatus(error.localizedDescription)
+                }
+                self.render()
+            }
+        }
+        if strict { buildReview(); return }
+        let alert = NSAlert()
+        alert.messageText = "Enable strict task checks?"
+        alert.informativeText = "This changes the Coevon preference on this computer. The macOS preview only shows the scope review; it does not create a worktree or start a provider."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Enable and Review")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self = self, response == .alertSecondButtonReturn,
+                  self.project == bound, self.chosen == requested, self.goalText == note,
+                  !self.actionPending, self.review == nil, !self.preparing else { return }
+            self.request("setExtension", ["name": "strict", "on": true]) { _ in buildReview() }
+        }
+    }
+
+    private func reviewedFiles(_ review: Object) -> [String]? {
+        guard let requested = requestedTrial, requested.project == project,
+              review["trial"] as? Bool == true, review["mapRevision"] as? String == requested.project.revision,
+              let token = review["revision"] as? String, !token.isEmpty,
+              let groups = review["trialGroups"] as? [String], groups.sorted() == requested.groups,
+              let roles = review["roles"] as? [Object], roles.allSatisfy({ $0["files"] is [String] }) else { return nil }
+        let files = Set(roles.flatMap { $0["files"] as? [String] ?? [] }).sorted()
+        return files == requested.files ? files : nil
+    }
+
+    private func renderReview() {
+        let limitation = "Review only. This preview does not create a worktree, run providers, or integrate code."
+        guard let review = review else {
+            setReport("Trial Review", (actionPending || preparing ? "Preparing host validation…" : "No host review is available. Check the status at the bottom of the window.") + "\n\n" + limitation)
+            addControl("Back", enabled: !actionPending && !preparing) { [weak self] in self?.show(.plan) }
+            return
+        }
+        if let files = reviewedFiles(review) {
+            let warnings = review["problems"] as? [String] ?? []
+            setReport("Trial Review · Host Checked Scope", limitation + "\n\nBranch: \(review["branch"] as? String ?? "—")"
+                + "\nBase: \(review["base"] as? String ?? "—")\n\nReviewed files (\(files.count))\n"
+                + files.joined(separator: "\n") + (warnings.isEmpty ? "" : "\n\n" + warnings.joined(separator: "\n")))
+        } else {
+            setReport("Review Scope Changed", "This does not match the current trial's scope and is not shown as approved. Return to the map or reopen the app.")
+        }
+        let token = review["revision"] as? String
+        addControl("Close Review", enabled: !actionPending && !preparing && token != nil && token == ownReviewToken) { [weak self] in
+            guard let self = self, let token = token, token == self.ownReviewToken,
+                  token == self.review?["revision"] as? String, !self.actionPending, !self.preparing else { return }
+            self.actionPending = true
+            self.render()
+            self.host.call("closeReview") { [weak self] result in
+                guard let self = self else { return }
+                self.actionPending = false
+                switch result {
+                case .success: self.show(.plan)
+                case .failure(let error): self.setStatus(error.localizedDescription); self.render()
+                }
+            }
+        }
+        addControl("Back to Map") { [weak self] in self?.show(.plan) }
+    }
+
+    private func addFeature(_ i: Int) {
+        guard let bound = project, let map = map, map.revision == bound.revision, map.groups.indices.contains(i),
+              let file = map.groups[i].readOnlyFile, !actionPending, !preparing, review == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Add this file to the map?"
+        alert.informativeText = "\(file)\n\nThis updates \(bound.map), resets selection, and does not make a Git commit or unlock the file."
+        let name = NSTextField(string: map.groups[i].name)
+        name.frame = NSRect(x: 0, y: 0, width: 360, height: 26)
+        alert.accessoryView = name
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Add to Map")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self = self, response == .alertSecondButtonReturn,
+                  self.project == bound, self.map?.groups.indices.contains(i) == true,
+                  self.map?.groups[i].readOnlyFile == file, !self.actionPending, !self.preparing, self.review == nil else { return }
+            let title = name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty, title.unicodeScalars.count <= 160 else {
+                self.setStatus("Enter a feature name from 1 to 160 characters.")
+                return
+            }
+            var params = bound.wire
+            params["file"] = file
+            params["name"] = title
+            self.pinned = file
+            self.actionPending = true
+            self.render()
+            self.host.call("addFeature", params) { [weak self] result in
+                guard let self = self else { return }
+                self.actionPending = false
+                switch result {
+                case .success:
+                    self.chosen.removeAll()
+                    self.refreshTable()
+                    if let current = self.project, current.revision != bound.revision {
+                    self.setStatus("Map updated. All features remain locked.")
+                } else {
+                    self.setStatus("The map write was acknowledged but its new revision is not visible. Reload before selecting files.")
+                    if let current = self.project { self.startRead(current) }
+                }
+                case .failure(let error):
+                    self.pinned = nil
+                    self.setStatus(error.localizedDescription)
+                }
+                self.render()
+            }
+        }
+    }
+
+    private func renderTasks() {
+        let list = tasks.compactMap { row -> (String, String)? in
+            guard let id = row["id"] as? String else { return nil }
+            return (id, "\(row["title"] as? String ?? id) · \(row["phase"] as? String ?? "")")
+        }
+        if !list.isEmpty {
+            let picker = NSPopUpButton(frame: .zero, pullsDown: false)
+            picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            picker.setAccessibilityIdentifier("GuideTaskPicker")
+            picker.addItems(withTitles: list.map { $0.1 })
+            if let id = task?["id"] as? String, let i = list.firstIndex(where: { $0.0 == id }) { picker.selectItem(at: i) }
+            controls.addArrangedSubview(picker)
+            addControl("View Report") { [weak self] in
+                guard list.indices.contains(picker.indexOfSelectedItem) else { return }
+                self?.request("openTask", ["id": list[picker.indexOfSelectedItem].0])
+            }
+        }
+        guard let task = task else {
+            setReport("Change Reports", list.isEmpty ? "This project has no recorded tasks." : "Choose a task to read its recorded delivery and checks.")
+            return
+        }
+        var lines = ["Goal: \(task["trialGoal"] as? String ?? "No recorded trial goal")",
+                     "Worktree: \(task["path"] as? String ?? "—")", "Baseline: \(task["base"] as? String ?? "—")"]
+        if let stages = task["stages"] as? [Object] {
+            for stage in stages {
+                if let delivery = stage["delivery"] as? Object, let note = delivery["note"] as? String {
+                    lines.append("Implementer statement · \(stage["role"] as? String ?? "")\n\(note)")
+                }
+            }
+        }
+        if let redlines = task["redlines"] as? Object {
+            lines.append("Host scope checks: \(redlines["scope"] as? String ?? redlines["state"] as? String ?? "Not recorded")")
+            for row in redlines["rows"] as? [Object] ?? [] {
+                let outside = (row["outside"] as? [String] ?? []).joined(separator: ", ")
+                lines.append("\(row["title"] as? String ?? "Check") — \(row["result"] as? String ?? "Not recorded")"
+                    + (outside.isEmpty ? "" : "\nOutside scope: " + outside))
+            }
+        } else { lines.append("Host scope checks: not recorded.") }
+        if let tests = task["tests"] as? [String: [Object]], !tests.isEmpty {
+            for stage in tests.keys.sorted() {
+                for test in tests[stage] ?? [] {
+                    lines.append("Host test · \(test["name"] as? String ?? stage): \(test["status"] as? String ?? "Not recorded")")
+                }
+            }
+        } else { lines.append("No host test recorded. Verify the behavior in a test environment before accepting it.") }
+        if let changes = task["changes"] as? Object, let diff = changes["diff"] as? String, !diff.isEmpty {
+            lines.append("Recorded Git diff preview" + (changes["truncated"] as? Bool == true ? " (truncated)" : "") + "\n" + diff)
+        } else {
+            addControl("Read Diff") { [weak self] in self?.request("taskDiff") }
+        }
+        setReport("Change Report · \(task["title"] as? String ?? task["id"] as? String ?? "")", lines.joined(separator: "\n\n"))
+    }
+
+    private func runSmoke() {
+        guard !ranSmoke, let map = map else { return }
+        ranSmoke = true
+        let api = "file:api/orders.py", checkout = "file:app/checkout/page.tsx", pay = "file:components/Pay.tsx"
+        func check(_ ok: @autoclosure () -> Bool, _ text: String) throws {
+            guard ok() else { throw DesktopError.message(text) }
+        }
+        func findButton(_ view: NSView, id: String) -> ActionButton? {
+            if let button = view as? ActionButton, button.accessibilityIdentifier() == id { return button }
+            for child in view.subviews { if let button = findButton(child, id: id) { return button } }
+            return nil
+        }
+        do {
+            try check(window.isVisible && host.ready && project?.revision == map.revision, "window or bound project absent")
+            try check(chosen.isEmpty && map.groups.filter(\.grantable).allSatisfy { rowStatus($0) == "Locked" },
+                      "a feature began unlocked")
+            guard let group = map.groups.firstIndex(where: { $0.id == api }),
+                  let row = visible.firstIndex(of: group), let root = window.contentView else {
+                throw DesktopError.message("the orders API is missing")
+            }
+            try check(map.groups.contains { $0.id == "file:app/help/page.tsx" && !$0.grantable }, "read-only evidence missing")
+            table.scrollRowToVisible(row)
+            root.layoutSubtreeIfNeeded()
+            guard let view = table.view(atColumn: 0, row: row, makeIfNecessary: true),
+                  let toggle = findButton(view, id: "GuideSelect-" + api) else {
+                throw DesktopError.message("orders permission control is missing")
+            }
+            try check(toggle.title == "Locked", "orders control did not start locked")
+            toggle.performClick(nil)
+            try check(chosen == [api] && map.scope(for: chosen).files == ["src/api/orders.py"], "unintended permission expanded")
+            let impact = map.affected(by: chosen).map { map.groups[$0].id }
+            try check(Set(impact) == [checkout, pay], "checkout/Pay impact differs from the Windows fixture")
+            try check(report.string.contains("Possible effects") && report.string.contains("checkout"), "native scope panel omitted the impact")
+            guard let details = findButton(root, id: "GuideDetails") else {
+                throw DesktopError.message("native inspection controls missing")
+            }
+            details.performClick(nil)
+            try check(panel == .code && summaryTitle.stringValue.hasPrefix("Details ·"), "Details did not open the native code view")
+            try check(drillPath.last?["file"] as? String == "src/api/orders.py", "Details did not request the repository-relative file")
+        } catch { endSmoke(error: error.localizedDescription) }
+    }
+
+    private func finishInspectionSmoke() {
+        let state = drill?["state"] as? String ?? ""
+        let layer = drill?["layer"] as? Object
+        let indexed = layer?["kind"] as? String == "file" && layer?["file"] as? String == "src/api/orders.py"
+        let explanation = drill?["problem"] as? String ?? ""
+        let unavailable = state == "failed" && !explanation.isEmpty && report.string.contains(explanation)
+        if state == "reading" || state == "idle" || sourcePreview == nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.finishInspectionSmoke() }
+            return
+        }
+        guard (indexed || unavailable) && report.string.contains("def order()") else {
+            endSmoke(error: "the orders source view was missing its checkout preview or honest index status: \(explanation)")
+            return
+        }
+        guard let root = window.contentView else { endSmoke(error: "the window vanished"); return }
+        func find(_ view: NSView) -> ActionButton? {
+            if let button = view as? ActionButton, button.accessibilityIdentifier() == "GuideEvidence" { return button }
+            for child in view.subviews { if let button = find(child) { return button } }
+            return nil
+        }
+        guard let evidence = find(root) else { endSmoke(error: "native Evidence control missing"); return }
+        evidence.performClick(nil)
+        guard panel == .evidence && report.string.contains("src/api/orders.py:") && chosen == ["file:api/orders.py"] else {
+            endSmoke(error: "source evidence missing or viewing it expanded permission")
+            return
+        }
+        endSmoke(error: nil)
+    }
+
+    private func endSmoke(error: String?) {
+        host.stop()
+        load?.cancel()
+        if let error = error {
+            FileHandle.standardError.write(Data("feature-map-appkit-smoke: \(error)\n".utf8))
+            exit(1)
+        }
+        print("feature-map-appkit-smoke: ok")
+        exit(0)
+    }
+}
+
+@main
+private struct AppMain {
+    static func main() {
+        // Disconnected helper pipes must be delivered as errors, not kill the window.
+        signal(SIGPIPE, SIG_IGN)
+        do {
+            let options = try LaunchOptions(Array(CommandLine.arguments.dropFirst()))
+            if options.selfTest { try FeatureMapSelfTest.run(); return }
+            let app = NSApplication.shared
+            app.setActivationPolicy(.regular)
+            let desktop = try Desktop(options)
+            app.delegate = desktop
+            withExtendedLifetime(desktop) { app.run() }
+        } catch {
+            FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
+            if !CommandLine.arguments.contains("--feature-map-smoke") && !CommandLine.arguments.contains("--feature-map-self-test") {
+                let alert = NSAlert()
+                alert.messageText = "Coevon cannot start"
+                alert.informativeText = error.localizedDescription
+                alert.runModal()
+            }
+            exit(1)
+        }
+    }
+}

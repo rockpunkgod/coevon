@@ -50,6 +50,9 @@ pub struct Reviewer {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StageInput {
     pub prompt: String,
+    /// The user-approved goal, kept apart from the executor prompt and its reply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trial_goal: Option<String>,
     pub reviewer: Reviewer,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acceptance: Vec<AcceptanceItem>,
@@ -59,6 +62,11 @@ pub struct StageInput {
     pub map_check: bool,
     #[serde(default, skip_serializing_if = "RunLimits::is_empty")]
     pub limits: RunLimits,
+}
+impl StageInput {
+    pub fn is_map_check(&self, name: &str) -> bool {
+        self.map_check && name == MAP_CHECK
+    }
 }
 #[derive(Serialize, Deserialize)]
 struct Config {

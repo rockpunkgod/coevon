@@ -48,7 +48,7 @@ public sealed partial class ActivityPanel : UserControl
     {
         if (shell.Host.Get<ActivityState>("activity") is not { } a)
         {
-            rows.Show([("closed", "", () => Kit.Hint(Tr.T("activity-window-has-closed-open")))]);
+            rows.Show(new (string, string, Func<UIElement>)[] { ("closed", "", () => Kit.Hint(Tr.T("activity-window-has-closed-open"))) });
             return;
         }
         var list = new List<(string, string, Func<UIElement>)>

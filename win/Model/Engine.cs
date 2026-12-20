@@ -74,6 +74,15 @@ public static class Engine
         return doc.RootElement.Clone();
     }
 
+    // Large maps can carry thousands of source locations. Decode the typed
+    // view off the UI thread without cloning a second JSON document.
+    public static async Task<Guide?> ReadGuideAsync(MapData map, CancellationToken cancel)
+    {
+        var text = await RunAsync(map.MapPath, ["--repo", map.Repo, "guide"], cancel).ConfigureAwait(false);
+        cancel.ThrowIfCancellationRequested();
+        return JsonSerializer.Deserialize<Guide>(text, HostClient.Json);
+    }
+
     public static Task<JsonElement> PreviewAsync(MapData map, IEnumerable<string> ids, CancellationToken cancel = default,
         IEnumerable<string>? approvals = null) =>
         QueryAsync(map.MapPath, ["--repo", map.Repo, "preview", .. ids,

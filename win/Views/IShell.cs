@@ -67,6 +67,7 @@ public interface IShell
     void RetryDraft();
     void OpenTask(string id);
     void OpenChat(string? mode = null);
+    bool HasChatDraft { get; }
     /// <summary>Opens the conversation about exactly what is selected: "Ask" for a read-only question, "Business" for a new requirement.</summary>
     Task AskAbout(string mode);
     /// <summary>Goes to where a waiting decision is made: its task, its step's questions and proposals, or the conversation.</summary>
