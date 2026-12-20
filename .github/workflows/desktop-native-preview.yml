@@ -146,21 +146,47 @@ jobs:
             *) exit 1 ;;
           esac
           # Do not run as root, relax runner security settings or make model requests.
+          # Keep untrusted process output private. It is never a log line or artifact.
+          umask 077
+          private="$(mktemp -d "$RUNNER_TEMP/coevon-confinement.XXXXXX")"
+          trap 'rm -f "$private/probe.json" "$private/probe.stderr" "$private/public.json" 2>/dev/null || :; rmdir "$private" 2>/dev/null || :' EXIT
           report="$RUNNER_TEMP/native-dist/confinement-$NATIVE_LABEL.json"
           rc=0
-          python3 -I -B "$probe" > "$report" || rc=$?
-          if [[ -s "$report" ]]; then
-            printf 'raw_report=%s\n' "$report" >> "$GITHUB_OUTPUT"
+          python3 -I -B "$probe" > "$private/probe.json" 2> "$private/probe.stderr" || rc=$?
+          verdict=0
+          python3 -I -B packaging/unix/check_confinement_result.py \
+            "$private/probe.json" "$rc" "$NATIVE_LABEL" --public-json > "$private/public.json" || verdict=$?
+          # BEGIN public confinement evidence publication
+          if [[ -s "$private/public.json" && ! -e "$report" && ! -L "$report" ]] &&
+             python3 -I -B -m json.tool "$private/public.json" > /dev/null 2>&1 &&
+             mv "$private/public.json" "$report" 2> /dev/null &&
+             [[ -f "$report" && ! -L "$report" ]] &&
+             cat "$report" 2> /dev/null &&
+             printf 'public_report=%s\n' "$report" 2> /dev/null >> "$GITHUB_OUTPUT"; then
+            exit "$verdict"
           fi
-          cat "$report"
-          python3 -I -B packaging/unix/check_confinement_result.py "$report" "$rc" "$NATIVE_LABEL"
+          # A failed publication is not an isolation finding and cannot publish an app.
+          case "$verdict:$rc" in
+            0:0) fixture_verdict='fixture verified on this runner only' ;;
+            0:77) fixture_verdict='fixture unsupported, not verified' ;;
+            74:*) fixture_verdict='fixture verdict reported separately by the verifier' ;;
+            *) fixture_verdict='fixture failed or receipt invalid, not verified' ;;
+          esac
+          message="Confinement public evidence failed ($fixture_verdict). Preview package blocked."
+          printf '%s\n' "$message"
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            printf '%s\n' "$message" 2> /dev/null >> "$GITHUB_STEP_SUMMARY" || :
+          fi
+          if [[ "$verdict" -ne 0 ]]; then exit "$verdict"; fi
+          exit 74
+          # END public confinement evidence publication
       - name: Retain failed confinement evidence (no application package)
-        if: ${{ failure() && steps.confinement.outcome == 'failure' && steps.confinement.outputs.raw_report != '' }}
+        if: ${{ failure() && steps.confinement.outcome == 'failure' && steps.confinement.outputs.public_report != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: confinement-diagnostic-failure-${{ matrix.label }}
           if-no-files-found: error
-          path: ${{ steps.confinement.outputs.raw_report }}
+          path: ${{ steps.confinement.outputs.public_report }}
       - name: Upload the desktop preview package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
@@ -171,4 +197,4 @@ jobs:
           path: |
             ${{ runner.temp }}/native-dist/Coevon-DesktopPreview-*.tar.gz
             ${{ runner.temp }}/native-dist/Coevon-DesktopPreview-*.tar.gz.sha256
-            ${{ runner.temp }}/native-dist/confinement-*.json
+            ${{ steps.confinement.outputs.public_report }}

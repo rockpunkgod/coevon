@@ -1,6 +1,8 @@
 """Status/exit agreement for the native preview diagnostic, not proof of confinement."""
 import copy
+from contextlib import redirect_stdout, redirect_stderr
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -8,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 # "packaging" is also an installed third-party Python distribution.
 path = Path(__file__).resolve().parents[1] / "packaging/unix/check_confinement_result.py"
@@ -181,6 +184,218 @@ class DiagnosticContract(unittest.TestCase):
                                        env=env, capture_output=True, text=True, timeout=10)
             self.assertEqual(malformed.returncode, 1)
             self.assertIn("Invalid confinement diagnostic", malformed.stderr)
+
+
+    def test_public_mac_silent_abort_keeps_fixed_launch_and_control_facts(self):
+        secret = "/private/home/synthetic-secret.dmp"
+        report = dict(self.mac_report(), status="failed", reason=secret, os_version="15.8.3")
+        report["unexpected"] = {"body": secret}
+        del report["observations"]["workspace_write"]
+        del report["observations"]["control_after"]
+        report["launch_failure"] = {
+            "phase": "read_only", "tool": "sandbox-exec", "returncode": -6, "signal": "SIGABRT",
+            "pid": 123456789, "stderr_bytes": 0, "stdout_bytes": 0, "stderr": secret,
+            "worker_markers": ["parent-main", secret, "parent-main", "child-files"], "stdout_roles": ["parent"],
+            "native_crash": {
+                "status": "matched", "exception": "EXC_CRASH", "signal": "SIGABRT",
+                "startup_context_unavailable": {"termination": "unrecognized_namespace",
+                                                "frames": "no_recognized_marker"},
+                "stack": [secret], "namespace": secret, "code": 123456789,
+            },
+            "stock_launcher_control": {"bare": {"status": "returned_zero"},
+                                       "sandboxed": {"status": "returned_zero", "error": secret}},
+            "strict_startup_controls": {
+                "stock": {"status": "failed", "launch_failure": {"phase": "strict_startup_stock",
+                                                                 "returncode": -6, "signal": "SIGABRT"}},
+                "worker": {"status": "failed", "launch_failure": {"phase": "strict_startup_worker",
+                                                                  "returncode": -6, "signal": "SIGABRT"}},
+                "stock_worktree_tmpdir": {"status": "returned_zero", "path": secret},
+                "unrecognized": {"status": secret},
+            },
+        }
+        status = classify(report, 1, "macos-arm64")
+        public = module.public_receipt(report, status, "macos-arm64")
+        self.assertEqual(classify(public, 1, "macos-arm64"), "failed")
+        launch = public["launch_failure"]
+        self.assertEqual((launch["phase"], launch["signal"], launch["returncode"],
+                          launch["stdout_bytes"], launch["stderr_bytes"]),
+                         ("read_only", "SIGABRT", -6, 0, 0))
+        self.assertEqual(launch["native_crash"]["startup_context_unavailable"],
+                         {"termination": "unrecognized_namespace", "frames": "no_recognized_marker"})
+        self.assertEqual(launch["worker_markers"], ["parent-main", "child-files"])
+        self.assertEqual(launch["stdout_roles"], ["parent"])
+        self.assertEqual(launch["stock_launcher_control"]["sandboxed"], {"status": "returned_zero"})
+        controls = launch["strict_startup_controls"]
+        self.assertEqual(set(controls), {"stock", "worker", "stock_worktree_tmpdir"})
+        self.assertEqual(controls["stock"]["launch_failure"]["signal"], "SIGABRT")
+        self.assertEqual(controls["stock_worktree_tmpdir"], {"status": "returned_zero"})
+        self.assertNotIn("workspace_write", public["observations"])
+        self.assertNotIn(secret, json.dumps(public))
+        self.assertNotIn("123456789", json.dumps(public))
+        self.assertNotIn("pid", launch)
+        self.assertNotIn("stack", launch["native_crash"])
+
+    def test_public_verified_projections_keep_the_actual_shape_of_both_witnesses(self):
+        candidates = (("macos-arm64", self.mac_report()),
+                      ("macos-x86_64", dict(self.mac_report(), arch="x86_64")),
+                      ("linux-x86_64", self.report),
+                      ("linux-arm64", dict(self.report, machine="aarch64")))
+        for label, report in candidates:
+            with self.subTest(label=label):
+                report = dict(report, secret_note="synthetic-credential")
+                result = module.public_receipt(report, classify(report, 0, label), label)
+                self.assertEqual(classify(result, 0, label), "verified")
+                self.assertNotIn("synthetic-credential", json.dumps(result))
+
+    def test_public_unsupported_does_not_promote_unrun_linux_boundaries(self):
+        report = dict(self.report, status="unsupported", reason=(
+            "OS denied namespace setup: bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted"),
+            modes={"read-only": {"status": "not_run"}, "workspace-write": {"status": "not_run"}})
+        result = module.public_receipt(report, classify(report, 77, "linux-x86_64"), "linux-x86_64")
+        self.assertEqual(classify(result, 77, "linux-x86_64"), "unsupported")
+        self.assertEqual(result["prerequisite"], "linux_namespace_loopback_denied")
+        self.assertEqual(result["modes"], report["modes"])
+        self.assertNotIn("RTM_NEWADDR", json.dumps(result))
+
+    def test_cli_public_invalid_and_io_errors_do_not_publish_raw_details(self):
+        secret = "synthetic-private-sentinel"
+        with tempfile.TemporaryDirectory(prefix=secret) as tmp:
+            raw = Path(tmp, "fixture.json")
+            command = [sys.executable, "-I", "-B", str(path), str(raw)]
+            env = dict(os.environ, GITHUB_STEP_SUMMARY=tmp)  # open() will fail; don't expose this path.
+
+            def validate(*args):
+                result = subprocess.run([*command, *args, "--public-json"], capture_output=True,
+                                        text=True, timeout=10, env=env)
+                self.assertNotIn(secret, result.stdout + result.stderr)
+                return result
+
+            # Missing path, malformed/deep values and a well-formed status mismatch all fail closed.
+            for content in (None, '{' + secret, "[" * 1200 + "]" * 1200,
+                            json.dumps(dict(self.report, status=secret, reason=secret))):
+                with self.subTest(content_is_present=content is not None):
+                    if content is not None:
+                        raw.write_text(content, encoding="utf-8")
+                    checked = validate("77", "linux-x86_64")
+                    self.assertEqual(checked.returncode, 1)
+                    self.assertEqual(json.loads(checked.stdout)["status"], "invalid")
+                    self.assertIn("Invalid confinement diagnostic", checked.stderr)
+
+            self.assertEqual(validate(secret, "linux-x86_64").returncode, 2)
+            raw.write_text(json.dumps(dict(self.report, status="unsupported", reason=secret)), encoding="utf-8")
+            validated = validate("77", "linux-x86_64")
+            self.assertEqual(validated.returncode, 0)
+            self.assertEqual(json.loads(validated.stdout)["status"], "unsupported")
+            self.assertIn("summary could not be written", validated.stderr)
+
+
+    def test_negative_projection_distinguishes_observed_mismatch_from_missing(self):
+        sentinel = "/private/should-never-be-logged"
+        mac = dict(self.mac_report(), status="failed",
+                   reason="read_only/parent/sibling_read: expected permission denial, observed allowed")
+        mac_parent = mac["observations"]["read_only"]["parent"]
+        mac_parent.update(sibling_read="ok", ipv4_loopback=sentinel, worktree_create=None)
+        del mac_parent["sibling_create"]
+        public = module.public_receipt(mac, classify(mac, 1, "macos-arm64"), "macos-arm64")
+        self.assertEqual(public["observations"]["read_only"]["parent"],
+                         {"worktree_read": "ok", "sibling_read": "ok",
+                          "ipv4_loopback": "unexpected", "worktree_create": "unexpected"})
+        self.assertEqual(public["boundary_failure"], {"mode": "read_only", "role": "parent",
+                                                       "field": "sibling_read", "observed": "ok",
+                                                       "expected": "permission_denied"})
+        self.assertNotIn(sentinel, json.dumps(public))
+        mac["reason"] += f" {sentinel}"
+        self.assertNotIn("boundary_failure", module.public_receipt(mac, "failed", "macos-arm64"))
+
+        linux = copy.deepcopy(self.report)
+        linux.update(status="failed", reason=sentinel)
+        mode = linux["modes"]["read-only"]
+        mode["status"] = "observed_not_verified"
+        facts = mode["observations"]
+        facts["only_loopback"] = 0
+        facts["no_new_privs"] = True  # malformed, not the int 1
+        facts["distinct_namespaces"]["net"] = False
+        facts["host_loopback_errno"] = 0  # contrary but known outcome
+        facts["files"]["unassigned"]["host_write"] = "exact"
+        facts["files"]["unassigned"]["read_errno"] = 9876543
+        del facts["files"]["unassigned"]["create_errno"]
+        public = module.public_receipt(linux, classify(linux, 1, "linux-x86_64"), "linux-x86_64")
+        mode = public["modes"]["read-only"]
+        self.assertEqual(mode["status"], "observed_not_verified")
+        facts = mode["observations"]
+        self.assertIs(facts["distinct_namespaces"]["net"], False)
+        self.assertEqual(facts["only_loopback"], 0)
+        self.assertEqual(facts["host_loopback_errno"], 0)
+        self.assertEqual(facts["no_new_privs"], "unexpected")
+        self.assertEqual(facts["files"]["unassigned"]["host_write"], "exact")
+        self.assertEqual(facts["files"]["unassigned"]["read_errno"], "unexpected")
+        self.assertNotIn("create_errno", facts["files"]["unassigned"])
+        self.assertNotIn("9876543", json.dumps(public))
+        self.assertNotIn(sentinel, json.dumps(public))
+
+    def test_public_generation_failure_keeps_verdict_label_and_blocks_success(self):
+        secret = "synthetic secret must not escape"
+        for code, status, expected_exit, expected_message in (
+                (0, "verified", 74, "fixture processes only"),
+                (77, "unsupported", 74, "NOT VERIFIED"),
+                (1, "failed", 1, "FAILED")):
+            with self.subTest(status=status):
+                report = json.dumps(dict(self.report, status=status))
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with patch.object(Path, "read_text", return_value=report), \
+                     patch.object(module, "public_receipt", side_effect=ValueError(secret)), \
+                     patch.object(sys, "argv", ["probe", "receipt", str(code), "linux-x86_64", "--public-json"]), \
+                     patch.dict(os.environ, {}, clear=True), redirect_stdout(stdout), redirect_stderr(stderr):
+                    self.assertEqual(module.main(), expected_exit)
+                self.assertEqual(stdout.getvalue(), "")
+                self.assertIn(expected_message, stderr.getvalue())
+                self.assertIn("Public evidence generation failed; preview package blocked.", stderr.getvalue())
+                self.assertNotIn(secret, stderr.getvalue())
+
+    @unittest.skipUnless(sys.platform in ("linux", "darwin"), "native preview uses POSIX Bash")
+    def test_shell_publication_must_complete_before_success(self):
+        workflow = path.parents[2] / ".github/workflows/desktop-native-preview.yml"
+        lines = workflow.read_text(encoding="utf-8").splitlines()
+        begin = lines.index("          # BEGIN public confinement evidence publication") + 1
+        end = lines.index("          # END public confinement evidence publication")
+        publication = "\n".join(line[10:] for line in lines[begin:end])
+        cases = (
+            (0, 0, '{"status":"verified"}', "none", 0, None),
+            (77, 0, '{"status":"unsupported"}', "none", 0, None),
+            (1, 1, '{"status":"failed"}', "none", 1, None),
+            (0, 0, None, "none", 74, "fixture verified on this runner only"),
+            (77, 0, "not-json", "none", 74, "fixture unsupported, not verified"),
+            (0, 0, '{"status":"verified"}', "stale", 74, "fixture verified on this runner only"),
+            (0, 0, '{"status":"verified"}', "output", 74, "fixture verified on this runner only"),
+            (1, 1, None, "none", 1, "fixture failed or receipt invalid"),
+        )
+        for rc, verdict, evidence, obstruct, expected_code, expected_note in cases:
+            with self.subTest(rc=rc, evidence=evidence is not None, obstruct=obstruct), \
+                 tempfile.TemporaryDirectory(prefix="private-synthetic-sentinel") as tmp:
+                root = Path(tmp)
+                private = root / "private"
+                private.mkdir()
+                report, output, summary = (root / name for name in ("report.json", "outputs", "summary"))
+                if evidence is not None:
+                    (private / "public.json").write_text(evidence, encoding="utf-8")
+                if obstruct == "stale":
+                    report.write_text("not the current receipt", encoding="utf-8")
+                elif obstruct == "output":
+                    output.mkdir()
+                env = dict(os.environ, private=str(private), report=str(report), rc=str(rc),
+                           verdict=str(verdict), GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
+                child = subprocess.run(["bash", "-e", "-c", publication], env=env, capture_output=True,
+                                       text=True, timeout=10)
+                self.assertEqual(child.returncode, expected_code)
+                self.assertNotIn("private-synthetic-sentinel", child.stdout + child.stderr)
+                if expected_note is None:
+                    self.assertEqual(report.read_text(encoding="utf-8"), evidence)
+                    self.assertIn("public_report=", output.read_text(encoding="utf-8"))
+                else:
+                    self.assertIn(expected_note, child.stdout)
+                    self.assertIn("Preview package blocked", summary.read_text(encoding="utf-8"))
+                    if obstruct != "output":
+                        self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":

@@ -47,6 +47,15 @@ shared strict launch failure from one specific to the worker or its normal
 actions. A missing marker is not proof of a pre-main abort, and no
 control result can substitute for the actual policy observations.
 
+If the strict stock process itself aborts silently, a final three-second
+comparison runs that identical fixed command and profile with only `TMPDIR`
+pointing at the already readable disposable worktree instead of the original
+synthetic temp directory. The actual worker is not retried, the permission
+policy is unchanged, and no path is reported. A different result is a clue
+about the environment value; an unchanged result only shows the change was
+insufficient on that runner. Neither identifies a denied operation or alters
+the primary failure.
+
 On GitHub-hosted macOS only, a silent abort also allows a short search for
 that exact fixture PID/name and recent launch in the runner user's .ips
 reports. The original exception/termination enums and numeric code are

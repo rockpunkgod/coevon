@@ -30,6 +30,7 @@ CRASH_NAMES = {
     "read_only": ("sandbox-exec", "fixture-worker"),
     "strict_startup_worker": ("sandbox-exec", "fixture-worker"),
     "strict_startup_stock": ("sandbox-exec", "true"),
+    "strict_startup_stock_worktree_tmpdir": ("sandbox-exec", "true"),
 }
 CRASH_LIMIT = 512 * 1024
 CRASH_TYPES = ("EXC_CRASH", "EXC_BAD_ACCESS", "EXC_BAD_INSTRUCTION",
@@ -396,23 +397,34 @@ def fixture_command(program, work, args=(), *, writable=False):
 def strict_startup_controls(worker, work, env):
     # Identical strict policy and cwd for both. The stock control rebinds
     # only the sole executable literal; it does not add a permitted path.
-    trials = (
-        ("worker", fixture_command(worker, work, ("--startup-only",)), "coevon-fixture:startup-ready\n"),
-        ("stock", fixture_command(STOCK_TRUE, work), ""),
-    )
-    results = {}
-    for label, cmd, expected in trials:
+    def trial(label, cmd, expected, trial_env):
         try:
-            output = run(cmd, work, env, timeout=3, phase=f"strict_startup_{label}")
+            output = run(cmd, work, trial_env, timeout=3, phase=f"strict_startup_{label}")
         except LaunchFailed as exc:
-            results[label] = {"status": "failed", "launch_failure": exc.details}
+            return {"status": "failed", "launch_failure": exc.details}
         except (OSError, UnicodeError) as exc:
-            results[label] = {"status": "failed", "error": type(exc).__name__}
-        else:
-            status = "unexpected_stdout"
-            if output == expected:
-                status = "startup_marker_seen" if expected else "returned_zero"
-            results[label] = {"status": status}
+            return {"status": "failed", "error": type(exc).__name__}
+        if output != expected:
+            return {"status": "unexpected_stdout"}
+        return {"status": "startup_marker_seen" if expected else "returned_zero"}
+
+    stock_cmd = fixture_command(STOCK_TRUE, work)
+    results = {
+        "worker": trial("worker", fixture_command(worker, work, ("--startup-only",)),
+                        "coevon-fixture:startup-ready\n", env),
+        "stock": trial("stock", stock_cmd, "", env),
+    }
+    failure = results["stock"].get("launch_failure", {})
+    baseline_tmp = env.get("TMPDIR")
+    if (baseline_tmp and Path(baseline_tmp).is_absolute()
+            and not Path(baseline_tmp).is_relative_to(work)
+            and failure.get("returncode") == -signal.SIGABRT
+            and failure.get("stdout_bytes") == failure.get("stderr_bytes") == 0):
+        # One comparison of the fixed stock command only. Change the value of
+        # TMPDIR to the already readable fixture worktree, not the policy,
+        # actual worker's environment, or treatment of the original failure.
+        results["stock_worktree_tmpdir"] = trial(
+            "stock_worktree_tmpdir", stock_cmd, "", {**env, "TMPDIR": str(work)})
     return results
 
 

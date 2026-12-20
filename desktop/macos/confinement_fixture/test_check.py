@@ -139,6 +139,71 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(result["worker"]["status"], "failed")
         self.assertEqual(result["stock"]["status"], "returned_zero")
 
+    def test_stock_tmpdir_comparison_changes_only_stock_env_and_cannot_pass_original_check(self):
+        abort = {"returncode": -signal.SIGABRT, "stdout_bytes": 0, "stderr_bytes": 0}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            env = fixture.environment(root)
+            initial_env = dict(env)
+            listener = Mock(getsockname=lambda: ("127.0.0.1", 12345))
+            primary = fixture.LaunchFailed("original read-only abort", dict(abort))
+            stock = fixture.LaunchFailed("private stock error text", dict(abort))
+
+            def fail(observations):
+                observations["read_only"] = fixture.mode_result(
+                    "read_only", root / "case", root / "worker", listener, env)
+
+            output = StringIO()
+            with patch.object(fixture, "run", side_effect=[primary, "", "", stock, stock, ""]) as probe, \
+                    patch.object(fixture, "check", side_effect=fail), patch.object(sys, "stdout", output):
+                self.assertEqual(fixture.main(), 1)
+
+            receipt = json.loads(output.getvalue())
+            self.assertEqual(receipt["status"], "failed")
+            self.assertEqual(receipt["reason"], "original read-only abort")
+            self.assertEqual(receipt["gate"], fixture.GATE)
+            self.assertIs(receipt["provider_execution_verified"], False)
+            self.assertEqual(receipt["model_requests"], 0)
+            self.assertEqual(receipt["observations"], {})
+            self.assertNotIn("private stock error text", output.getvalue())
+            self.assertNotIn(str(root), output.getvalue())
+            controls = receipt["launch_failure"]["strict_startup_controls"]
+            self.assertEqual(controls["stock"]["status"], "failed")
+            self.assertEqual(controls["stock_worktree_tmpdir"], {"status": "returned_zero"})
+
+            calls = probe.call_args_list
+            self.assertEqual(len(calls), 6)
+            before, adjusted = calls[-2:]
+            self.assertEqual(adjusted.args[:2], before.args[:2])
+            self.assertEqual(adjusted.args[0][-1], fixture.STOCK_TRUE)
+            self.assertEqual(adjusted.args[0][6], fixture.PROFILE)
+            self.assertEqual(adjusted.args[2], {**initial_env, "TMPDIR": str(before.args[1])})
+            self.assertEqual(adjusted.kwargs, {"timeout": 3, "phase": "strict_startup_stock_worktree_tmpdir"})
+            self.assertTrue(all(call.args[2] == initial_env for call in calls[:-1]))
+            self.assertEqual(env, initial_env)
+
+    def test_stock_tmpdir_comparison_requires_silent_abort_and_distinct_absolute_tmpdir(self):
+        abort = {"returncode": -signal.SIGABRT, "stdout_bytes": 0, "stderr_bytes": 0}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            work = root / "work"
+            outside = {"TMPDIR": str(root / "tmp")}
+            for env, details in (
+                ({}, abort),
+                ({"TMPDIR": "relative"}, abort),
+                ({"TMPDIR": str(work)}, abort),
+                ({"TMPDIR": str(work / "already-inside")}, abort),
+                (outside, {**abort, "stdout_bytes": 1}),
+                (outside, {**abort, "stderr_bytes": 1}),
+                (outside, {**abort, "returncode": 1}),
+            ):
+                with self.subTest(env=env, details=details), patch.object(
+                    fixture, "run", side_effect=["", fixture.LaunchFailed("stock abort", details)]
+                ) as probe:
+                    control = fixture.strict_startup_controls(root / "worker", work, env)
+                    self.assertNotIn("stock_worktree_tmpdir", control)
+                    self.assertEqual(probe.call_count, 2)
+
     @unittest.skipUnless(os.name == "posix", "uses Unix file ownership and symlinks")
     def test_crash_metadata_requires_exact_identity_and_never_returns_private_fields(self):
         now = time.time()

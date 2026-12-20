@@ -77,12 +77,15 @@ test execution without the necessary production guarantees.
 Each successful preview artifact also includes a separate
 `confinement-<platform>.json` diagnostic (not part of the runtime archive).
 Exit 0 plus `verified` applies **only to the disposable probe**; exit 77 plus
-`unsupported` is **not verified**, even if the UI job passes. A failed,
-malformed or inconsistent report fails the job. The raw report is also in the
-job log; if the step fails after writing it, a separate diagnostics-only artifact
-retains that report without publishing the desktop package. Neither a successful
-probe nor a green UI build certifies that an installed provider or its
-descendants can safely execute or be stopped.
+`unsupported` is **not verified**, even if the UI job passes. The raw report and
+stderr stay in the runner's private temporary directory, not in the job log or
+artifacts. The log and diagnostics contain a bounded public projection of
+observations. A failed, malformed or inconsistent report fails the job; when
+available, a separate diagnostics-only artifact retains the projection or a
+fixed invalid-receipt record, without publishing the desktop package. If required
+public evidence cannot be published, the package is blocked separately from the
+probe's verdict. Neither a successful probe nor a green UI build certifies that
+an installed provider or its descendants can safely execute or be stopped.
 
 ## Preview entry points
 

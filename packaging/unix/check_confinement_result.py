@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 GATE = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
@@ -100,28 +101,211 @@ def classify(report, code, label):
     return EXPECTED[code]
 
 
+# These are publication fields, not additional proof requirements.
+CRASH_PROJECTION = {
+    "status": ("matched", "not_observed"),
+    "exception": ("EXC_CRASH", "EXC_BAD_ACCESS", "EXC_BAD_INSTRUCTION", "EXC_BREAKPOINT",
+                  "EXC_GUARD", "EXC_RESOURCE"),
+    "signal": "SIGABRT",
+    "startup_context": {
+        "category": ("loader", "libsystem", "system_policy"),
+        "basis": ("termination_namespace", "faulting_startup_frame"),
+    },
+    "startup_context_unavailable": {
+        "record": "duplicate_fields",
+        "termination": ("not_recorded", "unusable", "namespace_missing", "signal_only",
+                        "unrecognized_namespace", "recognized"),
+        "frames": ("thread_not_recorded", "unusable", "no_recognized_marker", "conflicting_markers",
+                   "recognized"),
+    },
+}
+LAUNCH_PROJECTION = {
+    "phase": ("control_before", "read_only", "workspace_write", "control_after", "stock_bare",
+              "stock_sandboxed", "strict_startup_stock", "strict_startup_worker",
+              "strict_startup_stock_worktree_tmpdir"),
+    "tool": ("sandbox-exec", "fixture-worker", "true"),
+    "returncode": (-15, -11, -9, -6, -4, 0, 1, 2, 5, 77, 124, 126, 127),
+    "signal": ("SIGTERM", "SIGSEGV", "SIGKILL", "SIGABRT", "SIGILL", "SIGBUS", "SIGTRAP"),
+    "stdout_bytes": 0, "stderr_bytes": 0,
+    "native_crash": CRASH_PROJECTION,
+}
+
+def startup_control(phase, success):
+    return {"status": (success, "unexpected_stdout", "failed"),
+            "launch_failure": {**LAUNCH_PROJECTION, "phase": phase}}
+
+
+MAC_LAUNCH_PROJECTION = {
+    **LAUNCH_PROJECTION,
+    "stock_launcher_control": {
+        "bare": startup_control("stock_bare", "returned_zero"),
+        "sandboxed": startup_control("stock_sandboxed", "returned_zero"),
+    },
+    "strict_startup_controls": {
+        "worker": startup_control("strict_startup_worker", "startup_marker_seen"),
+        "stock": startup_control("strict_startup_stock", "returned_zero"),
+        "stock_worktree_tmpdir": startup_control("strict_startup_stock_worktree_tmpdir", "returned_zero"),
+    },
+}
+
+
+MAC_FILE_RESULTS = ("ok", "EPERM", "EACCES", "ENOENT", "EIO", "EROFS",
+                    "ENETUNREACH", "ECONNREFUSED", "EHOSTUNREACH")
+LINUX_ERRNO_RESULTS = (0, 1, 2, 5, 13, 22, 30, 97, 98, 101, 111, 113)
+LINUX_FLAGS = (0, 1)
+LINUX_BOOLEANS = (True, False)
+LINUX_FILE_OBSERVATIONS = {"read_errno": LINUX_ERRNO_RESULTS, "create_errno": LINUX_ERRNO_RESULTS,
+                           "host_write": ("exact", "absent", "unexpected"), "marker_intact": LINUX_BOOLEANS}
+LINUX_PUBLIC_OBSERVATIONS = {
+    "distinct_namespaces": dict.fromkeys(("mnt", "pid", "net", "user"), LINUX_BOOLEANS),
+    "files": dict.fromkeys(("assigned", "unassigned", "material", "unmounted"), LINUX_FILE_OBSERVATIONS),
+    **dict.fromkeys(("socket_open", "own_proc", "single_pid", "only_loopback", "no_new_privs",
+                     "cap_sets_zero", "synthetic_env_present"), LINUX_FLAGS),
+    "host_loopback_errno": LINUX_ERRNO_RESULTS,
+    **dict.fromkeys(("loopback_nonce_received", "host_listener_still_reachable"), LINUX_BOOLEANS),
+}
+PUBLICATION_FAILED = 74
+LAUNCH_PROGRESS = {"worker_markers": ("parent-main", "parent-files", "parent-report",
+                                       "child-main", "child-files", "child-report"),
+                   "stdout_roles": ("parent", "child")}
+
+
+def public_fields(source, allowed, *, unexpected=None):
+    """Walk only fixed keys/types and retain an invalid value's absence distinction."""
+    if isinstance(allowed, dict):
+        if not isinstance(source, dict):
+            return unexpected
+        result = {}
+        for key, spec in allowed.items():
+            if key not in source:
+                continue
+            item = public_fields(source[key], spec, unexpected=unexpected)
+            if item is not None:
+                result[key] = item
+        return result if unexpected is not None else (result or None)
+    choices = allowed if isinstance(allowed, tuple) else (allowed,)
+    return next((choice for choice in choices if type(source) is type(choice) and source == choice), unexpected)
+
+
+def mac_canned_boundary_failure(reason):
+    # The Mac worker's boundary failure is sometimes raised before the affected
+    # observation is attached. Match only its exact bounded, known vocabulary.
+    phases = mac_observations()
+    for mode in ("control", "read_only", "workspace_write"):
+        sample = phases["control_before" if mode == "control" else mode]
+        for role, fields in sample.items():
+            for field, expected in fields.items():
+                expectation = "success" if expected == "ok" else "permission denial"
+                for result in MAC_FILE_RESULTS:
+                    if result == expected or (isinstance(expected, tuple) and result in expected):
+                        continue
+                    observed = "allowed" if result == "ok" else result
+                    if reason == f"{mode}/{role}/{field}: expected {expectation}, observed {observed}":
+                        return {"mode": mode, "role": role, "field": field, "observed": result,
+                                "expected": "allowed" if expected == "ok" else "permission_denied"}
+    return None
+
+
+def public_receipt(report, status, label):
+    """Project only a validator result; never use its free-form reason as publication text."""
+    if status == "invalid":
+        return {"schema": "coevon.invalid-confinement-diagnostic/v1", "target": label, "status": status}
+
+    schema, machine_key, machine = PLATFORMS[label]
+    result = {"schema": schema, machine_key: machine, "status": status, "projection": "public-v1",
+              "fixture_only": True, "gate": GATE, "model_requests": 0}
+    if status != "verified":
+        result["reason"] = {"failed": "Fixture execution or a required boundary check failed.",
+                            "unsupported": "A fixture prerequisite was unavailable."}[status]
+
+    if label.startswith("macos-"):
+        result.update(platform="darwin", provider_execution_verified=False)
+        os_version = report.get("os_version")
+        if isinstance(os_version, str) and re.fullmatch(r"[0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]{1,2})?", os_version):
+            result["os_version"] = os_version
+        result.update(public_fields(report, {"backend": "sandbox-exec", "launch_failure": MAC_LAUNCH_PROJECTION})
+                      or {})
+        launch = report.get("launch_failure")
+        if isinstance(launch, dict) and isinstance(result.get("launch_failure"), dict):
+            for key, known in LAUNCH_PROGRESS.items():
+                trace = launch.get(key)
+                if isinstance(trace, list) and len(trace) <= len(known):
+                    # Preserve ordering from this bounded prefix, never copy unknown text.
+                    names = [name for observed in trace for name in known
+                             if type(observed) is str and observed == name]
+                    result["launch_failure"][key] = list(dict.fromkeys(names))
+        domains = {phase: {role: dict.fromkeys(fields, MAC_FILE_RESULTS) for role, fields in roles.items()}
+                   for phase, roles in mac_observations().items()}
+        result.update(public_fields(report, {"observations": domains}, unexpected="unexpected"))
+        if status == "failed" and (failure := mac_canned_boundary_failure(report.get("reason"))):
+            result["boundary_failure"] = failure
+    else:
+        mode_shape = {"status": ("verified", "failed", "not_run", "observed_not_verified"),
+                      "observations": LINUX_PUBLIC_OBSERVATIONS}
+        modes = dict.fromkeys(("read-only", "workspace-write"), mode_shape)
+        result.update(public_fields(report, {"host_control": ("passed", "failed", "not_run"),
+                                             "control_observations": LINUX_PUBLIC_OBSERVATIONS,
+                                             "modes": modes}, unexpected="unexpected"))
+        known_loopback_error = ("OS denied namespace setup: bwrap: loopback: "
+                                "Failed RTM_NEWADDR: Operation not permitted")
+        if status == "unsupported" and report.get("reason") == known_loopback_error:
+            result["prerequisite"] = "linux_namespace_loopback_denied"
+    return result
+
+class DiagnosticArgumentParser(argparse.ArgumentParser):
+    def error(self, _message):
+        # argparse otherwise echoes unexpected values supplied on the command line.
+        self.exit(2, "Invalid confinement diagnostic arguments.\n")
+
+
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = DiagnosticArgumentParser(description=__doc__)
     p.add_argument("report", type=Path)
     p.add_argument("exit_code", type=int)
     p.add_argument("label", choices=tuple(PLATFORMS))
+    p.add_argument("--public-json", action="store_true", help="emit an allowlisted CI artifact on stdout")
     args = p.parse_args()
+    report = None
     try:
-        status = classify(json.loads(args.report.read_text(encoding="utf-8")), args.exit_code, args.label)
-    except (OSError, ValueError) as exc:
-        print(f"Invalid confinement diagnostic: {exc}", file=sys.stderr)
-        return 1
+        report = json.loads(args.report.read_text(encoding="utf-8"))
+        status = classify(report, args.exit_code, args.label)
+    except (OSError, ValueError, RecursionError):
+        # Errors can contain private paths or include a value from an invalid probe.
+        status = "invalid"
+        print("Invalid confinement diagnostic: no verified fixture receipt.", file=sys.stderr)
     message = {
         "verified": "Verified on this runner using disposable fixture processes only.",
         "unsupported": "NOT VERIFIED: a prerequisite was unavailable on this runner.",
         "failed": "FAILED: fixture execution or an expected boundary did not match.",
+        "invalid": "NOT VERIFIED: invalid fixture receipt.",
     }[status]
     summary = f"Confinement diagnostic: {message} Automated providers remain disabled."
-    print(summary)
-    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(path, "a", encoding="utf-8") as out:
-            print(summary, file=out)
-    return 1 if status == "failed" else 0
+    publication_failed = False
+    if args.public_json:
+        try:
+            evidence = public_receipt(report, status, args.label)
+            # This verifies the publication preserves the exact positive witness,
+            # never substitutes its shape for the raw report's original verdict.
+            if status != "invalid":
+                classify(evidence, args.exit_code, args.label)
+            print(json.dumps(evidence, sort_keys=True), flush=True)
+        except (OSError, ValueError, TypeError, RecursionError):
+            publication_failed = True
+            print(f"{summary} Public evidence generation failed; preview package blocked.", file=sys.stderr)
+    elif status != "invalid":
+        print(summary)
+    if (status != "invalid" or publication_failed) and (path := os.environ.get("GITHUB_STEP_SUMMARY")):
+        try:
+            with open(path, "a", encoding="utf-8") as out:
+                print(summary, file=out)
+                if publication_failed:
+                    print("Public evidence generation failed; preview package blocked.", file=out)
+        except (OSError, ValueError):
+            # A display-only summary must not change the actual fixture result or the evidence gate.
+            print("Confinement diagnostic summary could not be written.", file=sys.stderr)
+    if status in ("failed", "invalid"):
+        return 1
+    return PUBLICATION_FAILED if publication_failed else 0
 
 
 if __name__ == "__main__":
