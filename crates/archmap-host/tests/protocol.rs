@@ -286,6 +286,141 @@ fn a_trial_uses_the_visible_selection_without_replacing_a_pending_review() {
 }
 
 #[test]
+fn beginner_guide_trial_is_opt_in_and_reset_by_a_watched_map_change() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let baseline = project(&root);
+    let repo = baseline.parent().unwrap().parent().unwrap();
+    let page = "src/checkout page.tsx";
+    let api = "src/order processing.py";
+    let evidence = "src/refunds.py";
+    fs::write(
+        repo.join(page),
+        "function Checkout(){return fetch('/orders',{method:'POST'})}\n",
+    )
+    .unwrap();
+    fs::write(repo.join(api), "@app.post('/orders')\ndef order(): pass\n").unwrap();
+    fs::write(
+        repo.join(evidence),
+        "@app.post('/refunds')\ndef refund(): pass\n",
+    )
+    .unwrap();
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-qm", "web fixture"]);
+    let head = git(repo, &["rev-parse", "HEAD"]);
+    let trees = git(repo, &["worktree", "list", "--porcelain"]);
+    let map = root.join("business map.json");
+    let mut body = json!({"schema": 2, "project": "Shop", "repo": repo, "root":"src",
+    "draft":{"by":"code","unreviewed":["A"]},
+    "stages":[{"id":"A","main":true,"name":"Shop","nodes":[
+        {"id":"A1","title":"Checkout","what":"Submit order","code":["checkout page.tsx:Checkout","order processing.py:order"]},
+        {"id":"A2","title":"Other","what":"Unrelated","code":["b.py:b"]}
+    ]}]});
+    let raw = serde_json::to_vec(&body).unwrap();
+    fs::write(&map, &raw).unwrap();
+    let doc = serde_json::from_slice(&raw).unwrap();
+    let binding = archmap_infra::Workspace::bind(&map, &doc, Some(repo)).unwrap();
+    let guide = archmap_infra::guide::for_map(&doc, &binding, &map, &raw).unwrap();
+    let groups = guide["groups"].as_array().unwrap();
+    let group_index = |id: &str| groups.iter().position(|g| g["id"] == id).unwrap();
+    let orders = &groups[group_index("file:order processing.py")];
+    let caller = group_index("file:checkout page.tsx");
+    assert!(
+        orders["affected"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(caller))
+    );
+    let discovered = &groups[group_index("file:refunds.py")];
+    assert_eq!(discovered["readOnlyFile"], evidence);
+    assert_eq!(discovered["files"], json!([]));
+
+    let mut host = Host::start_with(&root, &[("ARCHMAP_EXTENSIONS", Path::new(""))]);
+    let open = json!({"map":map,"repo":repo});
+    host.call("openProject", open).unwrap();
+    assert_eq!(host.state["extensions"]["strict"], false);
+    assert_eq!(host.state["project"]["revision"], guide["revision"]);
+    assert!(host.state["review"].is_null());
+    let project = &host.state["project"];
+    let mut request = json!({"map":project["map"],"repo":project["repo"],"revision":guide["revision"],
+        "groups":[orders["id"]],"files":orders["files"],"note":"Show a receipt"});
+    assert!(host.call("prepareTrial", request.clone()).is_err());
+    assert_eq!(fs::read(&map).unwrap(), raw);
+    host.call("setExtension", json!({"name":"strict","on":true}))
+        .unwrap();
+
+    // Refusal can arrive as an asynchronous host message rather than as the RPC reply.
+    let reject = |host: &mut Host, request: Value| {
+        let before = host.events.len();
+        if host.call("prepareTrial", request).is_ok() {
+            host.until("trial preview or rejection", |h| {
+                h.state["review"].is_object()
+                    || h.events[before..]
+                        .iter()
+                        .any(|e| e["event"] == "message" && e["tone"] == "danger")
+            });
+        }
+        assert!(host.state["review"].is_null());
+    };
+    for (chosen, files) in [
+        (json!([]), json!([])),
+        (json!([orders["id"], orders["id"]]), json!([api])),
+        (json!([orders["id"]]), json!([api, page])),
+        (json!([discovered["id"]]), json!([evidence])),
+    ] {
+        let mut invalid = request.clone();
+        invalid["groups"] = chosen;
+        invalid["files"] = files;
+        reject(&mut host, invalid);
+    }
+
+    host.call("prepareTrial", request.clone()).unwrap();
+    host.until("one-file trial", |h| h.state["review"].is_object());
+    let review = host.state["review"].clone();
+    assert_eq!(review["mapRevision"], guide["revision"]);
+    assert_eq!(review["trialGroups"], request["groups"]);
+    assert_eq!(review["roles"][0]["files"], json!([api]));
+    let scope = json!({"role":review["roles"][0]["id"],"file":page,"on":true});
+    assert!(host.call("setScope", scope).is_err());
+    assert_ne!(review["revision"], guide["revision"]);
+    assert!(
+        host.call("freezeReview", json!({"revision":guide["revision"]}))
+            .is_err()
+    );
+
+    // A watched edit resets the beginner preview even with the same repository and map path.
+    body["project"] = json!("Updated shop");
+    let updated = serde_json::to_vec(&body).unwrap();
+    fs::write(&map, &updated).unwrap();
+    host.until("map watcher observed the new revision", |h| {
+        h.state["project"]["revision"] != guide["revision"]
+    });
+    // The project state is published before the review state in the same update.
+    host.call("refreshTasks", json!({})).unwrap();
+    let current = host.state["project"]["revision"].clone();
+    assert!(host.state["review"].is_null());
+    reject(&mut host, request.clone());
+    request["revision"] = current.clone();
+    let mut locked = request.clone();
+    locked["groups"] = json!([]);
+    locked["files"] = json!([]);
+    reject(&mut host, locked);
+
+    // An explicit new choice can proceed, but still does not start an agent or create a worktree.
+    host.call("prepareTrial", request).unwrap();
+    host.until("newly selected trial", |h| h.state["review"].is_object());
+    assert_eq!(host.state["review"]["mapRevision"], current);
+    assert_eq!(host.state["review"]["roles"][0]["files"], json!([api]));
+    assert_eq!(host.state["todos"]["items"], json!([]));
+    assert_eq!(host.state["tasks"]["cards"], json!([]));
+    assert_eq!(host.state["running"]["tasks"], json!([]));
+    assert_eq!(fs::read(&map).unwrap(), updated);
+    assert_eq!(git(repo, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(repo, &["worktree", "list", "--porcelain"]), trees);
+    assert!(git(repo, &["status", "--porcelain"]).is_empty());
+}
+
+#[test]
 fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
     let temp = tempfile::tempdir().unwrap();
     let root = dunce(temp.path());

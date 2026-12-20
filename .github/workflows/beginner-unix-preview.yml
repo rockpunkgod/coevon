@@ -1,0 +1,73 @@
+name: Unix Feature Map development preview
+on:
+  push:
+    branches: [codex/coevon-beginner-windows]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    name: Feature Map (${{ matrix.label }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, machine: x86_64, label: linux-x64 }
+          - { runner: ubuntu-24.04-arm, machine: aarch64, label: linux-arm64 }
+          - { runner: macos-15-intel, machine: x86_64, label: macos-x64 }
+          - { runner: macos-15, machine: arm64, label: macos-arm64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set job-owned preview and fixture paths
+        run: |
+          printf 'PREVIEW=%s\nFIXTURE=%s\n' \
+            "$RUNNER_TEMP/Coevon beginner preview" "$RUNNER_TEMP/Coevon beginner fixture" >> "$GITHUB_ENV"
+      - name: Confirm host architecture
+        env:
+          MACHINE: ${{ matrix.machine }}
+        run: test "$(uname -m)" = "$MACHINE"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install GTK and disposable display dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-3.0 xvfb xauth x11-utils
+      - name: Build pinned Coevon CLI and host
+        run: |
+          cargo fetch --locked
+          cargo build --locked --offline --release -p archmap-cli -p archmap-host
+      - name: Verify trial scope and cancel through the real host
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --locked --offline --release -p archmap-host --test protocol \
+            beginner_guide_trial_is_opt_in_and_reset_by_a_watched_map_change -- --exact \
+            | tee "$RUNNER_TEMP/coevon-trial-test.log"
+          grep -q '1 passed; 0 failed' "$RUNNER_TEMP/coevon-trial-test.log"
+      - name: Stage runnable development bundle (no upload)
+        run: python3 -B packaging/unix/beginner_preview.py --bin-dir target/release --out "$PREVIEW"
+      - name: Exercise staged Feature Map CLI and read-only MCP
+        run: |
+          bins="$PREVIEW/libexec"
+          if [[ "$RUNNER_OS" == macOS ]]; then bins="$PREVIEW/Coevon.app/Contents/MacOS"; fi
+          python3 -B tests/feature_map_smoke.py --cli "$bins/coevon"
+      - name: Verify staged host startup protocol
+        run: python3 -B packaging/unix/beginner_verify.py --preview "$PREVIEW"
+      - name: Verify real AppKit window and actions
+        if: runner.os == 'macOS'
+        run: |
+          python3 -B tests/feature_map_smoke.py --prepare "$FIXTURE"
+          python3 -B packaging/unix/beginner_verify.py --preview "$PREVIEW" --appkit-fixture "$FIXTURE"
+      - name: Verify real GTK window and actions
+        if: runner.os == 'Linux'
+        run: |
+          "$PREVIEW/coevon-desktop" --help
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
+            /usr/bin/python3 -B desktop/linux/smoke.py --desktop "$PREVIEW/coevon-desktop" \
+              --fixture-script "$PWD/tests/feature_map_smoke.py"

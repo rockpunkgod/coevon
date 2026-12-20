@@ -1,0 +1,933 @@
+#!/usr/bin/env python3
+"""Native GTK 3 client for Coevon's beginner feature-map projection."""
+import argparse
+import json
+import os
+from pathlib import Path
+from queue import Queue
+import signal
+import subprocess
+import sys
+import threading
+
+
+def options(argv=None):
+    parser = argparse.ArgumentParser(prog="coevon-desktop")
+    parser.add_argument("--cli", required=True, type=Path, help="Absolute path to the matching coevon executable")
+    parser.add_argument("--host", required=True, type=Path, help="Absolute path to the matching coevon-host executable")
+    parser.add_argument("--map", type=Path, help="Existing feature map (optional)")
+    parser.add_argument("--repo", type=Path, help="Git checkout bound to --map (optional)")
+    args = parser.parse_args(argv)
+    for name in ("cli", "host"):
+        value = getattr(args, name)
+        if not value.is_absolute() or not value.is_file() or not os.access(value, os.X_OK):
+            parser.error(f"--{name} must be an existing absolute executable")
+    if args.repo and not args.map:
+        parser.error("--repo requires --map")
+    return args
+
+
+if __name__ == "__main__":
+    args = options()  # --help and validation need no display or GTK.
+
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk, Pango
+except (ImportError, ValueError, OSError) as error:
+    if __name__ != "__main__":
+        raise
+    sys.exit(f"Coevon Desktop requires GTK 3 and PyGObject for the system Python: {error}")
+
+# A packaged launcher invokes Python with -I. Only add the installed sibling
+# directory; never search the current working directory or project for code.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from feature_map import Guide, Project, read_source
+
+
+class Host:
+    """One local JSONL host and ordered messages, never a network connection."""
+    def __init__(self, exe, received, failed):
+        self.queue = Queue()
+        self.failed = failed
+        self.received = received
+        self.closed = False
+        self.child = subprocess.Popen(
+            [str(exe)], cwd=exe.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            text=True, encoding="utf-8", bufsize=1,
+        )
+        threading.Thread(target=self.read, daemon=True).start()
+        threading.Thread(target=self.write, daemon=True).start()
+
+    def read(self):
+        try:
+            for line in self.child.stdout:
+                data = json.loads(line)
+                if not isinstance(data, dict):
+                    raise ValueError("Host message is not an object")
+                GLib.idle_add(self.received, data)
+        except (OSError, ValueError) as ex:
+            GLib.idle_add(self.failed, f"Host protocol error: {ex}")
+        else:
+            GLib.idle_add(self.failed, "The local host disconnected. Reopen Coevon to retry.")
+
+    def write(self):
+        try:
+            with self.child.stdin as stream:
+                while (request := self.queue.get()) is not None:
+                    stream.write(json.dumps(request, ensure_ascii=True) + "\n")
+                    stream.flush()
+        except (OSError, ValueError) as ex:
+            GLib.idle_add(self.failed, f"Cannot send to the local host: {ex}")
+
+    def send(self, request_id, method, params):
+        self.queue.put({"id": request_id, "method": method, "params": params})
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        self.queue.put(None)
+
+    def reap(self):
+        self.close()
+        try:
+            self.child.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            self.child.terminate()
+            try:
+                self.child.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+
+
+def column(spacing=8):
+    return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing)
+
+
+def row(spacing=8):
+    return Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=spacing)
+
+
+def padded(box, size=12):
+    for side in ("top", "bottom", "start", "end"):
+        getattr(box, f"set_margin_{side}")(size)
+    return box
+
+
+def label(text="", size=40, selectable=False):
+    widget = Gtk.Label(label=text, xalign=0)
+    widget.set_line_wrap(True)
+    widget.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    widget.set_max_width_chars(size)
+    widget.set_selectable(selectable)
+    return widget
+
+
+def button(text, action):
+    control = Gtk.Button(label=text)
+    control.connect("clicked", lambda *_: action())
+    return control
+
+
+def scroll(child):
+    box = Gtk.ScrolledWindow()
+    box.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+    box.add(child)
+    return box
+
+
+def readonly_text():
+    text = Gtk.TextView(editable=False, cursor_visible=False, monospace=True)
+    text.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+    text.set_left_margin(10)
+    text.set_right_margin(10)
+    return text
+
+
+class Window(Gtk.ApplicationWindow):
+    PAGE_SIZE = 24
+
+    def __init__(self, application, config):
+        super().__init__(application=application, title="Coevon Feature Map")
+        self.config = config
+        self.alive = True
+        self.host = None
+        self.connected = False
+        self.project = None
+        self.guide = None
+        self.opening = False
+        self.operation = None
+        self.trial_review = None
+        self.guideline = 0
+        self.scopes = {}
+        self.callbacks = {}
+        self.sequence = 0
+        self.chosen = set()
+        self.toggles = {}
+        self.cards = []
+        self.set_default_size(1110, 760)
+        self.connect("destroy", self.on_destroy)
+
+        header = Gtk.HeaderBar(show_close_button=True, title="Coevon", subtitle="Feature Map")
+        self.set_titlebar(header)
+        self.open_button = button("Open map…", self.choose_map)
+        self.reload_button = button("Reload", self.reload_map)
+        header.pack_start(self.open_button)
+        header.pack_end(self.reload_button)
+        self.notice = label("Opening the local Coevon host…", 90, True)
+        self.project_note = label("Open an existing feature map to start.", 90, True)
+        self.project_note.get_style_context().add_class("dim-label")
+        top = padded(column())
+        top.pack_start(self.project_note, False, False, 0)
+        top.pack_start(self.notice, False, False, 0)
+        self.tabs = Gtk.Notebook()
+        top.pack_start(self.tabs, True, True, 0)
+        self.add(top)
+
+        self.search = Gtk.SearchEntry(placeholder_text="Find a feature, route or file")
+        self.search.connect("search-changed", lambda *_: self.render_cards())
+        self.coverage = label("", 80, True)
+        self.flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.flow.set_valign(Gtk.Align.START)
+        self.flow.set_row_spacing(9)
+        self.flow.set_column_spacing(9)
+        self.flow.set_max_children_per_line(3)
+        self.flow.set_homogeneous(True)
+        self.more = button("Show more features", self.more_cards)
+        self.more.set_no_show_all(True)
+        left = padded(column())
+        for w in (self.search, self.coverage):
+            left.pack_start(w, False, False, 0)
+        left.pack_start(scroll(self.flow), True, True, 0)
+        left.pack_start(self.more, False, False, 0)
+
+        self.scope_label = label("", 46, True)
+        self.goal = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        self.goal.get_buffer().connect("changed", lambda *_: self.update_actions())
+        goal_box = scroll(self.goal)
+        goal_box.set_min_content_height(94)
+        self.goal_label = label("What should change?")
+        self.goal_label.set_mnemonic_widget(self.goal)
+        self.try_button = button("Prepare trial review", self.try_review)
+        self.try_button.get_style_context().add_class("suggested-action")
+        self.clear_button = button("Lock all again", self.clear_selection)
+        right = padded(column(12))
+        heading = label("Trial scope")
+        heading.get_style_context().add_class("title")
+        for w in (
+            heading, self.scope_label, self.goal_label, goal_box, self.try_button, self.clear_button,
+            label("Linux preview: review only. Does not start an agent, create a worktree or change file permissions."),
+        ):
+            right.pack_start(w, False, False, 0)
+        right_panel = scroll(right)
+        right_panel.set_min_content_width(280)
+        split = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
+        split.pack1(left, True, False)
+        split.pack2(right_panel, True, False)
+        split.set_position(700)
+        self.tabs.append_page(split, Gtk.Label(label="Feature map"))
+
+        self.review_text = readonly_text()
+        review_pane = padded(column())
+        review_pane.pack_start(
+            label("Host-confirmed scope. This preview cannot create or run a worktree.", 85), False, False, 0
+        )
+        review_pane.pack_start(scroll(self.review_text), True, True, 0)
+        self.close_review = button("Discard trial review", self.discard_review)
+        review_pane.pack_start(self.close_review, False, False, 0)
+        self.tabs.append_page(review_pane, Gtk.Label(label="Trial review"))
+
+        self.tasks = Gtk.ComboBoxText()
+        self.tasks.connect("changed", lambda *_: self.update_actions())
+        self.open_task = button("Read change report", self.open_task_report)
+        self.report = readonly_text()
+        report_pane = padded(column())
+        task_header = row()
+        task_header.pack_start(self.tasks, True, True, 0)
+        task_header.pack_start(self.open_task, False, False, 0)
+        report_pane.pack_start(task_header, False, False, 0)
+        report_pane.pack_start(scroll(self.report), True, True, 0)
+        self.tabs.append_page(report_pane, Gtk.Label(label="Change reports"))
+
+        self.render_cards()
+        self.update_review()
+        self.update_actions()
+        self.show_all()
+        try:
+            self.host = Host(config.host, self.receive, self.fail_host)
+        except OSError as ex:
+            self.fail_host(f"Cannot start the local Coevon host: {ex}")
+        GLib.timeout_add_seconds(10, self.check_ready)
+
+    def on_destroy(self, *_):
+        self.alive = False
+        if self.host:
+            self.host.close()
+
+    def say(self, text):
+        self.notice.set_text(str(text))
+
+    def check_ready(self):
+        if self.alive and not self.connected and self.host and not self.host.closed:
+            self.fail_host("The local host did not complete the protocol handshake.")
+        return GLib.SOURCE_REMOVE
+
+    def fail_host(self, error):
+        if self.alive:
+            self.connected = False
+            self.opening = False
+            self.operation = None
+            self.trial_review = None
+            self.callbacks.clear()
+            self.scopes.clear()
+            if self.host:
+                self.host.close()
+            self.apply_project(None)
+            self.update_review()
+            self.update_tasks()
+            self.set_report(None)
+            self.say(error)
+        return GLib.SOURCE_REMOVE
+
+    def request(self, method, params, done=None):
+        if not self.connected or not self.host:
+            self.say("The local host is not connected.")
+            return False
+        self.sequence += 1
+        request_id = self.sequence
+        self.callbacks[request_id] = done or (lambda _, error: self.say(error) if error else None)
+        self.host.send(request_id, method, params)
+        GLib.timeout_add_seconds(15, self.request_timeout, request_id)
+        return True
+
+    def request_timeout(self, request_id):
+        if self.alive and request_id in self.callbacks:
+            self.fail_host("The local host stopped responding. Reopen Coevon to see the current project state.")
+        return GLib.SOURCE_REMOVE
+
+    def receive(self, msg):
+        if not self.alive or not self.host or self.host.closed:
+            return GLib.SOURCE_REMOVE
+        event = msg.get("event")
+        if event == "ready":
+            if self.connected or type(msg.get("protocol")) is not int or msg["protocol"] != 1:
+                return self.fail_host("Coevon and its host use different protocols.")
+            self.connected = True
+            self.say("Choose the map to inspect. All files start locked.")
+            if self.config.map is not None:
+                self.open_project(self.config.map, self.config.repo)
+        elif not self.connected:
+            return self.fail_host("The local host sent state before its protocol handshake.")
+        elif event == "state":
+            scope = msg.get("scope")
+            data = msg.get("data")
+            if scope in {"project", "review", "todos", "extensions", "tasks", "task"}:
+                self.scopes[scope] = data if isinstance(data, dict) else None
+            if scope == "project" and not self.opening:
+                self.apply_project(self.scopes["project"])
+            if scope in {"project", "review", "todos"}:
+                self.update_review()
+            if scope == "tasks":
+                self.update_tasks()
+            if scope == "task":
+                self.set_report(self.scopes.get("task"))
+        elif event == "message" and isinstance(msg.get("text"), str):
+            if (self.operation and self.operation[0] == "trial"
+                    and msg.get("tone") == "danger"
+                    and not (self.scopes.get("todos") or {}).get("preparing")):
+                self.operation = None
+            self.say(msg["text"])
+        elif type(msg.get("id")) is int and msg["id"] in self.callbacks:
+            done = self.callbacks.pop(msg["id"])
+            done(msg.get("result"), msg.get("error"))
+        self.update_actions()
+        return GLib.SOURCE_REMOVE
+
+    def choose_map(self):
+        picker = Gtk.FileChooserDialog(
+            title="Open an existing map", transient_for=self, modal=True,
+            action=Gtk.FileChooserAction.OPEN,
+        )
+        picker.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Open", Gtk.ResponseType.ACCEPT)
+        types = Gtk.FileFilter()
+        types.set_name("JSON maps")
+        types.add_pattern("*.json")
+        picker.add_filter(types)
+        extra = row()
+        extra.pack_start(label("Git checkout (optional)"), False, False, 0)
+        folder = Gtk.FileChooserButton(title="Choose project folder", action=Gtk.FileChooserAction.SELECT_FOLDER)
+        extra.pack_start(folder, True, True, 0)
+        extra.show_all()
+        picker.set_extra_widget(extra)
+        response = picker.run()
+        map_name, repo_name = picker.get_filename(), folder.get_filename()
+        picker.destroy()
+        if response == Gtk.ResponseType.ACCEPT and map_name:
+            self.open_project(Path(map_name), Path(repo_name) if repo_name else None)
+
+    def open_project(self, map_path, repo):
+        if not self.connected or self.opening or self.host_busy():
+            return
+        try:
+            map_path = map_path.resolve(strict=True)
+            repo = repo.resolve(strict=True) if repo else None
+        except (OSError, RuntimeError) as error:
+            self.say(error)
+            return
+        self.opening = True
+        self.invalidate_guide()
+        self.say("Checking the map and checkout with the local host…")
+        self.update_actions()
+
+        def opened(_, error):
+            self.opening = False
+            data = self.scopes.get("project")
+            bound = None
+            if data:
+                try:
+                    bound = Project.parse(data)
+                except ValueError:
+                    pass
+            if error or not bound or bound.map != map_path or (repo and bound.repo != repo):
+                self.apply_project(None, force=True)
+                self.say(error or "The host did not open the selected map and checkout.")
+                return
+            self.apply_project(data, force=True)
+
+        params = {"map": str(map_path)}
+        if repo:
+            params["repo"] = str(repo)
+        self.request("openProject", params, opened)
+
+    def reload_map(self):
+        if self.project:
+            self.open_project(self.project.map, self.project.repo)
+
+    def invalidate_guide(self):
+        self.guideline += 1
+        self.guide = None
+        self.chosen.clear()
+        self.set_title("Coevon Feature Map")
+        self.render_cards()
+
+    def apply_project(self, data, force=False):
+        try:
+            project = Project.parse(data) if data else None
+        except ValueError as error:
+            self.say(error)
+            project = None
+        if project == self.project and not force:
+            return
+        old = self.project
+        self.project = project
+        self.invalidate_guide()
+        if not old or not project or (old.map, old.repo) != (project.map, project.repo):
+            self.goal.get_buffer().set_text("")
+            self.search.set_text("")
+            self.set_report(None)
+        if not project:
+            self.project_note.set_text("Open an existing feature map to start.")
+            self.update_actions()
+            return
+        self.project_note.set_text(f"{project.repo}\nMap: {project.map}")
+        self.say("Reading the feature map…")
+        generation = self.guideline
+
+        def read():
+            out, error = None, None
+            try:
+                result = subprocess.run(
+                    [str(self.config.cli), "--repo", str(project.repo), "--map", str(project.map), "guide"],
+                    cwd=project.repo, stdin=subprocess.DEVNULL, capture_output=True,
+                    text=True, encoding="utf-8", errors="strict", timeout=45, check=False,
+                )
+                if result.returncode:
+                    detail = result.stderr.strip()[-1800:]
+                    raise ValueError(detail or f"Guide returned exit {result.returncode}")
+                out = Guide(json.loads(result.stdout), project)
+            except (OSError, ValueError, subprocess.TimeoutExpired) as ex:
+                error = str(ex)
+            GLib.idle_add(self.finish_read, generation, out, error)
+
+        threading.Thread(target=read, daemon=True).start()
+
+    def finish_read(self, generation, guide, error):
+        if not self.alive or generation != self.guideline:
+            return GLib.SOURCE_REMOVE
+        if error:
+            self.say(f"Cannot read the feature map: {error}")
+        else:
+            self.guide = guide
+            count = len(guide.groups)
+            self.set_title(f"Coevon Feature Map · {count} features")
+            self.say("All features start locked. Select only the ones you intend to change.")
+        self.render_cards()
+        return GLib.SOURCE_REMOVE
+
+    def render_cards(self):
+        if not self.alive:
+            return
+        for existing in self.flow.get_children():
+            existing.destroy()
+        self.toggles.clear()
+        self.cards = []
+        self.shown = 0
+        self.more.hide()
+        if self.guide:
+            self.cards = list(self.guide.ordered(self.search.get_text()))
+            cov = self.guide
+            coverage = f"{len(self.cards)} features · parsed {cov.parsed} · skipped {cov.skipped} · unmatched {cov.unmatched}"
+            if cov.limited:
+                coverage += " · scanner limit reached"
+            self.coverage.set_text(coverage + "\nStatic evidence can miss runtime links.")
+            if self.cards:
+                self.more_cards()
+            else:
+                self.flow.add(label("No matching features."))
+                self.flow.show_all()
+        else:
+            self.coverage.set_text("")
+        self.show_scope()
+
+    def more_cards(self):
+        if not self.guide:
+            return
+        end = min(len(self.cards), self.shown + self.PAGE_SIZE)
+        for i in self.cards[self.shown:end]:
+            self.flow.add(self.card(self.guide, i))
+        self.shown = end
+        self.flow.show_all()
+        self.more.set_visible(self.shown < len(self.cards))
+
+    def card(self, guide, i):
+        g = guide.groups[i]
+        card = Gtk.Frame()
+        body = padded(column(), 10)
+        heading = label(guide.names[i], 28, True)
+        body.pack_start(heading, False, False, 0)
+        routes = list(dict.fromkeys(r.label for r in g.routes if r.label))
+        if routes or g.read_only_file:
+            body.pack_start(label(" · ".join(routes[:2]) or g.read_only_file, 26), False, False, 0)
+        outgoing = list(dict.fromkeys(guide.names[n] for n in guide.neighbours[i]))
+        if outgoing:
+            body.pack_start(label("→ " + " · ".join(outgoing[:2]), 26), False, False, 0)
+
+        toggle = Gtk.ToggleButton()
+        self.toggles[i] = toggle
+        toggle.set_sensitive(g.grantable and self.bound() and not self.host_busy())
+        toggle.set_active(i in self.chosen)
+
+        def paint():
+            word = "View only" if not g.grantable else "May change" if i in self.chosen else "Locked"
+            toggle.set_label(word)
+            toggle.get_accessible().set_name(f"{guide.names[i]} · {word}")
+            style = toggle.get_style_context()
+            if i in self.chosen:
+                style.add_class("suggested-action")
+            else:
+                style.remove_class("suggested-action")
+
+        def change(control):
+            if guide is not self.guide or not g.grantable or not self.bound() or self.host_busy():
+                return
+            if control.get_active():
+                self.chosen.add(i)
+            else:
+                self.chosen.discard(i)
+            paint()
+            self.show_scope()
+
+        paint()
+        toggle.connect("toggled", change)
+        body.pack_start(toggle, False, False, 0)
+        body.pack_start(button("Details & evidence", lambda: self.details(guide, i)), False, False, 0)
+        card.add(body)
+        return card
+
+    def details(self, guide, i):
+        if guide is not self.guide:
+            return
+        dialog = Gtk.Dialog(title=guide.names[i], transient_for=self, modal=True)
+        dialog.set_default_size(690, 520)
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+        g = guide.groups[i]
+        if g.read_only_file and not self.host_busy():
+            dialog.add_button("Add to map…", Gtk.ResponseType.APPLY)
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        box = padded(column())
+        select = Gtk.SearchEntry(placeholder_text="Find evidence by route, file or relation")
+        box.pack_start(select, False, False, 0)
+        list_box = column()
+        box.pack_start(scroll(list_box), True, True, 0)
+        rows = guide.evidence(i)
+        if g.tests:
+            rows.append(("Map lists these tests: " + ", ".join(g.tests), ()))
+
+        def render(*_):
+            for child in list_box.get_children():
+                child.destroy()
+            query = select.get_text().strip().casefold()
+            matches = [
+                (description, positions) for description, positions in rows
+                if query in description.casefold() or any(query in p.label.casefold() for p in positions)
+            ]
+            if not matches:
+                list_box.pack_start(label("No matching evidence was recorded."), False, False, 0)
+
+            def page(at):
+                for desc, positions in matches[at:at + self.PAGE_SIZE]:
+                    list_box.pack_start(label(desc, 75, True), False, False, 0)
+                    for source in positions:
+                        if source.file:
+                            list_box.pack_start(
+                                button(source.label, lambda s=source: self.open_source(guide, s, dialog)),
+                                False, False, 0,
+                            )
+                next_at = at + self.PAGE_SIZE
+                if next_at < len(matches):
+                    def load_more():
+                        more.destroy()
+                        page(next_at)
+
+                    more = button("Show more evidence", load_more)
+                    list_box.pack_start(more, False, False, 0)
+                list_box.show_all()
+
+            page(0)
+
+        select.connect("search-changed", render)
+        dialog.get_content_area().pack_start(box, True, True, 0)
+        render()
+        dialog.show_all()
+        response = dialog.run()
+        dialog.destroy()
+        if response == Gtk.ResponseType.APPLY:
+            self.add_feature(guide, i)
+
+    def open_source(self, guide, location, parent):
+        if guide is not self.guide:
+            self.say("The map changed; reopen its evidence before reading a file.")
+            return
+        try:
+            source = read_source(guide.project.repo, location.file)
+        except (OSError, ValueError) as error:
+            self.say(f"Cannot preview {location.label}: {error}")
+            return
+        dialog = Gtk.Dialog(title=location.label, transient_for=parent, modal=True)
+        dialog.set_default_size(790, 550)
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+        view = readonly_text()
+        view.set_wrap_mode(Gtk.WrapMode.NONE)
+        buffer = view.get_buffer()
+        buffer.set_text(source)
+        if 0 < location.line <= buffer.get_line_count():
+            start = buffer.get_iter_at_line(location.line - 1)
+            if isinstance(start, tuple):
+                start = start[-1]
+            end = start.copy()
+            end.forward_to_line_end()
+            buffer.select_range(start, end)
+        dialog.get_content_area().pack_start(scroll(view), True, True, 0)
+        dialog.show_all()
+        view.scroll_mark_onscreen(buffer.get_insert())
+        dialog.run()
+        dialog.destroy()
+
+    def scope(self):
+        return self.guide.scope(self.chosen) if self.guide else None
+
+    def show_scope(self):
+        s = self.scope()
+        if not s or not s.ids:
+            self.scope_label.set_text("No features selected. No files may change.")
+        else:
+            report = [
+                f"{len(s.ids)} selected · {len(s.files)} permitted files",
+                *s.files,
+            ]
+            if s.shared:
+                report.extend(("", "Shared files stay locked:", *s.shared))
+            if s.affected:
+                report.extend(("", "Possible impact · not granted:", *(self.guide.names[i] for i in s.affected)))
+            if s.empty_group:
+                report.extend(("", "At least one selected feature has no unshared files."))
+            self.scope_label.set_text("\n".join(report))
+        self.update_actions()
+
+    def clear_selection(self):
+        self.chosen.clear()
+        self.render_cards()
+
+    def goal_text(self):
+        buffer = self.goal.get_buffer()
+        return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).strip()
+
+    def bound(self):
+        return bool(self.connected and not self.opening and self.guide and self.guide.project == self.project)
+
+    def host_busy(self):
+        todo = self.scopes.get("todos") or {}
+        return bool(self.operation or todo.get("preparing") or self.scopes.get("review") is not None)
+
+    def update_actions(self):
+        if not self.alive:
+            return
+        self.open_button.set_sensitive(self.connected and not self.opening and not self.host_busy())
+        self.reload_button.set_sensitive(self.open_button.get_sensitive() and self.project is not None)
+        s = self.scope()
+        self.try_button.set_sensitive(
+            bool(self.bound() and not self.host_busy() and s and s.files and not s.empty_group
+                 and 0 < len(self.goal_text()) <= 2000)
+        )
+        self.clear_button.set_sensitive(bool(self.chosen))
+        self.close_review.set_sensitive(bool(self.connected and self.owns_review() and not self.operation))
+        for i, toggle in self.toggles.items():
+            toggle.set_sensitive(bool(self.bound() and not self.host_busy() and self.guide.groups[i].grantable))
+        self.open_task.set_sensitive(bool(self.connected and not self.opening and self.project and self.tasks.get_active_id()))
+
+    def ask(self, title, text, action):
+        dialog = Gtk.MessageDialog(
+            transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION, text=title,
+        )
+        dialog.format_secondary_text(text)
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, action, Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        answer = dialog.run()
+        dialog.destroy()
+        return answer == Gtk.ResponseType.OK
+
+    def try_review(self):
+        if not self.try_button.get_sensitive() or not self.bound():
+            return
+        guide, scope, note = self.guide, self.scope(), self.goal_text()
+        params = {**self.project.params(), "groups": list(scope.ids), "files": list(scope.files), "note": note}
+
+        def current():
+            return self.bound() and self.guide is guide and self.scope() == scope and self.goal_text() == note
+
+        def prepare():
+            if not current() or self.host_busy():
+                self.say("The selection changed. Check it before preparing a trial review.")
+                return
+            pending = ("trial", guide.project, scope.ids)
+            self.operation = pending
+            self.update_actions()
+            self.say("Checking the exact file scope with the local host…")
+
+            def acknowledged(_, error):
+                if error:
+                    self.operation = None
+                    self.say(error)
+                self.update_review()
+
+            def no_review():
+                if self.alive and self.operation is pending:
+                    self.operation = None
+                    self.say("The host did not return a trial review. Check the project and try again.")
+                    self.update_actions()
+                return GLib.SOURCE_REMOVE
+
+            if self.request("prepareTrial", params, acknowledged):
+                GLib.timeout_add_seconds(45, no_review)
+
+        if (self.scopes.get("extensions") or {}).get("strict") is True:
+            prepare()
+            return
+        if not self.ask(
+            "Enable strict task checks?",
+            "This saves a Coevon-wide setting. Preparing a review does not start an agent or create a worktree.",
+            "Enable checks",
+        ) or not current() or self.host_busy():
+            return
+        self.operation = ("setting",)
+        self.update_actions()
+
+        def enabled(_, error):
+            self.operation = None
+            if error or (self.scopes.get("extensions") or {}).get("strict") is not True:
+                self.say(error or "The host did not enable strict task checks.")
+            else:
+                prepare()
+            self.update_actions()
+
+        self.request("setExtension", {"name": "strict", "on": True}, enabled)
+
+    def add_feature(self, guide, i):
+        if guide is not self.guide or not self.bound() or self.host_busy():
+            return
+        group = guide.groups[i]
+        if not group.read_only_file:
+            return
+        dialog = Gtk.Dialog(title="Add one file to the map", transient_for=self, modal=True)
+        dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Update map", Gtk.ResponseType.APPLY)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        box = padded(column())
+        content = (
+            f"File: {group.read_only_file}\nMap: {guide.project.map}\n\n"
+            "Writes one source anchor to the map. It does not commit or grant access. "
+            "After the reload, all features will be locked."
+        )
+        name = Gtk.Entry(text=group.name, max_length=160, placeholder_text="Feature name")
+        box.pack_start(label(content, 72, True), False, False, 0)
+        box.pack_start(name, False, False, 0)
+        dialog.get_content_area().pack_start(box, True, True, 0)
+        name.connect("changed", lambda *_: dialog.set_response_sensitive(
+            Gtk.ResponseType.APPLY, bool(name.get_text().strip())
+        ))
+        dialog.set_response_sensitive(Gtk.ResponseType.APPLY, bool(name.get_text().strip()))
+        dialog.show_all()
+        response = dialog.run()
+        chosen_name = name.get_text().strip()
+        dialog.destroy()
+        if (
+            response != Gtk.ResponseType.APPLY or not chosen_name or guide is not self.guide
+            or not self.bound() or self.host_busy()
+        ):
+            return
+        self.operation = ("map_write",)
+        self.update_actions()
+
+        def updated(_, error):
+            self.operation = None
+            if error:
+                self.say(error)
+            else:
+                if self.guide is guide:
+                    self.invalidate_guide()  # never reuse grants if the expected state did not arrive
+                self.say("Map updated. All features are locked until you select them again.")
+            self.update_actions()
+
+        self.request(
+            "addFeature",
+            {**guide.project.params(), "file": group.read_only_file, "name": chosen_name},
+            updated,
+        )
+
+    def same_checkout(self, other):
+        return bool(self.project and (self.project.map, self.project.repo) == (other.map, other.repo))
+
+    def owns_review(self):
+        data = self.scopes.get("review")
+        if not data or not self.trial_review:
+            return False
+        bound, revision = self.trial_review
+        return self.same_checkout(bound) and data.get("revision") == revision
+
+    def update_review(self):
+        data = self.scopes.get("review")
+        if self.operation and self.operation[0] == "trial" and data:
+            _, bound, ids = self.operation
+            # The host can publish preparing=false before it publishes review.
+            # Only claim the exact trial when its own state event has arrived.
+            self.operation = None
+            if (self.same_checkout(bound) and data.get("trial") is True
+                    and data.get("mapRevision") == bound.revision
+                    and data.get("trialGroups") == list(ids) and isinstance(data.get("revision"), str)):
+                self.trial_review = (bound, data["revision"])
+                self.tabs.set_current_page(1)
+                self.say("Trial scope prepared. No agent or worktree was started.")
+        if not data:
+            self.trial_review = None
+            self.review_text.get_buffer().set_text("No host trial review is open.")
+        elif self.trial_review:
+            bound, _ = self.trial_review
+            if not self.owns_review():
+                self.trial_review = None
+                self.review_text.get_buffer().set_text("The review changed. Check its current scope before proceeding.")
+            elif self.project != bound:
+                self.review_text.get_buffer().set_text("The map changed after this trial was prepared. Discard the stale review to make a fresh selection.")
+            else:
+                lines = [f"Branch: {data.get('branch', '')}", f"Baseline: {data.get('base', '')}", ""]
+                for entry in data.get("entries", []):
+                    lines.append(f"Goal: {entry.get('note', '')}")
+                for role in data.get("roles", []):
+                    lines.extend(("", f"Role: {role.get('name') or role.get('id', '')}",
+                                  *role.get("files", [])))
+                    if role.get("tests"):
+                        lines.extend(("Recorded test requirements:", *role["tests"]))
+                if data.get("problems"):
+                    lines.extend(("", "Host blockers:", *data["problems"]))
+                self.review_text.get_buffer().set_text("\n".join(lines))
+        else:
+            self.review_text.get_buffer().set_text("A different review is open. Coevon will not discard it here.")
+        self.update_actions()
+
+    def discard_review(self):
+        if not self.owns_review() or not self.connected or self.operation:
+            return
+        self.operation = ("discard",)
+
+        def finished(_, error):
+            self.operation = None
+            if error:
+                self.say(error)
+            else:
+                self.say("Trial review discarded. No worktree was created.")
+                self.tabs.set_current_page(0)
+            self.update_actions()
+
+        self.request("closeReview", {}, finished)
+        self.update_actions()
+
+    def update_tasks(self):
+        current = self.tasks.get_active_id()
+        self.tasks.remove_all()
+        for card in (self.scopes.get("tasks") or {}).get("cards", []):
+            if isinstance(card, dict) and isinstance(card.get("id"), str):
+                self.tasks.append(card["id"], f"{card.get('title') or card['id']} · {card['id']}")
+        if current:
+            self.tasks.set_active_id(current)
+        self.update_actions()
+
+    def open_task_report(self):
+        key = self.tasks.get_active_id()
+        if self.project and not self.opening and key:
+            self.request("openTask", {"id": key})
+
+    def set_report(self, data):
+        if not data:
+            text = "Choose a recorded task to inspect its host evidence."
+        elif data.get("error"):
+            text = str(data["error"])
+        else:
+            fields = {
+                key: data[key] for key in (
+                    "id", "title", "phase", "trialGoal", "planBase", "path", "worktree",
+                    "stages", "redlines", "tests", "outcome",
+                ) if key in data and data[key] is not None
+            }
+            text = json.dumps(fields, indent=2, ensure_ascii=False) if fields else (
+                "No change evidence is recorded for this task."
+            )
+        self.report.get_buffer().set_text(text)
+
+
+class Desktop(Gtk.Application):
+    def __init__(self, config):
+        super().__init__()
+        self.config = config
+        self.window = None
+
+    def do_activate(self):
+        if self.window is None:
+            self.window = Window(self, self.config)
+        self.window.present()
+
+    def stop(self, *args):
+        if self.window:
+            self.window.destroy()
+        self.quit()
+        return GLib.SOURCE_REMOVE
+
+
+if __name__ == "__main__":
+    if not Gtk.init_check(None)[0]:
+        sys.exit("Coevon Desktop needs an X11 or Wayland desktop session.")
+    app = Desktop(args)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, app.stop)
+    result = app.run([sys.argv[0]])
+    if app.window and app.window.host:
+        app.window.host.reap()
+    raise SystemExit(result)

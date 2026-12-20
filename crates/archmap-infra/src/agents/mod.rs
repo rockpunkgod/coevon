@@ -1,7 +1,7 @@
 //! Official CLI adapters. Events identify observed protocol output; the caller
 //! binds them to its frozen task/attempt/role and performs scope checks.
-#[cfg(windows)]
 mod action;
+#[cfg(windows)]
 mod confinement;
 pub use action::Action;
 #[cfg(windows)]
@@ -310,11 +310,12 @@ fn installed(provider: Provider, legacy_search: bool) -> Result<PathBuf, String>
     }
     #[cfg(not(windows))]
     {
-        let _ = provider;
+        let _ = (provider, legacy_search);
         Err("Agents require the Windows host and its verified permissions".into())
     }
 }
 
+#[cfg(any(windows, test))]
 fn valid_proxy(output: &str) -> Result<&str, String> {
     let v = output.trim();
     if let Some(port) = v
@@ -328,6 +329,7 @@ fn valid_proxy(output: &str) -> Result<&str, String> {
     Err("Guard did not authorize a local proxy".into())
 }
 
+#[cfg(any(windows, test))]
 fn overrides_claude(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     match name.as_str() {
@@ -341,6 +343,7 @@ fn overrides_claude(name: &str) -> bool {
     }
 }
 /// The model list, the offline check and the real reply must all see the same Claude.
+#[cfg(any(windows, test))]
 fn remove_claude_overrides(cmd: &mut Command) {
     for (name, _) in env::vars_os() {
         if overrides_claude(&name.to_string_lossy()) {
@@ -360,10 +363,12 @@ fn agy_command(exe: &Path) -> Command {
 
 fn guarded_command(provider: Provider, cancel: &AtomicBool) -> Result<Command, String> {
     let exe = executable(provider)?;
-    let mut cmd = match provider {
+    let cmd = match provider {
         Provider::Gemini => agy_command(&exe),
         _ => Command::new(&exe),
     };
+    #[cfg(windows)]
+    let mut cmd = cmd;
     #[cfg(windows)]
     if provider == Provider::Codex && env::var_os("SystemDrive").is_none_or(|s| s.is_empty()) {
         let system = known(known_folders::KnownFolder::System)?;

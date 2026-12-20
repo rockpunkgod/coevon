@@ -50,11 +50,17 @@ impl Drop for Pending {
         self.stop.store(true, Ordering::Release);
     }
 }
+struct Preparing {
+    key: std::path::PathBuf,
+    rx: mpsc::Receiver<Result<Review, String>>,
+    trial: bool,
+}
+
 #[derive(Default)]
 pub struct Checks {
     last: Option<(Review, Report)>,
     pending: Option<Pending>,
-    prepare: Option<(std::path::PathBuf, mpsc::Receiver<Result<Review, String>>)>,
+    prepare: Option<Preparing>,
 }
 impl Checks {
     pub fn prepare_source(
@@ -72,7 +78,11 @@ impl Checks {
         let repo = p.repo.clone();
         let prefs = prefs.clone();
         let (tx, rx) = mpsc::channel();
-        self.prepare = Some((key, rx));
+        self.prepare = Some(Preparing {
+            key,
+            rx,
+            trial: trial.is_some(),
+        });
         std::thread::spawn(move || {
             let result =
                 crate::project::Project::open_bound(&path, Some(&repo)).and_then(|p| match trial {
@@ -86,6 +96,13 @@ impl Checks {
             wake.now();
         });
     }
+    fn discard_trial(&mut self) {
+        // Dropping the receiver also discards a result already queued for a previous map.
+        let _ = self.prepare.take_if(|p| p.trial);
+        let _ = self.pending.take_if(|p| p.review.trial.is_some());
+        let _ = self.last.take_if(|(r, _)| r.trial.is_some());
+    }
+
     pub fn preparing(&self) -> bool {
         self.prepare.is_some()
     }
@@ -225,12 +242,20 @@ impl Checks {
         Ok(())
     }
 }
+/// A beginner grant belongs to the visible guide, not the saved strict workflow.
+pub fn discard_trial(s: &mut Session) {
+    s.checks.discard_trial();
+    if s.review.as_ref().is_some_and(|r| r.trial.is_some()) {
+        s.review = None;
+    }
+}
+
 pub fn poll(s: &mut Session) {
-    if let Some((key, rx)) = &s.checks.prepare {
-        if s.project.as_ref().is_none_or(|p| p.key != *key) {
+    if let Some(preparing) = &s.checks.prepare {
+        if s.project.as_ref().is_none_or(|p| p.key != preparing.key) {
             s.checks.prepare = None;
         } else {
-            let ready = match rx.try_recv() {
+            let ready = match preparing.rx.try_recv() {
                 Ok(r) => Some(r),
                 Err(mpsc::TryRecvError::Disconnected) => {
                     Some(Err(say("hchecks-preview-thread-was-interrupted", &[])))
@@ -269,5 +294,30 @@ pub fn poll(s: &mut Session) {
     s.checks.pending = None;
     if finish {
         s.freeze_confirmed();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replacing_the_guide_disconnects_only_its_pending_preparation() {
+        for trial in [true, false] {
+            let (tx, rx) = mpsc::channel();
+            let mut checks = Checks {
+                prepare: Some(Preparing {
+                    key: "same workspace".into(),
+                    rx,
+                    trial,
+                }),
+                ..Checks::default()
+            };
+            // A worker may finish while the map revision is being replaced.
+            tx.send(Err("previous revision".into())).unwrap();
+            checks.discard_trial();
+            assert_eq!(checks.preparing(), !trial);
+            assert_eq!(tx.send(Err("late result".into())).is_err(), trial);
+        }
     }
 }

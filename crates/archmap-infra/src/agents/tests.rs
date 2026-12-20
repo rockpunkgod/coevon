@@ -36,6 +36,28 @@ fn desktop_codex_and_native_npm_installations_are_detected_without_shell_shims()
 #[cfg(windows)]
 mod usage;
 
+#[cfg(not(windows))]
+#[test]
+fn unix_provider_preflight_stays_unavailable() {
+    for provider in [Provider::Codex, Provider::Claude, Provider::Gemini] {
+        for access in [Access::ReadOnly, Access::WorkspaceWrite] {
+            let report = preflight(
+                provider,
+                "fixture",
+                access,
+                Path::new("."),
+                &AtomicBool::new(false),
+            );
+            assert!(!report.available, "{provider:?} {access:?}");
+            assert!(!report.guard_verified && !report.containment_verified);
+            assert_eq!(
+                report.detail,
+                "Agents require the Windows host and its verified permissions"
+            );
+        }
+    }
+}
+
 #[test]
 fn proxy_parser_requires_exact_guard_endpoint() {
     assert_eq!(

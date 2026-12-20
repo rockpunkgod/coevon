@@ -399,6 +399,7 @@ impl Session {
         self.tasks = task_view::list(&project.path, &project.repo);
         self.opened = None;
         self.comparisons = Default::default();
+        checks::discard_trial(self);
         self.review = None;
         self.merge = None;
         self.revert = None;
