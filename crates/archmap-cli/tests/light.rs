@@ -14,8 +14,11 @@ struct Project {
 }
 impl Project {
     fn new() -> Self {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = dunce::canonicalize(tmp.path()).unwrap().join("示例 shop");
+        // Windows runners can spell TEMP with a short name or different casing.
+        // Both the checkout and its private activity directory need the physical path.
+        let base = dunce::canonicalize(std::env::temp_dir()).unwrap();
+        let tmp = tempfile::tempdir_in(base).unwrap();
+        let root = tmp.path().join("示例 shop");
         let p = Self { tmp, root };
         p.set("docs/arch-map.json",&json!({"schema":2,"root":"src","project":"商店","start":"A1","draft":{"by":"code"},
             "stages":[{"id":"A","name":"结账","main":true,"nodes":[

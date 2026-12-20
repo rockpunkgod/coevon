@@ -169,16 +169,14 @@ expect "--help explains --archive" contains "$out" "--archive FILE"
 # --- latest release lookup through the redirect ---------------------------------------------------------------------
 latest_with_curl() {
     curl() { printf '%s' "$fake_final"; }
-    DOWNLOADER=curl
-    resolve_version
+    DOWNLOADER=curl resolve_version
     printf '%s\n' "$VERSION"
 }
 latest_with_wget() {
     wget() {
         printf '  HTTP/1.1 302 Found\r\n  Location: %s [following]\r\n  HTTP/1.1 200 OK\r\n' "$fake_final" >&2
     }
-    DOWNLOADER=wget
-    resolve_version
+    DOWNLOADER=wget resolve_version
     printf '%s\n' "$VERSION"
 }
 fake_final=https://github.com/rockpunkgod/coevon/releases/tag/v1.4.2
@@ -198,8 +196,7 @@ expect "COEVON_VERSION picks the version without a lookup" [ "$out" = 2.0.1 ]
 printf 'abc' >"$work/abc"
 abc=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 hash_with() {
-    HASHER=$1
-    sha256_of "$2"
+    HASHER=$1 sha256_of "$2"
 }
 for tool in sha256sum shasum openssl; do
     if command -v "$tool" >/dev/null 2>&1; then
@@ -252,13 +249,17 @@ home=$work/home
 mkdir -p "$home"
 printf '# my settings\nalias ll="ls -l"\n' >"$home/.bashrc"
 prefix=$home/.local
-# install_with ENTRY ARGS...: runs ENTRY (main, or a stand-in that breaks something first and then calls main) in the
-# fake home as a Linux x86_64 computer whose login shell is bash.
-install_with() {
+# Keep the simulated home, login shell and command log local to each installation.
+run_install() {
     (
-        export HOME="$home" SHELL=/bin/bash COEVON_TEST_LOG="$work/log"
-        run Linux x86_64 0 "$@" </dev/null
+        export HOME="$1" SHELL="$2" COEVON_TEST_LOG="$work/log"
+        shift 2
+        run "$@" </dev/null
     )
+}
+# install_with ENTRY ARGS...: run main or a test stand-in on Linux x86_64.
+install_with() {
+    run_install "$home" /bin/bash Linux x86_64 0 "$@"
 }
 # install_as ARGS...: runs install.sh like install_with main.
 install_as() {
@@ -439,8 +440,7 @@ expect "--purge removes the state, cache and maps folders" \
     absent "$home/.local/state/coevon" "$home/.cache/coevon" "$home/Coevon"
 expect "--purge keeps the home folder's other files" [ -f "$home/.bashrc" ]
 purge_check() {
-    PREFIX=$prefix
-    purgeable "$1"
+    PREFIX=$prefix purgeable "$1"
 }
 for unsafe in / "$home" "$home/.local" "$work"; do
     if HOME=$home run Linux x86_64 0 purge_check "$unsafe"; then
@@ -460,11 +460,10 @@ make_release "$rel" 9.9.9 macos-arm64
 mac_archive=$rel/Coevon-9.9.9-macos-arm64.tar.gz
 # mac_install HOME SHELL ARGS...: runs install.sh on a pretend Apple silicon Mac whose login shell is SHELL.
 mac_install() {
-    (
-        export HOME="$1" SHELL="$2" COEVON_TEST_LOG="$work/log"
-        shift 2
-        run Darwin arm64 0 main "$@" </dev/null
-    )
+    mac_home=$1
+    mac_shell=$2
+    shift 2
+    run_install "$mac_home" "$mac_shell" Darwin arm64 0 main "$@"
 }
 # shellcheck disable=SC2016
 sh_line='export PATH="$HOME/.local/bin:$PATH" # added by Coevon installer'
