@@ -167,6 +167,59 @@ class TestReceipt(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         validate.failure(fx.wire(base | {"launch": invalid}), 1, arch, version)
 
+    def test_group3_atexit_projection_is_intel_cancel_matched_nonzero_only(self):
+        arch, version = "x86_64", "15.8.3"
+        ordinary = validate.identity(arch, version) | {"status": "failed", "phase": "launch-signed-host"}
+        base = ordinary | {"diagnostic_variant": validate.ATEXIT_VARIANT}
+        for state in validate.Group3AtexitObservation:
+            detail = {"kind": "open-nonzero-exit", "case": "cancel",
+                      "bridge_receipt": validate.BridgeObservation.MATCHED.value, "group3_atexit": state.value}
+            raw = fx.wire(base | {"launch": detail})
+            self.assertEqual(validate.failure(raw, 1, arch, version)["launch"], detail)
+            for code in (0, 77):
+                with self.assertRaises(ValueError):
+                    validate.failure(raw, code, arch, version)
+            with self.assertRaises(ValueError):
+                validate.verify(raw, 0, arch, version)
+            for invalid in (detail | {"kind": "open-signaled"}, detail | {"case": "stale-selection"},
+                            detail | {"bridge_receipt": validate.BridgeObservation.UNOBSERVED.value},
+                            detail | {"group3_atexit": True}, detail | {"group3_atexit": "/private/name"},
+                            {k: v for k, v in detail.items() if k != "bridge_receipt"}):
+                with self.assertRaises(ValueError):
+                    validate.failure(fx.wire(base | {"launch": invalid}), 1, arch, version)
+            other_arch = base | {"arch": "arm64", "launch": detail}
+            for rejected in (ordinary | {"launch": detail},
+                             base | {"launch": detail, "diagnostic_variant": None},
+                             base | {"launch": detail, "diagnostic_variant": "unknown"}):
+                with self.assertRaises(ValueError):
+                    validate.failure(fx.wire(rejected), 1, arch, version)
+            with self.assertRaises(ValueError):
+                validate.failure(fx.wire(other_arch), 1, "arm64", version)
+
+    def test_instrumented_success_keeps_native_code_but_cannot_verify_as_ordinary(self):
+        arch, version = "x86_64", "15.8.3"
+        argv = [str(HERE / "check.py"), "--disposable-mac", "--manual-proposal", "--observe-group3-atexit"]
+        flags = dict(validate.OBSERVATIONS)
+        hashes = {"host": "0" * 64, "service": "1" * 64}
+        with patch.object(native.sys, "argv", argv), patch.object(native.sys, "platform", "darwin"), \
+                patch.object(native.platform, "machine", return_value=arch), \
+                patch.object(native.platform, "mac_ver", return_value=(version, (), "")), \
+                patch.object(native, "run_native", return_value=(flags, hashes)), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(native.main(), 0)
+        raw = output.getvalue().encode()
+        self.assertEqual(json.loads(raw)["diagnostic_variant"], validate.ATEXIT_VARIANT)
+        self.assertEqual(json.loads(raw)["status"], "diagnostic-completed")
+        with self.assertRaisesRegex(ValueError, "ordinary positive receipt"):
+            validate.verify(raw, 0, arch, version)
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "private-receipt"
+            report.write_bytes(raw)
+            cmd = [sys.executable, "-I", "-B", str(HERE / "check_evidence.py"), str(report), "0", arch, version]
+            r = subprocess.run(cmd, capture_output=True, timeout=5)
+            self.assertEqual(r.returncode, 1)
+            self.assertEqual(r.stderr, b"")
+            self.assertEqual(json.loads(r.stdout), {"schema": native.SCHEMA, "status": "not-verified"})
+
     def test_failure_validator_cli_always_stays_red(self):
         arch, version = "x86_64", "15.8.3"
         base = validate.identity(arch, version) | {"status": "failed", "phase": "launch-signed-host"}
@@ -271,6 +324,8 @@ class AdapterTest(unittest.TestCase):
             self.assertEqual(source, native.FIXTURE_SOURCE)
             self.assertIn("-fobjc-arc", args)
             self.assertIn("-Werror", args)
+            self.assertEqual(native.ATEXIT_DEFINE in args,
+                             diagnostic.group3_atexit_enabled and phase == "compile peer-pinning fixture host")
             self.assertIn(header, args)
             text = header.read_text()
             self.assertNotIn("synthetic source", text)
@@ -312,6 +367,15 @@ class AdapterTest(unittest.TestCase):
             self.assertTrue(any(phase == "verify final fixture service pin" and
                                 "-R=" + runner.requirement in args for phase, _, args in calls))
             runner.unchanged_copies()
+            trace.clear()
+            calls.clear()
+            diagnostic.group3_atexit_enabled = True
+            separate = Path(d) / "separate-fixture"
+            separate.mkdir(mode=0o700)
+            native.Runner(separate, SimpleNamespace(getsockname=lambda: ("127.0.0.1", 43001)),
+                          {}, diagnostic)
+            self.assertEqual([stage for stage, _ in trace],
+                             ["compile XPC service", "compile peer-pinning fixture host"])
 
     def test_native_main_does_not_forward_exception_text(self):
         argv = [str(HERE / "check.py"), "--disposable-mac", "--manual-proposal"]
@@ -583,6 +647,122 @@ class AdapterTest(unittest.TestCase):
                     if case == "valid":
                         self.assertEqual(sent.read_bytes(), raw)
 
+    def test_group3_atexit_private_read_is_optional_bound_and_never_promotes_failure(self):
+        with fx.Workspace() as w:
+            snapshot = w.snapshot(fx.A)
+            for case in ("observed", "off", "wrong-group", "wrong-bridge", "no-file", "stale",
+                         "wrong-run", "wrong-session", "wrong-attempt", "truncated",
+                         "mode", "link", "symlink", "fault", "timeout"):
+                with self.subTest(case=case), tempfile.TemporaryDirectory() as d:
+                    group = 4 if case == "wrong-group" else 3
+                    runner = native.Runner.__new__(native.Runner)
+                    runner.root = Path(d)
+                    runner.diag = native.Diagnostic(group3_atexit_enabled=case != "off")
+                    session, attempt = "a" * 32, "b" * 32
+                    runner.nonce = RUN
+                    runner.group_nonces, runner.slot_nonces = [session] * native.SLOTS, [attempt] * native.SLOTS
+                    runner.groups, runner.seeds = set(), {group: native.Seed(snapshot, b"", WITNESS)}
+                    runner.independent_controls = lambda: None
+                    runner.unchanged_copies = lambda: None
+                    marker = runner.root / native.ATEXIT_NAME
+                    sent = runner.root / f"bridge-{group}.json"
+                    record = sample(group, snapshot)
+                    record["session"], record["producer"]["attempt"] = session, attempt
+                    raw = fx.wire(record)
+                    stamp = f"coevon-group3-atexit-v1:3:{RUN}:{session}:3:{attempt}\n".encode("ascii")
+                    if case == "stale":
+                        marker.write_bytes(stamp)
+                        marker.chmod(0o600)
+
+                    def fail_open(_):
+                        sent.write_bytes(b"wrong" if case == "wrong-bridge" else raw)
+                        sent.chmod(0o600)
+                        if case not in ("no-file", "stale"):
+                            decoy = runner.root / "decoy"
+                            if case == "wrong-run":
+                                payload = stamp.replace(RUN.encode(), b"d" * 32)
+                            elif case == "wrong-session":
+                                payload = stamp.replace(session.encode(), b"d" * 32)
+                            elif case == "wrong-attempt":
+                                payload = stamp.replace(attempt.encode(), b"d" * 32)
+                            else:
+                                payload = stamp[:-1] if case == "truncated" else stamp
+                            path = decoy if case in ("link", "symlink") else marker
+                            path.write_bytes(payload)
+                            path.chmod(0o644 if case == "mode" else 0o600)
+                            if case == "link":
+                                os.link(decoy, marker)
+                            if case == "symlink":
+                                marker.symlink_to(decoy)
+                        if case == "fault":
+                            fault = runner.root / f"failure-{group}"
+                            fault.write_bytes(b"5")
+                            fault.chmod(0o600)
+                        return native.LaunchKind.TIMEOUT if case == "timeout" else native.LaunchKind.NONZERO
+
+                    observed = native.Group3AtexitObservation
+                    gated = case in ("off", "wrong-group", "wrong-bridge", "fault", "timeout")
+                    expected = None if gated else observed.OBSERVED if case == "observed" else observed.UNOBSERVED
+                    with patch.object(runner, "open_group", side_effect=fail_open) as opened, \
+                            patch.object(runner, "observe_group3_atexit", wraps=runner.observe_group3_atexit) as read, \
+                            patch.object(native.VerifiedReply, "claim", side_effect=AssertionError("no apply")):
+                        with self.assertRaises(native.checked.Failed):
+                            runner.execute(group)
+                        opened.assert_called_once_with(group)
+                        if gated:
+                            read.assert_not_called()
+                        else:
+                            read.assert_called_once_with(case != "stale")
+                    self.assertIs(runner.diag.group3_atexit, expected)
+                    self.assertEqual(runner.diag.phase, native.Phase.DESCRIPTOR if case == "fault"
+                                     else native.Phase.LAUNCH)
+                    self.assertTrue(sent.is_file())
+
+    def test_portable_group3_atexit_writer_runs_only_after_success_and_never_overwrites(self):
+        source = native.FIXTURE_SOURCE.read_text(encoding="utf-8")
+        function = re.search(r"(?ms)^static void diagnostic_group3_atexit\(void\) \{.*?^\}", source)
+        hook = re.search(r"(?m)^        if \(group == 3 && result == 0\)\n"
+                         r"            \(void\)atexit\(diagnostic_group3_atexit\);$", source)
+        self.assertIsNotNone(function)
+        self.assertIsNotNone(hook)
+        cc = shutil.which("cc")
+        self.assertIsNotNone(cc)
+        mode = "-D_DARWIN_C_SOURCE" if sys.platform == "darwin" else "-D_POSIX_C_SOURCE=200809L"
+        session, attempt = "a" * 32, "b" * 32
+        expected = f"coevon-group3-atexit-v1:3:{RUN}:{session}:3:{attempt}\n".encode("ascii")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            binary, code = folder / "canary", folder / "canary.c"
+            c = "\n".join(("#include <fcntl.h>", "#include <stdbool.h>", "#include <stdio.h>",
+                           "#include <stdlib.h>", "#include <unistd.h>",
+                           "#define MP_ROOT " + json.dumps(str(folder)), "#define MP_RUN " + json.dumps(RUN),
+                           "static const char *group_tokens[] = {\"\", \"\", " + json.dumps(session) + "};",
+                           "static const char *slot_tokens[] = {\"\", \"\", " + json.dumps(attempt) + "};",
+                           function.group(), "int main(int argc, char **argv) {",
+                           "    if (argc != 3) return 42;",
+                           "    unsigned group = (unsigned)(argv[1][0] - '0');",
+                           "    int result = argv[2][0] - '0';", hook.group(), "    return result;", "}", ""))
+            code.write_text(c, encoding="utf-8")
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", mode, str(code),
+                            "-o", str(binary)], check=True, timeout=12)
+            marker = folder / native.ATEXIT_NAME
+            for group, result in (("4", "0"), ("3", "1"), ("3", "0")):
+                run = subprocess.run([str(binary), group, result], check=False, timeout=5)
+                self.assertEqual(run.returncode, int(result))
+                if (group, result) != ("3", "0"):
+                    self.assertFalse(marker.exists())
+            self.assertEqual(native.safe_read(marker, 0o600, len(expected))[0], expected)
+            marker.write_bytes(b"previous protected bytes")
+            subprocess.run([str(binary), "3", "0"], check=True, timeout=5)
+            self.assertEqual(marker.read_bytes(), b"previous protected bytes")
+            marker.unlink()
+            decoy = folder / "decoy"
+            decoy.write_bytes(b"unchanged")
+            marker.symlink_to(decoy)
+            subprocess.run([str(binary), "3", "0"], check=True, timeout=5)
+            self.assertTrue(marker.is_symlink())
+            self.assertEqual(decoy.read_bytes(), b"unchanged")
+
     def test_zero_opener_exit_still_requires_the_private_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
             runner = native.Runner.__new__(native.Runner)
@@ -623,6 +803,31 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(projected, {"schema": native.SCHEMA, "status": "not-verified",
                                      "failure_phase": "launch-signed-host",
                                      "launch": {"kind": "open-nonzero-exit", "case": "stop-and-independent-b"}})
+
+    def test_native_main_callback_flag_is_opt_in_and_never_changes_failure_code(self):
+        prefix = [str(HERE / "check.py"), "--disposable-mac", "--manual-proposal"]
+        for enabled in (False, True):
+            def fail(diagnostic):
+                self.assertIs(diagnostic.group3_atexit_enabled, enabled)
+                diagnostic.phase = native.Phase.LAUNCH
+                diagnostic.launch = (native.LaunchKind.NONZERO, native.LaunchCase.CANCEL)
+                diagnostic.bridge_receipt = native.BridgeObservation.MATCHED
+                if enabled:
+                    diagnostic.group3_atexit = native.Group3AtexitObservation.OBSERVED
+                raise native.checked.Failed("raw private exception")
+
+            argv = prefix + (["--observe-group3-atexit"] if enabled else [])
+            with patch.object(native.sys, "argv", argv), patch.object(native.sys, "platform", "darwin"), \
+                    patch.object(native.platform, "machine", return_value="x86_64"), \
+                    patch.object(native.platform, "mac_ver", return_value=("15.8.3", (), "")), \
+                    patch.object(native, "run_native", side_effect=fail), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(native.main(), 1)
+            receipt = output.getvalue().encode()
+            self.assertNotIn(b"raw private exception", receipt)
+            self.assertEqual("diagnostic_variant" in json.loads(receipt), enabled)
+            projected = validate.failure(receipt, 1, "x86_64", "15.8.3")
+            self.assertEqual(projected["status"], "not-verified")
+            self.assertEqual("group3_atexit" in projected["launch"], enabled)
 
     def test_bounded_terminal_timeout_is_not_consent(self):
         import os

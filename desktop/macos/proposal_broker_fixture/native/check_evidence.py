@@ -9,6 +9,7 @@ import sys
 
 
 SCHEMA = "coevon.macos.app-sandbox-xpc-fixture.manual-proposal.v1"
+ATEXIT_VARIANT = "group3-atexit"
 OS = re.compile(r"15\.[0-9]{1,3}(?:\.[0-9]{1,3})?\Z", re.ASCII)
 DIGEST = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
 OBSERVATIONS = {
@@ -68,6 +69,11 @@ class BridgeObservation(str, Enum):
     UNOBSERVED = "bound-bridge-receipt-unobserved"
 
 
+class Group3AtexitObservation(str, Enum):
+    OBSERVED = "bound-group3-atexit-observed"
+    UNOBSERVED = "bound-group3-atexit-unobserved"
+
+
 COMPILE_STAGES = {Phase.COMPILE_SERVICE.value: "service", Phase.COMPILE_HOST.value: "host"}
 
 
@@ -108,6 +114,8 @@ def verify(raw, actual_exit, arch, os_version):
     if type(actual_exit) is not int or actual_exit != 0:
         raise ValueError("receipt or process outcome invalid")
     data = receipt(raw, arch, os_version)
+    if "diagnostic_variant" in data:
+        raise ValueError("instrumented fixture cannot supply the ordinary positive receipt")
     observed = data.pop("observations", None)
     hashes = data.pop("binary_sha256", None)
     exact = identity(arch, os_version) | {"status": "verified"}
@@ -126,13 +134,16 @@ def failure(raw, actual_exit, arch, os_version):
     if type(actual_exit) is not int or actual_exit != 1:
         raise ValueError("not a native failure")
     data = receipt(raw, arch, os_version)
+    instrumented = "diagnostic_variant" in data
+    if instrumented and (arch != "x86_64" or data.pop("diagnostic_variant") != ATEXIT_VARIANT):
+        raise ValueError("private diagnostic fixture context invalid")
     phase = Phase(data.pop("phase", None))
     result = {"schema": SCHEMA, "status": "not-verified", "failure_phase": phase.value}
     if "launch" in data:
         launch = data.pop("launch")
         keys = {"kind", "case"}
         if phase is not Phase.LAUNCH or type(launch) is not dict \
-                or not keys <= launch.keys() <= (keys | {"main_entry", "bridge_receipt"}) \
+                or not keys <= launch.keys() <= (keys | {"main_entry", "bridge_receipt", "group3_atexit"}) \
                 or any(type(value) is not str for value in launch.values()):
             raise ValueError("private launch context invalid")
         kind, case = LaunchKind(launch["kind"]), LaunchCase(launch["case"])
@@ -141,6 +152,11 @@ def failure(raw, actual_exit, arch, os_version):
             if kind is not LaunchKind.NONZERO:
                 raise ValueError("private bridge observation context invalid")
             result["launch"]["bridge_receipt"] = BridgeObservation(launch["bridge_receipt"]).value
+        if "group3_atexit" in launch:
+            if not instrumented or kind is not LaunchKind.NONZERO or case is not LaunchCase.CANCEL \
+                    or launch.get("bridge_receipt") != BridgeObservation.MATCHED.value:
+                raise ValueError("private Group 3 callback observation context invalid")
+            result["launch"]["group3_atexit"] = Group3AtexitObservation(launch["group3_atexit"]).value
         if "main_entry" in launch:
             if kind is not LaunchKind.NONZERO or case is not LaunchCase.STALE_SELECTION:
                 raise ValueError("private entry context invalid")

@@ -464,6 +464,19 @@ static void record_stale_group_entry(unsigned group) {
     }
 }
 
+#if defined(MP_DIAGNOSTIC_GROUP3_ATEXIT) && MP_DIAGNOSTIC_GROUP3_ATEXIT == 1
+static void diagnostic_group3_atexit(void) {
+    char stamp[160];
+    int size = snprintf(stamp, sizeof stamp, "coevon-group3-atexit-v1:3:%s:%s:3:%s\n",
+                        MP_RUN, group_tokens[2], slot_tokens[2]);
+    if (size <= 0 || (size_t)size >= sizeof stamp) return;
+    int fd = open(MP_ROOT "/group3-atexit", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) return;
+    (void)write(fd, stamp, (size_t)size);
+    (void)close(fd);
+}
+#endif
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc != 3 || strcmp(argv[1], "--group") != 0 ||
@@ -475,6 +488,12 @@ int main(int argc, char **argv) {
         client_queue = dispatch_queue_create("coevon.manual-proposal.fixture.client", DISPATCH_QUEUE_SERIAL);
         atomic_init(&interrupted, false);
         int result = exercise(group);
+#if defined(MP_DIAGNOSTIC_GROUP3_ATEXIT) && MP_DIAGNOSTIC_GROUP3_ATEXIT == 1
+        // Only the intentionally separate signed diagnostic build adds this.
+        // It records the callback, never the kernel's process exit outcome.
+        if (group == 3 && result == 0)
+            (void)atexit(diagnostic_group3_atexit);
+#endif
         if (result != 0) {
             char path[PATH_MAX];
             int n = snprintf(path, sizeof path, MP_ROOT "/failure-%u", group);

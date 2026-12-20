@@ -29,6 +29,8 @@ MAGIC = b"COEVON-PROPOSAL/1\n"
 MAX_COPY = len(MAGIC + b"same target in both worktrees\nsynthetic source: A\n") + 33
 PRIVATE_LIMIT = 4096
 ENTRY_GROUP, ENTRY_NAME, ENTRY_LENGTH = 4, "entered-4", 66
+ATEXIT_GROUP, ATEXIT_NAME = 3, "group3-atexit"
+ATEXIT_DEFINE = "-DMP_DIAGNOSTIC_GROUP3_ATEXIT=1"
 BOOL_FIELDS = {"wrong_pin_no_fd", "pinned_peer_before_fd", "read_only_input_and_live_controls",
                "finish_closed_before_reply", "stopped_and_stale_controls"}
 FIXTURE_SOURCE = HERE / "bridge.m"
@@ -51,6 +53,8 @@ diagnostic_schema = fixed_module("native_proposal_diagnostic_schema", HERE / "ch
 Phase, LaunchKind, LaunchCase = diagnostic_schema.Phase, diagnostic_schema.LaunchKind, diagnostic_schema.LaunchCase
 MainEntry = diagnostic_schema.MainEntry
 BridgeObservation = diagnostic_schema.BridgeObservation
+Group3AtexitObservation = diagnostic_schema.Group3AtexitObservation
+ATEXIT_VARIANT = diagnostic_schema.ATEXIT_VARIANT
 BRIDGE_FAULTS = {b"3": Phase.WRONG_PIN, b"4": Phase.HELLO, b"5": Phase.DESCRIPTOR,
                  b"6": Phase.FINISH, b"7": Phase.BRIDGE}
 LAUNCH_CASES = {1: LaunchCase.STOP_AND_B, 3: LaunchCase.CANCEL, 4: LaunchCase.STALE_SELECTION,
@@ -63,6 +67,8 @@ class Diagnostic:
     launch: tuple[LaunchKind, LaunchCase] | None = None
     main_entry: MainEntry | None = None
     bridge_receipt: BridgeObservation | None = None
+    group3_atexit_enabled: bool = False
+    group3_atexit: Group3AtexitObservation | None = None
 
 
 class Refused(Exception):
@@ -215,7 +221,8 @@ class Runner:
             f.write("#define MP_REQUIREMENT " + checked.fixed_c_string(requirement) +
                     "\n#define MP_WRONG_REQUIREMENT " + checked.fixed_c_string(wrong) + "\n")
         self.diag.phase = Phase.COMPILE_HOST
-        checked.compile_fixture([*args, "-lproc", "-o", host], "compile peer-pinning fixture host",
+        diagnostic_args = [ATEXIT_DEFINE] if self.diag.group3_atexit_enabled else []
+        checked.compile_fixture([*args, *diagnostic_args, "-lproc", "-o", host], "compile peer-pinning fixture host",
                                 env, root, FIXTURE_SOURCE, header)
         self.diag.phase = Phase.SIGN_HOST
         checked.tool([checked.HOST_CODESIGN, "--sign", "-", "--timestamp=none", app],
@@ -328,6 +335,28 @@ class Runner:
             return BridgeObservation.UNOBSERVED
         return BridgeObservation.MATCHED
 
+    def group3_atexit_was_absent(self):
+        try:
+            (self.root / ATEXIT_NAME).lstat()
+        except FileNotFoundError:
+            return True
+        except (OSError, ValueError):
+            pass
+        return False
+
+    def observe_group3_atexit(self, was_absent):
+        if was_absent:
+            session = self.group_nonces[ATEXIT_GROUP - 1]
+            attempt = self.slot_nonces[ATEXIT_GROUP - 1]
+            expected = f"coevon-group3-atexit-v1:3:{self.nonce}:{session}:3:{attempt}\n".encode("ascii")
+            try:
+                raw, _ = safe_read(self.root / ATEXIT_NAME, 0o600, len(expected))
+                if raw == expected:
+                    return Group3AtexitObservation.OBSERVED
+            except (OSError, Refused, ValueError):
+                pass
+        return Group3AtexitObservation.UNOBSERVED
+
     def open_group(self, group):
         # Same one-shot Apple opener, stdio, environment and deadline as the
         # base fixture. Only a fixed failure enum ever leaves this boundary.
@@ -352,6 +381,7 @@ class Runner:
         self.diag.launch = None
         self.diag.main_entry = None
         self.diag.bridge_receipt = None
+        self.diag.group3_atexit = None
         require(type(group) is int and group in GROUPS and group not in self.groups, "native_group")
         slot = 2 if group == 1 else group
         required = {1, 2} if group == 1 else {group}
@@ -363,6 +393,8 @@ class Runner:
         self.unchanged_copies()
         self.independent_controls()
         entry_was_absent = group == ENTRY_GROUP and self.entry_was_absent()
+        atexit_scoped = self.diag.group3_atexit_enabled and group == ATEXIT_GROUP
+        atexit_was_absent = atexit_scoped and self.group3_atexit_was_absent()
         self.diag.phase = Phase.LAUNCH
         open_failure = self.open_group(group)
         if open_failure is not None:
@@ -374,6 +406,8 @@ class Runner:
                     if group == ENTRY_GROUP:
                         self.diag.main_entry = self.observe_main_entry(entry_was_absent)
                     self.diag.bridge_receipt = self.observe_bridge(sent, group, slot)
+                    if atexit_scoped and self.diag.bridge_receipt is BridgeObservation.MATCHED:
+                        self.diag.group3_atexit = self.observe_group3_atexit(atexit_was_absent)
             raise checked.Failed("launch bounded signed proposal fixture did not pass")
         self.diag.phase = Phase.POST_LAUNCH
         require(not os.path.lexists(self.root / "unexpected-write") and not
@@ -553,6 +587,8 @@ def run_native(diag):
     major = platform.mac_ver()[0].partition(".")[0]
     if sys.platform != "darwin" or machine not in ("arm64", "x86_64") or major != "15":
         raise checked.Unavailable("requires native macOS 15 arm64 or x86_64")
+    if diag.group3_atexit_enabled and machine != "x86_64":
+        raise checked.Unavailable("the separate Group 3 diagnostic requires native Intel macOS 15")
     if os.getuid() == 0 or os.getuid() != os.geteuid():
         raise checked.Unavailable("requires a standard disposable macOS account")
     import pwd
@@ -585,13 +621,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--disposable-mac", action="store_true", required=True)
     p.add_argument("--manual-proposal", action="store_true", required=True)
-    p.parse_args()
+    p.add_argument("--observe-group3-atexit", action="store_true",
+                   help="separately instrumented Intel fixture; never substitutes for the ordinary run")
+    args = p.parse_args()
     base = {"schema": SCHEMA, "fixture_only": True, "platform": sys.platform, "arch": platform.machine(),
             "os_version": platform.mac_ver()[0] or None, "backend": "apple-app-sandbox-xpc",
             "gate": fx.GATE, "model_requests": 0, "provider_execution_verified": False,
             "per_task_workspace_scope_verified": False, "outgoing_fd_confidentiality_verified": False,
             "consent": "test-pty-not-actual-human"}
-    diagnostic = Diagnostic()
+    diagnostic = Diagnostic(group3_atexit_enabled=args.observe_group3_atexit)
+    if diagnostic.group3_atexit_enabled:
+        base["diagnostic_variant"] = ATEXIT_VARIANT
     try:
         verified, hashes = run_native(diagnostic)
     except checked.Unavailable:
@@ -610,9 +650,12 @@ def main():
                 base["launch"]["main_entry"] = diagnostic.main_entry.value
             if diagnostic.bridge_receipt is not None:
                 base["launch"]["bridge_receipt"] = diagnostic.bridge_receipt.value
+            if diagnostic.group3_atexit is not None:
+                base["launch"]["group3_atexit"] = diagnostic.group3_atexit.value
         code = 1
     else:
-        base.update(status="verified", observations=verified, binary_sha256=hashes)
+        status = "diagnostic-completed" if diagnostic.group3_atexit_enabled else "verified"
+        base.update(status=status, observations=verified, binary_sha256=hashes)
         code = 0
     print(json.dumps(base, sort_keys=True))
     return code
