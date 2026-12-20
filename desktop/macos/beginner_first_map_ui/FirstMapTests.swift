@@ -147,7 +147,15 @@ private final class Driver {
         // row in its parent is not a stable accessibility target in NSOpenPanel.
         let folderPath = path.hasSuffix("/") ? path : path + "/"
         phase("typing-go-to-path")
-        pathField.typeKey("a", modifierFlags: .command)
+        switch flow {
+        case .cancel:
+            pathField.typeKey("a", modifierFlags: .command)
+        case .escape, .confirm:
+            // A reopened native editor may still contain the last path. Select
+            // its whole line from a known caret position, then replace it once.
+            pathField.typeKey(XCUIKeyboardKey.leftArrow, modifierFlags: .command)
+            pathField.typeKey(XCUIKeyboardKey.rightArrow, modifierFlags: [.command, .shift])
+        }
         pathField.typeText(folderPath)
         phase("verifying-go-to-value")
         var observedInput = "no visible path value"
