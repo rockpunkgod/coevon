@@ -4,11 +4,25 @@ import XCTest
 // A separate native UI test runner. Use exactly the staged application, its
 // normal launch, and the same controls as an operator. Do not send host RPC.
 private struct Fixture: Decodable {
-    let app, sourceParent, cancel, confirmed: String
+    let app, sourceParent, cancel, escape, confirmed: String
     let environment: [String: String]
 }
 
-private enum SourceFlow: String { case cancel, confirm }
+private enum SourceFlow: String { case cancel, escape, confirm }
+
+private enum CancellationKey: String {
+    case plainReturn = "default-cancel"
+    case plainEscape = "escape-cancel"
+
+    var key: XCUIKeyboardKey {
+        switch self {
+        case .plainReturn: return .return
+        case .plainEscape: return .escape
+        }
+    }
+
+    var label: String { self == .plainReturn ? "Return" : "Escape" }
+}
 
 // Same supported activity + direct stderr pattern as the AppKit worktree
 // oracle. Keep markers fixed, with no paths, credentials, or filesystem writes.
@@ -169,8 +183,10 @@ private final class Driver {
         }
     }
 
-    func cancelFromDefault() throws {
-        announce("checking-default-cancel")
+    func cancelUsing(_ shortcut: CancellationKey) throws {
+        let stage = shortcut.rawValue
+        let keyName = shortcut.label
+        announce("checking-\(stage)")
         let sheet = reviewSheet
         let cancel = sheet.buttons.matching(identifier: "Cancel").element
         var foreground = false
@@ -180,25 +196,24 @@ private final class Driver {
             foreground = self.app.state == .runningForeground
             return foreground && self.isUsable(cancel)
         }
-        // Route one ordinary Return through the exact native sheet. Do not
-        // focus or click Cancel, retry the key, or invoke another shortcut.
-        announce("pressing-default-cancel")
-        sheet.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
+        // Send the selected plain key once to this exact sheet. Do not focus
+        // or click Cancel, retry a key, or substitute another shortcut.
+        announce("pressing-\(stage)")
+        sheet.typeKey(shortcut.key, modifierFlags: [])
         // A returned XCTest call is not proof that the sheet handled it.
-        announce("default-cancel-sheet-return-dispatched")
+        announce("\(stage)-sheet-\(keyName.lowercased())-dispatched")
         let intake = window.buttons.matching(identifier: "GuideOpenSource").element
         var sawDismissal = false
-        var observed = "No confirmation state was observed after Return."
-        // Keep the original single wait budget, while distinguishing the
-        // modal staying open from the idle intake not being ready afterward.
-        try wait("return to the unmapped view after default cancellation", detail: { observed }) {
+        var observed = "No confirmation state was observed after \(keyName)."
+        // Check both actual dismissal and recovery of the unmapped intake.
+        try wait("return to the unmapped view after plain \(keyName) cancellation", detail: { observed }) {
             guard !sheet.exists else {
-                observed = "First-map confirmation is still present after Return."
+                observed = "First-map confirmation is still present after \(keyName)."
                 return false
             }
             if !sawDismissal {
                 sawDismissal = true
-                announce("default-cancel-sheet-dismissed")
+                announce("\(stage)-sheet-dismissed")
             }
             let present = intake.exists
             let enabled = present && intake.isEnabled
@@ -231,6 +246,14 @@ final class FirstMapTests: XCTestCase {
         announce("runner-started")
         let file = try XCTUnwrap(Bundle(for: FirstMapTests.self).url(forResource: "fixture", withExtension: "json"))
         let f = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
+        let parent = URL(fileURLWithPath: f.sourceParent, isDirectory: true).resolvingSymlinksInPath()
+        let sources = [f.cancel, f.escape, f.confirmed].map { name -> String in
+            let path = parent.appendingPathComponent(name, isDirectory: true).resolvingSymlinksInPath()
+            XCTAssertEqual(path.deletingLastPathComponent().path, parent.path,
+                           "Source must be a direct child of the disposable fixture.")
+            return path.path
+        }
+        XCTAssertEqual(Set(sources).count, 3, "Return, Escape and Create require separate source controls.")
         let url = URL(fileURLWithPath: f.app, isDirectory: true).resolvingSymlinksInPath()
         let bundle = try XCTUnwrap(Bundle(url: url))
         let id = "org.coevon.desktop"
@@ -255,8 +278,15 @@ final class FirstMapTests: XCTestCase {
 
         announce("normal-window-ready")
         try ui.chooseSource(parent: f.sourceParent, folder: f.cancel, flow: .cancel)
-        try ui.cancelFromDefault()
+        try ui.cancelUsing(.plainReturn)
         announce("default-cancel-observed")
+
+        // Reopen through the real native source picker. A different exact
+        // path makes Escape independent of the already-dismissed Return alert.
+        try ui.chooseSource(parent: f.sourceParent, folder: f.escape, flow: .escape)
+        try ui.cancelUsing(.plainEscape)
+        announce("escape-cancel-observed")
+
         try ui.chooseSource(parent: f.sourceParent, folder: f.confirmed, flow: .confirm)
         try ui.createOfflineDraft(named: f.confirmed)
         // The preview does not install a Quit menu item. Tear down the exact

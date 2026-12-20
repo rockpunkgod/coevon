@@ -20,6 +20,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 CANCEL = "First Map Cancel Control"
+ESCAPE = "First Map Escape Control"
 KERNEL = "First Map Kernel Fixture"
 XCTEST_TIMEOUT = 300
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -196,8 +197,11 @@ def xcode_evidence(captured, root, app, *, tail_chars=5000, tail_lines=30):
     predicates = []
     for label, marker in (
         ("Return attempted", "pressing-default-cancel"),
+        ("Return dispatch returned", "default-cancel-sheet-return-dispatched"),
         ("Return sheet dismissed", "default-cancel-sheet-dismissed"),
         ("Return unmapped view", "default-cancel-observed"),
+        ("Escape attempted", "pressing-escape-cancel"),
+        ("Escape dispatch returned", "escape-cancel-sheet-escape-dispatched"),
         ("Escape sheet dismissed", "escape-cancel-sheet-dismissed"),
         ("Escape unmapped view", "escape-cancel-observed"),
         ("explicit Create checkpoint", "confirming-offline-draft"),
@@ -241,10 +245,11 @@ def bundle_hashes(paths):
     return {path: sha256(path) for path in paths}
 
 
-def failed_draft_inventory(env, cancel, confirmed):
+def failed_draft_inventory(env, fixtures):
     # Observe only bounded, canonical files in the disposable state directory.
     # Absence here is not evidence that a request was never attempted.
-    counts = {"cancel": 0, "confirmed": 0, "other-or-unreadable": 0}
+    counts = dict.fromkeys(fixtures, 0)
+    counts["other-or-unreadable"] = 0
     state = Path(env["ARCHMAP_DESKTOP_STATE"]).parent
     require(state.is_dir() and state.resolve(strict=True) == state, "Fixture state directory is not canonical")
     maps = state / "maps"
@@ -253,7 +258,7 @@ def failed_draft_inventory(env, cancel, confirmed):
     except FileNotFoundError:
         return counts
     require(present, "Fixture maps directory is not a directory")
-    bindings = {str(cancel): "cancel", str(confirmed): "confirmed"}
+    bindings = {str(repo): role for role, repo in fixtures.items()}
     for i, slot in enumerate(maps.iterdir()):
         require(i < 32, "Fixture draft inventory exceeds the diagnostic bound")
         if not stat.S_ISDIR(slot.lstat().st_mode):
@@ -279,7 +284,7 @@ def failed_draft_inventory(env, cancel, confirmed):
     return counts
 
 
-def red_path_evidence(checks, env, cancel, confirmed):
+def red_path_evidence(checks, env, fixtures):
     # Each read is independent: a corrupted snapshot must not hide the others
     # or cause the original XCTest failure to be replaced.
     states = []
@@ -290,7 +295,7 @@ def red_path_evidence(checks, env, cancel, confirmed):
             state = "unavailable"
         states.append(f"{label}={state}")
     try:
-        drafts_seen = failed_draft_inventory(env, cancel, confirmed)
+        drafts_seen = failed_draft_inventory(env, fixtures)
         draft_text = ", ".join(f"{key}={count}" for key, count in drafts_seen.items())
     except (OSError, ValueError):
         draft_text = "unavailable"
@@ -445,10 +450,13 @@ def smoke(app, root, *, observe_presented=False):
 def smoke_fixture(app, root, env):
     sources = root / "Sources"
     sources.mkdir()
-    cancel, confirmed = sources / CANCEL, sources / KERNEL
-    for repo in (cancel, confirmed):
+    fixtures = {"cancel": sources / CANCEL, "escape": sources / ESCAPE, "confirmed": sources / KERNEL}
+    confirmed = fixtures["confirmed"]
+    require(len(set(fixtures.values())) == 3, "The negative and positive fixtures must be distinct")
+    for repo in fixtures.values():
         make_repo(repo, env)
-    originals = {repo: snapshot(repo, env) for repo in (cancel, confirmed)}
+    originals = {repo: snapshot(repo, env) for repo in fixtures.values()}
+    original_git = {repo: files(repo / ".git") for repo in fixtures.values()}
     ledger = Path(env["ARCHMAP_TASK_ROOT"])
     before_ledger = files(ledger)
     require(not before_ledger and not drafts(env), "Fixture state was not empty initially")
@@ -463,10 +471,10 @@ def smoke_fixture(app, root, env):
     # Preserve a full on-disk Git baseline, including refs/index and worktree
     # metadata. On red we can compare it without running Git against changed state.
     checks = []
-    for role, repo in (("cancel", cancel), ("confirmed", confirmed)):
+    for role, repo in fixtures.items():
         checks.extend([
             (f"{role} source", lambda repo=repo: files(repo, excluding=(".git",)), originals[repo][-1]),
-            (f"{role} Git", lambda repo=repo: files(repo / ".git"), files(repo / ".git")),
+            (f"{role} Git", lambda repo=repo: files(repo / ".git"), original_git[repo]),
         ])
     checks.extend([
         ("task ledger", lambda: files(ledger), before_ledger),
@@ -482,7 +490,8 @@ def smoke_fixture(app, root, env):
     (runner / "fixture.json").write_text(json.dumps({
         "app": str(app),
         "sourceParent": str(sources),
-        "cancel": cancel.name,
+        "cancel": fixtures["cancel"].name,
+        "escape": fixtures["escape"].name,
         "confirmed": confirmed.name,
         "environment": env,
     }), encoding="utf-8")
@@ -508,12 +517,14 @@ def smoke_fixture(app, root, env):
         for repo, before in originals.items():
             require(snapshot(repo, env) == before,
                     f"{repo.name}: source bytes, Git refs/index or worktree state changed")
+            require(files(repo / ".git") == original_git[repo], f"{repo.name}: on-disk Git metadata changed")
         require(files(ledger) == before_ledger, "Drafting created or changed a task ledger")
         require(bundle_hashes(paths) == package, "The packaged app or its sidecars changed during the smoke")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        raise ValueError(f"{error}\n{red_path_evidence(checks, env, cancel, confirmed)}") from error
-    print("Packaged AppKit first map: cancelled control produced no map; confirmed kernel overview "
-          "came from the staged Host; source, Git, task ledger, and bundled binaries unchanged.")
+        raise ValueError(f"{error}\n{red_path_evidence(checks, env, fixtures)}") from error
+    print("Packaged AppKit first map: plain Return and plain Escape each cancelled a separately "
+          "selected source without a draft. Explicit Create alone produced the kernel overview in the "
+          "staged Host. All source, Git, task ledger, and bundled binary snapshots were unchanged.")
 
 
 def main():

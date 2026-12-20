@@ -829,16 +829,27 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             alert.informativeText = "\(source.path)\n\nIf Coevon already keeps a map for this folder, it will reopen it. Otherwise the local service reads the source and saves a draft in Coevon’s data folder, not the checkout. No model starts. To use an existing JSON elsewhere, cancel and choose Open Project."
             let cancel = alert.addButton(withTitle: "Cancel")
             let create = alert.addButton(withTitle: "Create Offline Draft")
-            create.keyEquivalent = ""
-            // AppKit gives a button titled Cancel the Escape key equivalent.
-            // Explicitly make Cancel the window's Return/Enter default as
-            // well; never rely on its insertion order to make creation safe.
             alert.layout()
             let sheet = alert.window
-            sheet.defaultButtonCell = cancel.cell as? NSButtonCell
-            sheet.initialFirstResponder = cancel
-            cancel.keyEquivalent = "\u{1b}"
+            // A button titled Cancel gets Escape instead of the first button's
+            // usual Return equivalent. Bind Return explicitly to Cancel, never
+            // to Create, instead of relying on the sheet's default button cell.
+            create.keyEquivalent = ""
+            cancel.keyEquivalent = "\r"
             cancel.keyEquivalentModifierMask = []
+            // NSButton has one key equivalent. Preserve plain Escape only for
+            // this visible, active confirmation sheet and use its normal Cancel action.
+            let escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+                [weak parent = self.window, weak sheet, weak cancel] event in
+                guard let parent, let sheet, let cancel, cancel.isEnabled,
+                      NSApp.isActive, NSApp.keyWindow === sheet, event.window === sheet,
+                      parent.attachedSheet === sheet, sheet.isVisible, !event.isARepeat,
+                      event.charactersIgnoringModifiers == "\u{1b}",
+                      event.modifierFlags.intersection([.command, .control, .option, .shift, .function]).isEmpty
+                else { return event }
+                cancel.performClick(nil)
+                return nil
+            }
 #if COEVON_TEST_FIRST_MAP_SHEET_PROBE
             let probe = self.observedFirstMapSheet ? nil
                 : FirstMapSheetProbe(parent: self.window, sheet: sheet, cancel: cancel, create: create)
@@ -848,6 +859,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             }
 #endif
             alert.beginSheetModal(for: self.window) { [weak self] choice in
+                if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
 #if COEVON_TEST_FIRST_MAP_SHEET_PROBE
                 probe?.finish(choice)
 #endif
