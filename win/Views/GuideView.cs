@@ -95,7 +95,8 @@ public sealed partial class GuideView : UserControl
         head.Children.Clear();
         var editors = Kit.Secondary("\uE71B", Tr.T("guide-connect"), OpenEditors);
         AutomationProperties.SetAutomationId(editors, "GuideEditors");
-        Kit.Fill(head, Kit.Wrap(title, count, editors, Kit.Ghost("\uE707", Tr.T("guide-inspect-map"), () => shell.GoTo("graph"))), intro);
+        var signals = Kit.Ghost("\uE9D9", Tr.T("signals-title"), () => { if (project is { } map) _ = SignalPanel.Show(shell, map); });
+        Kit.Fill(head, Kit.Wrap(title, count, signals, editors, Kit.Ghost("\uE707", Tr.T("guide-inspect-map"), () => shell.GoTo("graph"))), intro);
         ShowCards();
         UpdatePlan();
     }

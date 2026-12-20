@@ -785,6 +785,15 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (!await Ask("setExtension", new { name = "team", on = TeamItem.IsChecked })) UpdateCommands();
     }
+    public async Task<string?> PickSignalFile(bool runtime)
+    {
+        var picker = new FileOpenPicker { ViewMode = PickerViewMode.List };
+        string[] extensions = runtime ? [".exe"] : [".py", ".js", ".mjs", ".cjs", ".ts", ".cts", ".mts"];
+        foreach (var ext in extensions) picker.FileTypeFilter.Add(ext);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
     public async Task<string?> PickTeamFile(bool save)
     {
         if (Environment.GetEnvironmentVariable("ARCHMAP_TEST_PICK_TEAM_FILE") is { Length: > 0 } chosen) return chosen;
@@ -955,6 +964,12 @@ public sealed partial class MainWindow : Window, IShell
     }
 
     void OnFit(object sender, RoutedEventArgs e) => graph.Fit();
+    async void OnSignals(object sender, RoutedEventArgs e)
+    {
+        if (Data is { } map) await SignalPanel.Show(this, map);
+        graph.Refresh();
+        details.Rebuild();
+    }
     async void OnAddModule(object sender, RoutedEventArgs e) => await modules.ShowAddModuleAsync();
     void OnAllEdges(object sender, RoutedEventArgs e) { graph.AllEdges = AllEdgesBtn.IsChecked == true; State.AllEdges = graph.AllEdges; graph.Refresh(); SaveStateLater(); }
     void OnReload(object sender, RoutedEventArgs e) => _ = Reload(external: false);

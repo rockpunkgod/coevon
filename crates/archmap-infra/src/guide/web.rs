@@ -437,7 +437,36 @@ fn read(source: &Path, file: &str, left: usize) -> Option<String> {
     (text.len() as u64 <= cap).then_some(text)
 }
 
-fn route_key(p: &str) -> String {
+pub(super) fn parse_files<T: Send>(
+    source: &Path,
+    mut files: &[(&str, &str)],
+    mut remaining: usize,
+    analyze: impl Fn(&str, &str, &str) -> Option<T> + Sync,
+) -> BTreeMap<String, T> {
+    // Reserve the worst case before dispatch. Reclaim unused bytes after
+    // each batch, preserving anchor priority and deterministic skip decisions.
+    let mut parsed = BTreeMap::new();
+    while !files.is_empty() && remaining > 0 {
+        let width = (remaining / FILE_LIMIT as usize).clamp(1, files.len());
+        let (batch, rest) = files.split_at(width);
+        let reads = crate::parallel::parse(batch, |&(file, ext)| {
+            let src = read(source, file, remaining)?;
+            Some((src.len(), analyze(file, &src, ext)))
+        });
+        for ((file, _), result) in batch.iter().zip(reads) {
+            if let Some((bytes, facts)) = result {
+                remaining -= bytes;
+                if let Some(facts) = facts {
+                    parsed.insert((*file).to_owned(), facts);
+                }
+            }
+        }
+        files = rest;
+    }
+    parsed
+}
+
+pub(super) fn route_key(p: &str) -> String {
     p.split('/')
         .map(|s| {
             if (s.starts_with('{') && s.ends_with('}'))

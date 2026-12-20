@@ -37,6 +37,7 @@ public interface IShell
     bool TeamEnabled { get; }
     void OpenTeamRuns();
     Task<string?> PickTeamFile(bool save);
+    Task<string?> PickSignalFile(bool runtime);
     /// <summary>Whether modules are being taken between repositories (a repo group, or a new project being put
     /// together): then a step says what it would take along.</summary>
     bool ShowsTakeAlong { get; }

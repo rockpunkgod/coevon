@@ -412,3 +412,112 @@ fn first_map_for_agents_stays_chinese_with_an_english_interface() {
         .starts_with("由代码推出的草图"));
     assert_eq!(map["version"], "草图");
 }
+
+#[test]
+fn locate_error_reads_text_only_and_the_cli_and_mcp_agree() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    let map = repo.join("map.json");
+    let doc = json!({"schema":2, "project":"Sample", "stages":[{"id":"A","name":"UI",
+        "nodes":[{"id":"A1","title":"Home","what":"Show","code":["Home.cs"]}]}]})
+    .to_string();
+    fs::write(&map, &doc).unwrap();
+    fs::write(repo.join("Home.cs"), "first\nsecond\n").unwrap();
+    let trace =
+        "private details\n at Show() in Home.cs:line 2\n at other() in /else/Home.cs:line 1";
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_coevon"))
+        .arg("--map")
+        .arg(&map)
+        .arg("--repo")
+        .arg(repo)
+        .arg("locate-error")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    cli.stdin
+        .take()
+        .unwrap()
+        .write_all(trace.as_bytes())
+        .unwrap();
+    let out = cli.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let via_cli: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let replies = exchange(
+        repo,
+        &map,
+        &[
+            json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"locate_error","arguments":{"trace":trace}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"locate_error","arguments":{"path":"Home.cs"}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"locate_error","arguments":{}}}),
+        ],
+    );
+    let result: Value =
+        serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(via_cli, result);
+    assert_eq!(result["locations"].as_array().unwrap().len(), 1);
+    assert_eq!(result["locations"][0]["line"], 2);
+    assert_eq!(result["locations"][0]["steps"], json!(["A1"]));
+    assert!(!result.to_string().contains("private"));
+    for reply in &replies[2..] {
+        assert!(reply["result"]["isError"] == true || reply.get("error").is_some());
+    }
+    assert_eq!(fs::read_to_string(map).unwrap(), doc);
+}
+
+#[test]
+fn signals_mcp_accepts_only_read_only_queries_and_matches_the_cli() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    let map = repo.join("map.json");
+    let doc = json!({"schema":2,"project":"Shop","stages":[{"id":"A","name":"UI","nodes":[
+        {"id":"A1","title":"Submit","what":"Send","code":["app.js:submit"]}
+    ]}]})
+    .to_string();
+    fs::write(&map, &doc).unwrap();
+    fs::write(
+        repo.join("app.js"),
+        "function submit(){ store.amount = 0; throw Error('order declined') }",
+    )
+    .unwrap();
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_coevon"))
+        .arg("--map")
+        .arg(&map)
+        .arg("--repo")
+        .arg(repo)
+        .args(["signals", "--commits", "4"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    cli.stdin
+        .take()
+        .unwrap()
+        .write_all(b"order declined")
+        .unwrap();
+    let out = cli.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["nodes"][0]["steps"], json!(["A1"]));
+    assert_eq!(data["nodes"][0]["events"][0]["key"], "store.amount");
+    assert!(!data.to_string().contains("declined"));
+    let replies = exchange(
+        repo,
+        &map,
+        &[
+            json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"signals","arguments":{"query":"order declined","commits":4}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"signals","arguments":{"query":"","commits":0}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"signals","arguments":{"query":"","entry":"app.js"}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"signal_probe","arguments":{}}}),
+        ],
+    );
+    let mcp: Value =
+        serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(mcp, data);
+    for reply in &replies[2..] {
+        assert!(reply["result"]["isError"] == true || reply.get("error").is_some());
+    }
+    assert_eq!(fs::read_to_string(map).unwrap(), doc);
+}

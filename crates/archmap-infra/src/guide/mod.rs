@@ -1,6 +1,9 @@
 //! Read-only view of an existing map. Grouping, call-site hints and suggested labels
 //! never become authority to write a file. Dispatch re-resolves the original step IDs.
+pub mod signals;
+mod trace;
 mod web;
+pub use trace::{locate_error, TRACE_BYTES};
 
 use crate::Workspace;
 use archmap_core::{anchor_text::split_anchor, MapDocument};
@@ -315,12 +318,11 @@ pub fn overview(doc: &MapDocument, ws: &Workspace) -> Result<Value, String> {
     // Map flow edges point forward. Sequential layout alone is not evidence of a call.
     let mut consumers = vec![BTreeSet::new(); groups.len()];
     for edge in &links {
-        // A registration depends on its handler. Changing the registration
-        // path can also affect every caller of that handler.
+        // A mount can affect its handlers. Following it backwards would
+        // bring unrelated siblings into a selected handler's impact set.
         if matches!(edge.kind, "map" | "mount") {
             consumers[edge.from].insert(edge.to);
-        }
-        if edge.kind != "map" {
+        } else {
             consumers[edge.to].insert(edge.from);
         }
     }

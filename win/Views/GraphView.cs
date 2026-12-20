@@ -19,7 +19,7 @@ using Windows.UI;
 namespace ArchMap.Views;
 
 /// <summary>The 全图 view: the whole map drawn with Win2D, with its own camera, semantic zoom and focus highlighting.</summary>
-public sealed class GraphView : UserControl
+public sealed partial class GraphView : UserControl
 {
     readonly CanvasControl canvas;
     readonly Halo halo;
@@ -944,6 +944,7 @@ public sealed class GraphView : UserControl
 
         // map proposals waiting for a decision, dashed, over the cards they change
         DrawProposals(ds);
+        if (preview == null && data.Signals is { } signals) DrawSignals(ds, signals);
         foreach (var (row, text) in callouts)
             Pill(ds, text, new Vector2((float)(row.X + row.Width / 2), (float)row.Bottom + 3), pal.Text1, pal.CardRaised, pal.CardStroke,
                 Math.Clamp(11 * z, MinIdText, 12), wrap: true, maxW: (float)Math.Max(160, row.Width - 16), hang: true);

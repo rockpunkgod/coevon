@@ -1,3 +1,4 @@
+mod trace;
 use super::*;
 use std::fs;
 

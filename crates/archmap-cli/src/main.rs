@@ -205,6 +205,24 @@ enum Command {
     Facts(facts::Request),
     /// Read-only business view of the map, web routes and possible impact.
     Guide,
+    /// Locate stack frames from standard input in this project. Does not execute the project.
+    LocateError,
+    /// Run a specified Python or Node.js reproduction in a disposable, sandboxed checkout.
+    SignalProbe {
+        #[arg(long, required = true, action=clap::ArgAction::SetTrue)]
+        confirm: bool,
+        #[arg(long)]
+        expected: String,
+    },
+    /// Find symptom paths and local Git evidence. Reads a stack, URL or text from stdin.
+    Signals {
+        /// Recent non-merge commits (1..500). Defaults to the past seven days.
+        #[arg(long)]
+        commits: Option<usize>,
+        /// Focus on these selected map steps (repeat for a chain).
+        #[arg(long)]
+        step: Vec<String>,
+    },
     /// Detect editors. Only --apply with one client configures a read-only connection.
     Connect(connect::Options),
     Overlay,
@@ -482,6 +500,43 @@ fn run(args: Args) -> Result<(), String> {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
             archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
             archmap_infra::guide::for_map(&doc, &ws, &full, &bytes)?
+        }
+        Command::SignalProbe { confirm, expected } => {
+            use std::io::Read;
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            if !confirm || expected != archmap_infra::map_edit::revision(&full, &bytes)? {
+                return Err("Confirm the current map revision".into());
+            }
+            let mut request = String::new();
+            std::io::stdin()
+                .lock()
+                .take(16385)
+                .read_to_string(&mut request)
+                .map_err(|e| e.to_string())?;
+            if request.len() > 16384 {
+                return Err("Probe request too large".into());
+            }
+            archmap_infra::guide::signals::probe::run(&ws, &request)?
+        }
+        Command::LocateError | Command::Signals { .. } => {
+            use std::io::Read;
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            let mut trace = Vec::new();
+            std::io::stdin()
+                .lock()
+                .take(archmap_infra::guide::TRACE_BYTES as u64 + 1)
+                .read_to_end(&mut trace)
+                .map_err(|e| e.to_string())?;
+            let input = String::from_utf8_lossy(&trace);
+            let mut result = if let Command::Signals { commits, step } = args.command {
+                archmap_infra::guide::signals::inspect(&doc, &ws, &input, commits, &step)?
+            } else {
+                archmap_infra::guide::locate_error(&doc, &ws, &input)?
+            };
+            result["revision"] = archmap_infra::map_edit::revision(&full, &bytes)?.into();
+            result
         }
         Command::McpConfig { agent, read_only } => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;

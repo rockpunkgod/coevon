@@ -81,7 +81,9 @@ const TOOLS: [(&str, &str); 4] = [
     ("criteria", "验收标准与历史决策"),
 ];
 /// Tools that read the code itself (through the code index), not only the map.
-const CODE_TOOLS: [(&str, &str); 5] = [
+const CODE_TOOLS: [(&str, &str); 7] = [
+    ("signals", "只读排障。按去敏后的堆栈、接口、文案或状态名查询候选链路、读写点、结构风险和 Git 共变。不会运行项目。"),
+    ("locate_error", "只读定位报错文本里的项目文件、行号和引用该文件的步骤。只传必要的调用栈，去掉敏感内容"),
     ("feature_map", "只读查看业务功能、页面、组件、接口及可能受影响的功能，包含静态证据和未匹配数量"),
     (
         "library",
@@ -108,6 +110,13 @@ fn list() -> Value {
     }).collect();
     for (name, desc) in CODE_TOOLS {
         let properties = match name {
+            "signals" => json!({
+                "query": {"type":"string","description":"现象或状态名，空字符串查看全局风险"},
+                "commits": {"type":"integer","minimum":1,"maximum":500,"description":"近期提交数，省略时查看最近七天"},
+            }),
+            "locate_error" => json!({
+                "trace": {"type":"string","description":"调用栈文本，最多 256 KiB，不接受日志文件路径"},
+            }),
             "functions" => json!({
                 "step": {"type": "string", "description": "步骤编号，如 C3"},
                 "file": {"type": "string", "description": "文件，相对地图的代码目录"},
@@ -121,7 +130,15 @@ fn list() -> Value {
             }),
             _ => json!({}),
         };
-        tools.push(json!({"name":name,"description":desc,"inputSchema":{"type":"object","properties":properties,"additionalProperties":false}}));
+        let mut schema =
+            json!({"type":"object","properties":properties,"additionalProperties":false});
+        if name == "locate_error" {
+            schema["required"] = json!(["trace"]);
+        }
+        if name == "signals" {
+            schema["required"] = json!(["query"]);
+        }
+        tools.push(json!({"name":name,"description":desc,"inputSchema":schema}));
     }
     json!({"tools":tools})
 }
@@ -142,6 +159,8 @@ fn invoke(
         "functions" => &["step", "file", "name"],
         "changes" => &["scope"],
         "library" => &["query"],
+        "locate_error" => &["trace"],
+        "signals" => &["query", "commits"],
         "first_map" | "feature_map" => &[],
         _ => &["ids"],
     };
@@ -215,6 +234,34 @@ fn invoke(
         }
         "functions" => functions(&doc, &ws, args, code),
         "changes" => changes_now(&doc, &ws, args, code),
+        "signals" => {
+            let query = args
+                .get("query")
+                .and_then(Value::as_str)
+                .ok_or("请提供现象文本")?;
+            let commits = args
+                .get("commits")
+                .map(|v| {
+                    v.as_u64()
+                        .filter(|n| (1..=500).contains(n))
+                        .map(|n| n as usize)
+                        .ok_or("提交数应为 1 至 500")
+                })
+                .transpose()?;
+            let mut result =
+                archmap_infra::guide::signals::inspect(&doc, &ws, query, commits, &[])?;
+            result["revision"] = archmap_infra::map_edit::revision(path, &bytes)?.into();
+            Ok(archmap_infra::python_json(&result))
+        }
+        "locate_error" => {
+            let trace = args
+                .get("trace")
+                .and_then(Value::as_str)
+                .ok_or("请提供调用栈文本")?;
+            let mut result = archmap_infra::guide::locate_error(&doc, &ws, trace)?;
+            result["revision"] = archmap_infra::map_edit::revision(path, &bytes)?.into();
+            Ok(archmap_infra::python_json(&result))
+        }
         "library" => library(path, &doc.project, args),
         "feature_map" => Ok(archmap_infra::python_json(&archmap_infra::guide::for_map(
             &doc, &ws, path, &bytes,

@@ -34,6 +34,8 @@ New projects open on the **Feature map**. Select the orders API to see which pag
 
 Build this branch to try the preview. [See the walkthrough, undo behavior and read-only editor setup](docs/feature-map.md#command-line-and-mcp).
 
+Open **Investigate** to trace a stack, URL or button label across the map, inspect shared state and Git co-changes, or sample values in a disposable checkout. [See the CLI and MCP examples](docs/signals.md#cli-and-read-only-mcp).
+
 ## 🐧 Real-World Proof: Linux Kernel Maps & Upstream Patch
 
 To prove **Coevon v1.1** on real systems C instead of toy repos, we ran v1.1's zero-LLM C mapper (with `#ifdef` conditional body recovery and C callback/route dispatch tracing) directly against the **Linux kernel**:

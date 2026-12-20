@@ -351,6 +351,37 @@ public sealed class DetailsPane : UserControl
             text.IsTextSelectionEnabled = true;
             stack.Children.Add(text);
         }
+        if (d.Signals is { } layer && layer.Steps.TryGetValue(id, out var sites))
+        {
+            var signals = Kit.Column(4, Kit.Strong(Tr.T("signals-title")));
+            signals.Margin = new Thickness(0, 12, 0, 0);
+            foreach (var site in sites.OrderByDescending(s => layer.Values.ContainsKey(s.Id))
+                .ThenByDescending(s => s.Frames.Length).ThenByDescending(s => s.Events.Length).Take(6))
+            {
+                var at = site.Hits.FirstOrDefault(site.Line);
+                signals.Children.Add(Kit.Ghost(null, $"{site.Name} · {at}", () => host.OpenCodeAt(site.File, at), site.File));
+                if (site.Missing) signals.Children.Add(Kit.Tone("warn", Tr.T("signals-missing")));
+                if (layer.Values.TryGetValue(site.Id, out var values))
+                    foreach (var sample in values.Take(4)) signals.Children.Add(Kit.Mono(sample.Display));
+                foreach (var e in site.Events.Take(6))
+                {
+                    var label = $"{SignalPanel.Kind(e.Kind)} · {e.Key}";
+                    if (e.Kind is "read" or "write")
+                        signals.Children.Add(Kit.Ghost(null, label, () => _ = SignalPanel.Show(host, d, e.Key)));
+                    else signals.Children.Add(Kit.Tone(e.Risk ? "warn" : "neutral", label));
+                }
+                foreach (var link in layer.Report.Edges.Where(e => e.From == site.Id).Take(4))
+                {
+                    var target = layer.Nodes[link.To];
+                    signals.Children.Add(Kit.Ghost(null, $"→ {target.Name} · {SignalPanel.Kind(link.Kind)}", () =>
+                    {
+                        if (target.Steps is [var step]) { host.Select(new[] { step }); host.Reveal(step, "graph"); }
+                        else host.OpenCodeAt(target.File, link.Target);
+                    }, link.Label));
+                }
+            }
+            stack.Children.Add(signals);
+        }
         var overview = host.Host.Get<ProjectState>("project")?.MapState?.Overview;
         if (overview != null && overview.GetValueOrDefault(id) is not { Count: > 0 })
         {

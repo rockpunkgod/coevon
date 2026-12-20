@@ -439,6 +439,96 @@
               "file": "crates/archmap-infra/src/guide/web/bindings.rs"
             }
           ]
+        },
+        {
+          "id": "G7",
+          "title": "从现象定位和检查变更",
+          "what": "从调用栈、接口、按钮文案或所选步骤查找链路。把近期变更、可能漏改的文件、共享读写和结构风险标到全图，虚线表示需要核对的关系。",
+          "code": [
+            "crates/archmap-infra/src/guide/signals/mod.rs",
+            "crates/archmap-infra/src/guide/signals/scan.rs",
+            "crates/archmap-infra/src/guide/signals/history.rs",
+            "crates/archmap-infra/src/guide/signals/tests.rs",
+            "win/Model/Signals.cs",
+            "win/Views/SignalPanel.cs",
+            "win/Views/GraphView.Signals.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/mod.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/scan.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/history.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/tests.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Model/Signals.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Views/SignalPanel.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "win/Views/GraphView.Signals.cs"
+            }
+          ]
+        },
+        {
+          "id": "G8",
+          "title": "在隔离副本采样",
+          "what": "确认后在临时 Git 工作树中运行复现脚本，记录选中函数的输入、返回值或异常。运行结束后清理副本，采样只留在当前窗口。",
+          "code": [
+            "crates/archmap-infra/src/guide/signals/probe.rs",
+            "crates/archmap-infra/src/guide/signals/probe.py",
+            "crates/archmap-infra/src/guide/signals/probe.js",
+            "crates/archmap-infra/src/guide/signals/javascript.rs",
+            "packaging/windows/signals-smoke.ps1"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/probe.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/probe.py"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/probe.js"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/javascript.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "packaging/windows/signals-smoke.ps1"
+            }
+          ]
         }
       ]
     },
@@ -2393,6 +2483,21 @@
       "from": "F4",
       "to": "F3",
       "label": "任务状态和动作显示在窗口"
+    },
+    {
+      "from": "G5",
+      "to": "G7",
+      "label": "从功能地图发起排障"
+    },
+    {
+      "from": "J5",
+      "to": "G7",
+      "label": "只读查询排障线索"
+    },
+    {
+      "from": "G7",
+      "to": "G8",
+      "label": "选中函数并确认隔离运行"
     }
   ],
   "history": [
@@ -2789,6 +2894,17 @@
       ],
       "note": "按文件清单核对首图覆盖，补全条件编译函数和路由交接。按文件索引符号，保留同名函数的定义行，支持无 Git 的普通目录。",
       "rev": "43d4297",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 16:51",
+      "ids": [
+        "G5",
+        "G7",
+        "G8",
+        "J5"
+      ],
+      "note": "从报错、路由和文案定位业务链路，在图上查看变更和结构风险。隔离运行复现脚本并回看采样。",
       "by": "Codex"
     }
   ]

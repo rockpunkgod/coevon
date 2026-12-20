@@ -343,6 +343,7 @@ public sealed class Basket
 public sealed class MapData
 {
     public Guide? Features { get; internal set; }
+    internal SignalOverlay? Signals { get; set; }
     public MapOverlay Overlay { get; }
     public IReadOnlyList<Role> DefaultRoles { get; }
     public static readonly ActionKind[] Actions =

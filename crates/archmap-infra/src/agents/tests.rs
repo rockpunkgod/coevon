@@ -41,10 +41,19 @@ mod usage;
 fn unix_provider_preflight_stays_unavailable() {
     for provider in [Provider::Codex, Provider::Claude, Provider::Gemini] {
         for access in [Access::ReadOnly, Access::WorkspaceWrite] {
-            let report = preflight(provider, "fixture", access, Path::new("."), &AtomicBool::new(false));
+            let report = preflight(
+                provider,
+                "fixture",
+                access,
+                Path::new("."),
+                &AtomicBool::new(false),
+            );
             assert!(!report.available, "{provider:?} {access:?}");
             assert!(!report.guard_verified && !report.containment_verified);
-            assert_eq!(report.detail, "Agents require the Windows host and its verified permissions");
+            assert_eq!(
+                report.detail,
+                "Agents require the Windows host and its verified permissions"
+            );
         }
     }
 }

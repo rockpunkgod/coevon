@@ -197,6 +197,12 @@
                             <TextBlock x:Name="PageSub" Style="{StaticResource HintTextStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                         </StackPanel>
                         <StackPanel x:Name="GraphCommands" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button x:Name="SignalsBtn" Click="OnSignals" Style="{StaticResource GhostButtonStyle}" Padding="8,4">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE9D9;" FontSize="14" />
+                                    <TextBlock x:Name="SignalsText" />
+                                </StackPanel>
+                            </Button>
                             <ToggleButton x:Name="AllEdgesBtn" Click="OnAllEdges" Background="Transparent" BorderThickness="0" Padding="8,4,8,4"
                                           AutomationProperties.Name="全部连线" ToolTipService.ToolTip="画出每个步骤和接口之间的连线">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
