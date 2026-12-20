@@ -138,11 +138,19 @@ private final class Driver {
         announce("checking-default-cancel")
         let sheet = reviewSheet
         let cancel = sheet.buttons.matching(identifier: "Cancel").element
-        try wait("offer Cancel before requesting a draft") { self.isUsable(cancel) }
-        // Keep this a plain Return sent to the actual app, without clicking
-        // or focusing Cancel from the test. It must be the safe default.
+        var foreground = false
+        try wait("offer Cancel in the foreground before requesting a draft", detail: {
+            "Staged application was foreground: \(foreground)."
+        }) {
+            foreground = self.app.state == .runningForeground
+            return foreground && self.isUsable(cancel)
+        }
+        // Route one ordinary Return through the exact native sheet. Do not
+        // focus or click Cancel, retry the key, or invoke another shortcut.
         announce("pressing-default-cancel")
-        app.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
+        sheet.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
+        // A returned XCTest call is not proof that the sheet handled it.
+        announce("default-cancel-sheet-return-dispatched")
         let intake = window.buttons.matching(identifier: "GuideOpenSource").element
         var sawDismissal = false
         var observed = "No confirmation state was observed after Return."
