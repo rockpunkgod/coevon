@@ -96,6 +96,8 @@ fn file_check(file: &str) -> Result<TestCommand> {
                 .join("System32/where.exe"),
             vec!["/q".into(), file.into()],
         )
+    } else if cfg!(target_os = "macos") {
+        (PathBuf::from("/bin/test"), vec!["-f".into(), file.into()])
     } else {
         (
             PathBuf::from("/usr/bin/test"),
