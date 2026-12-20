@@ -8,12 +8,26 @@ private struct Fixture: Decodable {
     let environment: [String: String]
 }
 
+private enum SourceFlow: String { case cancel, confirm }
+
+// Same supported activity + direct stderr pattern as the AppKit worktree
+// oracle. Keep markers fixed, with no paths, credentials, or filesystem writes.
+@MainActor
+private func announce(_ phase: String) {
+    let marker = "COEVON_FIRST_MAP_PHASE \(phase)"
+    FileHandle.standardError.write(Data((marker + "\n").utf8))
+    XCTContext.runActivity(named: marker) { _ in }
+}
+
 @MainActor
 private final class Driver {
     let app: XCUIApplication
     private let windowTitle = "Coevon · Feature Map — macOS Preview"
     private let pickerAction = "Choose Source Folder"
     private let draftAction = "Create Offline Draft"
+    // A single budget for the native flow, not one full budget per lookup.
+    // Python's existing outer deadline still guards a blocked XCTest RPC.
+    private let deadline = ProcessInfo.processInfo.systemUptime + 180
 
     init(_ url: URL) { app = XCUIApplication(url: url) }
 
@@ -28,12 +42,16 @@ private final class Driver {
     }
 
     func wait(_ activity: String, timeout: TimeInterval = 22, detail: (() -> String)? = nil, until: () -> Bool) throws {
-        let end = ProcessInfo.processInfo.systemUptime + timeout
-        repeat {
-            if until() { return }
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.14))
-        } while ProcessInfo.processInfo.systemUptime < end
-        let observed = detail?() ?? (window.exists ? String(window.debugDescription.prefix(1600)) : "(no expected window)")
+        let end = min(deadline, ProcessInfo.processInfo.systemUptime + timeout)
+        while ProcessInfo.processInfo.systemUptime < end {
+            if until(), ProcessInfo.processInfo.systemUptime <= end { return }
+            let remaining = end - ProcessInfo.processInfo.systemUptime
+            if remaining > 0 {
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: min(0.14, remaining)))
+            }
+        }
+        // Do not make another potentially blocking AX call to explain a timeout.
+        let observed = detail?() ?? "The last checkpoint was not confirmed."
         throw NSError(domain: "CoevonFirstMapUI", code: 1, userInfo: [
             NSLocalizedDescriptionKey: "Timed out trying to \(activity).\n\(observed)"
         ])
@@ -50,12 +68,15 @@ private final class Driver {
         window.sheets.containing(.button, identifier: draftAction).element
     }
 
-    func chooseSource(parent: String, folder: String) throws {
+    func chooseSource(parent: String, folder: String, flow: SourceFlow) throws {
+        func phase(_ name: String) { announce("\(flow.rawValue)-\(name)") }
+        phase("opening-picker")
         let intake = window.buttons.matching(identifier: "GuideOpenSource").element
         try click(intake, "Open Source Folder")
         let picker = window.sheets.containing(.button, identifier: pickerAction).element
         let choose = picker.buttons.matching(identifier: pickerAction).element
         try wait("show the native folder picker") { picker.exists && choose.exists }
+        phase("picker-visible")
 
         // The native chooser can represent Go to Folder as a subsidiary
         // sheet or popover. Exclude inputs already visible in these modal
@@ -69,41 +90,48 @@ private final class Driver {
             return "\(field.elementType.rawValue):\(field.frame)"
         }
         let existing = Set(pathFields.flatMap { $0.allElementsBoundByIndex.filter(\.exists).map(identity) })
-        func newEditors() -> [[XCUIElement]] {
-            pathFields.map { query in
-                query.allElementsBoundByIndex.filter { self.isUsable($0) && !existing.contains(identity($0)) }
-            }
+        func newEditors(in query: XCUIElementQuery) -> [XCUIElement] {
+            query.allElementsBoundByIndex.filter { self.isUsable($0) && !existing.contains(identity($0)) }
         }
 
+        phase("sending-go-to-shortcut")
         app.typeKey("g", modifierFlags: [.command, .shift])
+        phase("looking-for-go-to-input")
         var navigationField: XCUIElement?
+        var observedEditorCounts: [Int] = []
         try wait("find the new native Go to Folder field", detail: {
-            "Open panel visible: \(picker.exists); new sheet/popover text/search/combo counts: \(newEditors().map(\.count))."
+            "New editor counts for queried text/search/combo roles: \(observedEditorCounts)."
         }) {
-            // A nested sheet may also appear in an ancestor query. Count one
-            // logical editor once in each role, and never choose an ambiguous
-            // match. Text fields take precedence over composite inputs.
-            let groups = newEditors()
+            // Keep the exact former role order and uniqueness requirement,
+            // but don't traverse unused roles after the editor is found.
+            observedEditorCounts = []
             for role in 0..<3 {
-                let matches = groups[role] + groups[role + 3]
+                let matches = newEditors(in: pathFields[role]) + newEditors(in: pathFields[role + 3])
                 let unique = Dictionary(grouping: matches) { "\(identity($0)):\($0.frame)" }
+                observedEditorCounts.append(unique.count)
                 guard unique.count <= 1 else { return false }
                 if let only = unique.values.first?.first { navigationField = only; return true }
             }
             return false
         }
         let pathField = try XCTUnwrap(navigationField)
+        phase("clicking-go-to-input")
         try click(pathField, "the Go to Folder field")
         let folderPath = parent.hasSuffix("/") ? parent : parent + "/"
+        phase("typing-go-to-path")
         pathField.typeKey("a", modifierFlags: .command)
         pathField.typeText(folderPath)
-        try wait("enter the exact fixture parent in Go to Folder", detail: {
-            "Path input exists: \(pathField.exists); new modal editor counts: \(newEditors().map(\.count))."
-        }) {
+        phase("verifying-go-to-value")
+        var observedInput = "no visible path value"
+        try wait("enter the exact fixture parent in Go to Folder", detail: { observedInput }) {
             guard pathField.exists, let text = pathField.value as? String else { return false }
-            return text == folderPath || text == parent
+            let exact = text == folderPath || text == parent
+            observedInput = exact ? "exact path was read" : "a different path value was read"
+            return exact
         }
+        phase("submitting-go-to-path")
         pathField.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
+        phase("looking-for-folder-row")
 
         // Native macOS picker filename text may expose AXValue instead of
         // AXLabel, and a list item may use an outline row rather than a table.
@@ -112,23 +140,24 @@ private final class Driver {
         let rows = [picker.staticTexts.matching(name), picker.cells.matching(name),
                     picker.outlineRows.matching(name), picker.tableRows.matching(name)]
         var row: XCUIElement?
-        let parentName = URL(fileURLWithPath: parent, isDirectory: true).lastPathComponent
+        var observedRows: [Int] = []
         try wait("find only the requested source folder", detail: {
-            let locations = picker.popUpButtons.allElementsBoundByIndex + picker.buttons.allElementsBoundByIndex
-            let showsParent = locations.contains { $0.value as? String == parentName || $0.label == parentName }
-            let counts = rows.map(\.count)
-            let hits = rows.map { $0.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.count }
-            return "Fixture parent is named in picker controls: \(showsParent); new modal editor counts: \(newEditors().map(\.count)); exact text/cell/outline/table matches: \(counts), hittable \(hits)."
+            "Hittable exact counts for queried text/cell/outline/table roles: \(observedRows)."
         }) {
+            observedRows = []
             for query in rows {
                 let candidates = query.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+                observedRows.append(candidates.count)
                 guard candidates.count <= 1 else { return false }
                 if let exact = candidates.first { row = exact; return true }
             }
             return false
         }
+        phase("clicking-folder-row")
         try XCTUnwrap(row).click()
+        phase("choosing-folder")
         try click(choose, pickerAction)
+        phase("verifying-canonical-source")
 
         let path = URL(fileURLWithPath: parent, isDirectory: true)
             .appendingPathComponent(folder, isDirectory: true).resolvingSymlinksInPath().path
@@ -141,10 +170,12 @@ private final class Driver {
     }
 
     func cancelFromDefault() throws {
+        announce("checking-default-cancel")
         let cancel = reviewSheet.buttons.matching(identifier: "Cancel").element
         try wait("offer Cancel before requesting a draft") { self.isUsable(cancel) }
         // Return is deliberately used instead of clicking Cancel: opening the
         // confirmation must not make draft creation the default action.
+        announce("pressing-default-cancel")
         app.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
         let intake = window.buttons.matching(identifier: "GuideOpenSource").element
         try wait("return to the unmapped view after default cancellation") {
@@ -153,7 +184,9 @@ private final class Driver {
     }
 
     func createOfflineDraft(named folder: String) throws {
+        announce("confirming-offline-draft")
         try click(reviewSheet.buttons.matching(identifier: draftAction).element, draftAction)
+        announce("waiting-for-host-draft")
         let status = window.staticTexts.matching(identifier: "GuideStatus").element
         let name = NSPredicate(format: "label == %@ OR value == %@", "Feature Map · \(folder)", "Feature Map · \(folder)")
         let project = window.staticTexts.matching(name).element
@@ -170,6 +203,7 @@ final class FirstMapTests: XCTestCase {
     @MainActor
     func testCancelThenCreateRealOfflineDraft() throws {
         continueAfterFailure = false
+        announce("runner-started")
         let file = try XCTUnwrap(Bundle(for: FirstMapTests.self).url(forResource: "fixture", withExtension: "json"))
         let f = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: file))
         let url = URL(fileURLWithPath: f.app, isDirectory: true).resolvingSymlinksInPath()
@@ -182,7 +216,9 @@ final class FirstMapTests: XCTestCase {
         let ui = Driver(url)
         ui.app.launchEnvironment = f.environment
         ui.app.launchArguments = []
+        announce("launching-exact-preview")
         ui.app.launch()
+        announce("preview-launch-returned")
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: id)
         guard running.count == 1, running[0].bundleURL?.resolvingSymlinksInPath().path == url.path else {
             XCTFail("XCTest did not launch the exact staged Coevon preview")
@@ -192,13 +228,17 @@ final class FirstMapTests: XCTestCase {
         XCTAssertTrue(ui.app.wait(for: .runningForeground, timeout: 15))
         try ui.wait("wait for the normal native window") { ui.window.exists }
 
-        try ui.chooseSource(parent: f.sourceParent, folder: f.cancel)
+        announce("normal-window-ready")
+        try ui.chooseSource(parent: f.sourceParent, folder: f.cancel, flow: .cancel)
         try ui.cancelFromDefault()
-        try ui.chooseSource(parent: f.sourceParent, folder: f.confirmed)
+        announce("default-cancel-observed")
+        try ui.chooseSource(parent: f.sourceParent, folder: f.confirmed, flow: .confirm)
         try ui.createOfflineDraft(named: f.confirmed)
         // The preview does not install a Quit menu item. Tear down the exact
         // fixture process only after proving the result in its native window.
+        announce("terminating-exact-fixture-app")
         ui.app.terminate()
         XCTAssertTrue(ui.app.wait(for: .notRunning, timeout: 15))
+        announce("fixture-app-stopped")
     }
 }

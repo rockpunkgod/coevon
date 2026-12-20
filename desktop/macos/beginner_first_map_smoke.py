@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -19,6 +20,9 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 CANCEL = "First Map Cancel Control"
 KERNEL = "First Map Kernel Fixture"
+XCTEST_TIMEOUT = 300
+ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+PHASE = re.compile(r"\bCOEVON_FIRST_MAP_PHASE ([a-z][a-z-]{0,47})\b")
 # Same shape as the no-reader overview contract in archmap-host/tests/protocol.rs.
 SOURCES = {
     "Kbuild": "obj-y += init/\n",
@@ -140,6 +144,54 @@ def check_draft(env, repo):
     return map_path
 
 
+def timeout_evidence(error, root, app):
+    """Report only bounded evidence already collected for this failed fixture."""
+    captured = error.stdout
+    if isinstance(captured, bytes):
+        captured = captured[-262144:].decode("utf-8", errors="replace")
+    elif isinstance(captured, str):
+        captured = captured[-262144:]
+    else:
+        captured = ""
+    captured = ANSI.sub("", captured)
+    stages = []
+    for phase in PHASE.findall(captured):
+        # XCTest logs the activity and our literal console marker together.
+        if not stages or stages[-1] != phase:
+            stages.append(phase)
+    if stages:
+        where = "Last XCTest checkpoints: " + ", ".join(stages[-12:])
+    elif "Test Case '-[WorkflowUITests.FirstMapTests" in captured:
+        where = "XCTest's case started; no native checkpoint was captured."
+    else:
+        where = "No XCTest case or native checkpoint was observed in the captured output."
+
+    # Only this disposable fixture's output is involved. Redact its local
+    # paths and indent lines so they cannot become GitHub Actions commands.
+    for path, label in ((str(root), "<fixture-root>"), (str(app), "<staged-app>")):
+        captured = captured.replace(path, label)
+        if path.startswith("/private/var/"):
+            captured = captured.replace(path.removeprefix("/private"), label)
+    lines = captured[-5000:].splitlines()
+    def inert(line):
+        printable = "".join(c for c in line if c.isprintable())
+        # Neutralize legacy markers even in the middle of a captured line.
+        return printable.replace("##[", "# #[").replace("::", ": :")
+
+    tail = "\n".join("  | " + inert(line) for line in lines[-30:] if line.strip())
+    return (f"Xcode did not finish within {error.timeout} seconds; no native pass was recorded.\n{where}\n"
+            + ("Captured output tail:\n" + tail if tail else "No partial Xcode output was captured."))
+
+
+def run_xcode(launch, runner, build_env, root, app):
+    try:
+        return subprocess.run(launch, cwd=runner, env=build_env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=XCTEST_TIMEOUT,
+                              encoding="utf-8", errors="replace")
+    except subprocess.TimeoutExpired as error:
+        raise ValueError(timeout_evidence(error, root, app)) from error
+
+
 def smoke(app, root):
     env = environment(root)
     sources = root / "Sources"
@@ -182,9 +234,7 @@ def smoke(app, root):
     build_env = {key: env[key] for key in ("PATH", "HOME", "TMPDIR", "LC_ALL")}
     if os.environ.get("DEVELOPER_DIR"):
         build_env["DEVELOPER_DIR"] = os.environ["DEVELOPER_DIR"]
-    result = subprocess.run(launch, cwd=runner, env=build_env, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300,
-                            encoding="utf-8", errors="replace")
+    result = run_xcode(launch, runner, build_env, root, app)
     # A passing build alone cannot replace the exact completed XCTest method.
     completed = any("testCancelThenCreateRealOfflineDraft" in line and "passed (" in line
                     for line in result.stdout.splitlines())
