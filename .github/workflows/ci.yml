@@ -2,7 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      # temporary: CI for the macOS/Linux branch; remove before merging
+      - "claude/coevon-macos-linux-*"
+      - "codex/coevon-unix-integration-*"
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -75,3 +79,161 @@ jobs:
 
       - name: Run self-contained Python contract tests
         run: python -m unittest tests/test_native_queries.py -v
+
+  unix:
+    name: ${{ matrix.label }} (clippy, test, package, install, map, MCP)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            label: linux-x86_64
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            label: linux-arm64
+          - os: macos-15
+            target: aarch64-apple-darwin
+            label: macos-arm64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            label: macos-x86_64
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: clippy
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install musl and the shells the install script must run under (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools shellcheck dash busybox
+
+      - name: Verify native runner architecture
+        shell: bash
+        run: |
+          expected=${{ matrix.label }}
+          machine=$(uname -m)
+          case "$expected/$machine" in
+            linux-x86_64/x86_64|linux-arm64/aarch64|macos-x86_64/x86_64|macos-arm64/arm64) ;;
+            *) echo "Runner architecture $machine does not match $expected" >&2; exit 1 ;;
+          esac
+
+      - name: Use the physical temp folder (macOS)
+        if: runner.os == 'macOS'
+        # /var is a link to /private/var; tests compare canonical paths.
+        run: echo "TMPDIR=$(cd "$TMPDIR" && pwd -P)/" >> "$GITHUB_ENV"
+
+      - name: Git identity for test repositories
+        run: |
+          git config --global user.name "Coevon CI"
+          git config --global user.email "ci@coevon.invalid"
+
+      - name: Check the install script (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          shellcheck packaging/install/install.sh packaging/install/test_install.sh packaging/unix/smoke.sh
+          dash -n packaging/install/install.sh
+          for shell in dash bash "busybox sh"; do
+            echo "== $shell"
+            $shell packaging/install/test_install.sh
+          done
+
+      - name: Check the install script (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          for shell in /bin/sh /bin/dash; do
+            echo "== $shell"
+            "$shell" packaging/install/test_install.sh
+          done
+
+      - name: Fetch and verify the pinned code reader
+        run: python packaging/unix/fetch_cbm.py --label ${{ matrix.label }} --dest "$RUNNER_TEMP/cbm"
+
+      - name: Clippy
+        run: cargo clippy --locked -p archmap-core -p archmap-infra -p archmap-runtime -p archmap-cli --all-targets -- -D warnings
+
+      - name: Run Rust test suite with the code reader
+        env:
+          COEVON_CBM: ${{ runner.temp }}/cbm/codebase-memory-mcp
+          COEVON_REQUIRE_CBM: "1"
+        run: cargo test --locked -p archmap-core -p archmap-infra -p archmap-runtime -p archmap-cli
+
+      - name: Build the release tarball
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])")
+          python packaging/unix/build_release.py --release "$version-ci" --target ${{ matrix.target }} \
+            --label ${{ matrix.label }} --cbm-dir "$RUNNER_TEMP/cbm" --out dist
+          cat dist/*.build.json
+
+      - name: Allow the no-network check (Linux)
+        if: runner.os == 'Linux'
+        # Ubuntu 24.04 keeps unprivileged user namespaces behind AppArmor; smoke.sh runs first-map under unshare -rn.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Install, map, connect an agent and uninstall
+        run: sh packaging/unix/smoke.sh dist/Coevon-*-${{ matrix.label }}.tar.gz
+
+      - name: Install under Alpine with busybox only (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -e COEVON_SMOKE_LABEL="${{ matrix.label }}" -v "$PWD:/src:ro" alpine:3.21 sh -euc '
+            cd /src
+            set -- dist/Coevon-*-"$COEVON_SMOKE_LABEL".tar.gz
+            test "$#" -eq 1
+            test -f "$1"
+            archive=$1
+            sh packaging/install/install.sh --archive "$archive" --no-modify-path
+            ~/.local/bin/coevon --version
+            mkdir /tmp/plain
+            printf "int helper(int x) { return x + 1; }\nint main(void) { return helper(0); }\n" > /tmp/plain/main.c
+            ~/.local/bin/coevon map /tmp/plain --no-open --json
+            sh packaging/install/install.sh --uninstall --yes
+            test ! -e ~/.local/bin/coevon
+          '
+
+  install-ps1:
+    name: Windows install script (PowerShell 5.1 and 7 parsers)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Parse install.ps1
+        shell: pwsh
+        run: |
+          $probe = Join-Path $env:RUNNER_TEMP 'parse.ps1'
+          Set-Content -LiteralPath $probe -Encoding ascii -Value @'
+          param([string]$Path)
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
+          foreach ($e in $errors) { Write-Host ('line {0}: {1}' -f $e.Extent.StartLineNumber, $e.Message) }
+          Write-Host ('PowerShell {0}: {1} parse errors' -f $PSVersionTable.PSVersion, $errors.Count)
+          if ($errors.Count) { exit 1 }
+          '@
+          $script = (Resolve-Path packaging/install/install.ps1).Path
+          pwsh -NoProfile -ExecutionPolicy Bypass -File $probe -Path $script
+          if ($LASTEXITCODE) { throw 'PowerShell 7 cannot parse install.ps1' }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probe -Path $script
+          if ($LASTEXITCODE) { throw 'Windows PowerShell 5.1 cannot parse install.ps1' }
+          if ([IO.File]::ReadAllBytes($script) | Where-Object { $_ -gt 127 }) { throw 'install.ps1 must be ASCII' }

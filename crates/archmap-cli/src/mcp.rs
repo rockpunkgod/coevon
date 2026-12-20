@@ -1,4 +1,5 @@
 //! Fixed-workspace, read-only MCP transport. Editing and process execution are not capabilities here.
+mod anywhere;
 use super::{impact, lookup, Direction, MapDocument, Ownership};
 use archmap_infra::activity::{Assignment, Journal, WRITABLE};
 use archmap_infra::changes;
@@ -302,7 +303,7 @@ fn invoke(
             &doc, &ws, path, &bytes,
         )?)),
         "first_map" => {
-            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let cancel = archmap_infra::cancel::flag();
             let (map, index) =
                 archmap_infra::first_map::build_in(&ws, &doc.project, "zh-CN", cancel, &|_| ())?;
             *code = index;
@@ -332,7 +333,13 @@ fn code_index<'a>(ws: &Workspace, code: &'a mut Option<Index>) -> Result<&'a Ind
         *code = None;
     }
     if code.is_none() {
-        let index = Index::refresh(&Index::installed(), ws)?;
+        // A client stopping the server (SIGTERM) stops a reading in progress too.
+        let index = Index::refresh_controlled(
+            &Index::installed(),
+            ws,
+            None,
+            archmap_infra::cancel::flag(),
+        )?;
         index.warm()?;
         *code = Some(index);
     }
@@ -540,9 +547,84 @@ fn changes_now(
     })))
 }
 
+/// Where a session's map comes from: one named map (`--map`), or whatever the agent's project has (see `anywhere`).
+trait Maps {
+    /// What `tools/list` answers.
+    fn tools(&mut self, access: &McpAccess) -> Value;
+    /// The answer to a listed tool, and words to add after it once.
+    fn call(
+        &mut self,
+        name: &str,
+        args: &Value,
+        access: &McpAccess,
+        code: &mut Option<Index>,
+    ) -> (Result<String, String>, Option<String>);
+}
+
+/// The map named on the command line, served as it always was.
+struct Named<'a> {
+    path: &'a Path,
+    repo: &'a Path,
+}
+
+impl Maps for Named<'_> {
+    fn tools(&mut self, access: &McpAccess) -> Value {
+        if access.compact {
+            super::quick::tools()
+        } else {
+            available(access.read_only)
+        }
+    }
+
+    fn call(
+        &mut self,
+        name: &str,
+        args: &Value,
+        access: &McpAccess,
+        code: &mut Option<Index>,
+    ) -> (Result<String, String>, Option<String>) {
+        if access.compact {
+            return (
+                super::quick::invoke(self.path, self.repo, access.activity_root, name, args),
+                None,
+            );
+        }
+        let writable = !access.read_only && WRITABLE.iter().any(|(n, _)| *n == name);
+        let answer = if writable {
+            Journal::open(self.path, self.repo, access.activity_root)
+                .and_then(|j| j.tool(&access.actor, name, args, access.host_events))
+                .map(|v| archmap_infra::python_json(&v))
+        } else {
+            invoke(self.path, self.repo, name, args, code)
+        };
+        (answer, None)
+    }
+}
+
 pub fn serve_with(
     path: &Path,
     repo: &Path,
+    access: &McpAccess,
+    stream: impl BufRead,
+    out: impl Write,
+) -> Result<(), String> {
+    serve(&mut Named { path, repo }, access, stream, out)
+}
+
+/// `coevon mcp` without `--map`, in whatever project the agent started it (see `anywhere`). `repo` is `--repo`.
+pub fn serve_anywhere(
+    repo: Option<&Path>,
+    access: &McpAccess,
+    stream: impl BufRead,
+    out: impl Write,
+) -> Result<(), String> {
+    serve(&mut anywhere::Anywhere::new(repo), access, stream, out)
+}
+
+/// One request per line, one answer per line, in order: a tool call that draws a map makes the calls after it wait for
+/// that one map.
+fn serve(
+    maps: &mut dyn Maps,
     access: &McpAccess,
     stream: impl BufRead,
     mut out: impl Write,
@@ -578,59 +660,33 @@ pub fn serve_with(
                         }
                         "ping" => Ok(json!({})),
                         _ if !ready => Err((-32602, "Initialize first")),
-                        "tools/list" if access.compact => Ok(super::quick::tools()),
-                        "tools/list" => Ok(available(access.read_only)),
-                        "tools/call" if access.compact => {
-                            let params = &msg["params"];
-                            let name = params["name"].as_str().unwrap_or_default();
-                            if !matches!(name, "coevon_query" | "coevon_check") {
-                                Err((-32602, "Unknown or unavailable tool"))
-                            } else {
-                                Ok(super::quick::invoke(
-                                    path,
-                                    repo,
-                                    access.activity_root,
-                                    name,
-                                    &params["arguments"],
-                                ))
-                            }
-                        }
+                        "tools/list" => Ok(maps.tools(access)),
                         "tools/call" => {
                             let name = msg["params"]["name"].as_str().unwrap_or("");
                             let writable =
                                 !access.read_only && WRITABLE.iter().any(|(n, _)| *n == name);
-                            if !writable
-                                && !TOOLS.iter().chain(&CODE_TOOLS).any(|(n, _)| *n == name)
-                            {
+                            let allowed = if access.compact {
+                                matches!(name, "coevon_query" | "coevon_check")
+                            } else {
+                                writable || TOOLS.iter().chain(&CODE_TOOLS).any(|(n, _)| *n == name)
+                            };
+                            if !allowed {
                                 Err((-32602, "Unknown or unavailable tool"))
                             } else {
-                                Ok(
-                                    match if writable {
-                                        Journal::open(path, repo, access.activity_root)
-                                            .and_then(|j| {
-                                                j.tool(
-                                                    &access.actor,
-                                                    name,
-                                                    &msg["params"]["arguments"],
-                                                    access.host_events,
-                                                )
-                                            })
-                                            .map(|v| archmap_infra::python_json(&v))
-                                    } else {
-                                        invoke(
-                                            path,
-                                            repo,
-                                            name,
-                                            &msg["params"]["arguments"],
-                                            &mut code,
-                                        )
-                                    } {
-                                        Ok(s) => json!({"content":[{"type":"text","text":s}]}),
-                                        Err(s) => {
-                                            json!({"isError":true,"content":[{"type":"text","text":s}]})
-                                        }
-                                    },
-                                )
+                                let (answer, note) =
+                                    maps.call(name, &msg["params"]["arguments"], access, &mut code);
+                                let mut reply = match answer {
+                                    Ok(s) => json!({"content":[{"type":"text","text":s}]}),
+                                    Err(s) => {
+                                        json!({"isError":true,"content":[{"type":"text","text":s}]})
+                                    }
+                                };
+                                if let (Some(note), Some(content)) =
+                                    (note, reply["content"].as_array_mut())
+                                {
+                                    content.push(json!({"type":"text","text":note}));
+                                }
+                                Ok(reply)
                             }
                         }
                         _ => Err((-32601, "Method not found")),

@@ -14,7 +14,13 @@ pub fn tools() -> Value {
     json!({"tools":[{"name":"coevon_query","description":"Entry, blast ID/file/symbol, slice path:line-line. Budget in UTF-8 bytes.","inputSchema":schema},check]})
 }
 
-pub fn invoke(path: &Path, repo: &Path, root: Option<&Path>, name: &str, args: &Value) -> Value {
+pub fn invoke(
+    path: &Path,
+    repo: &Path,
+    root: Option<&Path>,
+    name: &str,
+    args: &Value,
+) -> Result<String, String> {
     let mut limit = DEFAULT;
     let mut run = || -> Result<String, String> {
         let empty = serde_json::Map::new();
@@ -74,8 +80,5 @@ pub fn invoke(path: &Path, repo: &Path, root: Option<&Path>, name: &str, args: &
         }
         .run(op, target, page)
     };
-    match run() {
-        Ok(text) => json!({"content":[{"type":"text","text":text}]}),
-        Err(e) => json!({"isError":true,"content":[{"type":"text","text":clip(&clean(&e),limit)}]}),
-    }
+    run().map_err(|e| clip(&clean(&e), limit))
 }

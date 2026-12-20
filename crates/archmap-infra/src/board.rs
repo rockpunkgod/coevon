@@ -31,11 +31,19 @@ pub fn task_root() -> Result<PathBuf, String> {
         }
         return Ok(path);
     }
+    default_task_root()
+}
+#[cfg(windows)]
+fn default_task_root() -> Result<PathBuf, String> {
     let base = env::var_os("LOCALAPPDATA")
         .or_else(|| env::var_os("USERPROFILE"))
         .or_else(|| env::var_os("HOME"))
         .ok_or(say("board-task-folder-can-t", &[]))?;
     Ok(PathBuf::from(base).join("ArchMap/tasks"))
+}
+#[cfg(not(windows))]
+fn default_task_root() -> Result<PathBuf, String> {
+    Ok(crate::paths::state_dir()?.join("tasks"))
 }
 /// Serialize the conflict recheck and registration of new tasks across desktop processes.
 pub fn dispatch_lock(storage: &Path, repo: &Path) -> Result<fs::File, String> {

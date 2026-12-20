@@ -1,6 +1,10 @@
 //! Official CLI adapters. Events identify observed protocol output; the caller
 //! binds them to its frozen task/attempt/role and performs scope checks.
+// Agents run only under the Windows host and its verified permissions; elsewhere most of this module is kept compiling
+// for the shared event types but is never called.
+#![cfg_attr(not(windows), allow(dead_code))]
 mod action;
+// The MXC probes run Windows PowerShell inside Codex's Windows sandbox; every caller is Windows-only.
 #[cfg(windows)]
 mod confinement;
 pub use action::Action;
@@ -504,7 +508,8 @@ fn arguments(cmd: &mut Command, t: &Turn<'_>) -> Result<(), String> {
                 .iter()
                 .chain(if read { [].iter() } else { WRITE.iter() })
             {
-                cmd.arg(format!("mcp__archmap__{tool}"));
+                // Claude names a server's tools after the key in --mcp-config above.
+                cmd.arg(format!("mcp__coevon__{tool}"));
             }
         } else {
             cmd.arg("-c")

@@ -1,0 +1,1486 @@
+== . en
+{
+  "schema": 2,
+  "project": "kernel",
+  "repo": "<repo>",
+  "root": ".",
+  "version": "Draft",
+  "summary": "The source tree contains 40 files in 41 subdirectories. Links show Kbuild rules. Open a folder to explore it.",
+  "lanes": [
+    {
+      "id": "tree",
+      "label": "Source tree"
+    }
+  ],
+  "stages": [
+    {
+      "id": "A",
+      "name": "Boot and kernel core",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "A1",
+          "title": "init",
+          "what": "Files in this group · 2  obj-y · init/",
+          "folders": [
+            "init"
+          ],
+          "files": 2,
+          "code": [
+            "init/main.c:start_kernel",
+            "init/Kconfig",
+            "init/main.c"
+          ]
+        },
+        {
+          "id": "A2",
+          "title": "kernel",
+          "what": "Files in this group · 2  obj-y · kernel/",
+          "folders": [
+            "kernel"
+          ],
+          "files": 2,
+          "code": [
+            "kernel/Makefile",
+            "kernel/fork.c"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Memory and libraries",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "B1",
+          "title": "mm",
+          "what": "Files in this group · 1  obj-y · mm/",
+          "folders": [
+            "mm"
+          ],
+          "files": 1,
+          "code": [
+            "mm/README"
+          ]
+        },
+        {
+          "id": "B2",
+          "title": "rust",
+          "what": "Files in this group · 1",
+          "folders": [
+            "rust"
+          ],
+          "files": 1,
+          "code": [
+            "rust/kernel/lib.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Networking",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "C1",
+          "title": "net",
+          "what": "Files in this group · 1  obj-$(CONFIG_NET) · net/",
+          "folders": [
+            "net"
+          ],
+          "files": 1,
+          "code": [
+            "net/ipv4/ip.c"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "name": "Drivers and audio",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "D1",
+          "title": "drivers",
+          "what": "Files in this group · 2  obj-m · drivers/",
+          "folders": [
+            "drivers"
+          ],
+          "files": 2,
+          "code": [
+            "drivers/Makefile"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "name": "Interfaces and samples",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "E1",
+          "title": "include",
+          "what": "Files in this group · 1",
+          "folders": [
+            "include"
+          ],
+          "files": 1,
+          "code": [
+            "include/linux/kernel.h"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "name": "Documentation and licenses",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "F1",
+          "title": "Documentation",
+          "what": "Files in this group · 2",
+          "folders": [
+            "Documentation"
+          ],
+          "files": 2,
+          "code": [
+            "Documentation/index.rst"
+          ]
+        },
+        {
+          "id": "F2",
+          "title": "LICENSES",
+          "what": "Files in this group · 1",
+          "folders": [
+            "LICENSES"
+          ],
+          "files": 1,
+          "code": [
+            "LICENSES/preferred/GPL-2.0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "name": "extra00 … extra08",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "G1",
+          "title": "extra00",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra00"
+          ],
+          "files": 1,
+          "code": [
+            "extra00/notes.txt"
+          ]
+        },
+        {
+          "id": "G2",
+          "title": "extra01",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra01"
+          ],
+          "files": 1,
+          "code": [
+            "extra01/notes.txt"
+          ]
+        },
+        {
+          "id": "G3",
+          "title": "extra02",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra02"
+          ],
+          "files": 1,
+          "code": [
+            "extra02/notes.txt"
+          ]
+        },
+        {
+          "id": "G4",
+          "title": "extra03",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra03"
+          ],
+          "files": 1,
+          "code": [
+            "extra03/notes.txt"
+          ]
+        },
+        {
+          "id": "G5",
+          "title": "extra04",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra04"
+          ],
+          "files": 1,
+          "code": [
+            "extra04/notes.txt"
+          ]
+        },
+        {
+          "id": "G6",
+          "title": "extra05",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra05"
+          ],
+          "files": 1,
+          "code": [
+            "extra05/notes.txt"
+          ]
+        },
+        {
+          "id": "G7",
+          "title": "extra06",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra06"
+          ],
+          "files": 1,
+          "code": [
+            "extra06/notes.txt"
+          ]
+        },
+        {
+          "id": "G8",
+          "title": "extra07",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra07"
+          ],
+          "files": 1,
+          "code": [
+            "extra07/notes.txt"
+          ]
+        },
+        {
+          "id": "G9",
+          "title": "extra08",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra08"
+          ],
+          "files": 1,
+          "code": [
+            "extra08/notes.txt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H",
+      "name": "extra09 … extra17",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "H1",
+          "title": "extra09",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra09"
+          ],
+          "files": 1,
+          "code": [
+            "extra09/notes.txt"
+          ]
+        },
+        {
+          "id": "H2",
+          "title": "extra10",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra10"
+          ],
+          "files": 1,
+          "code": [
+            "extra10/notes.txt"
+          ]
+        },
+        {
+          "id": "H3",
+          "title": "extra11",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra11"
+          ],
+          "files": 1,
+          "code": [
+            "extra11/notes.txt"
+          ]
+        },
+        {
+          "id": "H4",
+          "title": "extra12",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra12"
+          ],
+          "files": 1,
+          "code": [
+            "extra12/notes.txt"
+          ]
+        },
+        {
+          "id": "H5",
+          "title": "extra13",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra13"
+          ],
+          "files": 1,
+          "code": [
+            "extra13/notes.txt"
+          ]
+        },
+        {
+          "id": "H6",
+          "title": "extra14",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra14"
+          ],
+          "files": 1,
+          "code": [
+            "extra14/notes.txt"
+          ]
+        },
+        {
+          "id": "H7",
+          "title": "extra15",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra15"
+          ],
+          "files": 1,
+          "code": [
+            "extra15/notes.txt"
+          ]
+        },
+        {
+          "id": "H8",
+          "title": "extra16",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra16"
+          ],
+          "files": 1,
+          "code": [
+            "extra16/notes.txt"
+          ]
+        },
+        {
+          "id": "H9",
+          "title": "extra17",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra17"
+          ],
+          "files": 1,
+          "code": [
+            "extra17/notes.txt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "name": "extra18 … new-subsystem",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "I1",
+          "title": "extra18",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra18"
+          ],
+          "files": 1,
+          "code": [
+            "extra18/notes.txt"
+          ]
+        },
+        {
+          "id": "I2",
+          "title": "extra19",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra19"
+          ],
+          "files": 1,
+          "code": [
+            "extra19/notes.txt"
+          ]
+        },
+        {
+          "id": "I3",
+          "title": "extra20",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra20"
+          ],
+          "files": 1,
+          "code": [
+            "extra20/notes.txt"
+          ]
+        },
+        {
+          "id": "I4",
+          "title": "extra21",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra21"
+          ],
+          "files": 1,
+          "code": [
+            "extra21/notes.txt"
+          ]
+        },
+        {
+          "id": "I5",
+          "title": "extra22",
+          "what": "Files in this group · 1",
+          "folders": [
+            "extra22"
+          ],
+          "files": 1,
+          "code": [
+            "extra22/notes.txt"
+          ]
+        },
+        {
+          "id": "I6",
+          "title": "new-subsystem",
+          "what": "Files in this group · 1",
+          "folders": [
+            "new-subsystem"
+          ],
+          "files": 1,
+          "code": [
+            "new-subsystem/dir/next/test.c"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "J",
+      "name": "Top-level files",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "J1",
+          "title": "Top-level files",
+          "what": "Files in this group · 3",
+          "folders": [],
+          "files": 3,
+          "code": [
+            "Kbuild",
+            "Makefile",
+            "README"
+          ]
+        }
+      ]
+    }
+  ],
+  "start": "A1",
+  "modules": [],
+  "links": [
+    {
+      "from": "J1",
+      "to": "A1",
+      "label": "obj-y"
+    },
+    {
+      "from": "J1",
+      "to": "A2",
+      "label": "obj-y"
+    },
+    {
+      "from": "J1",
+      "to": "B1",
+      "label": "obj-y"
+    },
+    {
+      "from": "J1",
+      "to": "C1",
+      "label": "obj-$(CONFIG_NET)"
+    },
+    {
+      "from": "J1",
+      "to": "D1",
+      "label": "obj-m"
+    }
+  ],
+  "history": [],
+  "draft": {
+    "by": "code",
+    "unreviewed": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J"
+    ],
+    "coverage": {
+      "kind": "source_tree",
+      "files": 40,
+      "covered": 40,
+      "anchored": 39,
+      "left": [],
+      "left_dirs": 0,
+      "aside": []
+    }
+  },
+  "overview": {
+    "kind": "source_tree",
+    "files": 40,
+    "directories": 41,
+    "tree": {
+      ".": [
+        "Kbuild",
+        "Makefile",
+        "README"
+      ],
+      "Documentation": [
+        "index.rst"
+      ],
+      "Documentation/admin": [
+        "guide.rst"
+      ],
+      "LICENSES": [],
+      "LICENSES/preferred": [
+        "GPL-2.0"
+      ],
+      "drivers": [
+        "Makefile"
+      ],
+      "drivers/vendor": [
+        "device.c"
+      ],
+      "extra00": [
+        "notes.txt"
+      ],
+      "extra01": [
+        "notes.txt"
+      ],
+      "extra02": [
+        "notes.txt"
+      ],
+      "extra03": [
+        "notes.txt"
+      ],
+      "extra04": [
+        "notes.txt"
+      ],
+      "extra05": [
+        "notes.txt"
+      ],
+      "extra06": [
+        "notes.txt"
+      ],
+      "extra07": [
+        "notes.txt"
+      ],
+      "extra08": [
+        "notes.txt"
+      ],
+      "extra09": [
+        "notes.txt"
+      ],
+      "extra10": [
+        "notes.txt"
+      ],
+      "extra11": [
+        "notes.txt"
+      ],
+      "extra12": [
+        "notes.txt"
+      ],
+      "extra13": [
+        "notes.txt"
+      ],
+      "extra14": [
+        "notes.txt"
+      ],
+      "extra15": [
+        "notes.txt"
+      ],
+      "extra16": [
+        "notes.txt"
+      ],
+      "extra17": [
+        "notes.txt"
+      ],
+      "extra18": [
+        "notes.txt"
+      ],
+      "extra19": [
+        "notes.txt"
+      ],
+      "extra20": [
+        "notes.txt"
+      ],
+      "extra21": [
+        "notes.txt"
+      ],
+      "extra22": [
+        "notes.txt"
+      ],
+      "include": [],
+      "include/linux": [
+        "kernel.h"
+      ],
+      "init": [
+        "Kconfig",
+        "main.c"
+      ],
+      "kernel": [
+        "Makefile",
+        "fork.c"
+      ],
+      "mm": [
+        "README"
+      ],
+      "net": [],
+      "net/ipv4": [
+        "ip.c"
+      ],
+      "new-subsystem": [],
+      "new-subsystem/dir": [],
+      "new-subsystem/dir/next": [
+        "test.c"
+      ],
+      "rust": [],
+      "rust/kernel": [
+        "lib.rs"
+      ]
+    }
+  }
+}
+== . zh-CN
+{
+  "schema": 2,
+  "project": "kernel",
+  "repo": "<repo>",
+  "root": ".",
+  "version": "草图",
+  "summary": "源码树包含 41 个目录、40 个文件。连线表示 Kbuild 的构建规则。打开子目录可继续查看。",
+  "lanes": [
+    {
+      "id": "tree",
+      "label": "源码目录"
+    }
+  ],
+  "stages": [
+    {
+      "id": "A",
+      "name": "启动与内核核心",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "A1",
+          "title": "init",
+          "what": "包含 2 个文件。  obj-y · init/",
+          "folders": [
+            "init"
+          ],
+          "files": 2,
+          "code": [
+            "init/main.c:start_kernel",
+            "init/Kconfig",
+            "init/main.c"
+          ]
+        },
+        {
+          "id": "A2",
+          "title": "kernel",
+          "what": "包含 2 个文件。  obj-y · kernel/",
+          "folders": [
+            "kernel"
+          ],
+          "files": 2,
+          "code": [
+            "kernel/Makefile",
+            "kernel/fork.c"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "内存管理与基础库",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "B1",
+          "title": "mm",
+          "what": "包含 1 个文件。  obj-y · mm/",
+          "folders": [
+            "mm"
+          ],
+          "files": 1,
+          "code": [
+            "mm/README"
+          ]
+        },
+        {
+          "id": "B2",
+          "title": "rust",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "rust"
+          ],
+          "files": 1,
+          "code": [
+            "rust/kernel/lib.rs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "网络协议栈",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "C1",
+          "title": "net",
+          "what": "包含 1 个文件。  obj-$(CONFIG_NET) · net/",
+          "folders": [
+            "net"
+          ],
+          "files": 1,
+          "code": [
+            "net/ipv4/ip.c"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "name": "设备驱动与音频",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "D1",
+          "title": "drivers",
+          "what": "包含 2 个文件。  obj-m · drivers/",
+          "folders": [
+            "drivers"
+          ],
+          "files": 2,
+          "code": [
+            "drivers/Makefile"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "name": "接口与示例",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "E1",
+          "title": "include",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "include"
+          ],
+          "files": 1,
+          "code": [
+            "include/linux/kernel.h"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "name": "文档与许可",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "F1",
+          "title": "Documentation",
+          "what": "包含 2 个文件。",
+          "folders": [
+            "Documentation"
+          ],
+          "files": 2,
+          "code": [
+            "Documentation/index.rst"
+          ]
+        },
+        {
+          "id": "F2",
+          "title": "LICENSES",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "LICENSES"
+          ],
+          "files": 1,
+          "code": [
+            "LICENSES/preferred/GPL-2.0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "name": "extra00 … extra08",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "G1",
+          "title": "extra00",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra00"
+          ],
+          "files": 1,
+          "code": [
+            "extra00/notes.txt"
+          ]
+        },
+        {
+          "id": "G2",
+          "title": "extra01",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra01"
+          ],
+          "files": 1,
+          "code": [
+            "extra01/notes.txt"
+          ]
+        },
+        {
+          "id": "G3",
+          "title": "extra02",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra02"
+          ],
+          "files": 1,
+          "code": [
+            "extra02/notes.txt"
+          ]
+        },
+        {
+          "id": "G4",
+          "title": "extra03",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra03"
+          ],
+          "files": 1,
+          "code": [
+            "extra03/notes.txt"
+          ]
+        },
+        {
+          "id": "G5",
+          "title": "extra04",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra04"
+          ],
+          "files": 1,
+          "code": [
+            "extra04/notes.txt"
+          ]
+        },
+        {
+          "id": "G6",
+          "title": "extra05",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra05"
+          ],
+          "files": 1,
+          "code": [
+            "extra05/notes.txt"
+          ]
+        },
+        {
+          "id": "G7",
+          "title": "extra06",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra06"
+          ],
+          "files": 1,
+          "code": [
+            "extra06/notes.txt"
+          ]
+        },
+        {
+          "id": "G8",
+          "title": "extra07",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra07"
+          ],
+          "files": 1,
+          "code": [
+            "extra07/notes.txt"
+          ]
+        },
+        {
+          "id": "G9",
+          "title": "extra08",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra08"
+          ],
+          "files": 1,
+          "code": [
+            "extra08/notes.txt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "H",
+      "name": "extra09 … extra17",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "H1",
+          "title": "extra09",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra09"
+          ],
+          "files": 1,
+          "code": [
+            "extra09/notes.txt"
+          ]
+        },
+        {
+          "id": "H2",
+          "title": "extra10",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra10"
+          ],
+          "files": 1,
+          "code": [
+            "extra10/notes.txt"
+          ]
+        },
+        {
+          "id": "H3",
+          "title": "extra11",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra11"
+          ],
+          "files": 1,
+          "code": [
+            "extra11/notes.txt"
+          ]
+        },
+        {
+          "id": "H4",
+          "title": "extra12",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra12"
+          ],
+          "files": 1,
+          "code": [
+            "extra12/notes.txt"
+          ]
+        },
+        {
+          "id": "H5",
+          "title": "extra13",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra13"
+          ],
+          "files": 1,
+          "code": [
+            "extra13/notes.txt"
+          ]
+        },
+        {
+          "id": "H6",
+          "title": "extra14",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra14"
+          ],
+          "files": 1,
+          "code": [
+            "extra14/notes.txt"
+          ]
+        },
+        {
+          "id": "H7",
+          "title": "extra15",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra15"
+          ],
+          "files": 1,
+          "code": [
+            "extra15/notes.txt"
+          ]
+        },
+        {
+          "id": "H8",
+          "title": "extra16",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra16"
+          ],
+          "files": 1,
+          "code": [
+            "extra16/notes.txt"
+          ]
+        },
+        {
+          "id": "H9",
+          "title": "extra17",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra17"
+          ],
+          "files": 1,
+          "code": [
+            "extra17/notes.txt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "name": "extra18 … new-subsystem",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "I1",
+          "title": "extra18",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra18"
+          ],
+          "files": 1,
+          "code": [
+            "extra18/notes.txt"
+          ]
+        },
+        {
+          "id": "I2",
+          "title": "extra19",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra19"
+          ],
+          "files": 1,
+          "code": [
+            "extra19/notes.txt"
+          ]
+        },
+        {
+          "id": "I3",
+          "title": "extra20",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra20"
+          ],
+          "files": 1,
+          "code": [
+            "extra20/notes.txt"
+          ]
+        },
+        {
+          "id": "I4",
+          "title": "extra21",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra21"
+          ],
+          "files": 1,
+          "code": [
+            "extra21/notes.txt"
+          ]
+        },
+        {
+          "id": "I5",
+          "title": "extra22",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "extra22"
+          ],
+          "files": 1,
+          "code": [
+            "extra22/notes.txt"
+          ]
+        },
+        {
+          "id": "I6",
+          "title": "new-subsystem",
+          "what": "包含 1 个文件。",
+          "folders": [
+            "new-subsystem"
+          ],
+          "files": 1,
+          "code": [
+            "new-subsystem/dir/next/test.c"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "J",
+      "name": "顶层文件",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "J1",
+          "title": "顶层文件",
+          "what": "包含 3 个文件。",
+          "folders": [],
+          "files": 3,
+          "code": [
+            "Kbuild",
+            "Makefile",
+            "README"
+          ]
+        }
+      ]
+    }
+  ],
+  "start": "A1",
+  "modules": [],
+  "links": [
+    {
+      "from": "J1",
+      "to": "A1",
+      "label": "obj-y"
+    },
+    {
+      "from": "J1",
+      "to": "A2",
+      "label": "obj-y"
+    },
+    {
+      "from": "J1",
+      "to": "B1",
+      "label": "obj-y"
+    },
+    {
+      "from": "J1",
+      "to": "C1",
+      "label": "obj-$(CONFIG_NET)"
+    },
+    {
+      "from": "J1",
+      "to": "D1",
+      "label": "obj-m"
+    }
+  ],
+  "history": [],
+  "draft": {
+    "by": "code",
+    "unreviewed": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J"
+    ],
+    "coverage": {
+      "kind": "source_tree",
+      "files": 40,
+      "covered": 40,
+      "anchored": 39,
+      "left": [],
+      "left_dirs": 0,
+      "aside": []
+    }
+  },
+  "overview": {
+    "kind": "source_tree",
+    "files": 40,
+    "directories": 41,
+    "tree": {
+      ".": [
+        "Kbuild",
+        "Makefile",
+        "README"
+      ],
+      "Documentation": [
+        "index.rst"
+      ],
+      "Documentation/admin": [
+        "guide.rst"
+      ],
+      "LICENSES": [],
+      "LICENSES/preferred": [
+        "GPL-2.0"
+      ],
+      "drivers": [
+        "Makefile"
+      ],
+      "drivers/vendor": [
+        "device.c"
+      ],
+      "extra00": [
+        "notes.txt"
+      ],
+      "extra01": [
+        "notes.txt"
+      ],
+      "extra02": [
+        "notes.txt"
+      ],
+      "extra03": [
+        "notes.txt"
+      ],
+      "extra04": [
+        "notes.txt"
+      ],
+      "extra05": [
+        "notes.txt"
+      ],
+      "extra06": [
+        "notes.txt"
+      ],
+      "extra07": [
+        "notes.txt"
+      ],
+      "extra08": [
+        "notes.txt"
+      ],
+      "extra09": [
+        "notes.txt"
+      ],
+      "extra10": [
+        "notes.txt"
+      ],
+      "extra11": [
+        "notes.txt"
+      ],
+      "extra12": [
+        "notes.txt"
+      ],
+      "extra13": [
+        "notes.txt"
+      ],
+      "extra14": [
+        "notes.txt"
+      ],
+      "extra15": [
+        "notes.txt"
+      ],
+      "extra16": [
+        "notes.txt"
+      ],
+      "extra17": [
+        "notes.txt"
+      ],
+      "extra18": [
+        "notes.txt"
+      ],
+      "extra19": [
+        "notes.txt"
+      ],
+      "extra20": [
+        "notes.txt"
+      ],
+      "extra21": [
+        "notes.txt"
+      ],
+      "extra22": [
+        "notes.txt"
+      ],
+      "include": [],
+      "include/linux": [
+        "kernel.h"
+      ],
+      "init": [
+        "Kconfig",
+        "main.c"
+      ],
+      "kernel": [
+        "Makefile",
+        "fork.c"
+      ],
+      "mm": [
+        "README"
+      ],
+      "net": [],
+      "net/ipv4": [
+        "ip.c"
+      ],
+      "new-subsystem": [],
+      "new-subsystem/dir": [],
+      "new-subsystem/dir/next": [
+        "test.c"
+      ],
+      "rust": [],
+      "rust/kernel": [
+        "lib.rs"
+      ]
+    }
+  }
+}
+== Documentation fr
+{
+  "schema": 2,
+  "project": "kernel",
+  "repo": "<repo>",
+  "root": "Documentation",
+  "version": "Ébauche",
+  "summary": "L’arborescence contient 2 fichiers et 1 sous-dossiers. Les liens indiquent les règles Kbuild. Ouvrez un dossier pour l’explorer.",
+  "lanes": [
+    {
+      "id": "tree",
+      "label": "Arborescence"
+    }
+  ],
+  "stages": [
+    {
+      "id": "A",
+      "name": "admin",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "A1",
+          "title": "admin",
+          "what": "Fichiers dans ce groupe · 1",
+          "folders": [
+            "admin"
+          ],
+          "files": 1,
+          "code": [
+            "admin/guide.rst"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Fichiers à la racine",
+      "parallel": true,
+      "main": false,
+      "lane": "tree",
+      "nodes": [
+        {
+          "id": "B1",
+          "title": "Fichiers à la racine",
+          "what": "Fichiers dans ce groupe · 1",
+          "folders": [],
+          "files": 1,
+          "code": [
+            "index.rst"
+          ]
+        }
+      ]
+    }
+  ],
+  "start": "A1",
+  "modules": [],
+  "links": [],
+  "history": [],
+  "draft": {
+    "by": "code",
+    "unreviewed": [
+      "A",
+      "B"
+    ],
+    "coverage": {
+      "kind": "source_tree",
+      "files": 2,
+      "covered": 2,
+      "anchored": 2,
+      "left": [],
+      "left_dirs": 0,
+      "aside": []
+    }
+  },
+  "overview": {
+    "kind": "source_tree",
+    "files": 2,
+    "directories": 1,
+    "tree": {
+      ".": [
+        "index.rst"
+      ],
+      "admin": [
+        "guide.rst"
+      ]
+    }
+  }
+}
+== drivers en
+none

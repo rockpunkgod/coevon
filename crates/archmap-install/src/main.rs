@@ -12,6 +12,12 @@ use std::{
 
 const MARKER: &str = "ARCHMAP-RUST-INSTALL/1\n";
 const CBM: &str = "tools/cbm-0.9.0/codebase-memory-mcp.exe";
+/// The `coevon` command on PATH: a copy of this manager in its own folder, so that folder exposes nothing else. It
+/// runs the selected release's CLI, so agent settings that name it keep working after upgrades and rollbacks.
+const ENTRY_DIR: &str = "bin";
+const ENTRY_NAME: &str = "coevon.exe";
+/// Tells the CLI which stable path started it, for `mcp-config` to print instead of a release folder.
+const ENTRY_VAR: &str = "COEVON_ENTRY";
 /// Where shortcuts take their icon from: the selected release's own icon, kept beside the launcher, so a shortcut always
 /// shows the icon of what it opens. The window keeps it too when it starts (`win/Model/InstallIcon.cs`).
 const ICON: &str = "Coevon.ico";
@@ -61,6 +67,44 @@ fn atomic(path: &Path, data: &[u8]) -> R<()> {
     temp.as_file().sync_all()?;
     temp.persist(path)?;
     Ok(())
+}
+/// Puts a copy of this manager at `path`; fails rather than replace anything already there.
+fn copy_self(path: &Path) -> R<()> {
+    let mut tmp =
+        tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing destination directory")?)?;
+    std::io::copy(&mut File::open(std::env::current_exe()?)?, &mut tmp)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist_noclobber(path)?;
+    Ok(())
+}
+/// The installation this program belongs to when it runs as `<root>\bin\coevon.exe`, the `coevon` command.
+fn entry_root(exe: &Path) -> Option<PathBuf> {
+    let bin = exe.parent()?;
+    let root = bin.parent()?;
+    (exe.file_name()?.to_str()?.eq_ignore_ascii_case(ENTRY_NAME)
+        && bin.file_name()?.to_str()?.eq_ignore_ascii_case(ENTRY_DIR)
+        && root.join("archmap-rust.root").is_file())
+    .then(|| root.to_owned())
+}
+/// While the `coevon` command waits for the CLI, Ctrl+C is the CLI's to handle: the console sends it to both, and the
+/// command must not return to the prompt while the CLI is still writing. A handler (unlike ignoring the signal) is not
+/// inherited by the CLI.
+fn leave_ctrl_c_to_the_cli() {
+    #[cfg(windows)]
+    {
+        unsafe extern "system" fn handled(_event: u32) -> i32 {
+            1
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetConsoleCtrlHandler(
+                handler: Option<unsafe extern "system" fn(u32) -> i32>,
+                add: i32,
+            ) -> i32;
+        }
+        // SAFETY: registers a handler that only returns TRUE; it lives for the whole process.
+        unsafe { SetConsoleCtrlHandler(Some(handled), 1) };
+    }
 }
 /// Copies a release's icon to where shortcuts take theirs from, when it is not there already, and tells Windows to show
 /// icons again. A release without an icon leaves it as it was. Whether anything was written.
@@ -221,11 +265,9 @@ impl Install {
         // format 1. Both product binaries and all app assets are release-local.
         let launcher = self.root.join("Coevon.exe");
         if !launcher.exists() {
-            let mut tmp = tempfile::NamedTempFile::new_in(&self.root)?;
-            std::io::copy(&mut File::open(std::env::current_exe()?)?, &mut tmp)?;
-            tmp.as_file().sync_all()?;
-            tmp.persist_noclobber(launcher)?;
+            copy_self(&launcher)?;
         }
+        self.place_entry()?;
         if prev.as_ref().is_none_or(|a| a.current != id) {
             self.save(&Active {
                 current: id.into(),
@@ -233,6 +275,23 @@ impl Install {
             })?;
         }
         Ok(())
+    }
+    /// `<root>\bin\coevon.exe`, created once like the launcher. Windows ignores case, so the command cannot sit beside
+    /// `Coevon.exe` in the root, and a folder of its own is what an installer adds to PATH.
+    fn place_entry(&self) -> R<()> {
+        let folder = self.root.join(ENTRY_DIR);
+        fs::create_dir_all(&folder)?;
+        if dunce::canonicalize(&folder)? != folder {
+            return Err("Redirected command directory".into());
+        }
+        let entry = folder.join(ENTRY_NAME);
+        if !entry.exists() {
+            copy_self(&entry)?;
+        }
+        Ok(())
+    }
+    fn entry(&self) -> PathBuf {
+        self.root.join(ENTRY_DIR).join(ENTRY_NAME)
     }
     fn rollback(&self) -> R<()> {
         let _lease = self.lock()?;
@@ -246,6 +305,16 @@ impl Install {
         })
     }
     fn launch(&self, cli: bool, args: &[OsString]) -> R<ExitCode> {
+        let mut cmd = self.command(cli, args)?;
+        if cli {
+            let exit = cmd.status()?.code().unwrap_or(1);
+            return Ok(ExitCode::from(u8::try_from(exit).unwrap_or(1)));
+        }
+        cmd.spawn()?;
+        Ok(ExitCode::SUCCESS)
+    }
+    /// The selected release's CLI or window, checked against its manifest, with the arguments and environment it gets.
+    fn command(&self, cli: bool, args: &[OsString]) -> R<Command> {
         let (p, m) = self.release(&self.active()?.current)?;
         let modern = m.files.contains_key("coevon.exe");
         let parts: &[&str] = match (modern, cli) {
@@ -279,17 +348,23 @@ impl Install {
         if m.files.contains_key(CBM) {
             cmd.env("ARCHMAP_CBM", package::checked_file(&p, CBM)?);
         }
-        if cli {
-            let exit = cmd.status()?.code().unwrap_or(1);
-            return Ok(ExitCode::from(u8::try_from(exit).unwrap_or(1)));
+        let entry = self.entry();
+        if cli && entry.is_file() {
+            cmd.env(ENTRY_VAR, entry);
         }
-        cmd.spawn()?;
-        Ok(ExitCode::SUCCESS)
+        Ok(cmd)
     }
 }
 fn run() -> R<ExitCode> {
-    let args = Args::parse();
     let exe = std::env::current_exe()?;
+    // As the `coevon` command every argument belongs to the CLI, so none is parsed here.
+    if let Some(root) = entry_root(&exe) {
+        let install = Install::open(&root, false)?;
+        let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+        leave_ctrl_c_to_the_cli();
+        return install.launch(true, &args);
+    }
+    let args = Args::parse();
     let home = exe.parent().ok_or("Invalid manager location")?;
     let installed = home.join("archmap-rust.root").is_file();
     let root = match args.root {
@@ -366,6 +441,107 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    /// A release folder with the files `load` requires, each holding its own name.
+    fn release_package(dir: &Path) -> (String, Manifest) {
+        let mut m = Manifest {
+            format: 1,
+            release: "test".into(),
+            files: BTreeMap::new(),
+        };
+        for name in [
+            "coevon.exe",
+            "coevon-desktop.exe",
+            "coevon-desktop.dll",
+            "coevon-host.exe",
+            "third-party/dependencies.json",
+        ] {
+            let file = dir.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, name).unwrap();
+            m.files.insert(name.into(), hash(&file).unwrap());
+        }
+        fs::write(
+            dir.join("manifest.json"),
+            serde_json::to_vec_pretty(&m).unwrap(),
+        )
+        .unwrap();
+        load(dir).unwrap()
+    }
+
+    #[test]
+    fn only_bin_coevon_in_an_installation_is_the_coevon_command() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("archmap-rust.root"), MARKER).unwrap();
+        let r = root.path();
+        assert_eq!(
+            entry_root(&r.join("bin").join("coevon.exe")).as_deref(),
+            Some(r)
+        );
+        assert_eq!(
+            entry_root(&r.join("Bin").join("Coevon.EXE")).as_deref(),
+            Some(r),
+            "Windows names ignore case"
+        );
+        assert_eq!(entry_root(&r.join("Coevon.exe")), None, "the launcher");
+        assert_eq!(entry_root(&r.join("bin").join("coevon-install.exe")), None);
+        assert_eq!(
+            entry_root(&r.join("releases").join("abc").join("coevon.exe")),
+            None,
+            "the release's own CLI"
+        );
+        let elsewhere = tempfile::tempdir().unwrap();
+        assert_eq!(
+            entry_root(&elsewhere.path().join("bin").join("coevon.exe")),
+            None,
+            "not an installation"
+        );
+    }
+
+    #[test]
+    fn install_places_the_coevon_command_which_runs_the_selected_cli() {
+        let package = tempfile::tempdir().unwrap();
+        let (id, m) = release_package(package.path());
+        let root = tempfile::tempdir().unwrap();
+        let install = Install::open(root.path(), true).unwrap();
+        install.install(package.path(), &id, &m).unwrap();
+        let entry = install.root.join("bin").join("coevon.exe");
+        let own = fs::read(std::env::current_exe().unwrap()).unwrap();
+        assert_eq!(fs::read(&entry).unwrap(), own);
+        assert_eq!(fs::read(install.root.join("Coevon.exe")).unwrap(), own);
+        assert_eq!(entry_root(&entry).as_ref(), Some(&install.root));
+
+        let cmd = install.command(true, &["map".into(), ".".into()]).unwrap();
+        assert_eq!(
+            Path::new(cmd.get_program()),
+            install.root.join("releases").join(&id).join("coevon.exe")
+        );
+        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["map", "."]);
+        let entry_var = cmd
+            .get_envs()
+            .find(|(k, _)| *k == ENTRY_VAR)
+            .and_then(|(_, v)| v);
+        assert_eq!(entry_var.map(Path::new), Some(entry.as_path()));
+        let window = install.command(false, &[]).unwrap();
+        assert!(
+            window.get_envs().all(|(k, _)| k != ENTRY_VAR),
+            "the window starts as before"
+        );
+
+        // Installing again keeps an existing command, as it keeps the launcher.
+        fs::write(&entry, b"kept").unwrap();
+        install.install(package.path(), &id, &m).unwrap();
+        assert_eq!(fs::read(&entry).unwrap(), b"kept");
+        fs::remove_file(&entry).unwrap();
+        assert!(
+            install
+                .command(true, &[])
+                .unwrap()
+                .get_envs()
+                .all(|(k, _)| k != ENTRY_VAR),
+            "no command, no entry path"
+        );
+    }
 
     #[test]
     fn the_shortcut_icon_follows_the_selected_release() {

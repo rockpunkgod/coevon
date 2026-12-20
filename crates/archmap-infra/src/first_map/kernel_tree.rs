@@ -1,5 +1,8 @@
 //! A Linux checkout can have tens of thousands of translation units. Start with
 //! the source tree and Kbuild membership, then index a chosen subsystem in detail.
+//!
+//! The same folder overview serves any tree too large to read in detail, or
+//! with no code the reader reads: grouped by top-level folder, without Kbuild.
 use super::{settle, Input, Words, MAX_CODE, MAX_STAGES, MAX_STEPS};
 use crate::{git, map_code, Workspace};
 use serde_json::{json, Value};
@@ -11,6 +14,15 @@ use std::{
 };
 
 type Tree = BTreeMap<String, Vec<String>>;
+
+/// Which overview a tree gets.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A Linux kernel tree or a folder of one: subsystems grouped at the top, Kbuild's rules as links.
+    Kernel { top: bool },
+    /// Any other tree: its top-level folders in groups, listed by the code reader's rules.
+    Folders,
+}
 
 // Bound the expensive function graph. A small, code-bearing folder such as
 // net/ipv4 goes through the normal reader, even inside a large checkout.
@@ -48,7 +60,7 @@ fn insert(tree: &mut Tree, file: &str) {
     }
 }
 
-fn inventory(ws: &Workspace, cancel: &AtomicBool) -> Result<Tree, String> {
+fn inventory(ws: &Workspace, kind: Kind, cancel: &AtomicBool) -> Result<Tree, String> {
     let mut tree = Tree::from([(".".to_owned(), Vec::new())]);
     if ws.repo.join(".git").exists() {
         // Git knows both spellings of names that collide on case-insensitive
@@ -83,6 +95,13 @@ fn inventory(ws: &Workspace, cancel: &AtomicBool) -> Result<Tree, String> {
                     continue;
                 }
                 let ty = entry.file_type().map_err(|e| e.to_string())?;
+                // Any other tree is listed as the code reader lists a folder outside Git: without caches, installed
+                // packages and build output.
+                if kind == Kind::Folders
+                    && crate::evidence::left_out(&entry.file_name().to_string_lossy(), ty.is_dir())
+                {
+                    continue;
+                }
                 let path = entry.path();
                 if ty.is_dir() {
                     dirs.push(path);
@@ -243,7 +262,27 @@ pub(super) fn subsystem(source: &Path, input: &mut Input) {
     input.definitions.retain(|f| !tools.contains(&f.file));
 }
 
-fn anchors(dir: &str, tree: &Tree, valid: &mut dyn FnMut(&str) -> bool) -> Vec<String> {
+/// Files that say what a folder of any project is and how it is built.
+const LANDMARKS: [&str; 16] = [
+    "README.md",
+    "README",
+    "README.rst",
+    "README.txt",
+    "Makefile",
+    "CMakeLists.txt",
+    "Cargo.toml",
+    "package.json",
+    "pyproject.toml",
+    "setup.py",
+    "go.mod",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "meson.build",
+    "BUILD.bazel",
+];
+
+fn anchors(dir: &str, tree: &Tree, kind: Kind, valid: &mut dyn FnMut(&str) -> bool) -> Vec<String> {
     let files = &tree[dir];
     let prefix = if dir == "." {
         String::new()
@@ -251,10 +290,16 @@ fn anchors(dir: &str, tree: &Tree, valid: &mut dyn FnMut(&str) -> bool) -> Vec<S
         format!("{dir}/")
     };
     let mut code = Vec::new();
-    if dir == "init" && valid("init/main.c:start_kernel") {
+    let kernel = matches!(kind, Kind::Kernel { .. });
+    if kernel && dir == "init" && valid("init/main.c:start_kernel") {
         code.push("init/main.c:start_kernel".to_owned());
     }
-    for key in ["Kbuild", "Makefile", "Kconfig", "README", "index.rst"] {
+    let landmarks: &[&str] = if kernel {
+        &["Kbuild", "Makefile", "Kconfig", "README", "index.rst"]
+    } else {
+        &LANDMARKS
+    };
+    for key in landmarks {
         if files.binary_search_by(|x| x.as_str().cmp(key)).is_ok() {
             let path = format!("{prefix}{key}");
             if valid(&path) {
@@ -262,10 +307,14 @@ fn anchors(dir: &str, tree: &Tree, valid: &mut dyn FnMut(&str) -> bool) -> Vec<S
             }
         }
     }
-    if let Some(file) = files
-        .iter()
-        .find(|s| s.ends_with(".c") || s.ends_with(".rs"))
-    {
+    let first_code = |s: &&String| {
+        if kernel {
+            s.ends_with(".c") || s.ends_with(".rs")
+        } else {
+            crate::facts::is_source_file(s)
+        }
+    };
+    if let Some(file) = files.iter().find(first_code) {
         let path = format!("{prefix}{file}");
         if !code.contains(&path) && valid(&path) {
             code.push(path);
@@ -297,7 +346,8 @@ pub(super) fn overview(
         return Ok(None);
     };
     let top = ws.source == kernel_root;
-    let tree = inventory(ws, cancel)?;
+    let kind = Kind::Kernel { top };
+    let tree = inventory(ws, kind, cancel)?;
     let files: usize = tree.values().map(Vec::len).sum();
     if files == 0
         || (!top
@@ -308,13 +358,53 @@ pub(super) fn overview(
     {
         return Ok(None);
     }
+    draw(ws, project, lang, cancel, progress, kind, tree)
+}
+
+/// The folder overview of any tree, however large or small (see `first_map::folder_overview`). A folder with no files
+/// has none.
+pub(super) fn folders(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(&'static str) + Sync),
+) -> Result<Value, String> {
+    cancelled(cancel)?;
+    let kind = match ws.source.ancestors().find(|dir| kernel(dir)) {
+        Some(root) => Kind::Kernel {
+            top: ws.source == root,
+        },
+        None => Kind::Folders,
+    };
+    let tree = inventory(ws, kind, cancel)?;
+    draw(ws, project, lang, cancel, progress, kind, tree)?
+        .ok_or_else(|| Words::new(lang).say("overview-empty-folder", &[]))
+}
+
+fn draw(
+    ws: &Workspace,
+    project: &str,
+    lang: &str,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(&'static str) + Sync),
+    kind: Kind,
+    tree: Tree,
+) -> Result<Option<Value>, String> {
+    let files: usize = tree.values().map(Vec::len).sum();
+    if files == 0 {
+        return Ok(None);
+    }
     let mut counts = BTreeMap::<&str, usize>::new();
     for (dir, names) in &tree {
         *counts.entry(dir.split('/').next().unwrap()).or_default() += names.len();
     }
     let words = Words::new(lang);
     let mut valid = settle::validator(&ws.source)?;
-    let membership = rules(&ws.source);
+    let (top, membership) = match kind {
+        Kind::Kernel { top } => (top, rules(&ws.source)),
+        Kind::Folders => (false, BTreeMap::new()),
+    };
     let mut stages = Vec::new();
     let mut targets = Vec::new();
     let mut anchored = 0;
@@ -330,7 +420,7 @@ pub(super) fn overview(
             let count: usize = chunk.iter().map(|d| counts[d.as_str()]).sum();
             for dir in chunk {
                 if code.len() < MAX_CODE {
-                    code.extend(anchors(dir, &tree, &mut valid));
+                    code.extend(anchors(dir, &tree, kind, &mut valid));
                 }
             }
             code.truncate(MAX_CODE);
@@ -374,10 +464,14 @@ pub(super) fn overview(
         root.push('.');
     }
     let unreviewed: Vec<_> = stages.iter().map(|s| &s["id"]).collect();
+    let summary = match kind {
+        Kind::Kernel { .. } => "overview-summary",
+        Kind::Folders => "overview-summary-folders",
+    };
     let map = json!({
         "schema":2, "project":project,"repo":ws.repo,"root":root,
         "version":words.say("first-map-version", &[]),
-        "summary":words.say("overview-summary",&[("files",(files as i64).into()),("dirs",((tree.len()-1) as i64).into())]),
+        "summary":words.say(summary,&[("files",(files as i64).into()),("dirs",((tree.len()-1) as i64).into())]),
         "lanes":[{"id":"tree","label":words.say("overview-lane",&[])}],
         "stages":stages,"start":"A1","modules":[],"links":links,"history":[],
         "draft":{"by":"code","unreviewed":unreviewed,"coverage":{"kind":"source_tree","files":files,"covered":files,"anchored":anchored,"left":[],"left_dirs":0,"aside":[]}},
@@ -446,6 +540,170 @@ mod tests {
         assert_eq!(
             overview(&ws, "kernel", "en", &cancel, &|_| ()).unwrap_err(),
             "CANCELLED"
+        );
+    }
+
+    /// A kernel tree with every kind of folder the kernel overview treats differently.
+    fn kernel_fixture(repo: &Path) {
+        let mut files = vec![
+            (
+                "Kbuild".to_owned(),
+                "obj-y += init/ kernel/ mm/\nobj-$(CONFIG_NET) += net/ # ghost/\nobj-m += drivers/\n"
+                    .to_owned(),
+            ),
+            ("Makefile".into(), "VERSION = 7\n".into()),
+            ("README".into(), "Linux\n".into()),
+            ("init/main.c".into(), "void start_kernel(void) {}\n".into()),
+            ("init/Kconfig".into(), "config INIT\n".into()),
+            ("kernel/fork.c".into(), "void fork_task(void) {}\n".into()),
+            ("kernel/Makefile".into(), "obj-y += fork.o\n".into()),
+            (
+                "include/linux/kernel.h".into(),
+                "void start_kernel(void);\n".into(),
+            ),
+            ("drivers/Makefile".into(), "obj-y += vendor/\n".into()),
+            ("drivers/vendor/device.c".into(), "void probe(void) {}\n".into()),
+            ("net/ipv4/ip.c".into(), "void receive(void) {}\n".into()),
+            ("mm/README".into(), "memory\n".into()),
+            ("rust/kernel/lib.rs".into(), "pub fn f() {}\n".into()),
+            ("LICENSES/preferred/GPL-2.0".into(), "license\n".into()),
+            ("Documentation/index.rst".into(), "docs\n".into()),
+            ("Documentation/admin/guide.rst".into(), "guide\n".into()),
+            (
+                "new-subsystem/dir/next/test.c".into(),
+                "void work(void) {}\n".into(),
+            ),
+        ];
+        for i in 0..23 {
+            files.push((format!("extra{i:02}/notes.txt"), format!("{i}\n")));
+        }
+        for (file, text) in files {
+            let path = repo.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+    }
+
+    fn shown(map: Option<Value>) -> String {
+        match map {
+            None => "none".into(),
+            Some(mut map) => {
+                map["repo"] = "<repo>".into();
+                serde_json::to_string_pretty(&map).unwrap()
+            }
+        }
+    }
+
+    /// The kernel overview is what it was before the overview served any tree: `kernel_golden.txt` was written by the
+    /// kernel-only code from this same fixture.
+    #[test]
+    fn the_kernel_overview_is_unchanged_byte_for_byte() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = dunce::canonicalize(tmp.path()).unwrap();
+        kernel_fixture(&repo);
+        let cancel = AtomicBool::new(false);
+        let mut out = String::new();
+        let mut any_tree = String::new();
+        for (sub, lang) in [
+            (".", "en"),
+            (".", "zh-CN"),
+            ("Documentation", "fr"),
+            ("drivers", "en"),
+        ] {
+            let ws = Workspace {
+                repo: repo.clone(),
+                source: dunce::canonicalize(repo.join(sub)).unwrap(),
+            };
+            let map = overview(&ws, "kernel", lang, &cancel, &|_| ()).unwrap();
+            out.push_str(&format!("== {sub} {lang}\n{}\n", shown(map.clone())));
+            // Asked for any tree, a kernel tree gets the same kernel overview.
+            if map.is_some() {
+                let any = folders(&ws, "kernel", lang, &cancel, &|_| ()).unwrap();
+                any_tree.push_str(&format!("== {sub} {lang}\n{}\n", shown(Some(any))));
+            }
+        }
+        let golden = include_str!("kernel_golden.txt").replace("\r\n", "\n");
+        assert!(out == golden, "the kernel overview changed:\n{out}");
+        let without_detail: String = golden
+            .split("== ")
+            .filter(|part| !part.is_empty() && !part.starts_with("drivers"))
+            .map(|part| format!("== {part}"))
+            .collect();
+        assert!(any_tree == without_detail, "{any_tree}");
+    }
+
+    fn doc_node<'a>(map: &'a Value, title: &str) -> &'a Value {
+        map["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|s| s["nodes"].as_array().unwrap())
+            .find(|n| n["title"] == title)
+            .unwrap_or_else(|| panic!("no step {title}: {map:#}"))
+    }
+
+    #[test]
+    fn any_tree_gets_a_folder_overview_listed_by_the_readers_rules() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = dunce::canonicalize(tmp.path()).unwrap();
+        for (file, text) in [
+            ("README.md", "# Shop\n"),
+            ("Cargo.toml", "[package]\n"),
+            ("src/main.rs", "fn main() {}\n"),
+            ("src/orders/mod.rs", "pub fn create() {}\n"),
+            ("web/package.json", "{}\n"),
+            ("web/app.ts", "export function run() {}\n"),
+            ("docs/guide/intro.md", "intro\n"),
+            ("node_modules/left/index.js", "module.exports = 1;\n"),
+            ("build/out.txt", "built\n"),
+            ("tools/gen.py", "def gen():\n    pass\n"),
+            ("tools/build/made.py", "def made():\n    pass\n"),
+        ] {
+            let path = repo.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let ws = Workspace {
+            repo: repo.clone(),
+            source: repo.clone(),
+        };
+        let cancel = AtomicBool::new(false);
+        let map = folders(&ws, "shop", "en", &cancel, &|_| ()).unwrap();
+        // Installed packages and build output are left out, as the reader leaves them out of a folder outside Git.
+        assert_eq!(map["overview"]["files"], 8, "{map:#}");
+        let tree = &map["overview"]["tree"];
+        assert!(tree.get("node_modules").is_none() && tree.get("node_modules/left").is_none());
+        assert!(tree.get("build").is_none() && tree.get("tools/build").is_none());
+        assert_eq!(tree["tools"], json!(["gen.py"]));
+        let tools = doc_node(&map, "tools");
+        assert_eq!(tools["code"], json!(["tools/gen.py"]));
+        assert_eq!(
+            doc_node(&map, "docs")["code"],
+            json!(["docs/guide/intro.md"])
+        );
+        assert_eq!(map["links"], json!([]));
+        assert!(!map["summary"].as_str().unwrap().contains("Kbuild"));
+        let doc: archmap_core::MapDocument = serde_json::from_value(map.clone()).unwrap();
+        let src = doc.nodes().find(|n| n.title == "src").unwrap();
+        assert_eq!(src.code, ["src/main.rs"]);
+        let web = doc.nodes().find(|n| n.title == "web").unwrap();
+        assert_eq!(web.code, ["web/package.json", "web/app.ts"]);
+        let top = doc
+            .nodes()
+            .find(|n| n.extra["folders"] == json!([]))
+            .unwrap();
+        assert_eq!(top.code, ["README.md", "Cargo.toml"]);
+        assert!(crate::check::problems(&doc, &repo, &repo)
+            .unwrap()
+            .is_empty());
+        let empty = tempfile::tempdir().unwrap();
+        let ws = Workspace {
+            repo: dunce::canonicalize(empty.path()).unwrap(),
+            source: dunce::canonicalize(empty.path()).unwrap(),
+        };
+        assert_eq!(
+            folders(&ws, "empty", "en", &cancel, &|_| ()).unwrap_err(),
+            Words::new("en").say("overview-empty-folder", &[])
         );
     }
 }

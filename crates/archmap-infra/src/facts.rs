@@ -3,6 +3,9 @@ mod functions;
 mod handoffs;
 pub use handoffs::{HandoffEdge, HandoffEvidence, HandoffSite};
 mod manifest;
+// The pinned reader on macOS and Linux; its pure parts are tested everywhere.
+#[cfg(any(not(windows), test))]
+mod reader;
 mod relations;
 mod rust_calls;
 mod unreadable;
@@ -24,8 +27,15 @@ use std::{
     time::{Duration, Instant},
 };
 use tempfile::TempDir;
-pub(crate) use unreadable::parsed as is_source_file;
+/// Whether the code reader reads a file as code, by its extension.
+pub use unreadable::parsed as is_source_file;
+#[cfg(windows)]
 const CBM_SHA: &str = "sha256:9a205fa5ae759fbc866bfe1554f0c05a303be9ae6e0a00f94d875dc0c25e0680";
+/// The one-line installer for macOS and Linux, which also brings the pinned reader.
+#[cfg(not(windows))]
+pub use reader::INSTALL as INSTALL_COMMAND;
+#[cfg(not(windows))]
+pub(crate) use reader::PIN;
 const MAX_ROWS: u64 = 100_000;
 /// Inputs identify the selected SDK. CBM never runs the driver or consumes its compile flags.
 pub struct BuildContext([PathBuf; 2]);
@@ -49,6 +59,51 @@ impl BuildContext {
         Ok(digest(&packed(&json!(files))))
     }
 }
+/// A code reader found to be the build Coevon pins, and allowed to run. Checking hashes the whole reader (270 MB), so a
+/// command that reads the code once can check it while it does other things and read with it later.
+#[derive(Clone, Debug)]
+pub struct Reader {
+    path: PathBuf,
+}
+
+impl Reader {
+    /// Whether `binary` is the pinned reader and can run. The errors are the ones `Index::refresh` gives.
+    pub fn check(binary: &Path) -> Result<Self, String> {
+        #[cfg(windows)]
+        {
+            if !binary.is_absolute() || matches!(binary.try_exists(), Ok(false)) {
+                return Err("ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0".into());
+            }
+            if digest_file(binary).as_deref() != Ok(CBM_SHA) {
+                return Err("ENGINE_ERROR: cannot verify the installed code reader".into());
+            }
+        }
+        #[cfg(not(windows))]
+        reader::check(binary)?;
+        Ok(Self {
+            path: binary.to_path_buf(),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// What a failed `check` means for a person: what to do to get the reader. On macOS and Linux the check already
+    /// says it in their words, after its code; on Windows the reader comes with the program, so it is reinstalled.
+    pub fn problem(error: &str) -> String {
+        #[cfg(not(windows))]
+        if let Some((_, words)) = error
+            .split_once(": ")
+            .filter(|(code, _)| code.starts_with("ENGINE_"))
+        {
+            return words.to_owned();
+        }
+        let _ = error;
+        crate::i18n::say("code-facts-code-reading-component-installed", &[])
+    }
+}
+
 pub struct Index {
     /// Repository paths in listing order, with the content hash used to share local parses.
     manifest: std::collections::BTreeMap<String, String>,
@@ -69,24 +124,37 @@ pub struct Index {
     snapshot: Snapshot,
     /// The private copy the reader read instead of the folder, when it crashed on a file there (see `unreadable`).
     copy: Option<TempDir>,
+    /// Whether the code is checked to be unchanged only at the end, by the command (see `read_once`).
+    checked_at_end: bool,
 }
 impl Index {
+    /// The code reader to use: `COEVON_CBM`, then `ARCHMAP_CBM`, then the one installed with this program. On macOS and
+    /// Linux that is in `tools` beside the program or under `../share/coevon` (see `reader`); when there is none, the
+    /// place it belongs, so the error names it.
     pub fn installed() -> PathBuf {
-        std::env::var_os("COEVON_CBM")
+        let named = std::env::var_os("COEVON_CBM")
             .filter(|path| !path.is_empty())
             .or_else(|| std::env::var_os("ARCHMAP_CBM").filter(|path| !path.is_empty()))
-            .map(PathBuf::from)
-            .or_else(|| {
-                let exe = std::env::current_exe().ok()?;
-                let path = exe
-                    .parent()?
-                    .join("tools/cbm-0.9.0/codebase-memory-mcp.exe");
-                path.is_file().then_some(path)
-            })
-            .unwrap_or_else(|| {
-                PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-                    .join("ArchMap/tools/cbm-0.9.0/codebase-memory-mcp.exe")
-            })
+            .map(PathBuf::from);
+        #[cfg(windows)]
+        {
+            named
+                .or_else(|| {
+                    let exe = std::env::current_exe().ok()?;
+                    let path = exe
+                        .parent()?
+                        .join("tools/cbm-0.9.0/codebase-memory-mcp.exe");
+                    path.is_file().then_some(path)
+                })
+                .unwrap_or_else(|| {
+                    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+                        .join("ArchMap/tools/cbm-0.9.0/codebase-memory-mcp.exe")
+                })
+        }
+        #[cfg(not(windows))]
+        {
+            named.unwrap_or_else(reader::installed)
+        }
     }
     pub fn refresh(binary: &Path, ws: &Workspace) -> Result<Self, String> {
         Self::refresh_with_context(binary, ws, None)
@@ -96,7 +164,8 @@ impl Index {
         ws: &Workspace,
         build: Option<BuildContext>,
     ) -> Result<Self, String> {
-        Self::refresh_controlled(binary, ws, build, Arc::default())
+        // The program's own flag: never raised on Windows; on macOS and Linux Ctrl-C raises it (see `cancel`).
+        Self::refresh_controlled(binary, ws, build, crate::cancel::flag())
     }
     pub fn refresh_controlled(
         binary: &Path,
@@ -119,12 +188,45 @@ impl Index {
             return Err("CANCELLED".into());
         }
         progress("listing");
-        if !binary.is_absolute() || matches!(binary.try_exists(), Ok(false)) {
-            return Err("ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0".into());
+        let reader = Reader::check(binary)?;
+        Self::read_with(
+            &|| Ok(reader.clone()),
+            ws,
+            build,
+            cancel,
+            progress,
+            false,
+            None,
+        )
+    }
+    /// Reads the code once, for a command that checks when it is done (`ensure_fresh`) that the code did not change
+    /// while it worked, instead of after each part of the reading as `refresh` does. `reader` gives the checked reader
+    /// (see `Reader`): it is asked for once the files are listed, so a check under way on another thread goes on
+    /// meanwhile, and nothing runs the reader before it has passed. `alongside` runs on a thread of its own while the
+    /// reader reads: it starts once the files are listed, so what it reads of them is what the final check covers.
+    pub fn read_once(
+        reader: &(dyn Fn() -> Result<Reader, String> + Sync),
+        ws: &Workspace,
+        cancel: Arc<AtomicBool>,
+        progress: &(dyn Fn(&'static str) + Sync),
+        alongside: Option<&(dyn Fn() + Sync)>,
+    ) -> Result<Self, String> {
+        if cancel.load(Ordering::Acquire) {
+            return Err("CANCELLED".into());
         }
-        if digest_file(binary).as_deref() != Ok(CBM_SHA) {
-            return Err("ENGINE_ERROR: cannot verify the installed code reader".into());
-        }
+        progress("listing");
+        Self::read_with(reader, ws, None, cancel, progress, true, alongside)
+    }
+    fn read_with(
+        reader: &(dyn Fn() -> Result<Reader, String> + Sync),
+        ws: &Workspace,
+        build: Option<BuildContext>,
+        cancel: Arc<AtomicBool>,
+        progress: &(dyn Fn(&'static str) + Sync),
+        checked_at_end: bool,
+        alongside: Option<&(dyn Fn() + Sync)>,
+    ) -> Result<Self, String> {
+        crate::timings::mark("list");
         if !ws.source.starts_with(&ws.repo) {
             return Err("WORKSPACE_MISMATCH: scope outside repository".into());
         }
@@ -140,6 +242,8 @@ impl Index {
             .transpose()
             .map_err(|e| format!("SOURCE_CHANGED: {e}"))?;
         let contents = source_identity(&ws.repo, &ws.source, config.as_deref())?;
+        let reader = reader()?;
+        let binary = reader.path();
         let cache = private_cache(&ws.repo)?;
         // CBM treats an existing directory passed as a project name as a path.
         let name = format!(
@@ -208,16 +312,41 @@ impl Index {
             cancel,
             snapshot,
             copy: None,
+            checked_at_end,
         };
+        match alongside {
+            None => index.read_code(ws, &files, &prefix, progress)?,
+            Some(work) => std::thread::scope(|scope| {
+                let side = scope.spawn(work);
+                let read = index.read_code(ws, &files, &prefix, progress);
+                if let Err(panic) = side.join() {
+                    std::panic::resume_unwind(panic);
+                }
+                read
+            })?,
+        }
+        index.checkpoint()?;
+        Ok(index)
+    }
+    /// Has the reader read the listed `files`, leaving out any it crashes on, and checks what it made.
+    fn read_code(
+        &mut self,
+        ws: &Workspace,
+        files: &[unreadable::File],
+        prefix: &str,
+        progress: &(dyn Fn(&'static str) + Sync),
+    ) -> Result<(), String> {
+        let index = self;
         // A file the reader crashes on is left out, and the rest read from a private copy without it.
-        let mut left_out = unreadable::known(&files);
+        let mut left_out = unreadable::known(files);
         if left_out.len() > unreadable::MOST_LEFT_OUT {
             return Err("ENGINE_ERROR: too many unreadable files".into());
         }
         if !left_out.is_empty() {
-            index.copy = Some(unreadable::copy_without(&ws.repo, &files, &left_out)?);
+            index.copy = Some(unreadable::copy_without(&ws.repo, files, &left_out)?);
         }
         progress("reading");
+        crate::timings::mark("index");
         let summary = loop {
             let target = match &index.copy {
                 Some(copy) => dunce::canonicalize(copy.path().join("source"))
@@ -238,7 +367,7 @@ impl Index {
                         match unreadable::find(
                             &index.binary,
                             &ws.repo,
-                            &files,
+                            files,
                             &left_out,
                             &index.cancel,
                         )? {
@@ -247,7 +376,7 @@ impl Index {
                         }
                         progress("reading");
                     }
-                    index.copy = Some(unreadable::copy_without(&ws.repo, &files, &left_out)?);
+                    index.copy = Some(unreadable::copy_without(&ws.repo, files, &left_out)?);
                     // A fresh cache, so nothing the crashed run left there is read again.
                     index.cache = private_cache(&ws.repo)?;
                     index.name = format!(
@@ -294,8 +423,18 @@ impl Index {
                 .coverage_details
                 .insert(field.into(), summary[field].clone());
         }
-        index.ensure_fresh()?;
-        Ok(index)
+        Ok(())
+    }
+    /// After each part of the reading, and of what is made from it: the code must not have changed meanwhile
+    /// (`ensure_fresh`), unless the command checks that once at its end (`read_once`); stopping is still noticed at once.
+    pub(crate) fn checkpoint(&self) -> Result<(), String> {
+        if !self.checked_at_end {
+            return self.ensure_fresh();
+        }
+        if self.cancel.load(Ordering::Acquire) {
+            return Err("CANCELLED".into());
+        }
+        Ok(())
     }
     pub fn ensure_fresh(&self) -> Result<(), String> {
         if self.cancel.load(Ordering::Acquire) {
@@ -328,6 +467,13 @@ impl Index {
     }
     pub fn matches_workspace(&self, ws: &Workspace) -> bool {
         self.repo == ws.repo && self.source == ws.source
+    }
+    /// The checkout the code was read from, and the folder read in it.
+    pub fn workspace(&self) -> Workspace {
+        Workspace {
+            repo: self.repo.clone(),
+            source: self.source.clone(),
+        }
     }
     /// Files the reader crashed on and that were left out, relative to the repository.
     pub fn unreadable(&self) -> Vec<String> {
@@ -613,7 +759,7 @@ impl Index {
             &mut additions,
         )?;
         let graph = relations::CallGraph::new(&rows, additions, self.entities()?)?;
-        self.ensure_fresh()?;
+        self.checkpoint()?;
         Ok(self.calls_cache.get_or_init(|| graph))
     }
     fn entities(&self) -> Result<&relations::Symbols, String> {
@@ -635,7 +781,7 @@ impl Index {
             &self.snapshot.root
         };
         let symbols = merge_entities(rows, parsed, root, &self.name, |f| self.includes(f))?;
-        self.ensure_fresh()?;
+        self.checkpoint()?;
         Ok(self.entities_cache.get_or_init(|| symbols))
     }
 }
@@ -810,6 +956,60 @@ fn merge_entities(
     }
     Ok(relations::Symbols::new(out))
 }
+
+/// What a failed read of the code means for a person, in the interface language: what to do about it. The window and
+/// the command line say the same; the reader's own codes and words are not for people. `None` when those words name
+/// nothing a person can act on: the caller then says `code-facts-code-couldn-t-be` and keeps the words for its log.
+pub fn plain_failure(e: &str) -> Option<String> {
+    let say = |id| crate::i18n::say(id, &[]);
+    Some(if e.starts_with("ENGINE_UNAVAILABLE") {
+        say("code-facts-code-reading-component-installed")
+    } else if e.starts_with("WORKSPACE_MISMATCH") {
+        say("code-facts-project-s-code-folder")
+    } else if e.starts_with("INDEX_STALE") {
+        say("code-facts-code-folder-has-index")
+    } else if e == "CANCELLED" {
+        say("code-facts-reading-code-was-cancelled")
+    } else if e.contains("TIMEOUT") {
+        say("code-facts-reading-code-timed-out")
+    } else if !e.starts_with(|c: char| c.is_ascii())
+        || crate::first_map::is_own_reason(e)
+        || crate::i18n::original(e) != e
+    {
+        // Already said for a person (the first map's own reasons).
+        e.to_owned()
+    } else {
+        return None;
+    })
+}
+
+#[cfg(test)]
+mod plain_failure_tests {
+    use super::plain_failure;
+    use crate::i18n::say;
+
+    #[test]
+    fn a_failed_read_is_said_without_the_readers_codes() {
+        let missing =
+            plain_failure("ENGINE_UNAVAILABLE: expected CBM Windows amd64 0.9.0").unwrap();
+        assert_eq!(
+            missing,
+            say("code-facts-code-reading-component-installed", &[])
+        );
+        assert!(!missing.contains("ENGINE_UNAVAILABLE") && !missing.contains("CBM"));
+        assert_eq!(
+            plain_failure("TIMEOUT: deadline"),
+            Some(say("code-facts-reading-code-timed-out", &[]))
+        );
+        assert_eq!(
+            plain_failure("ENGINE_ERROR: cannot verify the installed code reader"),
+            None
+        );
+        // Words already meant for a person pass through.
+        assert_eq!(plain_failure("找不到地图").as_deref(), Some("找不到地图"));
+    }
+}
+
 pub mod c_family;
 #[cfg(test)]
 mod entity_tests;
@@ -953,6 +1153,7 @@ fn regex_escaped(text: &str) -> String {
     out
 }
 
+#[cfg(windows)]
 fn private_cache(repo: &Path) -> Result<TempDir, String> {
     let mut base =
         dunce::canonicalize(std::env::temp_dir()).map_err(|e| format!("ENGINE_ERROR: {e}"))?;
@@ -973,6 +1174,102 @@ fn private_cache(repo: &Path) -> Result<TempDir, String> {
         .prefix("archmap-v31-")
         .tempdir_in(base)
         .map_err(|e| format!("ENGINE_ERROR: {e}"))
+}
+
+/// What private reading folders are named; on macOS and Linux the process id follows, then a random part.
+#[cfg(any(not(windows), test))]
+const CACHE_PREFIX: &str = "archmap-v31-";
+
+/// A private folder for one reading of the code, outside the repository. On Linux it is in the cache folder, on disk:
+/// /tmp is often memory (tmpfs), too small for a large index, and files there cannot be linked from a repository on
+/// another disk. macOS's temporary folder is the person's own and on disk already. A folder a killed run left behind is
+/// removed once it is a day old; the process id in the name keeps a running reading's folder.
+#[cfg(not(windows))]
+fn private_cache(repo: &Path) -> Result<TempDir, String> {
+    let cache = || {
+        crate::paths::cache_dir()
+            .and_then(|dir| crate::paths::private_under(&dir.join("fact-cache")))
+    };
+    let temp = || Ok(std::env::temp_dir());
+    let places: [&dyn Fn() -> Result<PathBuf, String>; 2] = if cfg!(target_os = "macos") {
+        [&temp, &cache]
+    } else {
+        [&cache, &temp]
+    };
+    let mut failure = String::from("INVALID_ARGUMENT: index cache inside worktree");
+    for place in places {
+        let base = match place().and_then(|dir| dunce::canonicalize(dir).map_err(|e| e.to_string()))
+        {
+            Ok(base) if !base.starts_with(repo) => base,
+            Ok(_) => continue,
+            Err(e) => {
+                failure = format!("ENGINE_ERROR: {e}");
+                continue;
+            }
+        };
+        sweep(&base);
+        return tempfile::Builder::new()
+            .prefix(&format!("{CACHE_PREFIX}{}-", std::process::id()))
+            .tempdir_in(base)
+            .map_err(|e| format!("ENGINE_ERROR: {e}"));
+    }
+    Err(failure)
+}
+
+/// Removes, once per folder and process, the reading folders killed runs left there (see `left_behind`).
+#[cfg(not(windows))]
+fn sweep(base: &Path) {
+    use std::os::unix::fs::MetadataExt;
+    static SWEPT: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    if !SWEPT
+        .lock()
+        .is_ok_and(|mut swept| swept.insert(base.to_owned()))
+    {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(base) else {
+        return;
+    };
+    let me = nix::unistd::geteuid().as_raw();
+    let running = |pid: u32| {
+        // Signal 0 only asks whether the process exists; EPERM means it does, under another user.
+        let pid = nix::unistd::Pid::from_raw(pid as i32);
+        !matches!(
+            nix::sys::signal::kill(pid, None),
+            Err(nix::errno::Errno::ESRCH)
+        )
+    };
+    for entry in entries.flatten() {
+        // Not following links: only a real folder of this user's is removed.
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        let age = meta.modified().ok().and_then(|t| t.elapsed().ok());
+        let name = entry.file_name();
+        if meta.is_dir() && meta.uid() == me && left_behind(&name.to_string_lossy(), age, running) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Whether a folder named so, last changed `age` ago, is a reading folder a killed run left behind: older than a day,
+/// and not of a process still running (folders from before the process id was in the name go by age alone).
+#[cfg(any(not(windows), test))]
+fn left_behind(name: &str, age: Option<Duration>, running: impl Fn(u32) -> bool) -> bool {
+    let Some(rest) = name.strip_prefix(CACHE_PREFIX) else {
+        return false;
+    };
+    if age.is_none_or(|age| age < Duration::from_secs(24 * 3600)) {
+        return false;
+    }
+    match rest
+        .split_once('-')
+        .and_then(|(pid, _)| pid.parse::<u32>().ok())
+    {
+        Some(pid) => pid != std::process::id() && !running(pid),
+        None => true,
+    }
 }
 
 fn spawn_engine(command: Command) -> std::io::Result<Box<dyn ChildWrapper>> {
@@ -1225,6 +1522,30 @@ mod supervision_tests {
         }
     }
     #[test]
+    fn only_old_reading_folders_of_no_running_process_are_left_behind() {
+        let day = Some(Duration::from_secs(24 * 3600));
+        let hour = Some(Duration::from_secs(3600));
+        let none_running = |_| false;
+        assert!(left_behind("archmap-v31-4242-AbC123", day, none_running));
+        assert!(
+            left_behind("archmap-v31-AbC123", day, none_running),
+            "old naming"
+        );
+        assert!(!left_behind("archmap-v31-4242-AbC123", hour, none_running));
+        assert!(!left_behind("archmap-v31-4242-AbC123", None, none_running));
+        assert!(!left_behind("archmap-v31-4242-AbC123", day, |pid| pid == 4242));
+        let mine = format!("archmap-v31-{}-AbC123", std::process::id());
+        assert!(!left_behind(&mine, day, none_running));
+        for other in [
+            "unreadable-cbm-0.9.0.json",
+            "archmap-v3-1-x",
+            "cbm-digest.json",
+        ] {
+            assert!(!left_behind(other, day, none_running), "{other}");
+        }
+    }
+
+    #[test]
     fn size_fields_are_independent_unsigned_counts() {
         assert_eq!(
             graph_size(&json!({"nodes":10, "edges":20})),
@@ -1341,5 +1662,30 @@ mod supervision_tests {
             );
             assert!(child.try_wait().unwrap().is_some());
         }
+    }
+
+    /// On macOS and Linux the reader runs in a process group of its own, which the terminal's Ctrl-C does not reach.
+    /// Dropping it, as a cancelled reading does while it unwinds, must end the whole group, helpers included.
+    #[cfg(unix)]
+    #[test]
+    fn dropping_the_engine_kills_its_whole_process_group() {
+        use nix::{errno::Errno, sys::signal::killpg, unistd::Pid};
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", "sleep 30 & sleep 30"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let child = spawn_engine(command).unwrap();
+        let group = Pid::from_raw(child.id() as i32);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(killpg(group, None), Ok(()), "the group runs");
+        drop(child);
+        // The helper was the shell's child: its parent's parent reaps it, which can take a moment.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while killpg(group, None) != Err(Errno::ESRCH) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(killpg(group, None), Err(Errno::ESRCH), "nothing left");
     }
 }

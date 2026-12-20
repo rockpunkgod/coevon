@@ -3594,6 +3594,8 @@ overview-choose-folder = اختر مجلدًا لفتح خريطته
 overview-folder-only = تغطي هذه الخطوة ملفات المجلد الحالي. افتح الملف من موقعه في التعليمات البرمجية.
 overview-no-index = لا تتضمن نظرة المجلدات فهرس الدوال. افتح خريطة فرعية لعرض الدوال والتغييرات.
 overview-summary = تضم الشجرة { $files } من الملفات و{ $dirs } من المجلدات الفرعية. توضح الروابط قواعد Kbuild. افتح مجلدًا لاستكشافه.
+overview-summary-folders = يضم المجلد { $files } من الملفات و{ $dirs } من المجلدات الفرعية. افتح مجلدًا لاستكشافه.
+overview-empty-folder = لا يحتوي هذا المجلد على ملفات يمكن وضعها على خريطة.
 overview-count = ملفات المجموعة · { $files }
 overview-lane = شجرة المصدر
 overview-root = ملفات الجذر
@@ -4820,3 +4822,597 @@ boundary-error-link = فشل الربط. تحقّق من Windows SDK وبيئة 
 boundary-error-process = توقفت عملية الاختبار بشكل غير متوقع
 boundary-signs = تركيبات الإشارات
 boundary-guard-count = عدد حالات فشل اختبارات الحماية { $count }. تحقّق من المدخلات المسموحة.
+
+## Command line on macOS and Linux
+paths-not-absolute = يجب أن يكون { $name } مسارًا مطلقًا (يبدأ بـ /).
+paths-no-home = تعذّر العثور على المجلد الرئيسي. عيّن HOME، أو عيّن COEVON_HOME إلى المجلد الذي يحفظ فيه Coevon ملفاته.
+paths-cannot-create = تعذّر إنشاء المجلد { $path }: { $error }
+cbm-no-build = لا يتوفر لدى Coevon قارئ كود لهذه المنصة ({ $platform })، لذا لا يمكنه قراءة الكود هنا. المنصات المدعومة: macOS (arm64 وx86_64) وLinux (x86_64 وarm64) وWindows (x64).
+cbm-missing = لم يُعثر على قارئ الكود (CBM { $platform } 0.9.0)؛ مكانه: { $path }. عيّن COEVON_CBM إلى مسار القارئ، أو أعد تشغيل أمر التثبيت: { $install }
+cbm-not-executable = لا يمكن تشغيل قارئ الكود { $path } (CBM { $platform } 0.9.0) لأنه بلا إذن تنفيذ. امنحه إذن التنفيذ بالأمر chmod +x، أو أعد تشغيل أمر التثبيت: { $install }
+cbm-unverified = الملف { $path } ليس قارئ الكود المعتمد في Coevon (CBM { $platform } 0.9.0)، لذا لم يُشغَّل حفاظًا على الأمان. إذا كان المتغير COEVON_CBM أو ARCHMAP_CBM مضبوطًا، فاحذفه أو اجعله يشير إلى القارئ المعتمد؛ وإلا فأعد تشغيل أمر التثبيت: { $install }
+open-no-browser = تعذّر فتح متصفح. افتح صفحة الخريطة في متصفح: { $path }
+
+## Shared page (the offline map build --html writes)
+viewer-app-name = خريطة البنية
+viewer-title = { $project } — خريطة البنية
+viewer-search-placeholder = ابحث في الخطوات والواجهات والملفات والدوال
+viewer-search-source-placeholder = ابحث عن أسماء الملفات أو مسارات المجلدات
+viewer-search = بحث
+viewer-keys = اختصارات لوحة المفاتيح
+viewer-pane-toggle = إظهار لوحة الخصائص أو إخفاؤها
+viewer-pane = لوحة الخصائص
+viewer-views = طرق العرض
+viewer-commands = الأوامر
+viewer-source = مجلدات المصدر
+viewer-functions = الدوال
+viewer-close = إغلاق
+viewer-splitter = تغيير عرض لوحة الخصائص
+viewer-properties = الخصائص
+viewer-pane-close = إغلاق لوحة الخصائص
+viewer-zoom-out = تصغير
+viewer-zoom = التكبير
+viewer-zoom-in = تكبير
+viewer-canvas-label = لوحة الخريطة: اسحب للتحريك، وCtrl+العجلة للتكبير
+viewer-copy-blocked = لم يسمح المتصفح بالنسخ. النص الكامل في لوحة المعاينة؛ انسخه من هناك.
+viewer-nav-toggle = توسيع شريط التنقل أو طيّه
+viewer-flow-sub = { $counts }، بترتيب التنفيذ
+viewer-graph-sub = كل الروابط بين الأقسام والخطوات والواجهات
+viewer-no-modules-yet = لم تُستورد أي واجهات بعد
+viewer-changes-sub-list = في قائمة التغييرات { $count ->
+    [zero] لا بنود
+    [one] بند واحد
+    [two] بندان
+    [few] { $count } بنود
+    [many] { $count } بندًا
+   *[other] { $count } بند
+}
+viewer-changes-sub-history = { $count ->
+    [zero] لا تغييرات حديثة
+    [one] تغيير حديث واحد
+    [two] تغييران حديثان
+    [few] { $count } تغييرات حديثة
+    [many] { $count } تغييرًا حديثًا
+   *[other] { $count } تغيير حديث
+}
+viewer-n-stages = { $count ->
+    [zero] { $count } أقسام
+    [one] قسم واحد
+    [two] قسمان
+    [few] { $count } أقسام
+    [many] { $count } قسمًا
+   *[other] { $count } قسم
+}
+viewer-n-steps = { $count ->
+    [zero] { $count } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $count } خطوات
+    [many] { $count } خطوةً
+   *[other] { $count } خطوة
+}
+viewer-n-modules = { $count ->
+    [zero] { $count } واجهات
+    [one] واجهة واحدة
+    [two] واجهتان
+    [few] { $count } واجهات
+    [many] { $count } واجهةً
+   *[other] { $count } واجهة
+}
+viewer-n-mods = { $count ->
+    [zero] { $count } وحدات
+    [one] وحدة واحدة
+    [two] وحدتان
+    [few] { $count } وحدات
+    [many] { $count } وحدةً
+   *[other] { $count } وحدة
+}
+viewer-n-interfaces = { $count ->
+    [zero] { $count } واجهات
+    [one] واجهة واحدة
+    [two] واجهتان
+    [few] { $count } واجهات
+    [many] { $count } واجهةً
+   *[other] { $count } واجهة
+}
+viewer-n-interfaces-short = { $count ->
+    [zero] { $count } واجهات
+    [one] واجهة واحدة
+    [two] واجهتان
+    [few] { $count } واجهات
+    [many] { $count } واجهةً
+   *[other] { $count } واجهة
+}
+viewer-n-files = { $count ->
+    [zero] { $count } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $count } ملفات
+    [many] { $count } ملفًا
+   *[other] { $count } ملف
+}
+viewer-n-dirs = { $count ->
+    [zero] { $count } مجلدات
+    [one] مجلد واحد
+    [two] مجلدان
+    [few] { $count } مجلدات
+    [many] { $count } مجلدًا
+   *[other] { $count } مجلد
+}
+viewer-n-items = { $count ->
+    [zero] { $count } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $count } عناصر
+    [many] { $count } عنصرًا
+   *[other] { $count } عنصر
+}
+viewer-n-functions = { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+}
+viewer-functions-found = { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+}
+viewer-n-hops = { $count ->
+    [zero] { $count } قفزات
+    [one] قفزة واحدة
+    [two] قفزتان
+    [few] { $count } قفزات
+    [many] { $count } قفزةً
+   *[other] { $count } قفزة
+}
+viewer-n-pins = { $count ->
+    [zero] { $count } أطراف
+    [one] طرف واحد
+    [two] طرفان
+    [few] { $count } أطراف
+    [many] { $count } طرفًا
+   *[other] { $count } طرف
+}
+viewer-n-selected = { $count ->
+    [zero] لم يُحدَّد شيء
+    [one] عنصر واحد محدد
+    [two] عنصران محددان
+    [few] { $count } عناصر محددة
+    [many] { $count } عنصرًا محددًا
+   *[other] { $count } عنصر محدد
+}
+viewer-selected = المحدد: { $label } ({ $count ->
+    [zero] { $count } عناصر
+    [one] عنصر واحد
+    [two] عنصران
+    [few] { $count } عناصر
+    [many] { $count } عنصرًا
+   *[other] { $count } عنصر
+})
+viewer-nothing-selected = لا شيء محدد
+viewer-not-tracing = لا تتبّع
+viewer-downstream-n = باتجاه المصب: { $count ->
+    [zero] لا مواضع
+    [one] موضع واحد
+    [two] موضعان
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+}
+viewer-upstream-n = باتجاه المنبع: { $count ->
+    [zero] لا مواضع
+    [one] موضع واحد
+    [two] موضعان
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+}
+viewer-code-version = الكود { $version }
+viewer-back-to-overview = العودة إلى نظرة المصدر العامة
+viewer-source-root = جذر المصدر
+viewer-open-flow = فتح التدفق
+viewer-downstream = باتجاه المصب
+viewer-downstream-tip = تتبّع باتجاه المصب: ما الذي يتأثر بتغيير هنا
+viewer-upstream = باتجاه المنبع
+viewer-upstream-tip = تتبّع باتجاه المنبع: من أين تأتي بياناته وشروطه
+viewer-clear = مسح
+viewer-clear-tip = مسح التحديد والتتبّع والبحث
+viewer-hide-overview = إخفاء النظرة العامة
+viewer-show-overview = إظهار النظرة العامة
+viewer-fit = ملاءمة النافذة
+viewer-collapse-stages = طيّ حسب القسم
+viewer-interface-modules = الواجهات
+viewer-all-edges = كل الروابط
+viewer-all-edges-tip = تظهر الروابط بين الخطوات والواجهات باهتة عادةً
+viewer-copy-all = نسخ الكل ({ $count })
+viewer-copy-all-tip = نسخ قائمة التغييرات كاملة لوكيلك
+viewer-clear-list = إفراغ القائمة
+viewer-add-to-list = إضافة إلى القائمة
+viewer-add-to-list-tip = ضع التحديد والتغيير الذي كتبته في قائمة التغييرات
+viewer-copy-order = نسخ طلب التغيير
+viewer-main-path = المسار الرئيسي: { $path }
+viewer-hands-over = ، يسلّم { $what }
+viewer-semi = ؛{" "}
+viewer-colon = :{" "}
+viewer-paren = ({ $text })
+viewer-jump-to = الانتقال إلى { $name }
+viewer-main-path-overview = نظرة عامة على المسار الرئيسي
+viewer-main-path-legend = كل شريط خطّ تنفيذ؛ وتحمل الأسهم ما يُسلَّم؛ والخطوط الحمراء المتقطعة حلقات
+viewer-select-stage = القسم كله
+viewer-select-stage-tip = تحديد كل خطوات هذا القسم
+viewer-open-stage-functions = عرض دوال هذا القسم
+viewer-uses-modules = الواجهات التي يستخدمها: { $names }
+viewer-exit = المخرج: { $exit }
+viewer-side-and-base = المسارات الجانبية والأساس
+viewer-group-other = أخرى
+viewer-no-steps = لا خطوات في الخريطة بعد.
+viewer-graph-label = الخريطة: { $counts }
+viewer-stage-steps = { $steps }: { $titles }
+viewer-name-kind = { $name } ({ $kind })
+viewer-no-modules-title = لا واجهات بعد
+viewer-no-modules-how = اطلب من وكيلك تشغيل { $command } لاستيرادها من CubeMX أو بيان إضافة أو ملحق أو package.json ونحوها، أو اكتبها يدويًا مما يجده { $scan }.
+viewer-import-target = مجلد المشروع أو ملف الإعداد
+viewer-irq = المقاطعة { $priorities }
+viewer-used-in-steps = تُستخدم في { $count ->
+    [zero] { $count } خطوات
+    [one] خطوة واحدة
+    [two] خطوتين
+    [few] { $count } خطوات
+    [many] { $count } خطوةً
+   *[other] { $count } خطوة
+}
+viewer-not-linked = غير مرتبطة بأي خطوة
+viewer-pin-table = كل الأطراف
+viewer-col-pin = الطرف
+viewer-col-signal = الإشارة
+viewer-col-label = التسمية
+viewer-col-module = الوحدة
+viewer-col-mode = الوضع
+viewer-sort-hint = انقر عنوان عمود للفرز
+viewer-change-list = قائمة التغييرات
+viewer-list-empty = القائمة فارغة
+viewer-list-empty-how = اختر موضعًا في التدفق أو الخريطة أو الواجهات، واكتب كيف تغيّره، ثم اختر «إضافة إلى القائمة».
+viewer-list-empty-how-2 = حين تجمع عدة بنود، انسخها كلها هنا لوكيلك.
+viewer-item-note = ملاحظة البند { $n }
+viewer-goals = الأهداف: { $goals }
+viewer-move-up = نقل لأعلى
+viewer-move-down = نقل لأسفل
+viewer-remove = إزالة
+viewer-remove-tip = إزالة هذا البند
+viewer-copy-whole-list = نسخ القائمة كاملة ({ $count ->
+    [zero] لا بنود
+    [one] بند واحد
+    [two] بندان
+    [few] { $count } بنود
+    [many] { $count } بندًا
+   *[other] { $count } بند
+})
+viewer-recent-changes = التغييرات الأخيرة
+viewer-history-empty = بعد أن يغيّر وكيلك الكود يشغّل coevon record، فيظهر السجل هنا وتُعلَّم الخطوات التي مسّها بـ«تغيّرت» على الخريطة.
+viewer-recent-mark = تغيّرت
+viewer-folder-path = مسار المجلد الحالي
+viewer-prev-page = الصفحة السابقة
+viewer-next-page = الصفحة التالية
+viewer-source-no-match = لا ملف ولا مجلد مطابق.
+viewer-search-results = نتائج البحث
+viewer-root-files = ملفات الجذر
+viewer-browse-by-map = تصفّح حسب مجموعات الخريطة
+viewer-file-distribution = توزيع الملفات
+viewer-treemap-hint = المساحة تمثل عدد الملفات بما فيها المجلدات الفرعية · انقر كتلة لفتح مجلدها
+viewer-files-here = الملفات هنا
+viewer-treemap-label = مخطط شجري لعدد الملفات في كل مجلد
+viewer-open-submap = فتح خريطة نظام فرعي
+viewer-file-path = مسار الملف
+viewer-relative-path = المسار النسبي
+viewer-copy-relative-path = نسخ المسار النسبي
+viewer-copied-relative-path = نُسخ المسار النسبي
+viewer-copy-path-blocked = لم يسمح المتصفح بالنسخ؛ حدّد مسار الملف وانسخه بنفسك.
+viewer-back-to-folder = العودة إلى مجلده
+viewer-up-one-level = مستوى واحد لأعلى
+viewer-top-folders = المجلدات العليا
+viewer-subfolders = المجلدات الفرعية
+viewer-files = الملفات
+viewer-pick-something = اختر خطوة أو واجهة
+viewer-pick-how = Shift يحدد سلسلة من الخطوات، وCtrl يضيفها واحدة تلو الأخرى.
+viewer-pick-how-2 = انقر بزر الفأرة الأيمن للتتبّع أو النسخ أو الإضافة إلى القائمة.
+viewer-interface-module = واجهة
+viewer-remove-id = إزالة { $id }
+viewer-remove-from-selection = إزالة من التحديد
+viewer-prop-code = الكود
+viewer-prop-state = الحالة
+viewer-prop-timing = التوقيت
+viewer-prop-settings = الإعدادات
+viewer-prop-records = السجلات
+viewer-auto-found = عُثر عليها تلقائيًا: { $at }
+viewer-written-in-map = مكتوب في الخريطة
+viewer-prop-config = الإعداد
+viewer-prop-irq = المقاطعات
+viewer-irq-priority = الأسبقية { $priority }
+viewer-irq-sub = الفرعية { $sub }
+viewer-prop-via = عبر
+viewer-prop-used-by = تستخدمها
+viewer-prop-match = الأسماء التي تُعرف بها
+viewer-prev-step = الخطوة السابقة
+viewer-before-this = قبل هذا الجزء
+viewer-next-step = الخطوة التالية
+viewer-after-this = بعد هذا الجزء
+viewer-reach = النطاق المتأثر
+viewer-reach-sub = متتبَّع عبر البيانات وتدفق التحكم
+viewer-how-to-change = كيف تغيّره
+viewer-goals-label = الأهداف
+viewer-note-placeholder = ما الخطأ الآن وما الذي يجب أن يصبح عليه (يمكنك تركه فارغًا وإكماله بعد النسخ)
+viewer-change-order = طلب التغيير
+viewer-goals-pick = الأهداف (يمكن اختيار عدة)
+viewer-note = ملاحظة
+viewer-copy-order-tip = نسخه لوكيلك
+viewer-add-to-list-later = اجمع عدة بنود وسلّمها معًا
+viewer-preview = معاينة
+viewer-copied-order = نُسخ طلب التغيير؛ الصقه لوكيلك.
+viewer-added-to-list = أُضيف إلى قائمة التغييرات ({ $count ->
+    [zero] لا بنود
+    [one] بند واحد
+    [two] بندان
+    [few] { $count } بنود
+    [many] { $count } بندًا
+   *[other] { $count } بند
+}). انسخها كلها من التغييرات.
+viewer-copied-list = نُسخت قائمة التغييرات كاملة ({ $count ->
+    [zero] لا بنود
+    [one] بند واحد
+    [two] بندان
+    [few] { $count } بنود
+    [many] { $count } بندًا
+   *[other] { $count } بند
+}).
+viewer-open-functions = عرض دوالها
+viewer-trace-down = تتبّع باتجاه المصب
+viewer-trace-up = تتبّع باتجاه المنبع
+viewer-add-to-change-list = إضافة إلى قائمة التغييرات
+viewer-copy-ids = نسخ المعرّفات
+viewer-copied = نُسخ: { $text }
+viewer-copy-code-locations = نسخ مواضع الكود
+viewer-copied-code-locations = نُسخت مواضع الكود
+viewer-copy-code-location = نسخ موضع الكود
+viewer-copy-x = نسخ { $text }
+viewer-show-in-flow = إظهار في التدفق
+viewer-show-in-modules = إظهار في الواجهات
+viewer-show-in-graph = إظهار على الخريطة
+viewer-select-whole-stage = تحديد القسم كله
+viewer-key-esc = مسح البحث والتتبّع والتحديد؛ إغلاق القوائم
+viewer-key-move = التنقل بين الخطوات
+viewer-key-range-keys = Shift+الأسهم / Shift+نقرة
+viewer-key-range = تحديد سلسلة من الخطوات
+viewer-key-add-keys = Ctrl+نقرة / Ctrl+مسافة
+viewer-key-add = الإضافة واحدًا تلو الآخر
+viewer-key-trace = تتبّع باتجاه المصب / المنبع
+viewer-copy-whole-change-list = نسخ قائمة التغييرات كاملة
+viewer-key-f6 = التنقل بين شريط التنقل والمحتوى ولوحة الخصائص
+viewer-key-menu-keys = Shift+F10 / مفتاح القائمة
+viewer-key-menu = قائمة السياق
+viewer-key-pan-keys = الخريطة: سحب / العجلة
+viewer-key-pan = التحريك
+viewer-key-zoom-keys = الخريطة: Ctrl+العجلة، + / -، 0
+viewer-key-zoom = التكبير، ملاءمة النافذة
+viewer-key-drill-in-keys = نقر مزدوج على خطوة
+viewer-key-drill-in = عرض دوال الخطوة
+viewer-key-drill-up = الصعود مستوى واحدًا في عرض الدوال
+viewer-drill-inferred = مستنتج من الكود
+viewer-drill-near = دوال كثيرة: تحمل هذه الصفحة دوال الخريطة وأقرب مستدعيها وما تستدعيه فقط
+viewer-drill-path = موقعك في عرض الدوال
+viewer-crumb-map = الخريطة
+viewer-back = مستوى أعلى
+viewer-copy-location = نسخ الموضع
+viewer-called-from-n = { $count ->
+    [zero] لا يستدعيها شيء
+    [one] تُستدعى من موضع واحد
+    [two] تُستدعى من موضعين
+    [few] تُستدعى من { $count } مواضع
+    [many] تُستدعى من { $count } موضعًا
+   *[other] تُستدعى من { $count } موضع
+}
+viewer-calls-n = { $count ->
+    [zero] لا تستدعي أي دالة
+    [one] تستدعي دالة واحدة
+    [two] تستدعي دالتين
+    [few] تستدعي { $count } دوال
+    [many] تستدعي { $count } دالةً
+   *[other] تستدعي { $count } دالة
+}
+viewer-shared-helpers = { $count ->
+    [zero] لا دوال مساعدة مشتركة
+    [one] دالة مساعدة مشتركة واحدة
+    [two] دالتان مساعدتان مشتركتان
+    [few] { $count } دوال مساعدة مشتركة
+    [many] { $count } دالةً مساعدة مشتركة
+   *[other] { $count } دالة مساعدة مشتركة
+}: تُستدعى من مواضع كثيرة فطُويت
+viewer-show-more = إظهار { $count } أخرى
+viewer-not-in-page = { $count ->
+    [zero] لا شيء آخر خارج هذه الصفحة
+    [one] واحدة أخرى ليست في هذه الصفحة
+    [two] اثنتان أخريان ليستا في هذه الصفحة
+    [few] { $count } أخرى ليست في هذه الصفحة
+    [many] { $count } أخرى ليست في هذه الصفحة
+   *[other] { $count } أخرى ليست في هذه الصفحة
+}
+viewer-more-not-drawn = { $count } أخرى لم تُرسم.
+viewer-stage-more = في هذا القسم { $count ->
+    [zero] لا دوال أخرى
+    [one] دالة أخرى لم تُرسم
+    [two] دالتان أخريان لم تُرسما
+    [few] { $count } دوال أخرى لم تُرسم
+    [many] { $count } دالةً أخرى لم تُرسم
+   *[other] { $count } دالة أخرى لم تُرسم
+}؛ ادخل إحدى خطواته لترى كل دوالها.
+viewer-step-no-functions = لا موضع كود لهذه الخطوة على مستوى الدالة.
+viewer-whole-file = الملف كاملًا
+viewer-whole-file-n = الملف كاملًا · { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة
+    [two] دالتان
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+}
+viewer-file-more = في هذا الملف { $count ->
+    [zero] لا دوال أخرى
+    [one] دالة أخرى لم تُرسم
+    [two] دالتان أخريان لم تُرسما
+    [few] { $count } دوال أخرى لم تُرسم
+    [many] { $count } دالةً أخرى لم تُرسم
+   *[other] { $count } دالة أخرى لم تُرسم
+}؛ يمكنك الوصول إليها من الدوال التي تستدعيها.
+viewer-function-gone = لا يوجد هذا الموضع في هذه الصفحة؛ ربما تغيّر الكود.
+viewer-belongs-to = خطواتها
+viewer-copy-fn-order-tip = نسخ طلب تغيير لهذه الدالة للصقه لوكيلك
+viewer-lines-note = الخطوط استدعاءات مستنتجة من الكود؛ لم يراجعها أحد.
+viewer-open-step-functions = عرض دوال هذه الخطوة
+viewer-first-n = تظهر أول { $count }
+viewer-drill-landing = اختر قسمًا أو خطوة لترى دوالها
+viewer-drill-landing-hint = يمكنك أيضًا النقر نقرًا مزدوجًا على خطوة في التدفق، أو كتابة اسم دالة في مربع البحث.
+
+## Command line: MCP in any project, connecting agents
+mcp-open-a-project = لا يجد Coevon مشروعًا ليعرضه: { $folder } هو مجلدك الرئيسي أو جذر قرص، ولا يرسمه Coevon. افتح الوكيل في مجلد مشروع، أو أضف ‎--repo ومجلد المشروع إلى coevon mcp في إعدادات MCP الخاصة به.
+mcp-folder-missing = مجلد المشروع المطلوب غير موجود: { $folder }
+mcp-task-elsewhere = يعمل هذا الوكيل على مهمة ولا يمكنه الاطلاع إلا على الـ worktree الخاص بها، لكن ‎--repo يشير إلى { $folder }.
+mcp-draft-note = رُسمت هذه الخريطة للتو من الكود. وهي غير محفوظة، ولا يمكن في هذه الجلسة إلا الاطلاع عليها. شغّل coevon map في المشروع لحفظها وفتحها في المتصفح.
+mcp-draft-tools = (لا توجد خريطة لهذا المشروع بعد: يرسم أول استدعاء خريطةً من الكود، ويستغرق ذلك من بضع ثوانٍ إلى دقيقة؛ ولا يمكن في هذه الجلسة إلا الاطلاع عليها.)
+mcp-draft-read-only = لا توجد خريطة محفوظة لهذا المشروع، لذا لا يمكن في هذه الجلسة إلا الاطلاع: لا تسجيل ولا أسئلة ولا مقترحات. شغّل coevon map في المشروع لحفظ الخريطة، ثم أعد توصيل Coevon.
+mcp-draft-no-place = لا يوجد مكان لحفظ الخريطة المرسومة من الكود: { $problem }
+mcp-config-scope-unsupported = لا يُدعَم حاليًا إلا ‎--scope user (إعداداتك على مستوى المستخدم)، وليس { $scope }.
+mcp-config-no-program = لا يعرف Coevon مكان برنامجه، لذا لا يمكنه وضعه في الإعدادات.
+mcp-config-not-utf8 = يحتوي مسار برنامج coevon، وهو { $path }، على أحرف لا تقبلها ملفات الإعدادات.
+mcp-config-plan-set = سيُوصَل Coevon بهؤلاء الوكلاء:
+mcp-config-plan-remove = سيُزال Coevon من هؤلاء الوكلاء:
+mcp-config-missing = غير موجود على هذا الحاسوب؛ تم تخطّيه
+mcp-config-same = موصول بالفعل؛ لا شيء يتغيّر
+mcp-config-nothing-to-remove = لا يوجد إدخال coevon؛ لا شيء يُزال
+mcp-config-file = الملف: { $path }
+mcp-config-runs = يشغّل: { $command }
+mcp-config-manual = لا يستطيع Coevon تشغيل أوامره نيابةً عنك. شغّلها في الطرفية:
+mcp-config-now = الآن: { $entry }
+mcp-config-now-none = الآن: لا يوجد إدخال coevon
+mcp-config-now-unknown = الآن: تعذّرت قراءة إعداداته
+mcp-config-becomes = يصبح: { $entry }
+mcp-config-becomes-none = يصبح: بلا إدخال coevon
+mcp-config-codex-no-folder = مجلد إعدادات Codex، وهو { $path }، غير موجود بعد. شغّل Codex مرة واحدة، ثم شغّل coevon mcp-config مجددًا.
+mcp-config-not-json = الملف { $path } ليس JSON صارمًا (ربما يحتوي على تعليقات)، لذا يتركه Coevon كما هو. أضف إدخال coevon إلى mcpServers بنفسك.
+mcp-config-not-object = الملف { $path } لا يشبه إعدادات Cursor (يجب أن يكون المستوى الأعلى وmcpServers كائنَي JSON)، لذا يتركه Coevon كما هو.
+mcp-config-not-toml = الملف { $path } ليس TOML يستطيع Coevon قراءته (أو أن mcp_servers فيه ليس جدولًا)، لذا يتركه Coevon كما هو. أصلحه أولًا، أو أضف قسم coevon بنفسك.
+mcp-config-cannot-read = تعذّرت قراءة { $path }: { $problem }
+mcp-config-cannot-write = تعذّرت الكتابة في { $path }: { $problem }
+mcp-config-not-text = ليس ملفًا نصيًا
+mcp-config-broken-link = { $path } رابط إلى ملف غير موجود، لذا يتركه Coevon كما هو.
+mcp-config-ask = هل تُطبَّق هذه التغييرات؟ [Y/n]
+mcp-config-nothing-changed = لم يتغيّر شيء.
+mcp-config-not-terminal = لا توجد طرفية هنا للتأكيد، لذا لم يتغيّر شيء. لتطبيق التغييرات، شغّل الأمر مجددًا مع ‎--yes، أو أضف الإعدادات أعلاه بنفسك.
+mcp-config-done = { $client }: تم التوصيل.
+mcp-config-done-same = { $client }: موصول بالفعل؛ لم يتغيّر شيء.
+mcp-config-removed = { $client }: أُزيل coevon.
+mcp-config-removed-none = { $client }: لا يوجد إدخال coevon؛ لا شيء يُزال.
+mcp-config-skipped = { $client }: غير موجود على هذا الحاسوب؛ تم تخطّيه.
+mcp-config-do-yourself = { $client }: لا يستطيع Coevon تشغيل أوامره نيابةً عنك. شغّلها في الطرفية:
+mcp-config-left = { $client }: { $why }
+mcp-config-claude-failed = لم يقبل Claude Code الإعداد: { $problem }
+mcp-config-backup = حُفظت نسخة احتياطية من الملف السابق في { $path }
+mcp-config-restart = أعد تشغيل هؤلاء الوكلاء (أو ابدأ جلسة جديدة) لاستخدام Coevon في أي مشروع.
+mcp-config-none-found = لم يُعثر على Claude Code ولا Codex ولا Cursor على هذا الحاسوب. شغّل coevon mcp-config --print وأضف ما يطبعه بنفسك.
+mcp-config-some-failed = تعذّر تغيير إعدادات بعض الوكلاء؛ راجع ما سبق.
+mcp-config-legacy-hint = أعلاه إعداد MCP لخريطة هذا المشروع. لتوصيل Claude Code وCodex وCursor بـ Coevon، شغّل: coevon mcp-config --client all
+
+## Command line: pages that go down to functions
+build-drill-unavailable = تعذّرت قراءة الدوال والاستدعاءات، لذا لا تنزل هذه الصفحة أبعد من الخطوات. { $problem }
+build-drill-included = تحمل الصفحة { $count ->
+    [zero] { $count } دوال
+    [one] دالة واحدة
+    [two] دالتين
+    [few] { $count } دوال
+    [many] { $count } دالةً
+   *[other] { $count } دالة
+} والاستدعاءات بينها، فتنزل من خطوة إلى أي دالة.
+
+## سطر الأوامر: من مجلد إلى خريطته بأمر واحد (coevon map)
+oneshot-unknown-language = لا توجد لغة واجهة باسم «{ $lang }». اختر إحدى اللغات: zh-CN وen وfr وes وru وar.
+oneshot-not-a-folder = لا يوجد مجلد باسم { $path }. لرسم خريطة مجلد، اذكر مساره: coevon map path/to/project. ولبقية الأوامر، راجع coevon --help.
+oneshot-too-broad = { $path } هو مجلدك الرئيسي أو مجلد فوقه أو جذر قرص، لذا يضم أكثر بكثير من مشروع واحد. ارسم خريطة مجلد مشروع بدلًا منه، مثل: coevon map path/to/project. ولرسمه رغم ذلك، أضف ‎--full.
+oneshot-out-not-folder = { $path } ملف؛ والخيار ‎--out يحتاج إلى مجلد.
+oneshot-no-place = لا يعرف Coevon أين يحفظ الخريطة. { $problem }حدّد مجلدًا بالخيار ‎--out <مجلد>.
+oneshot-place-in-repo = مجلد الخريطة { $path } يتداخل مع هذا المستودع، وCoevon لا يكتب أبدًا داخل مستودع. عيّن COEVON_MAPS إلى مجلد خارجه، أو حدّد مجلدًا بالخيار ‎--out <مجلد>.
+oneshot-out-in-repo = { $path } موجود داخل هذا المستودع، وCoevon لا يكتب أبدًا داخل مستودع. حدّد بالخيار ‎--out مجلدًا خارجه، أو احذف ‎--out لاستخدام المجلد الذي يحفظ فيه Coevon الخرائط.
+oneshot-kept-unreadable = تعذّرت قراءة الخريطة المحفوظة لهذا المجلد ({ $path }). أضف ‎--refresh لرسم خريطة جديدة؛ ويبقى الملف القديم بجانبها.
+oneshot-map-unreadable = تعذّرت قراءة الخريطة { $path }: { $problem }
+oneshot-map-code-elsewhere = تقول الخريطة إن كودها في { $root }، وهذا الموضع ليس داخل { $folder }، لذا تعرض الصفحة الخريطة كما هي دون قراءة الكود أو التحقق منه.
+oneshot-using-repo-map = استخدام خريطة المستودع نفسه، docs/arch-map.json
+oneshot-repo-map-not-redrawn = لا تُعاد أبدًا رسم خريطة المستودع نفسه، لذا لا ينطبق عليها ‎--refresh؛ واستُخدمت كما هي.
+oneshot-using-kept-map = استخدام الخريطة المحفوظة لهذا المجلد: قد تحمل تغييرات من شخص أو وكيل. لإعادة رسمها من الكود، أضف ‎--refresh (وتبقى الخريطة الحالية بجانبها).
+oneshot-kept-backup = حُفظت الخريطة السابقة باسم { $path }.
+oneshot-large = هذا المستودع أكبر من أن يُقرأ كوده كله دفعة واحدة، لذا فالخريطة نظرة عامة على المجلدات. لرؤية جزء منه بالتفصيل، ارسم خريطة مجلد فرعي، مثل: coevon map { $example }. ولقراءته كله، أضف ‎--full.
+oneshot-large-no-drill = هذا المستودع أكبر من أن تُقرأ دواله كلها دفعة واحدة، لذا لا تنزل الصفحة أبعد من الخطوات. أضف ‎--full لتضمينها.
+oneshot-no-reader = تعذّر استخدام قارئ الكود، لذا فالخريطة نظرة عامة على المجلدات بلا دوال. { $problem }
+oneshot-no-code = لا شيء هنا يمكن وضعه على الخريطة في صورة دوال (قد يكون كله اختبارات أو أمثلة أو لغة لا يعرفها قارئ الكود)، لذا فالخريطة نظرة عامة على المجلدات.
+oneshot-problems = لا تتطابق الخريطة والكود في { $count ->
+    [zero] { $count } مواضع
+    [one] موضع واحد
+    [two] موضعين
+    [few] { $count } مواضع
+    [many] { $count } موضعًا
+   *[other] { $count } موضع
+}؛ تعرض الصفحة الخريطة كما هي:
+oneshot-problems-more = …و{ $count } أخرى
+oneshot-stage-counting = عدّ الملفات
+oneshot-stage-page = إنشاء الصفحة
+oneshot-done = { $project }: { $stages ->
+    [zero] { $stages } أقسام
+    [one] قسم واحد
+    [two] قسمان
+    [few] { $stages } أقسام
+    [many] { $stages } قسمًا
+   *[other] { $stages } قسم
+}، { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}، { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}، في { $seconds } ث. الصفحة: { $path }
+oneshot-done-overview = نظرة عامة على مجلدات { $project }: { $stages ->
+    [zero] { $stages } أقسام
+    [one] قسم واحد
+    [two] قسمان
+    [few] { $stages } أقسام
+    [many] { $stages } قسمًا
+   *[other] { $stages } قسم
+}، { $steps ->
+    [zero] { $steps } خطوات
+    [one] خطوة واحدة
+    [two] خطوتان
+    [few] { $steps } خطوات
+    [many] { $steps } خطوةً
+   *[other] { $steps } خطوة
+}، { $files ->
+    [zero] { $files } ملفات
+    [one] ملف واحد
+    [two] ملفان
+    [few] { $files } ملفات
+    [many] { $files } ملفًا
+   *[other] { $files } ملف
+}، في { $seconds } ث. الصفحة: { $path }
+oneshot-page-drawing = جارٍ رسم خريطة { $project }…
+oneshot-page-drawing-note = تتحول هذه الصفحة إلى الخريطة فور جاهزيتها.
+oneshot-page-stopped = توقف رسم خريطة { $project }
+oneshot-page-stopped-note = شغّل coevon map مرة أخرى لرسمها.
+oneshot-page-failed = تعذّر رسم خريطة { $project }

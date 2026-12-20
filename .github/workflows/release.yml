@@ -6,7 +6,9 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "Cargo.toml"
-      - "packaging/windows/**"
+      - "Cargo.lock"
+      - "packaging/**"
+      - "crates/archmap-install/**"
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -24,6 +26,36 @@ env:
   PYTHONUTF8: "1"
 
 jobs:
+  meta:
+    name: Check the version against the source and tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check version against the source and tag
+        id: version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          python - <<'EOF'
+          import os, re, tomllib
+          version = tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"]
+          if not re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", version):
+              raise SystemExit("Invalid workspace version")
+          if os.environ["GITHUB_EVENT_NAME"] != "pull_request" and os.environ["TAG"] != f"v{version}":
+              raise SystemExit(f"Expected tag v{version}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"tag=v{version}\nversion={version}\n")
+          EOF
+
   build-windows:
     name: Build and verify the Windows x64 offline package
     runs-on: windows-latest
@@ -102,6 +134,40 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $cli --map docs/arch-map.json --repo . impact H1
 
+      - name: Rehearse the one-line installer with the verified ZIP
+        shell: pwsh
+        run: |
+          $zip = (Resolve-Path "dist\Coevon-$env:VERSION-windows-x86_64.zip").Path
+          $installer = (Resolve-Path packaging/install/install.ps1).Path
+          $env:COEVON_ARCHIVE = $zip
+          $env:COEVON_NO_SHORTCUT = '1'
+          foreach ($shell in 'pwsh', 'powershell') {
+            $root = Join-Path $env:RUNNER_TEMP "one-line-$shell"
+            $bin = Join-Path $root 'bin'
+            $entry = Join-Path $bin 'coevon.exe'
+            $env:COEVON_INSTALL_ROOT = $root
+            # The way 'irm | iex' runs it: the script text, evaluated in the caller's session.
+            & $shell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw -LiteralPath '$installer' | Invoke-Expression"
+            if ($LASTEXITCODE) { throw "install.ps1 failed under $shell" }
+            $reported = & $entry --version
+            if ($reported -cne "coevon $env:VERSION") { throw "bin\coevon.exe reports '$reported'" }
+            if (-not (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $bin)) {
+              throw "$bin is not on the user PATH"
+            }
+            $config = (& $entry mcp-config --print --client cursor) -join "`n" | ConvertFrom-Json
+            if ($config.mcpServers.coevon.command -ne $entry) {
+              throw "mcp-config names $($config.mcpServers.coevon.command), not the coevon command"
+            }
+            $again = & $shell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw -LiteralPath '$installer' | Invoke-Expression"
+            if (-not ($again -match 'already installed')) { throw "A second run under $shell did not say it is already installed" }
+            & $shell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Get-Content -Raw -LiteralPath '$installer'))) -Uninstall -Yes"
+            if ($LASTEXITCODE) { throw "Uninstall failed under $shell" }
+            if (Test-Path -LiteralPath $root) { throw "Uninstall left $root" }
+            if (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains $bin) {
+              throw "Uninstall left $bin on the user PATH"
+            }
+          }
+
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
@@ -112,23 +178,142 @@ jobs:
             dist/*.zip
             dist/*.zip.sha256
 
+  build-unix:
+    name: Build and verify ${{ matrix.label }}
+    needs: meta
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - label: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - label: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+          - label: macos-x86_64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Install musl (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+
+      - name: Use the physical temp folder (macOS)
+        if: runner.os == 'macOS'
+        run: echo "TMPDIR=$(cd "$TMPDIR" && pwd -P)/" >> "$GITHUB_ENV"
+
+      - name: Git identity for the test repositories
+        run: |
+          git config --global user.name "Coevon release"
+          git config --global user.email "release@coevon.invalid"
+
+      - name: Fetch and verify the pinned code reader
+        run: python packaging/unix/fetch_cbm.py --label ${{ matrix.label }} --dest "$RUNNER_TEMP/cbm"
+
+      - name: Build the static or signed binary and the tarball
+        run: |
+          python packaging/unix/build_release.py --release ${{ needs.meta.outputs.version }} \
+            --target ${{ matrix.target }} --label ${{ matrix.label }} --cbm-dir "$RUNNER_TEMP/cbm" --out dist
+          cat dist/*.build.json
+
+      - name: Allow the no-network check (Linux)
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Install the actual tarball, map, connect an agent and uninstall
+        run: sh packaging/unix/smoke.sh dist/Coevon-${{ needs.meta.outputs.version }}-${{ matrix.label }}.tar.gz
+
+      - name: Install under Alpine with busybox only (Linux)
+        if: runner.os == 'Linux'
+        env:
+          ARCHIVE: dist/Coevon-${{ needs.meta.outputs.version }}-${{ matrix.label }}.tar.gz
+        run: |
+          docker run --rm -e ARCHIVE -v "$PWD:/src:ro" alpine:3.21 sh -euc '
+            cd /src
+            sh packaging/install/install.sh --archive "$ARCHIVE" --no-modify-path
+            ~/.local/bin/coevon --version
+            mkdir /tmp/plain
+            printf "int helper(int x) { return x + 1; }\nint main(void) { return helper(0); }\n" > /tmp/plain/main.c
+            ~/.local/bin/coevon map /tmp/plain --no-open --json
+            sh packaging/install/install.sh --uninstall --yes
+            test ! -e ~/.local/bin/coevon
+          '
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: offline-${{ matrix.label }}
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+
   publish:
-    name: Publish the verified archive
+    name: Publish the verified archives
     if: github.event_name != 'pull_request'
-    needs: build-windows
+    # All or nothing: "latest" always has every platform.
+    needs: [meta, build-windows, build-unix]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ format('refs/tags/{0}', needs.meta.outputs.tag) }}
+          persist-credentials: false
+          path: source
       - uses: actions/download-artifact@v4
         with:
-          name: offline-windows
-      - name: Check the transferred ZIP and publish the tagged release
+          pattern: offline-*
+          merge-multiple: true
+          path: dist
+      - name: Check every transferred archive and publish the tagged release
+        working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build-windows.outputs.tag }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          sha256sum --check --strict *.zip.sha256
-          gh release create "$TAG" *.zip *.zip.sha256 --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "Coevon $TAG" --generate-notes \
-            --notes 'Windows x64 · Verify the ZIP with its SHA-256 file, extract the whole archive and run coevon-install.exe install. See OFFLINE.md for portable use and upgrades.'
+          sha256sum --check --strict *.sha256
+          for asset in windows-x86_64.zip linux-x86_64.tar.gz linux-arm64.tar.gz macos-arm64.tar.gz macos-x86_64.tar.gz; do
+            test -f "Coevon-$VERSION-$asset" || { echo "Missing Coevon-$VERSION-$asset"; exit 1; }
+          done
+          sha256sum Coevon-*.zip Coevon-*.tar.gz > SHA256SUMS
+          cp ../source/packaging/install/install.sh ../source/packaging/install/install.ps1 .
+          notes=$(cat <<EOF
+          Install on macOS or Linux:
+
+              curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh
+
+          Install on Windows, in PowerShell:
+
+              irm https://rockpunkgod.github.io/coevon/install.ps1 | iex
+
+          This exact release: curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh | sh -s -- --version $VERSION (on Windows, set COEVON_VERSION=$VERSION first). Every archive has a .sha256 file, and SHA256SUMS lists them all. Without a network: on Windows extract the ZIP and run coevon-install.exe install (OFFLINE.md); on macOS and Linux run sh install.sh --archive Coevon-$VERSION-<platform>.tar.gz with its .sha256 file beside it (UNIX.md).
+          EOF
+          )
+          gh release create "$TAG" Coevon-*.zip Coevon-*.tar.gz *.sha256 SHA256SUMS install.sh install.ps1 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Coevon $TAG" --generate-notes --notes "$notes"

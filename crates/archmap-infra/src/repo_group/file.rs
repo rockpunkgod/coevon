@@ -12,6 +12,7 @@ use std::{
 
 /// Where the program keeps its settings. Preview preferences are deliberately separate from the stable installation's
 /// data; tests and other tools name another place with `ARCHMAP_DESKTOP_STATE`.
+#[cfg(windows)]
 pub fn settings_path() -> PathBuf {
     std::env::var_os("ARCHMAP_DESKTOP_STATE")
         .map(PathBuf::from)
@@ -23,6 +24,29 @@ pub fn settings_path() -> PathBuf {
                 .join("ArchMap-v31")
                 .join("workspace.json")
         })
+}
+
+/// Where the program keeps its settings: the state folder (see `paths`), unless `ARCHMAP_DESKTOP_STATE` names another
+/// place for tests and other tools. The error says why there is no such place (no home folder, or the folder can't be
+/// made); commands that save settings use this and show it.
+#[cfg(not(windows))]
+pub fn try_settings_path() -> Result<PathBuf, String> {
+    match std::env::var_os("ARCHMAP_DESKTOP_STATE") {
+        Some(path) => Ok(PathBuf::from(path)),
+        None => Ok(crate::paths::state_dir()?.join("workspace.json")),
+    }
+}
+
+/// Where the program keeps its settings (see `try_settings_path`). Without a state folder the reason is said once on
+/// stderr, and the path is one nothing can be written to: saving fails instead of landing in the shared /tmp, and
+/// commands that only read settings go on without them.
+#[cfg(not(windows))]
+pub fn settings_path() -> PathBuf {
+    try_settings_path().unwrap_or_else(|error| {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| eprintln!("{error}"));
+        PathBuf::from("/dev/null/coevon/workspace.json")
+    })
 }
 
 /// The repo group file and where its repositories are on this computer, beside the settings.
@@ -39,18 +63,33 @@ pub fn data_dir(settings: &Path) -> Option<PathBuf> {
     crate::activity::resolved(state.parent()?).ok()
 }
 
-/// Where Coevon keeps the map of a repository that has none of its own: in the data folder, under the repository's
+/// Where Coevon keeps the map of a repository that has none of its own: in the maps folder, under the repository's
 /// name and a hash of where it is, so two checkouts of the same name do not share one.
 pub fn kept_map(repo: &Path, settings: &Path) -> Option<PathBuf> {
+    let separate = std::env::var_os("ARCHMAP_DESKTOP_STATE").is_some();
+    kept_in(&kept_maps(settings, separate)?, repo)
+}
+
+fn kept_in(maps: &Path, repo: &Path) -> Option<PathBuf> {
     let repo = crate::activity::resolved(repo).ok()?;
     let name = repo.file_name()?.to_str()?;
     let hash = format!("{:x}", Sha256::digest(repo.to_str()?.as_bytes()));
     Some(
-        data_dir(settings)?
-            .join("maps")
-            .join(format!("{name}-{}", &hash[..8]))
+        maps.join(format!("{name}-{}", &hash[..8]))
             .join("arch-map.json"),
     )
+}
+
+/// The folder kept maps go in: `maps` in the data folder. On macOS and Linux it is the maps folder people open in a
+/// browser (see `paths`), unless `separate` (`ARCHMAP_DESKTOP_STATE` is set): tests and tools then keep everything
+/// beside their own settings.
+#[cfg_attr(windows, allow(unused_variables))]
+fn kept_maps(settings: &Path, separate: bool) -> Option<PathBuf> {
+    #[cfg(not(windows))]
+    if !separate {
+        return crate::activity::resolved(&crate::paths::maps_location().ok()?).ok();
+    }
+    Some(data_dir(settings)?.join("maps"))
 }
 
 /// The map a repository has: its own `docs/arch-map.json`, or the one Coevon keeps for it.
@@ -226,6 +265,55 @@ mod tests {
         assert_eq!(
             Places::read(&temp.path().join("places.json")).unwrap(),
             places
+        );
+    }
+
+    #[test]
+    fn a_kept_map_is_named_after_the_repository_and_where_it_is() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(temp.path()).unwrap();
+        let (one, two) = (root.join("a/robot"), root.join("b/robot"));
+        std::fs::create_dir_all(&one).unwrap();
+        std::fs::create_dir_all(&two).unwrap();
+        let maps = root.join("maps");
+        let kept = kept_in(&maps, &one).unwrap();
+        assert_eq!(kept.parent().unwrap().parent().unwrap(), maps);
+        let folder = kept
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap();
+        let (name, hash) = folder.split_at(folder.len() - 8);
+        assert_eq!(name, "robot-");
+        assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{folder}");
+        assert_eq!(kept.file_name().unwrap(), "arch-map.json");
+        assert_ne!(kept_in(&maps, &two).unwrap(), kept, "same name elsewhere");
+        assert_eq!(kept_in(&maps, &one.join("../robot")).unwrap(), kept);
+        let settings = root.join("state/workspace.json");
+        assert_eq!(kept_maps(&settings, true).unwrap(), root.join("state/maps"));
+    }
+
+    /// On macOS and Linux the maps people open in a browser are kept in the maps folder (`paths`), not beside the
+    /// settings, unless a separate state was named for tests and tools.
+    #[cfg(not(windows))]
+    #[test]
+    fn on_unix_kept_maps_go_to_the_maps_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let settings = dunce::canonicalize(temp.path())
+            .unwrap()
+            .join("workspace.json");
+        match crate::paths::maps_location() {
+            Ok(maps) => assert_eq!(
+                kept_maps(&settings, false).unwrap(),
+                crate::activity::resolved(&maps).unwrap()
+            ),
+            Err(_) => assert_eq!(kept_maps(&settings, false), None),
+        }
+        assert_eq!(
+            kept_maps(&settings, true).unwrap(),
+            settings.parent().unwrap().join("maps")
         );
     }
 }

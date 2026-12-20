@@ -6,7 +6,7 @@ use archmap_infra::i18n::say;
 use archmap_infra::{
     facts::{End, Function, HandoffSite},
     first_map::{TestLocations, named_test, short},
-    map_code::{Graph, Owners, in_repo},
+    map_code::{self, COMMON, Graph, Owners, in_repo},
 };
 use serde_json::{Value, json};
 use std::{
@@ -66,10 +66,8 @@ impl DrillGraph for archmap_infra::facts::Index {
     }
 }
 
-/// At most this many functions are drawn on each side of a function; the rest are counted.
-pub(super) const SIDE: usize = 24;
-/// A function called from at least this many places is a shared helper: it is folded, not drawn among the others.
-pub(super) const COMMON: usize = 8;
+/// The window and a shared page draw the same number on each side of a function, and fold the same shared helpers.
+pub(super) use map_code::SIDE;
 /// At most this many lines of a function's source are sent for the side pane.
 const SOURCE_LINES: u64 = 200;
 
@@ -92,40 +90,17 @@ impl MapPart<'_> {
         self.node(id)
             .map_or_else(|| id.to_owned(), |n| format!("{} {}", n.id, n.title))
     }
-    /// A draft can remember which of several bodies the step actually used.
-    /// If the chosen line has moved, leave the choice to the user. File and
-    /// function views still expose every definition.
+    /// The rules for which functions a step names are shared with a shared page (`map_code`).
     fn step_matches(
         &self,
         g: &dyn Graph,
         node: &Node,
         anchor: &str,
     ) -> Result<Vec<Function>, String> {
-        let (file, name) = split_anchor(anchor);
-        let mut found = g.find(&self.file(file), name)?;
-        if found.len() > 1
-            && let Some(line) = node
-                .extra
-                .get("code_lines")
-                .and_then(|v| v[anchor].as_u64())
-        {
-            let mut matches = found.iter().enumerate().filter(|(_, f)| f.line == line);
-            if let (Some((i, _)), None) = (matches.next(), matches.next()) {
-                return Ok(vec![found.swap_remove(i)]);
-            }
-        }
-        Ok(found)
+        map_code::step_matches(g, &self.root, node, anchor)
     }
-    /// The functions a step's code locations name, in the map's order. A file alone names no function.
     fn step_functions(&self, g: &dyn Graph, node: &Node) -> Result<Vec<Function>, String> {
-        let mut out = Vec::new();
-        for anchor in &node.code {
-            let (_, name) = split_anchor(anchor);
-            if !name.is_empty() {
-                out.extend(self.step_matches(g, node, anchor)?);
-            }
-        }
-        Ok(out)
+        map_code::step_functions(g, &self.root, node)
     }
 }
 

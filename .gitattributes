@@ -1,2 +1,7 @@
 # Pinned notices are verified against SHA-256 digests of the Git blobs.
 packaging/windows/notices/*.txt text eol=lf
+# Shell scripts run under sh on macOS and Linux, even when checked out on Windows ("set: -\r: invalid option").
+*.sh text eol=lf
+# PowerShell scripts keep Windows line endings everywhere, including the install.ps1 served from Linux-built Pages;
+# Windows PowerShell 5.1 and PowerShell 7 read them either way.
+*.ps1 text eol=crlf

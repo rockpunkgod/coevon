@@ -1,3 +1,4 @@
+<html lang="__ARCH_LANG__" dir="__ARCH_DIR__">
 <meta charset="utf-8">
 <title>__ARCH_TITLE__</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -5,9 +6,11 @@
 <style>
 /* Layout: Windows 11 应用外壳——标题栏（搜索）/ 左侧导航 / 内容（命令栏 + 视图）/ 可拖宽的属性窗格 / 状态栏；Fluent 令牌，跟随系统深浅色和高对比度 */
 :root {
-  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
-  --mono: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  /* The system's own face first on every platform (Segoe UI on Windows, San Francisco on macOS, Cantarell/Noto on
+     Linux); the Chinese faces stay as fallbacks for Chinese map text. */
+  --font: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+  --font-display: system-ui, -apple-system, "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", "SFMono-Regular", Menlo, "DejaVu Sans Mono", monospace;
   --mica: #f3f3f3;
   --layer: rgba(255, 255, 255, 0.5);
   --layer-stroke: rgba(0, 0, 0, 0.0578);
@@ -308,7 +311,7 @@ button.chip:hover { background: var(--accent-soft); color: var(--accent-fg); }
 .item.tr-down { box-shadow: inset 3px 0 0 var(--down); background: var(--down-soft); }
 .item.tr-up { box-shadow: inset 3px 0 0 var(--up); background: var(--up-soft); }
 .item.dim { opacity: .38; }
-.item.recent .ititle::after { content: "改过"; margin-left: 6px; font-size: 10px; color: var(--caution); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; }
+.item.recent .ititle::after { content: var(--w-recent); margin-left: 6px; font-size: 10px; color: var(--caution); border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; }
 
 /* graph view */
 .canvas { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; }
@@ -423,6 +426,80 @@ button.chip:hover { background: var(--accent-soft); color: var(--accent-fg); }
 .composer h3 { margin: 0; font: 600 14px/20px var(--font-display); }
 .actions-row { display: flex; gap: 8px; flex-wrap: wrap; }
 pre.preview { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/18px var(--mono); max-height: 260px; overflow: auto; }
+.fn-rows { display: grid; gap: 2px; }
+.fn-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; align-items: center; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
+.fn-row:hover { background: var(--subtle-hover); }
+.fn-row .fn { font: 600 12px/17px var(--mono); overflow-wrap: anywhere; }
+.fn-row .at { grid-column: 1; font: 11px/16px var(--mono); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-row .deg { grid-column: 1; font-size: 11px; color: var(--text-3); }
+.fn-row .copy { grid-column: 2; grid-row: 1 / span 3; width: 28px; height: 28px; border-radius: 4px; border: 0; background: transparent; display: grid; place-items: center; color: var(--text-2); }
+.fn-row .copy:hover { background: var(--subtle-hover); color: var(--text); }
+
+/* drill view: inside a stage or a step, and around one function (who calls it, what it calls) */
+.drill { display: grid; gap: 12px; min-width: 0; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
+.crumbs .sep { color: var(--text-3); padding: 0 2px; }
+.crumbs .btn { height: 28px; padding: 0 8px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.crumbs .btn[aria-current] { font-weight: 600; }
+.drill-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.drill-bar h2 { margin: 0; font: 600 18px/24px var(--font-display); overflow-wrap: anywhere; }
+.drill-note { color: var(--text-2); font-size: 12px; }
+.drill-scroll { overflow: auto; padding-bottom: 8px; }
+.dgraph { position: relative; }
+.dgraph > svg, .around > svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.call { fill: none; stroke: var(--text-3); stroke-width: 1.2; }
+.call.side { stroke-dasharray: 4 3; }
+.fcard { display: grid; align-content: center; gap: 1px; padding: 6px 10px 6px 14px; min-width: 0; text-align: start; border-radius: 6px; position: relative;
+  border: 1px solid var(--control-stroke); background: var(--card-solid); cursor: pointer; overflow: hidden; color: inherit; font: inherit; }
+.dgraph > .fcard { position: absolute; width: 230px; height: 66px; }
+.fcard::before { content: ""; position: absolute; inset-inline-start: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--lane, var(--text-3)); }
+.fcard:hover { border-color: var(--text-3); background: var(--control-hover); }
+.fcard .fname { font: 600 12.5px/17px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fcard .floc { font: 11px/15px var(--mono); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fcard .fdeg { font-size: 11px; line-height: 15px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fcard.step { background: var(--layer); border-style: dashed; }
+.fcard.step .fname { font-family: var(--font); }
+.fcard.gone { opacity: .7; cursor: default; }
+.fcard.helper { padding-block: 3px; }
+.fgroups { display: grid; gap: 16px; }
+.fgroup { display: grid; gap: 6px; }
+.fgroup-head { display: flex; align-items: baseline; gap: 8px; }
+.fgroup-head .hyper { font-size: 13px; font-weight: 600; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.around { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 340px) minmax(0, 1fr); gap: 12px 56px; align-items: start; }
+.around .col { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.around .col > h3 { margin: 0; font: 600 13px/20px var(--font-display); color: var(--text-2); }
+.around .grp { font-size: 12px; color: var(--text-3); margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.around .grp:first-of-type { margin-top: 0; }
+.around .more { justify-self: start; }
+.around .fold { display: grid; gap: 6px; }
+.around .fold > summary { list-style: none; cursor: default; font-size: 12px; color: var(--text-2); padding: 4px 2px; }
+.around .fold > summary::-webkit-details-marker { display: none; }
+.fmain { display: grid; gap: 10px; padding: 14px 16px; border: 2px solid var(--accent); }
+.fmain h2 { margin: 0; font: 600 16px/22px var(--mono); overflow-wrap: anywhere; }
+.fmain .floc { font: 12px/17px var(--mono); color: var(--text-2); overflow-wrap: anywhere; }
+.drill-landing { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+.drill-landing .card { padding: 12px 14px; display: grid; gap: 8px; }
+.drill-landing .chips { gap: 6px; }
+@media (max-width: 900px) { .around { grid-template-columns: minmax(0, 1fr); } .around > svg { display: none; } }
+.suggest { position: absolute; left: 0; right: 0; top: 36px; z-index: 55; max-height: min(420px, 60vh); overflow: auto; padding: 4px; border-radius: 8px;
+  background: var(--flyout); box-shadow: var(--shadow-flyout); border: 1px solid var(--card-stroke); animation: rise var(--t-slow) var(--ease-out); }
+.suggest[hidden] { display: none; }
+.suggest .shead { font-size: 11px; color: var(--text-3); padding: 4px 10px 2px; }
+.suggest button { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; width: 100%; padding: 5px 10px; border: 0; border-radius: 4px; background: transparent; text-align: start; cursor: default; }
+.suggest button:hover, .suggest button:focus-visible, .suggest button.active { background: var(--subtle-hover); outline: none; box-shadow: none; }
+.suggest .fname { font: 600 12.5px/17px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest .floc { font: 11px/15px var(--mono); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a cut path keeps its end (the file's name and line): the cut goes at its start */
+.fcard .floc, .fn-row .at, .suggest .floc { direction: rtl; text-align: left; }
+/* right-to-left pages: code, names, paths and keys keep their own direction */
+[dir="rtl"] .mono, [dir="rtl"] code, [dir="rtl"] kbd, [dir="rtl"] .fname, [dir="rtl"] .fn-row .fn, [dir="rtl"] .fmain .floc { direction: ltr; unicode-bidi: isolate; text-align: end; }
+[dir="rtl"] .fcard .floc, [dir="rtl"] .fn-row .at, [dir="rtl"] .suggest .floc { text-align: right; }
+[dir="rtl"] .fcard .fdeg { direction: ltr; text-align: right; }
+[dir="rtl"] .ic.flip-rtl { transform: scaleX(-1); }
+[dir="rtl"] .nav-item, [dir="rtl"] .menu button, [dir="rtl"] .reach button, [dir="rtl"] .datagrid th { text-align: right; }
+[dir="rtl"] .menu .acc { margin-left: 0; margin-right: auto; padding-left: 0; padding-right: 24px; }
+[dir="rtl"] .nav-indicator { left: auto; right: 4px; }
 
 /* status bar, flyouts, tooltip, infobar */
 .statusbar { display: flex; align-items: center; gap: 0; font-size: 12px; color: var(--text-2); border-top: 1px solid var(--divider);
@@ -503,39 +580,41 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   <header class="titlebar">
     <div class="app-id">
       <svg class="app-icon" viewBox="0 0 18 18" aria-hidden="true"><rect x="1" y="1" width="7" height="7" rx="2" fill="#0063b1"/><rect x="10" y="1" width="7" height="7" rx="2" fill="#038387"/><rect x="1" y="10" width="7" height="7" rx="2" fill="#8764b8"/><rect x="10" y="10" width="7" height="7" rx="2" fill="#ca5010"/></svg>
-      <span class="app-name">架构地图</span>
+      <span class="app-name" data-t="viewer-app-name"></span>
       <span class="app-project" id="app-project"></span>
     </div>
     <div class="search" role="search">
-      <input id="q" type="search" placeholder="搜索步骤、接口、文件或函数" aria-label="搜索" autocomplete="off" data-tip="搜索" data-key="Ctrl+F">
+      <input id="q" type="search" autocomplete="off" data-key="Ctrl+F" data-t-attrs="placeholder=viewer-search-placeholder aria-label=viewer-search data-tip=viewer-search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+      <div class="suggest" id="suggest" role="listbox" hidden></div>
       <span class="search-count" id="hits" aria-live="polite"></span>
       <svg class="ic" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
     </div>
     <div class="title-actions">
-      <button class="btn subtle icon-btn" id="btn-keys" aria-label="键盘快捷键" data-tip="键盘快捷键" data-key="?"></button>
-      <button class="btn subtle icon-btn" id="btn-pane" aria-label="显示或隐藏属性窗格" data-tip="属性窗格" data-key="Ctrl+I"></button>
+      <button class="btn subtle icon-btn" id="btn-keys" data-key="?" data-t-attrs="aria-label=viewer-keys data-tip=viewer-keys"></button>
+      <button class="btn subtle icon-btn" id="btn-pane" data-key="Ctrl+I" data-t-attrs="aria-label=viewer-pane-toggle data-tip=viewer-pane"></button>
     </div>
   </header>
 
   <div class="shell" id="shell">
-    <nav class="nav" id="nav" aria-label="视图"></nav>
+    <nav class="nav" id="nav" data-t-attrs="aria-label=viewer-views"></nav>
     <main class="content" id="content">
       <div class="page-head"><h1 class="page-title" id="page-title"></h1><span class="page-sub" id="page-sub"></span></div>
-      <div class="commandbar" id="commandbar" role="toolbar" aria-label="命令"></div>
-      <section class="view" id="view-flow" aria-label="流程"></section>
-      <section class="view graph-view" id="view-graph" aria-label="全图" hidden><div class="canvas" id="canvas" tabindex="0" aria-label="全图画布：拖动平移，Ctrl+滚轮缩放"></div></section>
-      <section class="view" id="view-modules" aria-label="接口" hidden></section>
-      <section class="view" id="view-source" aria-label="源码目录" hidden></section>
-      <section class="view" id="view-changes" aria-label="改动" hidden></section>
+      <div class="commandbar" id="commandbar" role="toolbar" data-t-attrs="aria-label=viewer-commands"></div>
+      <section class="view" id="view-flow" data-t-attrs="aria-label=nav-flow"></section>
+      <section class="view graph-view" id="view-graph" data-t-attrs="aria-label=nav-graph" hidden><div class="canvas" id="canvas" tabindex="0"></div></section>
+      <section class="view" id="view-modules" data-t-attrs="aria-label=nav-modules" hidden></section>
+      <section class="view" id="view-source" data-t-attrs="aria-label=viewer-source" hidden></section>
+      <section class="view" id="view-changes" data-t-attrs="aria-label=nav-changes" hidden></section>
+      <section class="view" id="view-drill" data-t-attrs="aria-label=viewer-functions" hidden></section>
       <div class="infobar" id="infobar" role="status" hidden>
         <svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8"/></svg>
         <span class="msg" id="infobar-msg"></span>
-        <button class="btn subtle icon-btn" id="infobar-close" aria-label="关闭"></button>
+        <button class="btn subtle icon-btn" id="infobar-close" data-t-attrs="aria-label=viewer-close"></button>
       </div>
     </main>
-    <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="调整属性窗格宽度" tabindex="0"></div>
-    <aside class="details" id="details" aria-label="属性">
-      <div class="pane-head"><h2>属性</h2><button class="btn subtle icon-btn" id="pane-close" aria-label="关闭属性窗格"></button></div>
+    <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" data-t-attrs="aria-label=viewer-splitter" tabindex="0"></div>
+    <aside class="details" id="details" data-t-attrs="aria-label=viewer-properties">
+      <div class="pane-head"><h2 data-t="viewer-properties"></h2><button class="btn subtle icon-btn" id="pane-close" data-t-attrs="aria-label=viewer-pane-close"></button></div>
       <div class="pane-body" id="pane-body"></div>
     </aside>
   </div>
@@ -543,9 +622,9 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
   <footer class="statusbar" id="statusbar">
     <span id="st-count"></span><span id="st-sel"></span><span id="st-trace"></span><span class="grow"></span>
     <span class="zoomctl" id="zoomctl" hidden>
-      <button id="zoom-out" aria-label="缩小"></button>
-      <input type="range" id="zoom" min="20" max="250" step="5" value="100" aria-label="缩放">
-      <button id="zoom-in" aria-label="放大"></button>
+      <button id="zoom-out" data-t-attrs="aria-label=viewer-zoom-out"></button>
+      <input type="range" id="zoom" min="20" max="250" step="5" value="100" data-t-attrs="aria-label=viewer-zoom">
+      <button id="zoom-in" data-t-attrs="aria-label=viewer-zoom-in"></button>
       <span id="zoom-pct">100%</span>
     </span>
     <span id="st-ver"></span>
@@ -556,17 +635,50 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
 <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 <div class="dialog-backdrop" id="dialog" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-    <div class="dbody"><h2 id="dialog-title">键盘快捷键</h2><div class="keys" id="keys"></div></div>
-    <div class="dfoot"><button class="btn accent" id="dialog-close">关闭</button></div>
+    <div class="dbody"><h2 id="dialog-title" data-t="viewer-keys"></h2><div class="keys" id="keys"></div></div>
+    <div class="dfoot"><button class="btn accent" id="dialog-close" data-t="viewer-close"></button></div>
   </div>
 </div>
 
 <script type="application/json" id="arch-data">/*__ARCH_DATA__*/</script>
+<script type="application/json" id="arch-words">/*__ARCH_WORDS__*/</script>
 
 <script>
 (() => {
 'use strict';
 const BOOK = JSON.parse(document.getElementById('arch-data').textContent);
+// ------------------------------------------------------------------ words: the page's language, from the same files as the window
+let WORDS = {};
+try { WORDS = JSON.parse(document.getElementById('arch-words').textContent) || {}; } catch (e) { WORDS = {}; }
+const LANG = document.documentElement.lang || 'zh-CN';
+const PLURAL = (() => { try { return new Intl.PluralRules(LANG); } catch (e) { return new Intl.PluralRules('en'); } })();
+// Arabic pages keep Western digits, like the line numbers and step numbers they sit next to.
+const NUM = (() => { try { return new Intl.NumberFormat(LANG === 'ar' ? 'ar-u-nu-latn' : LANG); } catch (e) { return new Intl.NumberFormat('en'); } })();
+const fmt = n => typeof n === 'number' ? NUM.format(n) : String(n);
+// A word with its arguments put in. A word whose form depends on a number names that argument under '#'.
+function say(key, vars) {
+  let w = WORDS[key];
+  if (w == null) return key;
+  if (typeof w === 'object') {
+    const n = vars && vars[w['#']];
+    w = (typeof n === 'number' ? (w['=' + n] ?? w[PLURAL.select(n)]) : null) ?? w.other ?? '';
+  }
+  return vars ? w.replace(/\{([\w-]+)\}/g, (m, k) => k in vars ? fmt(vars[k]) : m) : w;
+}
+// A word with elements (code, buttons) where its arguments go.
+function sayWith(key, parts) {
+  const text = say(key), out = document.createDocumentFragment();
+  let last = 0;
+  text.replace(/\{([\w-]+)\}/g, (m, k, at) => { out.append(text.slice(last, at), parts[k] != null ? parts[k] : m); last = at + m.length; return m; });
+  out.append(text.slice(last));
+  return out;
+}
+const SEP = say('list-sep');
+// Orders copied from a page in another language ask the agent to reply in it, as the window's do.
+const REPLY = typeof WORDS['@reply'] === 'string' ? WORDS['@reply'] : '';
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+// Shortcut labels say ⌘ on a Mac; the handlers accept both.
+const keyLabel = k => k && MAC ? k.replace(/Ctrl/g, '⌘') : k;
 const SUBMAPS = new Map(Object.entries(BOOK.submaps || {}));
 const submap = new URLSearchParams(location.search).get('submap');
 const DATA = SUBMAPS.get(submap) || BOOK;
@@ -621,15 +733,22 @@ const ICONS = {
   stage: '<rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5 5.5h6M5 8h6M5 10.5h3.5"/>',
   folder: '<path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3.2L8 4h5a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12Z"/>',
   file: '<path d="M3.5 2h5L12.5 6v8h-9ZM8.5 2v4h4M6 9h4M6 11h4"/>',
+  fn: '<path d="M11 2.5c-1.6 0-2.3.9-2.6 2.4L7 11.2c-.3 1.5-1 2.3-2.5 2.3M5.2 6.5h5.3"/>',
+  back: '<path d="M9.5 3.5L5 8l4.5 4.5M5.5 8H13"/>',
   dot: '<circle cx="8" cy="8" r="3"/>'
 };
-const icon = (name, extra = '') => `<svg class="ic ${extra}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name] || ICONS.dot}</svg>`;
-const GROUP_ICON = [[/外设|总线|GPIO|引脚|中断|DMA|硬件/, 'chip'], [/外部|服务|云|模型|MCP/, 'cloud'], [/数据|存储|内存/, 'db'], [/宿主|扩展|插件|Agent/, 'puzzle'],
-  [/消息|通道|事件/, 'message'], [/系统|配置|时钟|设置/, 'gear'], [/桌面|界面|窗口/, 'window'], [/进程|命令|对外|接口/, 'terminal'], [/中间件|RTOS/, 'stage']];
+// The back arrow points the way the page reads.
+const icon = (name, extra = '') => `<svg class="ic ${extra}${name === 'back' ? ' flip-rtl' : ''}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name] || ICONS.dot}</svg>`;
+// Group names are the map's own words: Chinese maps, and maps written in English.
+const GROUP_ICON = [[/外设|总线|GPIO|引脚|中断|DMA|硬件|\b(peripherals?|bus(es)?|pins?|interrupts?|hardware)\b/i, 'chip'],
+  [/外部|服务|云|模型|MCP|\b(external|services?|cloud|models?|apis?)\b/i, 'cloud'], [/数据|存储|内存|\b(data|storage|databases?|memory|cache)\b/i, 'db'],
+  [/宿主|扩展|插件|Agent|\b(host|extensions?|plugins?)\b/i, 'puzzle'], [/消息|通道|事件|\b(messages?|channels?|events?|queues?)\b/i, 'message'],
+  [/系统|配置|时钟|设置|\b(system|config(uration)?|clocks?|settings?)\b/i, 'gear'], [/桌面|界面|窗口|\b(desktop|windows?|ui)\b/i, 'window'],
+  [/进程|命令|对外|接口|\b(process(es)?|commands?|cli|terminal|interfaces?)\b/i, 'terminal'], [/中间件|RTOS|\bmiddleware\b/i, 'stage']];
 const groupIcon = g => (GROUP_ICON.find(([re]) => re.test(g || '')) || [null, 'dot'])[1];
 
 // ------------------------------------------------------------------ data model
-const LANES = (DATA.lanes && DATA.lanes.length) ? DATA.lanes : [{ id: '', label: '流程' }];
+const LANES = (DATA.lanes && DATA.lanes.length) ? DATA.lanes : [{ id: '', label: say('nav-flow') }];
 const laneOf = id => LANES.find(l => l.id === id) || LANES[0];
 const slotOf = id => Math.max(0, LANES.indexOf(laneOf(id))) % 6;
 const laneVar = id => `var(--l${slotOf(id)})`;
@@ -653,6 +772,10 @@ const isStep = id => !!byId[id];
 const isMod = id => !!modById[id];
 const titleOf = id => byId[id] ? byId[id].title : modById[id] ? modById[id].name : stageById[id] ? stageById[id].name : id;
 const stageFor = id => stageById[id] || (byId[id] && byId[id].stage);
+const OTHER = say('viewer-group-other');
+// The code's functions and the calls among them, when the page carries them (`build --html --drill`, a first map):
+// columns by position. Without them the page behaves exactly as before.
+const DRILL = DATA.drill && DATA.drill.v === 1 && Array.isArray(DATA.drill.n) ? DATA.drill : null;
 
 // adjacency for tracing (loops do not propagate; a 'via' is crossed both ways, never twice in a row)
 const FWD = Object.create(null), BWD = Object.create(null);
@@ -698,7 +821,7 @@ const state = {
   navCompact: !!saved.navCompact, details: saved.details !== false, detailsW: saved.detailsW || 380,
   collapsed: saved.collapsed ?? (nodes.length > 120), allEdges: !!saved.allEdges, showModules: saved.showModules !== false,
   overviewOpen: saved.overviewOpen !== false,
-  saveable() { return { view: this.view, basket: this.basket, action: this.action, goals: [...this.goals], note: this.note,
+  saveable() { return { view: this.view === 'drill' ? drillFrom : this.view, basket: this.basket, action: this.action, goals: [...this.goals], note: this.note,
     navCompact: this.navCompact, details: this.details, detailsW: this.detailsW, collapsed: this.collapsed,
     allEdges: this.allEdges, showModules: this.showModules, overviewOpen: this.overviewOpen }; }
 };
@@ -731,7 +854,9 @@ function contiguous(ids) {
   const idx = ids.map(id => line.indexOf(byId[id]));
   return idx.every((v, i) => !i || v === idx[i - 1] + 1);
 }
-const selLabel = ids => ids.length === 1 ? ids[0] : contiguous(ids) ? `${ids[0]}–${ids[ids.length - 1]}` : ids.join('、');
+// Orders keep the agents' own separator; what the person reads uses the language's.
+const selLabel = (ids, sep = '、') => ids.length === 1 ? ids[0] : contiguous(ids) ? `${ids[0]}–${ids[ids.length - 1]}` : ids.join(sep);
+const selShown = ids => selLabel(ids, SEP);
 function around(ids) {
   const steps = ids.filter(isStep);
   if (!steps.length) return [null, null];
@@ -739,7 +864,7 @@ function around(ids) {
   const lf = lineOf(first), ll = lineOf(last);
   return [lf[lf.indexOf(first) - 1] || null, ll[ll.indexOf(last) + 1] || null];
 }
-function copyText(text, done, failed = '浏览器没有允许复制：已在右侧预览里显示全文，请手动复制。') {
+function copyText(text, done, failed = say('viewer-copy-blocked')) {
   const fallback = () => {
     const ta = el('textarea', { style: 'position:fixed;left:-9999px;top:0' });
     ta.value = text; document.body.append(ta); ta.select();
@@ -769,27 +894,30 @@ function info(msg) {
 }
 
 // ------------------------------------------------------------------ shell: navigation, command bar, tooltips
+const counts = () => `${say('viewer-n-stages', { count: stages.length })} · ${say('viewer-n-steps', { count: nodes.length })}`;
 const VIEWS = [
-  { id: 'flow', label: '流程', icon: 'flow', key: 'Ctrl+1', sub: () => `${stages.length} 段 · ${nodes.length} 步，按执行顺序排列` },
-  { id: 'graph', label: '全图', icon: 'graph', key: 'Ctrl+2', sub: () => '段、步骤和接口模块之间的所有关系' },
-  { id: 'modules', label: '接口', icon: 'plug', key: 'Ctrl+3', sub: () => MODULES.length ? `${MODULES.length} 个接口模块` : '还没有导入接口模块' },
-  { id: 'changes', label: '改动', icon: 'changes', key: 'Ctrl+4', sub: () => `改动清单 ${state.basket.length} 条 · 最近改动 ${(DATA.history || []).length} 次` }
+  { id: 'flow', label: say('nav-flow'), icon: 'flow', key: 'Ctrl+1', sub: () => say('viewer-flow-sub', { counts: counts() }) },
+  { id: 'graph', label: say('nav-graph'), icon: 'graph', key: 'Ctrl+2', sub: () => say('viewer-graph-sub') },
+  { id: 'modules', label: say('nav-modules'), icon: 'plug', key: 'Ctrl+3', sub: () => MODULES.length ? say('viewer-n-modules', { count: MODULES.length }) : say('viewer-no-modules-yet') },
+  { id: 'changes', label: say('nav-changes'), icon: 'changes', key: 'Ctrl+4', sub: () => `${say('viewer-changes-sub-list', { count: state.basket.length })} · ${say('viewer-changes-sub-history', { count: (DATA.history || []).length })}` }
 ];
-if (SOURCE_TREE) VIEWS.push({ id: 'source', label: '源码目录', icon: 'folder', sub: sourceSummary });
+if (SOURCE_TREE) VIEWS.push({ id: 'source', label: say('viewer-source'), icon: 'folder', sub: sourceSummary });
+// Going below the map: only a page that carries the code's functions has it.
+if (DRILL) VIEWS.push({ id: 'drill', label: say('viewer-functions'), icon: 'fn', key: 'Ctrl+5', sub: drillSub });
 function renderNav() {
   const nav = $('nav');
   if (!nav.dataset.built) {
     nav.dataset.built = '1';
     nav.append(el('span', { class: 'nav-indicator', id: 'nav-indicator', 'aria-hidden': 'true' }));
-    nav.append(el('button', { class: 'nav-item', id: 'nav-toggle', 'aria-label': '展开或收起导航', 'data-tip': '展开或收起导航',
+    nav.append(el('button', { class: 'nav-item', id: 'nav-toggle', 'aria-label': say('viewer-nav-toggle'), 'data-tip': say('viewer-nav-toggle'),
       html: icon('menu'), onclick: () => { state.navCompact = !state.navCompact; applyShell(); renderNav(); persist(); } }));
     for (const v of VIEWS) {
-      nav.append(el('button', { class: 'nav-item', id: 'nav-' + v.id, 'data-tip': v.label, 'data-key': v.key, onclick: () => setView(v.id),
-        html: `${icon(v.icon)}<span class="label">${v.label}</span><span class="nav-badge"></span>` }));
+      nav.append(el('button', { class: 'nav-item', id: 'nav-' + v.id, 'data-tip': v.label, 'data-key': keyLabel(v.key), onclick: () => v.id === 'drill' ? openDrill() : setView(v.id),
+        html: `${icon(v.icon)}<span class="label">${escapeHtml(v.label)}</span><span class="nav-badge"></span>` }));
     }
     nav.append(el('div', { class: 'nav-spacer' }), el('div', { class: 'nav-sep' }));
-    nav.append(el('button', { class: 'nav-item', 'data-tip': '键盘快捷键', 'data-key': '?', onclick: openKeys,
-      html: `${icon('keys')}<span class="label">键盘快捷键</span>` }));
+    nav.append(el('button', { class: 'nav-item', 'data-tip': say('viewer-keys'), 'data-key': '?', onclick: openKeys,
+      html: `${icon('keys')}<span class="label">${escapeHtml(say('viewer-keys'))}</span>` }));
   }
   for (const v of VIEWS) {
     const b = $('nav-' + v.id);
@@ -820,7 +948,7 @@ function setView(id) {
   if (SOURCE_TREE) {
     applyShell();
     if (id === 'source' || previous === 'source') {
-      $('q').placeholder = id === 'source' ? '搜索文件名或目录路径' : '搜索步骤、接口、文件或函数';
+      $('q').placeholder = id === 'source' ? say('viewer-search-source-placeholder') : say('viewer-search-placeholder');
       $('q').value = id === 'source' ? sourceExplorer.query : state.query;
       $('hits').textContent = id === 'source' || !state.matches ? '' : state.matches.size;
     }
@@ -839,48 +967,51 @@ function setView(id) {
   if (id === 'source') renderSource();
   if (id === 'modules') renderModules();
   if (id === 'changes') renderChanges();
+  if (id === 'drill') renderDrill();
+  else if (previous === 'drill') { hideSuggest(); selectionHash(); }
   applyHighlights();
   persist();
 }
 function cmd(label, iconName, onclick, opts = {}) {
   return el('button', { class: 'cmd' + (opts.cls ? ' ' + opts.cls : ''), 'aria-pressed': opts.pressed == null ? null : String(!!opts.pressed),
-    disabled: opts.disabled || null, 'data-tip': opts.tip || label, 'data-key': opts.key || null, onclick,
-    html: `${icon(iconName)}<span class="label">${label}</span>` });
+    disabled: opts.disabled || null, 'data-tip': opts.tip || label, 'data-key': keyLabel(opts.key) || null, onclick,
+    html: `${icon(iconName)}<span class="label">${escapeHtml(label)}</span>` });
 }
 function renderCommands() {
   const bar = $('commandbar');
   bar.replaceChildren();
-  if (DATA !== BOOK) bar.append(cmd('返回源码总览', 'folder', () => openMapPage(null)));
+  if (DATA !== BOOK) bar.append(cmd(say('viewer-back-to-overview'), 'folder', () => openMapPage(null)));
   if (state.view === 'source') {
-    bar.append(cmd('源码根目录', 'folder', () => openSourceFolder('.')),
-      cmd('打开流程图', 'flow', () => setView('flow')));
+    bar.append(cmd(say('viewer-source-root'), 'folder', () => openSourceFolder('.')),
+      cmd(say('viewer-open-flow'), 'flow', () => setView('flow')));
     return;
   }
+  if (state.view === 'drill') { drillCommands(bar); return; }
   const none = !state.sel.length;
   bar.append(
-    cmd('下游', 'down', () => setTrace('down'), { cls: 'trace-down', pressed: state.traceDir === 'down', disabled: none, tip: '追踪下游：改这里会影响到哪', key: 'D' }),
-    cmd('上游', 'up', () => setTrace('up'), { cls: 'trace-up', pressed: state.traceDir === 'up', disabled: none, tip: '追踪上游：它的数据和条件从哪来', key: 'U' }),
-    cmd('清除', 'clear', clearAll, { disabled: none && !state.traceDir && !state.query, tip: '清除选择、追踪和搜索', key: 'Esc' }),
+    cmd(say('viewer-downstream'), 'down', () => setTrace('down'), { cls: 'trace-down', pressed: state.traceDir === 'down', disabled: none, tip: say('viewer-downstream-tip'), key: 'D' }),
+    cmd(say('viewer-upstream'), 'up', () => setTrace('up'), { cls: 'trace-up', pressed: state.traceDir === 'up', disabled: none, tip: say('viewer-upstream-tip'), key: 'U' }),
+    cmd(say('viewer-clear'), 'clear', clearAll, { disabled: none && !state.traceDir && !state.query, tip: say('viewer-clear-tip'), key: 'Esc' }),
     el('span', { class: 'cmd-sep' }));
   if (state.view === 'flow') {
-    bar.append(cmd(state.overviewOpen ? '收起总览' : '显示总览', 'overview', () => { state.overviewOpen = !state.overviewOpen; renderFlow(); renderCommands(); persist(); }));
+    bar.append(cmd(state.overviewOpen ? say('viewer-hide-overview') : say('viewer-show-overview'), 'overview', () => { state.overviewOpen = !state.overviewOpen; renderFlow(); renderCommands(); persist(); }));
   } else if (state.view === 'graph') {
     bar.append(
-      cmd('适应窗口', 'fit', () => fitGraph(), { key: '0' }),
-      cmd('放大', 'zin', () => zoomBy(1.2), { key: '+' }),
-      cmd('缩小', 'zout', () => zoomBy(1 / 1.2), { key: '-' }),
+      cmd(say('viewer-fit'), 'fit', () => fitGraph(), { key: '0' }),
+      cmd(say('viewer-zoom-in'), 'zin', () => zoomBy(1.2), { key: '+' }),
+      cmd(say('viewer-zoom-out'), 'zout', () => zoomBy(1 / 1.2), { key: '-' }),
       el('span', { class: 'cmd-sep' }),
-      cmd('按段折叠', state.collapsed ? 'expand' : 'collapse', () => { state.collapsed = !state.collapsed; graphBuilt = false; ensureGraph(true); renderCommands(); persist(); }, { pressed: state.collapsed }),
-      cmd('接口模块', 'plug', () => { state.showModules = !state.showModules; graphBuilt = false; ensureGraph(true); renderCommands(); persist(); }, { pressed: state.showModules }),
-      cmd('全部连线', 'edges', () => { state.allEdges = !state.allEdges; applyHighlights(); renderCommands(); persist(); }, { pressed: state.allEdges, tip: '平时只淡显步骤与模块之间的连线' }));
+      cmd(say('viewer-collapse-stages'), state.collapsed ? 'expand' : 'collapse', () => { state.collapsed = !state.collapsed; graphBuilt = false; ensureGraph(true); renderCommands(); persist(); }, { pressed: state.collapsed }),
+      cmd(say('viewer-interface-modules'), 'plug', () => { state.showModules = !state.showModules; graphBuilt = false; ensureGraph(true); renderCommands(); persist(); }, { pressed: state.showModules }),
+      cmd(say('viewer-all-edges'), 'edges', () => { state.allEdges = !state.allEdges; applyHighlights(); renderCommands(); persist(); }, { pressed: state.allEdges, tip: say('viewer-all-edges-tip') }));
   } else if (state.view === 'changes') {
     bar.append(
-      cmd(`复制全部（${state.basket.length}）`, 'copy', copyBasket, { disabled: !state.basket.length, tip: '把整张改动清单复制给 Agent', key: 'Ctrl+Shift+C' }),
-      cmd('清空清单', 'trash', () => { state.basket = []; renderChanges(); renderNav(); renderCommands(); persist(); }, { disabled: !state.basket.length }));
+      cmd(say('viewer-copy-all', { count: state.basket.length }), 'copy', copyBasket, { disabled: !state.basket.length, tip: say('viewer-copy-all-tip'), key: 'Ctrl+Shift+C' }),
+      cmd(say('viewer-clear-list'), 'trash', () => { state.basket = []; renderChanges(); renderNav(); renderCommands(); persist(); }, { disabled: !state.basket.length }));
   }
   bar.append(el('span', { class: 'cmd-sep' }),
-    cmd('加入清单', 'addlist', addToBasket, { disabled: none, tip: '把当前选中和写好的改动放进改动清单', key: 'Ctrl+Enter' }),
-    cmd('复制改动单', 'copy', copyBrief, { disabled: none, key: 'Ctrl+C' }));
+    cmd(say('viewer-add-to-list'), 'addlist', addToBasket, { disabled: none, tip: say('viewer-add-to-list-tip'), key: 'Ctrl+Enter' }),
+    cmd(say('viewer-copy-order'), 'copy', copyBrief, { disabled: none, key: 'Ctrl+C' }));
 }
 
 // tooltips: Fluent-style, after a short hover or on keyboard focus
@@ -929,7 +1060,7 @@ function renderOverview(host) {
   const bandTop = i => top + i * (bandH + gap);
   const H = bandTop(used.length - 1) + bandH + 6;
   const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img',
-    'aria-label': '主路：' + main.map(s => `${s.id} ${s.name}` + (s.handoff ? `，交出 ${s.handoff}` : '')).join('；') });
+    'aria-label': say('viewer-main-path', { path: main.map(s => `${s.id} ${s.name}` + (s.handoff ? say('viewer-hands-over', { what: s.handoff }) : '')).join(say('viewer-semi')) }) });
   svg.style.maxWidth = '100%';
   const defs = S('defs');
   for (const [id, cls] of [['oah', 'ah'], ['oahp', 'ah-loop']]) {
@@ -953,7 +1084,7 @@ function renderOverview(host) {
     const li = used.indexOf(laneOf(s.lane));
     const x = labelW + 10 + i * colW + 20, y = bandTop(li) + 30;
     pos[s.id] = { x, y, li };
-    const g = S('g', { tabindex: 0, role: 'button', 'aria-label': `跳到 ${s.id} ${s.name}`, style: 'cursor:pointer' });
+    const g = S('g', { tabindex: 0, role: 'button', 'aria-label': say('viewer-jump-to', { name: `${s.id} ${s.name}` }), style: 'cursor:pointer' });
     const r = S('rect', { x, y, width: boxW, height: boxH, rx: 6 }); r.style.cssText = `fill:var(--card-solid);stroke:${laneVar(s.lane)};stroke-width:1.5`;
     const t1 = S('text', { x: x + 12, y: y + 21 }, fit(`${s.id} ${s.name}`, 22)); t1.style.cssText = 'fill:var(--text);font:600 13px var(--font)';
     const t2 = S('text', { x: x + 12, y: y + 38 }, fit(s.tag || laneOf(s.lane).label, 24)); t2.style.cssText = 'fill:var(--text-2);font:11px var(--mono)';
@@ -1013,10 +1144,11 @@ function renderOverview(host) {
     svg.append(c, t);
   });
   const legend = el('ol', { class: 'legend-list' });
-  loops.forEach((l, k) => legend.append(el('li', {}, el('span', { class: 'n', text: String(k + 1) }), el('span', {}, refBtn(l.from), ' → ', refBtn(l.to), '：' + (l.label || '')))));
-  exits.forEach(ex => legend.append(el('li', {}, el('span', { class: 'n exit', text: '↳' }), el('span', {}, refBtn(ex.from), ` → ${ex.label || ''}` + (ex.note ? `：${ex.note}` : '')))));
+  const colon = say('viewer-colon');
+  loops.forEach((l, k) => legend.append(el('li', {}, el('span', { class: 'n', text: String(k + 1) }), el('span', {}, refBtn(l.from), ' → ', refBtn(l.to), colon + (l.label || '')))));
+  exits.forEach(ex => legend.append(el('li', {}, el('span', { class: 'n exit', text: '↳' }), el('span', {}, refBtn(ex.from), ` → ${ex.label || ''}` + (ex.note ? colon + ex.note : '')))));
   const box = el('details', { class: 'expander', open: state.overviewOpen || null },
-    el('summary', { html: `${icon('overview')}<div><div class="summary-title">主路总览</div><div class="summary-sub">${DATA.spine_note ? '' : '每条带是一条执行线；箭头上是交接的东西；红色虚线是回路'}</div></div>${icon('chevron', 'chev')}` }),
+    el('summary', { html: `${icon('overview')}<div><div class="summary-title">${escapeHtml(say('viewer-main-path-overview'))}</div><div class="summary-sub">${DATA.spine_note ? '' : escapeHtml(say('viewer-main-path-legend'))}</div></div>${icon('chevron', 'chev')}` }),
     el('div', { class: 'body' }, el('div', { class: 'overview-svg' }, svg), legend.children.length ? legend : null,
       DATA.spine_note ? el('p', { class: 'summary-sub', style: 'margin:8px 0 0', text: DATA.spine_note }) : null));
   box.addEventListener('toggle', () => { state.overviewOpen = box.open; renderCommands(); persist(); });
@@ -1030,8 +1162,10 @@ function stageCard(stage) {
   const head = el('div', { class: 'stage-head' },
     el('span', { class: 'stage-letter', text: stage.id, 'aria-hidden': 'true' }),
     el('span', { class: 'stage-name', text: stage.name }),
-    el('button', { class: 'hyper', text: '选整段', 'data-tip': '选中这一段的所有步骤', 'data-key': 'Ctrl+A', onclick: () => select(stage.nodes.map(n => n.id), { keepFocus: true }) }),
-    el('span', { class: 'stage-meta', text: `${laneOf(stage.lane).label} · ${stage.nodes.length} 步` }));
+    el('button', { class: 'hyper', text: say('viewer-select-stage'), 'data-tip': say('viewer-select-stage-tip'), 'data-key': keyLabel('Ctrl+A'), onclick: () => select(stage.nodes.map(n => n.id), { keepFocus: true }) }),
+    el('span', { class: 'stage-meta', text: `${laneOf(stage.lane).label} · ${say('viewer-n-steps', { count: stage.nodes.length })}` }),
+    // Under "whole stage", so the stage's name keeps its width.
+    DRILL ? el('button', { class: 'hyper', text: say('viewer-functions'), 'data-tip': say('viewer-open-stage-functions'), onclick: () => drillTo([{ k: 'stage', id: stage.id }]) }) : null);
   sec.append(head);
   if (stage.where) sec.append(el('div', { class: 'stage-where', text: stage.where }));
   if (stage.states) sec.append(el('div', { class: 'stage-states', text: stage.states }));
@@ -1042,13 +1176,13 @@ function stageCard(stage) {
     const mods = Object.keys(MLINKS[n.id] || {});
     const li = el('li', { class: 'item', role: 'option', id: 'it-' + n.id, 'data-id': n.id, 'aria-selected': 'false', tabindex: '-1' },
       el('span', { class: 'iid', text: n.id }), el('span', { class: 'ititle', text: n.title }),
-      el('span', { class: 'ibadges' }, mods.length ? el('span', { class: 'badge', 'data-tip': '用到的接口模块：' + mods.map(m => modById[m] ? modById[m].name : m).join('、'), html: `${mods.length} 接口` }) : null),
+      el('span', { class: 'ibadges' }, mods.length ? el('span', { class: 'badge', 'data-tip': say('viewer-uses-modules', { names: mods.map(m => modById[m] ? modById[m].name : m).join(SEP) }), text: say('viewer-n-interfaces-short', { count: mods.length }) }) : null),
       el('span', { class: 'imeta', text: files }));
     n.el = li;
     ul.append(li);
   }
   sec.append(ul);
-  if (stage.exit) sec.append(el('div', { class: 'stage-exit', text: '出口：' + stage.exit }));
+  if (stage.exit) sec.append(el('div', { class: 'stage-exit', text: say('viewer-exit', { exit: stage.exit }) }));
   return sec;
 }
 function renderFlow() {
@@ -1066,7 +1200,7 @@ function renderFlow() {
     }
     const main = g.stages.filter(s => s.main), aux = g.stages.filter(s => !s.main);
     if (main.length) { const b = el('div', { class: 'board' }); main.forEach(s => b.append(stageCard(s))); host.append(b); }
-    if (aux.length) { host.append(el('h3', { class: 'section-label', text: '旁路与底座' })); const b = el('div', { class: 'board aux' }); aux.forEach(s => b.append(stageCard(s))); host.append(b); }
+    if (aux.length) { host.append(el('h3', { class: 'section-label', text: say('viewer-side-and-base') })); const b = el('div', { class: 'board aux' }); aux.forEach(s => b.append(stageCard(s))); host.append(b); }
   }
   bindList(host);
   applyHighlights();
@@ -1095,6 +1229,11 @@ function bindList(host) {
     openMenu(e.clientX, e.clientY, it.dataset.id);
   });
   host.addEventListener('keydown', e => listKey(e));
+  // Double-clicking a step goes down to its functions, when the page carries them.
+  if (DRILL) host.addEventListener('dblclick', e => {
+    const it = e.target.closest('.item');
+    if (it && byId[it.dataset.id] && !e.target.closest('button')) drillStep(it.dataset.id);
+  });
 }
 function clickItem(id, e) {
   const item = byId[id] || modById[id];
@@ -1135,10 +1274,10 @@ function listKey(e) {
     }
   } else if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault();
-    if (e.ctrlKey) { select(state.sel.includes(id) ? state.sel.filter(x => x !== id) : [...state.sel, id], { focus: id }); state.anchor = id; }
+    if (e.ctrlKey || e.metaKey) { select(state.sel.includes(id) ? state.sel.filter(x => x !== id) : [...state.sel, id], { focus: id }); state.anchor = id; }
     else select([id], { focus: id, openPane: e.key === 'Enter' });
     return;
-  } else if ((e.key === 'a' || e.key === 'A') && e.ctrlKey) {
+  } else if ((e.key === 'a' || e.key === 'A') && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     const card = it.closest('.stage, .expander.modgroup');
     select([...card.querySelectorAll('.item')].map(x => x.dataset.id), { focus: id });
@@ -1156,7 +1295,7 @@ function listKey(e) {
     const line = lineOf(byId[tid] || modById[tid]);
     const a = line.indexOf(byId[state.anchor] || modById[state.anchor]), b = line.indexOf(byId[tid] || modById[tid]);
     select(line.slice(Math.min(a, b), Math.max(a, b) + 1).map(x => x.id), { keepAnchor: true, focus: tid });
-  } else if (e.ctrlKey) {
+  } else if (e.ctrlKey || e.metaKey) {
     state.focus = tid; setRoving(); target.focus();
   } else {
     select([tid], { focus: tid });
@@ -1212,7 +1351,7 @@ function layoutGraph() {
   const modClusters = [];
   if (state.showModules && MODULES.length) {
     const groups = {};
-    for (const m of MODULES) (groups[m.group || '其他'] = groups[m.group || '其他'] || []).push(m);
+    for (const m of MODULES) (groups[m.group || OTHER] = groups[m.group || OTHER] || []).push(m);
     let x = 24, rowH = 0;
     const maxW = Math.max(maxX, 4 * (L.modW + L.pad * 2 + L.colGap));
     for (const [g, list] of Object.entries(groups)) {
@@ -1267,10 +1406,10 @@ function ensureGraph(force) {
   if (graphBuilt && !force) { applyHighlights(); return; }
   const canvas = $('canvas');
   canvas.replaceChildren();
-  if (!nodes.length) { canvas.append(el('div', { class: 'graph-empty', text: '地图里还没有步骤。' })); return; }
+  if (!nodes.length) { canvas.append(el('div', { class: 'graph-empty', text: say('viewer-no-steps') })); return; }
   const lay = layoutGraph();
   gsize = { w: lay.W, h: lay.H };
-  const svg = S('svg', { role: 'img', 'aria-label': `全图：${stages.length} 段、${nodes.length} 步、${MODULES.length} 个接口模块` });
+  const svg = S('svg', { role: 'img', 'aria-label': say('viewer-graph-label', { counts: [counts(), say('viewer-n-modules', { count: MODULES.length })].join(' · ') }) });
   const defs = S('defs');
   for (const [id, cls] of [['gah', 'ah'], ['gahl', 'ah-loop'], ['gaha', 'ah-accent']]) {
     const m = S('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' });
@@ -1291,14 +1430,14 @@ function ensureGraph(force) {
     g.append(S('rect', { class: 'box', x: c.x, y: c.y, width: c.w, height: c.h, rx: 8 }),
       S('rect', { class: 'cbar', x: c.x, y: c.y + 10, width: 3, height: 16, rx: 1.5 }),
       S('text', { class: 'ctitle', x: c.x + 14, y: c.y + 22 }, fit(`${c.stage.id} ${c.stage.name}`, 26)),
-      S('text', { class: 'csub', x: c.x + 14, y: c.y + 37 }, fit(`${laneOf(c.stage.lane).label} · ${c.stage.nodes.length} 步`, 30)));
+      S('text', { class: 'csub', x: c.x + 14, y: c.y + 37 }, fit(`${laneOf(c.stage.lane).label} · ${say('viewer-n-steps', { count: c.stage.nodes.length })}`, 30)));
     world.append(g);
   }
   for (const c of lay.modClusters) {
     const g = S('g', { class: 'g-cluster' });
     g.append(S('rect', { class: 'box', x: c.x, y: c.y, width: c.w, height: c.h, rx: 8 }),
-      S('text', { class: 'ctitle', x: c.x + 14, y: c.y + 22 }, '接口 · ' + c.group),
-      S('text', { class: 'csub', x: c.x + 14, y: c.y + 37 }, `${MODULES.filter(m => (m.group || '其他') === c.group).length} 个模块`));
+      S('text', { class: 'ctitle', x: c.x + 14, y: c.y + 22 }, say('nav-modules') + ' · ' + c.group),
+      S('text', { class: 'csub', x: c.x + 14, y: c.y + 37 }, say('viewer-n-mods', { count: MODULES.filter(m => (m.group || OTHER) === c.group).length })));
     world.append(g);
   }
   const edgeLayer = S('g', { class: 'edges', id: 'edge-layer' });
@@ -1333,14 +1472,14 @@ function ensureGraph(force) {
     } else if (b.kind === 'stage') {
       g.style.setProperty('--lane', laneVar(b.stage.lane));
       g.append(S('rect', { class: 'n', x: b.x, y: b.y, width: b.w, height: b.h, rx: 4 }), S('rect', { class: 'bar', x: b.x, y: b.y + 9, width: 3, height: 16, rx: 1.5 }),
-        S('text', { class: 'nid', x: b.x + 12, y: b.y + 21 }, b.stage.id), S('text', { class: 'nt', x: b.x + 40, y: b.y + 21 }, fit(`${b.stage.nodes.length} 步：${b.stage.nodes.map(n => n.title).join('、')}`, 28)));
+        S('text', { class: 'nid', x: b.x + 12, y: b.y + 21 }, b.stage.id), S('text', { class: 'nt', x: b.x + 40, y: b.y + 21 }, fit(say('viewer-stage-steps', { steps: say('viewer-n-steps', { count: b.stage.nodes.length }), titles: b.stage.nodes.map(n => n.title).join(SEP) }), 28)));
     } else {
       g.style.setProperty('--lane', laneVar(b.node.stage.lane));
       g.append(S('rect', { class: 'n', x: b.x, y: b.y, width: b.w, height: b.h, rx: 4 }), S('rect', { class: 'bar', x: b.x, y: b.y + 10, width: 3, height: 16, rx: 1.5 }),
         S('text', { class: 'nid', x: b.x + 12, y: b.y + 23 }, b.id), S('text', { class: 'nt', x: b.x + 50, y: b.y + 23 }, fit(b.node.title, 24)));
     }
-    const t = S('title', {}, b.kind === 'mod' ? `${b.mod.name}（${b.mod.kind || ''}）` : b.kind === 'stage' ? `${b.stage.id} ${b.stage.name}` : `${b.id} ${b.node.title}`);
-    g.append(t);
+    const tip = S('title', {}, b.kind === 'mod' ? say('viewer-name-kind', { name: b.mod.name, kind: b.mod.kind || '' }) : b.kind === 'stage' ? `${b.stage.id} ${b.stage.name}` : `${b.id} ${b.node.title}`);
+    g.append(tip);
     world.append(g);
     gnodes[b.id] = g;
   }
@@ -1424,6 +1563,7 @@ function zoomBy(f, cx, cy, instant) {
   canvas.addEventListener('dblclick', e => {
     const node = e.target.closest('.g-node');
     if (node && stageById[node.dataset.id] && !byId[node.dataset.id]) { state.collapsed = false; graphBuilt = false; ensureGraph(true); renderCommands(); }
+    else if (node && DRILL && byId[node.dataset.id]) drillStep(node.dataset.id);
   });
   canvas.addEventListener('contextmenu', e => {
     const node = e.target.closest('.g-node');
@@ -1464,21 +1604,21 @@ function renderModules() {
   const host = $('view-modules');
   host.replaceChildren();
   if (!MODULES.length) {
-    host.append(el('div', { class: 'empty', html: `${icon('plug')}<div><b>还没有接口模块</b></div>
-      <div>让 Agent 运行 <code>coevon import &lt;项目目录或配置文件&gt; --merge</code>，<br>从 CubeMX、扩展或插件清单、package.json 等导入；或按 <code>scan</code> 的结果手写。</div>` }));
+    host.append(el('div', { class: 'empty', html: `${icon('plug')}<div><b>${escapeHtml(say('viewer-no-modules-title'))}</b></div>` },
+      el('div', {}, sayWith('viewer-no-modules-how', { command: el('code', { text: `coevon import <${say('viewer-import-target')}> --merge` }), scan: el('code', { text: 'scan' }) }))));
     return;
   }
   const groups = {};
-  for (const m of MODULES) (groups[m.group || '其他'] = groups[m.group || '其他'] || []).push(m);
+  for (const m of MODULES) (groups[m.group || OTHER] = groups[m.group || OTHER] || []).push(m);
   const wrap = el('div', { class: 'mod-groups' });
   for (const [g, list] of Object.entries(groups)) {
     const ul = el('ul', { class: 'list', role: 'listbox', 'aria-multiselectable': 'true', 'aria-label': g });
     for (const m of list) {
       const badges = [];
-      if (m.pins && m.pins.length) badges.push(el('span', { class: 'badge', text: `${m.pins.length} 引脚` }));
-      if (m.irq && m.irq.length) badges.push(el('span', { class: 'badge', text: `中断 ${uniq(m.irq.map(i => i.priority)).join('/')}` }));
-      if (m.dma && m.dma.length) badges.push(el('span', { class: 'badge', text: `DMA ${m.dma.length}` }));
-      badges.push(el('span', { class: 'badge' + (m.users.length ? ' accent' : ''), text: m.users.length ? `用在 ${m.users.length} 步` : '未连到步骤' }));
+      if (m.pins && m.pins.length) badges.push(el('span', { class: 'badge', text: say('viewer-n-pins', { count: m.pins.length }) }));
+      if (m.irq && m.irq.length) badges.push(el('span', { class: 'badge', text: say('viewer-irq', { priorities: uniq(m.irq.map(i => i.priority)).join('/') }) }));
+      if (m.dma && m.dma.length) badges.push(el('span', { class: 'badge', text: `DMA ${fmt(m.dma.length)}` }));
+      badges.push(el('span', { class: 'badge' + (m.users.length ? ' accent' : ''), text: m.users.length ? say('viewer-used-in-steps', { count: m.users.length }) : say('viewer-not-linked') }));
       const li = el('li', { class: 'item mod-row', role: 'option', 'data-id': m.id, 'aria-selected': 'false', tabindex: '-1' },
         el('span', { class: 'iicon', html: icon(groupIcon(m.group)) }), el('span', { class: 'ititle', html: `<b>${escapeHtml(m.name)}</b> <span style="color:var(--text-2)">${escapeHtml(m.kind || '')}</span>` }),
         el('span', { class: 'ibadges' }, ...badges), el('span', { class: 'imeta', text: m.what || (m.code || []).slice(0, 2).join(' · ') }));
@@ -1486,14 +1626,14 @@ function renderModules() {
       ul.append(li);
     }
     wrap.append(el('details', { class: 'expander modgroup', open: true },
-      el('summary', { html: `${icon(groupIcon(g))}<div><div class="summary-title">${escapeHtml(g)}</div><div class="summary-sub">${list.length} 个模块</div></div>${icon('chevron', 'chev')}` }),
+      el('summary', { html: `${icon(groupIcon(g))}<div><div class="summary-title">${escapeHtml(g)}</div><div class="summary-sub">${escapeHtml(say('viewer-n-mods', { count: list.length }))}</div></div>${icon('chevron', 'chev')}` }),
       el('div', { class: 'body', style: 'padding:6px' }, ul)));
   }
   host.append(wrap);
   const pins = MODULES.flatMap(m => (m.pins || []).map(p => ({ ...p, module: m.name, mid: m.id })));
   if (pins.length) {
-    const table = el('table', { class: 'datagrid', 'aria-label': '引脚总表' });
-    const cols = [['pin', '引脚'], ['signal', '信号'], ['label', '标签'], ['module', '模块'], ['mode', '模式']];
+    const table = el('table', { class: 'datagrid', 'aria-label': say('viewer-pin-table') });
+    const cols = [['pin', say('viewer-col-pin')], ['signal', say('viewer-col-signal')], ['label', say('viewer-col-label')], ['module', say('viewer-col-module')], ['mode', say('viewer-col-mode')]];
     const head = el('tr');
     for (const [k, label] of cols) {
       const th = el('th', { scope: 'col', tabindex: '0', 'aria-sort': pinSort.key === k ? (pinSort.dir > 0 ? 'ascending' : 'descending') : 'none', text: label });
@@ -1516,7 +1656,7 @@ function renderModules() {
     }
     table.append(el('thead', {}, head), body);
     host.append(el('details', { class: 'expander', open: true, style: 'margin-top:8px' },
-      el('summary', { html: `${icon('chip')}<div><div class="summary-title">引脚总表</div><div class="summary-sub">${pins.length} 个引脚 · 点列标题排序</div></div>${icon('chevron', 'chev')}` }),
+      el('summary', { html: `${icon('chip')}<div><div class="summary-title">${escapeHtml(say('viewer-pin-table'))}</div><div class="summary-sub">${escapeHtml(say('viewer-n-pins', { count: pins.length }) + ' · ' + say('viewer-sort-hint'))}</div></div>${icon('chevron', 'chev')}` }),
       el('div', { class: 'body grid-scroll', style: 'padding:4px 8px 8px' }, table)));
   }
   bindList(host);
@@ -1528,39 +1668,39 @@ function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;
 function renderChanges() {
   const host = $('view-changes');
   host.replaceChildren();
-  host.append(el('h2', { class: 'section-label', style: 'margin-top:4px', text: '改动清单' }));
+  host.append(el('h2', { class: 'section-label', style: 'margin-top:4px', text: say('viewer-change-list') }));
   if (!state.basket.length) {
-    host.append(el('div', { class: 'empty card', style: 'margin-top:8px', html: `${icon('addlist')}<div><b>清单是空的</b></div><div>在流程、全图或接口里选好位置，写下要怎么改，点“加入清单”。<br>攒好几条后在这里一次复制给 Agent。</div>` }));
+    host.append(el('div', { class: 'empty card', style: 'margin-top:8px', html: `${icon('addlist')}<div><b>${escapeHtml(say('viewer-list-empty'))}</b></div><div>${escapeHtml(say('viewer-list-empty-how'))}<br>${escapeHtml(say('viewer-list-empty-how-2'))}</div>` }));
   } else {
     const list = el('div', { class: 'basket', style: 'margin-top:8px' });
     state.basket.forEach((b, i) => {
-      const ta = el('textarea', { class: 'box', 'aria-label': `第 ${i + 1} 条的说明` });
+      const ta = el('textarea', { class: 'box', 'aria-label': say('viewer-item-note', { n: i + 1 }) });
       ta.value = b.note || '';
       ta.addEventListener('input', () => { b.note = ta.value; persist(); });
       const move = (d) => { const j = i + d; if (j < 0 || j >= state.basket.length) return; [state.basket[i], state.basket[j]] = [state.basket[j], state.basket[i]]; renderChanges(); persist(); };
       list.append(el('div', { class: 'bitem card' },
         el('span', { class: 'bnum', text: String(i + 1) }),
-        el('div', {}, el('button', { class: 'hyper bloc', style: 'font-size:14px;padding:0', text: `${selLabel(b.ids)} ${b.ids.length === 1 ? titleOf(b.ids[0]) : ''}`, onclick: () => select(b.ids, { reveal: true, openPane: true }) }),
-          el('div', { class: 'bmeta', text: [ACTIONS.find(a => a.id === b.action)?.label, b.goals && b.goals.length ? '目标：' + b.goals.join('、') : ''].filter(Boolean).join(' · ') })),
+        el('div', {}, el('button', { class: 'hyper bloc', style: 'font-size:14px;padding:0', text: `${selShown(b.ids)} ${b.ids.length === 1 ? titleOf(b.ids[0]) : ''}`, onclick: () => select(b.ids, { reveal: true, openPane: true }) }),
+          el('div', { class: 'bmeta', text: [ACTIONS.find(a => a.id === b.action)?.label, b.goals && b.goals.length ? say('viewer-goals', { goals: b.goals.map(goalShown).join(SEP) }) : ''].filter(Boolean).join(' · ') })),
         el('div', { class: 'bactions' },
-          el('button', { class: 'btn subtle icon-btn', 'aria-label': '上移', 'data-tip': '上移', html: icon('arrowup'), onclick: () => move(-1), disabled: i === 0 || null }),
-          el('button', { class: 'btn subtle icon-btn', 'aria-label': '下移', 'data-tip': '下移', html: icon('arrowdown'), onclick: () => move(1), disabled: i === state.basket.length - 1 || null }),
-          el('button', { class: 'btn subtle icon-btn', 'aria-label': '移除', 'data-tip': '移除这一条', html: icon('trash'), onclick: () => { state.basket.splice(i, 1); renderChanges(); renderNav(); renderCommands(); persist(); } })),
+          el('button', { class: 'btn subtle icon-btn', 'aria-label': say('viewer-move-up'), 'data-tip': say('viewer-move-up'), html: icon('arrowup'), onclick: () => move(-1), disabled: i === 0 || null }),
+          el('button', { class: 'btn subtle icon-btn', 'aria-label': say('viewer-move-down'), 'data-tip': say('viewer-move-down'), html: icon('arrowdown'), onclick: () => move(1), disabled: i === state.basket.length - 1 || null }),
+          el('button', { class: 'btn subtle icon-btn', 'aria-label': say('viewer-remove'), 'data-tip': say('viewer-remove-tip'), html: icon('trash'), onclick: () => { state.basket.splice(i, 1); renderChanges(); renderNav(); renderCommands(); persist(); } })),
         ta));
     });
     host.append(list, el('div', { class: 'actions-row', style: 'margin-top:12px' },
-      el('button', { class: 'btn accent', html: `${icon('copy')}复制整张清单（${state.basket.length} 条）`, onclick: copyBasket })));
+      el('button', { class: 'btn accent', html: `${icon('copy')}${escapeHtml(say('viewer-copy-whole-list', { count: state.basket.length }))}`, onclick: copyBasket })));
   }
   const hist = (DATA.history || []).slice().reverse();
-  host.append(el('h2', { class: 'section-label', text: '最近改动' }));
-  if (!hist.length) host.append(el('p', { class: 'summary-sub', text: 'Agent 改完代码后运行 coevon record，这里会出现记录，地图上相应步骤标“改过”。' }));
+  host.append(el('h2', { class: 'section-label', text: say('viewer-recent-changes') }));
+  if (!hist.length) host.append(el('p', { class: 'summary-sub', text: say('viewer-history-empty') }));
   else {
     const list = el('div', { class: 'history-list card', style: 'margin-top:8px;padding:4px' });
     for (const h of hist) {
       const ids = el('span', { class: 'chips', style: 'display:inline-flex;margin-right:8px' });
       for (const id of h.ids || []) ids.append(el('button', { class: 'chip mono', text: id, onclick: () => (byId[id] || modById[id]) && select([id], { reveal: true, openPane: true }) }));
       list.append(el('div', { class: 'hrow' }, el('time', { text: h.at || '' }),
-        el('div', {}, ids, h.note || '', (h.by || h.rev) ? el('span', { class: 'summary-sub', text: ` （${[h.by, h.rev].filter(Boolean).join(' · ')}）` }) : null)));
+        el('div', {}, ids, h.note || '', (h.by || h.rev) ? el('span', { class: 'summary-sub', text: ' ' + say('viewer-paren', { text: [h.by, h.rev].filter(Boolean).join(' · ') }) }) : null)));
     }
     host.append(list);
   }
@@ -1568,7 +1708,7 @@ function renderChanges() {
 
 // ------------------------------------------------------------------ source directory view
 const SOURCE_PAGE_SIZE = 80;
-const sourceCount = new Intl.NumberFormat('zh-CN');
+const sourceCount = NUM;
 const sourceExplorer = {
   dir: '.', file: '', query: '', page: 0, focusRootFiles: false, index: null, searchable: null
 };
@@ -1601,7 +1741,7 @@ function sourceIndex() {
 }
 function sourceSummary() {
   const dirs = sourceIndex();
-  return `${sourceCount.format(dirs.get('.').total)} 个文件 · ${sourceCount.format(dirs.size - 1)} 个目录`;
+  return `${say('viewer-n-files', { count: dirs.get('.').total })} · ${say('viewer-n-dirs', { count: dirs.size - 1 })}`;
 }
 function sourceFolders(node) {
   if (!Array.isArray(node.folders)) return [];
@@ -1628,9 +1768,9 @@ function sourceHeading(title, meta) {
   return el('div', { class: 'source-heading' }, el('h2', { text: title }), meta && el('span', { text: meta }));
 }
 function sourceBreadcrumb(dir) {
-  const breadcrumb = el('nav', { class: 'source-breadcrumb', 'aria-label': '当前目录路径' });
+  const breadcrumb = el('nav', { class: 'source-breadcrumb', 'aria-label': say('viewer-folder-path') });
   const parts = dir === '.' ? [] : dir.split('/');
-  const root = el('button', { class: 'btn subtle', text: '源码根目录',
+  const root = el('button', { class: 'btn subtle', text: say('viewer-source-root'),
     'aria-current': !parts.length ? 'location' : null, onclick: () => openSourceFolder('.') });
   breadcrumb.append(root);
   let path = '';
@@ -1648,7 +1788,7 @@ function sourceRow(path, folder, label, parent) {
     onclick: () => folder ? openSourceFolder(path) : openSourceFile(path, parent) },
     el('span', { html: icon(folder ? 'folder' : 'file') }),
     el('span', { class: 'mono', text: label }),
-    folder ? el('span', { class: 'source-meta', text: `${sourceCount.format(sourceIndex().get(path).total)} 个文件` }) : null);
+    folder ? el('span', { class: 'source-meta', text: say('viewer-n-files', { count: sourceIndex().get(path).total }) }) : null);
 }
 function sourcePagedRows(items, row) {
   const page = sourceExplorer.page, start = page * SOURCE_PAGE_SIZE;
@@ -1662,9 +1802,9 @@ function sourcePagedRows(items, row) {
   };
   const range = `${sourceCount.format(start + 1)}–${sourceCount.format(Math.min(start + SOURCE_PAGE_SIZE, items.length))} / ${sourceCount.format(items.length)}`;
   rows.append(el('div', { class: 'source-pages' },
-    el('button', { class: 'btn', text: '上一页', disabled: page === 0, onclick: () => goto(page - 1) }),
+    el('button', { class: 'btn', text: say('viewer-prev-page'), disabled: page === 0, onclick: () => goto(page - 1) }),
     el('span', { class: 'source-meta', text: range, 'aria-live': 'polite' }),
-    el('button', { class: 'btn', text: '下一页', disabled: start + SOURCE_PAGE_SIZE >= items.length, onclick: () => goto(page + 1) })));
+    el('button', { class: 'btn', text: say('viewer-next-page'), disabled: start + SOURCE_PAGE_SIZE >= items.length, onclick: () => goto(page + 1) })));
   return rows;
 }
 function renderSourceSearch(host, terms) {
@@ -1682,8 +1822,8 @@ function renderSourceSearch(host, terms) {
   $('hits').textContent = sourceCount.format(hits.length);
   const results = el('div', { class: 'source-results' });
   results.append(hits.length ? sourcePagedRows(hits, item => sourceRow(item.path, item.folder, item.path, item.dir))
-    : el('p', { class: 'source-meta', text: '没有匹配的文件或目录。' }));
-  host.append(sourceHeading('搜索结果', `${sourceCount.format(hits.length)} 项`), results);
+    : el('p', { class: 'source-meta', text: say('viewer-source-no-match') }));
+  host.append(sourceHeading(say('viewer-search-results'), say('viewer-n-items', { count: hits.length })), results);
 }
 function renderSourceGroups() {
   const groupBody = el('div', { class: 'body' });
@@ -1692,12 +1832,12 @@ function renderSourceGroups() {
     if (!folders.length) continue;
     const paths = el('div', { class: 'source-actions' });
     for (const path of folders) paths.append(el('button', { class: 'btn subtle mono',
-      text: path === '.' ? '根目录文件' : path, onclick: () => openSourceFolder(path, path === '.') }));
+      text: path === '.' ? say('viewer-root-files') : path, onclick: () => openSourceFolder(path, path === '.') }));
     groupBody.append(el('div', { class: 'source-group' }, el('strong', { text: stage.name }), paths));
   }
   if (!groupBody.childElementCount) return null;
   return el('details', { class: 'expander source-groups' }, el('summary', {},
-    el('span', { html: icon('stage') }), el('strong', { text: '按地图分组浏览' }), el('span', { html: icon('chevron', 'chev') })), groupBody);
+    el('span', { html: icon('stage') }), el('strong', { text: say('viewer-browse-by-map') }), el('span', { html: icon('chevron', 'chev') })), groupBody);
 }
 // Binary treemap: split the longest axis near half of the accumulated weight.
 // The same recursive file totals drive the chart, directory list and search.
@@ -1714,17 +1854,17 @@ function sourceTreemap(dir, current) {
     for (const path of stage.nodes.flatMap(sourceFolders)) groups.set(path, i);
   });
   const chart = el('div', { class: 'source-treemap' });
-  const heading = sourceHeading('文件分布', '面积表示文件数量，含子目录 · 点击区块进入目录');
+  const heading = sourceHeading(say('viewer-file-distribution'), say('viewer-treemap-hint'));
   const caption = heading.lastChild, hint = caption.textContent;
   items.forEach((item, i) => {
     const { path, count, files } = item;
     let root = path;
     while (root !== '.' && !groups.has(root)) root = sourceParent(root);
     const group = root === '.' && path !== '.' ? undefined : groups.get(root);
-    const label = files ? '本层文件' : sourceBase(path);
+    const label = files ? say('viewer-files-here') : sourceBase(path);
     const value = sourceCount.format(count);
     const share = (100 * count / current.total).toFixed(1);
-    const detail = [files ? sourceJoin(path, label) : path, stages[group]?.name, value + ' 个文件', share === '0.0' ? '<0.1%' : share + '%'].filter(Boolean).join(' · ');
+    const detail = [files ? sourceJoin(path, label) : path, stages[group]?.name, say('viewer-n-files', { count }), share === '0.0' ? '<0.1%' : share + '%'].filter(Boolean).join(' · ');
     const show = () => caption.textContent = detail, clear = () => caption.textContent = hint;
     const tile = el('button', { class: 'source-tile', title: detail, 'aria-label': detail,
       onmouseenter: show, onmouseleave: clear, onfocus: show, onblur: clear,
@@ -1732,7 +1872,7 @@ function sourceTreemap(dir, current) {
     const color = colors[(group ?? i) % colors.length];
     tile.style.background = color;
     if (dir !== '.' && group != null) tile.style.background = `color-mix(in srgb, ${color}, #182336 ${(i % 5) * 8}%)`;
-    Object.assign(item, { tile, label, value, share, category: groups.has(path) ? stages[group]?.name : null });
+    Object.assign(item, { tile, label, value, filesText: say('viewer-n-files', { count }), share, category: groups.has(path) ? stages[group]?.name : null });
     chart.append(tile);
   });
   function place(start, end, total, x, y, w, h) {
@@ -1744,7 +1884,7 @@ function sourceTreemap(dir, current) {
       place(mid, end, total - left, wide ? x + part : x, wide ? y : y + part, wide ? w - part : w, wide ? h : h - part);
       return;
     }
-    const { tile, label, value, share, category } = items[start];
+    const { tile, label, value, filesText, share, category } = items[start];
     const gap = Math.min(3, w / 7, h / 7);
     Object.assign(tile.style, { left: x + 'px', top: y + 'px', width: w - gap + 'px', height: h - gap + 'px' });
     tile.replaceChildren();
@@ -1753,7 +1893,7 @@ function sourceTreemap(dir, current) {
     if (category && h >= 152 && w > units(category) * 7 + 40) tile.append(el('span', { class: 'source-category', text: category }));
     tile.append(el('strong', { class: 'mono', text: label, style: 'font-size:' + size + 'px' }));
     if (h > size * 1.2 + 35 && w > value.length * 8 + 18) {
-      const text = w > 175 ? value + ' 个文件 · ' + share + '%' : value;
+      const text = w > 175 ? filesText + ' · ' + share + '%' : value;
       tile.append(el('span', { text }));
     }
   }
@@ -1762,7 +1902,7 @@ function sourceTreemap(dir, current) {
     if (width && height) place(0, items.length, current.total, 0, 0, width, height);
   });
   sourceResize.observe(chart);
-  return el('section', { class: 'source-mosaic', 'aria-label': '目录文件数量矩形树图' }, heading, chart);
+  return el('section', { class: 'source-mosaic', 'aria-label': say('viewer-treemap-label') }, heading, chart);
 }
 function renderSource(resetScroll = true) {
   sourceResize?.disconnect();
@@ -1783,22 +1923,22 @@ function renderSource(resetScroll = true) {
       available.append(el('button', { class: 'btn mono', text: path, onclick: () => openMapPage(path) }));
     }
     if (available.childElementCount) {
-      available.prepend(el('strong', { text: '打开子系统地图' }));
+      available.prepend(el('strong', { text: say('viewer-open-submap') }));
       layout.append(available);
     }
   }
   if (file) {
-    layout.append(el('section', { class: 'source-detail card', 'aria-label': '文件路径' },
+    layout.append(el('section', { class: 'source-detail card', 'aria-label': say('viewer-file-path') },
       el('h2', { text: sourceBase(file) }),
-      el('code', { class: 'mono', text: file, 'aria-label': '相对路径' }),
+      el('code', { class: 'mono', text: file, 'aria-label': say('viewer-relative-path') }),
       el('div', { class: 'source-actions' },
-        cmd('复制相对路径', 'copy', () => copyText(file, '已复制相对路径', '浏览器没有允许复制，可选中文件路径后手动复制。')),
-        el('button', { class: 'btn', text: '返回所在目录', onclick: () => openSourceFolder(dir) }))));
+        cmd(say('viewer-copy-relative-path'), 'copy', () => copyText(file, say('viewer-copied-relative-path'), say('viewer-copy-path-blocked'))),
+        el('button', { class: 'btn', text: say('viewer-back-to-folder'), onclick: () => openSourceFolder(dir) }))));
     return;
   }
   const current = sourceIndex().get(dir);
   if (dir !== '.') layout.append(el('div', { class: 'source-actions' },
-    el('button', { class: 'btn', text: '返回上一级', onclick: () => openSourceFolder(sourceParent(dir)) })));
+    el('button', { class: 'btn', text: say('viewer-up-one-level'), onclick: () => openSourceFolder(sourceParent(dir)) })));
   const mosaic = sourceTreemap(dir, current);
   if (mosaic) layout.append(mosaic);
   if (dir === '.') {
@@ -1806,7 +1946,7 @@ function renderSource(resetScroll = true) {
     if (groups) layout.append(groups);
   }
   if (current.children.length) {
-    layout.append(sourceHeading(dir === '.' ? '顶级目录' : '子目录', `${sourceCount.format(current.children.length)} 个目录`));
+    layout.append(sourceHeading(dir === '.' ? say('viewer-top-folders') : say('viewer-subfolders'), say('viewer-n-dirs', { count: current.children.length })));
     if (dir === '.' && current.children.length <= SOURCE_PAGE_SIZE) {
       const grid = el('div', { class: 'source-grid' });
       for (const path of current.children) {
@@ -1814,7 +1954,7 @@ function renderSource(resetScroll = true) {
         const percent = current.total ? (count / current.total) * 100 : 0;
         grid.append(el('button', { class: 'card source-card', onclick: () => openSourceFolder(path) },
           el('span', { html: icon('folder') }), el('strong', { class: 'mono', text: path }),
-          el('span', { class: 'source-meta', text: `${sourceCount.format(count)} 个文件` }),
+          el('span', { class: 'source-meta', text: say('viewer-n-files', { count }) }),
           el('span', { class: 'source-meter', style: `width:${percent}%`, 'aria-hidden': 'true' })));
       }
       layout.append(grid);
@@ -1824,7 +1964,7 @@ function renderSource(resetScroll = true) {
       layout.append(children);
     }
   }
-  const fileHeading = sourceHeading(dir === '.' ? '根目录文件' : '文件', `${sourceCount.format(current.files.length)} 个文件`);
+  const fileHeading = sourceHeading(dir === '.' ? say('viewer-root-files') : say('viewer-files'), say('viewer-n-files', { count: current.files.length }));
   layout.append(fileHeading);
   if (current.files.length) {
     layout.append(sourcePagedRows(current.files, name => sourceRow(sourceJoin(dir, name), false, name, dir)));
@@ -1836,6 +1976,605 @@ function renderSource(resetScroll = true) {
     fileHeading.scrollIntoView({ block: 'start' });
   }
 }
+
+// ------------------------------------------------------------------ functions view: below the map, from the code's functions and calls
+// The same rules as the window's drill-down: a step's functions in columns by call depth; around a function, its callers
+// grouped by the step they belong to, then what it calls (its own file first), shared helpers folded, at most SIDE a side.
+const SIDE = (DRILL && DRILL.side) || 24, COMMON = (DRILL && DRILL.common) || 8;
+const MAX_CARDS = 100;
+let DX = null;
+// Callers, the steps each function belongs to, and positions by file and line, worked out on first use.
+function drillIndex() {
+  if (DX || !DRILL) return DX;
+  const d = DRILL, n = d.n.length;
+  const callers = Array.from({ length: n }, () => []);
+  d.c.forEach((list, i) => { for (const j of list) if (j !== i && callers[j]) callers[j].push(i); });
+  const fileIdx = new Map(d.files.map((f, i) => [f, i]));
+  const stepsOf = Array.from({ length: n }, () => []);
+  for (const node of nodes) for (const i of d.own[node.id] || []) if (stepsOf[i] && !stepsOf[i].includes(node.id)) stepsOf[i].push(node.id);
+  // A code location naming a whole file gives the step its functions, after the steps that name them.
+  const wholeFiles = new Map();
+  for (const node of nodes) for (const a of node.code || []) {
+    const { file, name } = splitAnchor(a);
+    const fi = fileIdx.get(normFile(file));
+    if (!name && fi != null) wholeFiles.set(fi, uniq([...(wholeFiles.get(fi) || []), node.id]));
+  }
+  for (let i = 0; i < n; i++) for (const id of wholeFiles.get(d.f[i]) || []) if (!stepsOf[i].includes(id)) stepsOf[i].push(id);
+  const at = new Map(), byFile = new Map();
+  for (let i = 0; i < n; i++) {
+    const k = d.f[i] + ':' + d.l[i];
+    if (!at.has(k)) at.set(k, i);
+    if (!byFile.has(d.f[i])) byFile.set(d.f[i], []);
+    byFile.get(d.f[i]).push(i);
+  }
+  const rank = new Map(nodes.map((node, k) => [node.id, k]));
+  DX = { callers, stepsOf, fileIdx, wholeFiles, at, byFile, rank, lower: d.n.map(x => x.toLowerCase()) };
+  return DX;
+}
+const normFile = f => (f || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+const fnFile = i => DRILL.files[DRILL.f[i]];
+const fnLines = i => DRILL.e[i] > DRILL.l[i] ? `${DRILL.l[i]}–${DRILL.e[i]}` : `${DRILL.l[i]}`;
+const fnWhere = i => `${fnFile(i)}:${fnLines(i)}`;
+const fnLocation = i => `${fullPath(fnFile(i))}:${DRILL.l[i]}`;
+const cutOf = i => (DRILL.cut && DRILL.cut[i]) || [0, 0];
+const callerCount = i => DX.callers[i].length + cutOf(i)[0];
+const calleeCount = i => DRILL.c[i].filter(j => j !== i).length + cutOf(i)[1];
+const stepRank = i => Math.min(Infinity, ...DX.stepsOf[i].map(id => DX.rank.get(id) ?? Infinity));
+// A function's callers as the window orders them: by the first step they belong to, in the map's order, then by place.
+const callersOf = i => DX.callers[i].slice().sort((a, b) => stepRank(a) - stepRank(b) || DRILL.f[a] - DRILL.f[b] || DRILL.l[a] - DRILL.l[b] || a - b);
+// What it calls, same file first as the data has it: its own helpers, then shared ones (called from many places).
+const calleesOf = i => {
+  const all = DRILL.c[i].filter(j => j !== i);
+  return { own: all.filter(j => (DRILL.deg[j] || 0) < COMMON), helpers: all.filter(j => (DRILL.deg[j] || 0) >= COMMON) };
+};
+const ownSteps = i => DX.stepsOf[i].filter(id => byId[id]);
+const stepFns = id => uniq((DRILL.own[id] || []).map(String)).map(Number);
+function drillSub() {
+  const n = say('viewer-n-functions', { count: DRILL.n.length });
+  return `${n} · ${say(DRILL.mode === 'near' ? 'viewer-drill-near' : 'viewer-drill-inferred')}`;
+}
+
+// Where the functions view is: a path of stage, step and functions, kept in the address so back, forward and reload work.
+// '#~B3/src/x.c:120/src/y.c:40' is step B3, then the function at line 120 of src/x.c, then one it calls.
+state.drill = [];
+let drillFrom = 'flow';
+// A whole file on the path is '/!' and its path, encoded as one segment: '#~B3/!src%2Fx.c/src/x.c:120'.
+function drillHash(path) {
+  const map = path.filter(p => p.k === 'stage' || p.k === 'step'), file = path.find(p => p.k === 'file'), fns = path.filter(p => p.k === 'fn');
+  const ctx = map.length ? map[map.length - 1].id : '';
+  return '#~' + encodeURIComponent(ctx) + (file ? '/!' + encodeURIComponent(DRILL.files[file.f]) : '')
+    + fns.map(p => '/' + fnFile(p.i).split('/').map(encodeURIComponent).join('/') + ':' + DRILL.l[p.i]).join('');
+}
+function parseDrill(hash) {
+  drillIndex();
+  const rest = hash.slice(1);
+  const slash = rest.indexOf('/');
+  let ctx = slash < 0 ? rest : rest.slice(0, slash);
+  try { ctx = decodeURIComponent(ctx); } catch (e) { /* kept as written */ }
+  const path = [];
+  if (byId[ctx]) path.push({ k: 'stage', id: byId[ctx].stage.id }, { k: 'step', id: ctx });
+  else if (stageById[ctx]) path.push({ k: 'stage', id: ctx });
+  if (slash < 0) return { path, lost: false };
+  let from = slash;
+  const whole = /\/!([^/]*)/y;
+  whole.lastIndex = slash;
+  const w = whole.exec(rest);
+  if (w) {
+    let file = w[1];
+    try { file = decodeURIComponent(file); } catch (e) { /* kept as written */ }
+    const f = DX.fileIdx.get(file);
+    if (f == null) return { path, lost: true };
+    path.push({ k: 'file', f });
+    from = whole.lastIndex;
+  }
+  if (from >= rest.length) return { path, lost: false };
+  const re = /\/(.+?):(\d+)(?=\/|$)/y;
+  re.lastIndex = from;
+  let m;
+  while (re.lastIndex < rest.length && (m = re.exec(rest))) {
+    let file = m[1];
+    try { file = file.split('/').map(decodeURIComponent).join('/'); } catch (e) { /* kept as written */ }
+    const i = DX.at.get(DX.fileIdx.get(file) + ':' + m[2]);
+    if (i == null) return { path, lost: true };
+    path.push({ k: 'fn', i });
+  }
+  return { path, lost: false };
+}
+function drillTo(path) {
+  if (!DRILL) return;
+  drillIndex();
+  const h = drillHash(path);
+  if (location.hash === h) showDrill(path); else location.hash = h;
+}
+function showDrill(path, lost) {
+  state.drill = path;
+  hideSuggest();
+  // The properties pane shows the step the path goes through, as it does on the map.
+  const step = path.filter(p => p.k === 'step').map(p => p.id)[0];
+  if (step && !(state.sel.length === 1 && state.sel[0] === step)) select([step], { keepFocus: true, keepHash: true });
+  else if (!state.sel.length) renderDetails();
+  if (state.view !== 'drill') { drillFrom = state.view === 'source' ? 'flow' : state.view; setView('drill'); }
+  else { renderDrill(); renderCommands(); $('page-sub').textContent = drillSub(); }
+  if (lost) info(say('viewer-function-gone'));
+}
+function drillStep(id) { if (byId[id]) drillTo([{ k: 'stage', id: byId[id].stage.id }, { k: 'step', id }]); }
+// A function from where the person is: further along the path, or back to it when it is already on the path.
+function drillFn(i, base = state.drill) {
+  const seen = base.findIndex(p => p.k === 'fn' && p.i === i);
+  drillTo(seen >= 0 ? base.slice(0, seen + 1) : [...base, { k: 'fn', i }]);
+}
+// A function found by name: from the first step it belongs to, if any.
+function pathTo(i) {
+  drillIndex();
+  const id = ownSteps(i)[0];
+  return id ? [{ k: 'stage', id: byId[id].stage.id }, { k: 'step', id }, { k: 'fn', i }] : [{ k: 'fn', i }];
+}
+function openDrill() {
+  if (!DRILL) return;
+  if (state.drill.length) drillTo(state.drill);
+  else if (state.sel.length === 1 && byId[state.sel[0]]) drillStep(state.sel[0]);
+  else drillTo([]);
+}
+function leaveDrill() {
+  const step = state.drill.filter(p => p.k === 'step').map(p => p.id)[0];
+  setView(drillFrom || 'flow');
+  if (step) select([step], { reveal: true }); else selectionHash();
+}
+function drillUp() {
+  const path = state.drill;
+  if (path.length > 1) drillTo(path.slice(0, -1)); else leaveDrill();
+}
+function drillCommands(bar) {
+  bar.append(cmd(say('viewer-back'), 'back', drillUp, { key: 'Backspace' }));
+  const last = state.drill[state.drill.length - 1];
+  if (last && last.k === 'fn') {
+    bar.append(el('span', { class: 'cmd-sep' }),
+      cmd(say('viewer-copy-location'), 'copy', () => copyText(fnLocation(last.i), say('viewer-copied', { text: fnLocation(last.i) }))),
+      cmd(say('viewer-copy-order'), 'copy', () => copyFunctionBrief(last.i)));
+  } else if (last && last.k === 'step') {
+    bar.append(el('span', { class: 'cmd-sep' }), cmd(say('viewer-show-in-flow'), 'flow', () => { setView('flow'); select([last.id], { reveal: true, openPane: true }); }));
+  }
+}
+
+// A function as a card: its name, file and lines, and how many places call it and it calls.
+function fnCard(i, opts = {}) {
+  const ins = callerCount(i), outs = calleeCount(i);
+  const counts = `${say('viewer-called-from-n', { count: ins })} · ${say('viewer-calls-n', { count: outs })}`;
+  const b = el('button', { class: 'fcard' + (opts.cls ? ' ' + opts.cls : ''), 'data-fn': i, title: `${DRILL.n[i]}\n${fnWhere(i)}\n${counts}`,
+    'aria-label': `${DRILL.n[i]}, ${fnWhere(i)}, ${counts}`, onclick: () => drillFn(i, opts.base) },
+    el('span', { class: 'fname', text: DRILL.n[i] }), el('span', { class: 'floc' }, el('bdi', { text: fnWhere(i) })),
+    el('span', { class: 'fdeg', 'aria-hidden': 'true', text: `← ${fmt(ins)}   → ${fmt(outs)}` }));
+  const step = ownSteps(i)[0];
+  if (step) b.style.setProperty('--lane', laneVar(byId[step].stage.lane));
+  return b;
+}
+function stepCard(node, label, onclick) {
+  const b = el('button', { class: 'fcard step', title: `${node.id} ${node.title}`, onclick },
+    el('span', { class: 'fname', text: `${label} ${node.id}` }), el('span', { class: 'floc', text: node.title }));
+  b.style.setProperty('--lane', laneVar(node.stage.lane));
+  return b;
+}
+
+function crumbs(path) {
+  const bar = el('nav', { class: 'crumbs', 'aria-label': say('viewer-drill-path') });
+  const add = (label, go, current) => {
+    if (bar.childElementCount) bar.append(el('span', { class: 'sep', 'aria-hidden': 'true', text: document.documentElement.dir === 'rtl' ? '‹' : '›' }));
+    bar.append(el('button', { class: 'btn subtle', text: label, title: label, 'aria-current': current ? 'location' : null, onclick: go }));
+  };
+  add(say('viewer-crumb-map'), leaveDrill, false);
+  if (!path.length) add(say('viewer-functions'), () => drillTo([]), true);
+  path.forEach((p, k) => {
+    const label = p.k === 'stage' ? `${p.id} ${stageById[p.id] ? stageById[p.id].name : ''}` : p.k === 'step' ? `${p.id} ${titleOf(p.id)}`
+      : p.k === 'file' ? DRILL.files[p.f].split('/').pop() : DRILL.n[p.i];
+    add(label, () => drillTo(path.slice(0, k + 1)), k === path.length - 1);
+  });
+  return bar;
+}
+
+function renderDrill() {
+  const host = $('view-drill');
+  host.replaceChildren();
+  if (!DRILL) return;
+  drillIndex();
+  const path = state.drill || [];
+  const wrap = el('div', { class: 'drill' }, crumbs(path));
+  const last = path[path.length - 1];
+  if (!last) drillLanding(wrap);
+  else if (last.k === 'stage') stageLayer(wrap, last.id);
+  else if (last.k === 'step') stepLayer(wrap, last.id, path);
+  else if (last.k === 'file') fileLayer(wrap, last.f, path);
+  else fnLayer(wrap, last.i, path);
+  host.append(wrap);
+  host.scrollTop = 0;
+  // Lines around a function join cards the browser has just placed; draw them now and again once fonts settle.
+  const layout = wrap.querySelector('.around');
+  if (layout) { drawAround(layout); requestAnimationFrame(() => drawAround(layout)); }
+  const first = wrap.querySelector('.fcard, .fmain button');
+  if (first && document.activeElement && (document.activeElement === document.body || host.contains(document.activeElement))) first.focus({ preventScroll: true });
+}
+
+function drillHead(wrap, title, note) {
+  wrap.append(el('div', { class: 'drill-bar' }, el('h2', { text: title }), note ? el('span', { class: 'drill-note', text: note }) : null));
+}
+
+// Every stage and its steps, for choosing where to go down.
+function drillLanding(wrap) {
+  drillHead(wrap, say('viewer-drill-landing'), say('viewer-drill-landing-hint'));
+  const grid = el('div', { class: 'drill-landing' });
+  for (const stage of stages) {
+    const card = el('div', { class: 'card' });
+    card.style.setProperty('--lane', laneVar(stage.lane));
+    card.append(el('button', { class: 'hyper', style: 'justify-self:start;font-size:14px;font-weight:600', text: `${stage.id} ${stage.name}`, onclick: () => drillTo([{ k: 'stage', id: stage.id }]) }));
+    const chips = el('div', { class: 'chips' });
+    for (const node of stage.nodes) chips.append(el('button', { class: 'chip', text: `${node.id} ${fit(node.title, 22)}`, title: `${node.id} ${node.title} · ${say('viewer-n-functions', { count: stepAll(node.id).length })}`, onclick: () => drillStep(node.id) }));
+    card.append(chips);
+    grid.append(card);
+  }
+  wrap.append(grid);
+}
+
+// Functions placed left to right by how deep in the calls among them they are: what nothing here calls stands first.
+// Calls that go back to an earlier column are still drawn.
+function callColumns(list) {
+  const n = list.length, pos = new Map(list.map((f, k) => [f, k]));
+  const next = list.map(f => uniq(DRILL.c[f].map(j => pos.get(j)).filter(k => k != null).map(String)).map(Number));
+  const calls = [];
+  next.forEach((ks, a) => ks.forEach(b => { if (a !== b) calls.push([a, b]); }));
+  const depth = new Array(n).fill(0), seen = new Array(n).fill(0), called = new Array(n).fill(false);
+  for (const [, b] of calls) called[b] = true;
+  const visit = (i, d) => {
+    if (seen[i] === 1 || (d <= depth[i] && seen[i] === 2)) return;
+    depth[i] = Math.max(depth[i], d);
+    seen[i] = 1;
+    for (const j of next[i]) if (j !== i) visit(j, d + 1);
+    seen[i] = 2;
+  };
+  for (let i = 0; i < n; i++) if (!called[i]) visit(i, 0);
+  for (let i = 0; i < n; i++) if (!seen[i]) visit(i, 0);
+  return { depth, calls };
+}
+const CARD = { w: 230, h: 66, gx: 56, gy: 12 };
+// A call from box a to box b: edge to facing edge, either way round; between boxes in one column, out and back on the
+// right.
+function curve(svg, a, b, cls) {
+  const y1 = a.y + a.h / 2, y2 = b.y + b.h / 2;
+  let d;
+  if (b.x >= a.x + a.w) {
+    const x1 = a.x + a.w, x2 = b.x, dx = Math.max(24, (x2 - x1) / 2);
+    d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+  } else if (b.x + b.w <= a.x) {
+    const x1 = a.x, x2 = b.x + b.w, dx = Math.max(24, (x1 - x2) / 2);
+    d = `M${x1},${y1} C${x1 - dx},${y1} ${x2 + dx},${y2} ${x2},${y2}`;
+  } else {
+    const x1 = a.x + a.w, x2 = b.x + b.w, out = 36;
+    d = `M${x1},${y1} C${x1 + out},${y1} ${x2 + out},${y2} ${x2},${y2}`;
+  }
+  svg.append(S('path', { class: 'call' + (cls ? ' ' + cls : ''), d, 'marker-end': 'url(#dah)' }));
+}
+function arrowDefs(svg) {
+  const defs = S('defs');
+  const m = S('marker', { id: 'dah', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' });
+  m.append(S('path', { class: 'ah', d: 'M0,0 L10,5 L0,10 z' }));
+  defs.append(m);
+  svg.append(defs);
+}
+
+// Functions in columns by call depth, with the calls among them; a step's neighbours stand before and after.
+function columnsGraph(list, path, prev, next) {
+  const { depth, calls } = callColumns(list);
+  const left = prev ? CARD.w + CARD.gx : 0;
+  const rows = [], boxes = [];
+  list.forEach((f, k) => {
+    const col = depth[k], row = rows[col] = (rows[col] || 0) + 1;
+    boxes.push({ x: left + col * (CARD.w + CARD.gx), y: (row - 1) * (CARD.h + CARD.gy), w: CARD.w, h: CARD.h });
+  });
+  const cols = Math.max(1, rows.length);
+  const width = left + cols * (CARD.w + CARD.gx) + (next ? CARD.w : 0);
+  const height = Math.max(CARD.h, ...rows.filter(Boolean).map(r => r * (CARD.h + CARD.gy) - CARD.gy));
+  const graph = el('div', { class: 'dgraph', dir: 'ltr', style: `width:${width}px;height:${height}px` });
+  const svg = S('svg', { width, height, 'aria-hidden': 'true' });
+  arrowDefs(svg);
+  graph.append(svg);
+  const place = (card, box) => { Object.assign(card.style, { left: box.x + 'px', top: box.y + 'px' }); graph.append(card); };
+  const prevBox = { x: 0, y: 0, w: CARD.w, h: CARD.h }, nextBox = { x: left + cols * (CARD.w + CARD.gx), y: 0, w: CARD.w, h: CARD.h };
+  if (prev) {
+    place(stepCard(prev, say('viewer-prev-step'), () => drillStep(prev.id)), prevBox);
+    if (boxes.length) curve(svg, prevBox, boxes[0], 'side');
+  }
+  list.forEach((f, k) => place(fnCard(f, { base: path }), boxes[k]));
+  for (const [a, b] of calls) curve(svg, boxes[a], boxes[b]);
+  if (next) {
+    place(stepCard(next, say('viewer-next-step'), () => drillStep(next.id)), nextBox);
+    if (boxes.length) curve(svg, boxes[boxes.length - 1], nextBox, 'side');
+    else if (prev) curve(svg, prevBox, nextBox, 'side');
+  }
+  return el('div', { class: 'drill-scroll' }, graph);
+}
+// The functions of a file the page carries, in source order.
+const fileFns = fi => DX.byFile.get(fi) || [];
+// A code location that names a whole file: a card that goes into the file when the page carries it.
+function fileCard(anchorFile, base) {
+  const fi = DX.fileIdx.get(normFile(anchorFile));
+  const count = fi == null ? 0 : fileFns(fi).length;
+  const label = DRILL.mode === 'full' ? say('viewer-whole-file-n', { count }) : say('viewer-whole-file');
+  const parts = [el('span', { class: 'fname', text: anchorFile.split('/').pop() }), el('span', { class: 'floc' }, el('bdi', { text: fullPath(anchorFile) })), el('span', { class: 'fdeg', text: label })];
+  if (fi == null) return el('div', { class: 'fcard gone', style: 'opacity:1' }, ...parts);
+  return el('button', { class: 'fcard', title: `${fullPath(anchorFile)} · ${label}`, onclick: () => drillTo([...base, { k: 'file', f: fi }]) }, ...parts);
+}
+// A step's own functions and every function of the files it names whole, for counting.
+const stepAll = id => uniq([...stepFns(id), ...(byId[id].code || []).flatMap(a => {
+  const { file, name } = splitAnchor(a);
+  const fi = name ? null : DX.fileIdx.get(normFile(file));
+  return fi == null ? [] : fileFns(fi);
+})].map(String)).map(Number);
+
+function stepLayer(wrap, id, path) {
+  const node = byId[id];
+  if (!node) { drillHead(wrap, id, say('viewer-function-gone')); return; }
+  const all = stepFns(id);
+  const list = all.slice(0, MAX_CARDS);
+  const wholeFiles = (node.code || []).filter(a => !splitAnchor(a).name);
+  const note = [all.length ? say('viewer-n-functions', { count: all.length }) : wholeFiles.length ? null : say('viewer-step-no-functions'),
+    say('viewer-drill-inferred')].filter(Boolean).join(' · ');
+  drillHead(wrap, `${node.id} ${node.title}`, note);
+  const [prev, next] = around([id]);
+  wrap.append(columnsGraph(list, path, prev, next));
+  if (all.length > list.length) wrap.append(el('p', { class: 'drill-note', text: say('viewer-more-not-drawn', { count: all.length - list.length }) }));
+  // Code locations that name a whole file (go into it), or a name the code no longer has.
+  const extra = el('div', { class: 'fgrid' });
+  for (const a of node.code || []) {
+    const { file, name } = splitAnchor(a);
+    if (!name) extra.append(fileCard(file, path));
+    else if (((DRILL.gone && DRILL.gone[id]) || []).includes(a)) {
+      extra.append(el('div', { class: 'fcard gone' }, el('span', { class: 'fname', text: name }), el('span', { class: 'floc', text: fullPath(file) }),
+        el('span', { class: 'fdeg', text: say('drill-function-can-t-be') })));
+    }
+  }
+  if (extra.childElementCount) wrap.append(extra);
+}
+
+// A file's functions, as the window's file layer: at most twice a side, in columns by call depth.
+function fileLayer(wrap, fi, path) {
+  const file = DRILL.files[fi];
+  const all = fileFns(fi);
+  const list = all.slice(0, SIDE * 2);
+  drillHead(wrap, file.split('/').pop(), [fullPath(file), say('viewer-n-functions', { count: all.length }), say('viewer-drill-inferred')].join(' · '));
+  wrap.append(columnsGraph(list, path, null, null));
+  if (all.length > list.length) wrap.append(el('p', { class: 'drill-note', text: say('viewer-file-more', { count: all.length - list.length }) }));
+  if (DRILL.mode === 'near') wrap.append(el('p', { class: 'drill-note', text: say('viewer-drill-near') }));
+}
+
+function stageLayer(wrap, id) {
+  const stage = stageById[id];
+  if (!stage) { drillHead(wrap, id, say('viewer-function-gone')); return; }
+  // Counted as the steps' own are: what they name and what the files they name whole hold.
+  const named = new Set(), reached = new Set();
+  for (const node of stage.nodes) { for (const f of stepFns(node.id)) named.add(f); for (const f of stepAll(node.id)) reached.add(f); }
+  const total = named.size;
+  drillHead(wrap, `${stage.id} ${stage.name}`, [say('viewer-n-functions', { count: reached.size }), say('viewer-drill-inferred')].join(' · '));
+  const groups = el('div', { class: 'fgroups' });
+  const drawn = new Set();
+  const limit = SIDE * 2;
+  let files = 0, hidden = 0;
+  for (const node of stage.nodes) {
+    const mine = stepFns(node.id).filter(f => !drawn.has(f));
+    const group = el('section', { class: 'fgroup' }, el('div', { class: 'fgroup-head' },
+      el('button', { class: 'hyper', text: `${node.id} ${node.title}`, onclick: () => drillStep(node.id) }),
+      el('span', { class: 'drill-note', text: say('viewer-n-functions', { count: stepAll(node.id).length }) })));
+    const grid = el('div', { class: 'fgrid' });
+    for (const f of mine) {
+      if (drawn.size >= limit) break;
+      drawn.add(f);
+      grid.append(fnCard(f, { base: [{ k: 'stage', id }] }));
+    }
+    // A step that names whole files shows them, to go into; they count towards the layer's cards.
+    for (const a of node.code || []) {
+      if (splitAnchor(a).name) continue;
+      if (drawn.size + files >= MAX_CARDS) { hidden++; continue; }
+      files++;
+      grid.append(fileCard(splitAnchor(a).file, [{ k: 'stage', id }, { k: 'step', id: node.id }]));
+    }
+    if (grid.childElementCount) group.append(grid);
+    groups.append(group);
+  }
+  wrap.append(groups);
+  if (total > drawn.size) wrap.append(el('p', { class: 'drill-note', text: say('viewer-stage-more', { count: total - drawn.size }) }));
+  if (hidden) wrap.append(el('p', { class: 'drill-note', text: say('viewer-more-not-drawn', { count: hidden }) }));
+}
+
+// Around one function: who calls it (grouped by the step they belong to, in the map's order, then those on no step),
+// the function itself, and what it calls (its own file first; shared helpers folded).
+state.drillMore = {};
+function fnLayer(wrap, i, path) {
+  const name = DRILL.n[i];
+  const key = path.map(p => p.k + (p.id || p.i)).join('/');
+  const more = state.drillMore[key] || (state.drillMore[key] = { in: SIDE, out: SIDE });
+  drillHead(wrap, name, `${say('viewer-called-from-n', { count: callerCount(i) })} · ${say('viewer-calls-n', { count: calleeCount(i) })}`);
+  const layout = el('div', { class: 'around' });
+  const svg = S('svg', { 'aria-hidden': 'true' });
+  arrowDefs(svg);
+  layout.append(svg);
+  // Callers.
+  const left = el('div', { class: 'col' }, el('h3', { text: say('drill-who-calls') }));
+  const callers = callersOf(i);
+  const groups = new Map();
+  // A side opens up to twice its usual width, so a layer stays near a hundred cards.
+  const WIDE = SIDE * 2;
+  for (const f of callers.slice(0, Math.min(more.in, WIDE))) {
+    const step = ownSteps(f).slice().sort((a, b) => DX.rank.get(a) - DX.rank.get(b))[0] || '';
+    if (!groups.has(step)) groups.set(step, []);
+    groups.get(step).push(f);
+  }
+  for (const [step, list] of groups) {
+    left.append(el('div', { class: 'grp', text: step ? `${step} ${titleOf(step)}` : say('drill-layers-not-on-map') }));
+    for (const f of list) left.append(fnCard(f, { base: path, cls: 'side-in' }));
+  }
+  if (!callers.length && !cutOf(i)[0]) left.append(el('div', { class: 'drill-note', text: say('drill-nobody-found-calling') }));
+  if (callers.length > more.in && more.in < WIDE) {
+    const rest = Math.min(callers.length, WIDE) - more.in;
+    left.append(el('button', { class: 'btn subtle more', text: say('viewer-show-more', { count: rest }), onclick: () => { more.in = WIDE; renderDrill(); } }));
+  } else if (callers.length > WIDE) left.append(el('div', { class: 'drill-note', text: say('viewer-more-not-drawn', { count: callers.length - WIDE }) }));
+  if (cutOf(i)[0]) left.append(el('div', { class: 'drill-note', text: say('viewer-not-in-page', { count: cutOf(i)[0] }) }));
+  // The function.
+  const steps = ownSteps(i);
+  const chips = el('div', { class: 'chips' });
+  if (steps.length) for (const id of steps) chips.append(el('button', { class: 'chip', text: `${id} ${fit(titleOf(id), 24)}`, title: `${id} ${titleOf(id)}`,
+    onclick: () => { select([id]); drillStep(id); } }));
+  else chips.append(el('span', { class: 'chip', text: say('drill-layers-not-on-map') }));
+  const main = el('div', { class: 'card fmain' },
+    el('h2', { text: name }), el('div', { class: 'floc', text: fnWhere(i) }),
+    el('div', { class: 'field' }, el('span', { class: 'label', text: say('viewer-belongs-to') }), chips),
+    el('div', { class: 'actions-row' },
+      el('button', { class: 'btn accent', html: `${icon('copy')}${escapeHtml(say('viewer-copy-order'))}`, 'data-tip': say('viewer-copy-fn-order-tip'), onclick: () => copyFunctionBrief(i) }),
+      el('button', { class: 'btn', html: `${icon('copy')}${escapeHtml(say('viewer-copy-location'))}`, onclick: () => copyText(fnLocation(i), say('viewer-copied', { text: fnLocation(i) })) })));
+  const middle = el('div', { class: 'col' }, main);
+  // Callees: shared helpers (called from many places) are folded, so what is particular to this function stands out.
+  const right = el('div', { class: 'col' }, el('h3', { text: say('drill-what-calls') }));
+  const { own, helpers } = calleesOf(i);
+  for (const f of own.slice(0, Math.min(more.out, WIDE))) right.append(fnCard(f, { base: path, cls: 'side-out' }));
+  if (own.length > more.out && more.out < WIDE) {
+    const rest = Math.min(own.length, WIDE) - more.out;
+    right.append(el('button', { class: 'btn subtle more', text: say('viewer-show-more', { count: rest }), onclick: () => { more.out = WIDE; renderDrill(); } }));
+  } else if (own.length > WIDE) right.append(el('div', { class: 'drill-note', text: say('viewer-more-not-drawn', { count: own.length - WIDE }) }));
+  if (helpers.length) {
+    const fold = el('details', { class: 'fold' }, el('summary', { text: say('viewer-shared-helpers', { count: helpers.length }) }));
+    for (const f of helpers.slice(0, SIDE)) fold.append(fnCard(f, { base: path, cls: 'helper' }));
+    if (helpers.length > SIDE) fold.append(el('div', { class: 'drill-note', text: say('viewer-more-not-drawn', { count: helpers.length - SIDE }) }));
+    fold.addEventListener('toggle', () => drawAround(layout));
+    right.append(fold);
+  }
+  if (!own.length && !helpers.length && !cutOf(i)[1]) right.append(el('div', { class: 'drill-note', text: say('drill-calls-no-function-in') }));
+  if (cutOf(i)[1]) right.append(el('div', { class: 'drill-note', text: say('viewer-not-in-page', { count: cutOf(i)[1] }) }));
+  layout.append(left, middle, right);
+  wrap.append(layout, el('p', { class: 'drill-note', text: say('viewer-lines-note') }));
+}
+// Lines from each caller to the function and from it to each callee, drawn once the cards have their places.
+function drawAround(layout) {
+  const svg = layout.querySelector(':scope > svg');
+  if (!svg || !layout.isConnected) return;
+  for (const p of svg.querySelectorAll('path.call')) p.remove();
+  const box = layout.getBoundingClientRect();
+  if (!box.width || getComputedStyle(svg).display === 'none') return;
+  svg.setAttribute('width', box.width); svg.setAttribute('height', box.height);
+  const rel = r => ({ x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height });
+  const center = rel(layout.querySelector('.fmain').getBoundingClientRect());
+  for (const card of layout.querySelectorAll('.fcard.side-in')) curve(svg, rel(card.getBoundingClientRect()), center);
+  for (const card of layout.querySelectorAll('.fcard.side-out, .fold[open] .fcard.helper')) curve(svg, center, rel(card.getBoundingClientRect()));
+}
+window.addEventListener('resize', () => { const a = document.querySelector('#view-drill .around'); if (a) drawAround(a); });
+
+// The order for one function, as the window copies it: where it is and what it calls and what calls it, inside the
+// order of the steps it belongs to; for a function on no step, the function itself. The page carries short names only
+// (`Class.method`, not the module path), to stay small; the file and lines beside the name say which function it is.
+function copyFunctionBrief(i) {
+  // Line numbers go in as text: grouped digits (12.345 in Spanish) would read as other numbers to the agent.
+  const lines = DRILL.e[i] > DRILL.l[i]
+    ? say('drillin-lines', { int: String(DRILL.l[i]), int2: String(DRILL.e[i]) })
+    : say('drillin-line', { int: String(DRILL.l[i]) });
+  const fn = [`【${say('drill-brief-function')}】${DRILL.n[i]}（${fullPath(fnFile(i))} ${lines}）`];
+  const side = (list, more, label, empty) => {
+    const names = uniq(list.map(j => DRILL.n[j]));
+    const shown = names.slice(0, 10);
+    const rest = names.length - shown.length + more;
+    if (rest > 0) shown.push(say('drill-brief-more', { more: rest }));
+    fn.push(`【${say(label)}】${shown.length ? shown.join(SEP) : say(empty)}`);
+  };
+  // In the order the function view draws them, as the window's order lists them.
+  const { own, helpers } = calleesOf(i);
+  side(callersOf(i), cutOf(i)[0], 'drill-who-calls', 'drill-nobody-found-calling');
+  side(own.concat(helpers), cutOf(i)[1], 'drill-what-calls', 'drill-calls-no-function-in');
+  let steps = ownSteps(i);
+  if (!steps.length) { const first = state.drill.find(p => p.k === 'step'); if (first) steps = [first.id]; }
+  let text;
+  if (steps.length) {
+    const order = brief({ ids: sortIds(steps), action: state.action, goals: [...state.goals], note: state.note }).split('\n');
+    order.push(howTo(sortIds(steps)) + REPLY);
+    // After the place and its list of steps, before the action.
+    let at = order.findIndex((l, k) => k > 0 && l.startsWith('【'));
+    if (at < 0) at = order.length;
+    order.splice(at, 0, ...fn);
+    text = order.join('\n');
+  } else {
+    const action = (ACTIONS.find(a => a.id === state.action) || ACTIONS[0]).line;
+    text = [`【改动位置】函数 ${DRILL.n[i]}（${DATA.project} 架构地图，不在地图的任何一步里）`, `【动作】${action}`,
+      `【要改的】${(state.note || '').trim() || '（见下面我的说明）'}`, ...fn].join('\n') + REPLY;
+  }
+  copyText(text, say('drillin-copied-change-order-for', { str: DRILL.n[i] }));
+}
+
+// A step's functions in the details pane: name, file and lines, calls in and out; a row goes down to the function.
+function stepFunctionRows(node) {
+  drillIndex();
+  const box = el('div', { class: 'fn-rows' });
+  const base = [{ k: 'stage', id: node.stage.id }, { k: 'step', id: node.id }];
+  for (const i of stepFns(node.id)) {
+    const go = () => drillFn(i, base);
+    const counts = `${say('viewer-called-from-n', { count: callerCount(i) })} · ${say('viewer-calls-n', { count: calleeCount(i) })}`;
+    box.append(el('div', { class: 'fn-row', role: 'button', tabindex: '0', title: `${fnWhere(i)}\n${counts}`, onclick: e => { if (!e.target.closest('.copy')) go(); },
+      onkeydown: e => { if (e.key === 'Enter' && !e.target.closest('.copy')) { e.preventDefault(); go(); } } },
+      el('span', { class: 'fn', text: DRILL.n[i] }),
+      el('button', { class: 'copy', 'aria-label': say('viewer-copy-x', { text: fnLocation(i) }), 'data-tip': say('viewer-copy-location'), html: icon('copy'),
+        onclick: () => copyText(fnLocation(i), say('viewer-copied', { text: fnLocation(i) })) }),
+      el('span', { class: 'at' }, el('bdi', { text: fnWhere(i) })),
+      el('span', { class: 'deg', text: counts })));
+  }
+  // A whole file the page carries goes into the file; other locations (and names the code lost) show as before.
+  const rest = [];
+  for (const a of node.code || []) {
+    const { file, name } = splitAnchor(a);
+    const fi = name ? null : DX.fileIdx.get(normFile(file));
+    if (fi != null) {
+      const go = () => drillTo([...base, { k: 'file', f: fi }]);
+      const count = say('viewer-whole-file-n', { count: fileFns(fi).length });
+      box.append(el('div', { class: 'fn-row', role: 'button', tabindex: '0', title: `${fullPath(file)}\n${count}`, onclick: e => { if (!e.target.closest('.copy')) go(); },
+        onkeydown: e => { if (e.key === 'Enter' && !e.target.closest('.copy')) { e.preventDefault(); go(); } } },
+        el('span', { class: 'fn', text: file.split('/').pop() }),
+        el('button', { class: 'copy', 'aria-label': say('viewer-copy-x', { text: fullPath(file) }), 'data-tip': say('viewer-copy-code-location'), html: icon('copy'),
+          onclick: () => copyText(fullPath(file), say('viewer-copied', { text: fullPath(file) })) }),
+        el('span', { class: 'at' }, el('bdi', { text: fullPath(file) })),
+        el('span', { class: 'deg', text: DRILL.mode === 'full' ? count : say('viewer-whole-file') })));
+    } else if (!name || ((DRILL.gone && DRILL.gone[node.id]) || []).includes(a)) rest.push(a);
+  }
+  if (rest.length) box.append(codeBlock(rest));
+  if (!box.childElementCount) box.append(el('span', { class: 'summary-sub', text: say('viewer-step-no-functions') }));
+  box.append(el('button', { class: 'hyper', style: 'justify-self:start', text: say('viewer-open-step-functions'), onclick: () => drillStep(node.id) }));
+  return box;
+}
+
+// Functions found by name, under the search box (at most 50).
+let suggested = [];
+function suggestFunctions(terms) {
+  const box = $('suggest');
+  if (!DRILL || !terms.length || state.view === 'source') { hideSuggest(); return; }
+  drillIndex();
+  const hits = [];
+  const whole = terms.join(' ');
+  for (let i = 0; i < DX.lower.length; i++) {
+    const n = DX.lower[i];
+    if (terms.every(t => n.includes(t))) hits.push([n === whole ? 0 : n.startsWith(terms[0]) ? 1 : 2, n.length, i]);
+  }
+  if (!hits.length) { hideSuggest(); return; }
+  hits.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  suggested = hits.slice(0, 50).map(h => h[2]);
+  box.replaceChildren(el('div', { class: 'shead', text: say('viewer-functions-found', { count: hits.length }) + (hits.length > 50 ? ' · ' + say('viewer-first-n', { count: 50 }) : '') }));
+  for (const i of suggested) box.append(el('button', { role: 'option', tabindex: '-1', onclick: () => openFound(i) },
+    el('span', { class: 'fname', text: DRILL.n[i] }), el('span', { class: 'floc' }, el('bdi', { text: fnWhere(i) }))));
+  box.hidden = false;
+  $('q').setAttribute('aria-expanded', 'true');
+}
+function hideSuggest() {
+  const box = $('suggest');
+  if (box && !box.hidden) { box.hidden = true; $('q').setAttribute('aria-expanded', 'false'); }
+}
+function openFound(i) { hideSuggest(); drillTo(pathTo(i)); }
+$('suggest').addEventListener('keydown', e => {
+  const items = [...$('suggest').querySelectorAll('button')];
+  const k = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); (items[k + 1] || items[0]).focus(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); if (k <= 0) $('q').focus(); else items[k - 1].focus(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideSuggest(); $('q').focus(); }
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#suggest, #q')) hideSuggest(); });
 
 // ------------------------------------------------------------------ selection, tracing, search
 function select(ids, opts = {}) {
@@ -1856,6 +2595,10 @@ function select(ids, opts = {}) {
     setRoving();
     if (it && document.activeElement && document.activeElement.closest && document.activeElement.closest('.item, .list')) it.focus({ preventScroll: false });
   }
+  // Inside the functions view the address is the drill path; the selection goes back into it on the way out.
+  if (state.view !== 'drill' && !opts.keepHash) selectionHash();
+}
+function selectionHash() {
   try { const h = state.sel.length && state.sel.length <= 16 ? '#' + state.sel.join('--') : ''; window.history.replaceState(null, '', h || location.pathname + location.search); } catch (e) { /* sandboxed */ }
 }
 function reveal(id) {
@@ -1893,12 +2636,13 @@ function clearAll() {
 function runSearch() {
   state.query = $('q').value.trim().toLowerCase();
   const terms = state.query.split(/\s+/).filter(Boolean);
-  if (!terms.length) { state.matches = null; $('hits').textContent = ''; applyHighlights(); renderCommands(); return; }
+  if (!terms.length) { state.matches = null; $('hits').textContent = ''; applyHighlights(); renderCommands(); suggestFunctions([]); return; }
   const hay = x => [x.id, x.title || x.name, x.what || '', x.state || '', x.timing || '', x.records || '', (x.settings || []).join(' '),
     (x.code || []).join(' '), x.kind || '', x.group || '', (x.match || []).join(' '), x.stage ? x.stage.name : '', JSON.stringify(x.config || {})].join(' ').toLowerCase();
   state.matches = new Set([...nodes, ...MODULES].filter(x => terms.every(t => hay(x).includes(t))).map(x => x.id));
-  $('hits').textContent = `${state.matches.size}`;
+  $('hits').textContent = fmt(state.matches.size);
   applyHighlights(); renderCommands();
+  suggestFunctions(terms);
 }
 function applyHighlights() {
   const sel = new Set(state.sel), traced = state.traced, dir = state.traceDir, m = state.matches;
@@ -1942,16 +2686,24 @@ function applyHighlights() {
 const recentIds = new Set(((DATA.history || []).slice(-5)).flatMap(h => h.ids || []));
 
 // ------------------------------------------------------------------ details pane and the change note
+// What the person picks is shown in their language; the line an order carries is the agents' own (Chinese) words.
 const ACTIONS = [
-  { id: 'optimize', label: '优化这一段', line: '优化选中的部分（保持它对外的作用，改进做法）' },
-  { id: 'change', label: '改做法', line: '修改选中部分的做法' },
-  { id: 'before', label: '在前面加一步', line: '在选中部分之前插入一个新步骤' },
-  { id: 'after', label: '在后面加一步', line: '在选中部分之后插入一个新步骤' },
-  { id: 'config', label: '改接口配置', line: '修改选中接口模块的配置或用法（引脚、速率、中断、DMA、权限、参数……）' },
-  { id: 'remove', label: '去掉', line: '去掉选中的部分（先说明会影响哪些步骤，再动手）' },
-  { id: 'ask', label: '先问清楚', line: '先解释选中部分现在怎么做、为什么这样做，不改代码' }
+  { id: 'optimize', label: say('action-optimize'), line: '优化选中的部分（保持它对外的作用，改进做法）' },
+  { id: 'change', label: say('action-change'), line: '修改选中部分的做法' },
+  { id: 'before', label: say('action-before'), line: '在选中部分之前插入一个新步骤' },
+  { id: 'after', label: say('action-after'), line: '在选中部分之后插入一个新步骤' },
+  { id: 'config', label: say('action-config'), line: '修改选中接口模块的配置或用法（引脚、速率、中断、DMA、权限、参数……）' },
+  { id: 'remove', label: say('action-remove'), line: '去掉选中的部分（先说明会影响哪些步骤，再动手）' },
+  { id: 'ask', label: say('action-ask'), line: '先解释选中部分现在怎么做、为什么这样做，不改代码' }
 ];
+// Goals are kept, and written into orders, as the Chinese words; each is shown in the page's language.
 const GOALS = ['更准', '更快', '更省钱', '更稳', '更省资源', '更好维护'];
+const GOAL_KEYS = ['accurate', 'faster', 'cheaper', 'steadier', 'lighter', 'maintainable'];
+const goalShown = g => GOALS.includes(g) ? say('goal-' + GOAL_KEYS[GOALS.indexOf(g)]) : g;
+// How a step uses an interface, as the map writes it (收, 读, 写 …), in the page's language.
+const HOWS = ['收', '读', '写', '配置', '用', '中断'];
+const HOW_KEYS = ['receive', 'read', 'write', 'configure', 'use', 'interrupt'];
+const howShown = h => HOWS.includes(h) ? say('how-' + HOW_KEYS[HOWS.indexOf(h)]) : (h || '');
 function codeGroups(ids) {
   const groups = new Map();
   for (const id of ids) for (const a of ((byId[id] || modById[id] || {}).code || [])) {
@@ -1970,7 +2722,7 @@ function codeBlock(anchors) {
     const text = fullPath(file) + (name ? '  ' + name : '');
     box.append(el('div', { class: 'code-row', title: text },
       el('span', { class: 'fn', text: name || file.split('/').pop() }),
-      el('button', { class: 'copy', 'aria-label': `复制 ${text}`, 'data-tip': '复制代码位置', html: icon('copy'), onclick: () => copyText(text, `已复制：${text}`) }),
+      el('button', { class: 'copy', 'aria-label': say('viewer-copy-x', { text }), 'data-tip': say('viewer-copy-code-location'), html: icon('copy'), onclick: () => copyText(text, say('viewer-copied', { text })) }),
       el('span', { class: 'path' }, el('bdi', { text: fullPath(file) }))));
   }
   return box;
@@ -1987,59 +2739,61 @@ function renderDetails() {
   if (key !== lastDetails) { lastDetails = key; replay(body, 'swap'); }
   body.replaceChildren();
   if (!state.sel.length) {
-    body.append(el('div', { class: 'empty', html: `${icon('pane')}<div><b>选一个步骤或接口模块</b></div><div>Shift 选一段流程，Ctrl 逐个加选。<br>右键可以追踪、复制和加入清单。</div>` }));
+    body.append(el('div', { class: 'empty', html: `${icon('pane')}<div><b>${escapeHtml(say('viewer-pick-something'))}</b></div><div>${escapeHtml(keyLabel(say('viewer-pick-how')))}<br>${escapeHtml(say('viewer-pick-how-2'))}</div>` }));
     return;
   }
   const items = state.sel.map(id => byId[id] || modById[id]);
   const one = items.length === 1 ? items[0] : null;
-  const head = el('div', { class: 'sel-head' }, el('span', { class: 'sel-id', text: selLabel(state.sel) }));
+  const head = el('div', { class: 'sel-head' }, el('span', { class: 'sel-id', text: selShown(state.sel) }));
   if (one && byId[one.id]) head.append(el('div', { class: 'sel-title', text: one.title }), el('div', { class: 'sel-meta', text: `${one.stage.id} ${one.stage.name} · ${laneOf(one.stage.lane).label}` }));
-  else if (one) head.append(el('div', { class: 'sel-title', text: one.name }), el('div', { class: 'sel-meta', text: `接口模块 · ${one.group || ''} · ${one.kind || ''}` }));
-  else head.append(el('div', { class: 'sel-title', text: `选中 ${items.length} 项` }), el('div', { class: 'sel-meta', text: uniq(items.map(x => x.stage ? `${x.stage.id} ${x.stage.name}` : '接口模块')).join('、') }));
+  else if (one) head.append(el('div', { class: 'sel-title', text: one.name }), el('div', { class: 'sel-meta', text: `${say('viewer-interface-module')} · ${one.group || ''} · ${one.kind || ''}` }));
+  else head.append(el('div', { class: 'sel-title', text: say('viewer-n-selected', { count: items.length }) }), el('div', { class: 'sel-meta', text: uniq(items.map(x => x.stage ? `${x.stage.id} ${x.stage.name}` : say('viewer-interface-module'))).join(SEP) }));
   body.append(head);
   if (one && one.what) body.append(el('p', { style: 'margin:0', text: one.what }));
   if (!one) {
     const ul = el('div', { style: 'display:grid;gap:2px' });
     for (const x of items) ul.append(el('div', { class: 'code-row', style: 'font-family:var(--font)' }, el('span', { class: 'mono', style: 'color:var(--text-2);min-width:44px', text: x.id }), el('span', { text: x.title || x.name }),
-      el('button', { class: 'copy', 'aria-label': `移除 ${x.id}`, 'data-tip': '从选择中移除', html: icon('close'), onclick: () => select(state.sel.filter(i => i !== x.id)) })));
+      el('button', { class: 'copy', 'aria-label': say('viewer-remove-id', { id: x.id }), 'data-tip': say('viewer-remove-from-selection'), html: icon('close'), onclick: () => select(state.sel.filter(i => i !== x.id)) })));
     body.append(ul);
   }
   const dl = el('dl', { class: 'props' });
-  prop(dl, '代码', codeBlock(uniq(items.flatMap(x => x.code || []))));
+  // A page that carries the code's functions lists a step's functions, with their lines and calls, instead of names.
+  if (DRILL && one && byId[one.id]) prop(dl, say('viewer-functions'), stepFunctionRows(one));
+  else prop(dl, say('viewer-prop-code'), codeBlock(uniq(items.flatMap(x => x.code || []))));
   if (SOURCE_TREE && one?.stage) {
     const folders = sourceFolders(one);
     const links = el('div', { class: 'source-actions' });
-    for (const folder of folders) links.append(el('button', { class: 'btn', text: folder === '.' ? '根目录文件' : folder,
+    for (const folder of folders) links.append(el('button', { class: 'btn', text: folder === '.' ? say('viewer-root-files') : folder,
       onclick: () => { openSourceFolder(folder, folder === '.'); setView('source'); } }));
-    if (folders.length) prop(dl, '源码目录', links);
+    if (folders.length) prop(dl, say('viewer-source'), links);
   }
   if (one && byId[one.id]) {
     const n = one;
-    prop(dl, '状态', n.state);
-    prop(dl, '时序', n.timing);
-    if (n.settings && n.settings.length) prop(dl, '设置', chipList(n.settings.map(s => [s])));
-    prop(dl, '记录', n.records);
+    prop(dl, say('viewer-prop-state'), n.state);
+    prop(dl, say('viewer-prop-timing'), n.timing);
+    if (n.settings && n.settings.length) prop(dl, say('viewer-prop-settings'), chipList(n.settings.map(s => [s])));
+    prop(dl, say('viewer-prop-records'), n.records);
     const mods = Object.entries(MLINKS[n.id] || {});
-    if (mods.length) prop(dl, '接口', chipList(mods.map(([mid, info]) => [`${modById[mid] ? modById[mid].name : mid} · ${info.how}`, mid, info.auto ? `自动发现：${info.at || ''}` : '地图里写明的']), id => select([id], { reveal: true })));
+    if (mods.length) prop(dl, say('nav-modules'), chipList(mods.map(([mid, info]) => [`${modById[mid] ? modById[mid].name : mid} · ${howShown(info.how)}`, mid, info.auto ? say('viewer-auto-found', { at: info.at || '' }) : say('viewer-written-in-map')]), id => select([id], { reveal: true })));
   } else if (one) {
     const m = one;
-    if (m.config && Object.keys(m.config).length) prop(dl, '配置', kvTable(m.config));
-    if (m.pins && m.pins.length) prop(dl, '引脚', kvTable(Object.fromEntries(m.pins.map(p => [p.pin, [p.signal, p.label].filter(Boolean).join(' · ')]))));
-    if (m.irq && m.irq.length) prop(dl, '中断', kvTable(Object.fromEntries(m.irq.map(i => [i.name, `抢占 ${i.priority}${i.sub ? ' / 子 ' + i.sub : ''}`]))));
+    if (m.config && Object.keys(m.config).length) prop(dl, say('viewer-prop-config'), kvTable(m.config));
+    if (m.pins && m.pins.length) prop(dl, say('viewer-col-pin'), kvTable(Object.fromEntries(m.pins.map(p => [p.pin, [p.signal, p.label].filter(Boolean).join(' · ')]))));
+    if (m.irq && m.irq.length) prop(dl, say('viewer-prop-irq'), kvTable(Object.fromEntries(m.irq.map(i => [i.name, say('viewer-irq-priority', { priority: i.priority }) + (i.sub ? ' / ' + say('viewer-irq-sub', { sub: i.sub }) : '')]))));
     if (m.dma && m.dma.length) prop(dl, 'DMA', kvTable(Object.fromEntries(m.dma.map(d => [d.request || d.stream, [d.stream, d.dir, d.mode, d.priority].filter(Boolean).join(' · ')]))));
-    if (m.via && m.via.length) prop(dl, '经由', chipList(m.via.map(v => [modById[v] ? modById[v].name : v, v]), id => select([id], { reveal: true })));
-    if (m.users.length) prop(dl, '用到它', chipList(m.users.map(u => [`${u.id} ${titleOf(u.id)} · ${u.how}`, u.id]), id => select([id], { reveal: true })));
-    if (m.match && m.match.length) prop(dl, '认它的名字', chipList(m.match.slice(0, 16).map(t => [t])));
+    if (m.via && m.via.length) prop(dl, say('viewer-prop-via'), chipList(m.via.map(v => [modById[v] ? modById[v].name : v, v]), id => select([id], { reveal: true })));
+    if (m.users.length) prop(dl, say('viewer-prop-used-by'), chipList(m.users.map(u => [`${u.id} ${titleOf(u.id)} · ${howShown(u.how)}`, u.id]), id => select([id], { reveal: true })));
+    if (m.match && m.match.length) prop(dl, say('viewer-prop-match'), chipList(m.match.slice(0, 16).map(t => [t])));
   } else {
     const states = uniq(items.map(x => x.state)), timing = uniq(items.map(x => x.timing ? `${x.id} ${x.timing}` : ''));
-    prop(dl, '状态', states.join('；'));
-    prop(dl, '时序', timing.join('；'));
+    prop(dl, say('viewer-prop-state'), states.join(say('viewer-semi')));
+    prop(dl, say('viewer-prop-timing'), timing.join(say('viewer-semi')));
   }
   body.append(dl);
   const [prev, next] = around(state.sel);
   if (prev || next) {
     const nav2 = el('div', { class: 'nav2' });
-    for (const [t, label] of [[prev, one ? '上一步' : '进入这段之前'], [next, one ? '下一步' : '这段之后']]) {
+    for (const [t, label] of [[prev, one ? say('viewer-prev-step') : say('viewer-before-this')], [next, one ? say('viewer-next-step') : say('viewer-after-this')]]) {
       const b = el('button', { class: 'btn', disabled: !t || null }, el('small', { text: label }), el('span', { text: t ? `${t.id} ${t.title}` : '—' }));
       if (t) b.addEventListener('click', () => select([t.id], { reveal: true }));
       nav2.append(b);
@@ -2050,41 +2804,41 @@ function renderDetails() {
   const down = new Map(), up = new Map();
   for (const id of state.sel) { for (const [t, d] of trace(id, 'down')) if (!state.sel.includes(t)) down.set(t, d); for (const [t, d] of trace(id, 'up')) if (!state.sel.includes(t)) up.set(t, d); }
   const reach = el('div', { class: 'card', style: 'padding:12px 16px;display:grid;gap:8px' },
-    el('div', { style: 'display:flex;align-items:center;gap:8px' }, el('b', { text: '影响范围' }), el('span', { class: 'summary-sub', text: '沿数据和控制流追踪' })),
+    el('div', { style: 'display:flex;align-items:center;gap:8px' }, el('b', { text: say('viewer-reach') }), el('span', { class: 'summary-sub', text: say('viewer-reach-sub') })),
     el('div', { class: 'actions-row' },
-      el('button', { class: 'cmd trace-down', 'aria-pressed': String(state.traceDir === 'down'), html: `${icon('down')}下游 ${down.size} 处`, 'data-key': 'D', onclick: () => setTrace('down') }),
-      el('button', { class: 'cmd trace-up', 'aria-pressed': String(state.traceDir === 'up'), html: `${icon('up')}上游 ${up.size} 处`, 'data-key': 'U', onclick: () => setTrace('up') })));
+      el('button', { class: 'cmd trace-down', 'aria-pressed': String(state.traceDir === 'down'), html: `${icon('down')}${escapeHtml(say('viewer-downstream-n', { count: down.size }))}`, 'data-key': 'D', onclick: () => setTrace('down') }),
+      el('button', { class: 'cmd trace-up', 'aria-pressed': String(state.traceDir === 'up'), html: `${icon('up')}${escapeHtml(say('viewer-upstream-n', { count: up.size }))}`, 'data-key': 'U', onclick: () => setTrace('up') })));
   if (state.traceDir) {
     const list = el('div', { class: 'reach' });
     const set = state.traceDir === 'down' ? down : up;
     [...set.entries()].sort((a, b) => a[1] - b[1] || order.indexOf(a[0]) - order.indexOf(b[0])).slice(0, 80)
-      .forEach(([id, d]) => list.append(el('button', { onclick: () => select([id], { reveal: true }) }, el('span', { class: 'rid', text: id }), el('span', { text: titleOf(id) }), el('span', { class: 'summary-sub', style: 'margin-left:auto', text: `${d} 跳` }))));
+      .forEach(([id, d]) => list.append(el('button', { onclick: () => select([id], { reveal: true }) }, el('span', { class: 'rid', text: id }), el('span', { text: titleOf(id) }), el('span', { class: 'summary-sub', style: 'margin-inline-start:auto', text: say('viewer-n-hops', { count: d }) }))));
     reach.append(list);
   }
   body.append(reach);
   // composer
-  const sel = el('select', { class: 'combo', id: 'act', 'aria-label': '怎么改' });
+  const sel = el('select', { class: 'combo', id: 'act', 'aria-label': say('viewer-how-to-change') });
   for (const a of ACTIONS) sel.append(el('option', { value: a.id, text: a.label, selected: a.id === state.action || null }));
   sel.addEventListener('change', () => { state.action = sel.value; updatePreview(); persist(); });
-  const goals = el('div', { class: 'toggles', role: 'group', 'aria-label': '优化目标' });
+  const goals = el('div', { class: 'toggles', role: 'group', 'aria-label': say('viewer-goals-label') });
   for (const g of GOALS) {
-    const b = el('button', { class: 'toggle', 'aria-pressed': String(state.goals.has(g)), text: g });
+    const b = el('button', { class: 'toggle', 'aria-pressed': String(state.goals.has(g)), text: goalShown(g) });
     b.addEventListener('click', () => { state.goals.has(g) ? state.goals.delete(g) : state.goals.add(g); b.setAttribute('aria-pressed', String(state.goals.has(g))); updatePreview(); persist(); });
     goals.append(b);
   }
-  const note = el('textarea', { class: 'box', id: 'note', placeholder: '现在哪里不好、要改成什么（可以留空，复制后再补）' });
+  const note = el('textarea', { class: 'box', id: 'note', placeholder: say('viewer-note-placeholder') });
   note.value = state.note;
   note.addEventListener('input', () => { state.note = note.value; updatePreview(); persist(); });
   const preview = el('pre', { class: 'preview', id: 'preview' });
   body.append(el('div', { class: 'card composer' },
-    el('h3', { text: '改动单' }),
-    el('div', { class: 'field' }, el('label', { for: 'act', text: '怎么改' }), sel),
-    el('div', { class: 'field' }, el('span', { class: 'label', text: '目标（可多选）' }), goals),
-    el('div', { class: 'field' }, el('label', { for: 'note', text: '说明' }), note),
+    el('h3', { text: say('viewer-change-order') }),
+    el('div', { class: 'field' }, el('label', { for: 'act', text: say('viewer-how-to-change') }), sel),
+    el('div', { class: 'field' }, el('span', { class: 'label', text: say('viewer-goals-pick') }), goals),
+    el('div', { class: 'field' }, el('label', { for: 'note', text: say('viewer-note') }), note),
     el('div', { class: 'actions-row' },
-      el('button', { class: 'btn accent', html: `${icon('copy')}复制改动单`, 'data-tip': '复制给 Agent', 'data-key': 'Ctrl+C', onclick: copyBrief }),
-      el('button', { class: 'btn', html: `${icon('addlist')}加入清单`, 'data-key': 'Ctrl+Enter', 'data-tip': '攒几条再一起交', onclick: addToBasket })),
-    el('details', { class: 'expander', style: 'background:transparent' }, el('summary', { html: `<span class="summary-sub">预览</span>${icon('chevron', 'chev')}` }), el('div', { class: 'body' }, preview))));
+      el('button', { class: 'btn accent', html: `${icon('copy')}${escapeHtml(say('viewer-copy-order'))}`, 'data-tip': say('viewer-copy-order-tip'), 'data-key': keyLabel('Ctrl+C'), onclick: copyBrief }),
+      el('button', { class: 'btn', html: `${icon('addlist')}${escapeHtml(say('viewer-add-to-list'))}`, 'data-key': keyLabel('Ctrl+Enter'), 'data-tip': say('viewer-add-to-list-later'), onclick: addToBasket })),
+    el('details', { class: 'expander', style: 'background:transparent' }, el('summary', { html: `<span class="summary-sub">${escapeHtml(say('viewer-preview'))}</span>${icon('chevron', 'chev')}` }), el('div', { class: 'body' }, preview))));
   updatePreview();
 }
 function updatePreview() { const p = $('preview'); if (p) p.textContent = brief(); }
@@ -2126,14 +2880,14 @@ function brief(entry) {
   if (settings.length) lines.push(`【相关设置】${settings.join('、')}`);
   const down = new Set(); for (const id of e.ids) for (const [t] of trace(id, 'down')) if (!e.ids.includes(t)) down.add(t);
   if (down.size) lines.push(`【会波及】${[...down].sort((x, y) => order.indexOf(x) - order.indexOf(y)).slice(0, 24).join('、')}${down.size > 24 ? ` 等 ${down.size} 处` : ''}`);
-  if (!entry) lines.push(howTo(e.ids));
+  if (!entry) lines.push(howTo(e.ids) + REPLY);
   return lines.join('\n');
 }
 function howTo(ids) {
   const tool = DATA.tool ? `"${DATA.tool}"` : 'coevon';
   return `【做法】在 ${DATA.repo || '项目目录'} 里先运行 ${tool} where ${ids.length ? selLabel(ids).replace(/、/g, ' ') : '<编号>'} 看这一段，${tool} impact 看波及范围，再读代码。${DATA.rules ? DATA.rules + '。' : ''}改完运行 ${tool} touched，回复里列出动到的步骤和模块编号；流程变了就更新 docs/arch-map.json 并 build，再用 record 记下这次改动。`;
 }
-function copyBrief() { if (!state.sel.length) return; copyText(brief(), '已复制改动单，粘贴给 Agent 即可。'); }
+function copyBrief() { if (!state.sel.length) return; copyText(brief(), say('viewer-copied-order')); }
 function addToBasket() {
   if (!state.sel.length) return;
   state.basket.push({ ids: [...state.sel], action: state.action, goals: [...state.goals], note: state.note });
@@ -2141,14 +2895,14 @@ function addToBasket() {
   const n = $('note'); if (n) n.value = '';
   persist(); renderNav(); renderCommands(); updatePreview();
   if (state.view === 'changes') renderChanges();
-  info(`已加入改动清单（共 ${state.basket.length} 条）。到“改动”里一次复制。`);
+  info(say('viewer-added-to-list', { count: state.basket.length }));
 }
 function copyBasket() {
   if (!state.basket.length) return;
   const parts = [`【改动清单】${DATA.project} 架构地图，共 ${state.basket.length} 条。按顺序做；每条做完说明改了什么、动到哪些编号。`];
   state.basket.forEach((b, i) => parts.push('', `—— 第 ${i + 1} 条 ——`, brief(b)));
-  parts.push('', howTo(uniq(state.basket.flatMap(b => b.ids))));
-  copyText(parts.join('\n'), `已复制整张改动清单（${state.basket.length} 条）。`);
+  parts.push('', howTo(uniq(state.basket.flatMap(b => b.ids))) + REPLY);
+  copyText(parts.join('\n'), say('viewer-copied-list', { count: state.basket.length }));
 }
 
 // ------------------------------------------------------------------ context menu
@@ -2157,20 +2911,22 @@ function openMenu(x, y, id) {
   menuFor = id;
   const menu = $('menu');
   menu.replaceChildren();
-  const item = (label, ic, fn, acc) => el('button', { role: 'menuitem', onclick: () => { hideMenu(); fn(); }, html: `${icon(ic)}<span>${label}</span>${acc ? `<span class="acc">${acc}</span>` : ''}` });
+  const item = (label, ic, fn, acc) => el('button', { role: 'menuitem', onclick: () => { hideMenu(); fn(); }, html: `${icon(ic)}<span>${escapeHtml(label)}</span>${acc ? `<span class="acc">${escapeHtml(keyLabel(acc))}</span>` : ''}` });
   const target = byId[id] || modById[id];
   menu.append(
-    item('追踪下游', 'down', () => { if (state.traceDir !== 'down') setTrace('down'); }, 'D'),
-    item('追踪上游', 'up', () => { if (state.traceDir !== 'up') setTrace('up'); }, 'U'),
+    DRILL && byId[id] ? item(say('viewer-open-functions'), 'fn', () => drillStep(id)) : null,
+    DRILL && byId[id] ? el('hr') : null,
+    item(say('viewer-trace-down'), 'down', () => { if (state.traceDir !== 'down') setTrace('down'); }, 'D'),
+    item(say('viewer-trace-up'), 'up', () => { if (state.traceDir !== 'up') setTrace('up'); }, 'U'),
     el('hr'),
-    item('复制改动单', 'copy', copyBrief, 'Ctrl+C'),
-    item('加入改动清单', 'addlist', addToBasket, 'Ctrl+Enter'),
-    item('复制编号', 'copy', () => copyText(selLabel(state.sel), `已复制：${selLabel(state.sel)}`)),
-    item('复制代码位置', 'copy', () => { const t = (target.code || []).map(a => { const s = splitAnchor(a); return fullPath(s.file) + (s.name ? '  ' + s.name : ''); }).join('\n'); copyText(t, '已复制代码位置'); }),
+    item(say('viewer-copy-order'), 'copy', copyBrief, 'Ctrl+C'),
+    item(say('viewer-add-to-change-list'), 'addlist', addToBasket, 'Ctrl+Enter'),
+    item(say('viewer-copy-ids'), 'copy', () => copyText(selLabel(state.sel), say('viewer-copied', { text: selLabel(state.sel) }))),
+    item(say('viewer-copy-code-locations'), 'copy', () => { const t = (target.code || []).map(a => { const s = splitAnchor(a); return fullPath(s.file) + (s.name ? '  ' + s.name : ''); }).join('\n'); copyText(t, say('viewer-copied-code-locations')); }),
     el('hr'),
-    byId[id] ? item('在流程中显示', 'flow', () => { setView('flow'); reveal(id); }) : item('在接口中显示', 'plug', () => { setView('modules'); reveal(id); }),
-    item('在全图中显示', 'graph', () => { setView('graph'); reveal(id); }),
-    byId[id] ? item('选中整段', 'stage', () => select(byId[id].stage.nodes.map(n => n.id)), 'Ctrl+A') : null);
+    byId[id] ? item(say('viewer-show-in-flow'), 'flow', () => { setView('flow'); reveal(id); }) : item(say('viewer-show-in-modules'), 'plug', () => { setView('modules'); reveal(id); }),
+    item(say('viewer-show-in-graph'), 'graph', () => { setView('graph'); reveal(id); }),
+    byId[id] ? item(say('viewer-select-whole-stage'), 'stage', () => select(byId[id].stage.nodes.map(n => n.id)), 'Ctrl+A') : null);
   menu.classList.remove('closing');
   menu.hidden = false;
   replay(menu, 'open');
@@ -2196,13 +2952,13 @@ function renderStatus() {
     $('st-count').textContent = sourceSummary();
     $('st-sel').textContent = '';
     $('st-trace').textContent = '';
-    $('st-ver').textContent = DATA.version ? `代码 ${DATA.version}` : '';
+    $('st-ver').textContent = DATA.version ? say('viewer-code-version', { version: DATA.version }) : '';
     return;
   }
-  $('st-count').textContent = `${stages.length} 段 · ${nodes.length} 步 · ${MODULES.length} 个接口`;
-  $('st-sel').textContent = state.sel.length ? `已选 ${selLabel(state.sel)}（${state.sel.length} 项）` : '未选择';
-  $('st-trace').textContent = state.traceDir ? `${state.traceDir === 'down' ? '下游' : '上游'} ${state.traced.size} 处` : '未追踪';
-  $('st-ver').textContent = DATA.version ? `代码 ${DATA.version}` : '';
+  $('st-count').textContent = `${counts()} · ${say('viewer-n-interfaces', { count: MODULES.length })}`;
+  $('st-sel').textContent = state.sel.length ? say('viewer-selected', { label: selShown(state.sel), count: state.sel.length }) : say('viewer-nothing-selected');
+  $('st-trace').textContent = state.traceDir ? say(state.traceDir === 'down' ? 'viewer-downstream-n' : 'viewer-upstream-n', { count: state.traced.size }) : say('viewer-not-tracing');
+  $('st-ver').textContent = DATA.version ? say('viewer-code-version', { version: DATA.version }) : '';
 }
 (function splitter() {
   const sp = $('splitter');
@@ -2217,13 +2973,15 @@ function renderStatus() {
     e.preventDefault(); state.detailsW = Math.max(300, Math.min(640, state.detailsW)); applyShell(); persist();
   });
 })();
-const KEYS = [['Ctrl+F', '搜索'], ['Esc', '清除搜索、追踪和选择；关闭菜单'], ['Ctrl+1 … 4', '流程、全图、接口、改动'], ['↑ ↓ ← →', '在步骤之间移动'],
-  ['Shift+方向键 / Shift+点击', '选一段流程'], ['Ctrl+点击 / Ctrl+空格', '逐个加选'], ['Ctrl+A', '选中整段'], ['D / U', '追踪下游 / 上游'],
-  ['Ctrl+C', '复制改动单'], ['Ctrl+Enter', '加入改动清单'], ['Ctrl+Shift+C', '复制整张改动清单'], ['Ctrl+I', '显示或隐藏属性窗格'],
-  ['F6', '在导航、内容、属性窗格之间切换'], ['Shift+F10 / 菜单键', '右键菜单'], ['全图：拖动 / 滚轮', '平移'], ['全图：Ctrl+滚轮、+ / -、0', '缩放、适应窗口']];
+const keyed = VIEWS.filter(v => v.key);
+const KEYS = [['Ctrl+F', say('viewer-search')], ['Esc', say('viewer-key-esc')], [`Ctrl+1 … ${keyed.length}`, keyed.map(v => v.label).join(SEP)], ['↑ ↓ ← →', say('viewer-key-move')],
+  [say('viewer-key-range-keys'), say('viewer-key-range')], [say('viewer-key-add-keys'), say('viewer-key-add')], ['Ctrl+A', say('viewer-select-whole-stage')], ['D / U', say('viewer-key-trace')],
+  ['Ctrl+C', say('viewer-copy-order')], ['Ctrl+Enter', say('viewer-add-to-change-list')], ['Ctrl+Shift+C', say('viewer-copy-whole-change-list')], ['Ctrl+I', say('viewer-pane-toggle')],
+  ['F6', say('viewer-key-f6')], [say('viewer-key-menu-keys'), say('viewer-key-menu')], [say('viewer-key-pan-keys'), say('viewer-key-pan')], [say('viewer-key-zoom-keys'), say('viewer-key-zoom')]]
+  .concat(DRILL ? [[say('viewer-key-drill-in-keys'), say('viewer-key-drill-in')], ['Backspace / Esc', say('viewer-key-drill-up')]] : []);
 function openKeys() {
   const k = $('keys'); k.replaceChildren();
-  for (const [a, b] of KEYS) k.append(el('span', {}, el('kbd', { text: a })), el('span', { text: b }));
+  for (const [a, b] of KEYS) k.append(el('span', {}, el('kbd', { text: keyLabel(a) })), el('span', { text: b }));
   $('dialog').classList.remove('closing');
   $('dialog').hidden = false; $('dialog-close').focus();
 }
@@ -2236,7 +2994,9 @@ document.addEventListener('keydown', e => {
   const typing = e.target.matches && e.target.matches('input, textarea, select');
   if (!$('dialog').hidden) { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); closeDialog(); } return; }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); $('q').focus(); $('q').select(); return; }
-  if ((e.ctrlKey || e.metaKey) && /^[1-4]$/.test(e.key)) { e.preventDefault(); setView(VIEWS[Number(e.key) - 1].id); return; }
+  const numbered = (e.ctrlKey || e.metaKey) && /^[1-9]$/.test(e.key) && VIEWS.find(v => v.key === 'Ctrl+' + e.key);
+  if (numbered) { e.preventDefault(); if (numbered.id === 'drill') openDrill(); else setView(numbered.id); return; }
+  if (state.view === 'drill' && !typing && (e.key === 'Escape' || e.key === 'Backspace') && $('menu').hidden) { e.preventDefault(); drillUp(); return; }
   if (state.view === 'source' && e.key === 'Escape') {
     if (sourceExplorer.query || $('q').value) { $('q').value = ''; runSourceSearch(); }
     else if (sourceExplorer.file) openSourceFolder(sourceExplorer.dir);
@@ -2263,7 +3023,12 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (typing) return;
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C') && !String(window.getSelection()).length && state.sel.length) { e.preventDefault(); copyBrief(); return; }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'C') && !String(window.getSelection()).length) {
+    // Around a function, the order is the function's.
+    const last = state.view === 'drill' && state.drill[state.drill.length - 1];
+    if (last && last.k === 'fn') { e.preventDefault(); copyFunctionBrief(last.i); return; }
+    if (state.sel.length) { e.preventDefault(); copyBrief(); return; }
+  }
   if (!e.ctrlKey && !e.metaKey && !e.altKey) {
     if ((e.key === 'd' || e.key === 'D') && state.sel.length) { setTrace('down'); return; }
     if ((e.key === 'u' || e.key === 'U') && state.sel.length) { setTrace('up'); return; }
@@ -2279,13 +3044,24 @@ $('q').addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); $('view-source').querySelector('.source-results .source-row')?.click(); }
     return;
   }
+  const found = !$('suggest').hidden && $('suggest').querySelector('button');
+  if (e.key === 'ArrowDown' && found) { e.preventDefault(); found.focus(); return; }
+  if (e.key === 'Escape' && !$('suggest').hidden) { e.preventDefault(); e.stopPropagation(); hideSuggest(); return; }
   if (e.key === 'Enter' && state.matches && state.matches.size) {
     const first = order.find(id => state.matches.has(id));
+    hideSuggest();
     select([first], { reveal: true, openPane: true });
-  }
+  } else if (e.key === 'Enter' && found) { e.preventDefault(); openFound(suggested[0]); }
 });
 
 // ------------------------------------------------------------------ start
+for (const node of document.querySelectorAll('[data-t]')) node.textContent = say(node.dataset.t);
+for (const node of document.querySelectorAll('[data-t-attrs]')) {
+  for (const pair of node.dataset.tAttrs.split(' ')) { const [attr, key] = pair.split('='); node.setAttribute(attr, say(key)); }
+}
+for (const node of document.querySelectorAll('[data-key]')) node.setAttribute('data-key', keyLabel(node.getAttribute('data-key')));
+$('canvas').setAttribute('aria-label', keyLabel(say('viewer-canvas-label')));
+document.documentElement.style.setProperty('--w-recent', JSON.stringify(say('viewer-recent-mark')));
 $('app-project').textContent = [DATA.project, DATA.summary].filter(Boolean).join(' — ');
 if (DATA !== BOOK) document.title = submap + ' · ' + document.title;
 $('btn-keys').innerHTML = icon('keys');
@@ -2302,15 +3078,29 @@ applyShell();
 if (!SOURCE_TREE || state.view === 'flow') renderFlow();
 renderStatus();
 const fromHash = () => {
-  const ids = decodeURIComponent(location.hash.slice(1)).split('--').filter(id => byId[id] || modById[id]);
-  if (ids.length) { select(ids, { reveal: true }); return true; }
+  const hash = location.hash.slice(1);
+  if (DRILL && hash.startsWith('~')) { const { path, lost } = parseDrill(hash); showDrill(path, lost); return true; }
+  let ids = [];
+  try { ids = decodeURIComponent(hash).split('--').filter(id => byId[id] || modById[id]); } catch (e) { ids = []; }
+  if (ids.length) {
+    // Back from the functions view to a selection on the map.
+    if (state.view === 'drill') setView(drillFrom || 'flow');
+    select(ids, { reveal: true });
+    return true;
+  }
+  if (state.view === 'drill' && !hash) setView(drillFrom || 'flow');
   return false;
 };
 window.addEventListener('hashchange', fromHash);
 setView(state.view);
 if (!fromHash()) {
-  const start = DATA.start && (byId[DATA.start] || modById[DATA.start]) ? DATA.start : (mainNodes[0] || nodes[0] || {}).id;
-  if (start) select([start], { keepFocus: true }); else renderDetails();
+  // The selection `open --select` keeps in the page, for openers that drop the address's fragment: in the address's
+  // own form (ids joined by '--'), read as the address is.
+  const stored = [].concat(DATA.start || []).flatMap(s => String(s).split('--')).filter(id => byId[id] || modById[id]);
+  const first = (mainNodes[0] || nodes[0] || {}).id;
+  if (stored.length) select(stored, { reveal: true });
+  else if (first) select([first], { keepFocus: true });
+  else renderDetails();
 }
 })();
 </script>

@@ -3087,6 +3087,8 @@ overview-choose-folder = Elige una carpeta para abrir su mapa
 overview-folder-only = Este paso abarca archivos de la carpeta actual. Abre un archivo desde su ubicación en el código.
 overview-no-index = Esta vista no tiene índice de funciones. Abre un submapa para ver las funciones y los cambios.
 overview-summary = El árbol contiene { $files } archivos y { $dirs } subcarpetas. Los enlaces muestran las reglas de Kbuild. Abre una carpeta para explorarla.
+overview-summary-folders = La carpeta contiene { $files } archivos y { $dirs } subcarpetas. Abre una carpeta para explorarla.
+overview-empty-folder = Esta carpeta no tiene archivos que poner en un mapa.
 overview-count = Archivos del grupo · { $files }
 overview-lane = Árbol de código
 overview-root = Archivos de la raíz
@@ -4234,3 +4236,445 @@ boundary-error-link = Error de enlace. Comprueba el SDK de Windows, el entorno d
 boundary-error-process = El proceso de prueba terminó de forma inesperada
 boundary-signs = Combinaciones de signos
 boundary-guard-count = { $count } fallos son pruebas de protección. Revisa las entradas permitidas.
+
+## Command line on macOS and Linux
+paths-not-absolute = { $name } debe ser una ruta absoluta (que empiece por /).
+paths-no-home = No se encuentra tu carpeta personal. Define HOME, o define COEVON_HOME con la carpeta donde Coevon debe guardar sus archivos.
+paths-cannot-create = No se puede crear la carpeta { $path }: { $error }
+cbm-no-build = Coevon no tiene lector de código para esta plataforma ({ $platform }), así que aquí no puede leer el código. Plataformas compatibles: macOS (arm64, x86_64), Linux (x86_64, arm64) y Windows (x64).
+cbm-missing = No se encuentra el lector de código (CBM { $platform } 0.9.0); debería estar en { $path }. Define COEVON_CBM con la ruta del lector, o vuelve a ejecutar el instalador: { $install }
+cbm-not-executable = El lector de código { $path } (CBM { $platform } 0.9.0) no puede ejecutarse porque no tiene permiso de ejecución. Dale permiso con chmod +x, o vuelve a ejecutar el instalador: { $install }
+cbm-unverified = { $path } no es el lector de código que fija Coevon (CBM { $platform } 0.9.0); por seguridad no se ejecutó. Si la variable COEVON_CBM o ARCHMAP_CBM está definida, quítala o haz que apunte al lector fijado; si no, vuelve a ejecutar el instalador: { $install }
+open-no-browser = No se pudo abrir un navegador. Abre la página del mapa en un navegador: { $path }
+
+## Shared page (the offline map build --html writes)
+viewer-app-name = Mapa de arquitectura
+viewer-title = { $project } — mapa de arquitectura
+viewer-search-placeholder = Buscar pasos, interfaces, archivos o funciones
+viewer-search-source-placeholder = Buscar nombres de archivo o rutas de carpeta
+viewer-search = Buscar
+viewer-keys = Atajos de teclado
+viewer-pane-toggle = Mostrar u ocultar el panel de propiedades
+viewer-pane = Panel de propiedades
+viewer-views = Vistas
+viewer-commands = Comandos
+viewer-source = Carpetas de código
+viewer-functions = Funciones
+viewer-close = Cerrar
+viewer-splitter = Cambiar el ancho del panel de propiedades
+viewer-properties = Propiedades
+viewer-pane-close = Cerrar el panel de propiedades
+viewer-zoom-out = Alejar
+viewer-zoom = Zoom
+viewer-zoom-in = Acercar
+viewer-canvas-label = Lienzo del mapa: arrastra para desplazarte, Ctrl+rueda para hacer zoom
+viewer-copy-blocked = El navegador no permitió copiar. El texto completo está en la vista previa de la derecha; cópialo desde ahí.
+viewer-nav-toggle = Expandir o contraer la navegación
+viewer-flow-sub = { $counts }, en orden de ejecución
+viewer-graph-sub = Todos los vínculos entre secciones, pasos e interfaces
+viewer-no-modules-yet = Aún no se han importado interfaces
+viewer-changes-sub-list = { $count ->
+    [one] { $count } elemento en la lista de cambios
+   *[other] { $count } elementos en la lista de cambios
+}
+viewer-changes-sub-history = { $count ->
+    [one] { $count } cambio reciente
+   *[other] { $count } cambios recientes
+}
+viewer-n-stages = { $count ->
+    [one] { $count } sección
+   *[other] { $count } secciones
+}
+viewer-n-steps = { $count ->
+    [one] { $count } paso
+   *[other] { $count } pasos
+}
+viewer-n-modules = { $count ->
+    [one] { $count } interfaz
+   *[other] { $count } interfaces
+}
+viewer-n-mods = { $count ->
+    [one] { $count } módulo
+   *[other] { $count } módulos
+}
+viewer-n-interfaces = { $count ->
+    [one] { $count } interfaz
+   *[other] { $count } interfaces
+}
+viewer-n-interfaces-short = { $count ->
+    [one] { $count } interfaz
+   *[other] { $count } interfaces
+}
+viewer-n-files = { $count ->
+    [one] { $count } archivo
+   *[other] { $count } archivos
+}
+viewer-n-dirs = { $count ->
+    [one] { $count } carpeta
+   *[other] { $count } carpetas
+}
+viewer-n-items = { $count ->
+    [one] { $count } elemento
+   *[other] { $count } elementos
+}
+viewer-n-functions = { $count ->
+    [one] { $count } función
+   *[other] { $count } funciones
+}
+viewer-functions-found = { $count ->
+    [one] { $count } función
+   *[other] { $count } funciones
+}
+viewer-n-hops = { $count ->
+    [one] { $count } salto
+   *[other] { $count } saltos
+}
+viewer-n-pins = { $count ->
+    [one] { $count } pin
+   *[other] { $count } pines
+}
+viewer-n-selected = { $count ->
+    [one] { $count } elemento seleccionado
+   *[other] { $count } elementos seleccionados
+}
+viewer-selected = Seleccionado: { $label } ({ $count ->
+    [one] { $count } elemento
+   *[other] { $count } elementos
+})
+viewer-nothing-selected = Nada seleccionado
+viewer-not-tracing = Sin rastreo
+viewer-downstream-n = Aguas abajo: { $count ->
+    [one] { $count } lugar
+   *[other] { $count } lugares
+}
+viewer-upstream-n = Aguas arriba: { $count ->
+    [one] { $count } lugar
+   *[other] { $count } lugares
+}
+viewer-code-version = Código { $version }
+viewer-back-to-overview = Volver a la vista general del código
+viewer-source-root = Raíz del código
+viewer-open-flow = Abrir el flujo
+viewer-downstream = Aguas abajo
+viewer-downstream-tip = Rastrear aguas abajo: a qué afecta un cambio aquí
+viewer-upstream = Aguas arriba
+viewer-upstream-tip = Rastrear aguas arriba: de dónde vienen sus datos y condiciones
+viewer-clear = Borrar
+viewer-clear-tip = Borrar la selección, el rastreo y la búsqueda
+viewer-hide-overview = Ocultar la vista general
+viewer-show-overview = Mostrar la vista general
+viewer-fit = Ajustar a la ventana
+viewer-collapse-stages = Plegar por sección
+viewer-interface-modules = Interfaces
+viewer-all-edges = Todos los vínculos
+viewer-all-edges-tip = Los vínculos entre pasos e interfaces suelen verse tenues
+viewer-copy-all = Copiar todo ({ $count })
+viewer-copy-all-tip = Copiar toda la lista de cambios para tu agente
+viewer-clear-list = Vaciar la lista
+viewer-add-to-list = Añadir a la lista
+viewer-add-to-list-tip = Poner la selección y el cambio que escribiste en la lista de cambios
+viewer-copy-order = Copiar orden de cambio
+viewer-main-path = Ruta principal: { $path }
+viewer-hands-over = , entrega { $what }
+viewer-semi = ;{" "}
+viewer-colon = :{" "}
+viewer-paren = ({ $text })
+viewer-jump-to = Ir a { $name }
+viewer-main-path-overview = Vista general de la ruta principal
+viewer-main-path-legend = Cada banda es una línea de ejecución; las flechas llevan lo que se entrega; las líneas rojas discontinuas son bucles
+viewer-select-stage = Sección entera
+viewer-select-stage-tip = Seleccionar todos los pasos de esta sección
+viewer-open-stage-functions = Ver las funciones de esta sección
+viewer-uses-modules = Interfaces que usa: { $names }
+viewer-exit = Salida: { $exit }
+viewer-side-and-base = Rutas laterales y base
+viewer-group-other = Otros
+viewer-no-steps = El mapa aún no tiene pasos.
+viewer-graph-label = Mapa: { $counts }
+viewer-stage-steps = { $steps }: { $titles }
+viewer-name-kind = { $name } ({ $kind })
+viewer-no-modules-title = Aún no hay interfaces
+viewer-no-modules-how = Pide a tu agente que ejecute { $command } para importarlas desde CubeMX, un manifiesto de extensión o de plugin, package.json, etc., o escríbelas a mano a partir de lo que encuentra { $scan }.
+viewer-import-target = carpeta del proyecto o archivo de configuración
+viewer-irq = IRQ { $priorities }
+viewer-used-in-steps = Usada en { $count ->
+    [one] { $count } paso
+   *[other] { $count } pasos
+}
+viewer-not-linked = No vinculada a ningún paso
+viewer-pin-table = Todos los pines
+viewer-col-pin = Pin
+viewer-col-signal = Señal
+viewer-col-label = Etiqueta
+viewer-col-module = Módulo
+viewer-col-mode = Modo
+viewer-sort-hint = haz clic en un encabezado para ordenar
+viewer-change-list = Lista de cambios
+viewer-list-empty = La lista está vacía
+viewer-list-empty-how = Elige un lugar en Flujo, Mapa o Interfaces, escribe cómo cambiarlo y elige «Añadir a la lista».
+viewer-list-empty-how-2 = Cuando tengas varios, cópialos todos aquí para tu agente.
+viewer-item-note = Nota del elemento { $n }
+viewer-goals = Objetivos: { $goals }
+viewer-move-up = Subir
+viewer-move-down = Bajar
+viewer-remove = Quitar
+viewer-remove-tip = Quitar este elemento
+viewer-copy-whole-list = Copiar toda la lista ({ $count ->
+    [one] { $count } elemento
+   *[other] { $count } elementos
+})
+viewer-recent-changes = Cambios recientes
+viewer-history-empty = Cuando tu agente cambia el código, ejecuta coevon record; el registro aparece aquí y los pasos afectados se marcan como «cambiado» en el mapa.
+viewer-recent-mark = cambiado
+viewer-folder-path = Ruta de la carpeta actual
+viewer-prev-page = Página anterior
+viewer-next-page = Página siguiente
+viewer-source-no-match = Ningún archivo ni carpeta coincide.
+viewer-search-results = Resultados de búsqueda
+viewer-root-files = Archivos en la raíz
+viewer-browse-by-map = Explorar por grupos del mapa
+viewer-file-distribution = Distribución de archivos
+viewer-treemap-hint = El área indica el número de archivos, con subcarpetas · haz clic en un bloque para abrir su carpeta
+viewer-files-here = Archivos aquí
+viewer-treemap-label = Mapa de árbol de archivos por carpeta
+viewer-open-submap = Abrir el mapa de un subsistema
+viewer-file-path = Ruta del archivo
+viewer-relative-path = Ruta relativa
+viewer-copy-relative-path = Copiar la ruta relativa
+viewer-copied-relative-path = Ruta relativa copiada
+viewer-copy-path-blocked = El navegador no permitió copiar; selecciona la ruta del archivo y cópiala tú.
+viewer-back-to-folder = Volver a su carpeta
+viewer-up-one-level = Subir un nivel
+viewer-top-folders = Carpetas de primer nivel
+viewer-subfolders = Subcarpetas
+viewer-files = Archivos
+viewer-pick-something = Elige un paso o una interfaz
+viewer-pick-how = Mayús selecciona una serie de pasos; Ctrl los añade de uno en uno.
+viewer-pick-how-2 = Clic derecho para rastrear, copiar o añadir a la lista.
+viewer-interface-module = Interfaz
+viewer-remove-id = Quitar { $id }
+viewer-remove-from-selection = Quitar de la selección
+viewer-prop-code = Código
+viewer-prop-state = Estado
+viewer-prop-timing = Temporización
+viewer-prop-settings = Ajustes
+viewer-prop-records = Registros
+viewer-auto-found = Encontrada automáticamente: { $at }
+viewer-written-in-map = Escrito en el mapa
+viewer-prop-config = Configuración
+viewer-prop-irq = Interrupciones
+viewer-irq-priority = prioridad { $priority }
+viewer-irq-sub = subprioridad { $sub }
+viewer-prop-via = A través de
+viewer-prop-used-by = Usada por
+viewer-prop-match = Nombres con que se la reconoce
+viewer-prev-step = Paso anterior
+viewer-before-this = Antes de esta parte
+viewer-next-step = Paso siguiente
+viewer-after-this = Después de esta parte
+viewer-reach = Alcance
+viewer-reach-sub = rastreado por los datos y el flujo de control
+viewer-how-to-change = Cómo cambiarlo
+viewer-goals-label = Objetivos
+viewer-note-placeholder = Qué falla ahora y en qué debe convertirse (puedes dejarlo vacío y completarlo tras copiar)
+viewer-change-order = Orden de cambio
+viewer-goals-pick = Objetivos (puedes elegir varios)
+viewer-note = Nota
+viewer-copy-order-tip = Copiar para tu agente
+viewer-add-to-list-later = Reúne varios y entrégalos juntos
+viewer-preview = Vista previa
+viewer-copied-order = Orden de cambio copiada; pégala a tu agente.
+viewer-added-to-list = Añadido a la lista de cambios ({ $count ->
+    [one] { $count } elemento
+   *[other] { $count } elementos
+}). Cópialos todos desde Cambios.
+viewer-copied-list = Lista de cambios copiada entera ({ $count ->
+    [one] { $count } elemento
+   *[other] { $count } elementos
+}).
+viewer-open-functions = Ver sus funciones
+viewer-trace-down = Rastrear aguas abajo
+viewer-trace-up = Rastrear aguas arriba
+viewer-add-to-change-list = Añadir a la lista de cambios
+viewer-copy-ids = Copiar los identificadores
+viewer-copied = Copiado: { $text }
+viewer-copy-code-locations = Copiar las ubicaciones de código
+viewer-copied-code-locations = Ubicaciones de código copiadas
+viewer-copy-code-location = Copiar la ubicación del código
+viewer-copy-x = Copiar { $text }
+viewer-show-in-flow = Mostrar en Flujo
+viewer-show-in-modules = Mostrar en Interfaces
+viewer-show-in-graph = Mostrar en el Mapa
+viewer-select-whole-stage = Seleccionar toda la sección
+viewer-key-esc = Borrar búsqueda, rastreo y selección; cerrar menús
+viewer-key-move = Moverse entre pasos
+viewer-key-range-keys = Mayús+flechas / Mayús+clic
+viewer-key-range = Seleccionar una serie de pasos
+viewer-key-add-keys = Ctrl+clic / Ctrl+Espacio
+viewer-key-add = Añadir de uno en uno
+viewer-key-trace = Rastrear aguas abajo / aguas arriba
+viewer-copy-whole-change-list = Copiar toda la lista de cambios
+viewer-key-f6 = Moverse entre navegación, contenido y panel de propiedades
+viewer-key-menu-keys = Mayús+F10 / tecla Menú
+viewer-key-menu = Menú contextual
+viewer-key-pan-keys = Mapa: arrastrar / rueda
+viewer-key-pan = Desplazar
+viewer-key-zoom-keys = Mapa: Ctrl+rueda, + / -, 0
+viewer-key-zoom = Zoom, ajustar a la ventana
+viewer-key-drill-in-keys = Doble clic en un paso
+viewer-key-drill-in = Ver las funciones del paso
+viewer-key-drill-up = Subir un nivel en la vista de funciones
+viewer-drill-inferred = deducido del código
+viewer-drill-near = muchas funciones: esta página solo incluye las del mapa y sus llamadores y llamadas más cercanos
+viewer-drill-path = Dónde estás en la vista de funciones
+viewer-crumb-map = Mapa
+viewer-back = Subir un nivel
+viewer-copy-location = Copiar la ubicación
+viewer-called-from-n = { $count ->
+    [one] Llamada desde { $count } lugar
+   *[other] Llamada desde { $count } lugares
+}
+viewer-calls-n = { $count ->
+    [one] llama a { $count } función
+   *[other] llama a { $count } funciones
+}
+viewer-shared-helpers = { $count ->
+    [one] { $count } función auxiliar compartida
+   *[other] { $count } funciones auxiliares compartidas
+}: se llaman desde muchos sitios, así que se pliegan
+viewer-show-more = Mostrar { $count } más
+viewer-not-in-page = { $count ->
+    [one] { $count } más no está en esta página
+   *[other] { $count } más no están en esta página
+}
+viewer-more-not-drawn = { $count } más sin dibujar.
+viewer-stage-more = Esta sección tiene { $count ->
+    [one] { $count } función más sin dibujar
+   *[other] { $count } funciones más sin dibujar
+}; entra en uno de sus pasos para ver todas sus funciones.
+viewer-step-no-functions = Este paso no tiene ubicación de código hasta el nivel de función.
+viewer-whole-file = Archivo completo
+viewer-whole-file-n = Archivo completo · { $count ->
+    [one] { $count } función
+   *[other] { $count } funciones
+}
+viewer-file-more = Este archivo tiene { $count ->
+    [one] { $count } función más sin dibujar
+   *[other] { $count } funciones más sin dibujar
+}; puedes llegar a ellas desde las funciones que las llaman.
+viewer-function-gone = Esta página no tiene ese lugar; puede que el código haya cambiado.
+viewer-belongs-to = Sus pasos
+viewer-copy-fn-order-tip = Copiar una orden de cambio para esta función, para pegarla a tu agente
+viewer-lines-note = Las líneas son llamadas deducidas del código; nadie las ha revisado.
+viewer-open-step-functions = Ver las funciones de este paso
+viewer-first-n = se muestran las { $count } primeras
+viewer-drill-landing = Elige una sección o un paso para ver sus funciones
+viewer-drill-landing-hint = También puedes hacer doble clic en un paso de Flujo o escribir el nombre de una función en la búsqueda.
+
+## Command line: MCP in any project, connecting agents
+mcp-open-a-project = Coevon no tiene ningún proyecto que mirar: { $folder } es tu carpeta personal o la raíz de una unidad, y Coevon no la dibuja. Abre tu agente en la carpeta de un proyecto, o añade --repo y la carpeta del proyecto a coevon mcp en su configuración MCP.
+mcp-folder-missing = No se encuentra la carpeta del proyecto: { $folder }
+mcp-task-elsewhere = Este agente está trabajando en una tarea y solo puede consultar el worktree de esa tarea, pero --repo indica { $folder }.
+mcp-draft-note = Este mapa se acaba de dibujar a partir del código. No está guardado y en esta sesión solo se puede consultar. Ejecuta coevon map en el proyecto para guardarlo y abrirlo en el navegador.
+mcp-draft-tools = (Este proyecto aún no tiene mapa: la primera llamada dibuja uno a partir del código, lo que tarda de unos segundos a un minuto; esta sesión solo puede consultarlo.)
+mcp-draft-read-only = Este proyecto no tiene un mapa guardado, así que esta sesión solo puede consultar: sin registros, preguntas ni propuestas. Ejecuta coevon map en el proyecto para guardar el mapa y vuelve a conectar Coevon.
+mcp-draft-no-place = No hay dónde guardar el mapa dibujado a partir del código: { $problem }
+mcp-config-scope-unsupported = Por ahora solo se admite --scope user (tu propia configuración de usuario), no { $scope }.
+mcp-config-no-program = Coevon no sabe dónde está su propio programa, así que no puede escribirlo en la configuración.
+mcp-config-not-utf8 = La ruta del programa coevon, { $path }, tiene caracteres que los archivos de configuración no admiten.
+mcp-config-plan-set = Coevon se conectará a estos agentes:
+mcp-config-plan-remove = Coevon se quitará de estos agentes:
+mcp-config-missing = No está en este equipo; se omite
+mcp-config-same = Ya está conectado; no hay nada que cambiar
+mcp-config-nothing-to-remove = No hay entrada coevon; nada que quitar
+mcp-config-file = Archivo: { $path }
+mcp-config-runs = Ejecuta: { $command }
+mcp-config-manual = Coevon no puede ejecutar sus comandos por ti. Ejecútalos en una terminal:
+mcp-config-now = Ahora: { $entry }
+mcp-config-now-none = Ahora: sin entrada coevon
+mcp-config-now-unknown = Ahora: no se puede leer su configuración
+mcp-config-becomes = Pasa a ser: { $entry }
+mcp-config-becomes-none = Pasa a ser: sin entrada coevon
+mcp-config-codex-no-folder = La carpeta de configuración de Codex { $path } aún no existe. Abre Codex una vez y vuelve a ejecutar coevon mcp-config.
+mcp-config-not-json = { $path } no es JSON estricto (quizá tiene comentarios), así que Coevon lo deja como está. Añade tú la entrada coevon a mcpServers.
+mcp-config-not-object = { $path } no parece la configuración de Cursor (el nivel superior y mcpServers deben ser objetos JSON), así que Coevon lo deja como está.
+mcp-config-not-toml = { $path } no es TOML que Coevon pueda leer (o su mcp_servers no es una tabla), así que Coevon lo deja como está. Corrígelo primero o añade tú la sección coevon.
+mcp-config-cannot-read = No se puede leer { $path }: { $problem }
+mcp-config-cannot-write = No se pudo escribir { $path }: { $problem }
+mcp-config-not-text = no es un archivo de texto
+mcp-config-broken-link = { $path } es un enlace a un archivo que no existe, así que Coevon lo deja como está.
+mcp-config-ask = ¿Aplicar estos cambios? [Y/n]
+mcp-config-nothing-changed = No se ha cambiado nada.
+mcp-config-not-terminal = Aquí no hay una terminal para confirmar, así que no se ha cambiado nada. Para aplicar los cambios, vuelve a ejecutarlo con --yes, o añade tú la configuración de arriba.
+mcp-config-done = { $client }: conectado.
+mcp-config-done-same = { $client }: ya estaba conectado; no se ha cambiado nada.
+mcp-config-removed = { $client }: coevon quitado.
+mcp-config-removed-none = { $client }: no hay entrada coevon; nada que quitar.
+mcp-config-skipped = { $client }: no está en este equipo; se omite.
+mcp-config-do-yourself = { $client }: Coevon no puede ejecutar sus comandos por ti. Ejecútalos en una terminal:
+mcp-config-left = { $client }: { $why }
+mcp-config-claude-failed = Claude Code no aceptó la configuración: { $problem }
+mcp-config-backup = El archivo anterior está guardado en { $path }
+mcp-config-restart = Reinicia estos agentes (o abre una sesión nueva) para usar Coevon en cualquier proyecto.
+mcp-config-none-found = No se encontraron Claude Code, Codex ni Cursor en este equipo. Ejecuta coevon mcp-config --print y añade tú lo que muestre.
+mcp-config-some-failed = No se pudo cambiar la configuración de algunos agentes; consulta lo anterior.
+mcp-config-legacy-hint = Arriba está la configuración MCP del mapa de este proyecto. Para conectar Claude Code, Codex y Cursor a Coevon, ejecuta: coevon mcp-config --client all
+
+## Command line: pages that go down to functions
+build-drill-unavailable = No se pudieron leer las funciones y llamadas, así que esta página no baja más allá de los pasos. { $problem }
+build-drill-included = La página incluye { $count ->
+    [one] { $count } función
+   *[other] { $count } funciones
+} y las llamadas entre ellas: puedes bajar de un paso a cualquier función.
+
+## Línea de comandos: de una carpeta a su mapa con un solo comando (coevon map)
+oneshot-unknown-language = No existe el idioma de interfaz «{ $lang }». Elige uno de estos: zh-CN, en, fr, es, ru, ar.
+oneshot-not-a-folder = No existe la carpeta { $path }. Para hacer el mapa de una carpeta, indícala: coevon map ruta/al/proyecto. Para los demás comandos, consulta coevon --help.
+oneshot-too-broad = { $path } es tu carpeta personal, una carpeta por encima de ella o la raíz de un disco, así que contiene mucho más que un proyecto. Haz el mapa de la carpeta de un proyecto, por ejemplo: coevon map ruta/al/proyecto. Para hacerlo de todos modos, añade --full.
+oneshot-out-not-folder = { $path } es un archivo; --out necesita una carpeta.
+oneshot-no-place = Coevon no sabe dónde guardar el mapa. { $problem }Indica una carpeta con --out <carpeta>.
+oneshot-place-in-repo = La carpeta del mapa, { $path }, se solapa con este repositorio, y Coevon nunca escribe en un repositorio. Define COEVON_MAPS con una carpeta fuera de él, o indica una con --out <carpeta>.
+oneshot-out-in-repo = { $path } está dentro de este repositorio, y Coevon nunca escribe en un repositorio. Indica con --out una carpeta fuera de él, u omite --out para usar la carpeta donde Coevon guarda los mapas.
+oneshot-kept-unreadable = No se puede leer el mapa guardado para esta carpeta, { $path }. Añade --refresh para dibujar uno nuevo; el archivo anterior se queda al lado.
+oneshot-map-unreadable = No se puede leer el mapa { $path }: { $problem }
+oneshot-map-code-elsewhere = Según el mapa, su código está en { $root }, que no está en { $folder }, así que la página muestra el mapa tal cual, sin leer ni comprobar el código.
+oneshot-using-repo-map = Se usa el mapa propio del repositorio, docs/arch-map.json
+oneshot-repo-map-not-redrawn = El mapa propio de un repositorio nunca se vuelve a dibujar, así que --refresh no se le aplica; se usó tal como está.
+oneshot-using-kept-map = Se usa el mapa guardado para esta carpeta: puede tener cambios de una persona o de un agente. Para volver a dibujarlo a partir del código, añade --refresh (el mapa actual se queda al lado).
+oneshot-kept-backup = El mapa anterior se guardó como { $path }.
+oneshot-large = Este repositorio es demasiado grande para leer todo su código de una vez, así que el mapa es una vista general de las carpetas. Para ver una parte en detalle, haz el mapa de una subcarpeta, por ejemplo: coevon map { $example }. Para leerlo todo, añade --full.
+oneshot-large-no-drill = Este repositorio es demasiado grande para leer todas sus funciones de una vez, así que la página no baja más allá de los pasos. Añade --full para incluirlas.
+oneshot-no-reader = No se puede usar el lector de código, así que el mapa es una vista general de las carpetas, sin funciones. { $problem }
+oneshot-no-code = Nada de aquí pudo ir al mapa como funciones (puede que todo sean pruebas, ejemplos o un lenguaje que el lector de código no conoce), así que el mapa es una vista general de las carpetas.
+oneshot-problems = El mapa y el código no coinciden en { $count ->
+    [one] { $count } sitio
+   *[other] { $count } sitios
+}; la página muestra el mapa tal como está:
+oneshot-problems-more = …y { $count } más
+oneshot-stage-counting = Contando los archivos
+oneshot-stage-page = Creando la página
+oneshot-done = { $project }: { $stages ->
+    [one] { $stages } sección
+   *[other] { $stages } secciones
+}, { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}, { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}, { $seconds } s. Página: { $path }
+oneshot-done-overview = Vista general de las carpetas de { $project }: { $stages ->
+    [one] { $stages } sección
+   *[other] { $stages } secciones
+}, { $steps ->
+    [one] { $steps } paso
+   *[other] { $steps } pasos
+}, { $files ->
+    [one] { $files } archivo
+   *[other] { $files } archivos
+}, { $seconds } s. Página: { $path }
+oneshot-page-drawing = Dibujando el mapa de { $project }…
+oneshot-page-drawing-note = Esta página se convierte en el mapa en cuanto esté listo.
+oneshot-page-stopped = Se detuvo el dibujo del mapa de { $project }
+oneshot-page-stopped-note = Vuelve a ejecutar coevon map para dibujarlo.
+oneshot-page-failed = No se pudo dibujar el mapa de { $project }

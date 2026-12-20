@@ -44,7 +44,8 @@ pub(super) fn first_map_text(
         .unwrap_or("项目")
         .to_owned();
     let started = std::time::Instant::now();
-    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // Ctrl-C stops the reader (see `interrupt`).
+    let cancel = archmap_infra::cancel::flag();
     let progress = |stage| {
         let elapsed = started.elapsed().as_secs();
         let words = archmap_infra::i18n::say(&format!("entry-stage-{stage}"), &[]);
