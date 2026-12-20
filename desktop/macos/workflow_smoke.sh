@@ -11,7 +11,7 @@ test -x "$bundle/Contents/MacOS/Coevon"
 test -x "$bundle/Contents/Helpers/coevon-host"
 here=$(cd "$(dirname "$0")" && pwd -P)
 # Exercise the Foundation-only projections before opening the packaged app.
-SWIFTC="$(xcrun --find swiftc)" sh "$here/workflow_ui/saved_tests_contract.sh"
+sh "$here/workflow_ui/saved_tests_contract.sh"
 temp=$(mktemp -d "${TMPDIR:-/tmp}/coevon-appkit-ui.XXXXXXXX")
 root=$(cd "$temp" && pwd -P)
 cleanup() {
