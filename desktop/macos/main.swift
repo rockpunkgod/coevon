@@ -158,6 +158,94 @@ private final class ConfirmationInputGate: NSObject, NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) { update() }
 }
 
+/// Keep an incomplete manual review in its sheet. Only inputs affect these
+/// buttons; the completion and host still recheck the bound worktree evidence.
+@MainActor
+private final class ManualReviewInputGate: NSObject, NSTextFieldDelegate {
+    static let verdicts = ["passed", "failed", "not_applicable", "unverifiable"]
+    typealias Item = (key: String, choice: NSPopUpButton, basis: NSTextField)
+
+    struct Decision {
+        let reason: String
+        let items: [[String: String]]
+        var canPass: Bool { !items.contains { $0["verdict"] == "failed" } }
+    }
+
+    private let checked: NSButton
+    private let reason: NSTextField
+    private let items: [Item]
+    private let hint: NSTextField
+    private let back: NSButton
+    private let pass: NSButton
+
+    init(checked: NSButton, reason: NSTextField, items: [Item],
+         hint: NSTextField, back: NSButton, pass: NSButton) {
+        self.checked = checked
+        self.reason = reason
+        self.items = items
+        self.hint = hint
+        self.back = back
+        self.pass = pass
+        super.init()
+        checked.target = self
+        checked.action = #selector(update)
+        observe(reason)
+        for item in items {
+            item.choice.target = self
+            item.choice.action = #selector(update)
+            observe(item.basis)
+        }
+        update()
+    }
+
+    private func observe(_ field: NSTextField) {
+        field.delegate = self
+        // Return finishes editing; it must not fall through to a sheet button.
+        field.target = self
+        field.action = #selector(update)
+    }
+
+    private func written(_ field: NSTextField, live: Bool) -> String {
+        let text = live ? (field.currentEditor()?.string ?? field.stringValue) : field.stringValue
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func evaluate(live: Bool) -> (decision: Decision?, hint: String) {
+        guard checked.state == .on else { return (nil, "Confirm that you reviewed these exact changes.") }
+        let why = written(reason, live: live)
+        guard !why.isEmpty else { return (nil, "Enter an overall review reason.") }
+        var verdicts: [[String: String]] = []
+        for item in items {
+            let index = item.choice.indexOfSelectedItem - 1
+            let basis = written(item.basis, live: live)
+            guard Self.verdicts.indices.contains(index), !basis.isEmpty else {
+                return (nil, "Choose a verdict and enter a reason for every item.")
+            }
+            verdicts.append(["key": item.key, "verdict": Self.verdicts[index], "reason": basis])
+        }
+        let decision = Decision(reason: why, items: verdicts)
+        return (decision, decision.canPass
+                ? "Choose Pass stage or Send back."
+                : "A failed item can only be sent back.")
+    }
+
+    func submission(passed: Bool) -> Decision? {
+        // Field-editor text is only a live hint. Submit the committed values.
+        guard let decision = evaluate(live: false).decision, !passed || decision.canPass else { return nil }
+        return decision
+    }
+
+    @objc private func update() {
+        let state = evaluate(live: true)
+        back.isEnabled = state.decision != nil
+        pass.isEnabled = state.decision?.canPass == true
+        hint.stringValue = state.hint
+    }
+
+    func controlTextDidChange(_ notification: Notification) { update() }
+    func controlTextDidEndEditing(_ notification: Notification) { update() }
+}
+
 /// NSScrollView scrolls the document's frame, not the fitting size of rows
 /// constrained inside an otherwise zero-sized NSView. Keep a real, flipped
 /// document and measure wrapping evidence at the actual clipped width.
@@ -1631,27 +1719,38 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         diff.isSelectable = true
         let checked = NSButton(checkboxWithTitle: "I reviewed these exact changes", target: nil, action: nil)
         let reason = NSTextField(string: "")
+        let hint = NSTextField(labelWithString: "")
         identifyControl(checked, "stage.checked")
         identifyControl(reason, "stage.reason")
+        identifyControl(hint, "stage.readiness")
         reason.placeholderString = "Overall review reason"
-        var rows: [NSControl] = [diff, checked, reason]
-        let verdicts = ["passed", "failed", "not_applicable", "unverifiable"]
-        var fields: [(String, NSPopUpButton, NSTextField)] = []
+        var rows: [NSControl] = [hint, diff, checked, reason]
+        var fields: [ManualReviewInputGate.Item] = []
         for item in stage["acceptance"] as? [[String: Any]] ?? [] {
             guard let key = item["key"] as? String else { return }
             let label = NSTextField(wrappingLabelWithString: item["text"] as? String ?? key)
             let choice = NSPopUpButton()
-            choice.addItems(withTitles: ["Choose a verdict"] + verdicts)
+            choice.addItems(withTitles: ["Choose a verdict"] + ManualReviewInputGate.verdicts)
+            choice.setAccessibilityLabel("Verdict for acceptance item \(fields.count + 1)")
             let basis = NSTextField(string: "")
             basis.placeholderString = "Reason for this item"
+            basis.setAccessibilityLabel("Reason for acceptance item \(fields.count + 1)")
             rows.append(contentsOf: [label, choice, basis])
             fields.append((key, choice, basis))
         }
         alert.accessoryView = ReviewFormScrollView(rows: rows, size: NSSize(width: 600, height: 355))
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Send back")
-        identifyControl(alert.addButton(withTitle: "Pass stage"), "stage.pass")
-        alert.beginSheetModal(for: window) { [weak self] response in
+        let cancel = alert.addButton(withTitle: "Cancel")
+        cancel.keyEquivalent = "\u{1b}"
+        let back = alert.addButton(withTitle: "Send back")
+        let pass = alert.addButton(withTitle: "Pass stage")
+        identifyControl(back, "stage.send-back")
+        identifyControl(pass, "stage.pass")
+        // Keyboard focus/activation remains native, but Return must not approve.
+        back.keyEquivalent = ""
+        pass.keyEquivalent = ""
+        let gate = ManualReviewInputGate(checked: checked, reason: reason, items: fields,
+                                         hint: hint, back: back, pass: pass)
+        alert.beginSheetModal(for: window) { [weak self, gate] response in
             guard let self, response == .alertSecondButtonReturn || response == .alertThirdButtonReturn else { return }
             guard let (current, currentStage, currentDelta) = self.stageForm(), current == token,
                   NSDictionary(dictionary: stage).isEqual(NSDictionary(dictionary: currentStage)),
@@ -1660,23 +1759,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 return
             }
             let passed = response == .alertThirdButtonReturn
-            let why = reason.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            var items: [[String: String]] = []
-            for (key, choice, basis) in fields {
-                let index = choice.indexOfSelectedItem - 1
-                let note = basis.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard verdicts.indices.contains(index), !note.isEmpty, !passed || verdicts[index] != "failed" else {
-                    self.status.stringValue = "Every item needs a verdict and reason. Failed items cannot pass."
-                    return
-                }
-                items.append(["key": key, "verdict": verdicts[index], "reason": note])
-            }
-            guard checked.state == .on, !why.isEmpty else {
-                self.status.stringValue = "Confirm the changes and enter a review reason."
+            guard let decision = gate.submission(passed: passed) else {
+                self.status.stringValue = "Complete the review with a reason and all required verdicts."
                 return
             }
             self.runTask(token, ["action": "manual", "stage": id, "stamp": token.stamp,
-                                 "reason": why, "passed": passed, "items": items])
+                                 "reason": decision.reason, "passed": passed, "items": decision.items])
         }
     }
 

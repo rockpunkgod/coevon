@@ -96,9 +96,14 @@ def main():
                     output = run(desktop, [
                         "--repo", str(repo), "--map", str(map_path), "--feature-map-smoke",
                     ], work, env, 55)
-                if "feature-map-appkit-smoke: ok" not in output.splitlines():
+                lines = output.splitlines()
+                if "feature-map-appkit-smoke: ok" not in lines:
                     raise ValueError("AppKit did not confirm the expected native interactions")
+                review_projection = "feature-map-appkit-smoke: review presentation ok (synthetic)"
+                if review_projection not in lines:
+                    raise ValueError("AppKit did not confirm the synthetic review projection")
                 print("feature-map-appkit-smoke: ok")
+                print(review_projection)
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
         p.exit(1, f"Feature Map smoke failed: {exc}\n")
 

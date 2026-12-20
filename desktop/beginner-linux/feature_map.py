@@ -324,6 +324,34 @@ def change_report_checks(task):
     return lines
 
 
+def task_diff_identity(task):
+    """Exact display identity for an idle task; paths are not used for I/O."""
+    if not isinstance(task, dict) or "running" not in task or task["running"] is not None or task.get("error"):
+        return None
+    task_id, attempt, path, base = (task.get(k) for k in ("id", "attempt", "path", "base"))
+    if type(attempt) is not int or attempt < 0 or not all(
+        isinstance(value, str) and value for value in (task_id, path, base)
+    ):
+        return None
+    return task_id, attempt, path, base
+
+
+def task_diff_preview(task):
+    """Only render the existing host's bounded, locally-read diff projection."""
+    changes = task.get("changes") if isinstance(task, dict) else None
+    if not isinstance(changes, dict):
+        return None
+    files, diff, truncated = (changes.get(k) for k in ("files", "diff", "truncated"))
+    if (not isinstance(files, list) or any(not isinstance(file, str) for file in files)
+            or not isinstance(diff, str) or type(truncated) is not bool):
+        return None
+    heading = "Worktree diff preview" + (" · truncated" if truncated else "")
+    changed = "\n".join(files) if files else "No changed files reported."
+    # GTK otherwise silently stops displaying at an embedded NUL in a diff.
+    content = diff.replace("\0", "␀")
+    return f"{heading}\n\nChanged files:\n{changed}\n\n{content}".rstrip()
+
+
 def read_source(repo, file):
     """Open only a regular, bounded, non-symlink file beneath the bound repo."""
     parts = path_parts(file)

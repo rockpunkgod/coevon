@@ -1288,7 +1288,82 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             endSmoke(error: "a running task showed an acceptance result")
             return
         }
+        do {
+            try reviewPresentationSmoke()
+        } catch {
+            endSmoke(error: error.localizedDescription)
+            return
+        }
+        print("feature-map-appkit-smoke: review presentation ok (synthetic)")
         endSmoke(error: nil)
+    }
+
+    // Exercise the real window with synthetic host state. Smoke mode still
+    // cannot prepare a trial; only Back to Map is clicked, never Close Review.
+    private func reviewPresentationSmoke() throws {
+        let groups = ["file:api/orders.py"]
+        let files = ["src/api/orders.py"]
+        guard options.smoke, let bound = project, let map = map, map.revision == bound.revision,
+              chosen == Set(groups), map.scope(for: chosen).files == files, review == nil,
+              requestedTrial == nil, ownReviewToken == nil else {
+            throw DesktopError.message("the review smoke is missing its one-file fixture selection")
+        }
+
+        func button(_ title: String) -> ActionButton? {
+            controls.arrangedSubviews.compactMap { $0 as? ActionButton }.first { $0.title == title }
+        }
+        let previousPanel = panel
+        defer {
+            state("review", NSNull())
+            show(previousPanel)
+        }
+        requestedTrial = TrialRequest(project: bound, groups: groups, files: files)
+        show(.review)
+
+        let matching: Object = [
+            "trial": true, "mapRevision": bound.revision, "revision": "smoke-owned-review",
+            "trialGroups": groups, "roles": [["files": files]], "branch": "fixture-trial", "base": "fixture-base",
+        ]
+        state("review", matching)
+        guard summaryTitle.stringValue == "Trial Review · Host Checked Scope",
+              report.string.hasPrefix("Review only."),
+              report.string.hasSuffix("Reviewed files (1)\nsrc/api/orders.py"),
+              button("Close Review")?.isEnabled == true else {
+            throw DesktopError.message("an owned review did not show its exact one-file scope and Close control")
+        }
+
+        let replacements: [(String, Object)] = [
+            ("different-files", ["roles": [["files": files + ["src/app/checkout/page.tsx"]]]]),
+            ("different-groups", ["trialGroups": ["file:app/checkout/page.tsx"]]),
+            ("stale-map", ["mapRevision": "smoke-stale-map"]),
+            ("not-a-trial", ["trial": false]),
+        ]
+        for (name, changes) in replacements {
+            var replacement = matching
+            replacement["revision"] = "smoke-replacement-\(name)"
+            replacement.merge(changes) { _, fresh in fresh }
+            state("review", replacement)
+            guard summaryTitle.stringValue == "Review Scope Changed",
+                  !report.string.contains("Reviewed files ("),
+                  button("Close Review")?.isEnabled != true else {
+                throw DesktopError.message("a replacement review was shown as owned: \(name)")
+            }
+        }
+        guard let back = button("Back to Map"), back.isEnabled else {
+            throw DesktopError.message("a replacement review hid the safe return to the map")
+        }
+        back.performClick(nil)
+        guard panel == .plan, chosen == Set(groups),
+              report.string.contains("Allowed files (1)\n  src/api/orders.py") else {
+            throw DesktopError.message("returning to the map changed the selected permission")
+        }
+
+        state("review", NSNull())
+        show(.review)
+        guard ownReviewToken == nil, requestedTrial == nil,
+              button("Close Review") == nil, report.string.contains("No host review is available.") else {
+            throw DesktopError.message("clearing the host review left ownership or stale scope in the window")
+        }
     }
 
     private func endSmoke(error: String?) {

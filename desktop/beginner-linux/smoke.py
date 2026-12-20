@@ -13,7 +13,9 @@ import time
 from types import SimpleNamespace
 import unittest
 
-from feature_map import Guide, Project, TrialReviewRequest, change_report_checks, read_source
+from feature_map import (
+    Guide, Project, TrialReviewRequest, change_report_checks, read_source, task_diff_identity, task_diff_preview,
+)
 
 
 PROJECTION = {
@@ -146,6 +148,22 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(report.count("Current fixture did not pass."), 1)
         self.assertNotIn("old-command", report)
 
+    def test_worktree_diff_is_bound_to_idle_task_and_uses_host_projection(self):
+        task = {"id": "test-report", "attempt": 2, "path": "/fixture/worktree", "base": "old-base",
+                "running": None, "changes": {"files": ["src/orders.py"], "diff": "+fixture", "truncated": True}}
+        self.assertEqual(task_diff_identity(task), ("test-report", 2, "/fixture/worktree", "old-base"))
+        self.assertIn("Worktree diff preview · truncated", task_diff_preview(task))
+        self.assertIn("+fixture", task_diff_preview(task))
+        escaped = task_diff_preview({**task, "changes": {**task["changes"], "diff": "prefix\0suffix"}})
+        self.assertTrue(escaped.endswith("prefix␀suffix"))
+        for change in ({"attempt": True}, {"path": ""}, {"running": {}}, {"base": None}):
+            self.assertIsNone(task_diff_identity({**task, **change}))
+        old_task = dict(task)
+        del old_task["running"]
+        self.assertIsNone(task_diff_identity(old_task))
+        for change in ({"files": None}, {"diff": {}}, {"truncated": "true"}):
+            self.assertIsNone(task_diff_preview({**task, "changes": {**task["changes"], **change}}))
+
     def test_source_read_only_bounded(self):
         with tempfile.TemporaryDirectory(prefix="coevon-model-") as directory:
             parent = Path(directory)
@@ -188,7 +206,35 @@ state("todos", {"preparing": False})
 state("review", None)
 revision = "synthetic-r1"
 trials = 0
+diff_reads = 0
+report_attempt = 1
+opened = None
 binding = {"map": str(root / "fixture map.json"), "repo": str(root / "fixture repo")}
+
+def cards():
+    state("tasks", {"cards": [{"id": "test-report", "title": "Fixture report", "attempt": report_attempt},
+                              {"id": "other-report", "title": "Fixture report", "attempt": 1}]})
+
+def task(key, changes=None):
+    if key == "other-report":
+        return {
+            "id": key, "attempt": 1, "path": "/fixture/other worktree", "base": "other-base",
+            "running": {"id": "fixture-run"}, "redlines": {"state": "waiting"},
+        }
+    assert key == "test-report"
+    return {
+        "id": key, "attempt": report_attempt, "path": "/fixture/orders worktree", "base": "orders-base",
+        "running": None, "trialGoal": "Fixture only", "changes": changes,
+        "tests": {"stage": [{"name": "old-result", "status": "Passed"}]},
+        "redlines": {"state": "ready", "scope": "violated", "rows": [
+            {"test": None, "title": "Role scope", "result": "failed", "outside": ["src/example.py"]},
+            {"test": "checkout", "title": "Required test · Build · checkout", "result": "passed"},
+            {"test": "checkout", "title": "Required test · Review · checkout", "result": "failed",
+             "detail": "Current fixture did not pass."},
+        ]},
+    }
+
+diff = {"files": ["src/orders.py"], "diff": "+fixture-only diff content", "truncated": True}
 for line in sys.stdin:
     req = json.loads(line)
     with (root / "host-calls").open("a", encoding="utf-8") as fp:
@@ -197,7 +243,7 @@ for line in sys.stdin:
     if method == "openProject":
         assert params == binding
         state("project", {**binding, "revision": revision})
-        state("tasks", {"cards": [{"id": "test-report", "title": "Fixture report"}]})
+        cards()
     elif method == "prepareTrial":
         assert params == {"map": str(root / "fixture map.json"), "repo": str(root / "fixture repo"),
                           "revision": "synthetic-r1", "groups": ["file:orders"], "files": ["src/orders.py"],
@@ -232,17 +278,37 @@ for line in sys.stdin:
         assert params == {}
         state("review", None)
     elif method == "openTask":
-        assert params == {"id": "test-report"}
+        requested = params.get("id")
+        assert requested in ("test-report", "other-report")
+        if requested == opened == "other-report":
+            send(event="message", tone="danger", text="Fixture report could not be reopened.")
+            send(id=req["id"], result=None)
+            continue
+        opened = requested
         if trials == 2:
             # This later host state, not a close command, releases the foreign review.
             state("review", None)
-        state("task", {"id": "test-report", "trialGoal": "Fixture only",
-                       "tests": {"stage": [{"name": "old-result", "status": "Passed"}]},
-                       "redlines": {"state": "ready", "scope": "violated", "rows": [
-                           {"test": None, "title": "Role scope", "result": "failed", "outside": ["src/example.py"]},
-                           {"test": "checkout", "title": "Required test · Build · checkout", "result": "passed"},
-                           {"test": "checkout", "title": "Required test · Review · checkout", "result": "failed",
-                            "detail": "Current fixture did not pass."}]}})
+        state("task", task(opened))
+    elif method == "taskDiff":
+        assert params == {} and opened == "test-report"
+        diff_reads += 1
+        if diff_reads == 1:
+            state("task", task(opened, diff))
+        elif diff_reads == 2:
+            # A synchronous successful re-read can publish no new task state.
+            pass
+        elif diff_reads == 3:
+            # The preceding state can still contain an old preview on failure.
+            state("task", {**task(opened, diff), "stamp": None})
+            send(id=req["id"], error="Fixture worktree changed while reading.")
+            continue
+        elif diff_reads == 4:
+            report_attempt = 2
+            cards()
+            state("task", task(opened, {**diff, "diff": "+different attempt should stay hidden"}))
+        else:
+            assert diff_reads == 5
+            state("task", task(opened, {**diff, "diff": "+obsolete selection should stay hidden"}))
     else:
         raise AssertionError(f"Unexpected request: {method}")
     send(id=req["id"], result=None)
@@ -326,6 +392,7 @@ def fixture_app(root):
         wait_for(lambda: w.trial_review is None and w.operation is None, "discarded own review")
 
         w.tasks.set_active_id("test-report")
+        require(not w.read_diff.get_sensitive(), "A selected but unopened report could read a diff")
         w.open_task.clicked()
         wait_for(lambda: "Outside scope: src/example.py" in text(w.report), "read-only change report")
         summary = text(w.report)
@@ -333,6 +400,39 @@ def fixture_app(root):
                 and "Project test · Required test · Review · checkout: failed" in summary
                 and summary.count("Current fixture did not pass.") == 1 and "old-result" not in summary,
                 "The report lost a stage title, current result or evidence boundary")
+        require(w.read_diff.get_sensitive() and "fixture-only diff content" not in summary,
+                "Read diff was disabled after opening the same idle task, or leaked automatically")
+        for attempt in ("first read", "deduplicated host state"):
+            w.read_diff.clicked()
+            wait_for(lambda: w.report_pending is None and "fixture-only diff content" in text(w.report), attempt)
+            require("Worktree diff preview · truncated" in text(w.report), "Truncation was not visible")
+        w.read_diff.clicked()
+        wait_for(lambda: "Fixture worktree changed while reading." in w.notice.get_text(), "failed host diff")
+        require("fixture-only diff content" not in text(w.report), "An old cached diff became visible after a failed read")
+        w.read_diff.clicked()
+        wait_for(lambda: w.report_pending is None and (w.current_report() or {}).get("attempt") == 2,
+                 "host selected a different attempt")
+        require("different attempt should stay hidden" not in text(w.report), "A diff from another attempt was displayed")
+        w.read_diff.clicked()
+        w.tasks.set_active_id("other-report")
+        w.tasks.set_active_id("test-report")
+        wait_for(lambda: w.report_pending is None, "original selection's late completion")
+        require(not w.read_diff.get_sensitive() and "obsolete selection should stay hidden" not in text(w.report),
+                "The former selection's receipt was accepted after changing away and back")
+        w.tasks.set_active_id("other-report")
+        require(not w.read_diff.get_sensitive() and "orders worktree" not in text(w.report),
+                "Previous worktree remained visible after changing selection")
+        w.read_task_diff()
+        w.open_task.clicked()
+        wait_for(lambda: "other worktree" in text(w.report), "opened selected other worktree")
+        require(not w.read_diff.get_sensitive(), "An active worktree was offered as a stable diff")
+        w.open_task.clicked()
+        wait_for(lambda: "Fixture report could not be reopened." in w.notice.get_text(),
+                 "host error followed by an otherwise successful openTask acknowledgement")
+        require("other worktree" not in text(w.report), "Failed reopen redisplayed the last detail")
+        w.tasks.set_active_id("test-report")
+        require(not w.read_diff.get_sensitive() and "other worktree" not in text(w.report),
+                "Other worktree remained visible after returning to the selection")
         w.try_button.clicked()
         wait_for(lambda: (w.scopes.get("review") or {}).get("revision") == "review-foreign",
                  "delivered mismatched file scope")
@@ -352,7 +452,8 @@ def fixture_app(root):
         wait_for(lambda: "Cannot read the feature map" in w.notice.get_text(), "reloaded stale fixture")
         methods = [json.loads(line)["method"] for line in (root / "host-calls").read_text().splitlines()]
         require(methods == ["openProject", "prepareTrial", "closeReview", "openTask",
-                            "prepareTrial", "openTask", "prepareTrial", "openProject"], methods)
+                            "taskDiff", "taskDiff", "taskDiff", "taskDiff", "taskDiff",
+                            "openTask", "openTask", "prepareTrial", "openTask", "prepareTrial", "openProject"], methods)
         require(m.read_text() == "{}\n" and (repo / "src/orders.py").read_text() == "# fixture\nx = 1\n",
                 "Reading and preparing changed the map or source")
     finally:

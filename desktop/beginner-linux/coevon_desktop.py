@@ -42,7 +42,9 @@ except (ImportError, ValueError, OSError) as error:
 # A packaged launcher invokes Python with -I. Only add the installed sibling
 # directory; never search the current working directory or project for code.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from feature_map import Guide, Project, TrialReviewRequest, change_report_checks, read_source
+from feature_map import (
+    Guide, Project, TrialReviewRequest, change_report_checks, read_source, task_diff_identity, task_diff_preview,
+)
 
 
 class Host:
@@ -160,6 +162,11 @@ class Window(Gtk.ApplicationWindow):
         self.opening = False
         self.operation = None
         self.trial_review = None
+        self.report_target = None
+        self.report_pending = None
+        self.report_diff = None
+        self.report_selection = 0
+        self.task_attempts = {}
         self.guideline = 0
         self.scopes = {}
         self.callbacks = {}
@@ -240,20 +247,22 @@ class Window(Gtk.ApplicationWindow):
         self.tabs.append_page(review_pane, Gtk.Label(label="Trial review"))
 
         self.tasks = Gtk.ComboBoxText()
-        self.tasks.connect("changed", lambda *_: self.update_actions())
+        self.task_selection_handler = self.tasks.connect("changed", self.report_selection_changed)
         self.open_task = button("Read change report", self.open_task_report)
+        self.read_diff = button("Read worktree diff", self.read_task_diff)
         self.report = readonly_text()
         report_pane = padded(column())
         task_header = row()
         task_header.pack_start(self.tasks, True, True, 0)
         task_header.pack_start(self.open_task, False, False, 0)
+        task_header.pack_start(self.read_diff, False, False, 0)
         report_pane.pack_start(task_header, False, False, 0)
         report_pane.pack_start(scroll(self.report), True, True, 0)
         self.tabs.append_page(report_pane, Gtk.Label(label="Change reports"))
 
         self.render_cards()
         self.update_review()
-        self.update_actions()
+        self.refresh_report()
         self.show_all()
         try:
             self.host = Host(config.host, self.receive, self.fail_host)
@@ -286,8 +295,8 @@ class Window(Gtk.ApplicationWindow):
                 self.host.close()
             self.apply_project(None)
             self.update_review()
+            self.reset_report()
             self.update_tasks()
-            self.set_report(None)
             self.say(error)
         return GLib.SOURCE_REMOVE
 
@@ -332,8 +341,12 @@ class Window(Gtk.ApplicationWindow):
             if scope == "tasks":
                 self.update_tasks()
             if scope == "task":
-                self.set_report(self.scopes.get("task"))
+                self.refresh_report()
         elif event == "message" and isinstance(msg.get("text"), str):
+            # openTask can emit a danger message, then reply with JSON success.
+            # A same-ID error may leave the old host detail in place.
+            if self.report_pending and self.report_pending[0] == "openTask" and msg.get("tone") == "danger":
+                self.report_pending = None
             if (self.operation and self.operation[0] == "trial"
                     and msg.get("tone") == "danger"
                     and not (self.scopes.get("todos") or {}).get("preparing")):
@@ -377,6 +390,7 @@ class Window(Gtk.ApplicationWindow):
             self.say(error)
             return
         self.opening = True
+        self.reset_report()
         self.invalidate_guide()
         self.say("Checking the map and checkout with the local host…")
         self.update_actions()
@@ -422,6 +436,7 @@ class Window(Gtk.ApplicationWindow):
             return
         old = self.project
         self.project = project
+        self.reset_report()
         if self.operation and self.operation[0] == "trial" and self.operation[1].project != project:
             # The host drops a pending trial when its watched map revision
             # changes. No review or danger message need follow that update.
@@ -430,7 +445,6 @@ class Window(Gtk.ApplicationWindow):
         if not old or not project or (old.map, old.repo) != (project.map, project.repo):
             self.goal.get_buffer().set_text("")
             self.search.set_text("")
-            self.set_report(None)
         if not project:
             self.project_note.set_text("Open an existing feature map to start.")
             self.update_actions()
@@ -689,7 +703,8 @@ class Window(Gtk.ApplicationWindow):
         self.close_review.set_sensitive(bool(self.connected and self.owns_review() and not self.operation))
         for i, toggle in self.toggles.items():
             toggle.set_sensitive(bool(self.bound() and not self.host_busy() and self.guide.groups[i].grantable))
-        self.open_task.set_sensitive(bool(self.connected and not self.opening and self.project and self.tasks.get_active_id()))
+        self.open_task.set_sensitive(bool(self.selected_report_target() and not self.report_pending))
+        self.read_diff.set_sensitive(bool(self.current_diff_key() and not self.report_pending))
 
     def ask(self, title, text, action):
         dialog = Gtk.MessageDialog(
@@ -881,20 +896,109 @@ class Window(Gtk.ApplicationWindow):
 
     def update_tasks(self):
         current = self.tasks.get_active_id()
-        self.tasks.remove_all()
-        for card in (self.scopes.get("tasks") or {}).get("cards", []):
-            if isinstance(card, dict) and isinstance(card.get("id"), str):
-                self.tasks.append(card["id"], f"{card.get('title') or card['id']} · {card['id']}")
-        if current:
-            self.tasks.set_active_id(current)
+        self.tasks.handler_block(self.task_selection_handler)
+        try:
+            self.tasks.remove_all()
+            self.task_attempts.clear()
+            for card in (self.scopes.get("tasks") or {}).get("cards", []):
+                if isinstance(card, dict) and isinstance(card.get("id"), str):
+                    self.task_attempts[card["id"]] = card.get("attempt")
+                    self.tasks.append(card["id"], f"{card.get('title') or card['id']} · {card['id']}")
+            if current:
+                self.tasks.set_active_id(current)
+        finally:
+            self.tasks.handler_unblock(self.task_selection_handler)
+        if self.tasks.get_active_id() != current:
+            self.report_selection_changed()
+        else:
+            self.refresh_report()
+
+    def report_selection_changed(self, *_):
+        self.report_selection += 1
+        self.report_target = self.report_diff = None
+        self.refresh_report()
+
+    def selected_report_target(self):
+        key = self.tasks.get_active_id()
+        return (self.project, key) if self.connected and not self.opening and self.project and key else None
+
+    def current_report(self):
+        target = self.selected_report_target()
+        data = self.scopes.get("task")
+        if target and target == self.report_target and data and data.get("id") == target[1]:
+            attempt = self.task_attempts.get(target[1])
+            read_attempt = data.get("attempt")
+            if attempt is None or (type(attempt) is int and type(read_attempt) is int and read_attempt == attempt):
+                return data
+        return None
+
+    def current_diff_key(self):
+        identity = task_diff_identity(self.current_report())
+        return (self.report_target, identity) if identity is not None else None
+
+    def refresh_report(self):
+        data = self.current_report()
+        preview = task_diff_preview(data) if self.report_diff is not None else None
+        if not preview or self.report_diff != (self.current_diff_key(), preview):
+            self.report_diff = None
+            preview = None
+        self.set_report(data, preview)
         self.update_actions()
 
-    def open_task_report(self):
-        key = self.tasks.get_active_id()
-        if self.project and not self.opening and key:
-            self.request("openTask", {"id": key})
+    def reset_report(self):
+        self.report_target = self.report_pending = self.report_diff = None
+        self.set_report(None)
 
-    def set_report(self, data):
+    def report_command(self, target, method, params, accept):
+        pending = (method, target, self.report_selection)
+        self.report_pending = pending
+        self.refresh_report()
+
+        def done(_, error):
+            if self.report_pending is not pending:
+                return
+            self.report_pending = None
+            if self.selected_report_target() == target and self.report_selection == pending[2]:
+                if error is not None:
+                    self.say(error)
+                else:
+                    accept()
+            self.refresh_report()
+
+        if not self.request(method, params, done):
+            self.report_pending = None
+            self.refresh_report()
+
+    def open_task_report(self):
+        target = self.selected_report_target()
+        if target is None or self.report_pending:
+            return
+        self.report_target = self.report_diff = None
+
+        def opened():
+            self.report_target = target
+
+        self.report_command(target, "openTask", {"id": target[1]}, opened)
+
+    def read_task_diff(self):
+        key = self.current_diff_key()
+        if key is None or self.report_pending:
+            return
+        self.report_diff = None
+
+        def received():
+            # State for a changed snapshot arrives before the host reply.
+            # A failed call can leave the old diff on the host; an unchanged
+            # successful read may legitimately send no new state event.
+            preview = task_diff_preview(self.current_report())
+            if preview and self.current_diff_key() == key:
+                self.report_diff = (key, preview)
+            else:
+                self.say("The selected worktree changed or no diff was returned. Read it again.")
+
+        self.report_command(self.report_target, "taskDiff", {}, received)
+
+    def set_report(self, data, preview=None):
         if not data:
             text = "Choose a recorded task to inspect its host evidence."
         elif data.get("error"):
@@ -902,13 +1006,15 @@ class Window(Gtk.ApplicationWindow):
         else:
             fields = {
                 key: data[key] for key in (
-                    "id", "title", "phase", "trialGoal", "base", "planBase", "path", "worktree",
+                    "id", "title", "phase", "trialGoal", "attempt", "base", "planBase", "path", "worktree",
                     "stages", "outcome",
                 ) if key in data and data[key] is not None
             }
             text = "\n".join(change_report_checks(data))
             if fields:
                 text += "\n\nTask details (not verification):\n" + json.dumps(fields, indent=2, ensure_ascii=False)
+            if preview:
+                text += "\n\n" + preview
         self.report.get_buffer().set_text(text)
 
 

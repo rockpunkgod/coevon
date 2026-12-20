@@ -69,6 +69,7 @@ private final class WindowDriver {
         "worktree.integrate": "Confirm integration…",
         "worktree.discard": "Discard preview…",
         "stage.pass": "Pass stage",
+        "stage.send-back": "Send back",
         "accept.verify": "Verify and prepare preview",
         "merge.discard": "Discard preview",
         "merge.apply": "Apply confirmed integration",
@@ -469,13 +470,32 @@ final class WorkflowTests: XCTestCase {
         }
         try ui.diff("synthetic delivery: not-applicable")
         try ui.click("worktree.manual")
-        try ui.click("stage.pass")
-        try ui.waitForText("workspace.status", "enter a review reason")
-        try ui.check(.unchanged) // An empty manual decision is not evidence.
-        try ui.click("worktree.manual")
-        try ui.click("stage.checked")
+        let passStage = ui.element("stage.pass")
+        let sendBack = ui.element("stage.send-back")
+        try ui.wait("keep both stage decisions disabled while the sheet is empty") {
+            passStage.exists && sendBack.exists && !passStage.isEnabled && !sendBack.isEnabled
+        }
         try ui.click("stage.reason")
-        ui.element("stage.reason").typeText("Compared the displayed changes.")
+        let reason = "Compared the displayed changes."
+        ui.element("stage.reason").typeText(reason)
+        try ui.wait("keep the unfinished draft in the same sheet without enabling a decision") {
+            ui.text("stage.reason") == reason && !passStage.isEnabled && !sendBack.isEnabled
+        }
+        ui.app.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
+        try ui.wait("Return commits the edit without closing or arming the incomplete sheet") {
+            passStage.exists && sendBack.exists && !passStage.isEnabled && !sendBack.isEnabled
+                && ui.text("stage.reason") == reason
+        }
+        try ui.check(.unchanged) // The draft is not a review or acceptance.
+        try ui.click("stage.checked")
+        try ui.wait("enable both decisions for the complete draft") {
+            passStage.isEnabled && sendBack.isEnabled && ui.text("stage.reason") == reason
+        }
+        try ui.click("stage.checked")
+        try ui.wait("unchecking revokes both actions without losing the draft") {
+            !passStage.isEnabled && !sendBack.isEnabled && ui.text("stage.reason") == reason
+        }
+        try ui.click("stage.checked")
         try ui.click("stage.pass")
         try ui.waitForText("worktree.detail", "Review: passed")
         try ui.check(.reviewed)
