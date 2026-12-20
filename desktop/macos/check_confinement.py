@@ -165,34 +165,58 @@ def faulting_startup_context(body):
     return contexts
 
 
-def startup_crash_context(body):
+def termination_context(body):
+    """Return only a recognized category and/or a fixed evidence-state label."""
+    if "termination" not in body:
+        return None, "not_recorded"
+    termination = body["termination"]
+    if not isinstance(termination, dict):
+        return None, "unusable"
+    name, code = termination.get("namespace"), termination.get("code")
+    if (name is not None and type(name) is not str) or (
+            "code" in termination and (type(code) is not int or not 0 <= code <= 0xffffffff)):
+        return None, "unusable"
+    if name is None:
+        return None, "namespace_missing"
+    if name == "SIGNAL":
+        return None, "signal_only" if code in (None, signal.SIGABRT) else "unusable"
+    category = STARTUP_NAMESPACES.get(name)
+    if category is None:
+        return None, "unrecognized_namespace"
+    return (category, "recognized") if code is not None else (None, "unusable")
+
+
+def startup_projection(body):
+    """No report-derived strings or codes in the supplemental missing-evidence states."""
     exception = body.get("exception")
     if not isinstance(exception, dict) or exception.get("type") != "EXC_CRASH" or exception.get("signal") != "SIGABRT":
-        return None
+        return {}
     frames = faulting_startup_context(body)
-    if frames is None:
-        return None
-    namespace = None
-    if "termination" in body:
-        termination = body["termination"]
-        if not isinstance(termination, dict):
-            return None
-        name, code = termination.get("namespace"), termination.get("code")
-        if (name is not None and type(name) is not str) or (
-                "code" in termination and (type(code) is not int or not 0 <= code <= 0xffffffff)):
-            return None
-        if name == "SIGNAL":
-            if code is not None and code != signal.SIGABRT:
-                return None
-        elif name is not None:
-            namespace = STARTUP_NAMESPACES.get(name)
-            if namespace is None or code is None:
-                return None
-    contexts = frames | ({namespace} if namespace is not None else set())
-    if len(contexts) != 1:
-        return None
-    return {"category": next(iter(contexts)),
-            "basis": "termination_namespace" if namespace is not None else "faulting_startup_frame"}
+    namespace, termination_state = termination_context(body)
+    if frames is not None and termination_state not in ("unusable", "unrecognized_namespace"):
+        contexts = frames | ({namespace} if namespace is not None else set())
+        if len(contexts) == 1:
+            return {"startup_context": {
+                "category": next(iter(contexts)),
+                "basis": "termination_namespace" if namespace is not None else "faulting_startup_frame",
+            }}
+
+    if "faultingThread" not in body:
+        frame_state = "thread_not_recorded"
+    elif frames is None:
+        frame_state = "unusable"
+    elif not frames:
+        frame_state = "no_recognized_marker"
+    elif len(frames) > 1:
+        frame_state = "conflicting_markers"
+    else:
+        frame_state = "recognized"
+    # Keep both axes: a missing namespace does not imply an unusable stack, or vice versa.
+    return {"startup_context_unavailable": {"termination": termination_state, "frames": frame_state}}
+
+
+def startup_crash_context(body):
+    return startup_projection(body).get("startup_context")
 
 
 def matching_crash_enums(folder, names, pid, started, finished):
@@ -250,10 +274,11 @@ def matching_crash_enums(folder, names, pid, started, finished):
                         code = termination.get("code")
                         if type(code) is int and 0 <= code <= 0xffffffff:
                             summary["code"] = code
-                    if not repeated_header and not repeated_body:
-                        context = startup_crash_context(body)
-                        if context is not None:
-                            summary["startup_context"] = context
+                    if repeated_header or repeated_body:
+                        if summary.get("exception") == "EXC_CRASH":
+                            summary["startup_context_unavailable"] = {"record": "duplicate_fields"}
+                    else:
+                        summary.update(startup_projection(body))
                     matches.append(summary)
                 except (OSError, ValueError, RecursionError):
                     continue  # May be partially written or unavailable.

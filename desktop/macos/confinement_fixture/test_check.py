@@ -184,10 +184,18 @@ class FixtureTests(unittest.TestCase):
             # Duplicates cannot add hints. Legacy fields stay identical to the
             # old last-value parse, even if the duplicate matched values agree.
             valid.write_text('{"name":"fixture-worker","bug_type":"309","bug_type":"309"}\n' + json.dumps(body))
-            self.assertEqual(find(), legacy)
+            self.assertEqual(find(), legacy | {"startup_context_unavailable": {"record": "duplicate_fields"}})
+            other = {**body, "exception": {"type": "EXC_BAD_INSTRUCTION", "signal": "SIGABRT"}}
+            valid.write_text('{"name":"fixture-worker","bug_type":"309","bug_type":"309"}\n' + json.dumps(other))
+            self.assertEqual(find(), legacy | {"exception": "EXC_BAD_INSTRUCTION"})
             valid.write_text(json.dumps({"name": "fixture-worker", "bug_type": "309"}) + "\n"
                              + '{"pid":110,' + json.dumps(body)[1:])
-            self.assertEqual(find(), legacy)
+            self.assertEqual(find(), legacy | {"startup_context_unavailable": {"record": "duplicate_fields"}})
+            valid.write_text(json.dumps({"name": "fixture-worker", "bug_type": "309"}) + "\n"
+                             + json.dumps({**body, "termination": {"namespace": "private reason"}}))
+            self.assertEqual(find(), {"process": "fixture-worker", "signal": "SIGABRT", "exception": "EXC_CRASH",
+                                      "startup_context_unavailable": {"termination": "unrecognized_namespace",
+                                                                       "frames": "thread_not_recorded"}})
             valid.unlink()
             add("unknown-enums", {**body, "exception": {"type": "private text", "signal": "SIGABRT"},
                                   "termination": {"namespace": "/private/path", "code": 1}})
@@ -251,6 +259,33 @@ class FixtureTests(unittest.TestCase):
                 self.assertIsNone(fixture.startup_crash_context(abort | {"termination": termination}))
         self.assertIsNone(fixture.startup_crash_context({"termination": {"namespace": "DYLD", "code": 1}}))
 
+    def test_absent_startup_context_explains_input_quality_not_cause(self):
+        abort = {"exception": {"type": "EXC_CRASH", "signal": "SIGABRT"}, "irrelevant": "private text"}
+        def evidence(payload, termination, frames):
+            self.assertEqual(fixture.startup_projection(abort | payload), {
+                "startup_context_unavailable": {"termination": termination, "frames": frames},
+            })
+
+        evidence({}, "not_recorded", "thread_not_recorded")
+        evidence({"faultingThread": 0, "threads": []}, "not_recorded", "unusable")
+        sample = {"faultingThread": 0, "threads": [{"frames": [{"imageIndex": 0, "symbol": "private symbol"}]}],
+                  "usedImages": [{"name": "private image", "path": "/private/path"}]}
+        evidence(sample | {"termination": {}}, "namespace_missing", "no_recognized_marker")
+        evidence(sample | {"termination": {"namespace": "private reason"}}, "unrecognized_namespace",
+                 "no_recognized_marker")
+        evidence(sample | {"termination": {"namespace": "SIGNAL", "code": 6}}, "signal_only",
+                 "no_recognized_marker")
+        evidence(sample | {"termination": {"namespace": "DYLD", "code": True}}, "unusable",
+                 "no_recognized_marker")
+        apple = [dict(name="dyld", path="/usr/lib/dyld"),
+                 dict(name="libSystem.B.dylib", path="/usr/lib/libSystem.B.dylib")]
+        stack = [{"imageIndex": 0, "symbol": "dyld4::halt"}, {"imageIndex": 1, "symbol": "libSystem_initializer"}]
+        evidence({"faultingThread": 0, "threads": [{"frames": stack}], "usedImages": apple},
+                 "not_recorded", "conflicting_markers")
+        evidence({"faultingThread": 0, "threads": [{"frames": stack[:1]}], "usedImages": apple,
+                  "termination": {"namespace": "LIBSYSTEM", "code": 1}}, "recognized", "recognized")
+        self.assertEqual(fixture.startup_projection({"exception": {"type": "private", "signal": "SIGABRT"}}), {})
+
     def test_startup_context_cannot_change_the_strict_exit_and_reason(self):
         def fail_with_context(_observations):
             with patch.object(fixture.subprocess, "Popen") as popen:
@@ -262,7 +297,9 @@ class FixtureTests(unittest.TestCase):
         sanitized = {"status": "matched", "process": "fixture-worker", "signal": "SIGABRT",
                      "startup_context": {"category": "loader", "basis": "faulting_startup_frame"}}
         results = []
-        for context in (None, sanitized):
+        missing = {"status": "matched", "process": "fixture-worker", "signal": "SIGABRT",
+                   "startup_context_unavailable": {"termination": "not_recorded", "frames": "unusable"}}
+        for context in (None, sanitized, missing):
             output = StringIO()
             with patch.object(fixture, "check", side_effect=fail_with_context), \
                     patch.object(fixture, "native_crash_enums", return_value=context) as read, \
@@ -270,9 +307,10 @@ class FixtureTests(unittest.TestCase):
                 self.assertEqual(fixture.main(), 1)
             read.assert_called_once()
             results.append(json.loads(output.getvalue()))
-        previous, with_context = results
-        self.assertEqual(with_context["launch_failure"].pop("native_crash"), sanitized)
-        self.assertEqual(with_context, previous)
+        previous = results[0]
+        for with_context, projection in zip(results[1:], (sanitized, missing)):
+            self.assertEqual(with_context["launch_failure"].pop("native_crash"), projection)
+            self.assertEqual(with_context, previous)
         self.assertEqual(previous["gate"], fixture.GATE)
         self.assertEqual(previous["observations"], {})
         self.assertEqual(previous["status"], "failed")

@@ -57,8 +57,14 @@ projection uses only the report already read, a documented namespace or
 an exact recognized startup symbol in its expected system image on the
 actual crashing thread. General abort wrappers and a plain dyld entry
 frame do not qualify. Unknown, malformed, duplicate, conflicting or
-missing evidence yields no supplemental context. No raw reports, new
-paths, symbols or stack frames appear in the receipt. This is a clue
+missing evidence yields no supplemental context. On a uniquely matched report without a usable startup context,
+`startup_context_unavailable` separately records the quality of the termination
+and frame evidence, using fixed labels only. A double `recognized` here means
+the two witnesses disagree; neither is a diagnosis. A duplicate JSON field
+yields only `record: duplicate_fields`, never a startup context. Out-of-scope
+exception types have no startup projection. Missing or generic evidence is not
+proof of a launch phase. No raw reports, new paths, symbols or stack frames
+appear in the receipt. This is a clue
 about the reporting component, not evidence of a denied operation,
 a pre-main abort, any policy rule, or a verified boundary. The policy,
 probe timeouts, and handling of every original result stay unchanged.
