@@ -39,6 +39,9 @@ SHEET_STATE_FIELDS = {
     "cancel_plain": bool, "create_plain": bool, "app_active": bool,
 }
 SHEET_PHASE_FIELDS = {
+    "armed": {"monitor_armed": bool, "tmpdir_relation": (
+        "same-canonical", "same-noncanonical", "different", "missing", "unresolved",
+    )},
     "presented": {**SHEET_STATE_FIELDS, "monitor_armed": bool},
     "return-observed": {**SHEET_STATE_FIELDS, "event_window": KEY_WINDOW},
     "completion": {"outcome": ("cancel", "create", "other"), "presented": bool, "return_observed": bool},
@@ -382,8 +385,16 @@ def parse_sheet_records(raw):
                     "Invalid fixture observation value")
         records[phase] = record
         previous = index
+    # This is a fresh per-launch sink, so no pre-arm records can be
+    # attributed to the current alert. A valid incomplete prefix stays usable.
+    require("armed" in records, "Observation without the probe's first arm receipt")
+    armed = records["armed"]["monitor_armed"]
+    shown = records.get("presented", {}).get("monitor_armed") is True
+    # The installed monitor may expire before the snapshot, but this
+    # one-shot probe never installs a new one after the arm record.
+    require(not shown or armed, "Presentation reports a monitor that was not armed")
     if "return-observed" in records:
-        require(records.get("presented", {}).get("monitor_armed") is True, "Return observation without an armed sheet")
+        require(armed and shown, "Return observation without an armed sheet")
     if "completion" in records:
         end = records["completion"]
         require(end["presented"] == ("presented" in records) and end["return_observed"] == ("return-observed" in records),
@@ -406,8 +417,8 @@ def sheet_probe_evidence(receipt):
     except (OSError, ValueError, RecursionError):
         return "AppKit sheet observations (diagnostic only): unusable; no UI outcome inferred."
     report = []
-    for phase, label in (("presented", "Presented sheet"), ("return-observed", "Return event at app"),
-                         ("completion", "AppKit modal completion")):
+    for phase, label in (("armed", "Probe arming"), ("presented", "Presented sheet"),
+                         ("return-observed", "Return event at app"), ("completion", "AppKit modal completion")):
         record = records.get(phase)
         fields = SHEET_PHASE_FIELDS[phase]
         values = ", ".join(f"{key}={record[key]}" for key in fields) if record else "not captured"

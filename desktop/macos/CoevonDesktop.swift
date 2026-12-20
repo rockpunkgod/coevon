@@ -270,36 +270,49 @@ private struct LaunchOptions {
 private final class FirstMapSheetProbe {
     static let toggle = "COEVON_MAC_FIRST_MAP_SHEET_PROBE"
     private let sink: FileHandle
+    private let tmpdirRelation: String
     private weak var parent, sheet: NSWindow?
     private weak var cancel, create: NSButton?
     private var monitor: Any?
-    private var presented = false, sawReturn = false, completed = false
+    private var started = false, presented = false, sawReturn = false, completed = false
 
     init?(parent: NSWindow, sheet: NSWindow, cancel: NSButton, create: NSButton) {
-        guard let sink = Self.openFixtureSink() else { return nil }
-        self.sink = sink
+        guard let output = Self.openFixtureSink() else { return nil }
+        self.sink = output.handle
+        self.tmpdirRelation = output.tmpdirRelation
         self.parent = parent
         self.sheet = sheet
         self.cancel = cancel
         self.create = create
     }
 
-    private static func openFixtureSink() -> FileHandle? {
-        let env = ProcessInfo.processInfo.environment
-        guard env[toggle] == "1", let path = env["TMPDIR"], path.hasPrefix("/"),
-              let real = path.withCString({ Darwin.realpath($0, nil) }) else { return nil }
+    private static func canonicalPath(_ path: String) -> String? {
+        guard path.hasPrefix("/"), let real = path.withCString({ Darwin.realpath($0, nil) }) else { return nil }
         defer { Darwin.free(real) }
-        guard String(cString: real) == path else { return nil }
-        let tmp = URL(fileURLWithPath: path, isDirectory: true)
-        let fixture = tmp.deletingLastPathComponent()
-        var root = stat()
-        guard tmp.lastPathComponent == "tmp", fixture.lastPathComponent.hasPrefix("coevon-first-map-"),
-              fixture.path.withCString({ Darwin.lstat($0, &root) }) == 0,
-              (root.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR),
-              (root.st_mode & 0o777) == 0o700, root.st_uid == geteuid() else { return nil }
-        // Never create, truncate, follow a symlink, or accept an arbitrary
-        // output path. Only the fixture creates this fixed empty file.
-        let leaf = tmp.appendingPathComponent("coevon-first-map-sheet-probe.jsonl").path
+        return String(cString: real)
+    }
+
+    private static func openFixtureSink() -> (handle: FileHandle, tmpdirRelation: String)? {
+        let env = ProcessInfo.processInfo.environment
+        let homeSuffix = "/coevon"
+        guard env[toggle] == "1", let home = env["COEVON_HOME"], home.hasSuffix(homeSuffix),
+              canonicalPath(home) == home else { return nil }
+        // The app-specific fixture home is a trusted *shape*, not a leaf path
+        // from an environment variable. Never fall back to process TMPDIR.
+        let fixture = String(home.dropLast(homeSuffix.count))
+        let tmp = fixture + "/tmp"
+        func ownedDirectory(_ path: String, privateRoot: Bool = false) -> Bool {
+            var entry = stat()
+            return path.withCString({ Darwin.lstat($0, &entry) }) == 0
+                && (entry.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) && entry.st_uid == geteuid()
+                && (!privateRoot || (entry.st_mode & 0o777) == 0o700)
+        }
+        guard fixture.split(separator: "/").last?.hasPrefix("coevon-first-map-") == true,
+              ownedDirectory(fixture, privateRoot: true), ownedDirectory(home),
+              canonicalPath(tmp) == tmp, ownedDirectory(tmp) else { return nil }
+        // Only the fixture creates this fixed empty file. The writer never
+        // creates, truncates, or follows a symlink, even in diagnostic builds.
+        let leaf = tmp + "/coevon-first-map-sheet-probe.jsonl"
         let fd = leaf.withCString { Darwin.open($0, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK) }
         guard fd >= 0 else { return nil }
         var file = stat()
@@ -309,16 +322,28 @@ private final class FirstMapSheetProbe {
             _ = Darwin.close(fd)
             return nil
         }
-        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        let relation: String
+        if let supplied = env["TMPDIR"] {
+            if let actual = canonicalPath(supplied) {
+                relation = actual == tmp ? (supplied == actual ? "same-canonical" : "same-noncanonical") : "different"
+            } else {
+                relation = "unresolved"
+            }
+        } else {
+            relation = "missing"
+        }
+        return (FileHandle(fileDescriptor: fd, closeOnDealloc: true), relation)
     }
 
     func start() {
-        guard !completed else { return }
+        guard !completed, !started else { return }
+        started = true
         // One app-local event for this visible sheet, only before dispatch.
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.observeReturn(event)
             return event
         }
+        emit("armed", ["monitor_armed": monitor != nil, "tmpdir_relation": tmpdirRelation])
         pollForPresentation(remaining: 40)
         // Keep the owner alive to guarantee token removal even if the sheet
         // is never completed. The local monitor records no event contents.
@@ -817,7 +842,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
 #if COEVON_TEST_FIRST_MAP_SHEET_PROBE
             let probe = self.observedFirstMapSheet ? nil
                 : FirstMapSheetProbe(parent: self.window, sheet: sheet, cancel: cancel, create: create)
-            if probe != nil { self.observedFirstMapSheet = true }
+            if let probe {
+                self.observedFirstMapSheet = true
+                probe.start()
+            }
 #endif
             alert.beginSheetModal(for: self.window) { [weak self] choice in
 #if COEVON_TEST_FIRST_MAP_SHEET_PROBE
@@ -826,9 +854,6 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 guard let self = self, self.canStartFirstMap, choice == .alertSecondButtonReturn else { return }
                 self.beginFirstMap(source: source.path)
             }
-#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
-            probe?.start()
-#endif
         }
     }
 
