@@ -341,6 +341,13 @@ pub enum Call {
         #[serde(default)]
         stages: Vec<String>,
     },
+    AddFeature {
+        map: PathBuf,
+        repo: PathBuf,
+        revision: String,
+        file: String,
+        name: String,
+    },
     DraftMap {},
     FixMap {},
     Recent {},
@@ -394,6 +401,7 @@ pub enum Call {
     PrepareReview {
         proposal: Option<usize>,
     },
+    PrepareTrial(crate::dispatch::Trial),
     CloseReview {},
     SetLimits {
         #[serde(flatten)]
@@ -443,6 +451,9 @@ pub enum Call {
         page: LogPage,
     },
     TaskDiff {},
+    ExportTaskDiff {
+        seen: Seen,
+    },
     StageDiff {
         stage: String,
     },
@@ -541,6 +552,7 @@ impl Call {
         matches!(
             self,
             Call::PrepareReview { .. }
+                | Call::PrepareTrial(_)
                 | Call::SetLimits { .. }
                 | Call::SetRole { .. }
                 | Call::SetScope { .. }
@@ -949,6 +961,33 @@ impl crate::Session {
                     .ok_or(say("panels-open-map-first", &[]))?;
                 return Ok(Value::String(crate::map_updates::order(p)?));
             }
+            Call::AddFeature {
+                map,
+                repo,
+                revision,
+                file,
+                name,
+            } => {
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
+                if self.review.is_some() || self.checks.preparing() || self.checks.busy() {
+                    return Err(say("guide-review-pending", &[]));
+                }
+                if p.path != map || p.repo != repo || p.revision != revision {
+                    return Err(say("guide-stale", &[]));
+                }
+                archmap_infra::guide::add_feature(
+                    &p.doc,
+                    &p.binding(),
+                    &p.path,
+                    &revision,
+                    &file,
+                    &name,
+                )?;
+                crate::map_watch::reload(self)?;
+            }
             Call::ReviewDraft { stages } => {
                 let p = self
                     .project
@@ -958,7 +997,7 @@ impl crate::Session {
                 archmap_infra::map_edit::mutate(
                     &path,
                     Some(&repo),
-                    None,
+                    Some(&p.revision),
                     |doc| {
                         let all = stages.is_empty();
                         if let Some(list) = doc
@@ -976,6 +1015,9 @@ impl crate::Session {
                                 .is_none_or(Vec::is_empty);
                         // Looked at in full, it is a map like any other: its own words stop calling it a draft.
                         if finished && let Some(map) = doc.as_object_mut() {
+                            if archmap_infra::guide::keep_web_groups(&p.doc) {
+                                map.entry("guideGrouping").or_insert(json!("web-files"));
+                            }
                             map.remove("draft");
                             archmap_infra::first_map::reviewed(map);
                         }
@@ -1095,7 +1137,18 @@ impl crate::Session {
                     .ok_or(say("panels-open-map-first", &[]))?;
                 self.review = None;
                 self.checks
-                    .prepare_source(p, &self.prefs, proposal, self.wake.clone());
+                    .prepare_source(p, &self.prefs, proposal, None, self.wake.clone());
+            }
+            Call::PrepareTrial(request) => {
+                let p = self
+                    .project
+                    .as_ref()
+                    .ok_or(say("panels-open-map-first", &[]))?;
+                if self.review.is_some() || self.checks.preparing() || self.checks.busy() {
+                    return Err(say("guide-review-pending", &[]));
+                }
+                self.checks
+                    .prepare_source(p, &self.prefs, None, Some(request), self.wake.clone());
             }
             Call::CloseReview {} => {
                 self.review = None;
@@ -1144,8 +1197,10 @@ impl crate::Session {
                     a.reviewer.clone_from(&choice.reviewer);
                     review.choices.insert(stage.clone(), choice.clone());
                 }
-                self.prefs.roles.insert(owner, choice);
-                self.persist();
+                if review.trial.is_none() {
+                    self.prefs.roles.insert(owner, choice);
+                    self.persist();
+                }
             }
             Call::SetScope {
                 role,
@@ -1242,6 +1297,13 @@ impl crate::Session {
             Call::TaskDiff {} => {
                 self.comparisons.refresh();
                 self.detail()?.diff()?;
+            }
+            Call::ExportTaskDiff { seen } => {
+                let d = self.detail()?;
+                if d.card.id != seen.task || d.attempt != seen.attempt {
+                    return Err(say("calls-task-or-round-has", &[]));
+                }
+                return Ok(json!({"file":d.export_diff()?}));
             }
             Call::StageDiff { stage } => self.detail()?.stage_diff(&stage)?,
             Call::OpenEditor {} => self.detail()?.card.open_editor()?,

@@ -37,7 +37,7 @@ public sealed class HostClient : IDisposable
     public event Action<string>? Changed;
     public event Action<string, string>? Message;
     public event Action<string>? Copy;
-    public event Action<string>? Navigate;
+    public event Action<string, bool>? Navigate;
     /// <summary>The process ended on its own. Running work has been stopped and recorded by then.</summary>
     public event Action<string>? Lost;
 
@@ -136,7 +136,8 @@ public sealed class HostClient : IDisposable
                     Copy?.Invoke(message.GetProperty("text").GetString()!);
                     break;
                 case "navigate":
-                    Navigate?.Invoke(message.GetProperty("page").GetString()!);
+                    Navigate?.Invoke(message.GetProperty("page").GetString()!,
+                        message.TryGetProperty("trial", out var trial) && trial.ValueKind == JsonValueKind.True);
                     break;
             }
             return;

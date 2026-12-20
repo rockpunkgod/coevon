@@ -28,6 +28,14 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 
+## Start with a feature (development preview)
+
+On Windows, new projects with a map open on the **Feature map**. Select the orders API to see which pages might need a check. Review the allowed files before creating a trial copy. The task report calls out changes outside that scope, distinguishes test results from the author's description and suggests a manual check. Open **Details** for the underlying code and diff.
+
+Build this branch to try the preview. [See the walkthrough, undo behavior and read-only editor setup](docs/feature-map.md).
+
+For macOS (AppKit) and Linux (GTK 3), see the [native Feature Map preview](packaging/unix/BEGINNER.md) and [desktop acceptance and packaging criteria](docs/coevon-native-desktop.md). These are development builds, not stable desktop releases. The Unix preview does not establish provider confinement or enable automated implementation or review.
+
 ## 🐧 Real-World Proof: Linux Kernel Maps & Upstream Patch
 
 To prove **Coevon v1.1** on real systems C instead of toy repos, we ran v1.1's zero-LLM C mapper (with `#ifdef` conditional body recovery and C callback/route dispatch tracing) directly against the **Linux kernel**:
@@ -217,7 +225,9 @@ Coevon v1.1
 
 ## 🚀 Quick Start
 
-### One-line install (macOS, Linux, Windows)
+### Install scripts (published packages)
+
+These scripts require a matching release asset. The macOS and Linux packages are CLI + code reader bundles, not native desktop installers. For the native preview, build this branch from source as described above.
 
 macOS and Linux (no sudo; installs into `~/.local`):
 
@@ -239,7 +249,7 @@ coevon .            # the same, shorter
 coevon mcp-config   # connect Claude Code, Codex and Cursor
 ```
 
-Both installers check every download against its SHA-256 before they change anything. To upgrade, run the same line again. To uninstall:
+The installers check published SHA-256 digests before replacing an installation. To upgrade, run the same line again. To uninstall:
 
 ```sh
 curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstall

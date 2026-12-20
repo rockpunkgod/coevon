@@ -1810,7 +1810,7 @@ public sealed class GraphView : UserControl
         if (words) ds.DrawText(label, Area(br.X + h - 3, br.Y, w - h + 2, h), Palette.Fade(c, a), Fmt(size, 600));
         // A badge on its way out can no longer be clicked.
         if (ShowRequirements && f.Target > 0 && Requirements() is { } all && all.Steps?.GetValueOrDefault(id) is { } mark)
-            marks.Add((br, _ => { host.Select([id]); host.ShowDetails(); }, RequirementTip(mark, all) + Tr.T("graph-click-see-step-s"), 2));
+            marks.Add((br, _ => { host.Select(new[] { id }); host.ShowDetails(); }, RequirementTip(mark, all) + Tr.T("graph-click-see-step-s"), 2));
         return right - w - 4;
     }
     /// <summary>How a marked step is outlined, the same on the map and in its legend: a preview, or one of a task's three marks.</summary>

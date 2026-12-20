@@ -10,6 +10,8 @@ mod prepare;
 mod review;
 mod roles;
 mod scope;
+mod trial;
+pub use trial::Trial;
 
 pub use review::Review;
 pub use roles::{Field, RoleSetting};

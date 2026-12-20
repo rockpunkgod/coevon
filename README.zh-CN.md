@@ -28,6 +28,14 @@ https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 
 ---
 
+## 从功能开始看项目（开发预览）
+
+Windows 上首次打开已有地图的项目，默认显示**功能地图**。点亮“订单接口”，就能看到结账页面、支付等可能需要一起检查的地方。其余功能保持锁定。点击**试运行**先看范围，确认后才创建副本。验收单会说明有无越界、哪些测试通过、还要手动检查什么。**查看详情**可追到原始代码和差异。
+
+这项功能需要从当前分支构建。[查看操作示例、撤销规则和只读编辑器接入](docs/feature-map.md)。
+
+macOS（AppKit）和 Linux（GTK 3）可参考[原生功能地图预览](packaging/unix/BEGINNER.md)及[桌面验收与打包标准](docs/coevon-native-desktop.md)从源码构建。这些是开发预览，不是稳定发行版。Unix 预览不能证明执行隔离，自动实施和自动验收仍未启用。
+
 ## 🐧 真实实践证明：Linux 内核全量地图与上游补丁
 
 为了在真实大型 C 代码库（而非玩具仓库）中验证 **Coevon v1.1** 的零模型 C 语言成图能力（含 `#ifdef` 条件编译体还原与 C 回调/路由分发追踪），我们直接用 Coevon v1.1 映射了 **Linux 内核**（全部离线单文件 HTML，免安装直接打开下钻）：
@@ -217,7 +225,9 @@ Coevon v1.1
 
 ## 🚀 快速体验
 
-### 一行命令安装（macOS、Linux、Windows）
+### 安装脚本（仅用于已发布的安装包）
+
+脚本需要有对应平台和架构的发行附件。macOS 和 Linux 附件仅包含 CLI 与代码索引器，不会安装原生桌面。要试用桌面预览，请按上面的说明从当前分支构建。
 
 macOS 和 Linux（不用 sudo，装在 `~/.local`）：
 
@@ -239,7 +249,7 @@ coevon .            # 同上，简写
 coevon mcp-config   # 接入 Claude Code、Codex、Cursor
 ```
 
-两个安装脚本都先核对每个下载文件的 SHA-256，再动任何东西。升级就是再运行一次同一行命令。卸载：
+安装脚本替换现有安装前会核对发布的 SHA-256 校验值。升级就是再运行一次同一行命令。卸载：
 
 ```sh
 curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstall

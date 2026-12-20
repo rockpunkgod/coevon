@@ -168,7 +168,7 @@ public sealed partial class MainWindow
         groupRows = new StackPanel { Spacing = 8 };
         var add = Kit.Secondary("\uE8F4", Tr.T("group-add-folder"), async () =>
         {
-            if (await PickRepoAsync() is { Length: > 0 } folder) await AddRepoFolders([folder]);
+            if (await PickRepoAsync() is { Length: > 0 } folder) await AddRepoFolders(new[] { folder });
         }, Tr.T("group-add-folder-tip"));
         var clone = Kit.Secondary("\uE896", Tr.T("group-clone"), () => _ = CloneRepoAsync(), Tr.T("group-clone-tip"));
         var check = Kit.Secondary("\uE895", Tr.T("group-check"), () => _ = Ask("checkUpdates"), Tr.T("group-check-tip"));

@@ -1,6 +1,7 @@
 mod across;
 mod browser;
 mod check;
+mod connect;
 mod facts;
 #[cfg(unix)]
 mod interrupt;
@@ -311,6 +312,10 @@ enum Command {
         query: Vec<String>,
     },
     Facts(facts::Request),
+    /// Read-only business view of the map, web routes and possible impact.
+    Guide,
+    /// Detect editors. Only --apply with one client configures a read-only connection.
+    Connect(connect::Options),
     Overlay,
     /// 把 Coevon 的 MCP 接进 Claude Code、Codex、Cursor 的用户级配置（先列出要改的地方，确认后再改）；在有地图的项目里不带新选项时，照旧打印这张地图的配置
     McpConfig(mcp_config::Request),
@@ -602,6 +607,16 @@ fn run(args: Parsed) -> Result<(), String> {
         | Command::SetCriteria(_)
         | Command::BindTests(_)
         | Command::Decision(_) => unreachable!(),
+        Command::Connect(options) => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            connect::run(&full, &ws.repo, options)?
+        }
+        Command::Guide => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            archmap_infra::guide::for_map(&doc, &ws, &full, &bytes)?
+        }
         Command::McpConfig(request) => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
             println!(

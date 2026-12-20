@@ -232,7 +232,10 @@ pub(super) fn recheck_runs(
 }
 impl TaskHost {
     fn is_map_check(&self, stage: &str, name: &str) -> bool {
-        name == MAP_CHECK && self.config.inputs.get(stage).is_some_and(|i| i.map_check)
+        self.config
+            .inputs
+            .get(stage)
+            .is_some_and(|i| i.is_map_check(name))
     }
 
     /// A review action may collect missing map evidence. Reading the tests view never does.

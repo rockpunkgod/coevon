@@ -62,8 +62,9 @@ class HashTests(unittest.TestCase):
             installed = user / "AppData/Local" / relative
             installed.parent.mkdir(parents=True)
             installed.touch()
-            with patch.object(Path, "home", return_value=user), patch.dict(
-                os.environ, LOCALAPPDATA=str(private), COEVON_CBM="", ARCHMAP_CBM=""
+            # Restoring the real process environment drops empty Git config values on Windows.
+            with patch.object(Path, "home", return_value=user), patch.object(
+                os, "environ", dict(os.environ, LOCALAPPDATA=str(private), COEVON_CBM="", ARCHMAP_CBM="")
             ):
                 self.assertEqual(CBM().exe, installed)
                 chosen = user / "configured.exe"
@@ -403,7 +404,7 @@ class Checkout(unittest.TestCase):
         owner["code"] = ["else.py"]
         self.assertIn("conflict", anchors.diagnostics(self.doc, self.repo, "src", self.engine)[0]["flags"])
         owner["code"] = ["a.py:example"]
-        with patch.dict(os.environ, ARCHMAP_CBM=str(self.repo / "absent.exe")):
+        with patch.object(os, "environ", dict(os.environ, COEVON_CBM="", ARCHMAP_CBM=str(self.repo / "absent.exe"))):
             self.assertEqual(anchors.diagnostics(self.doc, self.repo, "src")[0]["status"], "unverified")
 
     def test_overloads_and_symbol_rename(self):

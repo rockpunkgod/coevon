@@ -57,7 +57,8 @@ public sealed partial class SectionList : UserControl
 
     /// <param name="subject">What the rows describe. A new subject starts with only the first rows open.</param>
     /// <param name="first">One more row to open, for a new subject or when it first appears.</param>
-    public void Show(string subject, IReadOnlyList<TagItem> next, string? first = null)
+    /// <param name="startCollapsed">The parent already explains any problems. Only open explicitly requested rows.</param>
+    public void Show(string subject, IReadOnlyList<TagItem> next, string? first = null, bool startCollapsed = false)
     {
         // Another subject: what the rows showed belongs to the last one, so each lets go of its content and any animation, and
         // the rows that open for the new subject are simply there rather than playing their opening again.
@@ -66,14 +67,15 @@ public sealed partial class SectionList : UserControl
         {
             scope = subject;
             open.Clear();
-            open.UnionWith(openFirst);
+            if (!startCollapsed) open.UnionWith(openFirst);
             shown.Clear();
             foreach (var row in rows.Values) Clear(row);
         }
         if (first != null && shown.Add("first|" + first)) open.Add(first);
         items = next;
-        foreach (var item in next)
-            if (item.Problem && shown.Add(item.Id + "|" + item.Count)) open.Add(item.Id);
+        if (!startCollapsed)
+            foreach (var item in next)
+                if (item.Problem && shown.Add(item.Id + "|" + item.Count)) open.Add(item.Id);
         Draw(animate: !fresh);
     }
 

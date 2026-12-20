@@ -316,6 +316,10 @@ fn review_content(r: &Review) -> Value {
         "entries": entries,
         "roles": roles,
     });
+    if let Some(trial) = &r.trial {
+        content["trial"] = json!(true);
+        content["trialGroups"] = json!(trial.groups);
+    }
     if !r.limits.is_empty() {
         content["limits"] = json!(r.limits);
     }
@@ -464,6 +468,7 @@ fn tasks(s: &Session) -> Value {
                 "id": card.id,
                 "title": title_of(s, &card.id),
                 "group": name,
+                "canUndo": card.overview.as_ref().is_some_and(|o| o.merged && !o.merge_reverted),
                 "attempt": card.overview.as_ref().map(|o| o.attempt),
                 "phase": card.overview.as_ref().map(|o| o.phase.clone()),
                 "tone": card.overview.as_ref().map(|o| phase_tone(&o.phase)),
@@ -693,6 +698,9 @@ fn task(s: &Session) -> Value {
                     .flat_map(|stage| plan.assignments[*stage].steps.iter().map(String::as_str))
             ))
     );
+    if let Some(goal) = d.inputs.values().find_map(|i| i.trial_goal.as_ref()) {
+        view["trialGoal"] = json!(display(goal));
+    }
     view["planBase"] = json!(plan.base);
     view["next"] = json!(next.name());
     view["executionBlocked"] = json!(stage_execution_blocked());
@@ -832,6 +840,7 @@ fn stage_view(
         "files": a.files,
         "dependsOn": a.depends_on,
         "requiredTests": a.required_tests,
+        "projectTestCount": a.required_tests.iter().filter(|name| !input.is_some_and(|i| i.is_map_check(name))).count(),
         "guidance": {"tone": guide_tone, "title": title, "hint": hint},
         "startBlocked": reason(facts.can_start(stage)),
         "expected": match next {
@@ -994,6 +1003,9 @@ fn redlines(s: &Session, d: &Detail, running: bool) -> Value {
                 "result": result,
                 "tone": tone,
                 "detail": display(&row.detail),
+                "test": row.test.as_deref().filter(|name| row.kind == RedlineKind::RequiredTest &&
+                    !row.stage.as_ref().and_then(|id| d.inputs.get(id)).is_some_and(|i| i.is_map_check(name))).map(display),
+                "outside": row.outside,
             })
         })
         .collect();

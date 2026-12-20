@@ -52,6 +52,7 @@ fn sample_project_delivery() {
     let inputs = BTreeMap::from([(
         "implementation".into(),
         StageInput {
+            trial_goal: None,
             map_work: None,
             map_check: false,
             limits: RunLimits::default(),

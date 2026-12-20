@@ -399,6 +399,7 @@ impl Session {
         self.tasks = task_view::list(&project.path, &project.repo);
         self.opened = None;
         self.comparisons = Default::default();
+        checks::discard_trial(self);
         self.review = None;
         self.merge = None;
         self.revert = None;
@@ -624,7 +625,10 @@ impl Session {
         };
         match dispatch::task_root().and_then(|root| r.freeze(p, &self.prefs, &root)) {
             Ok(id) => {
-                self.prefs.todos.retain(|todo| !r.entries.contains(todo));
+                let trial = r.trial.is_some();
+                if !trial {
+                    self.prefs.todos.retain(|todo| !r.entries.contains(todo));
+                }
                 self.review = None;
                 self.persist();
                 self.flush_prefs();
@@ -634,7 +638,11 @@ impl Session {
                     "hsession-frozen-waiting-for-you",
                     &[("task_name", &crate::view::task_name(self, &id))],
                 );
-                self.events.push(json!({"event":"navigate","page":"tasks"}));
+                let mut navigation = json!({"event":"navigate","page":"tasks"});
+                if trial {
+                    navigation["trial"] = true.into();
+                }
+                self.events.push(navigation);
             }
             Err(e) => self.error = e,
         }

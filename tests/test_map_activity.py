@@ -42,7 +42,7 @@ class ActivityTests(unittest.TestCase):
             self.env.pop(key, None)
         self.env["LOCALAPPDATA"] = str(self.parent / "app")
         self.env["ARCHMAP_ACTIVITY_ROOT"] = str(self.parent / "events")
-        self.enterContext(patch.dict(os.environ, self.env, clear=True))
+        self.enterContext(patch.object(os, "environ", self.env))
 
     def revision(self, path=None):
         path = path or self.path
@@ -100,7 +100,7 @@ class ActivityTests(unittest.TestCase):
         self.assertNotEqual(first["repo"], second["repo"])
         with self.assertRaisesRegex(ValueError, "已派工"):
             worktask.create(self.repo, self.path, scope)
-        with patch.dict(os.environ, ARCHMAP_CBM=str(self.parent / "missing")):
+        with patch.dict(os.environ, COEVON_CBM="", ARCHMAP_CBM=str(self.parent / "missing")):
             preview = map_runtime.preview(archmap, self.path, self.doc, ["A1"])
         self.assertIn("A2", preview["down"])
         self.assertEqual(preview["facts"][0]["error"]["code"], "ENGINE_UNAVAILABLE")
@@ -141,7 +141,7 @@ class ActivityTests(unittest.TestCase):
             cmd = [sys.executable, "-I", "-B", "-X", "utf8", str(SCRIPTS / "archmap.py"), "--map", str(self.path),
                    "--repo", str(self.repo), "mcp", "--agent", "Cursor"]
             out = subprocess.run(cmd + (["--read-only"] if readonly else []), input=wire, text=True,
-                                 encoding="utf8", capture_output=True, check=True)
+                                 encoding="utf8", capture_output=True, check=True, env=self.env)
             return [json.loads(s) for s in out.stdout.splitlines()]
         writable = messages(False)
         self.assertEqual(writable[0]["result"]["protocolVersion"], "2025-06-18")
@@ -184,7 +184,7 @@ class ActivityTests(unittest.TestCase):
         self.assertFalse(activity.events(path))
         subprocess.run([sys.executable, "-X", "utf8", str(SCRIPTS / "worktask.py"), "agent-event",
                         "--task", str(repo.parent), "--kind", "claim"], input=json.dumps(packet),
-                       encoding="utf8", capture_output=True, check=True)
+                       encoding="utf8", capture_output=True, check=True, env=self.env)
         self.assertEqual(worktask.board(self.path)[0]["claims"], ["A1"])
         worktask.observe(info, "实施", ["code.py"], "reading")
         (repo / "code.py").write_text(self.code.read_text().replace("return 0", "return 42"))

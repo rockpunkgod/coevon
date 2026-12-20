@@ -251,6 +251,7 @@ fn create_task(repo: &Path, tasks: &Path, case: &str, name: &str, index: usize) 
                 effort: String::new(),
             },
             acceptance: vec![],
+            trial_goal: None,
             map_work: None,
             map_check: false,
             limits: Default::default(),

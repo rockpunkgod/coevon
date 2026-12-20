@@ -1,6 +1,6 @@
 # Native desktop parity: macOS and Linux
 
-The Windows WinUI 3 client is unchanged. A Unix CLI or browser bundle does not count as desktop delivery.
+WinUI 3 is the behavioral reference. This document covers the native Unix workbench and its separate acceptance gates. A Unix CLI or browser bundle does not count as desktop delivery.
 
 ## Architecture
 
