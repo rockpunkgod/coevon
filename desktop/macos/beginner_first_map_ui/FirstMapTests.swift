@@ -70,6 +70,8 @@ private final class Driver {
 
     func chooseSource(parent: String, folder: String, flow: SourceFlow) throws {
         func phase(_ name: String) { announce("\(flow.rawValue)-\(name)") }
+        let path = URL(fileURLWithPath: parent, isDirectory: true)
+            .appendingPathComponent(folder, isDirectory: true).resolvingSymlinksInPath().path
         phase("opening-picker")
         let intake = window.buttons.matching(identifier: "GuideOpenSource").element
         try click(intake, "Open Source Folder")
@@ -98,6 +100,7 @@ private final class Driver {
         app.typeKey("g", modifierFlags: [.command, .shift])
         phase("looking-for-go-to-input")
         var navigationField: XCUIElement?
+        var navigationRole: Int?
         var observedEditorCounts: [Int] = []
         try wait("find the new native Go to Folder field", detail: {
             "New editor counts for queried text/search/combo roles: \(observedEditorCounts)."
@@ -110,57 +113,50 @@ private final class Driver {
                 let unique = Dictionary(grouping: matches) { "\(identity($0)):\($0.frame)" }
                 observedEditorCounts.append(unique.count)
                 guard unique.count <= 1 else { return false }
-                if let only = unique.values.first?.first { navigationField = only; return true }
+                if let only = unique.values.first?.first {
+                    navigationField = only
+                    navigationRole = role
+                    return true
+                }
             }
             return false
         }
         let pathField = try XCTUnwrap(navigationField)
+        let role = try XCTUnwrap(navigationRole)
+        let submittedEditor = identity(pathField)
         phase("clicking-go-to-input")
         try click(pathField, "the Go to Folder field")
-        let folderPath = parent.hasSuffix("/") ? parent : parent + "/"
+        // Navigate directly to the existing fixture directory. The content
+        // row in its parent is not a stable accessibility target in NSOpenPanel.
+        let folderPath = path.hasSuffix("/") ? path : path + "/"
         phase("typing-go-to-path")
         pathField.typeKey("a", modifierFlags: .command)
         pathField.typeText(folderPath)
         phase("verifying-go-to-value")
         var observedInput = "no visible path value"
-        try wait("enter the exact fixture parent in Go to Folder", detail: { observedInput }) {
+        try wait("enter the exact fixture directory in Go to Folder", detail: { observedInput }) {
             guard pathField.exists, let text = pathField.value as? String else { return false }
-            let exact = text == folderPath || text == parent
+            let exact = text == folderPath || text == path
             observedInput = exact ? "exact path was read" : "a different path value was read"
             return exact
         }
         phase("submitting-go-to-path")
         pathField.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
-        phase("looking-for-folder-row")
-
-        // Native macOS picker filename text may expose AXValue instead of
-        // AXLabel, and a list item may use an outline row rather than a table.
-        // The later app confirmation still independently checks the full path.
-        let name = NSPredicate(format: "value == %@ OR label == %@ OR identifier == %@", folder, folder, folder)
-        let rows = [picker.staticTexts.matching(name), picker.cells.matching(name),
-                    picker.outlineRows.matching(name), picker.tableRows.matching(name)]
-        var row: XCUIElement?
-        var observedRows: [Int] = []
-        try wait("find only the requested source folder", detail: {
-            "Hittable exact counts for queried text/cell/outline/table roles: \(observedRows)."
-        }) {
-            observedRows = []
-            for query in rows {
-                let candidates = query.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
-                observedRows.append(candidates.count)
-                guard candidates.count <= 1 else { return false }
-                if let exact = candidates.first { row = exact; return true }
+        phase("waiting-for-go-to-dismissal")
+        // Re-query the matched role in both native presentations, not the
+        // indexed element saved while Go to Folder was open. A disabled
+        // navigation editor is still present and must not count as closed.
+        try wait("dismiss the submitted Go to Folder editor") {
+            [pathFields[role], pathFields[role + 3]].allSatisfy { query in
+                !query.allElementsBoundByIndex.contains { field in
+                    field.exists && identity(field) == submittedEditor
+                }
             }
-            return false
         }
-        phase("clicking-folder-row")
-        try XCTUnwrap(row).click()
         phase("choosing-folder")
         try click(choose, pickerAction)
         phase("verifying-canonical-source")
 
-        let path = URL(fileURLWithPath: parent, isDirectory: true)
-            .appendingPathComponent(folder, isDirectory: true).resolvingSymlinksInPath().path
         try wait("show the exact chosen source in the confirmation sheet") {
             self.reviewSheet.exists && self.reviewSheet.staticTexts.allElementsBoundByIndex.contains { field in
                 [field.value as? String, field.label].compactMap { $0 }
