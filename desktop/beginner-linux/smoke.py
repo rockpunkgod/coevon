@@ -569,6 +569,7 @@ def fixture_app(root):
 def first_map_callbacks(root):
     """Real GTK controls with an in-memory wire so event order is deterministic."""
     from unittest.mock import patch
+    from gi.repository import Gio
     import coevon_desktop as ui
 
     class Wire:
@@ -592,8 +593,11 @@ def first_map_callbacks(root):
     outsider = root / "existing external map.json"
     outsider.write_bytes(b'{"fixture":"unchanged"}\n')
     snapshot = outsider.read_bytes()
-    app = ui.Gtk.Application()
-    require(app.register(), "Could not register the GTK callback fixture")
+    # fixture_app already registered the anonymous object on this process's
+    # session bus. This fixture needs its own local-only application identity.
+    app = ui.Gtk.Application(application_id="org.coevon.test.FirstMapCallbacks",
+                             flags=Gio.ApplicationFlags.NON_UNIQUE)
+    require(app.register() and not app.get_is_remote(), "Could not register the GTK callback fixture")
     config = SimpleNamespace(cli=root / "fake-cli", host=root / "fake-host", map=None, repo=None)
     context = ui.GLib.MainContext.default()
     cases = []

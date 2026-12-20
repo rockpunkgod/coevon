@@ -27,15 +27,15 @@ private final class Driver {
         [control.value as? String, control.label].compactMap { $0 }.joined(separator: "\n")
     }
 
-    func wait(_ activity: String, timeout: TimeInterval = 22, until: () -> Bool) throws {
+    func wait(_ activity: String, timeout: TimeInterval = 22, detail: (() -> String)? = nil, until: () -> Bool) throws {
         let end = ProcessInfo.processInfo.systemUptime + timeout
         repeat {
             if until() { return }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.14))
         } while ProcessInfo.processInfo.systemUptime < end
-        let detail = window.exists ? String(window.debugDescription.prefix(6000)) : "(no expected window)"
+        let observed = detail?() ?? (window.exists ? String(window.debugDescription.prefix(1600)) : "(no expected window)")
         throw NSError(domain: "CoevonFirstMapUI", code: 1, userInfo: [
-            NSLocalizedDescriptionKey: "Timed out trying to \(activity).\n\(detail)"
+            NSLocalizedDescriptionKey: "Timed out trying to \(activity).\n\(observed)"
         ])
     }
 
@@ -57,25 +57,56 @@ private final class Driver {
         let choose = picker.buttons.matching(identifier: pickerAction).element
         try wait("show the native folder picker") { picker.exists && choose.exists }
 
-        // Navigate to the isolated parent through the normal macOS Go to Folder
-        // keyboard shortcut, then choose a unique folder by its visible name.
-        // The exact canonical path is checked again in the confirmation sheet
-        // before any action can ask the real Host to create a draft.
+        // The file chooser and its transient Go to Folder UI can attach
+        // separately. Do not type while the wrong view still has keyboard focus.
         app.typeKey("g", modifierFlags: [.command, .shift])
+        let pathFields = [app.textFields, app.searchFields, app.comboBoxes]
+        func focusedFields() -> [[XCUIElement]] {
+            pathFields.map { $0.allElementsBoundByIndex.filter { $0.exists && $0.isEnabled && $0.hasFocus } }
+        }
+        var navigationField: XCUIElement?
+        try wait("focus the native Go to Folder field", detail: {
+            "Open panel visible: \(picker.exists); focused text/search/combo: \(focusedFields().map(\.count))."
+        }) {
+            for controls in focusedFields() {
+                guard controls.count <= 1 else { return false }
+                if let only = controls.first { navigationField = only; return true }
+            }
+            return false
+        }
+        let pathField = try XCTUnwrap(navigationField)
+        let folderPath = parent.hasSuffix("/") ? parent : parent + "/"
         app.typeKey("a", modifierFlags: .command)
-        app.typeText(parent)
+        app.typeText(folderPath)
+        try wait("enter the exact fixture parent in Go to Folder", detail: {
+            "Path input exists: \(pathField.exists); focused input counts: \(focusedFields().map(\.count))."
+        }) {
+            guard pathField.exists, let text = pathField.value as? String else { return false }
+            return text == folderPath || text == parent
+        }
         app.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
 
-        let name = NSPredicate(format: "label == %@ OR identifier == %@", folder, folder)
+        // Native macOS picker filename text may expose AXValue instead of
+        // AXLabel, and a list item may use an outline row rather than a table.
+        // The later app confirmation still independently checks the full path.
+        let name = NSPredicate(format: "value == %@ OR label == %@ OR identifier == %@", folder, folder, folder)
         let rows = [picker.staticTexts.matching(name), picker.cells.matching(name),
-                    picker.tableRows.matching(name)]
+                    picker.outlineRows.matching(name), picker.tableRows.matching(name)]
         var row: XCUIElement?
-        try wait("find only the requested source folder") {
-            row = rows.lazy.compactMap { query -> XCUIElement? in
+        let parentName = URL(fileURLWithPath: parent, isDirectory: true).lastPathComponent
+        try wait("find only the requested source folder", detail: {
+            let locations = picker.popUpButtons.allElementsBoundByIndex + picker.buttons.allElementsBoundByIndex
+            let showsParent = locations.contains { $0.value as? String == parentName || $0.label == parentName }
+            let counts = rows.map(\.count)
+            let hits = rows.map { $0.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.count }
+            return "Fixture parent is named in picker controls: \(showsParent); focused path-field counts: \(focusedFields().map(\.count)); exact text/cell/outline/table matches: \(counts), hittable \(hits)."
+        }) {
+            for query in rows {
                 let candidates = query.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
-                return candidates.count == 1 ? candidates[0] : nil
-            }.first
-            return row != nil
+                guard candidates.count <= 1 else { return false }
+                if let exact = candidates.first { row = exact; return true }
+            }
+            return false
         }
         try XCTUnwrap(row).click()
         try click(choose, pickerAction)
@@ -83,8 +114,10 @@ private final class Driver {
         let path = URL(fileURLWithPath: parent, isDirectory: true)
             .appendingPathComponent(folder, isDirectory: true).resolvingSymlinksInPath().path
         try wait("show the exact chosen source in the confirmation sheet") {
-            self.reviewSheet.exists && self.reviewSheet.staticTexts.allElementsBoundByIndex
-                .contains { self.staticValue($0).contains(path) }
+            self.reviewSheet.exists && self.reviewSheet.staticTexts.allElementsBoundByIndex.contains { field in
+                [field.value as? String, field.label].compactMap { $0 }
+                    .contains { $0.components(separatedBy: "\n").first == path }
+            }
         }
     }
 
