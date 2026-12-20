@@ -46,6 +46,7 @@ from feature_map import (
     Guide, Project, TrialReviewRequest, change_report_checks, read_source, task_acceptance_lines,
     task_diff_identity, task_diff_preview,
 )
+from first_map import FirstMapIntake, WAIT_MESSAGES, bound_project, map_flags, round_number
 
 
 class Host:
@@ -161,6 +162,13 @@ class Window(Gtk.ApplicationWindow):
         self.project = None
         self.guide = None
         self.opening = False
+        self.opened_binding = None
+        self.has_bound_project = False
+        self.host_empty = None
+        self.host_draft = False
+        self.first_map = None
+        self.creating_round = 0
+        self.first_map_read_only = None
         self.operation = None
         self.trial_review = None
         self.report_target = None
@@ -183,14 +191,26 @@ class Window(Gtk.ApplicationWindow):
         self.set_titlebar(header)
         self.open_button = button("Open map…", self.choose_map)
         self.reload_button = button("Reload", self.reload_map)
+        self.open_source_button = button("Open source folder…", self.choose_first_map_source)
+        self.open_source_button.set_no_show_all(True)
         header.pack_start(self.open_button)
+        header.pack_start(self.open_source_button)
         header.pack_end(self.reload_button)
         self.notice = label("Opening the local Coevon host…", 90, True)
-        self.project_note = label("Open an existing feature map to start.", 90, True)
+        self.project_note = label("Open a source folder or choose an existing map JSON.", 90, True)
         self.project_note.get_style_context().add_class("dim-label")
+        self.first_map_status = label("", 80, True)
+        self.stop_first_map_button = button("Stop draft", self.stop_first_map)
+        self.close_first_map_button = button("Close window", self.close)
+        first_map_row = row()
+        self.first_map_status.set_hexpand(True)
+        for w in (self.first_map_status, self.stop_first_map_button, self.close_first_map_button):
+            w.set_no_show_all(True)
+            first_map_row.pack_start(w, False, False, 0)
         top = padded(column())
         top.pack_start(self.project_note, False, False, 0)
         top.pack_start(self.notice, False, False, 0)
+        top.pack_start(first_map_row, False, False, 0)
         self.tabs = Gtk.Notebook()
         top.pack_start(self.tabs, True, True, 0)
         self.add(top)
@@ -292,6 +312,9 @@ class Window(Gtk.ApplicationWindow):
         if self.alive:
             self.connected = False
             self.opening = False
+            self.opened_binding = None
+            interrupted = self.first_map is not None
+            self.first_map = None
             self.operation = None
             self.trial_review = None
             self.callbacks.clear()
@@ -302,10 +325,17 @@ class Window(Gtk.ApplicationWindow):
             self.update_review()
             self.reset_report()
             self.update_tasks()
+            if interrupted:
+                self.set_first_map_status(
+                    "The local host disconnected before confirming the draft. "
+                    "A draft may already have been saved. Reopen Coevon before trying again."
+                )
             self.say(error)
         return GLib.SOURCE_REMOVE
 
-    def request(self, method, params, done=None):
+    def request(self, method, params, done=None, *, watchdog=True):
+        if self.first_map is not None and method not in {"createMap", "cancelCreateMap"}:
+            return False
         if not self.connected or not self.host:
             self.say("The local host is not connected.")
             return False
@@ -313,7 +343,8 @@ class Window(Gtk.ApplicationWindow):
         request_id = self.sequence
         self.callbacks[request_id] = done or (lambda _, error: self.say(error) if error else None)
         self.host.send(request_id, method, params)
-        GLib.timeout_add_seconds(15, self.request_timeout, request_id)
+        if watchdog:
+            GLib.timeout_add_seconds(15, self.request_timeout, request_id)
         return True
 
     def request_timeout(self, request_id):
@@ -329,7 +360,7 @@ class Window(Gtk.ApplicationWindow):
             if self.connected or type(msg.get("protocol")) is not int or msg["protocol"] != 1:
                 return self.fail_host("Coevon and its host use different protocols.")
             self.connected = True
-            self.say("Choose the map to inspect. All files start locked.")
+            self.say("Choose a source folder or map to inspect. All files start locked.")
             if self.config.map is not None:
                 self.open_project(self.config.map, self.config.repo)
         elif not self.connected:
@@ -337,10 +368,24 @@ class Window(Gtk.ApplicationWindow):
         elif event == "state":
             scope = msg.get("scope")
             data = msg.get("data")
-            if scope in {"project", "review", "todos", "extensions", "tasks", "task"}:
+            if scope in {"project", "review", "todos", "extensions", "tasks", "task", "creating"}:
                 self.scopes[scope] = data if isinstance(data, dict) else None
-            if scope == "project" and not self.opening:
-                self.apply_project(self.scopes["project"])
+            if scope == "creating" and isinstance(data, dict):
+                asked = round_number(data.get("asked"))
+                if asked is not None:
+                    self.creating_round = max(asked, self.creating_round)
+            if self.first_map is not None and scope in {"project", "creating"}:
+                if scope == "project":
+                    self.first_map.project_data = self.scopes["project"]
+                else:
+                    self.first_map.observe(data)
+                self.reconcile_first_map()
+            elif scope == "project" and not self.opening:
+                # Notifications never authorize a new binding. A pending explicit
+                # open or first-map receipt is matched before changing projects.
+                candidate = bound_project(data)
+                matched = candidate and self.opened_binding == (candidate.map, candidate.repo)
+                self.apply_project(data if matched else None)
             if scope in {"project", "review", "todos"}:
                 self.update_review()
             if scope == "tasks":
@@ -364,6 +409,8 @@ class Window(Gtk.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def choose_map(self):
+        if not self.open_button.get_sensitive():
+            return
         picker = Gtk.FileChooserDialog(
             title="Open an existing map", transient_for=self, modal=True,
             action=Gtk.FileChooserAction.OPEN,
@@ -395,6 +442,7 @@ class Window(Gtk.ApplicationWindow):
             self.say(error)
             return
         self.opening = True
+        self.set_first_map_status("")
         self.reset_report()
         self.invalidate_guide()
         self.say("Checking the map and checkout with the local host…")
@@ -410,15 +458,163 @@ class Window(Gtk.ApplicationWindow):
                 except ValueError:
                     pass
             if error or not bound or bound.map != map_path or (repo and bound.repo != repo):
+                self.opened_binding = None
                 self.apply_project(None, force=True)
                 self.say(error or "The host did not open the selected map and checkout.")
                 return
+            self.opened_binding = (bound.map, bound.repo)
             self.apply_project(data, force=True)
 
         params = {"map": str(map_path)}
         if repo:
             params["repo"] = str(repo)
         self.request("openProject", params, opened)
+
+    def shows_first_map_entry(self):
+        return not self.has_bound_project and self.project is None
+
+    def can_start_first_map(self):
+        return bool(self.alive and self.connected and not self.opening
+                    and self.shows_first_map_entry() and not self.host_busy() and not self.report_pending)
+
+    def choose_first_map_source(self):
+        if not self.can_start_first_map():
+            return
+        picker = Gtk.FileChooserDialog(
+            title="Choose a source folder", transient_for=self, modal=True,
+            action=Gtk.FileChooserAction.SELECT_FOLDER,
+        )
+        picker.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Choose source folder", Gtk.ResponseType.ACCEPT)
+        response, name = picker.run(), picker.get_filename()
+        picker.destroy()
+        if response == Gtk.ResponseType.ACCEPT and name:
+            self.open_source_folder(Path(name))
+
+    def open_source_folder(self, source):
+        if not self.can_start_first_map():
+            return
+        try:
+            source = source.resolve(strict=True)
+            if not source.is_dir() or not str(source).isprintable():
+                raise ValueError("Choose an accessible source folder.")
+            conventional = source / "docs" / "arch-map.json"
+            try:
+                conventional.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                # The existing JSON still goes through the ordinary open flow.
+                # A broken symlink or unreadable map must not silently draft.
+                # Explicitly bind the selected source: a legacy JSON may
+                # name an unrelated checkout as its default repository.
+                self.open_project(conventional, source)
+                return
+        except (OSError, RuntimeError, ValueError) as error:
+            self.say(error)
+            return
+        if self.ask(
+            "Open or draft the first map?",
+            f"{source}\n\nCoevon reopens a kept map with steps. Otherwise the local service reads "
+            "the source and saves a draft, or redrafts a kept empty map, in Coevon’s data folder, "
+            "not the checkout. No model or task starts. To open an existing JSON elsewhere, use Open map.",
+            "Create offline draft",
+        ):
+            self.begin_first_map(source)
+
+    def begin_first_map(self, source):
+        if not self.can_start_first_map():
+            return
+        intake = FirstMapIntake(source, self.creating_round)
+        self.first_map = intake
+        self.tabs.set_current_page(0)
+        self.say("Preparing a first map with the local service…")
+        self.reset_report()
+        self.reconcile_first_map()
+
+        def acknowledged(result, error):
+            if self.first_map is not intake:
+                return
+            if error is not None:
+                self.end_first_map(f"The local service could not start the draft: {error}")
+            elif intake.acknowledge(result):
+                self.reconcile_first_map()
+            else:
+                intake.recovery = "reply"
+                self.reconcile_first_map()
+
+        if self.request("createMap", intake.params, acknowledged, watchdog=False):
+            GLib.timeout_add_seconds(15, self.first_map_watchdog, intake, "reply")
+            GLib.timeout_add_seconds(120, self.first_map_watchdog, intake, "scan")
+        else:
+            self.end_first_map("The request was not sent. Reopen Coevon before trying again.")
+
+    def set_first_map_status(self, text):
+        self.first_map_status.set_text(text.replace("\0", "␀"))
+        self.first_map_status.set_visible(bool(text))
+
+    def first_map_watchdog(self, intake, reason):
+        if self.alive and self.first_map is intake and intake.watchdog(reason):
+            self.reconcile_first_map()
+        return GLib.SOURCE_REMOVE
+
+    def end_first_map(self, text):
+        self.first_map = None
+        self.say("Choose a source folder or map to inspect. All files start locked.")
+        self.set_first_map_status(text)
+        self.update_actions()
+
+    def stop_first_map(self):
+        intake = self.first_map
+        if intake is not None and intake.can_stop:
+            intake.stop_requested = True
+            intake.recovery = None
+            GLib.timeout_add_seconds(15, self.first_map_watchdog, intake, "stop")
+            self.reconcile_first_map()
+
+    def reconcile_first_map(self):
+        intake = self.first_map
+        if intake is None:
+            return
+        result = intake.outcome()
+        if result.kind == "closed":
+            self.end_first_map(result.message)
+            return
+        if result.project is not None:
+            self.first_map = None
+            self.opened_binding = (result.project.map, result.project.repo)
+            if result.kind == "readonly":
+                self.first_map_read_only = self.opened_binding
+            self.apply_project(result.data, force=True)
+            self.set_first_map_status(result.message)
+            return
+
+        asked = intake.take_stop()
+        if asked is not None:
+            def stop_reply(_, error):
+                if self.first_map is intake and error is not None:
+                    intake.stop_error = "The stop request returned an error; the draft may still finish."
+                    self.reconcile_first_map()
+
+            # A success reply does not prove the stop. Keep this intake locked
+            # until the matched creating state says cancelled or reports a result.
+            self.request("cancelCreateMap", {"asked": asked}, stop_reply, watchdog=False)
+        if not intake.binding_watch and intake.awaiting_project:
+            intake.binding_watch = True
+            intake.recovery = None
+            GLib.timeout_add_seconds(10, self.first_map_watchdog, intake, "binding")
+        if intake.recovery:
+            text = (WAIT_MESSAGES[intake.recovery] + " A draft may already have been saved. "
+                    "Keep waiting, or close and reopen Coevon before trying again.")
+        elif intake.awaiting_project:
+            text = "Waiting for the service to confirm the opened map and checkout."
+        elif intake.stop_requested:
+            text = intake.stop_error or "Waiting for the service to confirm the stop."
+        else:
+            stage = intake.frame.get("stage")
+            stage = f" ({stage[:80]})" if isinstance(stage, str) and stage.isprintable() else ""
+            text = f"Reading {intake.source}{stage}. No model or task starts."
+        self.set_first_map_status(text)
+        self.update_actions()
 
     def reload_map(self):
         if self.project:
@@ -437,10 +633,18 @@ class Window(Gtk.ApplicationWindow):
         except ValueError as error:
             self.say(error)
             project = None
+        old_flags = self.host_empty, self.host_draft
+        self.host_empty, self.host_draft = map_flags(data if project else None)
         if project == self.project and not force:
+            if old_flags != (self.host_empty, self.host_draft):
+                if not self.can_edit_map():
+                    self.chosen.clear()
+                self.show_project_note()
+                self.render_cards()
             return
         old = self.project
         self.project = project
+        self.has_bound_project |= project is not None
         self.reset_report()
         if self.operation and self.operation[0] == "trial" and self.operation[1].project != project:
             # The host drops a pending trial when its watched map revision
@@ -450,11 +654,10 @@ class Window(Gtk.ApplicationWindow):
         if not old or not project or (old.map, old.repo) != (project.map, project.repo):
             self.goal.get_buffer().set_text("")
             self.search.set_text("")
+        self.show_project_note()
         if not project:
-            self.project_note.set_text("Open an existing feature map to start.")
             self.update_actions()
             return
-        self.project_note.set_text(f"{project.repo}\nMap: {project.map}")
         self.say("Reading the feature map…")
         generation = self.guideline
 
@@ -476,6 +679,18 @@ class Window(Gtk.ApplicationWindow):
 
         threading.Thread(target=read, daemon=True).start()
 
+    def show_project_note(self):
+        if not self.project:
+            text = ("Open a source folder or choose an existing map JSON." if self.shows_first_map_entry()
+                    else "Choose an existing map JSON to open a different project.")
+        else:
+            text = f"{self.project.repo}\nMap: {self.project.map}"
+            if not self.can_edit_map():
+                text += "\nRead only · empty, retained, or unconfirmed map."
+            elif self.host_draft:
+                text += "\nOffline draft · not yet reviewed. No file permission is granted."
+        self.project_note.set_text(text)
+
     def finish_read(self, generation, guide, error):
         if not self.alive or generation != self.guideline:
             return GLib.SOURCE_REMOVE
@@ -485,7 +700,8 @@ class Window(Gtk.ApplicationWindow):
             self.guide = guide
             count = len(guide.groups)
             self.set_title(f"Coevon Feature Map · {count} features")
-            self.say("All features start locked. Select only the ones you intend to change.")
+            self.say("All features start locked. Select only the ones you intend to change."
+                     if self.can_edit_map() else "You can inspect details and evidence without changing the map.")
         self.render_cards()
         return GLib.SOURCE_REMOVE
 
@@ -539,11 +755,12 @@ class Window(Gtk.ApplicationWindow):
 
         toggle = Gtk.ToggleButton()
         self.toggles[i] = toggle
-        toggle.set_sensitive(g.grantable and self.bound() and not self.host_busy())
+        toggle.set_sensitive(g.grantable and self.can_edit_map() and self.bound() and not self.host_busy())
         toggle.set_active(i in self.chosen)
 
         def paint():
-            word = "View only" if not g.grantable else "May change" if i in self.chosen else "Locked"
+            word = ("View only" if not g.grantable or not self.can_edit_map()
+                    else "May change" if i in self.chosen else "Locked")
             toggle.set_label(word)
             toggle.get_accessible().set_name(f"{guide.names[i]} · {word}")
             style = toggle.get_style_context()
@@ -553,7 +770,8 @@ class Window(Gtk.ApplicationWindow):
                 style.remove_class("suggested-action")
 
         def change(control):
-            if guide is not self.guide or not g.grantable or not self.bound() or self.host_busy():
+            if (guide is not self.guide or not g.grantable or not self.can_edit_map()
+                    or not self.bound() or self.host_busy()):
                 return
             if control.get_active():
                 self.chosen.add(i)
@@ -576,7 +794,7 @@ class Window(Gtk.ApplicationWindow):
         dialog.set_default_size(690, 520)
         dialog.add_button("Close", Gtk.ResponseType.CLOSE)
         g = guide.groups[i]
-        if g.read_only_file and not self.host_busy():
+        if g.read_only_file and self.can_edit_map() and not self.host_busy():
             dialog.add_button("Add to map…", Gtk.ResponseType.APPLY)
         dialog.set_default_response(Gtk.ResponseType.CLOSE)
         box = padded(column())
@@ -690,24 +908,39 @@ class Window(Gtk.ApplicationWindow):
     def bound(self):
         return bool(self.connected and not self.opening and self.guide and self.guide.project == self.project)
 
+    def can_edit_map(self):
+        # A failed/uncertain intake cannot become writable just because a
+        # watched revision or Reload reuses the same path this session.
+        return bool(self.project and self.host_empty is False
+                    and self.first_map_read_only != (self.project.map, self.project.repo))
+
     def host_busy(self):
         todo = self.scopes.get("todos") or {}
-        return bool(self.operation or todo.get("preparing") or self.scopes.get("review") is not None)
+        return bool(self.first_map or self.operation or todo.get("preparing") or self.scopes.get("review") is not None)
 
     def update_actions(self):
         if not self.alive:
             return
         self.open_button.set_sensitive(self.connected and not self.opening and not self.host_busy())
         self.reload_button.set_sensitive(self.open_button.get_sensitive() and self.project is not None)
+        intake = self.first_map
+        self.open_source_button.set_visible(self.shows_first_map_entry() and intake is None)
+        self.open_source_button.set_sensitive(self.can_start_first_map())
+        self.stop_first_map_button.set_visible(intake is not None)
+        self.stop_first_map_button.set_sensitive(bool(intake and intake.can_stop))
+        self.close_first_map_button.set_visible(bool(intake and intake.recovery))
+        self.tasks.set_sensitive(intake is None)
+        self.goal.set_editable(self.can_edit_map() and not self.host_busy())
         s = self.scope()
         self.try_button.set_sensitive(
-            bool(self.bound() and not self.host_busy() and s and s.files and not s.empty_group
+            bool(self.bound() and self.can_edit_map() and not self.host_busy() and s and s.files and not s.empty_group
                  and 0 < len(self.goal_text()) <= 2000)
         )
         self.clear_button.set_sensitive(bool(self.chosen))
         self.close_review.set_sensitive(bool(self.connected and self.owns_review() and not self.operation))
         for i, toggle in self.toggles.items():
-            toggle.set_sensitive(bool(self.bound() and not self.host_busy() and self.guide.groups[i].grantable))
+            toggle.set_sensitive(bool(self.bound() and self.can_edit_map() and not self.host_busy()
+                                      and self.guide.groups[i].grantable))
         self.open_task.set_sensitive(bool(self.selected_report_target() and not self.report_pending))
         self.read_diff.set_sensitive(bool(self.current_diff_key() and not self.report_pending))
         self.export_diff.set_sensitive(bool(self.current_export_key() and not self.report_pending))
@@ -731,7 +964,8 @@ class Window(Gtk.ApplicationWindow):
         params = {**trial.project.params(), "groups": list(trial.groups), "files": list(trial.files), "note": note}
 
         def current():
-            return self.bound() and self.guide is guide and self.scope() == scope and self.goal_text() == note
+            return (self.bound() and self.can_edit_map() and self.guide is guide
+                    and self.scope() == scope and self.goal_text() == note)
 
         def prepare():
             if not current() or self.host_busy():
@@ -783,7 +1017,7 @@ class Window(Gtk.ApplicationWindow):
         self.request("setExtension", {"name": "strict", "on": True}, enabled)
 
     def add_feature(self, guide, i):
-        if guide is not self.guide or not self.bound() or self.host_busy():
+        if guide is not self.guide or not self.bound() or not self.can_edit_map() or self.host_busy():
             return
         group = guide.groups[i]
         if not group.read_only_file:
@@ -811,7 +1045,7 @@ class Window(Gtk.ApplicationWindow):
         dialog.destroy()
         if (
             response != Gtk.ResponseType.APPLY or not chosen_name or guide is not self.guide
-            or not self.bound() or self.host_busy()
+            or not self.bound() or not self.can_edit_map() or self.host_busy()
         ):
             return
         self.operation = ("map_write",)
@@ -926,7 +1160,8 @@ class Window(Gtk.ApplicationWindow):
 
     def selected_report_target(self):
         key = self.tasks.get_active_id()
-        return (self.project, key) if self.connected and not self.opening and self.project and key else None
+        return ((self.project, key) if self.connected and not self.opening and self.first_map is None
+                and self.project and key else None)
 
     def current_report(self):
         target = self.selected_report_target()
@@ -948,7 +1183,7 @@ class Window(Gtk.ApplicationWindow):
             return None
         task, attempt, _, _ = key[1]
         listed = self.task_attempts.get(task)
-        return key if type(listed) is int and listed == attempt else None
+        return key if self.can_edit_map() and type(listed) is int and listed == attempt else None
 
     def refresh_report(self):
         data = self.current_report()

@@ -54,7 +54,7 @@ def install(bin_dir, output, platform):
             support = stage / "libexec"
             support.mkdir(parents=True)
             src = ROOT / "desktop" / "beginner-linux"
-            for name in ("coevon_desktop.py", "feature_map.py"):
+            for name in ("coevon_desktop.py", "feature_map.py", "first_map.py"):
                 shutil.copyfile(src / name, support / name)
             launcher = stage / "coevon-desktop"
             shutil.copyfile(Path(__file__).with_name("beginner_launch_linux.sh"), launcher)

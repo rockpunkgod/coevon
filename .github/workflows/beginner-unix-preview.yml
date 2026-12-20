@@ -80,6 +80,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
             /usr/bin/python3 -B desktop/beginner-linux/smoke.py --desktop "$PREVIEW/coevon-desktop" \
               --fixture-script "$PWD/tests/feature_map_smoke.py"
+      - name: Verify first map through the packaged GTK app and real host
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        run: |
+          python3 -B desktop/beginner-linux/first_map_test.py
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
+            /usr/bin/python3 -I -B desktop/beginner-linux/first_map_smoke.py --preview "$PREVIEW"
       - name: Verify GTK worktree diff through the packaged real host
         if: runner.os == 'Linux'
         timeout-minutes: 8

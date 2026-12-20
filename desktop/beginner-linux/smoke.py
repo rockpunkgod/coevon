@@ -292,7 +292,7 @@ for line in sys.stdin:
     method, params = req["method"], req["params"]
     if method == "openProject":
         assert params == binding
-        state("project", {**binding, "revision": revision})
+        state("project", {**binding, "revision": revision, "mapState": {"empty": False}})
         cards()
     elif method == "prepareTrial":
         assert params == {"map": str(root / "fixture map.json"), "repo": str(root / "fixture repo"),
@@ -312,7 +312,7 @@ for line in sys.stdin:
             # A watched map edit drops unfinished preparation without opening
             # a review or reporting an error.
             revision = "synthetic-r2"
-            state("project", {**binding, "revision": revision})
+            state("project", {**binding, "revision": revision, "mapState": {"empty": False}})
             state("todos", {"preparing": False})
             send(event="message", tone="accent", text="Map changed on disk")
             continue
@@ -566,6 +566,186 @@ def fixture_app(root):
             w.host.child.wait(timeout=8)
 
 
+def first_map_callbacks(root):
+    """Real GTK controls with an in-memory wire so event order is deterministic."""
+    from unittest.mock import patch
+    import coevon_desktop as ui
+
+    class Wire:
+        def __init__(self, *_):
+            self.closed = False
+            self.calls = []
+
+        def send(self, request_id, method, params):
+            self.calls.append((request_id, method, params))
+
+        def close(self):
+            self.closed = True
+
+    repo = root / "source checkout"
+    source = repo / "nested code"
+    source.mkdir(parents=True)
+    map_path = root / "kept map.json"
+    kept_contents = b'{"fixture":"kept map"}\n'
+    map_path.write_bytes(kept_contents)
+    conventional = source / "docs" / "arch-map.json"
+    outsider = root / "existing external map.json"
+    outsider.write_bytes(b'{"fixture":"unchanged"}\n')
+    snapshot = outsider.read_bytes()
+    app = ui.Gtk.Application()
+    require(app.register(), "Could not register the GTK callback fixture")
+    config = SimpleNamespace(cli=root / "fake-cli", host=root / "fake-host", map=None, repo=None)
+    context = ui.GLib.MainContext.default()
+    cases = []
+
+    def new_window():
+        w = ui.Window(app, config)
+        cases.append(w)
+        w.receive({"event": "ready", "protocol": 1})
+        require(w.open_source_button.get_visible() and w.open_source_button.get_sensitive(),
+                "Cold GTK window did not offer the confirmed source workflow")
+        return w
+
+    def state(w, scope, data):
+        w.receive({"event": "state", "scope": scope, "data": data})
+
+    def answer(w, request, value):
+        w.receive({"id": request, "result": value})
+
+    def project(empty=False, target=map_path, checkout=repo):
+        return {"repo": str(checkout), "map": str(target), "revision": PROJECTION["revision"],
+                "mapState": {"empty": empty, "draft": {"unreviewed": ["A"]}}}
+
+    def create_result(kind, asked=2):
+        return {"asked": asked, "state": kind, "repo": str(repo), "source": str(source),
+                "map": str(map_path), "opened": True, "aside": False}
+
+    def confirm(w, allowed=True):
+        checked = []
+        def ask(title, detail, action):
+            checked.append((title, detail, action))
+            return allowed
+        w.ask = ask
+        w.open_source_folder(source)
+        require(len(checked) == 1 and str(source) in checked[0][1]
+                and checked[0][2] == "Create offline draft", "The source changed before confirmation")
+
+    def guide(arguments, **_):
+        require(arguments in (
+            [str(config.cli), "--repo", str(repo), "--map", str(map_path), "guide"],
+            [str(config.cli), "--repo", str(source), "--map", str(conventional), "guide"],
+        ), "First-map projection did not use its matched binding")
+        return SimpleNamespace(returncode=0, stdout=json.dumps(PROJECTION), stderr="")
+
+    def wait_for_guide(w):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            while context.pending():
+                context.iteration(False)
+            if w.guide is not None:
+                return
+            time.sleep(.01)
+        raise AssertionError("The matched first-map projection did not render")
+
+    with patch.object(ui, "Host", Wire), patch.object(ui.subprocess, "run", guide):
+        try:
+            w = new_window()
+            confirm(w, allowed=False)
+            require(w.host.calls == [] and w.first_map is None, "Declined draft made a Host call")
+            state(w, "creating", {"asked": 1, "state": "cancelled"})
+            confirm(w)
+            require(w.host.calls == [(1, "createMap", {"repo": str(source), "aside": False})],
+                    "First-map RPC named a task, destination, or wrong binding")
+            intake = w.first_map
+            require(not w.open_button.get_sensitive() and not w.reload_button.get_sensitive()
+                    and not w.tasks.get_sensitive(), "Other project/task UI stayed active while drafting")
+            require(w.request("openTask", {"id": "foreign"}) is False, "A task call escaped the intake gate")
+            w.open_project(outsider, repo)
+            w.first_map_watchdog(intake, "reply")
+            require(w.first_map is intake and w.connected and w.close_first_map_button.get_visible()
+                    and "may already have been saved" in w.first_map_status.get_text(),
+                    "Timeout falsely completed a request or disabled late receipts")
+            w.stop_first_map_button.clicked()
+            require(len(w.host.calls) == 1, "Stop guessed the round before create acknowledgement")
+            answer(w, 1, {"asked": 2, "repo": str(repo)})
+            require(w.host.calls[-1] == (2, "cancelCreateMap", {"asked": 2}),
+                    "Stop was not bound to the confirmed round")
+            w.stop_first_map()
+            answer(w, 2, None)
+            state(w, "creating", {"asked": 1, "state": "cancelled"})
+            w.first_map_watchdog(intake, "stop")
+            require(w.first_map is intake and not w.open_button.get_sensitive() and len(w.host.calls) == 2,
+                    "Cancel acknowledgement, older state or repeated click incorrectly finished the draft")
+            state(w, "creating", {"asked": 2, "state": "cancelled"})
+            require(w.first_map is None and w.project is None and w.open_source_button.get_sensitive()
+                    and "stopped by the local service" in w.first_map_status.get_text()
+                    and outsider.read_bytes() == snapshot, "Correct cancellation did not restore cold start")
+
+            confirm(w)
+            state(w, "project", project())
+            state(w, "creating", create_result("done", asked=3))
+            require(w.project is None and w.guide is None, "Fast terminal state bypassed the required ACK")
+            answer(w, 3, {"asked": 3, "repo": str(repo)})
+            wait_for_guide(w)
+            require(w.project == Project(map_path, repo, PROJECTION["revision"]) and not w.chosen
+                    and w.can_edit_map() and not w.try_button.get_sensitive()
+                    and "not yet reviewed" in w.project_note.get_text()
+                    and [c[1] for c in w.host.calls] == ["createMap", "cancelCreateMap", "createMap"],
+                    "First map bypassed the explicit grant/review workflow")
+
+            for kind, empty in (("empty", True), ("failed", False)):
+                w = new_window()
+                confirm(w)
+                answer(w, 1, {"asked": 2, "repo": str(repo)})
+                state(w, "creating", create_result(kind))
+                state(w, "project", project(empty=empty, target=outsider))
+                require(w.project is None, "Unmatched project state bound a different external JSON")
+                state(w, "project", project(empty=empty))
+                wait_for_guide(w)
+                w.add_feature(w.guide, 2)
+                require(w.project is not None and not w.can_edit_map() and not w.chosen
+                        and all(not t.get_sensitive() for t in w.toggles.values())
+                        and not w.try_button.get_sensitive() and len(w.host.calls) == 1,
+                        "An empty or retained map exposed grant, trial, or add-to-map controls")
+                if kind == "failed":
+                    old_guide = w.guide
+                    w.reload_map()
+                    require(w.opening and w.guide is None and w.host.calls[1:] == [
+                        (2, "openProject", {"map": str(map_path), "repo": str(repo)}),
+                    ], "Reload did not send the exact retained binding or invalidate its old projection")
+                    state(w, "project", project(empty=False))
+                    answer(w, 2, None)
+                    wait_for_guide(w)
+                    require(w.guide is not old_guide and not w.can_edit_map() and not w.try_button.get_sensitive()
+                            and map_path.read_bytes() == kept_contents,
+                            "Reopening the retained map removed its inspection-only state")
+
+            # Using the source entry on a checkout with conventional JSON
+            # must retain the ordinary opener, but not trust its embedded repo.
+            conventional.parent.mkdir()
+            old_json = json.dumps({"repo": str(repo / "unrelated project"), "schema": 2}).encode()
+            conventional.write_bytes(old_json)
+            w = new_window()
+            w.ask = lambda *_: require(False, "An existing map prompted to create another draft")
+            w.open_source_folder(source)
+            expected = {"map": str(conventional), "repo": str(source)}
+            require(w.host.calls == [(1, "openProject", expected)], "Existing JSON did not bind the selected source")
+            state(w, "project", project(target=conventional, checkout=repo / "unrelated project"))
+            answer(w, 1, None)
+            require(w.project is None and w.open_source_button.get_sensitive(),
+                    "A legacy repo field redirected the selected source")
+            w.open_source_folder(source)
+            state(w, "project", project(target=conventional, checkout=source))
+            answer(w, 2, None)
+            wait_for_guide(w)
+            require(w.project == Project(conventional, source, PROJECTION["revision"])
+                    and w.host.calls == [(1, "openProject", expected), (2, "openProject", expected)]
+                    and conventional.read_bytes() == old_json, "Opening existing JSON drafted or edited the map")
+        finally:
+            for w in cases:
+                w.destroy()
+
+
 def package_smoke(root, desktop, fixture_script):
     # Keep provider keys, user settings, Git hooks and Git configuration out of the package smoke.
     sys.path.insert(0, str(fixture_script.parent))
@@ -633,6 +813,7 @@ def main():
         fixture = root / "widgets"
         fixture.mkdir()
         fixture_app(fixture)
+        first_map_callbacks(root / "first map callbacks")
         print("GTK widgets and fixture-only host protocol passed. No model or worktree started.")
         if args.desktop:
             package_smoke(root, args.desktop.resolve(strict=True), args.fixture_script.resolve(strict=True))
