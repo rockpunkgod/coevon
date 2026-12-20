@@ -263,7 +263,7 @@ private struct LaunchOptions {
     }
 }
 
-private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableViewDelegate, NSTableViewDataSource, NSTextFieldDelegate {
+private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableViewDelegate, NSTableViewDataSource, NSSearchFieldDelegate {
     enum Panel { case plan, evidence, code, explain, review, tasks }
 
     private let options: LaunchOptions, sidecars: Sidecars
