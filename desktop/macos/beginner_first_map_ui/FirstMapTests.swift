@@ -57,34 +57,53 @@ private final class Driver {
         let choose = picker.buttons.matching(identifier: pickerAction).element
         try wait("show the native folder picker") { picker.exists && choose.exists }
 
-        // The file chooser and its transient Go to Folder UI can attach
-        // separately. Do not type while the wrong view still has keyboard focus.
-        app.typeKey("g", modifierFlags: [.command, .shift])
-        let pathFields = [app.textFields, app.searchFields, app.comboBoxes]
-        func focusedFields() -> [[XCUIElement]] {
-            pathFields.map { $0.allElementsBoundByIndex.filter { $0.exists && $0.isEnabled && $0.hasFocus } }
+        // The native chooser can represent Go to Folder as a subsidiary
+        // sheet or popover. Exclude inputs already visible in these modal
+        // surfaces (such as the ordinary file picker search box).
+        let pathFields = [window.sheets.textFields, window.sheets.searchFields, window.sheets.comboBoxes,
+                          window.popovers.textFields, window.popovers.searchFields, window.popovers.comboBoxes]
+        func identity(_ field: XCUIElement) -> String {
+            if !field.identifier.isEmpty || !field.label.isEmpty {
+                return "\(field.elementType.rawValue):\(field.identifier):\(field.label)"
+            }
+            return "\(field.elementType.rawValue):\(field.frame)"
         }
+        let existing = Set(pathFields.flatMap { $0.allElementsBoundByIndex.filter(\.exists).map(identity) })
+        func newEditors() -> [[XCUIElement]] {
+            pathFields.map { query in
+                query.allElementsBoundByIndex.filter { self.isUsable($0) && !existing.contains(identity($0)) }
+            }
+        }
+
+        app.typeKey("g", modifierFlags: [.command, .shift])
         var navigationField: XCUIElement?
-        try wait("focus the native Go to Folder field", detail: {
-            "Open panel visible: \(picker.exists); focused text/search/combo: \(focusedFields().map(\.count))."
+        try wait("find the new native Go to Folder field", detail: {
+            "Open panel visible: \(picker.exists); new sheet/popover text/search/combo counts: \(newEditors().map(\.count))."
         }) {
-            for controls in focusedFields() {
-                guard controls.count <= 1 else { return false }
-                if let only = controls.first { navigationField = only; return true }
+            // A nested sheet may also appear in an ancestor query. Count one
+            // logical editor once in each role, and never choose an ambiguous
+            // match. Text fields take precedence over composite inputs.
+            let groups = newEditors()
+            for role in 0..<3 {
+                let matches = groups[role] + groups[role + 3]
+                let unique = Dictionary(grouping: matches) { "\(identity($0)):\($0.frame)" }
+                guard unique.count <= 1 else { return false }
+                if let only = unique.values.first?.first { navigationField = only; return true }
             }
             return false
         }
         let pathField = try XCTUnwrap(navigationField)
+        try click(pathField, "the Go to Folder field")
         let folderPath = parent.hasSuffix("/") ? parent : parent + "/"
-        app.typeKey("a", modifierFlags: .command)
-        app.typeText(folderPath)
+        pathField.typeKey("a", modifierFlags: .command)
+        pathField.typeText(folderPath)
         try wait("enter the exact fixture parent in Go to Folder", detail: {
-            "Path input exists: \(pathField.exists); focused input counts: \(focusedFields().map(\.count))."
+            "Path input exists: \(pathField.exists); new modal editor counts: \(newEditors().map(\.count))."
         }) {
             guard pathField.exists, let text = pathField.value as? String else { return false }
             return text == folderPath || text == parent
         }
-        app.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
+        pathField.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
 
         // Native macOS picker filename text may expose AXValue instead of
         // AXLabel, and a list item may use an outline row rather than a table.
@@ -99,7 +118,7 @@ private final class Driver {
             let showsParent = locations.contains { $0.value as? String == parentName || $0.label == parentName }
             let counts = rows.map(\.count)
             let hits = rows.map { $0.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.count }
-            return "Fixture parent is named in picker controls: \(showsParent); focused path-field counts: \(focusedFields().map(\.count)); exact text/cell/outline/table matches: \(counts), hittable \(hits)."
+            return "Fixture parent is named in picker controls: \(showsParent); new modal editor counts: \(newEditors().map(\.count)); exact text/cell/outline/table matches: \(counts), hittable \(hits)."
         }) {
             for query in rows {
                 let candidates = query.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
