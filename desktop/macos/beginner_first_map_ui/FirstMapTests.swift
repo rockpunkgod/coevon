@@ -73,15 +73,13 @@ private final class Driver {
         window.sheets.containing(.button, identifier: draftAction).element
     }
 
-    private func pickerInputDetail(_ text: String, original: String?, path: String,
+    private func pickerInputDetail(_ text: String, path: String,
                                    withSlash: String, folder: String) -> String {
         let withoutTrailingSlash = text.hasSuffix("/") ? String(text.dropLast()) : text
         let privateAlias = path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : "/private" + path
         let category: String
         if text.isEmpty {
             category = "empty"
-        } else if text == original {
-            category = "unchanged from the value before editing"
         } else if withoutTrailingSlash == privateAlias {
             category = "alternate system path spelling (not accepted)"
         } else if path.hasPrefix(text) {
@@ -135,35 +133,17 @@ private final class Driver {
         // row in its parent is not a stable accessibility target in NSOpenPanel.
         let folderPath = path.hasSuffix("/") ? path : path + "/"
         phase("typing-go-to-path")
-        let inputDeadline = observePickerInput ? ProcessInfo.processInfo.systemUptime + 22 : nil
-        let initial = observePickerInput ? pathField.value as? String : nil
         pathField.typeKey("a", modifierFlags: .command)
-        if observePickerInput {
-            // The diagnostic can be a second launch of the same bundle ID
-            // on this test runner. Check the editor rather than assuming it
-            // started blank or that Command-A actually replaced prior text.
-            phase("diagnostic-clearing-go-to-editor")
-            if initial != "" { pathField.typeKey(XCUIKeyboardKey.delete, modifierFlags: []) }
-            var clearing = "No string value was captured from the scoped path editor."
-            try wait("observe an empty native Go to Folder editor before typing", timeout: 5, detail: { clearing }) {
-                guard pathField.exists, let value = pathField.value as? String else { return false }
-                let empty = value.isEmpty
-                clearing = empty ? "The editor was empty." : "The editor still held text after clearing (\(value.utf8.count) bytes)."
-                return empty
-            }
-            phase("diagnostic-go-to-editor-empty")
-        }
         pathField.typeText(folderPath)
         phase("verifying-go-to-value")
         var observedInput = "no visible path value"
-        let verifyTimeout = inputDeadline.map { max(0, $0 - ProcessInfo.processInfo.systemUptime) } ?? 22
-        try wait("enter the exact fixture directory in Go to Folder", timeout: verifyTimeout, detail: { observedInput }) {
+        try wait("enter the exact fixture directory in Go to Folder", detail: { observedInput }) {
             guard pathField.exists, let text = pathField.value as? String else { return false }
             let exact = text == folderPath || text == path
             if exact {
                 observedInput = "exact path was read"
             } else if self.observePickerInput {
-                observedInput = self.pickerInputDetail(text, original: initial, path: path, withSlash: folderPath, folder: folder)
+                observedInput = self.pickerInputDetail(text, path: path, withSlash: folderPath, folder: folder)
             } else {
                 observedInput = "a different path value was read"
             }
