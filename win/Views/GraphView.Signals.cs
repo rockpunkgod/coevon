@@ -8,6 +8,35 @@ namespace ArchMap.Views;
 
 public sealed partial class GraphView
 {
+    bool selecting;
+    Point selectionEnd;
+
+    Rect SelectionBounds(Point end) => Area(Math.Min(downAt.X, end.X), Math.Min(downAt.Y, end.Y),
+        Math.Max(1, Math.Abs(downAt.X - end.X)), Math.Max(1, Math.Abs(downAt.Y - end.Y)));
+
+    void SelectBox(Point end, bool add)
+    {
+        if (L == null || RunOverlay.Preview != null) return;
+        var box = SelectionBounds(end);
+        bool Hits(Rect rect)
+        {
+            var r = S(rect);
+            return r.Right > box.Left && r.Left < box.Right && r.Top < box.Bottom && r.Bottom > box.Top;
+        }
+        var items = L.Rows.Where(x => Hits(x.Value.R)).Select(x => x.Key)
+            .Concat(L.Mods.Where(x => Hits(x.Value.R)).Select(x => x.Key)).ToArray();
+        host.Select(add ? host.Sel.Concat(items) : items, items.FirstOrDefault());
+    }
+
+    string BoundaryTip(string id)
+    {
+        if (data?.Signals is not { } layer || !layer.Steps.TryGetValue(id, out var nodes)) return "";
+        foreach (var n in nodes)
+            if (layer.Checks.GetValueOrDefault(n.Id)?.FirstOrDefault(t => t.Failed) is { } test)
+                return $"\n\n{n.Name} · {test.BasisText}\n{test.Details}";
+        return "";
+    }
+
     void DrawSignals(CanvasDrawingSession ds, SignalOverlay layer)
     {
         if (L == null) return;
@@ -48,8 +77,12 @@ public sealed partial class GraphView
             bool missing = nodes.Any(n => n.Missing);
             bool risk = nodes.Any(n => n.Events.Any(e => e.Risk));
             bool hot = nodes.Any(n => n.Hot);
-            var color = stack ? red : missing ? yellow : risk ? violet : pal.AccentText;
-            ds.DrawRoundedRectangle(r, 5, 5, color, stack ? 2.8f : 1.8f);
+            var failed = nodes.Select(n => layer.Checks.GetValueOrDefault(n.Id)?.FirstOrDefault(t => t.Failed))
+                .FirstOrDefault(t => t != null);
+            var pending = nodes.Any(n => layer.Skipped.Contains(n.Id) ||
+                layer.Checks.GetValueOrDefault(n.Id)?.Any(t => t.Status is "review" or "blocked") == true);
+            var color = stack || failed != null ? red : missing || pending ? yellow : risk ? violet : pal.AccentText;
+            ds.DrawRoundedRectangle(r, 5, 5, color, stack || failed != null ? 2.8f : 1.8f);
             var x = (float)r.Left + 4;
             var y = (float)r.Top + 5;
             if (hot) ds.FillCircle(x, y, 4.5f, pal.Ok);
@@ -59,6 +92,9 @@ public sealed partial class GraphView
             var sample = nodes.Select(n => layer.Values.GetValueOrDefault(n.Id)?.FirstOrDefault()).FirstOrDefault(s => s != null);
             var frame = nodes.SelectMany(n => n.Frames).DefaultIfEmpty().Min();
             var badge = (frame > 0 ? $"#{frame}" : "") + (sample == null ? "" : (frame > 0 ? "  " : "") + sample.Badge);
+            if (failed != null) badge = failed.Badge;
+            else if (pending) badge = "?";
+            else if (nodes.Any(n => layer.Checks.ContainsKey(n.Id))) badge = "✓";
             if (badge.Length == 0) continue;
             var max = (float)Math.Clamp(r.Width * .6, 40, 260);
             Pill(ds, badge, new((float)r.Right - Math.Min(max, TextWidth(ds, badge, 11)) / 2 - 9, (float)(r.Top + r.Height / 2)),

@@ -8,7 +8,7 @@ using System.Text.Json;
 
 namespace ArchMap.Views;
 
-internal sealed class SignalPanel
+internal sealed partial class SignalPanel
 {
     readonly IShell shell;
     readonly MapData map;
@@ -24,10 +24,12 @@ internal sealed class SignalPanel
     (string File, int Line)? jump;
     bool pin, busy, running, cleared;
 
-    SignalPanel(IShell shell, MapData map)
+    SignalPanel(IShell shell, MapData map, bool boundaries)
     {
         this.shell = shell;
         this.map = map;
+        boundaryOnly = boundaries;
+        if (boundaryOnly) dialog.Title = Tr.T("boundary-title") + $" · {shell.Sel.Count}";
         layer = map.Signals;
         commits.Text = layer?.Report.Commits?.ToString() ?? "";
         scroll = Kit.Scroll(body, new Thickness(0, 0, 8, 0));
@@ -53,16 +55,19 @@ internal sealed class SignalPanel
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         panel.RowDefinitions.Add(new RowDefinition());
         Grid.SetRow(scroll, 1);
-        dialog.Content = Kit.Fill(panel, header, scroll);
+        if (!boundaryOnly) panel.Children.Add(header);
+        panel.Children.Add(scroll);
+        dialog.Content = panel;
         dialog.Closing += (_, args) => args.Cancel = running;
-        if (layer != null) Render(layer);
+        if (layer != null && !boundaryOnly) Render(layer);
     }
 
-    public static async Task Show(IShell shell, MapData map, string? initial = null)
+    public static async Task Show(IShell shell, MapData map, string? initial = null, bool boundaries = false)
     {
-        var panel = new SignalPanel(shell, map);
+        var panel = new SignalPanel(shell, map, boundaries);
         using var cleanup = panel.cancel;
-        if (initial != null)
+        if (boundaries) panel.dialog.Opened += async (_, _) => await panel.Find(true);
+        else if (initial != null)
         {
             panel.input.Text = initial;
             panel.dialog.Opened += async (_, _) => await panel.Find(false);
@@ -75,7 +80,13 @@ internal sealed class SignalPanel
         else if (panel.pin && panel.layer is { } layer)
         {
             map.Signals = layer;
-            if (layer.Steps.Keys.FirstOrDefault() is { } id)
+            if (panel.boundaryStep is { } outcome)
+            {
+                shell.Select(new[] { outcome });
+                shell.Reveal(outcome, "graph");
+                shell.ShowDetails();
+            }
+            else if (layer.Steps.Keys.FirstOrDefault() is { } id)
             {
                 if (shell.Sel.Count <= 1) shell.Select(new[] { id });
                 else shell.Select(shell.Sel.ToArray(), shell.FocusId, true);
@@ -115,6 +126,7 @@ internal sealed class SignalPanel
             if (map != shell.Data || report?.Revision != map.Doc.Revision) { Message(Tr.T("guide-stale")); return false; }
             input.Text = "";
             selected.Clear();
+            bySelection = focus;
             layer = new SignalOverlay(report);
             Render(layer);
             return true;
@@ -144,6 +156,11 @@ internal sealed class SignalPanel
         body.Children.Clear();
         scroll.ChangeView(null, 0, null, true);
         var r = data.Report;
+        if (boundaryOnly)
+        {
+            body.Children.Add(BoundaryEditor(data));
+            return;
+        }
         var h = r.History;
         var apply = Kit.Primary("\uE718", Tr.T("signals-pin") + $" · {data.Steps.Count}", () => { if (!busy) { pin = true; dialog.Hide(); } });
         apply.IsEnabled = data.Steps.Count > 0;
@@ -168,6 +185,7 @@ internal sealed class SignalPanel
             body.Children.Add(warning);
         }
         if (r.Nodes.Length == 0) { body.Children.Add(Kit.Hint(Tr.T("signals-empty"))); return; }
+        if (data.Boundary is { } boundary) body.Children.Add(BoundarySummary(boundary));
         if (data.Run is { } run)
         {
             var outcome = Kit.Tone(run.Success ? "success" : "warn", Tr.T(run.Success ? "signals-success" : "signals-failed") + $" · {run.Samples.Length}");
@@ -179,6 +197,9 @@ internal sealed class SignalPanel
         }
         if (r.Nodes.Any(Eligible))
         {
+            var tests = Kit.Disclosure(Tr.T("boundary-title"), () => BoundaryEditor(data));
+            AutomationProperties.SetAutomationId(tests, "SignalsBoundary");
+            body.Children.Add(tests);
             var probe = Kit.Disclosure(Tr.T("signals-probe"), () => Probe(data));
             AutomationProperties.SetAutomationId(probe, "SignalsProbe");
             body.Children.Add(probe);
@@ -219,6 +240,8 @@ internal sealed class SignalPanel
                 row.Children.Add(Kit.Tone(n.Frames.Length > 0 ? "danger" : n.Missing ? "warn" : "neutral", title));
                 var line = n.Hits.FirstOrDefault(n.Line);
                 row.Children.Add(Link(n.File, line, $"{n.File} · {line}"));
+                if (data.Checks.ContainsKey(n.Id) || data.Skipped.Contains(n.Id))
+                    row.Children.Add(BoundaryDetails(data, n));
                 if (n.Recent > 0 || n.Changed) row.Children.Add(Kit.Tone(n.Hot ? "success" : "neutral", Tr.T("signals-recent") + $" · {n.Recent}" + (n.Changed ? "  Δ" : "")));
                 if (data.Values.TryGetValue(n.Id, out var values))
                     foreach (var sample in values) row.Children.Add(Kit.Mono(sample.Display));

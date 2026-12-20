@@ -355,11 +355,17 @@ public sealed class DetailsPane : UserControl
         {
             var signals = Kit.Column(4, Kit.Strong(Tr.T("signals-title")));
             signals.Margin = new Thickness(0, 12, 0, 0);
-            foreach (var site in sites.OrderByDescending(s => layer.Values.ContainsKey(s.Id))
-                .ThenByDescending(s => s.Frames.Length).ThenByDescending(s => s.Events.Length).Take(6))
+            if (layer.Boundary is { } boundary && sites.Any(n => layer.Checks.ContainsKey(n.Id) || layer.Skipped.Contains(n.Id)))
+                signals.Children.Add(SignalPanel.BoundarySummary(boundary));
+            foreach (var site in sites.OrderByDescending(s => layer.Checks.GetValueOrDefault(s.Id)?.Any(t => t.Failed) == true)
+                .ThenByDescending(s => layer.Checks.ContainsKey(s.Id) || layer.Skipped.Contains(s.Id))
+                .ThenByDescending(s => layer.Values.ContainsKey(s.Id))
+                .ThenByDescending(s => s.Frames.Length).ThenByDescending(s => s.Events.Length).Take(layer.Boundary == null ? 6 : 16))
             {
                 var at = site.Hits.FirstOrDefault(site.Line);
                 signals.Children.Add(Kit.Ghost(null, $"{site.Name} · {at}", () => host.OpenCodeAt(site.File, at), site.File));
+                if (layer.Checks.ContainsKey(site.Id) || layer.Skipped.Contains(site.Id))
+                    signals.Children.Add(SignalPanel.BoundaryDetails(layer, site));
                 if (site.Missing) signals.Children.Add(Kit.Tone("warn", Tr.T("signals-missing")));
                 if (layer.Values.TryGetValue(site.Id, out var values))
                     foreach (var sample in values.Take(4)) signals.Children.Add(Kit.Mono(sample.Display));

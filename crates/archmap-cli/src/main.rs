@@ -214,6 +214,13 @@ enum Command {
         #[arg(long)]
         expected: String,
     },
+    /// Generate and run boundary cases for selected functions in disposable worktrees.
+    SignalBoundary {
+        #[arg(long, required = true, action=clap::ArgAction::SetTrue)]
+        confirm: bool,
+        #[arg(long)]
+        expected: String,
+    },
     /// Find symptom paths and local Git evidence. Reads a stack, URL or text from stdin.
     Signals {
         /// Recent non-merge commits (1..500). Defaults to the past seven days.
@@ -501,11 +508,18 @@ fn run(args: Args) -> Result<(), String> {
             archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
             archmap_infra::guide::for_map(&doc, &ws, &full, &bytes)?
         }
-        Command::SignalProbe { confirm, expected } => {
+        Command::SignalProbe {
+            confirm,
+            ref expected,
+        }
+        | Command::SignalBoundary {
+            confirm,
+            ref expected,
+        } => {
             use std::io::Read;
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
             archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
-            if !confirm || expected != archmap_infra::map_edit::revision(&full, &bytes)? {
+            if !confirm || *expected != archmap_infra::map_edit::revision(&full, &bytes)? {
                 return Err("Confirm the current map revision".into());
             }
             let mut request = String::new();
@@ -517,7 +531,11 @@ fn run(args: Args) -> Result<(), String> {
             if request.len() > 16384 {
                 return Err("Probe request too large".into());
             }
-            archmap_infra::guide::signals::probe::run(&ws, &request)?
+            if matches!(args.command, Command::SignalBoundary { .. }) {
+                archmap_infra::guide::signals::boundary::run(&ws, &request)?
+            } else {
+                archmap_infra::guide::signals::probe::run(&ws, &request)?
+            }
         }
         Command::LocateError | Command::Signals { .. } => {
             use std::io::Read;

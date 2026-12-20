@@ -17,7 +17,7 @@ internal sealed record SignalHistory(bool Available, bool Limited, int Sampled, 
 internal sealed record SignalTrace(int External, SignalLocation[] Locations);
 internal sealed record SignalLocation(string File, int Line, string State);
 internal sealed record SignalReport(string Revision, SignalNode[] Nodes, SignalEdge[] Edges, SignalHistory History,
-    SignalTrace Trace, int Scanned, bool Limited, int? Commits);
+    SignalTrace Trace, int Scanned, bool Limited, int? Commits, string? Head);
 internal sealed record ProbeSample(int Target, int Order, JsonElement Input, JsonElement Output, string? Exception)
 {
     static string Format(JsonElement value) => value.ValueKind switch
@@ -41,7 +41,7 @@ internal sealed record ProbeSample(int Target, int Order, JsonElement Input, Jso
 internal sealed record ProbeRun(bool Success, bool Limited, bool Cleaned, ProbeSample[] Samples, int[] Missing);
 
 // A single map revision owns this in-memory layer. Never persist log text or samples.
-internal sealed class SignalOverlay
+internal sealed partial class SignalOverlay
 {
     public SignalReport Report { get; }
     public Dictionary<int, SignalNode> Nodes { get; }

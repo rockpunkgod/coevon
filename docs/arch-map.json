@@ -529,6 +529,87 @@
               "file": "packaging/windows/signals-smoke.ps1"
             }
           ]
+        },
+        {
+          "id": "G10",
+          "title": "框选链路，自动测试边界值",
+          "what": "在全图按住 Shift 框选步骤。Agent 和本地规则生成负数、零、空值、极值等用例，隔离运行并清理工作树。点失败节点核对输入、预期依据和实测结果。",
+          "code": [
+            "crates/archmap-infra/src/guide/signals/boundary/mod.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/plan.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/agent.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/assertions.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/runner.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/run.py",
+            "crates/archmap-infra/src/guide/signals/boundary/run.cjs",
+            "crates/archmap-infra/src/guide/signals/boundary/tests.rs",
+            "crates/archmap-infra/src/guide/signals/isolated.rs",
+            "win/Model/Boundary.cs",
+            "win/Views/SignalPanel.Boundary.cs",
+            "win/Views/SelectionBar.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/mod.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/plan.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/agent.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/assertions.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/runner.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/run.py"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/run.cjs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/tests.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/isolated.rs"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "win/Model/Boundary.cs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "win/Views/SignalPanel.Boundary.cs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "win/Views/SelectionBar.cs"
+            }
+          ]
         }
       ]
     },
@@ -2498,6 +2579,11 @@
       "from": "G7",
       "to": "G8",
       "label": "选中函数并确认隔离运行"
+    },
+    {
+      "from": "G7",
+      "to": "G10",
+      "label": "框选可疑链路并运行边界测试"
     }
   ],
   "history": [
@@ -2905,6 +2991,16 @@
         "J5"
       ],
       "note": "从报错、路由和文案定位业务链路，在图上查看变更和结构风险。隔离运行复现脚本并回看采样。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 17:35",
+      "ids": [
+        "G7",
+        "G8",
+        "G10"
+      ],
+      "note": "增加无需复现脚本的边界测试。在临时副本里测试所选函数，把失败用例和预期来源标回图上，结束后自动清理。",
       "by": "Codex"
     }
   ]

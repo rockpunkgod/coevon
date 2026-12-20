@@ -1,5 +1,7 @@
 //! On-demand overlays. IDs are local to one response, never dispatch authority.
+pub mod boundary;
 mod history;
+mod isolated;
 mod javascript;
 pub mod probe;
 mod scan;
@@ -337,6 +339,7 @@ pub fn inspect(
         }
     }
     let git = ws.repo.join(".git").exists();
+    let head = if git { isolated::head(ws).ok() } else { None };
     let mut history = if git {
         history::read(&ws.source, commits).unwrap_or_default()
     } else {
@@ -598,7 +601,7 @@ pub fn inspect(
         }
     }
     Ok(
-        json!({"nodes":sites,"edges":links,"history":history,"trace":trace,"scanned":scanned,"limited":limited,"commits":commits}),
+        json!({"head":head,"nodes":sites,"edges":links,"history":history,"trace":trace,"scanned":scanned,"limited":limited,"commits":commits}),
     )
 }
 #[cfg(test)]

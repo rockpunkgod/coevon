@@ -1,21 +1,12 @@
 //! A deliberate, local test run. Static signal queries never enter this path.
+use super::isolated::{self, Target};
 use super::*;
-use crate::{agents, git, worktree};
+#[cfg(test)]
+use crate::git;
+use crate::worktree;
 use serde::Deserialize;
-use std::{
-    io::{Read, Seek},
-    path::{Path, PathBuf},
-    sync::atomic::AtomicBool,
-    time::Duration,
-};
+use std::path::{Path, PathBuf};
 
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Target {
-    file: String,
-    symbol: String,
-    line: usize,
-}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request {
@@ -28,37 +19,12 @@ fn validate(ws: &Workspace, r: &Request, checkout: &Path, js: bool) -> Result<()
     if !(1..=16).contains(&r.targets.len()) {
         return Err("Select 1..16 functions".into());
     }
-    let root = ws
-        .source
-        .strip_prefix(&ws.repo)
-        .map_err(|_| "WORKSPACE_MISMATCH")?;
-    let listing = git::run(checkout, &["ls-files", "--cached", "-z"])?;
-    let tracked: BTreeSet<_> = listing.split(|&b| b == 0).collect();
-    for file in std::iter::once(&r.entry).chain(r.targets.iter().map(|t| &t.file)) {
-        let path = Path::new(file);
-        let valid = if js {
-            matches!(
-                path.extension().and_then(|v| v.to_str()),
-                Some("js" | "cjs" | "mjs" | "ts" | "cts" | "mts")
-            )
-        } else {
-            file.ends_with(".py")
-        };
-        if file.len() > 512
-            || !valid
-            || !tracked.contains(file.as_bytes())
-            || !path.starts_with(root)
-            || local_name(file).as_ref() != Some(file)
-            || trace::dependency(file)
-            || dunce::canonicalize(checkout.join(path)).ok().as_ref() != Some(&checkout.join(path))
-            || !checkout.join(path).is_file()
-        {
-            return Err(
-                "Expected tracked project files for the same runtime, relative to the repository"
-                    .into(),
-            );
-        }
-    }
+    isolated::validate_files(
+        ws,
+        checkout,
+        std::iter::once(r.entry.as_str()).chain(r.targets.iter().map(|t| t.file.as_str())),
+        Some(js),
+    )?;
     let mut groups = BTreeMap::<_, Vec<_>>::new();
     let mut seen = BTreeSet::new();
     for (i, t) in r.targets.iter().enumerate() {
@@ -160,19 +126,9 @@ pub fn run(ws: &Workspace, input: &str) -> Result<Value, String> {
         return Err("Select the absolute path to python.exe or node.exe".into());
     }
     worktree::clean(&ws.repo)?;
-    let head = git::text(&ws.repo, &["rev-parse", "--verify", "HEAD"])?;
-    let scratch = tempfile::Builder::new()
-        .prefix("coevon-probe-")
-        .tempdir()
-        .map_err(|e| e.to_string())?;
-    let parent = dunce::canonicalize(scratch.path()).map_err(|e| e.to_string())?;
-    if parent.starts_with(&ws.repo) {
-        return Err("Temporary folder must be outside the checkout".into());
-    }
-    let checkout = parent.join("project");
-    worktree::detached(&ws.repo, &checkout, &head)?;
-    let result = (|| {
-        validate(ws, &r, &checkout, js)?;
+    let head = isolated::head(ws)?;
+    isolated::checkout(ws, &head, |checkout| {
+        validate(ws, &r, checkout, js)?;
         let args = if js {
             vec![
                 "-e".into(),
@@ -189,29 +145,9 @@ pub fn run(ws: &Workspace, input: &str) -> Result<Value, String> {
                 json!([r.entry, r.targets]).to_string(),
             ]
         };
-        let mut log = tempfile::tempfile().map_err(|e| e.to_string())?;
-        let status = agents::run_isolated_test(
-            &checkout,
-            &r.program,
-            &args,
-            Duration::from_secs(30),
-            &AtomicBool::new(false),
-            log.try_clone().map_err(|e| e.to_string())?,
-        )?;
-        log.rewind().map_err(|e| e.to_string())?;
-        let mut bytes = Vec::new();
-        log.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-        Ok(collect(
-            &String::from_utf8_lossy(&bytes),
-            r.targets.len(),
-            status.success(),
-        ))
-    })();
-    if let Err(e) = worktree::release_detached(&ws.repo, &checkout) {
-        let path = scratch.keep();
-        return Err(format!("Probe cleanup failed at {}: {e}", path.display()));
-    }
-    result
+        let (success, log) = isolated::execute(checkout, &r.program, &args)?;
+        Ok(collect(&log, r.targets.len(), success))
+    })
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 # Private test profile, temporary Git repository, no model or user project.
-param([Parameter(Mandatory)][string]$Desktop, [switch]$Probe, [switch]$Trace)
+param([Parameter(Mandatory)][string]$Desktop, [switch]$Probe, [switch]$Trace, [switch]$Boundary)
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Desktop).Path
 $cli = Join-Path (Split-Path -Parent $exe) 'coevon.exe'
@@ -39,6 +39,13 @@ total(-7);
 total(null);
 '@
 }
+if ($Boundary) {
+    if ($Probe -or $Trace) { throw 'Run -Boundary without manual probe switches' }
+    $code.Remove('test_run.py')
+    $code.Remove('repro.js')
+    $changed = $code['api.py']
+    $code['api.py'] = $changed.Replace('(-amount,)', '(amount,)')
+}
 foreach ($f in $code.Keys) { [IO.File]::WriteAllText((Join-Path $repo $f), $code[$f]) }
 $steps = [ordered]@{
     'shop.tsx:Buy' = '点击「立即支付」'
@@ -57,8 +64,19 @@ git -C $repo init -q
 git -C $repo -c core.autocrlf=false add .
 git -C $repo -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgSign=false commit -qm fixture
 if ($LASTEXITCODE) { throw "Cannot prepare $work" }
+if ($Boundary) {
+    [IO.File]::WriteAllText("$repo/api.py", $changed)
+    git -C $repo -c core.autocrlf=false add -- api.py
+    git -C $repo -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgSign=false commit -qm regression
+    if ($LASTEXITCODE) { throw "Cannot commit regression in $work" }
+}
 & $cli --map $map --repo $repo check | Out-Null
 if ($LASTEXITCODE) { throw "Invalid fixture map in $work" }
+if ($Boundary) {
+    $selected = '' | & $cli --map $map --repo $repo signals --step A3 --step A4 | ConvertFrom-Json
+    $site = $selected.nodes | Where-Object symbol -eq 'checkout' | Select-Object -First 1
+    if ($site.steps -notcontains 'A3') { throw "Missing checkout step in $work" }
+}
 if ($Probe) {
     foreach ($runtime in @('python','node')) {
         $entry, $query, $file = if ($runtime -eq 'python') { 'test_run.py','立即支付','api.py' } else { 'repro.js','flip','repro.js' }
@@ -72,7 +90,7 @@ if ($Probe) {
     }
 }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
-$seconds = if ($Probe) { 23 } else { 12 }
+$seconds = if ($Boundary) { 24 } elseif ($Probe) { 23 } else { 12 }
 $settings = @{
     ARCHMAP_LANGUAGE='zh-CN'; ARCHMAP_SHOT_DELAY=($seconds * 1000).ToString()
     ARCHMAP_DESKTOP_STATE="$work\state\workspace.json"; ARCHMAP_DATA_DIR="$work\data"
@@ -80,6 +98,7 @@ $settings = @{
     ARCHMAP_LEGACY_DATA_DIR="$work\legacy"; ARCHMAP_CLI=$null; ARCHMAP_HOST=$null
 }
 $argsList = @('--map', """$map""", '--repo', """$repo""", '--shot', """$shot""", '--size', '1440x900','--view','graph')
+if ($Boundary) { $argsList += @('--select','A3,A4') }
 $app = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru -Environment $settings -ArgumentList $argsList
 $until = [DateTime]::UtcNow.AddSeconds($seconds)
 do {
@@ -91,43 +110,62 @@ if ($app.HasExited -or $app.MainWindowHandle -eq [IntPtr]::Zero -or $app.Path -n
 $ae = [System.Windows.Automation.AutomationElement]
 $window = $ae::FromHandle($app.MainWindowHandle)
 if ($window.Current.ProcessId -ne $app.Id) { throw 'Unexpected window owner' }
-function Wait-SignalControl([string]$Id) {
+function Wait-SignalControl([string]$Id, [switch]$AllowDisabled) {
     $condition = [System.Windows.Automation.PropertyCondition]::new($ae::AutomationIdProperty, $Id)
     do {
         $element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
-        if ($element -and $element.Current.IsEnabled) { return $element }
+        if ($element -and ($AllowDisabled -or $element.Current.IsEnabled)) { return $element }
         Start-Sleep -Milliseconds 100
     } while ([DateTime]::UtcNow -lt $until)
     throw "Missing $Id in $work"
 }
 $invoke = [System.Windows.Automation.InvokePattern]::Pattern
-(Wait-SignalControl 'SignalsBtn').GetCurrentPattern($invoke).Invoke()
-$field = (Wait-SignalControl 'SignalsInput').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-if ($Trace) {
-    $field.SetValue(@'
-Traceback (most recent call last):
-  File "api.py", line 9, in checkout
-  File "site-packages/framework.py", line 21, in run
-  File "api.py", line 15, in save
-TypeError: bad operand type for unary -
-'@)
-} else { $field.SetValue('立即支付') }
-(Wait-SignalControl 'SignalsFind').GetCurrentPattern($invoke).Invoke()
-$pin = Wait-SignalControl 'SignalsPin'
-if ($pin.Current.Name -notmatch '4' -or $field.Current.Value.Length -ne 0) { throw "Unexpected path in $work" }
-if ($Probe) {
-    (Wait-SignalControl 'SignalsProbe').GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+if ($Boundary) {
+    (Wait-SignalControl 'SelectionBoundary').GetCurrentPattern($invoke).Invoke()
+    $toggle = [System.Windows.Automation.TogglePattern]::Pattern
     foreach ($line in 6,10) {
-        (Wait-SignalControl "SignalsWatch-api.py-$line").GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        $control = Wait-SignalControl "BoundaryWatch-api.py-$line"
+        if ($control.GetCurrentPattern($toggle).Current.ToggleState -ne 'On') { throw 'Missing selection' }
     }
-    $value = [System.Windows.Automation.ValuePattern]::Pattern
-    (Wait-SignalControl 'SignalsProgram').GetCurrentPattern($value).SetValue((Get-Command python.exe).Source)
-    (Wait-SignalControl 'SignalsEntry').GetCurrentPattern($value).SetValue('test_run.py')
-    (Wait-SignalControl 'SignalsRun').GetCurrentPattern($invoke).Invoke()
-    if ((Wait-SignalControl 'SignalsOutcome').Current.Name -notmatch '8') { throw "Unexpected runtime sample count in $work" }
+    # Exercise the offline generator. Never use the operator's model account.
+    $agent = (Wait-SignalControl 'BoundaryAgent' -AllowDisabled).GetCurrentPattern($toggle)
+    if ($agent.Current.ToggleState -eq 'On') { $agent.Toggle() }
+    if ($agent.Current.ToggleState -ne 'Off') { throw 'Agent was not disabled' }
+    (Wait-SignalControl 'BoundaryRun').GetCurrentPattern($invoke).Invoke()
+    $summary = (Wait-SignalControl 'BoundaryOutcome').Current.Name
+    if ($summary -notmatch '通过 2 .*失败 12 .*待核对 0 .*未运行 0') { throw "Unexpected results $summary in $work" }
+    $detail = (Wait-SignalControl "BoundaryFirst-$($site.id)").Current.Name
+    if ($detail -notmatch '输入\s+\{\s*"value"\s*:\s*-1\s*\}\s+预期\s+-1\s+实际\s+1') { throw "Unexpected node outcome $detail in $work" }
+    if ((git -C $repo status --porcelain) -or @(git -C $repo worktree list).Count -ne 1) { throw 'Boundary worktree left behind' }
+} else {
+    (Wait-SignalControl 'SignalsBtn').GetCurrentPattern($invoke).Invoke()
+    $field = (Wait-SignalControl 'SignalsInput').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    if ($Trace) {
+        $field.SetValue(@'
+    Traceback (most recent call last):
+      File "api.py", line 9, in checkout
+      File "site-packages/framework.py", line 21, in run
+      File "api.py", line 15, in save
+    TypeError: bad operand type for unary -
+'@)
+    } else { $field.SetValue('立即支付') }
+    (Wait-SignalControl 'SignalsFind').GetCurrentPattern($invoke).Invoke()
     $pin = Wait-SignalControl 'SignalsPin'
+    if ($pin.Current.Name -notmatch '4' -or $field.Current.Value.Length -ne 0) { throw "Unexpected path in $work" }
+    if ($Probe) {
+        (Wait-SignalControl 'SignalsProbe').GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+        foreach ($line in 6,10) {
+            (Wait-SignalControl "SignalsWatch-api.py-$line").GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+        }
+        $value = [System.Windows.Automation.ValuePattern]::Pattern
+        (Wait-SignalControl 'SignalsProgram').GetCurrentPattern($value).SetValue((Get-Command python.exe).Source)
+        (Wait-SignalControl 'SignalsEntry').GetCurrentPattern($value).SetValue('test_run.py')
+        (Wait-SignalControl 'SignalsRun').GetCurrentPattern($invoke).Invoke()
+        if ((Wait-SignalControl 'SignalsOutcome').Current.Name -notmatch '8') { throw "Unexpected runtime sample count in $work" }
+        $pin = Wait-SignalControl 'SignalsPin'
+    }
+    $pin.GetCurrentPattern($invoke).Invoke()
 }
-$pin.GetCurrentPattern($invoke).Invoke()
 # The desktop may minimize the test window while running a sandboxed child.
 # A minimized WinUI window produces a tiny blank PNG with a successful exit.
 $pattern = $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern)
