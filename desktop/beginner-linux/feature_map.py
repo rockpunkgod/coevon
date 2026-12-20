@@ -324,6 +324,60 @@ def change_report_checks(task):
     return lines
 
 
+def task_acceptance_lines(task):
+    """Show the host's itemized last check, not a proof or authorization."""
+    acceptance = task.get("acceptance")
+    if not isinstance(acceptance, dict):
+        return []
+    rows = acceptance.get("rows")
+    if acceptance.get("applies") is False and rows == []:
+        return ["No itemized acceptance criteria. Scope and any required tests still apply."]
+    if acceptance.get("applies") is not True or not isinstance(rows, list):
+        return []
+    checks = task.get("redlines")
+    verified = ("running" in task and task["running"] is None and isinstance(checks, dict)
+                and checks.get("state") == "ready" and isinstance(checks.get("rows"), list))
+    labels = {
+        "passed": "Passed",
+        "failed": "Failed",
+        "open": "Open · no current verdict",
+        "needs_reason": "Sign-off reason required",
+        "waived": "Waived · not a pass",
+    }
+    items = []
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("text"), str) or not row["text"].strip():
+            continue
+        key = row.get("key")
+        prefix = f"{key}. " if isinstance(key, str) and key.strip() else ""
+        raw = row.get("status")
+        status = labels.get(raw, "Not verified") if verified and isinstance(raw, str) else "Not verified"
+        items.append(f"{prefix}{row['text']} — {status}")
+        stage_rows = row.get("stages")
+        if not verified or raw != "failed" or not isinstance(stage_rows, list):
+            continue
+        # The host filters stale evidence in the aggregate status, but not all
+        # stage explanations carry freshness. Preserve reasons as records.
+        seen = set()
+        for stage in stage_rows:
+            if not isinstance(stage, dict) or stage.get("verdict") != "failed":
+                continue
+            reason = stage.get("reason")
+            if not isinstance(reason, str) or not reason.strip():
+                continue
+            source = stage.get("role") or stage.get("stage")
+            source = source if isinstance(source, str) and source.strip() else "Stage"
+            line = f"  Recorded failure reason (may be from an earlier review) · {source}: {reason}"
+            if line not in seen:
+                seen.add(line)
+                items.append(line)
+    if not items:
+        return ["Acceptance conditions were reported but no readable items were supplied."]
+    heading = ("Acceptance criteria · last host check (not a sign-off)" if verified
+               else "Acceptance criteria · awaiting verified host results")
+    return [heading, "Read the change report again after changing the worktree.", *items]
+
+
 def task_diff_identity(task):
     """Exact display identity for an idle task; paths are not used for I/O."""
     if not isinstance(task, dict) or "running" not in task or task["running"] is not None or task.get("error"):

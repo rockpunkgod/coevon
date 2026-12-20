@@ -479,6 +479,67 @@ struct SavedTestsForm: Equatable {
                 "run": ["action": "tests", "stage": stage]]
     }
 }
+// The legacy window's read-only scope projection consumes the saved host
+// observation, never its cached tests, a diff preview, or translated row text.
+enum HostScopeCheck {
+    private static let prefix = "\nLatest host scope check: "
+    private static let unverified = [prefix + "not verified."]
+    private static let refresh = "Use Refresh worktrees to check again."
+    static let archive = "\nScope evidence: archived final review. This is not a current worktree check."
+
+    static func lines(in task: [String: Any], isCurrent: Bool) -> [String] {
+        guard task["legacy"] as? Bool == false else { return [] }
+        guard isCurrent, let running = task["running"] else { return unverified }
+        if !(running is NSNull) {
+            guard let work = running as? [String: Any], !work.isEmpty else { return unverified }
+            return [prefix + "waiting for the worktree to become idle."]
+        }
+        guard let checks = task["redlines"] as? [String: Any], let state = checks["state"] as? String else {
+            return unverified
+        }
+        switch state {
+        case "waiting", "checking":
+            return [prefix + "not verified yet."]
+        case "error":
+            return [prefix + "could not verify the worktree scope.", refresh]
+        case "ready":
+            break
+        default:
+            return unverified
+        }
+        guard let scope = checks["scope"] as? String,
+              let merged = task["merged"] as? Bool, let outcome = task["outcome"],
+              let rows = checks["rows"] as? [[String: Any]], !rows.isEmpty else { return unverified }
+        let kind = (outcome as? [String: Any])?["kind"] as? String
+        guard outcome is NSNull || kind != nil else { return unverified }
+        var outside: Set<String> = []
+        for row in rows {
+            // The shared host always projects an array, including for rows with no outside files.
+            guard let paths = row["outside"] as? [String], paths.allSatisfy({ !$0.isEmpty }) else { return unverified }
+            outside.formUnion(paths)
+        }
+        let archived = merged || ["merged", "merged_with_warning", "external_map_applied", "merge_reverted"]
+            .contains(kind ?? "")
+        if archived {
+            // The runtime supplies the archived scope after integration/revert,
+            // not a scan of the worktree as it exists today.
+            return scope == "clean" && outside.isEmpty ? [archive] : unverified
+        }
+        switch scope {
+        case "violated" where !outside.isEmpty:
+            return [prefix + "changes outside the frozen role scope."]
+                + outside.sorted().map { "  \($0)" } + [refresh]
+        case "violated":
+            // The host also projects Scope/Failed when it cannot compute scope.
+            return [prefix + "could not verify the worktree scope.", refresh]
+        case "clean" where outside.isEmpty:
+            return [prefix + "no outside-scope changes reported.", refresh]
+        default:
+            return unverified
+        }
+    }
+}
+
 // END portable saved-test contract
 
 private struct TaskChangesRead: Equatable, Sendable {
@@ -2340,6 +2401,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             guard let value, !(value is NSNull) else { return nil }
             return "\(label): \(value)"
         }
+        lines.append(contentsOf: HostScopeCheck.lines(in: data, isCurrent: selectionIsCurrent))
         for stage in data["stages"] as? [[String: Any]] ?? [] {
             lines.append("\n\(stage["id"] ?? "") • \(stage["state"] ?? "")")
             if let delivery = stage["delivery"] as? [String: Any] {

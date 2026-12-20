@@ -76,3 +76,11 @@ jobs:
           xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
             /usr/bin/python3 -B desktop/beginner-linux/smoke.py --desktop "$PREVIEW/coevon-desktop" \
               --fixture-script "$PWD/tests/feature_map_smoke.py"
+      - name: Verify GTK worktree diff through the packaged real host
+        if: runner.os == 'Linux'
+        timeout-minutes: 8
+        run: |
+          cargo build --locked --offline --release -p archmap-runtime --example ledger_seed
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
+            /usr/bin/python3 -I -B desktop/beginner-linux/worktree_report_smoke.py \
+              --preview "$PREVIEW" --seed "$PWD/target/release/examples/ledger_seed"

@@ -328,7 +328,20 @@ final class WorkflowTests: XCTestCase {
         XCTAssertFalse(ui.element("worktree.start").isEnabled)
         try ui.check(.returnedRetried)
 
+        // The host checks the frozen scope independently of diff, review and
+        // acceptance. An unrelated worktree must not inherit this path.
+        try ui.select("out-of-scope")
+        try ui.wait("show its exact outside file under the host scope observation") {
+            let lines = ui.text("worktree.detail").split(separator: "\n").map(String.init)
+            guard let scope = lines.firstIndex(of: "Latest host scope check: changes outside the frozen role scope."),
+                  lines.indices.contains(scope + 1) else { return false }
+            return lines[scope + 1] == "  outside.txt"
+        }
+        XCTAssertFalse(ui.text("worktree.detail").contains("Change preview"))
+
         try ui.select("missing")
+        try ui.waitForText("worktree.detail", "Latest host scope check: no outside-scope changes reported.")
+        XCTAssertFalse(ui.text("worktree.detail").contains("outside.txt"))
         XCTAssertFalse(ui.element("worktree.recover").isEnabled)
         XCTAssertFalse(ui.element("worktree.retry").isEnabled)
         XCTAssertFalse(ui.element("worktree.accept").isEnabled)
@@ -486,11 +499,17 @@ final class WorkflowTests: XCTestCase {
             passStage.exists && sendBack.exists && !passStage.isEnabled && !sendBack.isEnabled
                 && ui.text("stage.reason") == reason
         }
-        try ui.check(.unchanged) // The draft is not a review or acceptance.
         try ui.click("stage.checked")
         try ui.wait("enable both decisions for the complete draft") {
             passStage.isEnabled && sendBack.isEnabled && ui.text("stage.reason") == reason
         }
+        try ui.click("stage.reason")
+        ui.app.typeKey(XCUIKeyboardKey.return, modifierFlags: [])
+        try ui.wait("Return keeps the completed draft open without submitting") {
+            passStage.exists && sendBack.exists && passStage.isEnabled && sendBack.isEnabled
+                && ui.text("stage.reason") == reason
+        }
+        try ui.check(.unchanged) // Neither Return submitted a decision.
         try ui.click("stage.checked")
         try ui.wait("unchecking revokes both actions without losing the draft") {
             !passStage.isEnabled && !sendBack.isEnabled && ui.text("stage.reason") == reason
@@ -570,7 +589,8 @@ final class WorkflowTests: XCTestCase {
         try ui.click("merge.message")
         message.typeText("Apply exact AppKit fixture")
         try ui.click("merge.apply")
-        try ui.waitForText("worktree.detail", "Outcome:", "Commit:")
+        try ui.waitForText("worktree.detail", "Outcome:", "Commit:", "Scope evidence: archived final review.")
+        XCTAssertFalse(ui.text("worktree.detail").contains("no outside-scope changes reported."))
         try ui.check(.merged)
         let commitLabel = "Commit: "
         let originalCommitLine = try XCTUnwrap(ui.text("worktree.detail").split(separator: "\n")
@@ -622,6 +642,8 @@ final class WorkflowTests: XCTestCase {
             return (rows.contains("Outcome: Reverted") || rows.contains("Outcome: 已撤回"))
                 && rows.contains("Original integration: \(originalIntegration)")
         }
+        try ui.waitForText("worktree.detail", "Scope evidence: archived final review.")
+        XCTAssertFalse(ui.text("worktree.detail").contains("no outside-scope changes reported."))
         XCTAssertFalse(ui.element("worktree.prepare-revert").isEnabled)
         XCTAssertFalse(ui.element("worktree.review-revert").isEnabled)
         try ui.check(.reverted)

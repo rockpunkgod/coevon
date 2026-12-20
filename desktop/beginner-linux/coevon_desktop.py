@@ -43,7 +43,8 @@ except (ImportError, ValueError, OSError) as error:
 # directory; never search the current working directory or project for code.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from feature_map import (
-    Guide, Project, TrialReviewRequest, change_report_checks, read_source, task_diff_identity, task_diff_preview,
+    Guide, Project, TrialReviewRequest, change_report_checks, read_source, task_acceptance_lines,
+    task_diff_identity, task_diff_preview,
 )
 
 
@@ -1010,12 +1011,23 @@ class Window(Gtk.ApplicationWindow):
                     "stages", "outcome",
                 ) if key in data and data[key] is not None
             }
+            # Stage acceptance is historical. The host's item statuses above
+            # already account for stale reviews, unlike those raw verdicts.
+            stages = fields.get("stages")
+            if isinstance(stages, list):
+                fields["stages"] = [{k: v for k, v in stage.items() if k != "acceptance"}
+                                    for stage in stages if isinstance(stage, dict)]
+            else:
+                fields.pop("stages", None)
             text = "\n".join(change_report_checks(data))
+            criteria = task_acceptance_lines(data)
+            if criteria:
+                text += "\n\n" + "\n".join(criteria)
             if fields:
                 text += "\n\nTask details (not verification):\n" + json.dumps(fields, indent=2, ensure_ascii=False)
             if preview:
                 text += "\n\n" + preview
-        self.report.get_buffer().set_text(text)
+        self.report.get_buffer().set_text(text.replace("\0", "␀"))
 
 
 class Desktop(Gtk.Application):

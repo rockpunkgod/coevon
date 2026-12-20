@@ -248,6 +248,7 @@ def setup(root, bundle, seed, destination):
         **spec, "cases": cases, "app": str(bundle), "environment": env, "root": str(root),
         "baseline": baseline, "oracleNonce": secrets.token_hex(16),
         "historyBaseline": history_baseline(tasks, cases),
+        "scopeBaseline": lifecycle_state(tasks, cases["out-of-scope"]),
         "lifecycleBaseline": {case: lifecycle_state(tasks, cases[case]) for case in ("orphan", "returned")},
         "savedStageBaseline": stage_baseline,
         "savedStageReports": {case: row["report"] for case, row in stage_baseline.items()},
@@ -336,6 +337,7 @@ def check(config, phase):
     check_lifecycle(tasks, cases, spec["lifecycleBaseline"], LIFECYCLE_PHASES.get(phase, 3))
     integration_phase = "unchanged" if phase in LIFECYCLE_PHASES or phase == HISTORY_PHASE else phase
     assert history_baseline(tasks, cases) == spec["historyBaseline"], "read-only history changed journal or saved patch"
+    assert lifecycle_state(tasks, cases["out-of-scope"]) == spec["scopeBaseline"], "scope read changed the task journal"
     assert saved_stage_baseline(tasks, cases) == spec["savedStageBaseline"], "saved test read changed its ledger or report files"
     if phase in REVERT_PHASES:
         integration_phase = "merged"

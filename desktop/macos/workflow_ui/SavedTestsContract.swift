@@ -93,5 +93,67 @@ struct SavedTestsContract {
             ["name": "first", "status": "Passed"], ["name": "first", "status": "Passed"],
         ]])).isEmpty, "partial multi-test read cannot appear complete")
         print("SavedTests: independent stage, modal binding, preview gates, exact read protocol, saved-row rendering passed")
+        checkScopeProjection()
     }
+
+    private static func checkScopeProjection() {
+        let task: [String: Any] = ["legacy": false, "running": NSNull(), "merged": false, "outcome": NSNull()]
+        let emptyRow: [String: Any] = ["title": "Role scope", "outside": [] as [String]]
+        let clean: [String: Any] = ["state": "ready", "scope": "clean", "rows": [emptyRow]]
+        let failed: [String: Any] = ["state": "ready", "scope": "violated", "rows": [emptyRow]]
+        let realPaths: [[String: Any]] = [
+            emptyRow, ["result": "failed", "outside": ["z.txt", "outside.txt", "outside.txt"]],
+        ]
+        let violation: [String: Any] = ["state": "ready", "scope": "violated", "rows": realPaths]
+        let initial = "\nLatest host scope check: "
+        let unknown = [initial + "not verified."]
+        let refresh = "Use Refresh worktrees to check again."
+        func text(_ redlines: [String: Any], replacing: [String: Any] = [:], current: Bool = true) -> [String] {
+            var data = task.merging(replacing) { _, fresh in fresh }
+            data["redlines"] = redlines
+            return HostScopeCheck.lines(in: data, isCurrent: current)
+        }
+        func check(_ condition: @autoclosure () -> Bool, _ failure: String, line: UInt = #line) {
+            if !condition() { fatalError("AppKit scope projection at \(line): \(failure)") }
+        }
+        check(text(violation) == [initial + "changes outside the frozen role scope.",
+                                  "  outside.txt", "  z.txt", refresh], "list each proven path once")
+        check(text(clean) == [initial + "no outside-scope changes reported.", refresh],
+              "ready clean read is a refreshable observation")
+        check(text(failed) == [initial + "could not verify the worktree scope.", refresh],
+              "scope calculation failure is not an observed violation")
+        check(text(["state": "error", "scope": "violated", "rows": realPaths])
+              == [initial + "could not verify the worktree scope.", refresh], "failed packet has no paths")
+        for phase in ["waiting", "checking"] {
+            check(text(["state": phase, "scope": "violated", "rows": realPaths])
+                  == [initial + "not verified yet."], "\(phase) ignores any earlier paths")
+        }
+        check(text(violation, replacing: ["running": ["id": "fixture"]])
+              == [initial + "waiting for the worktree to become idle."], "running precedence")
+        check(text(violation, replacing: ["running": "invalid"]) == unknown, "invalid running state is not ready")
+        check(text(violation, current: false) == unknown, "a previous selection cannot show its scope")
+        check(text(violation, replacing: ["legacy": true]).isEmpty, "legacy ledger has no scope assertion")
+        let malformed: [[String: Any]] = [
+            ["state": "ready", "scope": "clean", "rows": [] as [[String: Any]]],
+            ["state": "ready", "scope": "clean", "rows": [["title": "No outside array"]]],
+            ["state": "ready", "scope": "clean", "rows": [["outside": "not an array"]]],
+            ["state": "ready", "scope": "clean", "rows": [["outside": [17]]]],
+            ["state": "ready", "scope": "clean", "rows": [["outside": [""]]]],
+            ["state": "ready", "scope": "clean", "rows": realPaths],
+            ["state": "ready", "scope": "unknown", "rows": [emptyRow]],
+        ]
+        for row in malformed {
+            check(text(row) == unknown, "missing, invalid or conflicting observations cannot report clean")
+        }
+        for kind in ["merged", "merged_with_warning", "external_map_applied", "merge_reverted"] {
+            let terminal = ["merged": false, "outcome": ["kind": kind]] as [String: Any]
+            check(text(clean, replacing: terminal) == [HostScopeCheck.archive], "\(kind) describes the archive")
+            check(text(violation, replacing: terminal) == unknown, "archive never displays disputed live paths")
+        }
+        check(text(clean, replacing: ["merged": true]) == [HostScopeCheck.archive], "merged flag is archival")
+        check(text(clean, replacing: ["outcome": ["kind": "committed_only"]]) == text(clean),
+              "a commit not integrated does not imply an archive")
+        print("AppKit scope: ready paths, unverifiable results, selection, waiting, malformed observations and archives passed")
+    }
+
 }

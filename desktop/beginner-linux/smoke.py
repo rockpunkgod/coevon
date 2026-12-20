@@ -14,7 +14,8 @@ from types import SimpleNamespace
 import unittest
 
 from feature_map import (
-    Guide, Project, TrialReviewRequest, change_report_checks, read_source, task_diff_identity, task_diff_preview,
+    Guide, Project, TrialReviewRequest, change_report_checks, read_source, task_acceptance_lines,
+    task_diff_identity, task_diff_preview,
 )
 
 
@@ -148,6 +149,41 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(report.count("Current fixture did not pass."), 1)
         self.assertNotIn("old-command", report)
 
+    def test_acceptance_items_keep_host_status_and_failure_reason_separate(self):
+        rows = [
+            {"key": "1", "text": "Only show one receipt", "status": "open",
+             "stages": [{"verdict": "passed", "reason": "STALE_PASSED_REASON"}]},
+            {"key": "2", "text": "Keep the order ID", "status": "passed"},
+            {"key": "3", "text": "Write refund evidence", "status": "failed",
+             "stages": [{"role": "Review", "verdict": "failed", "reason": "Refund step was absent."}]},
+            {"key": "4", "text": "Alternative scope", "status": "waived"},
+            {"key": "5", "text": "Archived UI", "status": "needs_reason"},
+            {"key": "6", "text": "Unknown status", "status": False},
+        ]
+        task = {"running": None, "redlines": {"state": "ready", "scope": "violated", "rows": []},
+                "acceptance": {"applies": True, "rows": rows, "proof": {"revision": "HIDDEN_PROOF"}}}
+        summary = "\n".join(task_acceptance_lines(task))
+        self.assertIn("last host check (not a sign-off)", summary)
+        for line in ("Only show one receipt — Open · no current verdict", "Keep the order ID — Passed",
+                     "Write refund evidence — Failed", "Recorded failure reason (may be from an earlier review) · Review: Refund step was absent.",
+                     "Alternative scope — Waived · not a pass", "Archived UI — Sign-off reason required",
+                     "Unknown status — Not verified"):
+            self.assertIn(line, summary)
+        self.assertNotIn("STALE_PASSED_REASON", summary)
+        self.assertNotIn("HIDDEN_PROOF", summary)
+        for change in ({"running": {}}, {"redlines": {"state": "checking"}},
+                       {"redlines": {"state": "waiting"}}, {"redlines": {"state": "error"}}, {"redlines": None}):
+            with self.subTest(change=change):
+                pending = "\n".join(task_acceptance_lines({**task, **change}))
+                self.assertIn("Only show one receipt — Not verified", pending)
+                self.assertNotIn("— Passed", pending)
+                self.assertNotIn("Refund step was absent.", pending)
+        del task["running"]
+        self.assertIn("Keep the order ID — Not verified", "\n".join(task_acceptance_lines(task)))
+        self.assertEqual(task_acceptance_lines({}), [])
+        self.assertIn("No itemized acceptance criteria", "\n".join(task_acceptance_lines(
+            {"acceptance": {"applies": False, "rows": []}})))
+
     def test_worktree_diff_is_bound_to_idle_task_and_uses_host_projection(self):
         task = {"id": "test-report", "attempt": 2, "path": "/fixture/worktree", "base": "old-base",
                 "running": None, "changes": {"files": ["src/orders.py"], "diff": "+fixture", "truncated": True}}
@@ -220,11 +256,24 @@ def task(key, changes=None):
         return {
             "id": key, "attempt": 1, "path": "/fixture/other worktree", "base": "other-base",
             "running": {"id": "fixture-run"}, "redlines": {"state": "waiting"},
+            "acceptance": {"applies": True, "rows": [
+                {"key": "1", "text": "Review the other checkout", "status": "passed"},
+            ]},
         }
     assert key == "test-report"
     return {
         "id": key, "attempt": report_attempt, "path": "/fixture/orders worktree", "base": "orders-base",
         "running": None, "trialGoal": "Fixture only", "changes": changes,
+        "stages": [{"role": "Review", "acceptance": [
+            {"key": "1", "text": "Only show one receipt", "verdict": "passed", "reason": "old-stage-reason"},
+        ]}],
+        "acceptance": {"applies": True, "proof": {"revision": "hidden-proof-fixture"}, "rows": [
+            {"key": "1", "text": "Only show one receipt", "status": "open",
+             "stages": [{"role": "Review", "verdict": "passed", "reason": "old-stage-reason"}]},
+            {"key": "2", "text": "Keep the order ID", "status": "failed",
+             "stages": [{"role": "Review", "verdict": "failed", "reason": "Order ID was missing."}]},
+            {"key": "3", "text": "Exclude cancelled orders", "status": "waived"},
+        ]},
         "tests": {"stage": [{"name": "old-result", "status": "Passed"}]},
         "redlines": {"state": "ready", "scope": "violated", "rows": [
             {"test": None, "title": "Role scope", "result": "failed", "outside": ["src/example.py"]},
@@ -400,6 +449,12 @@ def fixture_app(root):
                 and "Project test · Required test · Review · checkout: failed" in summary
                 and summary.count("Current fixture did not pass.") == 1 and "old-result" not in summary,
                 "The report lost a stage title, current result or evidence boundary")
+        require("Only show one receipt — Open · no current verdict" in summary
+                and "Keep the order ID — Failed" in summary
+                and "Recorded failure reason (may be from an earlier review) · Review: Order ID was missing." in summary
+                and "Exclude cancelled orders — Waived · not a pass" in summary
+                and "old-stage-reason" not in summary and "hidden-proof-fixture" not in summary,
+                "The report lost the business criteria or exposed hidden/stale detail")
         require(w.read_diff.get_sensitive() and "fixture-only diff content" not in summary,
                 "Read diff was disabled after opening the same idle task, or leaked automatically")
         for attempt in ("first read", "deduplicated host state"):
@@ -426,6 +481,9 @@ def fixture_app(root):
         w.open_task.clicked()
         wait_for(lambda: "other worktree" in text(w.report), "opened selected other worktree")
         require(not w.read_diff.get_sensitive(), "An active worktree was offered as a stable diff")
+        require("Review the other checkout — Not verified" in text(w.report)
+                and "Review the other checkout — Passed" not in text(w.report),
+                "A running worktree appeared to have verified the previous criteria")
         w.open_task.clicked()
         wait_for(lambda: "Fixture report could not be reopened." in w.notice.get_text(),
                  "host error followed by an otherwise successful openTask acknowledgement")
