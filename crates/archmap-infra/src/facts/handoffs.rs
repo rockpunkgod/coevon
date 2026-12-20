@@ -45,6 +45,8 @@ pub enum HandoffEvidence {
 #[derive(Default)]
 pub(super) struct Additions {
     pub calls: BTreeSet<(String, String)>,
+    /// First call site for a recovered or disputed Rust edge.
+    pub rust_sites: HashMap<(String, String), super::rust_calls::Evidence>,
     pub hands_off: Vec<HandoffEdge>,
     pub exports: BTreeMap<String, String>,
 }

@@ -634,6 +634,27 @@ impl Detail {
         ));
         Ok(())
     }
+    /// Explicit export only. The desktop cannot choose a destination or overwrite
+    /// any existing file, and a raced snapshot is never reported as the preview.
+    pub fn export_diff(&self) -> Result<PathBuf, String> {
+        let work = &self.card.work;
+        let before = work.snapshot()?;
+        if self.stamp.as_ref().is_some_and(|stamp| stamp != &before) {
+            return Err(say("tv-worktree-changed-while-reading", &[]));
+        }
+        let file = tempfile::Builder::new()
+            .prefix("changes-")
+            .suffix(".diff")
+            .tempfile_in(self.card.folder())
+            .map_err(|e| e.to_string())?;
+        work.write_diff(file.as_file())?;
+        if work.snapshot()? != before {
+            return Err(say("tv-worktree-changed-while-reading", &[]));
+        }
+        file.as_file().sync_all().map_err(|e| e.to_string())?;
+        file.keep().map(|(_, path)| path).map_err(|e| e.to_string())
+    }
+
     pub fn diff(&mut self) -> Result<(), String> {
         self.stamp = None;
         let host = if self.terminal.is_none() && self.card.folder.join("v31-host.json").is_file() {

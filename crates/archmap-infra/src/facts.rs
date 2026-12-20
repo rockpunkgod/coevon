@@ -4,6 +4,7 @@ mod handoffs;
 pub use handoffs::{HandoffEdge, HandoffEvidence, HandoffSite};
 mod manifest;
 mod relations;
+mod rust_calls;
 mod unreadable;
 use crate::{evidence::source_identity, git::digest_file, Workspace};
 use archmap_core::Snapshot;
@@ -602,8 +603,16 @@ impl Index {
             None,
             self.call_count_hint()?,
         )?;
-        let additions = handoffs::collect(&self.repo, &self.definitions()?, &rows, &self.cancel)?;
-        let graph = relations::CallGraph::new(&rows, additions)?;
+        let definitions = self.definitions()?;
+        let mut additions = handoffs::collect(&self.repo, &definitions, &rows, &self.cancel)?;
+        rust_calls::collect(
+            &self.repo,
+            &definitions,
+            &rows,
+            &self.cancel,
+            &mut additions,
+        )?;
+        let graph = relations::CallGraph::new(&rows, additions, self.entities()?)?;
         self.ensure_fresh()?;
         Ok(self.calls_cache.get_or_init(|| graph))
     }

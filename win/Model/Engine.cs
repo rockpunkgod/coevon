@@ -74,6 +74,15 @@ public static class Engine
         return doc.RootElement.Clone();
     }
 
+    // Large maps can carry thousands of source locations. Decode the typed
+    // view off the UI thread without cloning a second JSON document.
+    public static async Task<Guide?> ReadGuideAsync(MapData map, CancellationToken cancel)
+    {
+        var text = await RunAsync(map.MapPath, ["--repo", map.Repo, "guide"], cancel).ConfigureAwait(false);
+        cancel.ThrowIfCancellationRequested();
+        return JsonSerializer.Deserialize<Guide>(text, HostClient.Json);
+    }
+
     public static Task<JsonElement> PreviewAsync(MapData map, IEnumerable<string> ids, CancellationToken cancel = default,
         IEnumerable<string>? approvals = null) =>
         QueryAsync(map.MapPath, ["--repo", map.Repo, "preview", .. ids,
@@ -134,7 +143,7 @@ public static class Engine
             Note = JsonSerializer.Serialize(i, MapData.JsonOptions) }).ToList() : [];
     }
 
-    internal static async Task<string> RunAsync(string mapPath, IList<string> args, CancellationToken cancel)
+    internal static async Task<string> RunAsync(string mapPath, IList<string> args, CancellationToken cancel, string? input = null)
     {
         mapPath = Path.GetFullPath(mapPath);
         if (!File.Exists(mapPath)) throw new LoadError(Tr.T("engine-map-file-not-found", ("mapPath", mapPath)));
@@ -151,13 +160,27 @@ public static class Engine
         };
         // The engine says its problems in the interface language.
         psi.Environment["ARCHMAP_LANGUAGE"] = Tr.Current;
+        if (input != null)
+        {
+            // Pasted text never belongs on a command line or in a temp file.
+            psi.RedirectStandardInput = true;
+            psi.StandardInputEncoding = new UTF8Encoding(false);
+        }
         psi.ArgumentList.Add("--map");
         psi.ArgumentList.Add(mapPath);
         foreach (var arg in args) psi.ArgumentList.Add(arg);
         using var proc = Process.Start(psi) ?? throw new LoadError(Tr.T("engine-map-engine-can-t"));
         var stdout = proc.StandardOutput.ReadToEndAsync(cancel);
         var stderr = proc.StandardError.ReadToEndAsync(cancel);
-        try { await proc.WaitForExitAsync(cancel); }
+        try
+        {
+            if (input != null)
+            {
+                await proc.StandardInput.WriteAsync(input.AsMemory(), cancel);
+                proc.StandardInput.Close();
+            }
+            await proc.WaitForExitAsync(cancel);
+        }
         catch (OperationCanceledException) { try { proc.Kill(true); } catch { } throw; }
         var output = await stdout;
         var err = (await stderr).Trim();

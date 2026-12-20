@@ -11,6 +11,7 @@ pub mod evidence;
 pub mod facts;
 pub mod first_map;
 pub mod git;
+pub mod guide;
 pub mod i18n;
 pub mod map_code;
 pub mod map_edit;
@@ -50,7 +51,9 @@ impl Workspace {
 
     pub fn bind(path: &Path, doc: &MapDocument, requested: Option<&Path>) -> Result<Self, String> {
         let p = dunce::canonicalize(path).map_err(|e| e.to_string())?;
-        let dir = p.parent().ok_or(say("map-edit-map-path-has-no", &[]))?;
+        let dir = p
+            .parent()
+            .ok_or_else(|| say("map-edit-map-path-has-no", &[]))?;
         let default = if dir.ends_with("docs") {
             dir.parent().unwrap_or(dir)
         } else {

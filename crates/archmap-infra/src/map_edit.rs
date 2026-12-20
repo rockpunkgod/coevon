@@ -21,7 +21,9 @@ pub enum Edit {
 
 fn normalized(path: &Path) -> Result<String, String> {
     let p = dunce::canonicalize(path).map_err(|e| e.to_string())?;
-    let name = p.to_str().ok_or(say("map-edit-path-can-t-be", &[]))?;
+    let name = p
+        .to_str()
+        .ok_or_else(|| say("map-edit-path-can-t-be", &[]))?;
     Ok(if cfg!(windows) {
         name.replace('/', "\\").to_lowercase()
     } else {
@@ -39,7 +41,7 @@ pub fn revision(path: &Path, contents: &[u8]) -> Result<String, String> {
 pub(crate) fn lock_folder() -> Result<PathBuf, String> {
     let base = env::var_os("LOCALAPPDATA")
         .or_else(|| env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }))
-        .ok_or(say("map-edit-user-data-folder-can", &[]))?;
+        .ok_or_else(|| say("map-edit-user-data-folder-can", &[]))?;
     let base = PathBuf::from(base);
     let config = fs::read(base.join("Programs/ArchMap/engine.json"))
         .ok()
@@ -267,10 +269,77 @@ pub fn mutate(
     temp.write_all(&bytes)
         .and_then(|_| temp.as_file().sync_all())
         .map_err(|e: io::Error| e.to_string())?;
-    if fs::read(&path).map_err(|e| e.to_string())? != original {
-        return Err(say("map-edit-map-changed-while-editing", &[]));
-    }
+    let unchanged = || {
+        if fs::read(&path).map_err(|e| e.to_string())? != original {
+            return Err(say("map-edit-map-changed-while-editing", &[]));
+        }
+        Ok(())
+    };
+    unchanged()?;
     before_save(&doc)?;
-    temp.persist(&path).map_err(|e| e.error.to_string())?;
+    replace_checked(temp, &path, unchanged)?;
     revision(&path, &bytes)
+}
+
+/// Windows can reject an atomic replacement while even a read-only handle
+/// is open. Retry only the rename and its precondition, never the edit or the
+/// receipt. Keep the original in place on conflicts and persistent failures.
+pub fn replace_checked(
+    mut temp: tempfile::NamedTempFile,
+    path: &Path,
+    mut unchanged: impl FnMut() -> Result<(), String>,
+) -> Result<(), String> {
+    let mut delays = [5, 10, 20, 40, 80, 120, 200].into_iter();
+    loop {
+        unchanged()?;
+        let Err(failure) = temp.persist(path) else {
+            return Ok(());
+        };
+        let busy = cfg!(windows) && matches!(failure.error.raw_os_error(), Some(5 | 32 | 33));
+        let Some(ms) = delays.next().filter(|_| busy) else {
+            return Err(failure.error.to_string());
+        };
+        temp = failure.file;
+        thread::sleep(Duration::from_millis(ms));
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn busy_replacement_rechecks_the_original_before_retrying() {
+    use std::os::windows::fs::OpenOptionsExt;
+    for concurrent_edit in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("map.json");
+        fs::write(&path, "original").unwrap();
+        let mut pending = tempfile::NamedTempFile::new_in(tmp.path()).unwrap();
+        pending.write_all(b"updated").unwrap();
+        let mut reader = Some(
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1 | 2)
+                .open(&path)
+                .unwrap(),
+        );
+        let mut attempts = 0;
+        let result = replace_checked(pending, &path, || {
+            attempts += 1;
+            if attempts == 2 {
+                drop(reader.take());
+                if concurrent_edit {
+                    fs::write(&path, "theirs").unwrap();
+                }
+            }
+            if fs::read_to_string(&path).unwrap() != "original" {
+                return Err("changed".into());
+            }
+            Ok(())
+        });
+        assert!(attempts >= 2);
+        assert_eq!(result.is_ok(), !concurrent_edit);
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            if concurrent_edit { "theirs" } else { "updated" }
+        );
+    }
 }

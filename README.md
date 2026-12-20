@@ -28,6 +28,18 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 ---
 
+## Start with a feature (Windows development preview)
+
+New projects open on the **Feature map**. Select the orders API to see which pages might need a check. Review the allowed files before creating a trial copy. The task report calls out changes outside that scope, distinguishes test results from the author's description and suggests a manual check. Open **Details** for the underlying code and diff.
+
+**Project check** compares web requests with local routes, checks C# desktop requests against Rust field names and types where the values are explicit, and finds broken or missing Fluent translations. Expand a finding to see the source locations. In Coevon's own map, search for `prepareTrial` to see how the desktop passes a trial to the host.
+
+If the problem only appears at runtime, choose **Locate error** in **Project check**. Paste the stack frames to find matching lines in the current checkout and the steps that reference those files. This lookup runs locally.
+
+Build this branch to try the preview. In **Connect AI tools**, add project instructions or preview the changes with `coevon init --agents --preview`. Start with `coevon entry`, check nearby dependencies with `coevon blast <ID>`, then read only the lines you need with `coevon slice path:15-35`. Run `coevon index` after edits. [See the walkthrough, optional edit checks and compact MCP setup](docs/feature-map.md#连接编辑器).
+
+Open **Investigate** to trace a stack, URL or button label, inspect shared state and Git co-changes, or sample runtime values. On Windows, Shift-drag over a chain and choose **Boundary tests**. Coevon tests Python, Node.js, C/C++ and Rust functions in temporary Git worktrees. It checks signed values, overflow and division by zero, including Linux IIO rescale arithmetic. It shows each failure's input, expected and actual result on the map. No reproduction script is required. [See the CLI and MCP examples](docs/signals.md#cli-and-read-only-mcp).
+
 ## 🐧 Real-World Proof: Linux Kernel Maps & Upstream Patch
 
 To prove **Coevon v1.1** on real systems C instead of toy repos, we ran v1.1's zero-LLM C mapper (with `#ifdef` conditional body recovery and C callback/route dispatch tracing) directly against the **Linux kernel**:

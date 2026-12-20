@@ -51,7 +51,8 @@ public sealed partial class ChangesPage : UserControl
         var d = shell.Data;
         title.Text = Tr.T("changes-title");
         var w = shell.Host.Get<WorkspaceState>("workspace");
-        var problems = shell.Host.Get<ProjectState>("project")?.MapState?.Problems ?? 0;
+        var map = shell.Host.Get<ProjectState>("project")?.MapState;
+        var problems = map?.Problems ?? 0;
         empty.Child = null;
         sub.Text = "";
         sub.Visibility = Visibility.Collapsed;
@@ -66,7 +67,8 @@ public sealed partial class ChangesPage : UserControl
         }
         var steps = w.Steps ?? [];
         var outside = w.Outside ?? [];
-        if (w.Files == 0 && w.Pulled == null && (problems == 0 || d.Nodes.Count == 0))
+        var incomplete = map?.CheckIncomplete == true || d.Doc.Resolved.CheckIncomplete;
+        if (!incomplete && w.Files == 0 && w.Pulled == null && (problems == 0 || d.Nodes.Count == 0))
         {
             rows.Clear();
             empty.Child = Kit.Empty("\uE73E", Tr.T("changes-none"), Tr.T("changes-none-said"));
@@ -91,7 +93,9 @@ public sealed partial class ChangesPage : UserControl
         }
         if (outside.Count > 0)
             cards.Add(("outside", KeyedStack.Version(outside), () => OutsideCard(outside)));
-        if (problems > 0 && d.Nodes.Count > 0)
+        if (incomplete)
+            cards.Add(("incomplete", Tr.T("check-incomplete"), () => Kit.Card(Kit.Hint(Tr.T("check-incomplete")))));
+        else if (problems > 0 && d.Nodes.Count > 0)
             cards.Add(("follow", KeyedStack.Version(problems), () => FollowCard(problems)));
         rows.Show(cards);
     }

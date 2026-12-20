@@ -41,6 +41,14 @@ impl Fake {
 }
 
 impl super::layers::DrillGraph for Fake {
+    fn annotations(&self, key: &str) -> Result<Value, String> {
+        Ok(if key == "k.create" {
+            json!({"total":1,"unverified":1,"entries":[{"reason":"cross_language"}]})
+        } else {
+            Value::Null
+        })
+    }
+
     fn handoffs_of(&self, key: &str) -> Result<(Vec<Handoff>, Vec<Handoff>), String> {
         let functions = |name: &str| {
             self.functions
@@ -235,6 +243,10 @@ fn a_function_folds_shared_helpers_and_tests_and_groups_callers_by_step() {
         json!({"kind": "function", "file": "src/orders.py", "name": "create", "line": 1}),
     );
     assert_eq!(layer["function"]["steps"], json!(["A1"]));
+    assert_eq!(
+        layer["callEvidence"]["entries"][0]["reason"],
+        "cross_language"
+    );
     assert_eq!(layer["handedFrom"][0]["name"], "total");
     assert_eq!(layer["handsTo"][0]["name"], "log");
     let callers = &layer["callers"];
@@ -253,6 +265,34 @@ fn a_function_folds_shared_helpers_and_tests_and_groups_callers_by_step() {
     assert_eq!(drawn, [json!("total"), json!("money")]);
     assert_eq!(callees["common"][0]["name"], "log");
     assert_eq!(callees["outside"], 1);
+}
+
+#[test]
+fn drill_folds_test_files_and_marked_helpers_like_the_first_map() {
+    let repo = tempfile::tempdir().unwrap();
+    std::fs::write(repo.path().join("lib.rs"), "#[cfg(test)] mod checks {\n fn example() {}\n}\n#[test]\nfn ordering() {}\nfn normal() {}\n").unwrap();
+    let doc = doc();
+    let owners = Owners::default();
+    let ctx = Ctx::new(&doc, &owners, repo.path());
+    for func in [
+        f(
+            "src/first_map/tests.rs",
+            "a_step_removed_by_the_final_check_cannot_inflate_coverage",
+            115,
+            122,
+        ),
+        f("testing/fixtures.py", "fixture", 1, 1),
+        f("src/foo_spec.ts", "fixture", 1, 1),
+        f("lib.rs", "example", 2, 2),
+        f("lib.rs", "ordering", 5, 5),
+    ] {
+        assert_eq!(ctx.function(&func)["test"], true, "{}", func.name);
+    }
+    assert_eq!(ctx.function(&f("lib.rs", "normal", 6, 6))["test"], false);
+    assert_eq!(
+        ctx.function(&f("lib.rs", "gone", 1000, 1000))["test"],
+        false
+    );
 }
 
 #[test]

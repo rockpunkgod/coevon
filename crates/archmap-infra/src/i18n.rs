@@ -5,7 +5,7 @@
 use fluent_bundle::{concurrent::FluentBundle, FluentArgs, FluentResource, FluentValue};
 use std::{
     collections::HashMap,
-    sync::{LazyLock, RwLock},
+    sync::{LazyLock, OnceLock, RwLock},
 };
 use unic_langid::LanguageIdentifier;
 
@@ -20,23 +20,24 @@ pub const LANGUAGES: [(&str, &str); 6] = [
     ("es", include_str!("../../../assets/i18n/es.ftl")),
 ];
 
-static BUNDLES: LazyLock<HashMap<&'static str, FluentBundle<FluentResource>>> =
-    LazyLock::new(|| {
-        LANGUAGES
-            .iter()
-            .filter_map(|(code, text)| {
-                let id: LanguageIdentifier = code.parse().ok()?;
-                let mut bundle = FluentBundle::new_concurrent(vec![id]);
-                // Words go into the window's own text, so no direction marks around them.
-                bundle.set_use_isolating(false);
-                // A broken entry is left out and the rest still says its words; the test below names it.
-                let resource =
-                    FluentResource::try_new((*text).to_owned()).unwrap_or_else(|(r, _)| r);
-                bundle.add_resource(resource).ok()?;
-                Some((*code, bundle))
-            })
-            .collect()
-    });
+// Most CLI invocations produce no translated errors. A request for one
+// language should not parse every other translation on startup either.
+fn bundle(code: &str) -> Option<&'static FluentBundle<FluentResource>> {
+    type Slot = OnceLock<Option<FluentBundle<FluentResource>>>;
+    static BUNDLES: [Slot; LANGUAGES.len()] = [const { Slot::new() }; LANGUAGES.len()];
+    let i = LANGUAGES.iter().position(|(key, _)| *key == code)?;
+    BUNDLES[i]
+        .get_or_init(|| {
+            let (language, text) = LANGUAGES[i];
+            let id: LanguageIdentifier = language.parse().ok()?;
+            let mut bundle = FluentBundle::new_concurrent(vec![id]);
+            bundle.set_use_isolating(false);
+            let resource = FluentResource::try_new(text.to_owned()).unwrap_or_else(|(r, _)| r);
+            bundle.add_resource(resource).ok()?;
+            Some(bundle)
+        })
+        .as_ref()
+}
 
 static CURRENT: RwLock<&'static str> = RwLock::new("zh-CN");
 
@@ -96,7 +97,7 @@ pub fn tr_in(code: &str, id: &str, args: &[(&str, FluentValue)]) -> String {
         fluent.set(*name, value.clone());
     }
     for code in [code, "en", "zh-CN"] {
-        let Some(bundle) = BUNDLES.get(code) else {
+        let Some(bundle) = bundle(code) else {
             continue;
         };
         let Some(pattern) = bundle.get_message(id).and_then(|m| m.value()) else {

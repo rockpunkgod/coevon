@@ -427,7 +427,7 @@ public sealed partial class TodoPage : UserControl
             var b = new Button { Content = id, Style = Res.Style("GhostButtonStyle"), FontSize = 12, MinHeight = 24, Padding = new Thickness(8, 2, 8, 2) };
             AutomationProperties.SetName(b, Tr.T("todo-locate", ("id", id)));
             b.IsEnabled = shell.Data?.Has(id) == true;
-            b.Click += (_, _) => { shell.Select([id]); shell.Reveal(id, "graph"); };
+            b.Click += (_, _) => { shell.Select(new[] { id }); shell.Reveal(id, "graph"); };
             return (UIElement)b;
         }).ToArray());
         return Kit.Card(Kit.Column(8, Kit.Hint(by), Kit.Selectable(Res.Text(text!)), row.Ids.Count > 0 ? ids : null));

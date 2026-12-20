@@ -5,7 +5,7 @@ use archmap_core::{MapDocument, Node, anchor_text::split_anchor};
 use archmap_infra::i18n::say;
 use archmap_infra::{
     facts::{End, Function, HandoffSite},
-    first_map::short,
+    first_map::{TestLocations, named_test, short},
     map_code::{Graph, Owners, in_repo},
 };
 use serde_json::{Value, json};
@@ -23,9 +23,14 @@ pub(super) struct Handoff {
 /// Function-value transfers are only exposed on the function layer.
 pub(super) trait DrillGraph: Graph {
     fn handoffs_of(&self, key: &str) -> Result<(Vec<Handoff>, Vec<Handoff>), String>;
+    fn annotations(&self, key: &str) -> Result<Value, String>;
 }
 
 impl DrillGraph for archmap_infra::facts::Index {
+    fn annotations(&self, key: &str) -> Result<Value, String> {
+        self.call_evidence(key, SIDE)
+    }
+
     fn handoffs_of(&self, key: &str) -> Result<(Vec<Handoff>, Vec<Handoff>), String> {
         let (mut incoming, mut outgoing) = (BTreeMap::new(), BTreeMap::new());
         for edge in self.hands_off()? {
@@ -129,26 +134,9 @@ pub(super) fn owners(map: &MapPart, g: &dyn Graph) -> Result<Owners, String> {
     Owners::of_map(map.doc, &map.root, g)
 }
 
-/// Test code: a test directory or file, or a test function. It is folded so it does not crowd what the program does.
-fn is_test(f: &Function) -> bool {
-    let file = f.file.to_ascii_lowercase();
-    let named = Path::new(&f.file)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or_default();
-    let stem = named.to_ascii_lowercase();
-    file.split('/')
-        .any(|part| matches!(part, "test" | "tests" | "__tests__" | "spec"))
-        || stem.starts_with("test_")
-        || stem.ends_with("_test")
-        || stem.ends_with("_tests")
-        || stem.ends_with(".test")
-        || stem.ends_with(".spec")
-        || named.ends_with("Tests")
-        || named.ends_with("Test")
-        || f.name
-            .split('.')
-            .any(|part| part == "tests" || part.starts_with("test_"))
+struct SourceFile {
+    lines: Vec<String>,
+    tests: TestLocations,
 }
 
 /// What a layer tells about every function on it: the steps it belongs to, the interfaces its code names, and its lines.
@@ -158,7 +146,7 @@ pub(super) struct Ctx<'a> {
     pub(super) repo: &'a Path,
     /// Each interface and the names the code calls it by (its `match`), three characters or longer.
     tokens: Vec<(String, Vec<String>)>,
-    files: std::cell::RefCell<HashMap<String, Option<std::rc::Rc<Vec<String>>>>>,
+    files: std::cell::RefCell<HashMap<String, Option<std::rc::Rc<SourceFile>>>>,
 }
 
 impl<'a> Ctx<'a> {
@@ -192,23 +180,39 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    fn lines(&self, file: &str) -> Option<std::rc::Rc<Vec<String>>> {
+    fn file(&self, file: &str) -> Option<std::rc::Rc<SourceFile>> {
         self.files
             .borrow_mut()
             .entry(file.to_owned())
             .or_insert_with(|| {
                 std::fs::read_to_string(self.repo.join(file))
                     .ok()
-                    .map(|text| std::rc::Rc::new(text.lines().map(str::to_owned).collect()))
+                    .map(|text| {
+                        std::rc::Rc::new(SourceFile {
+                            tests: TestLocations::new(file, &text),
+                            lines: text.lines().map(str::to_owned).collect(),
+                        })
+                    })
             })
             .clone()
     }
 
+    fn is_test(&self, f: &Function) -> bool {
+        named_test(f)
+            || (matches!(
+                f.file.rsplit('.').next(),
+                Some("rs" | "cs" | "py" | "java" | "kt")
+            ) && self
+                .file(&f.file)
+                .is_some_and(|file| file.tests.contains(&file.lines, f.line)))
+    }
+
     /// The lines of a function, first and last included.
     fn body(&self, f: &Function) -> Vec<String> {
-        let Some(lines) = self.lines(&f.file) else {
+        let Some(file) = self.file(&f.file) else {
             return Vec::new();
         };
+        let lines = &file.lines;
         let first = f.line.max(1) as usize - 1;
         let last = (f.end_line.max(f.line) as usize).min(lines.len());
         lines
@@ -252,13 +256,13 @@ impl<'a> Ctx<'a> {
         let steps = self.owners.of(f);
         json!({
             "name": f.name, "short": short(&f.name), "file": f.file, "line": f.line, "endLine": f.end_line,
-            "kind": f.kind, "linked": f.linked, "steps": steps, "test": is_test(f), "modules": self.uses(f),
+            "kind": f.kind, "linked": f.linked, "steps": steps, "test": self.is_test(f), "modules": self.uses(f),
         })
     }
 
     /// The lines of a function, for the side pane. Long functions are cut and say so.
     pub(super) fn source(&self, f: &Function) -> Value {
-        if self.lines(&f.file).is_none() {
+        if self.file(&f.file).is_none() {
             return Value::Null;
         }
         let first = f.line.max(1);
@@ -490,6 +494,10 @@ fn function_layer(
         return Ok(layer);
     }
     let (incoming, outgoing) = g.handoffs_of(&center.key)?;
+    let evidence = g.annotations(&center.key)?;
+    if !evidence.is_null() {
+        layer["callEvidence"] = evidence;
+    }
     let (mut callers, callees) = g.calls_of(&center.key)?;
     // When more call it than fit, the callers on the map are drawn first, in the map's order.
     let order: HashMap<&str, usize> = map
@@ -520,7 +528,7 @@ fn function_layer(
             if f.key == center.key {
                 continue;
             }
-            let list = if is_test(f) {
+            let list = if ctx.is_test(f) {
                 &mut tests
             } else if drawn.len() < SIDE {
                 &mut drawn
@@ -545,7 +553,7 @@ fn function_layer(
     for end in callers {
         match end {
             End::Known(f) if f.key == center.key => {}
-            End::Known(f) if is_test(&f) => left.tests.push(ctx.function(&f)),
+            End::Known(f) if ctx.is_test(&f) => left.tests.push(ctx.function(&f)),
             End::Known(f) if left.drawn.len() < SIDE => left.drawn.push(ctx.function(&f)),
             End::Known(_) => left.more += 1,
             End::Ambiguous(many) => left.maybe.push(json!(
@@ -559,7 +567,7 @@ fn function_layer(
     for end in callees {
         match end {
             End::Known(f) if f.key == center.key => {}
-            End::Known(f) if is_test(&f) => right.tests.push(ctx.function(&f)),
+            End::Known(f) if ctx.is_test(&f) => right.tests.push(ctx.function(&f)),
             End::Known(f) => known.push(f),
             End::Ambiguous(many) => right.maybe.push(json!(
                 many.iter().map(|f| ctx.function(f)).collect::<Vec<_>>()

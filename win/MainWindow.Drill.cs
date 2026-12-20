@@ -140,7 +140,7 @@ public sealed partial class MainWindow
             return;
         }
         var note = Tr.T("drillin-function", ("str", Str(f, "short")), ("str2", Str(f, "file")), ("lines", Lines(f)), ("note", State.Note)).Trim();
-        if (await AddBaskets([new Basket { Ids = steps, Action = State.Action, Goals = State.Goals.ToList(), Note = note }]))
+        if (await AddBaskets(new[] { new Basket { Ids = steps, Action = State.Action, Goals = State.Goals.ToList(), Note = note } }))
             ShowMessage(Tr.T("drillin-added-do-list"));
     }
 
@@ -297,5 +297,7 @@ internal static class FunctionRelations
             if (handoffs.Count > 0)
                 yield return Tr.PlainDisplay($"【{Tr.T(transferLabel)}】{string.Join(Tr.T("list-sep"), handoffs)}");
         }
+        if (layer.TryGetProperty("callEvidence", out var checks) && Count(checks, "unverified") is var count && count > 0)
+            yield return Tr.PlainDisplay(Tr.T("drill-unverified", ("count", count)));
     }
 }

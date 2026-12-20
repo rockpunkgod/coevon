@@ -17,6 +17,7 @@ public sealed partial class ReviewView : UserControl
 
     readonly IShell shell;
     readonly TextBlock sub = Kit.Hint("", wrap: false);
+    readonly TextBlock heading = Res.Text("", "AppSubtitleTextBlockStyle");
     readonly Border action = new();
     // Role cards side by side end on one line.
     readonly KeyedStack content = new(12), roles = new(12) { Columns = 2, EvenRows = true };
@@ -26,8 +27,13 @@ public sealed partial class ReviewView : UserControl
     public ReviewView(IShell shell)
     {
         this.shell = shell;
-        var back = Kit.IconButton("\uE72B", Tr.T("review-back-do"), () => _ = shell.Ask("closeReview"));
-        var title = Kit.Column(0, Res.Text(Tr.T("review-dispatch-review-sheet"), "AppSubtitleTextBlockStyle"), sub);
+        var back = Kit.IconButton("\uE72B", Tr.T("review-back-do"), async () =>
+        {
+            var trial = shell.Host.Get<ReviewState>("review")?.Trial == true;
+            var project = shell.Data;
+            if (await shell.Ask("closeReview") && trial && shell.Data == project) shell.GoTo("guide");
+        });
+        var title = Kit.Column(0, heading, sub);
         var left = new Grid { ColumnSpacing = 8 };
         left.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         left.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -81,21 +87,22 @@ public sealed partial class ReviewView : UserControl
             actionKey = "";
             return false;
         }
-        sub.Text = Tr.T("review-branch", ("count", r.Entries.Count), ("count2", r.Roles.Count), ("branch", r.Branch));
+        heading.Text = Tr.T(r.Trial ? "guide-confirm" : "review-dispatch-review-sheet");
+        sub.Text = r.Trial ? Tr.T("guide-copy") : Tr.T("review-branch", ("count", r.Entries.Count), ("count2", r.Roles.Count), ("branch", r.Branch));
         ShowAction(r);
         AutoCheck(r);
         foreach (var gone in strips.Keys.Where(id => r.Roles.All(role => role.Id != id)).ToList()) strips.Remove(gone);
-        content.Show(
-        [
-            ("state", KeyedStack.Version(r.Ready, r.Busy, r.Passed, r.Problems, r.Results), () => Status(r)),
-            ("entries", KeyedStack.Version(r.Entries), () => Entries(r)),
+        content.Show(new (string, string, Func<UIElement>)[]
+        {
+            ("state", KeyedStack.Version(r.Trial, r.Revision, r.Ready, r.Busy, r.Passed, r.Problems, r.Results), () => Status(r)),
+            ("entries", KeyedStack.Version(r.TrialGroups, r.Entries, r.Base, r.Branch, r.Roles.Select(role => role.Files)), () => Entries(r)),
             // Built once and kept, so typing in one box and moving to the other is never interrupted by a rebuild.
-            ("limits", "", () => LimitsCard(r)),
-        ]);
+            ("limits", r.Trial.ToString(), () => LimitsCard(r)),
+        });
         // A card is rebuilt when the models its agents are known to have change too, so a list that arrives late is offered.
-        roles.Show(r.Roles.Select(role => (role.Id, KeyedStack.Version(Tr.Current, role.Id, role.Name, role.Setting, role.Limits, role.Steps,
+        roles.Show(r.Roles.Select(role => (role.Id, KeyedStack.Version(Tr.Current, r.Trial, role.Id, role.Name, role.Setting, role.Limits, role.Steps,
                 r.Models?.GetValueOrDefault(role.Setting.Provider ?? ""), r.Models?.GetValueOrDefault(role.Setting.ReviewAgent ?? "")),
-            (Func<UIElement>)(() => Role(role)))));
+            (Func<UIElement>)(() => Role(role, r.Trial)))));
         foreach (var role in r.Roles) strips[role.Id].Show(role.Id, Tags(r, role));
         SyncLimits(r);
         return true;
@@ -107,7 +114,7 @@ public sealed partial class ReviewView : UserControl
         // Spins only while a check is really on its way: the host's, or one this form asked for. Either way it is one state, so
         // the ring is not rebuilt as the check passes from the form to the host.
         var spinning = r.Busy || checking;
-        var key = spinning ? "spinning" : KeyedStack.Version(r.Ready, r.Passed, failed);
+        var key = spinning ? "spinning" : KeyedStack.Version(r.Trial, r.Ready, r.Passed, failed);
         if (key == actionKey && action.Child != null) return;
         actionKey = key;
         if (spinning)
@@ -130,10 +137,11 @@ public sealed partial class ReviewView : UserControl
         }
         else
         {
-            button = Kit.Primary("\uE72E", Tr.T("review-confirm-create-tasks"), () =>
+            button = Kit.Primary("\uE72E", Tr.T(r.Trial ? "guide-confirm-copy" : "review-confirm-create-tasks"), () =>
                 // The revision the user is looking at now. The host refuses if it has moved on.
                 Freeze());
             button.IsEnabled = r.Passed;
+            if (r.Trial) AutomationProperties.SetAutomationId(button, "GuideConfirm");
         }
         action.Child = button;
     }
@@ -233,9 +241,10 @@ public sealed partial class ReviewView : UserControl
         limitsEpoch++;
         actions.ValueChanged += (_, _) => SaveLimits();
         minutes.ValueChanged += (_, _) => SaveLimits();
-        return Kit.Card(Kit.Column(8, Kit.Strong(Tr.T("review-limits-for-each-round")),
+        var limits = Kit.Card(Kit.Column(8, Kit.Strong(Tr.T("review-limits-for-each-round")),
             Kit.Explain(Tr.T("review-what-happens-at-limit"), Tr.T("review-when-one-reached-round")),
             Kit.Wrap(actions, minutes)));
+        return r.Trial ? Kit.Disclosure(Tr.T("review-limits-for-each-round"), () => limits) : limits;
     }
 
     void SaveLimits()
@@ -300,6 +309,31 @@ public sealed partial class ReviewView : UserControl
 
     UIElement Status(ReviewState r)
     {
+        if (r.Trial && r.Ready && !r.Busy && (r.Passed || r.Problems.Count > 0))
+        {
+            var blocked = r.Roles.Where(role => !r.Passed && role.Setting.Provider is ("claude" or "gemini")
+                && role.Limits?.Any(l => l.Tone == "danger") == true).ToList();
+            var local = r.Passed ? Bar(InfoBarSeverity.Success, Tr.T("guide-preflight-ok"), "")
+                : Bar(InfoBarSeverity.Error, Tr.T("guide-preflight-failed"), Tr.T(blocked.Count > 0 ? "guide-switch-help" : "guide-preflight-help"));
+            var evidence = r.Passed ? (r.Results ?? []).Select(x => x.Detail == null ? x.Text : $"{x.Text}\n{x.Detail}")
+                : r.Problems;
+            var body = Kit.Column(8);
+            foreach (var role in blocked)
+            {
+                var useCodex = Kit.Secondary("\uE8AB", Tr.T("guide-switch", ("role", role.Name)), async () =>
+                {
+                    if (shell.Host.Get<ReviewState>("review") is not { Trial: true, Busy: false } current ||
+                        current.Revision != r.Revision) return false;
+                    return await shell.Ask("setRole", new { role = role.Id, field = "provider", value = "codex" });
+                });
+                AutomationProperties.SetAutomationId(useCodex, "GuideSwitch-" + role.Id);
+                body.Children.Add(useCodex);
+            }
+            body.Children.Add(Kit.Disclosure(Tr.T("guide-details"), () =>
+                Kit.Selectable(Kit.Mono(string.Join("\n\n", evidence)))));
+            local.Content = body;
+            return local;
+        }
         if (r.Problems.Count > 0)
         {
             var bar = Bar(InfoBarSeverity.Error, Tr.T("review-deal-with-first", ("count", r.Problems.Count)), "");
@@ -328,6 +362,21 @@ public sealed partial class ReviewView : UserControl
     /// <summary>Each entry by its step, as the map names it, with what was written for it.</summary>
     UIElement Entries(ReviewState r)
     {
+        if (r.Trial)
+        {
+            var files = r.Roles.SelectMany(role => role.Files).Distinct().Order().ToList();
+            var note = string.Join("\n", r.Entries.Select(e => e.Note).Distinct());
+            var names = shell.Data?.Features is { } data && data.Revision == r.MapRevision ?
+                string.Join(Tr.T("list-sep"), Enumerable.Range(0, data.Groups.Count)
+                    .Where(i => r.TrialGroups?.Contains(data.Groups[i].Id) == true).Select(data.Name)) : "";
+            return Kit.Card(Kit.Column(8, Kit.Strong(Tr.T("guide-original")), Kit.Selectable(Res.Text(note)),
+                names.Length > 0 ? Kit.Tone("success", Tr.T("guide-allowed", ("names", names))) : null,
+                Kit.Hint(Tr.T("guide-confirm-note")),
+                Kit.Disclosure(Tr.T("guide-file-count", ("count", files.Count)),
+                    () => Kit.Selectable(Kit.Mono(string.Join("\n", files)))),
+                Kit.Disclosure(Tr.T("guide-details"), () => Kit.Selectable(Kit.Mono(r.Branch + "\n" + r.Base + "\n" +
+                    string.Join("\n", r.Entries.Select(e => e.Step)))))));
+        }
         var panel = Kit.Column(8, Kit.Strong(Tr.T("review-items-picked")));
         foreach (var entry in r.Entries)
         {
@@ -338,7 +387,7 @@ public sealed partial class ReviewView : UserControl
         return Kit.Card(panel);
     }
 
-    UIElement Role(ReviewRole role)
+    UIElement Role(ReviewRole role, bool trial)
     {
         var head = Kit.Wrap(Kit.Strong(role.Name), Kit.Hint(string.Join(Tr.T("list-sep"), role.Steps)));
         // The division in words, by job and model, following the choices below as they change.
@@ -351,14 +400,20 @@ public sealed partial class ReviewView : UserControl
             panel.Children.Add(Bar(limit.Tone switch { "danger" => InfoBarSeverity.Error, "warn" => InfoBarSeverity.Warning, _ => InfoBarSeverity.Informational },
                 limit.Tone == "danger" ? Tr.T("review-agent-can-t-implement") : Tr.T("review-how-review-works"), limit.Text));
         var s = role.Setting;
-        panel.Children.Add(Kit.Fill(new WrapPanel { HorizontalSpacing = 12, VerticalSpacing = 8 },
+        var controls = trial ? Kit.Column(12) : panel;
+        controls.Children.Add(Kit.Fill(new WrapPanel { HorizontalSpacing = 12, VerticalSpacing = 8 },
             Choice(role, Tr.T("review-implementing-agent"), "provider", s.Provider, Agents), Model(role, Tr.T("chat-model"), "model", s.Model, s.Provider), Choice(role, Tr.T("tasks-reasoning-effort"), "effort", s.Effort, Efforts)));
-        panel.Children.Add(Kit.Fill(new WrapPanel { HorizontalSpacing = 12, VerticalSpacing = 8 },
+        controls.Children.Add(Kit.Fill(new WrapPanel { HorizontalSpacing = 12, VerticalSpacing = 8 },
             Choice(role, Tr.T("review-how-s-reviewed"), "reviewAgent", s.ReviewAgent, Reviewers), Reviewer(role, s.Reviewer),
             s.ReviewAgent == "manual" ? null : Model(role, Tr.T("review-review-model"), "reviewModel", s.ReviewModel, s.ReviewAgent),
             s.ReviewAgent == "manual" ? null : Choice(role, Tr.T("review-review-effort"), "reviewEffort", s.ReviewEffort, Efforts)));
         var strip = strips[role.Id] = new TagStrip();
-        panel.Children.Add(strip);
+        controls.Children.Add(strip);
+        if (trial)
+        {
+            var settings = Kit.Disclosure(Tr.T("guide-role-details"), () => controls);
+            panel.Children.Add(settings);
+        }
         return Kit.Card(panel);
     }
 

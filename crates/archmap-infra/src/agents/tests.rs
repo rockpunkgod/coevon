@@ -2,6 +2,38 @@ use super::*;
 use std::fs;
 use std::time::Instant;
 #[cfg(windows)]
+#[test]
+fn desktop_codex_and_native_npm_installations_are_detected_without_shell_shims() {
+    let temp = tempfile::tempdir().unwrap();
+    let profile = temp.path();
+    let redirected = profile.join("sandbox/Local");
+    let roaming = profile.join("AppData/Roaming");
+    let bin = profile.join("AppData/Local/OpenAI/Codex/bin");
+    let active = bin.join("0123456789abcdef/codex.exe");
+    let npm = roaming.join("npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe");
+    let legacy = redirected.join("Programs/OpenAI/Codex/bin/codex.exe");
+    let found = || {
+        super::codex_locations(&redirected, profile, Some(&roaming))
+            .into_iter()
+            .find(|p| p.is_file())
+    };
+    let put = |p: &std::path::Path| {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b"fixture").unwrap();
+    };
+    put(&roaming.join("npm/codex.cmd"));
+    put(&bin.join("unrelated/codex.exe"));
+    std::fs::create_dir_all(bin.join("0123456789abcdee")).unwrap();
+    assert_eq!(found(), None);
+    put(&npm);
+    assert_eq!(found(), Some(npm));
+    put(&active);
+    assert_eq!(found(), Some(active));
+    put(&legacy);
+    assert_eq!(found(), Some(legacy));
+}
+
+#[cfg(windows)]
 mod usage;
 
 #[test]

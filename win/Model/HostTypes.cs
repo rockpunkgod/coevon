@@ -52,7 +52,7 @@ public sealed record WorkspaceScope(string Label, int Files, long At);
 public sealed record RecentMap(string Map, string? Repo, string Label);
 /// <remarks><c>FromCode</c>: the map has no steps and can be drafted from its code, with no model.</remarks>
 public sealed record ProjectMapState(int Steps, bool Empty, int Problems, string? Pending, DraftInfo? Draft = null, bool FromCode = false,
-    Dictionary<string, List<string>>? Overview = null);
+    Dictionary<string, List<string>>? Overview = null, bool CheckIncomplete = false);
 /// <summary>A first map made from the code: the stages nobody has looked at yet, and how much code it reaches.</summary>
 public sealed record DraftInfo(List<string>? Unreviewed, DraftCoverage? Coverage);
 /// <remarks><c>Unreadable</c>: files the code reader stopped on, left out of the map (relative to the repository).</remarks>
@@ -108,7 +108,7 @@ public sealed record ReviewRole(string Id, string Name, List<string> Steps, List
 public sealed record CheckLine(string Text, string? Detail);
 public sealed record ReviewState(string Branch, string Base, string MapRevision, string Revision, List<ReviewEntry> Entries,
     List<ReviewRole> Roles, bool Ready, bool Busy, bool Passed, List<string> Problems, List<CheckLine>? Results,
-    RunLimits? Limits = null, Dictionary<string, List<string>>? Models = null);
+    RunLimits? Limits = null, Dictionary<string, List<string>>? Models = null, bool Trial = false, List<string>? TrialGroups = null);
 
 public sealed record RunningTask(string Id, string Label, string? Stage, long StartedAt, string? Current, bool Stopping, bool Stoppable);
 public sealed record RunningState(List<RunningTask> Tasks, List<string> Steps);
@@ -127,7 +127,7 @@ public sealed record DecisionItem(string Key, string Kind, string Title, string 
 public sealed record DecisionsState(List<DecisionItem> Items);
 
 public sealed record TaskCard(string Id, string Group, long? Attempt, string? Phase, string? Tone, string? Title = null,
-    List<RequirementRef>? Requirements = null);
+    List<RequirementRef>? Requirements = null, bool CanUndo = false);
 public sealed record StepTask(string Task, string State, string Tone);
 public sealed record TasksState(string? Error, List<TaskCard>? Cards, Dictionary<string, List<StepTask>>? Steps, List<string>? Warnings);
 
@@ -143,9 +143,10 @@ public sealed record StageView(string Id, string Role, string Provider, string M
     string? ReviewProvider, string State, string Tone, List<string> Steps, List<string> Files, List<string> DependsOn,
     List<string> RequiredTests, Guidance Guidance, string? StartBlocked, string? Expected, DeliveryView? Delivery, StageReviewView? Review,
     List<AcceptanceItemView>? Acceptance = null, UsageView? Usage = null, RunLimits? Limits = null, string? ReviewModel = null,
-    string? ReviewEffort = null);
+    string? ReviewEffort = null, int? ProjectTestCount = null);
 public sealed record OutcomeView(string Text, string Tone, string Kind, string? Commit, string? Reason);
-public sealed record RedlineRow(string Title, string Result, string Tone, string Detail);
+public sealed record RedlineRow(string Title, string Result, string Tone, string Detail,
+    string? Test = null, List<string>? Outside = null);
 public sealed record RedlineView(string State, string? Error, List<RedlineRow>? Rows, int Passed, int Total, string? Scope);
 public sealed record LogRow(long Seq, string Icon, string Title, string? Detail, bool Code, List<string> Files, int MoreFiles,
     Labelled? Outcome, bool Live, string Time, string FullTime, LogSource Source, string Facts, string Kind, string Payload, bool PayloadCut, string? At = null);
@@ -166,7 +167,7 @@ public sealed record TaskState(string Id, string Path, string Base, long Attempt
     string? ReviewBlocked, string? AcceptBlocked, bool Receipt, bool Merged, OutcomeView? Outcome, RedlineView? Redlines,
     LogView? Log, Dictionary<string, List<TestView>>? Tests, MergeView? Merge, string? Title = null,
     List<TaskRequirement>? Requirements = null, AcceptanceView? Acceptance = null, StepsCompare? Compare = null,
-    UsageView? Usage = null, RevertView? Revert = null, bool CanPrepareRevert = false);
+    UsageView? Usage = null, RevertView? Revert = null, bool CanPrepareRevert = false, string? TrialGoal = null);
 
 public sealed record TaskInfoState(string Title, string Text, bool Busy);
 

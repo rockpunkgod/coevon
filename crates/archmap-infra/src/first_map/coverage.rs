@@ -7,7 +7,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
 };
 
-/// The same direct edges as function drill-down, including repaired C calls.
+/// The same direct edges as function drill-down, including repaired C and Rust calls.
 /// Conditional transfers are separate suggestions and do not imply reachability.
 pub(super) fn reached<'a>(code: &Code<'a>, assigned: &[Option<String>]) -> BTreeSet<&'a str> {
     let mut seen = vec![false; code.len()];

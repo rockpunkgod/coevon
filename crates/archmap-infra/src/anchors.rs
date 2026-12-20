@@ -414,7 +414,7 @@ pub fn with_diagnostics<T>(
                     "unverified",
                     &e,
                     Value::Null,
-                    &[],
+                    &["index_unavailable"],
                     None,
                 ))
             }

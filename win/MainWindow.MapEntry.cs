@@ -552,6 +552,34 @@ public sealed partial class MainWindow
     {
         if (Data is not { } d || d.Problems.Count == 0) return;
         var flyout = new Flyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedLeft };
+        if (d.Doc.Resolved.CheckIncomplete)
+        {
+            var cause = d.Doc.Resolved.Anchors.FirstOrDefault(a => a.Flags.Contains("index_unavailable"))?.Reason;
+            var hint = cause?.Split(':', 2)[0] switch
+            {
+                "SOURCE_CHANGED" => Tr.T("check-source-changed"),
+                "ENGINE_UNAVAILABLE" => Tr.T("code-facts-code-reading-component-installed"),
+                "WORKSPACE_MISMATCH" => Tr.T("code-facts-project-s-code-folder"),
+                "TIMEOUT" => Tr.T("code-facts-reading-code-timed-out"),
+                _ => Tr.T("code-facts-code-couldn-t-be"),
+            };
+            var retry = Kit.Secondary("\uE72C", Tr.T("panels-check-again"), () =>
+            {
+                flyout.Hide();
+                if (Data != d) return;
+                if (Host.Connected) _ = Quietly("refreshRepo");
+                _ = Reload(external: false);
+            });
+            flyout.Content = new Border
+            {
+                Width = 380,
+                Child = Kit.Column(12, Kit.Strong(Tr.T("check-incomplete")), Kit.Hint(hint),
+                    Kit.Disclosure(Tr.T("guide-details"), () => new ScrollViewer { MaxHeight = 240,
+                        Content = Kit.Mono(string.Join("\n", d.Problems.Take(40))) }), retry),
+            };
+            flyout.ShowAt(StProblems);
+            return;
+        }
         // An empty map has nothing to fix; what it needs is drawing.
         if (d.Nodes.Count == 0)
         {

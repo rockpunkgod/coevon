@@ -13,7 +13,7 @@ namespace ArchMap.Model;
 public sealed class AppState
 {
     public List<string> Sel { get; set; } = new();
-    public string View { get; set; } = "graph";
+    public string View { get; set; } = "guide";
     public string Action { get; set; } = "optimize";
     public List<string> Goals { get; set; } = new();
     public string Note { get; set; } = "";
@@ -57,7 +57,7 @@ public sealed class AppState
                 {
                     // The page was renamed when it became the shared to-do list.
                     "changes" => "todo",
-                    "flow" or "graph" or "modules" or "todo" or "tasks" => v,
+                    "guide" or "flow" or "graph" or "modules" or "todo" or "tasks" => v,
                     _ => "graph",
                 };
             if (node["action"]?.ToString() is { Length: > 0 } a) state.Action = a;

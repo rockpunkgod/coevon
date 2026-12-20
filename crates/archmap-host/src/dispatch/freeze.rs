@@ -3,15 +3,43 @@
 use super::Review;
 use crate::project::{Prefs, Project};
 use archmap_infra::i18n::say;
-use archmap_infra::{git, worktree::Worktree};
+use archmap_infra::{map_edit, worktree::Worktree};
 use archmap_runtime::run_host::{MAP_CHECK, TaskHost};
-use std::path::Path;
+use std::{fs, path::Path};
+
+// Git for Windows may check out CRLF even when the reviewed working file used LF.
+// Keep the revision check byte-exact on the original, including for external maps.
+fn matches_review(wt: &Worktree, original: &Path, revision: &str) -> Result<bool, String> {
+    let before = fs::read_to_string(original).map_err(|e| e.to_string())?;
+    if map_edit::revision(original, before.as_bytes())? != revision {
+        return Ok(false);
+    }
+    let checked_out = fs::read_to_string(&wt.map).map_err(|e| e.to_string())?;
+    Ok(checked_out == before
+        || (wt.map.starts_with(&wt.repo)
+            && checked_out.replace("\r\n", "\n") == before.replace("\r\n", "\n")))
+}
 
 impl Review {
     pub fn freeze(&self, p: &Project, prefs: &Prefs, storage: &Path) -> Result<String, String> {
         self.readiness()?;
         let _lock = archmap_infra::board::dispatch_lock(storage, &self.repo)?;
-        let mut current = Self::prepare_source(p, prefs, storage, self.proposal)?;
+        let mut current = match &self.trial {
+            Some(trial) => {
+                // Reapply only the reviewed role settings. Files and dependencies
+                // still have to pass the same independent checks below.
+                let mut local = Prefs::default();
+                for (id, assignment) in &self.assignments {
+                    let choice = self
+                        .choices
+                        .get(id)
+                        .ok_or_else(|| say("dispatch-freeze-roles-have-changed-review", &[]))?;
+                    local.roles.insert(assignment.role.clone(), choice.clone());
+                }
+                trial.prepare(p, &local, storage)?
+            }
+            None => Self::prepare_source(p, prefs, storage, self.proposal)?,
+        };
         if !current.blockers.is_empty() {
             return Err(current.blockers.join("\n"));
         }
@@ -63,7 +91,7 @@ impl Review {
         let save = || {
             if wt.target != self.branch
                 || wt.base != self.base
-                || git::digest_file(&wt.map)? != git::digest_file(&self.map)?
+                || !matches_review(&wt, &self.map, &self.revision)?
             {
                 return Err(say("dispatch-freeze-review-sheet-doesn-t", &[]).to_string());
             }

@@ -294,24 +294,15 @@ impl Worktree {
     ) -> Result<(Vec<u8>, bool), String> {
         self.diff_scope(before, after, None, limit)
     }
-    pub fn diff_scope(
-        &self,
-        before: &str,
-        after: &str,
-        files: Option<&BTreeSet<String>>,
-        limit: usize,
-    ) -> Result<(Vec<u8>, bool), String> {
-        if files.is_some_and(|names| names.is_empty()) {
-            return Ok((Vec::new(), false));
-        }
+    fn diff_command(&self, before: &str, after: &str) -> Result<std::process::Command, String> {
         if [before, after]
             .iter()
             .any(|s| !matches!(s.len(), 40 | 64) || !s.bytes().all(|b| b.is_ascii_hexdigit()))
         {
             return Err(say("worktree-not-valid-git-object", &[]));
         }
-        use std::io::Read;
-        let mut child = git::command()
+        let mut command = git::command();
+        command
             .arg("-C")
             .arg(&self.repo)
             .args([
@@ -324,9 +315,39 @@ impl Worktree {
                 after,
                 "--",
             ])
+            .stderr(std::process::Stdio::null());
+        Ok(command)
+    }
+    /// Stream the same diff as the preview, without its byte limit, straight
+    /// to a caller-created file. No unbounded output crosses the UI transport.
+    pub fn write_diff(&self, output: &fs::File) -> Result<(), String> {
+        let tree = self.tree_object()?;
+        let out = output.try_clone().map_err(|e| e.to_string())?;
+        let status = self
+            .diff_command(&self.base, &tree)?
+            .stdout(out)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !status.success() {
+            return Err("git diff failed".into());
+        }
+        Ok(())
+    }
+    pub fn diff_scope(
+        &self,
+        before: &str,
+        after: &str,
+        files: Option<&BTreeSet<String>>,
+        limit: usize,
+    ) -> Result<(Vec<u8>, bool), String> {
+        use std::io::Read;
+        if files.is_some_and(|names| names.is_empty()) {
+            return Ok((Vec::new(), false));
+        }
+        let mut child = self
+            .diff_command(before, after)?
             .args(files.into_iter().flatten())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
             .spawn()
             .map_err(|e| e.to_string())?;
         let mut buf = vec![];

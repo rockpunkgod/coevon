@@ -218,6 +218,50 @@ fn executable(provider: Provider) -> Result<PathBuf, String> {
     installed(provider, true)
 }
 
+// Keep discovery in the user's install locations. In particular, never run a
+// project-local codex.cmd or an arbitrary executable found in a checkout.
+#[cfg(windows)]
+fn codex_locations(local: &Path, profile: &Path, roaming: Option<&Path>) -> Vec<PathBuf> {
+    let standard = profile.join("AppData/Local");
+    let mut dirs = vec![local];
+    if local != standard {
+        dirs.push(&standard);
+    }
+    let mut candidates: Vec<_> = dirs
+        .iter()
+        .map(|p| p.join("Programs/OpenAI/Codex/bin/codex.exe"))
+        .collect();
+    for dir in dirs {
+        let bin = dir.join("OpenAI/Codex/bin");
+        candidates.push(bin.join("codex.exe"));
+        // The desktop client can leave empty directories from previous versions.
+        let mut builds = Vec::new();
+        for entry in std::fs::read_dir(&bin).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.len() != 16
+                || !name.bytes().all(|b| b.is_ascii_hexdigit())
+                || !entry.file_type().is_ok_and(|kind| kind.is_dir())
+            {
+                continue;
+            }
+            let exe = entry.path().join("codex.exe");
+            if let Ok(meta) = exe.symlink_metadata() {
+                if meta.is_file() {
+                    builds.push((meta.modified().ok(), exe));
+                }
+            }
+        }
+        builds.sort_unstable();
+        candidates.extend(builds.into_iter().rev().map(|(_, path)| path));
+    }
+    // The npm shim is a script. Resolve the native binary directly.
+    if let Some(roaming) = roaming {
+        candidates.push(roaming.join("npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"));
+    }
+    candidates
+}
+
 fn installed(provider: Provider, legacy_search: bool) -> Result<PathBuf, String> {
     #[cfg(windows)]
     {
@@ -226,10 +270,9 @@ fn installed(provider: Provider, legacy_search: bool) -> Result<PathBuf, String>
         let local = known(LocalAppData)?;
         let candidates = match provider {
             Provider::Claude => vec![profile.join(".local/bin/claude.exe")],
-            Provider::Codex => vec![
-                local.join("Programs/OpenAI/Codex/bin/codex.exe"),
-                profile.join("AppData/Local/Programs/OpenAI/Codex/bin/codex.exe"),
-            ],
+            Provider::Codex => {
+                codex_locations(&local, &profile, known(RoamingAppData).ok().as_deref())
+            }
             Provider::Gemini => {
                 let mut all: Vec<_> = legacy_search
                     .then(|| env::var_os("ARCHMAP_GEMINI_EXE"))

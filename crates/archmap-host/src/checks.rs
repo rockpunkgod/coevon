@@ -62,6 +62,7 @@ impl Checks {
         p: &crate::project::Project,
         prefs: &crate::project::Prefs,
         proposal: Option<usize>,
+        trial: Option<crate::dispatch::Trial>,
         wake: Wake,
     ) {
         self.last = None;
@@ -74,12 +75,13 @@ impl Checks {
         self.prepare = Some((key, rx));
         std::thread::spawn(move || {
             let result =
-                crate::project::Project::open_bound(&path, Some(&repo)).and_then(
-                    |p| match proposal {
+                crate::project::Project::open_bound(&path, Some(&repo)).and_then(|p| match trial {
+                    Some(request) => request.prepare(&p, &prefs, &crate::dispatch::task_root()?),
+                    None => match proposal {
                         Some(index) => Review::prepare_proposal(&p, &prefs, index),
                         None => Review::prepare(&p, &prefs),
                     },
-                );
+                });
             let _ = tx.send(result);
             wake.now();
         });

@@ -97,6 +97,7 @@ fn fixture_with(
     let mut inputs = BTreeMap::from([(
         "build".into(),
         StageInput {
+            trial_goal: None,
             map_work: None,
             map_check: false,
             limits: RunLimits::default(),

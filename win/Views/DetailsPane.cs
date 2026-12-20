@@ -351,6 +351,49 @@ public sealed class DetailsPane : UserControl
             text.IsTextSelectionEnabled = true;
             stack.Children.Add(text);
         }
+        if (d.Signals is { } layer && layer.Steps.TryGetValue(id, out var sites))
+        {
+            var signals = Kit.Column(4, Kit.Strong(Tr.T("signals-title")));
+            signals.Margin = new Thickness(0, 12, 0, 0);
+            if (layer.Boundary is { } boundary && sites.Any(n => layer.Checks.ContainsKey(n.Id) || layer.Skipped.Contains(n.Id)))
+                signals.Children.Add(SignalPanel.BoundarySummary(boundary));
+            foreach (var site in sites.OrderByDescending(s => layer.Checks.GetValueOrDefault(s.Id)?.Any(t => t.Failed) == true)
+                .ThenByDescending(s => layer.Checks.ContainsKey(s.Id) || layer.Skipped.Contains(s.Id))
+                .ThenByDescending(s => layer.Values.ContainsKey(s.Id))
+                .ThenByDescending(s => s.Frames.Length).ThenByDescending(s => s.Events.Length).Take(layer.Boundary == null ? 6 : 16))
+            {
+                var at = site.Hits.FirstOrDefault(site.Line);
+                signals.Children.Add(Kit.Ghost(null, $"{site.Name} · {at}", () => host.OpenCodeAt(site.File, at), site.File));
+                if (layer.Checks.ContainsKey(site.Id) || layer.Skipped.Contains(site.Id))
+                    signals.Children.Add(SignalPanel.BoundaryDetails(layer, site));
+                if (site.Missing) signals.Children.Add(Kit.Tone("warn", Tr.T("signals-missing")));
+                if (layer.Values.TryGetValue(site.Id, out var values))
+                    foreach (var sample in values.Take(4)) signals.Children.Add(Kit.Mono(sample.Display));
+                foreach (var group in site.Events.GroupBy(e => (e.Kind, e.Key)).Take(6))
+                {
+                    var e = group.First();
+                    var label = $"{SignalPanel.Kind(e.Kind)} · {e.Key}";
+                    if (e.Kind is "read" or "write")
+                    {
+                        var lines = group.Select(item => item.Line).Distinct().Order().ToArray();
+                        if (lines.Length > 1) label += $"  ×{lines.Length}";
+                        signals.Children.Add(Kit.Ghost(null, label, () => _ = SignalPanel.Show(host, d, e.Key),
+                            $"{site.File} · {string.Join(", ", lines.Take(16))}"));
+                    }
+                    else signals.Children.Add(Kit.Tone(e.Risk ? "warn" : "neutral", label));
+                }
+                foreach (var link in layer.Report.Edges.Where(e => e.From == site.Id).Take(4))
+                {
+                    var target = layer.Nodes[link.To];
+                    signals.Children.Add(Kit.Ghost(null, $"→ {target.Name} · {SignalPanel.Kind(link.Kind)}", () =>
+                    {
+                        if (target.Steps is [var step]) { host.Select(new[] { step }); host.Reveal(step, "graph"); }
+                        else host.OpenCodeAt(target.File, link.Target);
+                    }, link.Label));
+                }
+            }
+            stack.Children.Add(signals);
+        }
         var overview = host.Host.Get<ProjectState>("project")?.MapState?.Overview;
         if (overview != null && overview.GetValueOrDefault(id) is not { Count: > 0 })
         {
@@ -427,6 +470,52 @@ public sealed class DetailsPane : UserControl
             Kit.Ghost("\uE8A7", Tr.T("details-open-in-vs-code"), () => host.OpenCodeAt(file, line)));
         actions.Margin = new Thickness(0, 12, 0, 0);
         stack.Children.Add(actions);
+        if (layer.TryGetProperty("callEvidence", out var checks) && Int(checks, "total") is var total && total > 0)
+        {
+            var title = Tr.T("drill-evidence", ("count", total));
+            var fold = Kit.Disclosure(title, () =>
+            {
+                var list = Kit.Column(12);
+                var entries = checks.GetProperty("entries");
+                foreach (var entry in entries.EnumerateArray())
+                {
+                    var from = entry.GetProperty("from");
+                    var to = entry.GetProperty("to");
+                    var reason = Str(entry, "reason") switch {
+                        "cross_language" => "drill-cross-language",
+                        "rust_macro" => "drill-rust-macro",
+                        "rust_method" => "drill-rust-method",
+                        _ => "drill-rust-module"
+                    };
+                    var added = Str(entry, "via") == "rust_module";
+                    var pair = Str(from, "name") + (added ? " → " : " · ") + Str(to, "name");
+                    var row = Kit.Column(3, Kit.Strong(pair), Kit.Hint(Tr.T(reason)));
+                    void Location(string label, string path, int at)
+                    {
+                        if (path.Length == 0 || at < 1) return;
+                        var text = $"{Tr.T(label)} · {path} · {at}";
+                        var button = Kit.Ghost(null, text, () => host.OpenCodeAt(path, at));
+                        button.Content = Kit.Hint(text);
+                        button.HorizontalAlignment = HorizontalAlignment.Stretch;
+                        button.HorizontalContentAlignment = HorizontalAlignment.Left;
+                        row.Children.Add(button);
+                    }
+                    var site = Int(entry, "line");
+                    Location(site > 0 ? "drill-call-site" : "drill-definition", Str(from, "file"), site > 0 ? site : Int(from, "line"));
+                    Location("drill-definition", Str(to, "file"), Int(to, "line"));
+                    list.Children.Add(row);
+                }
+                if (total > entries.GetArrayLength())
+                    list.Children.Add(Kit.Hint(Tr.T("drill-brief-more", ("more", total - entries.GetArrayLength()))));
+                return list;
+            });
+            if (Int(checks, "unverified") is var pending && pending > 0)
+                fold.Header = Kit.Column(2, Kit.Strong(title), Kit.Hint(Tr.T("drill-unverified", ("count", pending))));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(fold, "FunctionCallEvidence");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(fold, title);
+            fold.Margin = new Thickness(0, 12, 0, 0);
+            stack.Children.Add(fold);
+        }
         if (!layer.TryGetProperty("source", out var source) || source.ValueKind != System.Text.Json.JsonValueKind.Object) return;
         var first = Int(source, "first");
         var lines = source.GetProperty("lines").EnumerateArray().Select((l, i) => $"{first + i,5}  {l.GetString()}").ToList();

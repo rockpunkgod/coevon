@@ -1,9 +1,21 @@
 {
   "schema": 2,
   "project": "Coevon",
-  "summary": "原生 WinUI 3 窗口和 Rust 宿主。核心：不调模型从代码起草第一张地图，下钻到函数和调用，待办合成带范围的单子交给任何 Agent，谁改的改动都实时落到图上，Agent 交来的地图更新逐条审，Agent 通过 MCP 查地图。扩展“严格流程”（默认关）：业务需求和方案、终审派工、冻结到独立工作树、核对红线和测试、逐条验收、合入和撤回。",
+  "summary": "原生 WinUI 3 窗口和 Rust 宿主。打开项目先看功能地图和影响提示，按需自检请求及字段。核心引擎不调模型就能从代码起草地图，下钻到函数和调用，待办合成带范围的单子交给任何 Agent，谁改的改动都实时落到图上，Agent 交来的地图更新逐条审，Agent 通过 MCP 查地图。扩展“严格流程”（默认关）：业务需求和方案、终审派工、冻结到独立工作树、核对红线和测试、逐条验收、合入和撤回。",
   "root": ".",
   "start": "H1",
+  "guideSources": {
+    "files": [
+      "assets/i18n/ar.ftl",
+      "assets/i18n/en.ftl",
+      "assets/i18n/es.ftl",
+      "assets/i18n/fr.ftl",
+      "assets/i18n/ru.ftl",
+      "win/Views/TeamEditor.cs",
+      "win/Views/TeamPage.cs",
+      "win/Views/TeamRuns.cs"
+    ]
+  },
   "team": {
     "roles": [
       {
@@ -90,7 +102,7 @@
         {
           "id": "H2",
           "title": "认出不是自己的代码",
-          "what": "测试、示例、第三方、生成的代码、文档和构建脚本按位置和写法放到一边，只计数不画；git 子模块和单片机厂商目录（Middlewares、CMSIS、*_HAL_Driver）算第三方。",
+          "what": "按文件、函数和测试标记区分测试与业务代码。首图还会排除示例、第三方依赖、生成代码、文档和构建脚本。下钻时将测试调用单独折叠。",
           "code": [
             "crates/archmap-infra/src/first_map/aside.rs"
           ],
@@ -185,8 +197,8 @@
         },
         {
           "id": "H6",
-          "title": "按地图核对的办法核对",
-          "what": "每个代码位置上图前核对一次，整张图再核对，核对不过的步骤连同指向它的东西一起拿掉。",
+          "title": "核对首图上的代码位置",
+          "what": "核对每个步骤能否定位到源码，移除无效步骤及相关连线。首图还保留起草时已读取、未写进步骤的本地文件路径，供功能地图只读核对。",
           "code": [
             "crates/archmap-infra/src/first_map/settle.rs",
             "crates/archmap-infra/src/first_map/mod.rs"
@@ -260,7 +272,7 @@
         {
           "id": "G1",
           "title": "读代码",
-          "what": "按文件缓存符号并维护索引。普通源码文件夹可在没有 Git 时读取，Git 工作区按仓库边界和忽略规则取文件。C 解析器按条件编译分支核对函数边界。整表与分批查询采用相同的类型筛选。索引器崩溃时在私有副本中定位并跳过出错文件。",
+          "what": "按文件缓存符号并维护索引。普通源码文件夹可在没有 Git 时读取，Git 工作区按仓库边界和忽略规则取文件。C 解析器按条件编译分支核对函数边界。整表与分批查询采用相同的类型筛选。索引器崩溃时在私有副本中定位并跳过出错文件。Rust 模块声明、类型和定义可核实时补齐直接调用，记录调用行。跨语言同名或与 Rust 调用语法冲突的候选仅供复查，不据此扩展影响范围。",
           "code": [
             "crates/archmap-host/src/code_facts.rs",
             "crates/archmap-infra/src/facts.rs",
@@ -268,7 +280,9 @@
             "crates/archmap-infra/src/facts/c_family.rs",
             "crates/archmap-infra/src/facts/c_family/conditional.rs",
             "crates/archmap-infra/src/facts/relations.rs",
-            "crates/archmap-infra/src/evidence.rs"
+            "crates/archmap-infra/src/evidence.rs",
+            "crates/archmap-infra/src/facts/rust_calls.rs",
+            "crates/archmap-infra/src/anchors/bind.rs"
           ],
           "anchors": [
             {
@@ -305,6 +319,16 @@
               "id": "a7",
               "kind": "file",
               "file": "crates/archmap-infra/src/evidence.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/facts/rust_calls.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/anchors/bind.rs"
             }
           ]
         },
@@ -326,7 +350,7 @@
         {
           "id": "G3",
           "title": "各层怎么算",
-          "what": "按步骤、段、文件或接口列出函数，区分直接调用与宏、函数指针和注册回调的可能交接。路由跳转按包类型和目标赋值识别。同名函数按地图留存的行号定位，行号失效时提供候选项。",
+          "what": "按步骤、段、文件或接口列出函数，区分直接调用与宏、函数指针和注册回调的可能交接。路由跳转按包类型和目标赋值识别。同名函数按地图留存的行号定位，行号失效时提供候选项。调用关系与语法冲突时保留核对依据，不计入直接调用。",
           "code": [
             "crates/archmap-host/src/drill/layers.rs",
             "crates/archmap-infra/src/facts/handoffs.rs",
@@ -353,12 +377,13 @@
         {
           "id": "G4",
           "title": "下钻的页面",
-          "what": "窗口记住走过的路径，宿主算出最后一层并缓存，改动标在函数上。",
+          "what": "窗口记住走过的路径，宿主算出最后一层并缓存，改动标在函数上。在函数详情展开调用依据，查看补齐的调用、未计入的候选及两端源码位置。",
           "code": [
             "crates/archmap-host/src/drill/mod.rs",
             "crates/archmap-host/src/drill/marks.rs",
             "win/Views/DrillView.cs",
-            "win/MainWindow.Drill.cs"
+            "win/MainWindow.Drill.cs",
+            "win/Views/DetailsPane.cs"
           ],
           "anchors": [
             {
@@ -380,6 +405,437 @@
               "id": "a4",
               "kind": "file",
               "file": "win/MainWindow.Drill.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/DetailsPane.cs"
+            }
+          ]
+        },
+        {
+          "id": "G5",
+          "title": "功能地图和影响提示",
+          "what": "沿页面、组件、转导出和请求追踪影响。区分路由注册、单个接口和共享组件。可筛选已选功能或受影响的功能，下钻看依据及源码。共享文件在所有相关功能都选中后才允许修改。",
+          "code": [
+            "crates/archmap-infra/src/guide/mod.rs",
+            "crates/archmap-infra/src/guide/web.rs",
+            "crates/archmap-infra/src/guide/web/mounts.rs",
+            "win/Model/Guide.cs",
+            "win/Views/GuideView.cs",
+            "win/Views/GuideView.Actions.cs",
+            "crates/archmap-infra/src/guide/web/aliases.rs",
+            "crates/archmap-infra/src/guide/web/bindings.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/mod.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/web.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/web/mounts.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "win/Model/Guide.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/GuideView.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Views/GuideView.Actions.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/web/aliases.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/web/bindings.rs"
+            }
+          ]
+        },
+        {
+          "id": "G6",
+          "title": "项目自检",
+          "what": "只读核对桌面请求名、字段和可确定的类型，对照网页请求与接口，检查界面翻译的语法、漏译和占位符。确定的错误和需要复查的线索分开列出。单列未见桌面调用的接口和首图覆盖缺口。可搜索、展开定位、重新检查。把报错里的文件和行号与本项目核对，列出引用文件的步骤，不运行项目或解锁文件。",
+          "code": [
+            "crates/archmap-infra/src/guide/diagnostics.rs",
+            "crates/archmap-infra/src/guide/diagnostics/client.rs",
+            "crates/archmap-infra/src/guide/diagnostics/server.rs",
+            "crates/archmap-cli/src/main.rs",
+            "win/Views/GuideView.Diagnostics.cs",
+            "crates/archmap-infra/src/guide/sources.rs",
+            "crates/archmap-infra/src/guide/diagnostics/fluent.rs",
+            "crates/archmap-infra/src/guide/trace.rs",
+            "win/Views/GuideView.Trace.cs",
+            "win/MainWindow.xaml.cs",
+            "win/Model/Engine.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/diagnostics.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/diagnostics/client.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/diagnostics/server.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/main.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Views/GuideView.Diagnostics.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/sources.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/diagnostics/fluent.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/trace.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "win/Views/GuideView.Trace.cs"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "win/MainWindow.xaml.cs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "win/Model/Engine.cs"
+            }
+          ]
+        },
+        {
+          "id": "G7",
+          "title": "从现象定位和检查变更",
+          "what": "从调用栈、接口、按钮文案或所选步骤查找链路。把近期变更、可能漏改的文件、共享读写和结构风险标到全图，虚线表示需要核对的关系。",
+          "code": [
+            "crates/archmap-infra/src/guide/signals/mod.rs",
+            "crates/archmap-infra/src/guide/signals/scan.rs",
+            "crates/archmap-infra/src/guide/signals/history.rs",
+            "crates/archmap-infra/src/guide/signals/tests.rs",
+            "win/Model/Signals.cs",
+            "win/Views/SignalPanel.cs",
+            "win/Views/GraphView.Signals.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/mod.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/scan.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/history.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/tests.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "win/Model/Signals.cs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "win/Views/SignalPanel.cs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "win/Views/GraphView.Signals.cs"
+            }
+          ]
+        },
+        {
+          "id": "G8",
+          "title": "在隔离副本采样",
+          "what": "确认后在临时 Git 工作树中运行复现脚本，记录选中函数的输入、返回值或异常。运行结束后清理副本，采样只留在当前窗口。",
+          "code": [
+            "crates/archmap-infra/src/guide/signals/probe.rs",
+            "crates/archmap-infra/src/guide/signals/probe.py",
+            "crates/archmap-infra/src/guide/signals/probe.js",
+            "crates/archmap-infra/src/guide/signals/javascript.rs",
+            "packaging/windows/signals-smoke.ps1"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/probe.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/probe.py"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/probe.js"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/javascript.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "packaging/windows/signals-smoke.ps1"
+            }
+          ]
+        },
+        {
+          "id": "G9",
+          "title": "先找入口，再查影响和源码",
+          "what": "entry 读地图，blast 汇总相邻步骤、共享文件和索引中的引用候选，slice 按行读源码。同名定义和引用可翻页，指定文件后优先核对组件和接口。过期引用保留位置，隐藏旧行号和可改标记。索引按内容复用本机解析结果，C 函数位置沿用地图的条件编译恢复规则。查询结果按字节限长，不授予写入权限。",
+          "code": [
+            "crates/archmap-cli/src/quick/mod.rs",
+            "crates/archmap-cli/src/quick/blast.rs",
+            "crates/archmap-cli/src/quick/slice.rs",
+            "crates/archmap-infra/src/guide/index.rs",
+            "crates/archmap-infra/src/guide/index/symbols.rs",
+            "crates/archmap-infra/src/lib.rs",
+            "crates/archmap-cli/tests/light.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/quick/mod.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/quick/blast.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/quick/slice.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/index.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/index/symbols.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/lib.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-cli/tests/light.rs"
+            }
+          ]
+        },
+        {
+          "id": "G10",
+          "title": "框选链路，自动测试边界值",
+          "what": "在全图按住 Shift 框选步骤。Agent 和本地规则为 Python、Node.js、C/C++ 和 Rust 生成边界用例，隔离运行并清理工作树。点失败节点核对输入、预期和实测值，可追查 IIO 换算的符号、溢出和除零问题。",
+          "code": [
+            "crates/archmap-infra/src/guide/signals/boundary/mod.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/plan.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/agent.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/assertions.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/runner.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/run.py",
+            "crates/archmap-infra/src/guide/signals/boundary/run.cjs",
+            "crates/archmap-infra/src/guide/signals/boundary/tests.rs",
+            "crates/archmap-infra/src/guide/signals/isolated.rs",
+            "win/Model/Boundary.cs",
+            "win/Views/SignalPanel.Boundary.cs",
+            "win/Views/SelectionBar.cs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/mod.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/signature.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/harness.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/compile.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/checked.h",
+            "crates/archmap-infra/src/guide/signals/boundary/native/run.c.in",
+            "crates/archmap-infra/src/guide/signals/boundary/native/run.rs.in",
+            "crates/archmap-infra/src/guide/signals/boundary/native/iio.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/iio.h",
+            "crates/archmap-infra/src/guide/signals/boundary/native/kunit.rs",
+            "crates/archmap-infra/src/guide/signals/boundary/native/tests.rs",
+            "tests/native_boundary_smoke.py"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/mod.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/plan.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/agent.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/assertions.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/runner.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/run.py"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/run.cjs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/tests.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/isolated.rs"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "win/Model/Boundary.cs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "win/Views/SignalPanel.Boundary.cs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "win/Views/SelectionBar.cs"
+            },
+            {
+              "id": "a13",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/mod.rs"
+            },
+            {
+              "id": "a14",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/signature.rs"
+            },
+            {
+              "id": "a15",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/harness.rs"
+            },
+            {
+              "id": "a16",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/compile.rs"
+            },
+            {
+              "id": "a17",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/checked.h"
+            },
+            {
+              "id": "a18",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/run.c.in"
+            },
+            {
+              "id": "a19",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/run.rs.in"
+            },
+            {
+              "id": "a20",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/iio.rs"
+            },
+            {
+              "id": "a21",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/iio.h"
+            },
+            {
+              "id": "a22",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/kunit.rs"
+            },
+            {
+              "id": "a23",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/guide/signals/boundary/native/tests.rs"
+            },
+            {
+              "id": "a24",
+              "kind": "file",
+              "file": "tests/native_boundary_smoke.py"
             }
           ]
         }
@@ -502,15 +958,96 @@
         {
           "id": "J5",
           "title": "Agent 用的 MCP 工具",
-          "what": "Agent 自己查一步里的函数、谁调用谁、工作区改到了哪些步骤，或者起一张草图。",
+          "what": "Agent 可查询函数、调用关系和工作区改动，从报错定位代码或生成首图。精简模式只提供 coevon_query 与 coevon_check，完整模式保留原有工具和任务协作。",
           "code": [
-            "crates/archmap-cli/src/mcp.rs"
+            "crates/archmap-cli/src/mcp.rs",
+            "crates/archmap-cli/src/connect.rs",
+            "win/Views/GuideView.Editors.cs"
           ],
           "anchors": [
             {
               "id": "a1",
               "kind": "file",
               "file": "crates/archmap-cli/src/mcp.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/connect.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/Views/GuideView.Editors.cs"
+            }
+          ]
+        },
+        {
+          "id": "J6",
+          "title": "给 AI 工具配置项目指引和编辑范围",
+          "what": "init --agents 只给本项目接入短指令，按需启用精简 MCP。用户确认后，按选中的功能限制 Codex 补丁和 Claude Code 直接编辑。检查本地保存的地图版本与文件，越界拒绝整次编辑。终端写入仍需独立验收。",
+          "code": [
+            "crates/archmap-cli/src/setup/mod.rs",
+            "crates/archmap-cli/src/setup/plan.rs",
+            "crates/archmap-cli/src/setup/managed.rs",
+            "crates/archmap-cli/src/setup/mcp.rs",
+            "crates/archmap-cli/src/setup/rules.md",
+            "crates/archmap-cli/src/guard.rs",
+            "crates/archmap-cli/src/connect.rs",
+            "crates/archmap-infra/src/scope.rs",
+            "win/Views/GuideView.Editors.cs",
+            "packaging/windows/feature-map-smoke.ps1"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/setup/mod.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/setup/plan.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/setup/managed.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/setup/mcp.rs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/setup/rules.md"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/guard.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/connect.rs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/scope.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "win/Views/GuideView.Editors.cs"
+            },
+            {
+              "id": "a10",
+              "kind": "file",
+              "file": "packaging/windows/feature-map-smoke.ps1"
             }
           ]
         }
@@ -785,12 +1322,15 @@
         {
           "id": "E4",
           "title": "在窗口里建地图、补地图",
-          "what": "没有地图的仓库可以在窗口里建：宿主在程序数据目录里起一份草稿（项目名、仓库、从配置导入的接口模块），不往仓库里写文件，再把“画架构地图”加入待办；Agent 按建图方法和本机扫描线索画完，作为外置地图更新给人审。核对报出地图和代码对不上时，“补地图”只派这些步骤。改了地图的任务都自动带地图核对。",
+          "what": "没有地图时，宿主在程序数据目录里起草，把“画架构地图”加入待办。Agent 按建图方法和扫描线索画图，交给用户审核。补图只派核对发现有问题的步骤。读取代码失败时显示一次“地图核对未完成”，可以重新核对，期间不会派出补图任务。改了地图的任务自动核对地图。",
           "code": [
             "crates/archmap-host/src/project/maps.rs",
             "crates/archmap-runtime/src/run_host/map_work.rs",
             "win/MainWindow.MapEntry.cs",
-            "win/Views/TodoPage.cs"
+            "win/Views/TodoPage.cs",
+            "crates/archmap-infra/src/anchors.rs",
+            "crates/archmap-infra/src/check.rs",
+            "crates/archmap-cli/src/publishing.rs"
           ],
           "anchors": [
             {
@@ -812,6 +1352,21 @@
               "id": "a4",
               "kind": "file",
               "file": "win/Views/TodoPage.cs"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/anchors.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-infra/src/check.rs"
+            },
+            {
+              "id": "a7",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/publishing.rs"
             }
           ]
         }
@@ -826,13 +1381,14 @@
         {
           "id": "F1",
           "title": "Coevon MCP 服务",
-          "what": "Rust CLI 用 stdio JSON-RPC 提供 Coevon MCP 服务与外部客户端接入配置（mcp-config），支持 Claude Code、Codex 和 Cursor 读写同一张地图。只读模式（验收阶段）仅开放 where、impact、owners、criteria；读写模式额外开放 claim、progress、question、proposal、test_result、module_evidence，事件按地图隔离存入工作区外事件库（ARCHMAP_ACTIVITY_ROOT），Codex 沙箱回合由桌面宿主转发持久化。",
+          "what": "Rust CLI 提供固定工作区的 MCP 服务和连接配置。精简模式只接受入口、影响、代码切片和静态自检。已有只读连接和可写任务工具保留原协议，任务事件按地图存到工作区外。",
           "code": [
             "scripts/map_mcp.py",
             "scripts/map_activity.py",
             "scripts/archmap.py",
             "crates/archmap-cli/src/mcp.rs",
-            "crates/archmap-host/src/activity_work.rs"
+            "crates/archmap-host/src/activity_work.rs",
+            "crates/archmap-cli/src/quick/mcp.rs"
           ],
           "anchors": [
             {
@@ -859,6 +1415,11 @@
               "id": "a5",
               "kind": "file",
               "file": "crates/archmap-host/src/activity_work.rs"
+            },
+            {
+              "id": "a6",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/quick/mcp.rs"
             }
           ],
           "settings": [
@@ -955,7 +1516,7 @@
         {
           "id": "F3",
           "title": "并行任务看板",
-          "what": "窗口上方的动态条显示运行中的任务、用时、当前动作和停止按钮，没有需要处理的任务时自动收起。任务中心按进行中、等你处理和已结束分组。活动流显示命令、文件、工具、结果和用时，并标明来自宿主、Git、编译器、人工还是 Agent 自报；原始数据需要点开才显示。工作区 Agent 页列出包括外部 Agent 在内的活动，不会把自报当作已核实的信息。下方显示核对过的 Git 状态，核对失败时不会显示为干净。",
+          "what": "窗口上方的动态条显示运行中的任务、用时、当前动作和停止按钮，没有需要处理的任务时自动收起。任务中心按进行中、等你处理和已结束分组。活动流显示命令、文件、工具、结果和用时，并标明来自宿主、Git、编译器、人工还是 Agent 自报；原始数据需要点开才显示。工作区 Agent 页列出包括外部 Agent 在内的活动，不会把自报当作已核实的信息。底栏显示核对过的 Git 状态，逐个统计新增目录里的未跟踪文件。核对失败时不会显示为干净。",
           "code": [
             "scripts/worktask.py",
             "win/Model/MapOverlay.cs",
@@ -1042,7 +1603,7 @@
         {
           "id": "F4",
           "title": "窗口连接任务宿主",
-          "what": "窗口启动 archmap-host，双方通过标准输入输出逐行交换 JSON。待办、终审、任务、合入、对话和归类的规则与保存都由宿主负责，窗口只显示状态、转达操作。宿主只在内容变化时发送状态。任务操作带任务和轮次，其他重要确认带内容摘要、快照或差异标记，内容变化后会拒绝旧的确认。窗口关闭或崩溃时，宿主先停止正在运行的工作再退出。宿主断开时，窗口会说明并提供重新连接；某一页出错时，窗口会记录并提示，不会退出。",
+          "what": "窗口启动 coevon-host，双方通过标准输入输出逐行交换 JSON。待办、终审、任务、合入、对话和归类的规则与保存都由宿主负责，窗口只显示状态、转达操作。宿主只在内容变化时发送状态。任务操作带任务和轮次，其他重要确认带内容摘要、快照或差异标记，内容变化后会拒绝旧的确认。窗口关闭或崩溃时，宿主先停止正在运行的工作再退出。宿主断开时，窗口会说明并提供重新连接；某一页出错时，窗口会记录并提示，不会退出。",
           "code": [
             "win/Model/HostClient.cs",
             "win/Model/HostTypes.cs",
@@ -1242,7 +1803,7 @@
         {
           "id": "A3",
           "title": "派工前预演与圈定范围",
-          "what": "生成终审单时，核对条目涉及的步骤、文件和角色、已批准的地图差异，以及其他任务占用的范围。有冲突时，写明是哪个任务占用了哪些步骤或文件，并阻止派工。确认前会再次核对。完整的影响分析由 CLI 的 preview 提供。",
+          "what": "生成终审单时，核对条目涉及的步骤、文件和角色、已批准的地图差异，以及其他任务占用的范围。有冲突时，写明是哪个任务占用了哪些步骤或文件，并阻止派工。确认前会再次核对。CLI 的 preview 给出调用依据，--summary 保留文件、冲突和每个函数的检查缺口。试运行按当次点选单独核定文件。其他功能仍在使用的共享文件保持锁定。",
           "code": [
             "scripts/map_runtime.py",
             "scripts/worktask.py",
@@ -1251,7 +1812,8 @@
             "crates/archmap-host/src/dispatch/scope.rs",
             "crates/archmap-infra/src/preview.rs",
             "crates/archmap-cli/src/task.rs",
-            "crates/archmap-infra/src/proposal/approval.rs"
+            "crates/archmap-infra/src/proposal/approval.rs",
+            "crates/archmap-host/src/dispatch/trial.rs"
           ],
           "anchors": [
             {
@@ -1293,6 +1855,11 @@
               "id": "a8",
               "kind": "file",
               "file": "crates/archmap-infra/src/proposal/approval.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-host/src/dispatch/trial.rs"
             }
           ]
         },
@@ -1418,7 +1985,7 @@
         {
           "id": "B3",
           "title": "核对本次交付",
-          "what": "任务中心先说明现在的状态和下一步，再显示红线、差异、交付单、测试和验收证据。下一步规则由宿主按任务状态机给出。人工验收要勾选已核对差异并写明理由，只对看到的那份内容有效。全部通过并核验回执后，用户审阅合入内容、填写说明并确认，才会提交和快进合入；外置地图要单独确认。",
+          "what": "任务中心先说明现在的状态和下一步，再显示红线、差异、交付单、测试和验收证据。下一步规则由宿主按任务状态机给出。人工验收要勾选已核对差异并写明理由，只对看到的那份内容有效。全部通过并核验回执后，用户审阅合入内容、填写说明并确认，才会提交和快进合入；外置地图要单独确认。验收单列出越界文件、执行者说明及可核对的测试结果。详情保留副本路径与完整差异。",
           "code": [
             "win/Views/TasksPage.cs",
             "win/Ui/DiffView.cs",
@@ -1429,7 +1996,11 @@
             "crates/archmap-runtime/src/integration.rs",
             "crates/archmap-runtime/src/run_host/integrate.rs",
             "crates/archmap-infra/src/worktree/external.rs",
-            "crates/archmap-runtime/src/run_host/worktask.rs"
+            "crates/archmap-runtime/src/run_host/worktask.rs",
+            "win/Views/TasksPage.Acceptance.cs",
+            "crates/archmap-runtime/src/run_host/redlines.rs",
+            "crates/archmap-host/src/task_view.rs",
+            "win/Ui/SectionList.cs"
           ],
           "anchors": [
             {
@@ -1481,6 +2052,26 @@
               "id": "a10",
               "kind": "file",
               "file": "crates/archmap-runtime/src/run_host/worktask.rs"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "win/Views/TasksPage.Acceptance.cs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "crates/archmap-runtime/src/run_host/redlines.rs"
+            },
+            {
+              "id": "a13",
+              "kind": "file",
+              "file": "crates/archmap-host/src/task_view.rs"
+            },
+            {
+              "id": "a14",
+              "kind": "file",
+              "file": "win/Ui/SectionList.cs"
             }
           ]
         },
@@ -2140,7 +2731,7 @@
         {
           "id": "M1",
           "title": "界面文字和语言",
-          "what": "窗口和后台服务读同一份 Fluent 文字表，中文是原文，另有英、阿、法、俄、西五种（联合国六种语言）；在“更多 › 语言”里切换，马上生效，下次照旧；阿拉伯文整个窗口从右往左，地图画布仍从左往右；数量按各语言的单复数，日期和用量按各语言的写法；地图本身的文字不翻译，Agent 按界面语言回复。",
+          "what": "窗口和后台服务共用六种语言的 Fluent 文字表。后台用到一种语言时才解析它。切换语言后立即生效，阿拉伯文窗口从右向左，地图画布方向不变。地图内容保留原文，Agent 按界面语言回复。",
           "code": [
             "crates/archmap-infra/src/i18n.rs",
             "win/Ui/Tr.cs",
@@ -2175,6 +2766,61 @@
   ],
   "modules": [],
   "links": [
+    {
+      "from": "H7",
+      "to": "G5",
+      "label": "打开新地图时显示功能和影响"
+    },
+    {
+      "from": "G5",
+      "to": "A3",
+      "label": "试运行时交接所选功能、文件和目标"
+    },
+    {
+      "from": "J5",
+      "to": "G6",
+      "label": "只读调用项目自检"
+    },
+    {
+      "from": "G5",
+      "to": "G7",
+      "label": "从功能地图发起排障"
+    },
+    {
+      "from": "G6",
+      "to": "G7",
+      "label": "按报错位置标出调用栈"
+    },
+    {
+      "from": "J5",
+      "to": "G7",
+      "label": "只读查询排障线索"
+    },
+    {
+      "from": "G7",
+      "to": "G8",
+      "label": "选中函数并确认隔离运行"
+    },
+    {
+      "from": "G5",
+      "to": "J6",
+      "label": "确认项目指引和选定的可改范围"
+    },
+    {
+      "from": "J6",
+      "to": "G9",
+      "label": "建立索引并试查入口"
+    },
+    {
+      "from": "F1",
+      "to": "G9",
+      "label": "只读工具复用短查询"
+    },
+    {
+      "from": "F1",
+      "to": "G6",
+      "label": "只读工具汇总自检问题"
+    },
     {
       "from": "A2",
       "to": "B1",
@@ -2294,6 +2940,11 @@
       "from": "F4",
       "to": "F3",
       "label": "任务状态和动作显示在窗口"
+    },
+    {
+      "from": "G7",
+      "to": "G10",
+      "label": "框选可疑链路并运行边界测试"
     }
   ],
   "history": [
@@ -2690,6 +3341,131 @@
       ],
       "note": "按文件清单核对首图覆盖，补全条件编译函数和路由交接。按文件索引符号，保留同名函数的定义行，支持无 Git 的普通目录。",
       "rev": "43d4297",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 15:38",
+      "ids": [
+        "H1",
+        "H2",
+        "H5",
+        "H6",
+        "H7",
+        "G1",
+        "G3",
+        "G4",
+        "G5",
+        "G6",
+        "J5",
+        "F1",
+        "F4",
+        "A3",
+        "M1"
+      ],
+      "note": "用 Coevon 自检桌面请求、网页接口和翻译，区分有源码依据的调用与待确认的线索。修复首图遗漏、测试分组、影响范围误报和预演重复扫描。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 16:12",
+      "ids": [
+        "G6",
+        "J5",
+        "F1",
+        "F3",
+        "F4",
+        "K1",
+        "M1"
+      ],
+      "note": "修复桌面请求外层字段改名后自检漏报、快速启动时自检弹窗未打开、未跟踪目录计数偏低。在窗口、CLI 和只读 MCP 中从报错定位项目文件和行号，支持返回原来的自检结果。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 16:27",
+      "ids": [
+        "E4",
+        "F4",
+        "J4",
+        "K1",
+        "M1"
+      ],
+      "note": "一次代码读取失败只报一次核对未完成，保留未验证的位置和其他独立问题。阻止误派补图任务，支持在窗口里重试。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 16:32",
+      "ids": [
+        "H6",
+        "G6",
+        "M1"
+      ],
+      "note": "首图保留翻译文件供只读检查。自维护地图补齐团队窗口和多语言文案的检查范围，复制源码到没有 Git 的文件夹仍可核对。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 16:51",
+      "ids": [
+        "G5",
+        "G6",
+        "G7",
+        "G8",
+        "J5"
+      ],
+      "note": "支持从报错、路由和文案定位业务链路。在全图显示 Git 热区、共变提醒、共享读写、隐式契约和结构风险。在隔离副本运行 Python 或 Node.js 复现脚本并回看采样。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 17:35",
+      "ids": [
+        "G7",
+        "G8",
+        "G10"
+      ],
+      "note": "增加无需复现脚本的边界测试。在临时副本里测试所选函数，把失败用例和预期来源标回图上，结束后自动清理。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 17:42",
+      "ids": [
+        "G9",
+        "J6",
+        "G5",
+        "G6",
+        "G7",
+        "H7",
+        "J5",
+        "F1",
+        "E2",
+        "M1"
+      ],
+      "note": "新增入口、影响和行级源码短查询，复用增量索引。Windows 可配置项目指引、直接编辑范围和两工具只读 MCP。地图变化后需重新确认范围。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 18:07",
+      "ids": [
+        "G1",
+        "G9",
+        "J6",
+        "E2"
+      ],
+      "note": "按标题定位步骤入口，重名定义按页核对，保留可追溯的页面和接口关系。C 索引复用条件编译恢复，修正大写函数与 if 的识别。Windows 文件短暂被占用时核对原文再重试保存。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 18:33",
+      "ids": [
+        "G9",
+        "J6"
+      ],
+      "note": "修复大量引用翻页时只返回前一批文件的问题。按页核对文件和授权，过期引用保留位置并隐藏行号和可改标记。Windows 实测配置、解除保护和移除项目指引。",
+      "by": "Codex"
+    },
+    {
+      "at": "2026-12-20 19:26",
+      "ids": [
+        "G10"
+      ],
+      "note": "支持 C/C++ 与 Rust 整数边界测试，按 IIO 换算和已有断言核对结果，区分数值偏差与保护检查。",
       "by": "Codex"
     }
   ]

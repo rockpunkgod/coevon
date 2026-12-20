@@ -36,6 +36,11 @@ impl Host {
             .env("ARCHMAP_LEGACY_DATA_DIR", root.join("legacy"));
         // A test's own settings come last, so they win.
         for (key, value) in extra {
+            if *key == "ARCHMAP_CBM" {
+                // The current name takes precedence over the legacy override.
+                // A configured workstation must not mask a missing-reader test.
+                command.env_remove("COEVON_CBM");
+            }
             command.env(key, value);
         }
         let mut child = command
@@ -158,6 +163,126 @@ fn project(root: &Path) -> std::path::PathBuf {
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-qm", "base"]);
     map
+}
+
+#[test]
+fn discovered_pages_need_confirmation_and_stay_independent_after_draft_review() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let baseline = project(&root);
+    let repo = baseline.parent().unwrap().parent().unwrap();
+    let src = repo.join("src");
+    let page = "export default function Orders(){return fetch('/orders')}";
+    fs::create_dir_all(src.join("app/orders")).unwrap();
+    fs::write(src.join("app/orders/page.tsx"), page).unwrap();
+    fs::write(
+        src.join("private.py"),
+        "@app.get('/private')\ndef private(): pass",
+    )
+    .unwrap();
+    git(repo, &["add", "src/app/orders/page.tsx"]);
+    git(repo, &["commit", "-qm", "one new page"]);
+    let map = root.join("external.json");
+    let original = json!({"schema":2,"project":"Shop","repo":repo,"root":"src",
+        "draft":{"by":"code","unreviewed":["A"]},"retired":{"feature-1":{}},
+        "stages":[{"id":"A","name":"Checkout","nodes":[
+            {"id":"A1","title":"Checkout","what":"Checkout","code":["a.py:a","b.py:b"]}]}]});
+    fs::write(&map, original.to_string()).unwrap();
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map":map,"repo":repo}))
+        .unwrap();
+    let p = &host.state["project"];
+    let add = json!({"map":p["map"],"repo":p["repo"],"revision":p["revision"],
+        "file":"src/app/orders/page.tsx","name":"Orders page"});
+    for (field, value) in [
+        ("file", "src/private.py"),
+        ("file", "src/a.py"),
+        ("file", "src/../docs/arch-map.json"),
+        ("map", "elsewhere"),
+        ("repo", "another"),
+        ("name", " "),
+        ("revision", "outdated"),
+    ] {
+        let mut invalid = add.clone();
+        invalid[field] = json!(value);
+        assert!(host.call("addFeature", invalid).is_err(), "{field}={value}");
+    }
+    assert_eq!(fs::read_to_string(&map).unwrap(), original.to_string());
+    host.call("addFeature", add.clone()).unwrap();
+    host.until("added file anchor", |h| {
+        h.state["project"]["revision"] != add["revision"]
+    });
+    let read = || serde_json::from_slice::<Value>(&fs::read(&map).unwrap()).unwrap();
+    let saved = read();
+    assert_eq!(saved["modules"][0]["id"], "feature-2");
+    assert_eq!(saved["modules"][0]["code"], json!(["app/orders/page.tsx"]));
+    assert_eq!(saved["modules"][0]["anchors"][0]["file"], add["file"]);
+    assert_eq!(saved["stages"], original["stages"]);
+    assert!(host.call("addFeature", add).is_err());
+    assert_eq!(read(), saved);
+    assert!(host.state["review"].is_null());
+    host.call("reviewDraft", json!({})).unwrap();
+    host.until("reviewed", |h| {
+        h.state["project"]["mapState"].get("draft").is_none()
+    });
+    let reviewed = read();
+    assert_eq!(reviewed["guideGrouping"], "web-files");
+    let p = &host.state["project"];
+    let request = json!({"map":p["map"],"repo":p["repo"],"revision":p["revision"],
+        "groups":["module:feature-2"],"files":["src/app/orders/page.tsx"],"note":"Change receipt wording"});
+    host.call("prepareTrial", request.clone()).unwrap();
+    host.until("only the pinned page", |h| h.state["review"].is_object());
+    assert_eq!(host.state["review"]["roles"][0]["files"], request["files"]);
+    assert_eq!(
+        fs::read_to_string(src.join("app/orders/page.tsx")).unwrap(),
+        page
+    );
+    assert_eq!(git(repo, &["status", "--porcelain"]), "?? src/private.py");
+}
+
+#[test]
+fn a_trial_uses_the_visible_selection_without_replacing_a_pending_review() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let map = project(&root);
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map":map})).unwrap();
+    host.call("addTodos", json!({"steps":["A2"]})).unwrap();
+    let saved = host.state["todos"]["items"].clone();
+    let p = &host.state["project"];
+    let request = json!({"map":p["map"],"repo":p["repo"],"revision":p["revision"],
+        "groups":["stage:A"],"files":["src/a.py","src/b.py"],"note":"Check the order count"});
+    host.call("prepareTrial", request.clone()).unwrap();
+    host.until("trial review", |h| h.state["review"].is_object());
+    let review = host.state["review"].clone();
+    assert_eq!(review["trial"], true);
+    assert_eq!(review["trialGroups"], json!(["stage:A"]));
+    assert_eq!(review["entries"][0]["note"], "Check the order count");
+    assert_eq!(review["roles"][0]["files"], request["files"]);
+    assert!(
+        review["roles"][0]["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("其他文件全部锁定")
+    );
+    assert!(host.call("prepareTrial", request.clone()).is_err());
+    assert_eq!(host.state["review"]["revision"], review["revision"]);
+    let role = &review["roles"][0];
+    host.call(
+        "setRole",
+        json!({"role":role["id"],"field":"model","value":"trial-only"}),
+    )
+    .unwrap();
+    assert_eq!(
+        host.state["review"]["roles"][0]["setting"]["model"],
+        "trial-only"
+    );
+    host.call("closeReview", json!({})).unwrap();
+    assert_eq!(host.state["todos"]["items"], saved);
+    host.call("prepareTrial", request).unwrap();
+    host.until("next trial review", |h| h.state["review"].is_object());
+    assert_eq!(host.state["review"]["roles"][0]["setting"], role["setting"]);
+    host.call("closeReview", json!({})).unwrap();
 }
 
 #[test]
@@ -790,6 +915,32 @@ fn picking_a_project_reuses_its_map_and_failed_reads_keep_the_current_project() 
 }
 
 #[test]
+fn missing_reader_does_not_create_a_map_repair_task() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let map = project(&root);
+    let mut doc: Value = serde_json::from_slice(&fs::read(&map).unwrap()).unwrap();
+    for (i, name) in ["a", "b"].iter().enumerate() {
+        doc["stages"][0]["nodes"][i]["anchors"] = json!([{
+            "id":"a1","file":format!("src/{name}.py"),"kind":"symbol","symbol":name
+        }]);
+    }
+    fs::write(&map, doc.to_string()).unwrap();
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("absent.exe"))]);
+    host.call("openProject", json!({"map":map})).unwrap();
+    let state = &host.state["project"]["mapState"];
+    assert_eq!(state["checkIncomplete"], true);
+    assert_eq!(state["problems"], 0);
+    let before = host.state["todos"].clone();
+    assert!(
+        host.call("fixMap", json!({}))
+            .unwrap_err()
+            .contains("未能完成地图核对")
+    );
+    assert_eq!(host.state["todos"], before);
+}
+
+#[test]
 fn fix_map_uses_current_code_and_keeps_its_step_scope_across_reopen() {
     let tmp = tempfile::tempdir().unwrap();
     let root = dunce(tmp.path());
@@ -1206,6 +1357,14 @@ fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
     );
     host.call("taskDiff", json!({})).unwrap();
     let stamp = host.state["task"]["stamp"].clone();
+    assert!(
+        host.call("exportTaskDiff", json!({"seen":{"task":id,"attempt":2}}))
+            .is_err()
+    );
+    let saved = host.call("exportTaskDiff", json!({"seen":seen})).unwrap();
+    let file = Path::new(saved["file"].as_str().unwrap());
+    assert_eq!(file.parent(), Some(folder));
+    assert_eq!(fs::read(file).unwrap(), work.diff(1024 * 1024).unwrap().0);
     host.call("runTask", json!({"seen":seen,"run":{"action":"manual","stage":"backend","reason":"已核对交付",
         "passed":true,"stamp":stamp,"items":[{"key":"1","verdict":"unverifiable","reason":"需现场确认"}]}})).unwrap();
     host.until("stage verdict", |h| {
@@ -1489,9 +1648,10 @@ fn going_below_the_map_names_the_path_and_says_plainly_when_code_cannot_be_read(
     assert!(host.call("drill", json!({"path": too_long})).is_err());
 }
 
-/// The code engine that ships with the program, when this machine has it: the one the build verified, or ARCHMAP_CBM.
+/// The code engine that ships with the program, when this machine has it.
 fn engine() -> Option<std::path::PathBuf> {
-    std::env::var_os("ARCHMAP_CBM")
+    std::env::var_os("COEVON_CBM").filter(|p|!p.is_empty())
+        .or_else(|| std::env::var_os("ARCHMAP_CBM"))
         .map(Into::into)
         .or_else(|| {
             Some(

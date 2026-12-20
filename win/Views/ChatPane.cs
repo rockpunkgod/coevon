@@ -260,6 +260,8 @@ public sealed partial class ChatPane : UserControl
         scopeFlyout.Content = new Border { MaxWidth = 380, MaxHeight = 480, Child = Kit.Scroll(lines, new Thickness(0, 0, 12, 0)) };
     }
 
+    public bool HasDraft => sending || input.Text.Length > 0;
+
     public void SaveDraft()
     {
         draftTimer.Stop();
@@ -743,7 +745,7 @@ public sealed partial class ChatPane : UserControl
             var targets = Kit.Wrap();
             foreach (var id in work.Targets)
             {
-                var at = Kit.Ghost("\uE707", id, () => { shell.Select([id]); shell.Reveal(id, "graph"); }, Tr.T("chat-find-on-map", ("id", id)));
+                var at = Kit.Ghost("\uE707", id, () => { shell.Select(new[] { id }); shell.Reveal(id, "graph"); }, Tr.T("chat-find-on-map", ("id", id)));
                 at.IsEnabled = shell.Data?.Has(id) == true;
                 targets.Children.Add(at);
             }

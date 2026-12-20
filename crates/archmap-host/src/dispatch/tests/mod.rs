@@ -39,6 +39,114 @@ fn a_scope_conflict_names_the_task_without_raw_json() {
     );
     assert!(!text.contains('{'));
 }
+
+#[test]
+fn trial_freezes_only_selected_files_and_leaves_the_saved_queue_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("shop");
+    let storage = tmp.path().join("tasks");
+    fs::create_dir_all(repo.join("docs")).unwrap();
+    let map = repo.join("docs/arch-map.json");
+    fs::write(&map,r#"{"schema":2,"project":"Shop","root":".","stages":[
+        {"id":"A","main":true,"name":"Login","nodes":[{"id":"A1","title":"Login","code":["login.py:run","shared.py:run"]}]},
+        {"id":"B","name":"Checkout","nodes":[{"id":"B1","title":"Pay","code":["pay.py:run","shared.py:run"]}]}
+    ]}"#).unwrap();
+    for f in ["login.py", "pay.py", "shared.py"] {
+        fs::write(repo.join(f), "def run(): pass\n").unwrap();
+    }
+    git(&repo, &["init", "-b", "fixture"]);
+    git(&repo, &["config", "core.autocrlf", "true"]);
+    git(&repo, &["config", "user.name", "Coevon test"]);
+    git(&repo, &["config", "user.email", "fixture@localhost"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-m", "fixture baseline"]);
+    let project = Project::open(&map).unwrap();
+    let mut prefs = Prefs {
+        todos: vec![Todo {
+            step: "B1".into(),
+            checked: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    for (role, _) in team(&project.doc).unwrap() {
+        prefs.roles.insert(
+            role,
+            RoleSetting {
+                provider: "codex".into(),
+                review_agent: manual(),
+                review_model: String::new(),
+                review_effort: String::new(),
+                model: "offline".into(),
+                effort: "standard".into(),
+                reviewer: "human".into(),
+            },
+        );
+    }
+    let mut request = Trial {
+        map: project.path.clone(),
+        repo: project.repo.clone(),
+        revision: project.revision.clone(),
+        groups: vec!["stage:A".into()],
+        note: "Show the sign-in message".into(),
+        files: BTreeSet::from(["login.py".to_string()]),
+    };
+    let mut review = request.prepare(&project, &prefs, &storage).unwrap();
+    assert_eq!(review.entries[0].targets(), vec!["A1"]);
+    assert_eq!(
+        review.assignments.values().next().unwrap().files,
+        request.files
+    );
+    assert_eq!(prefs.todos[0].step, "B1");
+    assert!(prefs.todos[0].checked);
+    request.files.insert("shared.py".into());
+    assert!(request.prepare(&project, &prefs, &storage).is_err());
+    request.groups.push("stage:B".into());
+    request.files.insert("pay.py".into());
+    assert!(request.prepare(&project, &prefs, &storage).is_ok());
+    request.revision.push('0');
+    assert!(request.prepare(&project, &prefs, &storage).is_err());
+    for choice in review.choices.values_mut() {
+        choice.model = "trial-only".into();
+    }
+    for assignment in review.assignments.values_mut() {
+        assignment.model = "trial-only".into();
+    }
+    let id = review.freeze(&project, &prefs, &storage).unwrap();
+    assert!(prefs.roles.values().all(|c| c.model == "offline"));
+    let cards = list_in(&map, &repo, &storage).unwrap();
+    assert_eq!(cards[0].id, id);
+    assert_ne!(cards[0].work.repo, project.repo);
+    let detail = crate::task_view::Detail::open(&cards[0]).unwrap();
+    assert_eq!(
+        detail.inputs.values().next().unwrap().trial_goal.as_deref(),
+        Some("Show the sign-in message")
+    );
+    let host = TaskHost::open(cards[0].folder()).unwrap();
+    let scope = || {
+        host.redlines()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.kind == archmap_runtime::run_host::RedlineKind::Scope)
+            .unwrap()
+    };
+    fs::write(cards[0].work.repo.join("login.py"), "def run(): return 1\n").unwrap();
+    assert_eq!(scope().result, archmap_runtime::TestResult::Passed);
+    fs::write(
+        cards[0].work.repo.join("shared.py"),
+        "def run(): return 2\n",
+    )
+    .unwrap();
+    let blocked = scope();
+    assert_eq!(blocked.result, archmap_runtime::TestResult::Failed);
+    assert_eq!(blocked.outside, vec!["shared.py"]);
+    assert!(
+        archmap_infra::git::run(&repo, &["status", "--porcelain"])
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(prefs.todos[0].step, "B1");
+}
 use crate::task_view::{Detail, list_in};
 fn git(repo: &Path, args: &[&str]) {
     archmap_infra::git::run(repo, args).unwrap();
