@@ -243,9 +243,16 @@ Selected functions:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn checkout() -> tempfile::TempDir {
+        // Match the canonical worktree root used when reading cited evidence.
+        let base = dunce::canonicalize(std::env::temp_dir()).unwrap();
+        tempfile::tempdir_in(base).unwrap()
+    }
+
     #[test]
     fn accepts_domain_limits_but_does_not_round_javascript_inputs() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = checkout();
         let target = Target {
             file: "m.js".into(),
             symbol: "cap".into(),
@@ -275,7 +282,7 @@ mod tests {
 
     #[test]
     fn proposals_cannot_supply_code_displace_existing_expectations_or_invent_targets() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = checkout();
         let sig = Signature {
             names: vec!["n".into()],
             defaults: vec![json!(1)],
