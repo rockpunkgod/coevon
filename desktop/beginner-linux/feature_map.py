@@ -123,6 +123,30 @@ class Scope:
     empty_group: bool
 
 
+@dataclass(frozen=True)
+class TrialReviewRequest:
+    project: Project
+    groups: tuple[str, ...]
+    files: tuple[str, ...]
+
+    def matching_revision(self, review):
+        """Identify the response for the submitted preview, never grant access."""
+        if not isinstance(review, dict) or review.get("trial") is not True:
+            return None
+        revision, groups, roles = review.get("revision"), review.get("trialGroups"), review.get("roles")
+        if (not isinstance(revision, str) or not revision.strip() or review.get("mapRevision") != self.project.revision
+                or not isinstance(groups, list) or any(not isinstance(group, str) for group in groups)
+                or len(set(groups)) != len(groups) or set(groups) != set(self.groups) or not isinstance(roles, list)):
+            return None
+        files = set()
+        for role in roles:
+            paths = role.get("files") if isinstance(role, dict) else None
+            if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):
+                return None
+            files.update(paths)
+        return revision if self.files and files == set(self.files) else None
+
+
 class Guide:
     def __init__(self, raw, project):
         raw = object_value(raw)

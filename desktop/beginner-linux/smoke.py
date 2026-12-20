@@ -13,7 +13,7 @@ import time
 from types import SimpleNamespace
 import unittest
 
-from feature_map import Guide, Project, change_report_checks, read_source
+from feature_map import Guide, Project, TrialReviewRequest, change_report_checks, read_source
 
 
 PROJECTION = {
@@ -86,6 +86,27 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(list(guide.ordered("")), [0, 1, 2])
         self.assertEqual(guide.evidence(1)[1][1][1].label, "src/orders.py:2")
         self.assertEqual(guide.evidence(2)[0][1][0].file, "src/help.py")
+
+    def test_trial_review_checks_exact_project_group_and_file_scope(self):
+        trial = TrialReviewRequest(Project(Path("/map"), Path("/repo"), "r1"),
+                                   ("checkout", "orders"), ("src/checkout.py", "src/orders.py"))
+        review = {
+            "trial": True, "mapRevision": "r1", "revision": "review-r1",
+            "trialGroups": ["orders", "checkout"],
+            "roles": [{"files": ["src/orders.py", "src/checkout.py"]}, {"files": ["src/orders.py"]}],
+        }
+        self.assertEqual(trial.matching_revision(review), "review-r1")
+        cases = (
+            {"trial": False}, {"mapRevision": "r2"}, {"revision": ""}, {"revision": "   "},
+            {"trialGroups": ["orders", "checkout", "checkout"]}, {"trialGroups": ["orders"]},
+            {"roles": [{"files": ["src/orders.py", "src/other.py"]}]},
+            {"roles": [{"files": ["src/orders.py"]}]},
+            {"roles": [{"files": ["src/orders.py", "src/checkout.py", "src/extra.py"]}]},
+            {"roles": [{"files": "src/orders.py"}]}, {"roles": ["malformed"]},
+        )
+        for changes in cases:
+            with self.subTest(changes=changes):
+                self.assertIsNone(trial.matching_revision({**review, **changes}))
 
     def test_current_report_does_not_use_cached_test_status(self):
         task = {"running": None, "tests": {"A": [{"name": "old-result", "status": "Passed"}]}}
@@ -185,6 +206,13 @@ for line in sys.stdin:
         state("todos", {"preparing": True})
         send(id=req["id"], result=None)
         if trials == 2:
+            # Model a response for the same groups and revision but different files.
+            state("todos", {"preparing": False})
+            state("review", {"mapRevision": "synthetic-r1", "revision": "review-foreign", "trial": True,
+                             "trialGroups": ["file:orders"],
+                             "roles": [{"id": "implement", "files": ["src/other.py"]}]})
+            continue
+        if trials == 3:
             # A watched map edit drops unfinished preparation without opening
             # a review or reporting an error.
             revision = "synthetic-r2"
@@ -205,6 +233,9 @@ for line in sys.stdin:
         state("review", None)
     elif method == "openTask":
         assert params == {"id": "test-report"}
+        if trials == 2:
+            # This later host state, not a close command, releases the foreign review.
+            state("review", None)
         state("task", {"id": "test-report", "trialGoal": "Fixture only",
                        "tests": {"stage": [{"name": "old-result", "status": "Passed"}]},
                        "redlines": {"state": "ready", "scope": "violated", "rows": [
@@ -303,6 +334,15 @@ def fixture_app(root):
                 and summary.count("Current fixture did not pass.") == 1 and "old-result" not in summary,
                 "The report lost a stage title, current result or evidence boundary")
         w.try_button.clicked()
+        wait_for(lambda: (w.scopes.get("review") or {}).get("revision") == "review-foreign",
+                 "delivered mismatched file scope")
+        require(w.trial_review is None and not w.close_review.get_sensitive() and "did not match" in w.notice.get_text()
+                and "src/other.py" not in text(w.review_text), "Mismatched receipt was treated as this trial")
+        w.discard_review()
+        require(w.operation is None, "Mismatched receipt allowed a close operation")
+        w.open_task.clicked()
+        wait_for(lambda: not w.host_busy() and w.try_button.get_sensitive(), "host cleared a foreign review")
+        w.try_button.clicked()
         wait_for(lambda: "Cannot read the feature map" in w.notice.get_text(), "stale CLI result rejected")
         require(not w.chosen and w.guide is None and not w.try_button.get_sensitive(),
                 "Grant survived a watched map revision change")
@@ -311,8 +351,10 @@ def fixture_app(root):
         w.reload_button.clicked()
         wait_for(lambda: "Cannot read the feature map" in w.notice.get_text(), "reloaded stale fixture")
         methods = [json.loads(line)["method"] for line in (root / "host-calls").read_text().splitlines()]
-        require(methods == ["openProject", "prepareTrial", "closeReview", "openTask", "prepareTrial", "openProject"], methods)
-        require(m.read_text() == "{}\n", "Reading and preparing changed the map")
+        require(methods == ["openProject", "prepareTrial", "closeReview", "openTask",
+                            "prepareTrial", "openTask", "prepareTrial", "openProject"], methods)
+        require(m.read_text() == "{}\n" and (repo / "src/orders.py").read_text() == "# fixture\nx = 1\n",
+                "Reading and preparing changed the map or source")
     finally:
         app.stop()
         if w.host:

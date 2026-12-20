@@ -42,7 +42,7 @@ except (ImportError, ValueError, OSError) as error:
 # A packaged launcher invokes Python with -I. Only add the installed sibling
 # directory; never search the current working directory or project for code.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from feature_map import Guide, Project, change_report_checks, read_source
+from feature_map import Guide, Project, TrialReviewRequest, change_report_checks, read_source
 
 
 class Host:
@@ -422,7 +422,7 @@ class Window(Gtk.ApplicationWindow):
             return
         old = self.project
         self.project = project
-        if self.operation and self.operation[0] == "trial" and self.operation[1] != project:
+        if self.operation and self.operation[0] == "trial" and self.operation[1].project != project:
             # The host drops a pending trial when its watched map revision
             # changes. No review or danger message need follow that update.
             self.operation = None
@@ -706,7 +706,8 @@ class Window(Gtk.ApplicationWindow):
         if not self.try_button.get_sensitive() or not self.bound():
             return
         guide, scope, note = self.guide, self.scope(), self.goal_text()
-        params = {**self.project.params(), "groups": list(scope.ids), "files": list(scope.files), "note": note}
+        trial = TrialReviewRequest(guide.project, scope.ids, scope.files)
+        params = {**trial.project.params(), "groups": list(trial.groups), "files": list(trial.files), "note": note}
 
         def current():
             return self.bound() and self.guide is guide and self.scope() == scope and self.goal_text() == note
@@ -715,7 +716,7 @@ class Window(Gtk.ApplicationWindow):
             if not current() or self.host_busy():
                 self.say("The selection changed. Check it before preparing a trial review.")
                 return
-            pending = ("trial", guide.project, scope.ids)
+            pending = ("trial", trial)
             self.operation = pending
             self.update_actions()
             self.say("Checking the exact file scope with the local host…")
@@ -818,31 +819,32 @@ class Window(Gtk.ApplicationWindow):
         data = self.scopes.get("review")
         if not data or not self.trial_review:
             return False
-        bound, revision = self.trial_review
-        return self.same_checkout(bound) and data.get("revision") == revision
+        trial, revision = self.trial_review
+        return self.same_checkout(trial.project) and trial.matching_revision(data) == revision
 
     def update_review(self):
         data = self.scopes.get("review")
-        if self.operation and self.operation[0] == "trial" and data:
-            _, bound, ids = self.operation
+        if self.operation and self.operation[0] == "trial" and data is not None:
+            _, trial = self.operation
             # The host can publish preparing=false before it publishes review.
-            # Only claim the exact trial when its own state event has arrived.
+            # Only claim a host response for the current, exact file selection.
             self.operation = None
-            if (self.same_checkout(bound) and data.get("trial") is True
-                    and data.get("mapRevision") == bound.revision
-                    and data.get("trialGroups") == list(ids) and isinstance(data.get("revision"), str)):
-                self.trial_review = (bound, data["revision"])
+            revision = trial.matching_revision(data) if self.project == trial.project else None
+            if revision is not None:
+                self.trial_review = (trial, revision)
                 self.tabs.set_current_page(1)
                 self.say("Trial scope prepared. No agent or worktree was started.")
-        if not data:
+            else:
+                self.say("The host review did not match this selection. Coevon will not discard it here.")
+        if data is None:
             self.trial_review = None
             self.review_text.get_buffer().set_text("No host trial review is open.")
         elif self.trial_review:
-            bound, _ = self.trial_review
+            trial, _ = self.trial_review
             if not self.owns_review():
                 self.trial_review = None
                 self.review_text.get_buffer().set_text("The review changed. Check its current scope before proceeding.")
-            elif self.project != bound:
+            elif self.project != trial.project:
                 self.review_text.get_buffer().set_text("The map changed after this trial was prepared. Discard the stale review to make a fresh selection.")
             else:
                 lines = [f"Branch: {data.get('branch', '')}", f"Baseline: {data.get('base', '')}", ""]
