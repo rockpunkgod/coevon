@@ -243,6 +243,7 @@ state("review", None)
 revision = "synthetic-r1"
 trials = 0
 diff_reads = 0
+exports = 0
 report_attempt = 1
 opened = None
 binding = {"map": str(root / "fixture map.json"), "repo": str(root / "fixture repo")}
@@ -338,6 +339,23 @@ for line in sys.stdin:
             # This later host state, not a close command, releases the foreign review.
             state("review", None)
         state("task", task(opened))
+    elif method == "exportTaskDiff":
+        assert opened == "test-report" and params == {"seen": {"task": opened, "attempt": report_attempt}}
+        exports += 1
+        if exports == 2:
+            send(id=req["id"], error="Fixture export failed.")
+        elif exports == 3:
+            send(id=req["id"], result={"file": 12})
+        elif exports == 4:
+            report_attempt += 1
+            cards()
+            state("task", task(opened))
+            send(id=req["id"], result={"file": "/fixture/outdated-round.diff"})
+        else:
+            assert exports in (1, 5)
+            name = "saved fixture.diff" if exports == 1 else "outdated-selection.diff"
+            send(id=req["id"], result={"file": "/fixture/" + name})
+        continue
     elif method == "taskDiff":
         assert params == {} and opened == "test-report"
         diff_reads += 1
@@ -441,7 +459,9 @@ def fixture_app(root):
         wait_for(lambda: w.trial_review is None and w.operation is None, "discarded own review")
 
         w.tasks.set_active_id("test-report")
-        require(not w.read_diff.get_sensitive(), "A selected but unopened report could read a diff")
+        require(not w.read_diff.get_sensitive() and not w.export_diff.get_sensitive(),
+                "A selected but unopened report could read/export a diff")
+        w.export_task_diff()  # Direct invocation while disabled must send nothing.
         w.open_task.clicked()
         wait_for(lambda: "Outside scope: src/example.py" in text(w.report), "read-only change report")
         summary = text(w.report)
@@ -461,6 +481,16 @@ def fixture_app(root):
             w.read_diff.clicked()
             wait_for(lambda: w.report_pending is None and "fixture-only diff content" in text(w.report), attempt)
             require("Worktree diff preview · truncated" in text(w.report), "Truncation was not visible")
+        w.export_diff.clicked()
+        w.export_task_diff()  # A second activation while pending must send nothing.
+        wait_for(lambda: "/fixture/saved fixture.diff" in text(w.report), "explicit scoped export")
+        w.export_diff.clicked()
+        wait_for(lambda: w.report_pending is None and "Fixture export failed." in w.notice.get_text(),
+                 "failed scoped export")
+        require("saved fixture.diff" not in text(w.report), "A prior export survived a failed request")
+        w.export_diff.clicked()
+        wait_for(lambda: w.report_pending is None and "did not return a displayable export path" in w.notice.get_text(),
+                 "malformed export response")
         w.read_diff.clicked()
         wait_for(lambda: "Fixture worktree changed while reading." in w.notice.get_text(), "failed host diff")
         require("fixture-only diff content" not in text(w.report), "An old cached diff became visible after a failed read")
@@ -468,6 +498,19 @@ def fixture_app(root):
         wait_for(lambda: w.report_pending is None and (w.current_report() or {}).get("attempt") == 2,
                  "host selected a different attempt")
         require("different attempt should stay hidden" not in text(w.report), "A diff from another attempt was displayed")
+        w.export_diff.clicked()
+        wait_for(lambda: w.report_pending is None and (w.current_report() or {}).get("attempt") == 3,
+                 "new attempt before export acknowledgement")
+        require("outdated-round.diff" not in text(w.report), "A previous round’s export receipt was accepted")
+        w.export_diff.clicked()
+        w.tasks.set_active_id("other-report")
+        w.tasks.set_active_id("test-report")
+        wait_for(lambda: w.report_pending is None, "delayed export after switching away and back")
+        require("outdated-selection.diff" not in text(w.report) and not w.export_diff.get_sensitive(),
+                "The round had changed selection but its old export receipt survived")
+        w.open_task.clicked()
+        wait_for(lambda: w.report_pending is None and w.read_diff.get_sensitive(),
+                 "reopened after the discarded export response")
         w.read_diff.clicked()
         w.tasks.set_active_id("other-report")
         w.tasks.set_active_id("test-report")
@@ -480,7 +523,9 @@ def fixture_app(root):
         w.read_task_diff()
         w.open_task.clicked()
         wait_for(lambda: "other worktree" in text(w.report), "opened selected other worktree")
-        require(not w.read_diff.get_sensitive(), "An active worktree was offered as a stable diff")
+        require(not w.read_diff.get_sensitive() and not w.export_diff.get_sensitive(),
+                "An active worktree was offered as a stable diff or export")
+        w.export_task_diff()
         require("Review the other checkout — Not verified" in text(w.report)
                 and "Review the other checkout — Passed" not in text(w.report),
                 "A running worktree appeared to have verified the previous criteria")
@@ -510,7 +555,8 @@ def fixture_app(root):
         wait_for(lambda: "Cannot read the feature map" in w.notice.get_text(), "reloaded stale fixture")
         methods = [json.loads(line)["method"] for line in (root / "host-calls").read_text().splitlines()]
         require(methods == ["openProject", "prepareTrial", "closeReview", "openTask",
-                            "taskDiff", "taskDiff", "taskDiff", "taskDiff", "taskDiff",
+                            "taskDiff", "taskDiff", "exportTaskDiff", "exportTaskDiff", "exportTaskDiff",
+                            "taskDiff", "taskDiff", "exportTaskDiff", "exportTaskDiff", "openTask", "taskDiff",
                             "openTask", "openTask", "prepareTrial", "openTask", "prepareTrial", "openProject"], methods)
         require(m.read_text() == "{}\n" and (repo / "src/orders.py").read_text() == "# fixture\nx = 1\n",
                 "Reading and preparing changed the map or source")

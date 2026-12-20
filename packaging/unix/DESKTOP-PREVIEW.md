@@ -33,7 +33,9 @@ Use the archive's label (`linux-x86_64`, `linux-arm64`, `macos-x86_64` or
 `macos-arm64`); the verifier does not need a machine of that architecture.
 It checks the archive name, exact file manifest and permissions, package
 layout, native entry point CPU headers, and the pinned code reader digest.
-For macOS, the declared floor must cover the macOS 15 preview baseline and
+For macOS, the Finder version must match the workspace version's numeric
+major.minor.patch. Prerelease suffixes stay in the archive name.
+The declared floor must cover the macOS 15 preview baseline and
 the actual Mach-O minimum versions for the app, host, and pinned reader.
 The JSON reports those versions, not runtime or Gatekeeper compatibility.
 A checksum alongside the archive is not a signing identity.

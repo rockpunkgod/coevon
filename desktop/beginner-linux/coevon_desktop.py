@@ -166,6 +166,7 @@ class Window(Gtk.ApplicationWindow):
         self.report_target = None
         self.report_pending = None
         self.report_diff = None
+        self.report_export = None
         self.report_selection = 0
         self.task_attempts = {}
         self.guideline = 0
@@ -251,12 +252,15 @@ class Window(Gtk.ApplicationWindow):
         self.task_selection_handler = self.tasks.connect("changed", self.report_selection_changed)
         self.open_task = button("Read change report", self.open_task_report)
         self.read_diff = button("Read worktree diff", self.read_task_diff)
+        self.export_diff = button("Export full Git diff", self.export_task_diff)
+        self.export_diff.set_tooltip_text("Save a new .diff in this task’s folder, without changing the checkout.")
         self.report = readonly_text()
         report_pane = padded(column())
         task_header = row()
         task_header.pack_start(self.tasks, True, True, 0)
         task_header.pack_start(self.open_task, False, False, 0)
         task_header.pack_start(self.read_diff, False, False, 0)
+        task_header.pack_start(self.export_diff, False, False, 0)
         report_pane.pack_start(task_header, False, False, 0)
         report_pane.pack_start(scroll(self.report), True, True, 0)
         self.tabs.append_page(report_pane, Gtk.Label(label="Change reports"))
@@ -706,6 +710,7 @@ class Window(Gtk.ApplicationWindow):
             toggle.set_sensitive(bool(self.bound() and not self.host_busy() and self.guide.groups[i].grantable))
         self.open_task.set_sensitive(bool(self.selected_report_target() and not self.report_pending))
         self.read_diff.set_sensitive(bool(self.current_diff_key() and not self.report_pending))
+        self.export_diff.set_sensitive(bool(self.current_export_key() and not self.report_pending))
 
     def ask(self, title, text, action):
         dialog = Gtk.MessageDialog(
@@ -916,7 +921,7 @@ class Window(Gtk.ApplicationWindow):
 
     def report_selection_changed(self, *_):
         self.report_selection += 1
-        self.report_target = self.report_diff = None
+        self.report_target = self.report_diff = self.report_export = None
         self.refresh_report()
 
     def selected_report_target(self):
@@ -937,17 +942,27 @@ class Window(Gtk.ApplicationWindow):
         identity = task_diff_identity(self.current_report())
         return (self.report_target, identity) if identity is not None else None
 
+    def current_export_key(self):
+        key = self.current_diff_key()
+        if key is None:
+            return None
+        task, attempt, _, _ = key[1]
+        listed = self.task_attempts.get(task)
+        return key if type(listed) is int and listed == attempt else None
+
     def refresh_report(self):
         data = self.current_report()
         preview = task_diff_preview(data) if self.report_diff is not None else None
         if not preview or self.report_diff != (self.current_diff_key(), preview):
             self.report_diff = None
             preview = None
-        self.set_report(data, preview)
+        if self.report_export and self.report_export[0] != self.current_export_key():
+            self.report_export = None
+        self.set_report(data, preview, self.report_export[1] if self.report_export else None)
         self.update_actions()
 
     def reset_report(self):
-        self.report_target = self.report_pending = self.report_diff = None
+        self.report_target = self.report_pending = self.report_diff = self.report_export = None
         self.set_report(None)
 
     def report_command(self, target, method, params, accept):
@@ -955,7 +970,7 @@ class Window(Gtk.ApplicationWindow):
         self.report_pending = pending
         self.refresh_report()
 
-        def done(_, error):
+        def done(result, error):
             if self.report_pending is not pending:
                 return
             self.report_pending = None
@@ -963,7 +978,7 @@ class Window(Gtk.ApplicationWindow):
                 if error is not None:
                     self.say(error)
                 else:
-                    accept()
+                    accept(result)
             self.refresh_report()
 
         if not self.request(method, params, done):
@@ -974,9 +989,9 @@ class Window(Gtk.ApplicationWindow):
         target = self.selected_report_target()
         if target is None or self.report_pending:
             return
-        self.report_target = self.report_diff = None
+        self.report_target = self.report_diff = self.report_export = None
 
-        def opened():
+        def opened(_):
             self.report_target = target
 
         self.report_command(target, "openTask", {"id": target[1]}, opened)
@@ -985,9 +1000,9 @@ class Window(Gtk.ApplicationWindow):
         key = self.current_diff_key()
         if key is None or self.report_pending:
             return
-        self.report_diff = None
+        self.report_diff = self.report_export = None
 
-        def received():
+        def received(_):
             # State for a changed snapshot arrives before the host reply.
             # A failed call can leave the old diff on the host; an unchanged
             # successful read may legitimately send no new state event.
@@ -999,7 +1014,26 @@ class Window(Gtk.ApplicationWindow):
 
         self.report_command(self.report_target, "taskDiff", {}, received)
 
-    def set_report(self, data, preview=None):
+    def export_task_diff(self):
+        key = self.current_export_key()
+        if key is None or self.report_pending:
+            return
+        self.report_export = None
+        task, attempt, _, _ = key[1]
+
+        def saved(result):
+            if self.current_export_key() != key:
+                return
+            file = result.get("file") if isinstance(result, dict) else None
+            if not isinstance(file, str) or not file.startswith("/") or not file.isprintable():
+                self.say("The host did not return a displayable export path. Inspect the task folder before trying again.")
+                return
+            # Display only: the host owns the destination and the file write.
+            self.report_export = (key, file)
+
+        self.report_command(key[0], "exportTaskDiff", {"seen": {"task": task, "attempt": attempt}}, saved)
+
+    def set_report(self, data, preview=None, exported=None):
         if not data:
             text = "Choose a recorded task to inspect its host evidence."
         elif data.get("error"):
@@ -1025,6 +1059,8 @@ class Window(Gtk.ApplicationWindow):
                 text += "\n\n" + "\n".join(criteria)
             if fields:
                 text += "\n\nTask details (not verification):\n" + json.dumps(fields, indent=2, ensure_ascii=False)
+            if exported:
+                text += "\n\nLast explicit export for this round (not a live diff):\n" + exported
             if preview:
                 text += "\n\n" + preview
         self.report.get_buffer().set_text(text.replace("\0", "␀"))

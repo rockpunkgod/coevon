@@ -34,7 +34,8 @@ LINUX_HOST = "libexec/coevon-host"
 LINUX_CLIENT = "libexec/coevon_desktop.py"
 LICENSE = b"Fixture-only license text\n"
 INFO = {"CFBundlePackageType": "APPL", "CFBundleExecutable": "Coevon",
-        "CFBundleIdentifier": "io.github.rockpunkgod.Coevon", "LSMinimumSystemVersion": "15.0"}
+        "CFBundleIdentifier": "io.github.rockpunkgod.Coevon", "LSMinimumSystemVersion": "15.0",
+        "CFBundleShortVersionString": preview.preview_version().split("-", 1)[0]}
 
 
 def packed_version(version):
@@ -158,6 +159,7 @@ class PreviewArchives(unittest.TestCase):
                 self.assertEqual(checked["sha256"], preview.sha(archive))
                 self.assertTrue(checked["archive_structure_verified"])
                 if label.startswith("macos-"):
+                    self.assertEqual(checked["macos_short_version"], INFO["CFBundleShortVersionString"])
                     native = label.endswith("arm64")
                     self.assertEqual(checked["macos_declared_minimum"], "15.0")
                     self.assertEqual(checked["macos_binary_minimums"], {
@@ -165,10 +167,30 @@ class PreviewArchives(unittest.TestCase):
                         "reader": "14.0" if native else "15.0",
                     })
                 else:
+                    self.assertNotIn("macos_short_version", checked)
                     self.assertNotIn("macos_declared_minimum", checked)
                     self.assertNotIn("macos_binary_minimums", checked)
                 self.assertFalse(checked["gui_launched"])
                 self.assertFalse(checked["provider_execution_verified"])
+
+    def test_marketing_version_uses_numeric_workspace_components_only(self):
+        for label in ("macos-arm64", "macos-x86_64"):
+            with self.subTest(label=label), patch.object(preview, "preview_version", return_value="4.5.6-rc.2"):
+                for value in ("4.5.6", None, 4, "0.1.0", "4.5", "4.5.6-rc.2"):
+                    with self.subTest(value=value):
+                        info = INFO.copy()
+                        if value is None:
+                            del info["CFBundleShortVersionString"]
+                        else:
+                            info["CFBundleShortVersionString"] = value
+                        archive = self.archive(label, edit=lambda stage: (stage / MAC_INFO).write_bytes(plistlib.dumps(info)))
+                        if value == "4.5.6":
+                            checked = preview.verify_preview(archive, label)
+                            self.assertEqual(checked["macos_short_version"], "4.5.6")
+                            self.assertIn("4.5.6-rc.2", checked["archive"])
+                        else:
+                            with self.assertRaisesRegex(preview.PreviewError, "CFBundleShortVersionString"):
+                                preview.verify_preview(archive, label)
 
     def test_cli_is_verify_only(self):
         archive = self.archive()
@@ -350,6 +372,8 @@ class PreviewArchives(unittest.TestCase):
                 args = capture.read_text().splitlines()
                 info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
                 self.assertEqual(info["LSMinimumSystemVersion"], "15.0")
+                self.assertEqual(info["CFBundleShortVersionString"], INFO["CFBundleShortVersionString"])
+                self.assertEqual(info["CFBundleVersion"], "1")
                 self.assertEqual(args[:5], ["--sdk", "macosx", "swiftc", "-target",
                                            f"{machine}-apple-macosx{info['LSMinimumSystemVersion']}"])
                 self.assertEqual(args[-2:], ["-o", str(app / "Contents/MacOS/Coevon")])

@@ -14,10 +14,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import tomllib
 from xml.parsers.expat import ExpatError
 
 from build_release import LABELS, elf_linkage, output, run
+from desktop_version import macos_short_version, workspace_version
 from package import ROOT, pin, sha, source_epoch, windows_package, write_tar
 
 
@@ -45,10 +45,10 @@ class UniquePlistKeys(dict):
 
 
 def preview_version():
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text("utf8"))["workspace"]["package"]["version"]
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", version):
-        raise PreviewError("Invalid workspace version")
-    return version
+    try:
+        return workspace_version(ROOT)
+    except ValueError as exc:
+        raise PreviewError("Invalid workspace version") from exc
 
 
 def desktop_layout(label):
@@ -262,7 +262,10 @@ def verify_preview(archive, label):
             "CFBundleIdentifier": "io.github.rockpunkgod.Coevon",
         }.items()):
             raise PreviewError("AppKit bundle metadata does not name the packaged app entry point")
-        macos_evidence = macos_floor_evidence(plist, floors)
+        short = macos_short_version(version)
+        if plist.get("CFBundleShortVersionString") != short:
+            raise PreviewError("CFBundleShortVersionString must match the numeric workspace version")
+        macos_evidence = {**macos_floor_evidence(plist, floors), "macos_short_version": short}
     elif files[ui] != sha(ROOT / "packaging/unix/launch_desktop_linux.sh") or \
             files[metadata] != sha(ROOT / "desktop/linux/coevon_desktop.py"):
         raise PreviewError("GTK entry point or client differs from this checkout")

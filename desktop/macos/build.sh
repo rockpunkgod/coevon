@@ -17,6 +17,8 @@ esac
 # Native preview CI and the pinned Intel reader require macOS 15, not the CLI floor.
 minimum_macos=15.0
 here=$(cd "$(dirname "$0")" && pwd)
+# Finder uses a numeric marketing version; the archive keeps any prerelease suffix.
+short_version=$(python3 -I -B "$here/../../packaging/unix/desktop_version.py")
 # Never replace an existing installed app.
 bundle=$2
 mkdir "$bundle"
@@ -34,7 +36,7 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>Coevon</string>
 <key>CFBundleExecutable</key><string>Coevon</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>$short_version</string>
 <key>LSMinimumSystemVersion</key><string>$minimum_macos</string>
 </dict></plist>
 PLIST

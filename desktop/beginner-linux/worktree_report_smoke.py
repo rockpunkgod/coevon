@@ -118,17 +118,50 @@ def diff_matches(task, task_id, path, filename, addition, other_addition):
             isinstance(body, str) and addition in body.splitlines() and other_addition not in body.splitlines())
 
 
-def verify_window(preview, project, map_path, cases):
+EXPORT_TAIL = "+END isolated full diff fixture"
+
+
+def verify_full_export(window, wait, cases, task_id, path, filename, added, other_added):
+    text = displayed(window.report.get_buffer())
+    changes = window.current_report()["changes"]
+    require(changes["files"] == [filename] and changes["truncated"] is True
+            and "Worktree diff preview · truncated" in text and added in text.splitlines()
+            and EXPORT_TAIL not in text and other_added not in text, "Expected only the bounded large-diff preview")
+    task_root = path.parent.parent
+    def artifacts():
+        return {file: digest(file) for file in task_root.glob("*/changes-*.diff")}
+
+    before = artifacts()
+    require(not before and window.export_diff.get_sensitive(), "A read wrote an export or explicit export is disabled")
+    expected = git(path, "diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", filename)
+    require(len(expected) > 48 * 1024 and EXPORT_TAIL.encode() in expected.splitlines(),
+            "The independent fixture diff does not exceed the host's preview limit")
+    window.export_diff.clicked()
+    wait(lambda: window.report_pending is None and window.report_export is not None, "Export the full selected diff")
+    saved = Path(window.report_export[1])
+    require(saved.is_absolute() and saved.parent == path.parent and saved.is_file() and not saved.is_symlink()
+            and set(artifacts()) == {saved} and saved.read_bytes() == expected
+            and str(saved) in displayed(window.report.get_buffer()),
+            "Expected one new byte-exact full diff in the selected task folder and a matching visible receipt")
+    other_id = next(task for task, _ in cases.values() if task != task_id)
+    require(window.tasks.set_active_id(other_id) and window.report_export is None
+            and str(saved) not in displayed(window.report.get_buffer()) and not window.export_diff.get_sensitive(),
+            "The export receipt survived a worktree switch")
+
+
+def verify_window(preview, project, map_path, cases, export_only):
     sidecars = (preview / "libexec").resolve(strict=True)
     require(sidecars.parent == preview, "Expected staged GTK sidecars")
     sys.path.insert(0, str(sidecars))
     from coevon_desktop import Desktop, GLib, Gtk, Host
 
     require(Gtk.init_check(None)[0], "An isolated GTK display is required")
-    pairs = (("missing", "stale"), ("stale", "missing"), ("missing", "stale"))
+    pairs = (("missing", "stale"),) if export_only else (("missing", "stale"), ("stale", "missing"), ("missing", "stale"))
     expected = [("openProject", {"map": str(map_path), "repo": str(project)})]
     for current, _ in pairs:
         expected.extend((("openTask", {"id": cases[current][0]}), ("taskDiff", {})))
+    if export_only:
+        expected.append(("exportTaskDiff", {"seen": {"task": cases["missing"][0], "attempt": 1}}))
     calls = []
     sent = Host.send
 
@@ -181,6 +214,9 @@ def verify_window(preview, project, map_path, cases):
                     "Opening the report unexpectedly displayed an old diff")
             window.read_diff.clicked()
             wait(lambda: window.report_pending is None and window.report_diff is not None, "Read the selected diff")
+            if export_only:
+                verify_full_export(window, wait, cases, task_id, path, filename, added, other_added)
+                continue
             text = displayed(window.report.get_buffer())
             require(diff_matches(window.current_report(), task_id, path, filename, added, other_added)
                     and "Worktree diff preview" in text and added in text.splitlines()
@@ -198,7 +234,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview", type=Path, required=True)
     parser.add_argument("--seed", type=Path, required=True)
+    parser.add_argument("--export-only", action="store_true",
+                        help="Exercise one explicit full-diff export in a fresh isolated fixture")
     args = parser.parse_args()
+    caller_env = dict(os.environ)
     preview, seed = args.preview.resolve(strict=True), args.seed.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="coevon-worktree-report-") as tmp:
         root = Path(tmp).resolve()
@@ -210,13 +249,28 @@ def main():
         # GTK and its bundled CLI/host inherit only the isolated fixture env.
         os.environ.clear()
         os.environ.update(env)
+        if args.export_only:
+            target = cases["missing"][1] / CASES["missing"][0]
+            with target.open("a", encoding="utf-8") as out:
+                for i in range(4000):
+                    print(f"Full Git diff isolated export fixture line {i:04d}.", file=out)
+                print(EXPORT_TAIL[1:], file=out)
         before = checkpoint(project, map_path, cases)
         try:
-            verify_window(preview, project, map_path, cases)
+            verify_window(preview, project, map_path, cases, args.export_only)
         finally:
             require(checkpoint(project, map_path, cases) == before,
                     "Inspecting worktree reports changed source, Git refs/index or logical ledger rows")
-    print("GTK real host: three bound worktree diff reads; inspected source, refs/index and task ledger rows unchanged.")
+    if args.export_only:
+        print("GTK real host: explicit export wrote one byte-exact full diff in its own task folder; "
+              "inspected source, refs/index and ledger rows unchanged.")
+    else:
+        print("GTK real host: three bound worktree diff reads; inspected source, refs/index and task ledger rows unchanged.",
+              flush=True)
+        # A second GTK process, host, home and fixture keep this explicit write
+        # entirely separate from the seven read-only calls verified above.
+        subprocess.run([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--preview", str(preview),
+                        "--seed", str(seed), "--export-only"], env=caller_env, check=True, timeout=150)
 
 
 if __name__ == "__main__":
