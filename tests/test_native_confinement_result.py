@@ -235,6 +235,46 @@ class DiagnosticContract(unittest.TestCase):
         self.assertNotIn("pid", launch)
         self.assertNotIn("stack", launch["native_crash"])
 
+    def test_stock_reported_role_only_on_matched_failed_stock_controls(self):
+        for name, role in (("sandbox-exec", "launcher"), ("true", "stock_target")):
+            with self.subTest(name=name):
+                private = {"status": "matched", "exception": "EXC_CRASH", "signal": "SIGABRT",
+                           "process": name, "reported_image_role": role, "procPath": "/private/never-publish"}
+                common = {"tool": "sandbox-exec", "returncode": -6, "signal": "SIGABRT",
+                          "stdout_bytes": 0, "stderr_bytes": 0, "native_crash": private}
+                controls = {slot: {"status": "failed", "launch_failure": dict(
+                    common, phase="strict_startup_" + slot)} for slot in ("stock", "stock_worktree_tmpdir", "worker")}
+                report = dict(self.mac_report(), status="failed", reason="private",
+                              launch_failure=dict(common, phase="read_only", strict_startup_controls=controls))
+
+                def public():
+                    self.assertEqual(classify(report, 1, "macos-arm64"), "failed")
+                    out = module.public_receipt(report, "failed", "macos-arm64")
+                    self.assertEqual(classify(out, 1, "macos-arm64"), "failed")
+                    self.assertNotIn("/private/never-publish", json.dumps(out))
+                    self.assertNotIn("process", json.dumps(out))
+                    self.assertNotIn("reported_image_role", out["launch_failure"]["native_crash"])
+                    return out["launch_failure"]["strict_startup_controls"]
+
+                def receipt(slot, shown):
+                    return shown[slot]["launch_failure"]["native_crash"]
+
+                shown = public()
+                for slot in ("stock", "stock_worktree_tmpdir"):
+                    self.assertEqual(receipt(slot, shown)["reported_image_role"], role)
+                self.assertNotIn("reported_image_role", receipt("worker", shown))
+                item = controls["stock"]
+                failure = item["launch_failure"]
+                for obj, field, value in ((item, "status", "returned_zero"), (failure, "phase", "strict_startup_worker"),
+                                          (failure, "returncode", 1), (failure, "tool", "true"),
+                                          (failure, "stdout_bytes", False), (private, "signal", "SIGSEGV"),
+                                          (private, "exception", "EXC_GUARD"), (private, "status", "not_observed"),
+                                          (private, "process", "not-the-reported-executable"),
+                                          (private, "reported_image_role", "/private/never-publish"),
+                                          (private, "startup_context_unavailable", {"record": "duplicate_fields"})):
+                    with self.subTest(field=field, value=value), patch.dict(obj, {field: value}):
+                        self.assertNotIn("reported_image_role", receipt("stock", public()))
+
     def test_public_verified_projections_keep_the_actual_shape_of_both_witnesses(self):
         candidates = (("macos-arm64", self.mac_report()),
                       ("macos-x86_64", dict(self.mac_report(), arch="x86_64")),

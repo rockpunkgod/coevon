@@ -77,6 +77,16 @@ appear in the receipt. This is a clue
 about the reporting component, not evidence of a denied operation,
 a pre-main abort, any policy rule, or a verified boundary. The policy,
 probe timeouts, and handling of every original result stay unchanged.
+For the two strict stock `/usr/bin/true` controls only, a unique, duplicate-free
+report may also identify the executable to which CrashReporter attributed the
+abort. Its file name, header, process name and exact system executable path
+must agree, in addition to the existing PID and time checks. The only possible
+public values are `launcher` and `stock_target`. Missing, redacted or inconsistent
+identity yields no role. If present, the incident's `isNonFatal` and `isSimulated`
+must each be JSON `false`. Non-fatal, simulated, or invalid flag values omit only
+the role. Neither role establishes that main ran, which component
+caused the abort, a denied operation, or a passing boundary. No path, PID or log
+is added to the public evidence.
 See Apple's [JSON crash format](https://developer.apple.com/documentation/xcode/interpreting-the-json-format-of-a-crash-report)
 and [reason namespaces](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/reason.h).
 

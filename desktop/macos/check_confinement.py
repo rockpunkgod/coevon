@@ -220,7 +220,7 @@ def startup_crash_context(body):
     return startup_projection(body).get("startup_context")
 
 
-def matching_crash_enums(folder, names, pid, started, finished):
+def matching_crash_enums(folder, names, pid, started, finished, *, stock_role=False):
     """Open only fresh, user-owned synthetic .ips candidates; never emit report contents."""
     candidates = tuple(name + "-" for name in names)
     matches, opened = [], 0
@@ -280,6 +280,16 @@ def matching_crash_enums(folder, names, pid, started, finished):
                             summary["startup_context_unavailable"] = {"record": "duplicate_fields"}
                     else:
                         summary.update(startup_projection(body))
+                        if (stock_role and summary.get("exception") == "EXC_CRASH"
+                                and entry.name.startswith(name + "-")
+                                and body.get("isNonFatal", False) is False
+                                and body.get("isSimulated", False) is False):
+                            # procPath is inspected here only; never copy it to the report.
+                            identity = (name, body.get("procPath"))
+                            if identity == ("sandbox-exec", "/usr/bin/sandbox-exec"):
+                                summary["reported_image_role"] = "launcher"
+                            elif identity == ("true", "/usr/bin/true"):
+                                summary["reported_image_role"] = "stock_target"
                     matches.append(summary)
                 except (OSError, ValueError, RecursionError):
                     continue  # May be partially written or unavailable.
@@ -298,7 +308,9 @@ def native_crash_enums(phase, pid, started, finished):
         return {"status": "not_observed"}
     # Allow CrashReporter briefly to finish; absence cannot identify the cause.
     for attempt in range(5):
-        result = matching_crash_enums(folder, CRASH_NAMES[phase], pid, started, finished)
+        result = matching_crash_enums(folder, CRASH_NAMES[phase], pid, started, finished,
+                                      stock_role=phase in ("strict_startup_stock",
+                                                           "strict_startup_stock_worktree_tmpdir"))
         if result is not None:
             return {"status": "matched", **result}
         if attempt < 4:

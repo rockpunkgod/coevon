@@ -266,6 +266,78 @@ class FixtureTests(unittest.TestCase):
                                   "termination": {"namespace": "/private/path", "code": 1}})
             self.assertEqual(find(), {"process": "fixture-worker", "signal": "SIGABRT"})
 
+    @unittest.skipUnless(os.name == "posix", "uses Unix ownership checks")
+    def test_stock_crash_role_requires_unique_consistent_reported_image(self):
+        now = time.time()
+        stamp = datetime.fromtimestamp(now, timezone.utc).isoformat()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            names = ("sandbox-exec", "true")
+
+            def find(enabled=True):
+                return fixture.matching_crash_enums(folder, names, 110, now - .25, now + .25,
+                                                    stock_role=enabled)
+
+            def write(name, path, filename=None, **changes):
+                body = {"pid": 110, "procName": name, "procPath": path,
+                        "procLaunch": stamp, "captureTime": stamp,
+                        "exception": {"type": "EXC_CRASH", "signal": "SIGABRT"}, **changes}
+                dest = folder / (filename or name + "-sample.ips")
+                dest.write_text(json.dumps({"name": name, "bug_type": "309"}) + "\n" + json.dumps(body))
+                return dest
+
+            for name, role in (("sandbox-exec", "launcher"), ("true", "stock_target")):
+                with self.subTest(name=name):
+                    path = "/usr/bin/" + name
+                    report = write(name, path)
+                    self.assertEqual(find().get("reported_image_role"), role)
+                    self.assertNotIn("reported_image_role", find(False))
+                    self.assertNotIn(path, json.dumps(find()))
+                    other = write(name, path, name + "-second.ips")
+                    self.assertIsNone(find())
+                    other.unlink()
+                    raw = report.read_text()
+                    for duplicate in (raw.replace('"bug_type":', '"name":"' + name + '","bug_type":'),
+                                      raw.replace('"procPath":', '"procPath": "/other","procPath":')):
+                        report.write_text(duplicate)
+                        self.assertNotIn("reported_image_role", find())
+                    report.unlink()
+
+            for path in ("/other/bin/true", "/usr/bin/sandbox-exec", "/usr/bin/true/", None, {}):
+                with self.subTest(path=path):
+                    report = write("true", path)
+                    self.assertNotIn("reported_image_role", find())
+                    report.unlink()
+            wrong_name = write("true", "/usr/bin/true", "sandbox-exec-wrongprefix.ips")
+            self.assertNotIn("reported_image_role", find())
+            wrong_name.unlink()
+            wrong_pid = write("true", "/usr/bin/true", pid=111)
+            self.assertIsNone(find())
+            wrong_pid.unlink()
+            wrong_exception = write("true", "/usr/bin/true",
+                                    exception={"type": "EXC_BAD_INSTRUCTION", "signal": "SIGABRT"})
+            self.assertNotIn("reported_image_role", find())
+            wrong_exception.unlink()
+            flags = ("isNonFatal", "isSimulated")
+            for name, role in (("sandbox-exec", "launcher"), ("true", "stock_target")):
+                path = "/usr/bin/" + name
+                report = write(name, path)
+                try:
+                    legacy = find(False)
+                    for record in ({}, {flags[0]: False}, {flags[1]: False}, dict.fromkeys(flags, False)):
+                        with self.subTest(name=name, record=record):
+                            write(name, path, **record)
+                            self.assertEqual(find(), legacy | {"reported_image_role": role})
+                    for flag in flags:
+                        for value in (True, None, 0, 1, 0.0, "false", "true", [], {}):
+                            with self.subTest(name=name, flag=flag, value=value):
+                                report_flags = dict.fromkeys(flags, False)
+                                report_flags[flag] = value
+                                write(name, path, **report_flags)
+                                self.assertEqual(find(), legacy, "omit role without altering the legacy summary")
+                finally:
+                    report.unlink()
+
     def test_startup_context_uses_exact_faulting_frame_not_generic_abort_or_dyld_entry(self):
         loader = {"name": "dyld", "path": "/usr/lib/dyld"}
         kernel = {"name": "libsystem_kernel.dylib", "path": "/usr/lib/system/libsystem_kernel.dylib"}

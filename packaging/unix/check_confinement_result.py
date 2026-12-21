@@ -187,6 +187,32 @@ def public_fields(source, allowed, *, unexpected=None):
     return next((choice for choice in choices if type(source) is type(choice) and source == choice), unexpected)
 
 
+def publish_stock_image_roles(raw_launch, shown_launch):
+    """Only annotate the two exact failed stock controls; never copy a report string."""
+    raw = raw_launch.get("strict_startup_controls")
+    shown = shown_launch.get("strict_startup_controls")
+    if not isinstance(raw, dict) or not isinstance(shown, dict):
+        return
+    for slot in ("stock", "stock_worktree_tmpdir"):
+        item = shown.get(slot, {})
+        failure = item.get("launch_failure", {})
+        crash = failure.get("native_crash", {})
+        if (item.get("status") != "failed" or failure.get("phase") != "strict_startup_" + slot
+                or failure.get("tool") != "sandbox-exec" or failure.get("returncode") != -6
+                or failure.get("signal") != "SIGABRT" or failure.get("stdout_bytes") != 0
+                or failure.get("stderr_bytes") != 0 or crash.get("status") != "matched"
+                or crash.get("exception") != "EXC_CRASH" or crash.get("signal") != "SIGABRT"
+                or crash.get("startup_context_unavailable", {}).get("record") == "duplicate_fields"):
+            continue
+        # This exact nesting was already validated by public_fields above.
+        private = raw[slot]["launch_failure"]["native_crash"]
+        identity = (private.get("process"), private.get("reported_image_role"))
+        if identity == ("sandbox-exec", "launcher"):
+            crash["reported_image_role"] = "launcher"
+        elif identity == ("true", "stock_target"):
+            crash["reported_image_role"] = "stock_target"
+
+
 def mac_canned_boundary_failure(reason):
     # The Mac worker's boundary failure is sometimes raised before the affected
     # observation is attached. Match only its exact bounded, known vocabulary.
@@ -227,6 +253,8 @@ def public_receipt(report, status, label):
                       or {})
         launch = report.get("launch_failure")
         if isinstance(launch, dict) and isinstance(result.get("launch_failure"), dict):
+            if status == "failed":
+                publish_stock_image_roles(launch, result["launch_failure"])
             for key, known in LAUNCH_PROGRESS.items():
                 trace = launch.get(key)
                 if isinstance(trace, list) and len(trace) <= len(known):
