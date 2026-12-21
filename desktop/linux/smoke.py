@@ -230,19 +230,26 @@ def verify_acceptance_binding():
         {"stage": "audit", "role": "", "verdict": "not_applicable", "reason": "仅检查打印视图。"},
     ]}
     assert acceptance_text(item).splitlines() == [
-        "1  Reading order  [needs_reason]", "  Builder · unverifiable: No screen reader.",
-        "  audit · not_applicable: 仅检查打印视图。",
+        "1  Reading order  [needs_reason]",
+        "  Recorded stage review · Builder · unverifiable: No screen reader.",
+        "  Recorded stage review · audit · not_applicable: 仅检查打印视图。",
     ]
     assert "No stage verdict recorded." in acceptance_text({**item, "stages": []})
-    task = dict(next="accept", acceptance={"rows": [item]})
+    acceptance = {"rows": [item], "evidenceState": "ready"}
+    checks = {"state": "ready", "rows": [{"result": "passed", "title": "Workspace integrity"}]}
+    task = dict(next="accept", running=None, acceptance=acceptance, redlines=checks)
     window = SimpleNamespace(task=task, task_binding=lambda: token)
     assert Window.acceptance_binding(window) is None
     proof = {"revision": "51", "snapshot": "loaded-diff"}
-    task["acceptance"]["proof"] = proof
+    acceptance["proof"] = proof
+    acceptance["evidenceState"] = "checking"
+    assert Window.acceptance_binding(window) is None, "cached proof and rows are not current evidence"
+    acceptance["evidenceState"] = "ready"
     shown = Window.acceptance_binding(window)
-    assert shown == (token, proof, task["acceptance"]["rows"])
+    assert shown == (token, proof, acceptance["rows"])
     item["stages"][0]["reason"] = "Updated assessment"
     assert shown != Window.acceptance_binding(window), "changed reviewer evidence must invalidate the dialog"
+    shown = Window.acceptance_binding(window)
     proof["revision"] = "52"
     assert shown != Window.acceptance_binding(window), "a journal update must invalidate the dialog"
     proof["snapshot"] = "new-diff"
