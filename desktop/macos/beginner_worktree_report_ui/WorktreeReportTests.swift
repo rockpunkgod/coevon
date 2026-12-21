@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import XCTest
 
 private struct Fixture: Decodable {
@@ -8,6 +9,18 @@ private struct Fixture: Decodable {
     let app, root, project, map: String
     let environment: [String: String]
     let cases: [String: Worktree]
+}
+
+private func canonicalFixturePath(_ path: String) throws -> String {
+    // Match Python Path.resolve(): Foundation's file URL resolver can strip /private.
+    guard path.hasPrefix("/"), !path.utf8.contains(0),
+          let resolved = path.withCString({ Darwin.realpath($0, nil) }) else {
+        throw NSError(domain: "CoevonWorktreeReportUI", code: 2, userInfo: [
+            NSLocalizedDescriptionKey: "Could not resolve the staged fixture path.",
+        ])
+    }
+    defer { Darwin.free(resolved) }
+    return String(cString: resolved)
 }
 
 @MainActor
@@ -99,25 +112,33 @@ final class WorktreeReportTests: XCTestCase {
         continueAfterFailure = false
         let fixtureFile = try XCTUnwrap(Bundle(for: WorktreeReportTests.self).url(forResource: "fixture", withExtension: "json"))
         let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: fixtureFile))
-        let root = URL(fileURLWithPath: fixture.root, isDirectory: true).resolvingSymlinksInPath()
-        XCTAssertEqual(root.path, fixture.root)
+        let root = URL(fileURLWithPath: fixture.root, isDirectory: true)
+        XCTAssertEqual(try canonicalFixturePath(fixture.root), fixture.root)
         XCTAssertTrue(root.lastPathComponent.hasPrefix("coevon-appkit-worktree-report-"))
-        let project = root.appendingPathComponent("ledger/project", isDirectory: true)
-        XCTAssertEqual(project.path, fixture.project)
-        XCTAssertEqual(project.appendingPathComponent("docs/arch-map.json").path, fixture.map)
+        // Regression: even Foundation's shortened spelling names this same staged root.
+        XCTAssertEqual(try canonicalFixturePath(root.resolvingSymlinksInPath().path), fixture.root)
+
+        let project = fixture.root + "/ledger/project"
+        let map = project + "/docs/arch-map.json"
+        XCTAssertEqual(project, fixture.project)
+        XCTAssertEqual(map, fixture.map)
+        XCTAssertEqual(try canonicalFixturePath(project), project)
+        XCTAssertEqual(try canonicalFixturePath(map), map)
         let first = try XCTUnwrap(fixture.cases["missing"])
         let second = try XCTUnwrap(fixture.cases["stale"])
         XCTAssertNotEqual(first.id, second.id)
-        let taskRoot = root.appendingPathComponent("ledger/tasks", isDirectory: true)
-        XCTAssertEqual(fixture.environment["ARCHMAP_TASK_ROOT"], taskRoot.path)
+        let taskRoot = fixture.root + "/ledger/tasks"
+        XCTAssertEqual(fixture.environment["ARCHMAP_TASK_ROOT"], taskRoot)
+        XCTAssertEqual(try canonicalFixturePath(taskRoot), taskRoot)
         for task in [first, second] {
             XCTAssertTrue(task.id.hasPrefix("run-") && !task.id.contains("/"))
-            let path = taskRoot.appendingPathComponent(task.id).appendingPathComponent("work", isDirectory: true)
-            XCTAssertEqual(path.path, task.worktree)
-            XCTAssertEqual(path.resolvingSymlinksInPath().path, task.worktree)
+            let path = taskRoot + "/\(task.id)/work"
+            XCTAssertEqual(path, task.worktree)
+            XCTAssertEqual(try canonicalFixturePath(path), path)
         }
 
-        let url = URL(fileURLWithPath: fixture.app, isDirectory: true).resolvingSymlinksInPath()
+        XCTAssertEqual(try canonicalFixturePath(fixture.app), fixture.app)
+        let url = URL(fileURLWithPath: fixture.app, isDirectory: true)
         let identifier = "org.coevon.desktop"
         XCTAssertEqual(Bundle(url: url)?.bundleIdentifier, identifier)
         XCTAssertTrue(NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty,
@@ -130,7 +151,8 @@ final class WorktreeReportTests: XCTestCase {
         XCTAssertTrue(ui.app.wait(for: .runningForeground, timeout: 15))
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
         XCTAssertEqual(running.count, 1)
-        XCTAssertEqual(running.first?.bundleURL?.resolvingSymlinksInPath().path, url.path)
+        let runningPath = try XCTUnwrap(running.first?.bundleURL?.path)
+        XCTAssertEqual(try canonicalFixturePath(runningPath), fixture.app)
         try ui.openReports()
 
         try ui.select(first, hides: second.line)
@@ -141,8 +163,9 @@ final class WorktreeReportTests: XCTestCase {
         try ui.read(refresh: false, expected: first.line, excludes: [second.line])
 
         // The runner, not Coevon, changes only this fixture's source file.
-        let source = URL(fileURLWithPath: first.worktree, isDirectory: true).appendingPathComponent("missing.txt")
-        XCTAssertEqual(source.resolvingSymlinksInPath().path, source.path)
+        let sourcePath = first.worktree + "/missing.txt"
+        XCTAssertEqual(try canonicalFixturePath(sourcePath), sourcePath)
+        let source = URL(fileURLWithPath: sourcePath)
         XCTAssertEqual(try Data(contentsOf: source), Data("synthetic delivery: missing\n".utf8))
         let newLine = "refreshed only in the disposable AppKit source fixture"
         try Data((newLine + "\n").utf8).write(to: source, options: .atomic)
