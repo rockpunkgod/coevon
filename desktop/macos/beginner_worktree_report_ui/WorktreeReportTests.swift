@@ -6,7 +6,7 @@ private struct Fixture: Decodable {
     struct Worktree: Decodable {
         let id, worktree, line: String
     }
-    let app, root, project, map: String
+    let app, root, project, map, oracleNonce: String
     let environment: [String: String]
     let cases: [String: Worktree]
 }
@@ -60,6 +60,20 @@ private final class ReportUI {
         ])
     }
 
+    // Fixed, run-specific observations. The original fixture owner changes only
+    // its pre-bound synthetic file. XCTest never gets filesystem write access.
+    func announce(_ phase: String, nonce: String) {
+        let marker = "COEVON_WORKTREE_REPORT \(nonce) \(phase)"
+        XCTContext.runActivity(named: marker) { _ in }
+        FileHandle.standardError.write(Data((marker + "\n").utf8))
+    }
+
+    func awaitOwnerEdit(_ source: URL, expected: Data) throws {
+        try wait("the owner to update its disposable source fixture") {
+            (try? Data(contentsOf: source)) == expected
+        }
+    }
+
     func openReports() throws {
         let open = window.buttons["GuideReports"]
         let coverage = window.staticTexts["GuideCoverage"]
@@ -104,7 +118,7 @@ private final class ReportUI {
         }
     }
 
-    func read(refresh: Bool, expected: String, excludes: [String]) throws {
+    func read(_ bound: Fixture.Worktree, refresh: Bool, expected: String, excludes: [String]) throws {
         try wait(refresh ? "Refresh Diff" : "Read Diff") {
             self.usableDiff(named: refresh ? "Refresh Diff" : "Read Diff")
         }
@@ -112,9 +126,12 @@ private final class ReportUI {
         try wait("the bound diff marker and no other task markers") {
             let body = self.body
             let lines = body.components(separatedBy: "\n")
+            let title = self.text(self.window.staticTexts["GuideInspectorTitle"]).components(separatedBy: "\n")
             return self.usableDiff(named: "Refresh Diff")
                 // Wait for checking→ready as well as the reply. The task frame
                 // rebuilds the picker; do not open its menu while that is still pending.
+                && title.contains(where: { $0.hasSuffix(" · \(bound.id) · round 1") })
+                && lines.contains("Worktree: \(bound.worktree)")
                 && body.contains("Current scope: ") && body.contains("Recorded Git diff preview")
                 && lines.contains(expected)
                 && excludes.allSatisfy { !lines.contains($0) }
@@ -170,27 +187,27 @@ final class WorktreeReportTests: XCTestCase {
         let runningPath = try XCTUnwrap(running.first?.bundleURL?.path)
         XCTAssertEqual(try canonicalFixturePath(runningPath), fixture.app)
         try ui.openReports()
+        let newLine = "refreshed only in the disposable AppKit source fixture"
 
         try ui.select(first, hides: second.line)
-        try ui.read(refresh: false, expected: first.line, excludes: [second.line])
+        try ui.read(first, refresh: false, expected: first.line, excludes: [second.line, "+" + newLine])
         try ui.select(second, hides: first.line)
-        try ui.read(refresh: false, expected: second.line, excludes: [first.line])
+        try ui.read(second, refresh: false, expected: second.line, excludes: [first.line, "+" + newLine])
         try ui.select(first, hides: second.line)
-        try ui.read(refresh: false, expected: first.line, excludes: [second.line])
+        try ui.read(first, refresh: false, expected: first.line, excludes: [second.line, "+" + newLine])
 
-        // The runner, not Coevon, changes only this fixture's source file.
+        // Only the Python owner may change its synthetic file; the UI runner reads it.
         let sourcePath = first.worktree + "/missing.txt"
         XCTAssertEqual(try canonicalFixturePath(sourcePath), sourcePath)
         let source = URL(fileURLWithPath: sourcePath)
         XCTAssertEqual(try Data(contentsOf: source), Data("synthetic delivery: missing\n".utf8))
-        let newLine = "refreshed only in the disposable AppKit source fixture"
-        try Data((newLine + "\n").utf8).write(to: source, options: .atomic)
-        try ui.read(refresh: true, expected: "+" + newLine, excludes: [first.line, second.line])
+        ui.announce("before-refresh", nonce: fixture.oracleNonce)
+        try ui.awaitOwnerEdit(source, expected: Data((newLine + "\n").utf8))
+        try ui.read(first, refresh: true, expected: "+" + newLine, excludes: [first.line, second.line])
 
         ui.app.terminate()
         XCTAssertTrue(ui.app.wait(for: .notRunning, timeout: 15))
-        // The private receipt says the UI stopped, not that its Rust sidecar exited.
-        let receipt = root.appendingPathComponent("appkit-worktree-transport.ok")
-        try Data("appkit-worktree-transport-ui-stopped-v1\n".utf8).write(to: receipt, options: .withoutOverwriting)
+        // This scoped receipt attests GUI termination, not the Rust sidecar exit.
+        ui.announce("ui-stopped", nonce: fixture.oracleNonce)
     }
 }
