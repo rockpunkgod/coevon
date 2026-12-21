@@ -74,6 +74,13 @@ jobs:
         if: runner.os == 'macOS'
         timeout-minutes: 8
         run: python3 -I -B desktop/macos/beginner_first_map_smoke.py --preview "$PREVIEW"
+      - name: Verify AppKit worktree diff refresh through the staged host
+        if: runner.os == 'macOS'
+        timeout-minutes: 8
+        run: |
+          cargo build --locked --offline --release -p archmap-runtime --example ledger_seed
+          python3 -I -B desktop/macos/beginner_worktree_report_smoke.py \
+            --preview "$PREVIEW" --seed "$PWD/target/release/examples/ledger_seed"
       - name: Verify real GTK window and actions
         if: runner.os == 'Linux'
         run: |
@@ -88,6 +95,12 @@ jobs:
           python3 -B desktop/beginner-linux/first_map_test.py
           xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
             /usr/bin/python3 -I -B desktop/beginner-linux/first_map_smoke.py --preview "$PREVIEW"
+      - name: Prepare and discard a Feature Map trial through the staged real GTK host
+        if: runner.os == 'Linux'
+        timeout-minutes: 4
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
+            /usr/bin/python3 -I -B desktop/beginner-linux/trial_review_smoke.py --preview "$PREVIEW"
       - name: Verify GTK worktree diff through the packaged real host
         if: runner.os == 'Linux'
         timeout-minutes: 8

@@ -33,7 +33,8 @@ if __name__ == "__main__":
 try:
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import GLib, Gtk, Pango
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk, Pango
 except (ImportError, ValueError, OSError) as error:
     if __name__ != "__main__":
         raise
@@ -148,6 +149,11 @@ def readonly_text():
     text.set_left_margin(10)
     text.set_right_margin(10)
     return text
+
+
+def copy_text(text):
+    # Only called after the user presses Copy in the local draft dialog.
+    Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
 
 
 class Window(Gtk.ApplicationWindow):
@@ -784,8 +790,32 @@ class Window(Gtk.ApplicationWindow):
         toggle.connect("toggled", change)
         body.pack_start(toggle, False, False, 0)
         body.pack_start(button("Details & evidence", lambda: self.details(guide, i)), False, False, 0)
+        explain = button("Explanation draft…", lambda: self.explain(guide, i))
+        explain.get_accessible().set_name(f"{guide.names[i]} · Explanation draft")
+        body.pack_start(explain, False, False, 0)
         card.add(body)
         return card
+
+    def explain(self, guide, i):
+        if guide is not self.guide or not self.bound():
+            return
+        draft = guide.explanation_draft(i)
+        dialog = Gtk.Dialog(title="Explanation draft", transient_for=self, modal=True)
+        dialog.set_default_size(680, 440)
+        dialog.add_buttons("Close", Gtk.ResponseType.CLOSE, "Copy draft", Gtk.ResponseType.APPLY)
+        dialog.set_default_response(Gtk.ResponseType.CLOSE)
+        box = padded(column())
+        box.pack_start(label("Local draft only. No model request is sent and no files are unlocked.", 72),
+                       False, False, 0)
+        view = readonly_text()
+        view.get_buffer().set_text(draft)
+        box.pack_start(scroll(view), True, True, 0)
+        dialog.get_content_area().pack_start(box, True, True, 0)
+        dialog.show_all()
+        response = dialog.run()
+        dialog.destroy()
+        if response == Gtk.ResponseType.APPLY and self.alive and guide is self.guide and self.bound():
+            copy_text(draft)
 
     def details(self, guide, i):
         if guide is not self.guide:

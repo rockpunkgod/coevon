@@ -1,0 +1,157 @@
+import AppKit
+import XCTest
+
+private struct Fixture: Decodable {
+    struct Worktree: Decodable {
+        let id, worktree, line: String
+    }
+    let app, root, project, map: String
+    let environment: [String: String]
+    let cases: [String: Worktree]
+}
+
+@MainActor
+private final class ReportUI {
+    let app: XCUIApplication
+    private let deadline = ProcessInfo.processInfo.systemUptime + 170
+
+    init(_ url: URL) { app = XCUIApplication(url: url) }
+
+    private var window: XCUIElement { app.windows.matching(identifier: "Coevon · Feature Map — macOS Preview").element }
+    private var diff: XCUIElement { window.buttons["GuideTaskRefreshDiff"] }
+    private var viewReport: XCUIElement { window.buttons["View Report"] }
+    private var body: String {
+        text(window.descendants(matching: .any).matching(identifier: "GuideInspector").firstMatch)
+    }
+
+    private func text(_ element: XCUIElement) -> String {
+        guard element.exists else { return "" }
+        return [element.value as? String, element.label].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    private func usable(_ element: XCUIElement) -> Bool { element.exists && element.isEnabled && element.isHittable }
+
+    private func wait(_ description: String, until predicate: () -> Bool) throws {
+        let end = min(deadline, ProcessInfo.processInfo.systemUptime + 20)
+        while ProcessInfo.processInfo.systemUptime < end {
+            if predicate() { return }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.10))
+        }
+        throw NSError(domain: "CoevonWorktreeReportUI", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "Timed out waiting for \(description).",
+        ])
+    }
+
+    func openReports() throws {
+        let open = window.buttons["GuideReports"]
+        let coverage = window.staticTexts["GuideCoverage"]
+        // The toolbar is visible before the Host handshake and map loading.
+        // A click before the ordinary guide has loaded can be reset by openProject.
+        try wait("the loaded feature map and reports control") {
+            let current = self.text(coverage)
+            return self.usable(open) && current.contains(" features · ") && current.contains(" read · ")
+        }
+        open.click()
+    }
+
+    func select(_ selected: Fixture.Worktree, hides oldLine: String) throws {
+        let picker = window.popUpButtons["GuideTaskPicker"]
+        try wait("the task selector") { self.usable(picker) }
+        picker.click()
+        let item = app.menuItems.matching(NSPredicate(format: "label BEGINSWITH %@", "\(selected.id) · round 1 · ")).element
+        try wait("one exact ID and round in the menu") { self.usable(item) }
+        item.click()
+        try wait("the new selection with no prior report") {
+            self.usable(self.viewReport) && !self.diff.exists && !self.body.components(separatedBy: "\n").contains(oldLine)
+        }
+        viewReport.click()
+        try wait("the exact selected worktree and round without a cached diff") {
+            let title = self.text(self.window.staticTexts["GuideInspectorTitle"])
+            let report = self.body
+            return self.usable(self.diff)
+                && title.contains(" · \(selected.id) · round 1")
+                && report.contains("Worktree: \(selected.worktree)")
+                && !report.contains("Recorded Git diff preview")
+        }
+    }
+
+    func read(refresh: Bool, expected: String, excludes: [String]) throws {
+        try wait(refresh ? "Refresh Diff" : "Read Diff") {
+            self.usable(self.diff) && self.diff.label == (refresh ? "Refresh Diff" : "Read Diff")
+        }
+        diff.click()
+        try wait("the bound diff marker and no other task markers") {
+            let body = self.body
+            let lines = body.components(separatedBy: "\n")
+            return self.usable(self.diff) && self.diff.label == "Refresh Diff"
+                // Wait for checking→ready as well as the reply. The task frame
+                // rebuilds the picker; do not open its menu while that is still pending.
+                && body.contains("Current scope: ") && body.contains("Recorded Git diff preview")
+                && lines.contains(expected)
+                && excludes.allSatisfy { !lines.contains($0) }
+        }
+    }
+}
+
+final class WorktreeReportTests: XCTestCase {
+    @MainActor
+    func testReadsAndRefreshesBoundDiff() throws {
+        continueAfterFailure = false
+        let fixtureFile = try XCTUnwrap(Bundle(for: WorktreeReportTests.self).url(forResource: "fixture", withExtension: "json"))
+        let fixture = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: fixtureFile))
+        let root = URL(fileURLWithPath: fixture.root, isDirectory: true).resolvingSymlinksInPath()
+        XCTAssertEqual(root.path, fixture.root)
+        XCTAssertTrue(root.lastPathComponent.hasPrefix("coevon-appkit-worktree-report-"))
+        let project = root.appendingPathComponent("ledger/project", isDirectory: true)
+        XCTAssertEqual(project.path, fixture.project)
+        XCTAssertEqual(project.appendingPathComponent("docs/arch-map.json").path, fixture.map)
+        let first = try XCTUnwrap(fixture.cases["missing"])
+        let second = try XCTUnwrap(fixture.cases["stale"])
+        XCTAssertNotEqual(first.id, second.id)
+        let taskRoot = root.appendingPathComponent("ledger/tasks", isDirectory: true)
+        XCTAssertEqual(fixture.environment["ARCHMAP_TASK_ROOT"], taskRoot.path)
+        for task in [first, second] {
+            XCTAssertTrue(task.id.hasPrefix("run-") && !task.id.contains("/"))
+            let path = taskRoot.appendingPathComponent(task.id).appendingPathComponent("work", isDirectory: true)
+            XCTAssertEqual(path.path, task.worktree)
+            XCTAssertEqual(path.resolvingSymlinksInPath().path, task.worktree)
+        }
+
+        let url = URL(fileURLWithPath: fixture.app, isDirectory: true).resolvingSymlinksInPath()
+        let identifier = "org.coevon.desktop"
+        XCTAssertEqual(Bundle(url: url)?.bundleIdentifier, identifier)
+        XCTAssertTrue(NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty,
+                      "Only the exact staged preview may run in this smoke test")
+        let ui = ReportUI(url)
+        ui.app.launchArguments = ["--repo", fixture.project, "--map", fixture.map]
+        ui.app.launchEnvironment = fixture.environment
+        ui.app.launch()
+        defer { if ui.app.state != .notRunning { ui.app.terminate() } }
+        XCTAssertTrue(ui.app.wait(for: .runningForeground, timeout: 15))
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+        XCTAssertEqual(running.count, 1)
+        XCTAssertEqual(running.first?.bundleURL?.resolvingSymlinksInPath().path, url.path)
+        try ui.openReports()
+
+        try ui.select(first, hides: second.line)
+        try ui.read(refresh: false, expected: first.line, excludes: [second.line])
+        try ui.select(second, hides: first.line)
+        try ui.read(refresh: false, expected: second.line, excludes: [first.line])
+        try ui.select(first, hides: second.line)
+        try ui.read(refresh: false, expected: first.line, excludes: [second.line])
+
+        // The runner, not Coevon, changes only this fixture's source file.
+        let source = URL(fileURLWithPath: first.worktree, isDirectory: true).appendingPathComponent("missing.txt")
+        XCTAssertEqual(source.resolvingSymlinksInPath().path, source.path)
+        XCTAssertEqual(try Data(contentsOf: source), Data("synthetic delivery: missing\n".utf8))
+        let newLine = "refreshed only in the disposable AppKit source fixture"
+        try Data((newLine + "\n").utf8).write(to: source, options: .atomic)
+        try ui.read(refresh: true, expected: "+" + newLine, excludes: [first.line, second.line])
+
+        ui.app.terminate()
+        XCTAssertTrue(ui.app.wait(for: .notRunning, timeout: 15))
+        // The private receipt says the UI stopped, not that its Rust sidecar exited.
+        let receipt = root.appendingPathComponent("appkit-worktree-transport.ok")
+        try Data("appkit-worktree-transport-ui-stopped-v1\n".utf8).write(to: receipt, options: .withoutOverwriting)
+    }
+}

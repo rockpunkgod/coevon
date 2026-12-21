@@ -506,8 +506,42 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
 
         var label: String { attempt.map { "round \($0)" } ?? "legacy" }
     }
+    private struct ReportDiffBinding: Equatable {
+        let project: ProjectBinding
+        let round: ReportRound
+        let generation: Int
+        let worktree, base: String
+    }
+
+    private struct ReportDiffPreview: Equatable {
+        let files: [String]
+        let text: String
+        let truncated: Bool
+        let stamp: String?
+
+        init?(_ task: Object) {
+            guard let changes = task["changes"] as? Object,
+                  let files = changes["files"] as? [String], let text = changes["diff"] as? String,
+                  let cut = changes["truncated"] as? NSNumber, CFGetTypeID(cut) == CFBooleanGetTypeID()
+            else { return nil }
+            if let stamp = task["stamp"] as? String, !stamp.isEmpty { self.stamp = stamp }
+            else if task["stamp"] is NSNull { self.stamp = nil }
+            else { return nil }
+            self.files = files
+            self.text = text
+            truncated = cut.boolValue
+        }
+    }
+
+    private struct ReportDiffRead: Equatable {
+        let id = UUID()
+        let binding: ReportDiffBinding
+    }
+
     private var selectedReport: ReportRound?, openedReport: ReportRound?
     private var reportGeneration = 0
+    private var reportDiffRead: ReportDiffRead?
+    private var reportDiff: (binding: ReportDiffBinding, preview: ReportDiffPreview)?
     private struct TrialRequest {
         let project: ProjectBinding
         let groups, files: [String]
@@ -820,6 +854,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         case "task":
             task = value as? Object
             if let openedReport, !openedReport.matches(task) { self.openedReport = nil }
+            let binding = reportDiffBinding()
+            if let read = reportDiffRead, read.binding != binding { reportDiffRead = nil }
+            if let shown = reportDiff, shown.binding != binding
+                || task.flatMap(ReportDiffPreview.init) != shown.preview {
+                reportDiff = nil
+            }
         case "drill":
             drill = value as? Object
             if drillPending { return }
@@ -1572,17 +1612,20 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func currentCheckLines(_ task: Object) -> [String] {
-        // Only the current redline evidence belongs in the acceptance report.
+        // Redlines describe the current check or an explicitly archived review.
         // task["tests"] is the separate test panel's cached command state.
+        let archived = BeginnerAcceptanceReport.isArchived(task)
         let redlines = task["redlines"] as? Object
         let running = task["running"].map { !($0 is NSNull) } ?? false
         let state = running ? "waiting" : (redlines?["state"] as? String ?? "not recorded")
         guard state == "ready", let rows = redlines?["rows"] as? [Object] else {
-            var lines = ["Current host checks: \(state). No verified project-test result."]
+            let heading = archived ? "Archived host checks" : "Current host checks"
+            var lines = ["\(heading): \(state). No verified project-test result."]
             if state == "error", let error = redlines?["error"] as? String { lines.append(error) }
             return lines
         }
-        var lines = ["Current scope: \(redlines?["scope"] as? String ?? "not recorded")"]
+        let scope = redlines?["scope"] as? String ?? "not recorded"
+        var lines = [archived ? "Archived scope: \(scope) (not a current worktree check)" : "Current scope: \(scope)"]
         var recorded = false
         for row in rows {
             let label: String
@@ -1615,6 +1658,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         reportGeneration += 1
         selectedReport = choice
         openedReport = nil
+        reportDiffRead = nil
+        reportDiff = nil
     }
 
     @discardableResult private func acceptReportRead(_ selected: ReportRound, project bound: ProjectBinding, generation: Int) -> Bool {
@@ -1624,6 +1669,51 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         // a claim that a new verdict, a new diff or any project test was produced.
         openedReport = selected
         return true
+    }
+
+    private func reportDiffBinding() -> ReportDiffBinding? {
+        guard panel == .tasks, host.ready, !opening, firstMap == nil, let bound = project,
+              let selected = selectedReport, openedReport == selected, listedRound(selected.id) == selected,
+              let task, selected.matches(task), task["running"] is NSNull,
+              let worktree = task["path"] as? String, !worktree.isEmpty,
+              let base = task["base"] as? String, !base.isEmpty else { return nil }
+        return ReportDiffBinding(project: bound, round: selected, generation: reportGeneration, worktree: worktree, base: base)
+    }
+
+    private func beginReportDiffRead(_ binding: ReportDiffBinding) -> ReportDiffRead? {
+        guard reportDiffRead == nil, reportDiffBinding() == binding else { return nil }
+        let read = ReportDiffRead(binding: binding)
+        reportDiffRead = read
+        reportDiff = nil
+        render()
+        return read
+    }
+
+    @discardableResult private func finishReportDiffRead(_ read: ReportDiffRead, _ result: Result<Any, Error>) -> Bool {
+        guard reportDiffRead == read else { return false }
+        reportDiffRead = nil
+        defer { render() }
+        guard reportDiffBinding() == read.binding else { return false }
+        switch result {
+        case .success(let reply):
+            // State precedes the reply; the host can omit an unchanged state frame.
+            guard reply is NSNull, let task, let preview = ReportDiffPreview(task) else {
+                setStatus("No readable diff was returned for the selected worktree.")
+                return false
+            }
+            reportDiff = (read.binding, preview)
+            return true
+        case .failure(let error):
+            setStatus(error.localizedDescription)
+            return false
+        }
+    }
+
+    private func readReportDiff(_ binding: ReportDiffBinding) {
+        guard let read = beginReportDiffRead(binding) else { return }
+        host.call("taskDiff") { [weak self] result in
+            _ = self?.finishReportDiffRead(read, result)
+        }
     }
 
     @objc private func changeReportSelection(_ picker: NSPopUpButton) {
@@ -1654,9 +1744,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 if selectedReport == key { picker.select(item) }
             }
             controls.addArrangedSubview(picker)
-            addControl("View Report", enabled: selectedReport != nil && project != nil && host.ready && !opening) { [weak self] in
+            addControl("View Report", enabled: selectedReport != nil && project != nil && host.ready && !opening
+                       && reportDiffRead == nil) { [weak self] in
                 guard let self, let selected = self.selectedReport, self.listedRound(selected.id) == selected,
-                      self.host.ready, let bound = self.project, !self.opening, self.panel == .tasks else { return }
+                      self.host.ready, let bound = self.project, !self.opening, self.panel == .tasks,
+                      self.reportDiffRead == nil else { return }
                 self.selectReport(selected)
                 let generation = self.reportGeneration
                 self.render()
@@ -1680,18 +1772,21 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 }
             }
         }
-        lines.append(contentsOf: currentCheckLines(task))
-        lines.append(contentsOf: BeginnerAcceptanceReport.lines(for: task))
-        if let changes = task["changes"] as? Object, let diff = changes["diff"] as? String, !diff.isEmpty {
-            lines.append("Recorded Git diff preview" + (changes["truncated"] as? Bool == true ? " (truncated)" : "") + "\n" + diff)
+        if reportDiffRead == nil {
+            lines.append(contentsOf: currentCheckLines(task))
+            lines.append(contentsOf: BeginnerAcceptanceReport.lines(for: task))
         } else {
-            let generation = reportGeneration
-            addControl("Read Diff") { [weak self] in
-                guard let self, self.reportGeneration == generation, self.panel == .tasks, self.host.ready,
-                      self.project != nil, !self.opening, self.selectedReport == selected,
-                      self.openedReport == selected, self.listedRound(selected.id) == selected,
-                      selected.matches(self.task) else { return }
-                self.request("taskDiff")
+            lines.append("Reading the selected worktree diff. No verification is shown while it is being read.")
+        }
+        if let binding = reportDiffBinding() {
+            let preview = ReportDiffPreview(task)
+            if let shown = reportDiff, shown.binding == binding, shown.preview == preview {
+                lines.append("Recorded Git diff preview" + (shown.preview.truncated ? " (truncated)" : "") + "\n"
+                             + "The host checks above are separate records, not proof for this diff.\n" + shown.preview.text)
+            }
+            addControl(preview == nil ? "Read Diff" : "Refresh Diff", id: "GuideTaskRefreshDiff",
+                       enabled: reportDiffRead == nil) { [weak self] in
+                self?.readReportDiff(binding)
             }
         }
         setReport("Recorded Change Report · \(task["title"] as? String ?? selected.id) · \(selected.id) · \(selected.label)", lines.joined(separator: "\n\n"))
@@ -1771,7 +1866,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         let builtIn: Object = ["title": "Internal map", "result": "passed", "test": NSNull()]
         let first: Object = ["id": "report-fixture", "title": "Same title", "phase": "Review", "attempt": 1]
         let second: Object = ["id": "another-report", "title": "Same title", "phase": "Review", "attempt": 1]
-        var fixture: Object = ["id": "report-fixture", "attempt": 1, "legacy": false, "running": NSNull(), "tests": cached]
+        var fixture: Object = ["id": "report-fixture", "attempt": 1, "legacy": false, "running": NSNull(), "tests": cached,
+                               "path": "/synthetic/first/work", "base": "synthetic-base", "stamp": NSNull()]
         let modern = ReportRound(first)
         guard modern?.matches(fixture) == true,
               ReportRound(["id": "report-fixture", "attempt": 0]) == nil,
@@ -1821,14 +1917,78 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             endSmoke(error: "the itemized acceptance report treated a stale or waived verdict as current")
             return
         }
+        guard shows(ready, "Current scope: not recorded"),
+              report.string.contains("Acceptance criteria · last host check (not a sign-off)") else {
+            endSmoke(error: "the live report lost its current check label")
+            return
+        }
+        let activeAcceptance = fixture["acceptance"] as? Object ?? [:]
+        var archivedAcceptance = activeAcceptance
+        archivedAcceptance["evidenceState"] = "archived"
+        fixture["acceptance"] = archivedAcceptance
+        guard shows(ready, "Archived scope: not recorded (not a current worktree check)"),
+              !report.string.contains("Current scope:"),
+              report.string.contains("Acceptance criteria · archived host check (not a sign-off)"),
+              report.string.contains("2. Inspect on screen — Waived · not a pass"),
+              shows(["state": "checking", "rows": []], "Archived host checks: checking"),
+              report.string.contains("Acceptance criteria · archived host results unavailable"),
+              !report.string.contains("2. Inspect on screen — Waived") else {
+            endSmoke(error: "the report mistook archived evidence for a current worktree check")
+            return
+        }
+        fixture["acceptance"] = activeAcceptance
         fixture["running"] = ["role": "worker"]
         guard shows(ready, "No verified project-test result"),
               !report.string.contains(buildResult), !report.string.contains(reviewResult) else {
             endSmoke(error: "a running task showed an acceptance result")
             return
         }
+        // Exercise the native diff button presentation and the same completion logic
+        // used by its action, with synthetic state/receipts, not a real task request.
+        func diffButton() -> ActionButton? {
+            controls.arrangedSubviews.compactMap { $0 as? ActionButton }
+                .first { $0.accessibilityIdentifier() == "GuideTaskRefreshDiff" }
+        }
+        fixture["running"] = NSNull()
+        fixture["stamp"] = "synthetic-old-stamp"
+        fixture["changes"] = ["files": ["src/a.py"], "diff": "old-fixture-diff", "truncated": false] as Object
+        self.state("task", fixture)
+        guard let binding = reportDiffBinding(), diffButton()?.title == "Refresh Diff",
+              diffButton()?.isEnabled == true, !report.string.contains("old-fixture-diff"),
+              let firstRead = beginReportDiffRead(binding), diffButton()?.isEnabled == false,
+              !report.string.contains("old-fixture-diff"),
+              finishReportDiffRead(firstRead, .success(NSNull())),
+              report.string.contains("old-fixture-diff"), diffButton()?.isEnabled == true,
+              let refresh = beginReportDiffRead(binding),
+              !report.string.contains("old-fixture-diff") else {
+            endSmoke(error: "the bound refresh button or deduplicated readback did not work")
+            return
+        }
+        fixture["stamp"] = "synthetic-new-stamp"
+        fixture["changes"] = ["files": ["src/a.py"], "diff": "new-fixture-diff", "truncated": true] as Object
+        self.state("task", fixture)
+        guard finishReportDiffRead(refresh, .success(NSNull())),
+              report.string.contains("Recorded Git diff preview (truncated)"),
+              report.string.contains("new-fixture-diff"), !report.string.contains("old-fixture-diff"),
+              let failed = beginReportDiffRead(binding),
+              !finishReportDiffRead(failed, .failure(DesktopError.message("Synthetic diff read failed."))),
+              !report.string.contains("new-fixture-diff"), diffButton()?.isEnabled == true,
+              let moved = beginReportDiffRead(binding) else {
+            endSmoke(error: "a refreshed or failed read displayed the wrong diff")
+            return
+        }
+        fixture["path"] = "/synthetic/moved/work"
+        self.state("task", fixture)
+        fixture["path"] = "/synthetic/first/work"
+        self.state("task", fixture)
+        guard let obsolete = beginReportDiffRead(binding),
+              !finishReportDiffRead(moved, .success(NSNull())), reportDiffRead == obsolete,
+              !report.string.contains("new-fixture-diff") else {
+            endSmoke(error: "a stale diff receipt survived a worktree identity change")
+            return
+        }
         // Drive the real picker action. Selecting the other identically titled task
-        // must immediately clear this report and its diff button, without calling a host.
+        // immediately clears this report, its diff button, and any late receipt.
         guard let picker = controls.arrangedSubviews.compactMap({ $0 as? NSPopUpButton }).first,
               picker.numberOfItems == 3,
               picker.item(at: 1)?.title != picker.item(at: 2)?.title else {
@@ -1838,8 +1998,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         picker.selectItem(at: 2)
         guard picker.sendAction(picker.action, to: picker.target),
               selectedReport == ReportRound(second), openedReport == nil,
-              !report.string.contains("No verified project-test result"),
-              !controls.arrangedSubviews.contains(where: { ($0 as? NSButton)?.title == "Read Diff" }) else {
+              !report.string.contains("No verified project-test result"), diffButton() == nil,
+              !finishReportDiffRead(obsolete, .success(NSNull())),
+              !report.string.contains("new-fixture-diff") else {
             endSmoke(error: "the next worktree displayed the previous report or diff action")
             return
         }

@@ -332,6 +332,10 @@ struct FeatureMap: Decodable {
 // grant permission. The host filters obsolete stage verdicts in row.status,
 // but a row's individual historical stage notes need not share its freshness.
 enum BeginnerAcceptanceReport {
+    static func isArchived(_ task: [String: Any]) -> Bool {
+        (task["acceptance"] as? [String: Any])?["evidenceState"] as? String == "archived"
+    }
+
     static func lines(for task: [String: Any]) -> [String] {
         typealias Row = [String: Any]
         let unreadable = ["Itemized acceptance evidence is unavailable. No verdict is shown."]
@@ -359,9 +363,17 @@ enum BeginnerAcceptanceReport {
             && checks?["state"] as? String == "ready" && hasRedlines
         let labels = ["passed": "Recorded pass", "failed": "Failed", "open": "Open · no current verdict",
                       "needs_reason": "Sign-off reason required", "waived": "Waived · not a pass"]
-        var result = [checked ? "Acceptance criteria · last host check (not a sign-off)"
-                              : "Acceptance criteria · awaiting verified host results"]
-        result.append("Read the change report again after changing the worktree.")
+        let archived = isArchived(task)
+        let heading: String
+        if archived {
+            heading = checked ? "Acceptance criteria · archived host check (not a sign-off)"
+                              : "Acceptance criteria · archived host results unavailable"
+        } else {
+            heading = checked ? "Acceptance criteria · last host check (not a sign-off)"
+                              : "Acceptance criteria · awaiting verified host results"
+        }
+        var result = [heading, archived ? "Archived review only; this is not a current worktree check."
+                                        : "Read the change report again after changing the worktree."]
         var keys = Set<String>()
         func nonblank(_ raw: Any?) -> String? {
             guard let text = raw as? String else { return nil }

@@ -12,6 +12,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 # The callback subprocess uses isolated Python; import only this script's
 # sibling sources, not the caller's working directory or PYTHONPATH.
@@ -94,6 +95,26 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(list(guide.ordered("")), [0, 1, 2])
         self.assertEqual(guide.evidence(1)[1][1][1].label, "src/orders.py:2")
         self.assertEqual(guide.evidence(2)[0][1][0].file, "src/help.py")
+
+    def test_local_explanation_uses_bounded_projection_evidence(self):
+        guide = self.guide()
+        draft = guide.explanation_draft(1)
+        for bit in ("Orders", "POST /api/orders", "src/orders.py:2", "src/checkout.py:1", "Do not edit files."):
+            self.assertIn(bit, draft)
+        self.assertIn("src/help.py", guide.explanation_draft(2))
+        self.assertFalse(guide.groups[2].grantable)
+        self.assertEqual(guide.scope(set()).files, ())
+
+        raw = copy.deepcopy(PROJECTION)
+        group = raw["groups"][1]
+        group["name"] = "Long\n\u001b" + "a" * 500
+        route = group["routes"][0]
+        group["routes"] = [{**route, "path": "/a/" + "b" * 500} for _ in range(14)]
+        bounded = self.guide(raw).explanation_draft(1)
+        self.assertEqual(bounded.count("\n- "), 12)
+        self.assertLess(len(bounded), 5400)
+        self.assertIn("More locations are available", bounded)
+        self.assertNotIn("\x1b", bounded)
 
     def test_trial_review_checks_exact_project_group_and_file_scope(self):
         trial = TrialReviewRequest(Project(Path("/map"), Path("/repo"), "r1"),
@@ -188,6 +209,29 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(task_acceptance_lines({}), [])
         self.assertIn("No itemized acceptance criteria", "\n".join(task_acceptance_lines(
             {"acceptance": {"applies": False, "rows": []}})))
+
+    def test_archived_report_labels_scope_without_changing_verdicts(self):
+        checks = {"state": "ready", "scope": "violated", "rows": [
+            {"test": "checkout", "title": "Checkout", "result": "passed"},
+        ]}
+        acceptance = {"applies": True, "rows": [{"key": "1", "text": "Keep the receipt", "status": "passed"}]}
+        task = {"running": None, "redlines": checks, "acceptance": acceptance}
+        current_items = task_acceptance_lines(task)
+        self.assertEqual(change_report_checks(task)[0], "Current scope: violated")
+        archived = {**task, "acceptance": {**acceptance, "evidenceState": "archived"}}
+        archived_items = task_acceptance_lines(archived)
+        self.assertEqual(change_report_checks(archived)[0],
+                         "Archived scope: violated (not a current worktree check)")
+        self.assertEqual(change_report_checks(archived)[1:], change_report_checks(task)[1:])
+        self.assertEqual(archived_items[0], "Acceptance criteria · archived host check (not a sign-off)")
+        self.assertNotIn("Read the change report again", "\n".join(archived_items))
+        self.assertEqual(archived_items[2:], current_items[2:])
+        unavailable = {**archived, "redlines": {**checks, "state": "checking"}}
+        self.assertEqual(change_report_checks(unavailable),
+                         ["Archived host checks: checking. No verified project-test result."])
+        self.assertEqual(task_acceptance_lines(unavailable)[0],
+                         "Acceptance criteria · archived host results unavailable")
+        self.assertIn("1. Keep the receipt — Not verified", task_acceptance_lines(unavailable))
 
     def test_worktree_diff_is_bound_to_idle_task_and_uses_host_projection(self):
         task = {"id": "test-report", "attempt": 2, "path": "/fixture/worktree", "base": "old-base",
@@ -422,11 +466,63 @@ def fixture_app(root):
         buf = view.get_buffer()
         return buf.get_text(buf.get_start_iter(), buf.get_end_iter(), True)
 
+    def descendants(widget):
+        yield widget
+        if isinstance(widget, Gtk.Container):
+            for child in widget.get_children():
+                yield from descendants(child)
+
     try:
         wait_for(lambda: w.guide is not None, "host-bound guide")
         require(w.get_visible() and w.get_title().endswith("3 features"), "No mapped GTK feature map")
         require(not w.chosen and not w.try_button.get_sensitive(), "A file was pre-granted")
         require(not w.toggles[2].get_sensitive(), "Read-only discovery was grantable")
+        w.toggles[0].set_active(True)
+        w.goal.get_buffer().set_text("Unsent trial goal")
+        before_draft = (w.chosen.copy(), w.scope(), w.goal_text(), w.sequence)
+        controls = [b for b in descendants(w.flow) if isinstance(b, Gtk.Button)
+                    and b.get_accessible().get_name() == "Orders · Explanation draft"]
+        require(len(controls) == 1 and not w.toggles[1].get_active(), "No draft control on the locked card")
+        copied = []
+        expected_draft = w.guide.explanation_draft(1)
+        for response in (Gtk.ResponseType.CLOSE, Gtk.ResponseType.APPLY):
+            shown = []
+
+            def inspect_draft():
+                dialogs = [d for d in Gtk.Window.list_toplevels() if isinstance(d, Gtk.Dialog)
+                           and d.get_transient_for() == w and d.get_visible()]
+                if not dialogs:
+                    return GLib.SOURCE_CONTINUE
+                d = dialogs[0]
+                views = [child for child in descendants(d) if isinstance(child, Gtk.TextView)]
+                close = d.get_widget_for_response(Gtk.ResponseType.CLOSE)
+                copy_button = d.get_widget_for_response(Gtk.ResponseType.APPLY)
+                shown.append(len(dialogs) == 1 and d.get_title() == "Explanation draft"
+                             and len(views) == 1 and not views[0].get_editable()
+                             and text(views[0]) == expected_draft and close is not None
+                             and d.get_default_widget() == close and copy_button is not None
+                             and copy_button.get_label() == "Copy draft")
+                if shown[-1]:
+                    (copy_button if response == Gtk.ResponseType.APPLY else close).clicked()
+                else:
+                    d.response(Gtk.ResponseType.CANCEL)
+                return GLib.SOURCE_REMOVE
+
+            source_id = GLib.idle_add(inspect_draft)
+            try:
+                # Exercise the real dialog without touching a caller's clipboard.
+                with patch("coevon_desktop.copy_text", copied.append):
+                    controls[0].clicked()
+            finally:
+                if not shown:
+                    GLib.source_remove(source_id)
+            require(shown == [True], "The local draft content or default Close was wrong")
+            require(copied == ([expected_draft] if response == Gtk.ResponseType.APPLY else []),
+                    "The draft was copied without an explicit Copy")
+            require((w.chosen, w.scope(), w.goal_text(), w.sequence) == before_draft
+                    and not w.toggles[1].get_active(), "Opening a draft changed permissions, goal or RPC log")
+        w.toggles[0].set_active(False)
+        w.goal.get_buffer().set_text("")
         w.toggles[1].set_active(True)
         require(not w.toggles[0].get_active() and w.chosen == {1}, "A caller was automatically granted")
         plan = w.scope_label.get_text()
@@ -441,12 +537,7 @@ def fixture_app(root):
             if not dialogs:
                 return GLib.SOURCE_CONTINUE
             d = dialogs[-1]
-            def contents(widget):
-                yield widget
-                if isinstance(widget, Gtk.Container):
-                    for child in widget.get_children():
-                        yield from contents(child)
-            labels = [a.get_label() for a in contents(d) if isinstance(a, Gtk.Button)]
+            labels = [a.get_label() for a in descendants(d) if isinstance(a, Gtk.Button)]
             checked.append("src/orders.py:2" in labels and "src/checkout.py:1" in labels)
             d.response(Gtk.ResponseType.CLOSE)
             return GLib.SOURCE_REMOVE
