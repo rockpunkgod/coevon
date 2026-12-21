@@ -470,7 +470,12 @@ def fixture_app(root):
     (repo / "src/orders.py").write_text("# fixture\nx = 1\n", encoding="utf-8")
     m = root / "fixture map.json"
     m.write_text("{}\n", encoding="utf-8")
-    (root / "projection.json").write_text(json.dumps(PROJECTION), encoding="utf-8")
+    # Duplicate display names are valid; only the stable IDs distinguish grants.
+    widget_projection = copy.deepcopy(PROJECTION)
+    widget_projection["groups"].append(dict(widget_projection["groups"][0], id="file:checkout-other",
+                                            ids=["checkout-other"], files=["src/other.py"], shared=[]))
+    widget_projection["coverage"]["parsed"] += 1
+    (root / "projection.json").write_text(json.dumps(widget_projection), encoding="utf-8")
     for name, program in (("fake-cli", FAKE_CLI), ("fake-host", FAKE_HOST)):
         path = root / name
         path.write_text("#!/usr/bin/python3\n" + program, encoding="utf-8")
@@ -503,9 +508,71 @@ def fixture_app(root):
 
     try:
         wait_for(lambda: w.guide is not None, "host-bound guide")
-        require(w.get_visible() and w.get_title().endswith("3 features"), "No mapped GTK feature map")
+        require(w.get_visible() and w.get_title().endswith("4 features"), "No mapped GTK feature map")
         require(not w.chosen and not w.try_button.get_sensitive(), "A file was pre-granted")
         require(not w.toggles[2].get_sensitive(), "Read-only discovery was grantable")
+        # Exercise duplicate names, then the two owners of a shared file. Looking at
+        # a row in the native inspector must not relock it or contact the host.
+        from gi.repository import Gdk
+        w.toggles[0].set_active(True)
+        w.toggles[1].set_active(True)
+        w.toggles[3].set_active(True)
+        w.goal.get_buffer().set_text("Keep this typed goal")
+        sequence = w.sequence
+        tree = w.scope_features
+        lock = w.lock_scope_feature_button
+        require(isinstance(tree, Gtk.TreeView) and tree.get_can_focus()
+                and tree.get_accessible().get_name() == "Selected features for this trial",
+                "The scope inspector was not a keyboard-focusable, named native tree")
+        # Two mounted pages; the other same-name Checkout is on a later page.
+        with patch.object(w, "PAGE_SIZE", 1):
+            w.render_cards()
+            w.more.clicked()
+            mounted = dict(w.toggles)
+            require(w.shown == 2 and set(mounted) == {0, 1}, "Expected two pages before the duplicate card")
+            rows = {item[2]: (item[1], item.path) for item in tree.get_model()}
+            require(set(rows) == {"file:orders", "file:checkout", "file:checkout-other"}
+                    and rows["file:checkout"][0] == "Checkout · file:checkout"
+                    and rows["file:checkout-other"][0] == "Checkout · file:checkout-other",
+                    "The inspector conflated the two Checkout grants")
+            tree.set_cursor(rows["file:checkout-other"][1])
+            require(lock.get_sensitive() and w.chosen == {0, 1, 3}, "Inspecting a grant changed the selection")
+            lock.clicked()
+            require(w.chosen == {0, 1} and w.shown == 2 and w.toggles == mounted
+                    and w.toggles[0].get_active() and w.goal_text() == "Keep this typed goal"
+                    and w.search.get_text() == "" and w.sequence == sequence,
+                    "Relocking the paged-out grant lost its namesake or discarded loaded pages")
+        both = w.scope()
+        require(both.ids == ("file:checkout", "file:orders") and "src/shared.py" in both.files,
+                "Selecting both owners did not allow their shared file")
+        after_relock = {item[2]: item.path for item in tree.get_model()}
+        tree.set_cursor(after_relock["file:checkout"])
+        query = "No matching feature in this fixture"
+        w.search.set_text(query)
+        wait_for(lambda: not w.toggles and w.scope_features.get_mapped(), "Hide cards, retain the scope inspector")
+        rows = {item[2]: item.path for item in tree.get_model()}
+        require(set(rows) == {"file:checkout", "file:orders"}, "Filtered grants lost their inspector identities")
+        model, selected = tree.get_selection().get_selected()
+        require(selected is not None and model[selected][2] == "file:checkout",
+                "Filtering the cards lost the inspector's selected stable ID")
+        require(lock.get_sensitive() and w.chosen == {0, 1} and w.scope() == both and w.sequence == sequence,
+                "Selecting an inspector row changed permissions or sent a request")
+        # Exercise GTK's standard Space -> activate-focus binding. This is a
+        # real focused widget action, not a direct call to the product handler.
+        lock.grab_focus()
+        require(w.get_focus() == lock and Gtk.bindings_activate(w, Gdk.KEY_space, Gdk.ModifierType(0)),
+                "The focused native relock control did not accept GTK's Space binding")
+        wait_for(lambda: w.chosen == {1}, "Relock exactly the hidden Checkout feature using the keyboard")
+        require(tuple(item[2] for item in tree.get_model()) == ("file:orders",)
+                and w.search.get_text() == query and not w.toggles and w.goal_text() == "Keep this typed goal"
+                and w.scope().files == ("src/orders.py",) and w.scope().shared == ("src/shared.py",)
+                and w.scope().affected == (0,) and w.sequence == sequence and w.try_button.get_sensitive(),
+                "Relocking lost the draft, changed the search, or left the shared file authorized")
+        w.search.set_text("")
+        wait_for(lambda: set(w.toggles) == {0, 1, 2, 3}, "Restore the filtered cards")
+        require(not w.toggles[0].get_active() and w.toggles[1].get_active(),
+                "The restored cards disagree with the inspector")
+        w.toggles[1].set_active(False)
         w.toggles[0].set_active(True)
         w.goal.get_buffer().set_text("Unsent trial goal")
         before_draft = (w.chosen.copy(), w.scope(), w.goal_text(), w.sequence)

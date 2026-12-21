@@ -81,10 +81,14 @@ jobs:
           cargo build --locked --offline --release -p archmap-runtime --example ledger_seed
           python3 -I -B desktop/macos/beginner_worktree_report_smoke.py \
             --preview "$PREVIEW" --seed "$PWD/target/release/examples/ledger_seed"
+      - name: Verify AppKit Feature Map filtering through the staged app
+        if: runner.os == 'macOS'
+        run: python3 -I -B desktop/macos/beginner_feature_filter_smoke.py --preview "$PREVIEW"
       - name: Verify real GTK window and actions
         if: runner.os == 'Linux'
         run: |
-          "$PREVIEW/coevon-desktop" --help
+          # Exercise the packaged entry point from outside its directory.
+          (cd "$RUNNER_TEMP" && PATH='' "$PREVIEW/coevon-desktop" --help)
           xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' \
             /usr/bin/python3 -B desktop/beginner-linux/smoke.py --desktop "$PREVIEW/coevon-desktop" \
               --fixture-script "$PWD/tests/feature_map_smoke.py"

@@ -93,6 +93,26 @@ def verify_trial(preview, repo, map_path, baseline, unchanged):
         w.goal.get_buffer().set_text(GOAL)
         require(w.try_button.get_sensitive(), "A valid scoped review could not be requested")
 
+        # The source smoke checks the keyboard binding and shared ownership.
+        # Here a real packaged Host must receive only the scope that remains,
+        # even after the card itself is no longer present on the map.
+        checkout_id = f"file:{fixture.CHECKOUT}"
+        checkout = indices[checkout_id]
+        w.toggles[checkout].set_active(True)
+        require(w.chosen == {orders, checkout}, "The staged inspector fixture did not grant both distinct groups")
+        query = "No matching feature in this fixture"
+        w.search.set_text(query)
+        wait(lambda: not w.toggles and w.scope_features.get_mapped(), "Filter cards without hiding the scope")
+        rows = {item[2]: item.path for item in w.scope_features.get_model()}
+        require(set(rows) == {order_id, checkout_id}, "Staged inspector lost the identities of the hidden grants")
+        w.scope_features.set_cursor(rows[checkout_id])
+        require(w.lock_scope_feature_button.get_sensitive() and w.chosen == {orders, checkout},
+                "Inspecting a row must not alter the grant")
+        w.lock_scope_feature_button.clicked()
+        require(w.scope().ids == (order_id,) and w.scope().files == (order_file,)
+                and w.search.get_text() == query and w.goal_text() == GOAL and calls == expected,
+                "Narrowing the trial changed a draft, contacted the Host, or left an unwanted grant")
+
         require((w.project.map, w.project.repo) == (map_path, repo), "The host bound the wrong project")
         expected.append(("prepareTrial", {**project_args, "revision": w.project.revision,
                                          "groups": [order_id], "files": [order_file], "note": GOAL}))
@@ -112,6 +132,13 @@ def verify_trial(preview, repo, map_path, baseline, unchanged):
                 "The review did not display only the approved scope")
         require(w.close_review.get_sensitive() and unchanged(),
                 "The preview could not be discarded or touched its disposable checkout")
+
+        rows = {item[2]: item.path for item in w.scope_features.get_model()}
+        w.scope_features.get_selection().select_path(rows[order_id])
+        require(not w.lock_scope_feature_button.get_sensitive(), "A pending review still offered a relock")
+        w.lock_scope_feature_button.clicked()  # A stale activation must not alter a Host-confirmed grant.
+        require(w.owns_review() and w.chosen == {orders} and calls == expected,
+                "A stale inspector action altered the confirmed trial")
 
         expected.append(("closeReview", {}))
         w.close_review.clicked()

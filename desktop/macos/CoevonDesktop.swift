@@ -770,14 +770,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         chosen.removeAll()
         map = nil
         names = []
+        clearInspection()
+        if clearGoal { goal.stringValue = ""; search.stringValue = ""; pinned = nil }
+        refreshTable()
+    }
+
+    private func clearInspection() {
         focusedID = nil
         drillID += 1
         sourcePreview = nil
         drillPending = false
         drillPath = []
         drill = nil
-        if clearGoal { goal.stringValue = ""; search.stringValue = ""; pinned = nil }
-        refreshTable()
     }
 
     private func hostMapEmpty(_ payload: Object?) -> Bool? {
@@ -861,6 +865,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 reportDiff = nil
             }
         case "drill":
+            guard focusedID != nil, !drillPath.isEmpty else { return }
             drill = value as? Object
             if drillPending { return }
         default:
@@ -1157,7 +1162,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         table.reloadData()
         if let focused = focus, let row = visible.firstIndex(of: focused) {
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        } else { table.deselectAll(nil) }
+        } else {
+            // Filtered-out cards no longer own an inspector or its actions.
+            // Permission is a separate explicit choice; never change it here.
+            if focusedID != nil { clearInspection() }
+            table.deselectAll(nil)
+        }
         renderingTable = false
     }
 
@@ -1204,7 +1214,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !renderingTable, visible.indices.contains(table.selectedRow), let map = map else { return }
+        guard !renderingTable, let map = map else { return }
+        guard visible.indices.contains(table.selectedRow) else {
+            if focusedID != nil { clearInspection(); render() }
+            return
+        }
         focusedID = map.groups[visible[table.selectedRow]].id
         if panel == .code { showDetails() }
         else { render() }
@@ -1372,7 +1386,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             return
         }
         guard let i = focus else {
-            setReport("Inspect a feature", "Choose a feature row to see its details and evidence. Viewing a feature never unlocks it.")
+            if visible.isEmpty && !search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                setReport("No matching features", "Change or clear the search, then choose a feature to inspect. Your allowed files have not changed.")
+            } else {
+                setReport("Inspect a feature", "Choose a feature row to see its details and evidence. Viewing a feature never unlocks it.")
+            }
             return
         }
         let group = map.groups[i]
@@ -1859,6 +1877,34 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         guard panel == .evidence && report.string.contains("src/api/orders.py:") && chosen == ["file:api/orders.py"] else {
             endSmoke(error: "source evidence missing or viewing it expanded permission")
             return
+        }
+        // Use the real search delegate, table and inspector. Filtering must not
+        // authorize the visible match, revoke a hidden grant, or silently reselect it.
+        func filter(_ query: String) {
+            search.stringValue = query
+            controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: search))
+        }
+        filter("api/orders.py")
+        guard focusedID == "file:api/orders.py", table.selectedRow >= 0,
+              report.string.contains("src/api/orders.py:") else {
+            endSmoke(error: "a search that kept the card lost its inspection"); return
+        }
+        filter("app/help/page.tsx")
+        guard !visible.isEmpty, focusedID == nil, table.selectedRow == -1,
+              summaryTitle.stringValue == "Inspect a feature",
+              !report.string.contains("src/api/orders.py"), controls.arrangedSubviews.isEmpty,
+              chosen == ["file:api/orders.py"] else {
+            endSmoke(error: "a hidden card retained its inspector or changed permissions"); return
+        }
+        filter("__coevon_no_such_feature__")
+        guard visible.isEmpty, summaryTitle.stringValue == "No matching features",
+              controls.arrangedSubviews.isEmpty else {
+            endSmoke(error: "an empty search exposed a card action"); return
+        }
+        filter("")
+        guard focusedID == nil, table.selectedRow == -1,
+              summaryTitle.stringValue == "Inspect a feature", chosen == ["file:api/orders.py"] else {
+            endSmoke(error: "clearing search silently selected or granted a card"); return
         }
         // Synthetic read-only task states rendered in the actual report widget.
         // No host request, worktree, or provider is involved.

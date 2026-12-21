@@ -238,6 +238,29 @@ class Window(Gtk.ApplicationWindow):
         left.pack_start(scroll(self.flow), True, True, 0)
         left.pack_start(self.more, False, False, 0)
 
+        # Search/pagination hides cards, never grants. Keep the complete selection
+        # inspectable and let the user narrow it without disturbing the map.
+        self.scope_rows = Gtk.ListStore(int, str, str)
+        self.scope_features = Gtk.TreeView(model=self.scope_rows, search_column=1)
+        self.scope_features.get_accessible().set_name("Selected features for this trial")
+        for title, field in (("Feature", 1), ("Map ID", 2)):
+            cell = Gtk.CellRendererText(ellipsize=Pango.EllipsizeMode.END)
+            col = Gtk.TreeViewColumn(title, cell, text=field)
+            col.set_expand(True)
+            col.set_resizable(True)
+            self.scope_features.append_column(col)
+        self.scope_features.set_tooltip_column(2)
+        self.scope_selection = self.scope_features.get_selection()
+        self.scope_selection.set_mode(Gtk.SelectionMode.SINGLE)
+        self.lock_scope_feature_button = button("Lock selected feature", self.lock_scope_feature)
+        self.scope_snapshot = None
+        self.scope_selection.connect("changed", lambda *_: self.update_lock_scope_feature())
+        self.scope_picker = column(4)
+        scope_list = scroll(self.scope_features)
+        scope_list.set_min_content_height(92)
+        self.scope_picker.pack_start(scope_list, True, True, 0)
+        self.scope_picker.pack_start(self.lock_scope_feature_button, False, False, 0)
+        self.scope_picker.set_no_show_all(True)
         self.scope_label = label("", 46, True)
         self.goal = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self.goal.get_buffer().connect("changed", lambda *_: self.update_actions())
@@ -252,7 +275,7 @@ class Window(Gtk.ApplicationWindow):
         heading = label("Trial scope")
         heading.get_style_context().add_class("title")
         for w in (
-            heading, self.scope_label, self.goal_label, goal_box, self.try_button, self.clear_button,
+            heading, self.scope_picker, self.scope_label, self.goal_label, goal_box, self.try_button, self.clear_button,
             label("Linux preview: review only. Does not start an agent, create a worktree or change file permissions."),
         ):
             right.pack_start(w, False, False, 0)
@@ -909,7 +932,59 @@ class Window(Gtk.ApplicationWindow):
     def scope(self):
         return self.guide.scope(self.chosen) if self.guide else None
 
+    def sync_scope_picker(self):
+        # Keep native keyboard selection/focus while filtering, paging, or
+        # refreshing unchanged scope. Indices are meaningful only in this Guide.
+        indices = tuple(sorted(self.chosen))
+        snapshot = (self.guide, indices)
+        if snapshot == self.scope_snapshot:
+            return
+        model, selected = self.scope_selection.get_selected()
+        keep = (model[selected][2] if selected is not None and self.scope_snapshot
+                and self.scope_snapshot[0] is self.guide else None)
+        self.scope_snapshot = snapshot
+        self.scope_rows.clear()
+        for i in indices:
+            group_id = self.guide.groups[i].id
+            entry = self.scope_rows.append((i, self.guide.names[i], group_id))
+            if group_id == keep:
+                self.scope_selection.select_iter(entry)
+        self.scope_picker.set_visible(bool(indices))
+        if indices:
+            # no-show-all on the group prevents the main window from
+            # presenting an empty list before any feature is allowed.
+            for child in self.scope_picker.get_children():
+                child.show_all()
+
+    def selected_scope_feature(self):
+        if (not self.bound() or not self.can_edit_map() or self.host_busy() or not self.scope_snapshot
+                or self.scope_snapshot[0] is not self.guide):
+            return None
+        model, selected = self.scope_selection.get_selected()
+        if selected is not None:
+            i, _, group_id = model[selected]
+            if i in self.chosen and self.guide.groups[i].id == group_id:
+                return i
+        return None
+
+    def update_lock_scope_feature(self):
+        self.lock_scope_feature_button.set_sensitive(self.selected_scope_feature() is not None)
+
+    def lock_scope_feature(self):
+        i = self.selected_scope_feature()
+        if i is None:
+            return
+        self.chosen.remove(i)
+        # A visible card emits a synchronous toggled signal. Preserve all
+        # other cards and the user's search, keyboard focus, paging and goal.
+        toggle = self.toggles.get(i)
+        if toggle is not None and toggle.get_active():
+            toggle.set_active(False)
+        else:
+            self.show_scope()
+
     def show_scope(self):
+        self.sync_scope_picker()
         s = self.scope()
         if not s or not s.ids:
             self.scope_label.set_text("No features selected. No files may change.")
@@ -928,6 +1003,8 @@ class Window(Gtk.ApplicationWindow):
         self.update_actions()
 
     def clear_selection(self):
+        if not self.bound() or not self.can_edit_map() or self.host_busy():
+            return
         self.chosen.clear()
         self.render_cards()
 
@@ -966,7 +1043,9 @@ class Window(Gtk.ApplicationWindow):
             bool(self.bound() and self.can_edit_map() and not self.host_busy() and s and s.files and not s.empty_group
                  and 0 < len(self.goal_text()) <= 2000)
         )
-        self.clear_button.set_sensitive(bool(self.chosen))
+        self.clear_button.set_sensitive(bool(self.chosen and self.bound() and self.can_edit_map()
+                                             and not self.host_busy()))
+        self.update_lock_scope_feature()
         self.close_review.set_sensitive(bool(self.connected and self.owns_review() and not self.operation))
         for i, toggle in self.toggles.items():
             toggle.set_sensitive(bool(self.bound() and self.can_edit_map() and not self.host_busy()
