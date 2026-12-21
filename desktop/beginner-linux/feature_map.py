@@ -365,8 +365,13 @@ def task_acceptance_lines(task):
     if acceptance.get("applies") is not True or not isinstance(rows, list):
         return []
     checks = task.get("redlines")
-    verified = ("running" in task and task["running"] is None and isinstance(checks, dict)
-                and checks.get("state") == "ready" and isinstance(checks.get("rows"), list))
+    check_rows = checks.get("rows") if isinstance(checks, dict) and checks.get("state") == "ready" else None
+    verified = ("running" in task and task["running"] is None and not task.get("error")
+                and acceptance.get("evidenceState") in ("ready", "archived")
+                and isinstance(check_rows, list) and bool(check_rows)
+                and all(isinstance(check, dict) and isinstance(check.get("title"), str) and check["title"].strip()
+                        and check.get("result") in ("passed", "failed", "stale", "unverified", "notApplicable")
+                        for check in check_rows))
     labels = {
         "passed": "Passed",
         "failed": "Failed",

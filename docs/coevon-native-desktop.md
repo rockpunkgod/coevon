@@ -63,7 +63,7 @@ that a later native window passed.
 | Check | What a passing result establishes | What it does not establish |
 | --- | --- | --- |
 | Windows `CI` → WinUI 3 Desktop | The x64 WinUI client builds. The Rust job separately exercises the host contract. | A Windows GUI, installed app or real provider ran in that workflow. See the [Windows evidence](../migration/ACCEPTANCE.md) for separate operator runs. |
-| Native preview → package and protocol, all four runners | The archive and unpacked file hashes pass. The protocol suite drives the release `coevon-host` selected from that unpacked bundle, with the bundled reader. It tests revision, selected worktree, evidence and explicit confirmation through real Git and host requests. | That the UI exposes each host operation correctly, or any model ran. |
+| Native preview → package and protocol, all six runners | The archive and unpacked file hashes pass. The protocol suite drives the release `coevon-host` selected from that unpacked bundle, with the bundled reader. It tests revision, selected worktree, evidence and explicit confirmation through real Git and host requests. | That the UI exposes each host operation correctly, or any model ran. |
 | Native preview → Linux GTK | The archive launcher maps a window. Real GTK controls exercise selection across distinct worktrees, read-only test evidence, refused stale acceptance, manual review, cancel/discard and a separately confirmed merge into a disposable repository. | Physical desktop integration, Wayland/assistive-technology coverage or in-app automated workers. |
 | Native preview → macOS AppKit | The first smoke opens the packaged app, reviews only selected items, then cancels without changing Git. The separate workflow smoke must drive the packaged app on each architecture and demonstrate the worktree/review/integration path; the first smoke alone is not sufficient. | Developer ID/notarization, physical-mac accessibility or general end-to-end provider support. |
 
@@ -77,14 +77,16 @@ test execution without the necessary production guarantees.
 Each successful preview artifact also includes a separate
 `confinement-<platform>.json` diagnostic (not part of the runtime archive).
 Exit 0 plus `verified` applies **only to the disposable probe**; exit 77 plus
-`unsupported` is **not verified**, even if the UI job passes. The raw report and
-stderr stay in the runner's private temporary directory, not in the job log or
-artifacts. The log and diagnostics contain a bounded public projection of
-observations. A failed, malformed or inconsistent report fails the job; when
-available, a separate diagnostics-only artifact retains the projection or a
-fixed invalid-receipt record, without publishing the desktop package. If required
-public evidence cannot be published, the package is blocked separately from the
-probe's verdict. Neither a successful probe nor a green UI build certifies that
+`unsupported` is **not verified**, even if the UI job passes. macOS and
+Ubuntu 26.04 require a verified probe to upload a runnable preview; only the two
+Ubuntu 24.04 jobs may upload a compatibility preview with a valid `unsupported`
+receipt. The raw report and stderr stay in the runner's private temporary
+directory, not in the job log or artifacts. The log and diagnostics contain a
+bounded public projection of observations. A failed, malformed or inconsistent
+report fails the job. When available, a separate diagnostics-only artifact
+retains the projection or a fixed invalid-receipt record, without publishing
+the desktop package. If required public evidence cannot be published, the package
+is blocked separately from the probe's verdict. Neither a successful probe nor a green UI build certifies that
 an installed provider or its descendants can safely execute or be stopped.
 
 ## macOS: what the authorization boundary must prove

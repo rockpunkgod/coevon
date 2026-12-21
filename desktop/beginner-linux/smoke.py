@@ -186,8 +186,10 @@ class ModelTest(unittest.TestCase):
             {"key": "5", "text": "Archived UI", "status": "needs_reason"},
             {"key": "6", "text": "Unknown status", "status": False},
         ]
-        task = {"running": None, "redlines": {"state": "ready", "scope": "violated", "rows": []},
-                "acceptance": {"applies": True, "rows": rows, "proof": {"revision": "HIDDEN_PROOF"}}}
+        task = {"running": None, "redlines": {"state": "ready", "scope": "violated", "rows": [
+                    {"title": "Role scope", "result": "failed"}]},
+                "acceptance": {"applies": True, "evidenceState": "ready", "rows": rows,
+                               "proof": {"revision": "HIDDEN_PROOF"}}}
         summary = "\n".join(task_acceptance_lines(task))
         self.assertIn("last host check (not a sign-off)", summary)
         for line in ("Only show one receipt — Open · no current verdict", "Keep the order ID — Passed",
@@ -214,7 +216,8 @@ class ModelTest(unittest.TestCase):
         checks = {"state": "ready", "scope": "violated", "rows": [
             {"test": "checkout", "title": "Checkout", "result": "passed"},
         ]}
-        acceptance = {"applies": True, "rows": [{"key": "1", "text": "Keep the receipt", "status": "passed"}]}
+        acceptance = {"applies": True, "evidenceState": "ready",
+                      "rows": [{"key": "1", "text": "Keep the receipt", "status": "passed"}]}
         task = {"running": None, "redlines": checks, "acceptance": acceptance}
         current_items = task_acceptance_lines(task)
         self.assertEqual(change_report_checks(task)[0], "Current scope: violated")
@@ -232,6 +235,32 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(task_acceptance_lines(unavailable)[0],
                          "Acceptance criteria · archived host results unavailable")
         self.assertIn("1. Keep the receipt — Not verified", task_acceptance_lines(unavailable))
+
+    def test_acceptance_labels_only_render_verdicts_with_host_evidence(self):
+        rows = [{"key": "1", "text": "Keep the receipt", "status": "passed"},
+                {"key": "2", "text": "Retry", "status": "failed",
+                 "stages": [{"role": "Review", "verdict": "failed", "reason": "Recorded failure"}]}]
+        facts = [{"title": "Workspace integrity", "result": "passed"}]
+
+        def show(evidence, checks):
+            return task_acceptance_lines({"running": None, "redlines": {"state": "ready", "rows": checks},
+                                          "acceptance": {"applies": True, "rows": rows, **evidence}})
+
+        for state in ("ready", "archived"):
+            evidence = {"evidenceState": state}
+            shown = show(evidence, facts)
+            self.assertIn("1. Keep the receipt — Passed", shown)
+            self.assertEqual("archived" in shown[0], state == "archived")
+            for bad in ([], [None], [{"title": "Workspace integrity"}], facts + [{"title": " ", "result": "passed"}]):
+                with self.subTest(state=state, checks=bad):
+                    quiet = show(evidence, bad)
+                    self.assertEqual(quiet[0], "Acceptance criteria · archived host results unavailable" if state == "archived"
+                                     else "Acceptance criteria · awaiting verified host results")
+                    self.assertIn("1. Keep the receipt — Not verified", quiet)
+                    self.assertNotIn("Recorded failure", "\n".join(quiet))
+        for evidence in ({}, {"evidenceState": "checking"}, {"evidenceState": "waiting"}, {"evidenceState": "error"}):
+            with self.subTest(evidence=evidence):
+                self.assertIn("1. Keep the receipt — Not verified", show(evidence, facts))
 
     def test_worktree_diff_is_bound_to_idle_task_and_uses_host_projection(self):
         task = {"id": "test-report", "attempt": 2, "path": "/fixture/worktree", "base": "old-base",
@@ -306,7 +335,7 @@ def task(key, changes=None):
         return {
             "id": key, "attempt": 1, "path": "/fixture/other worktree", "base": "other-base",
             "running": {"id": "fixture-run"}, "redlines": {"state": "waiting"},
-            "acceptance": {"applies": True, "rows": [
+            "acceptance": {"applies": True, "evidenceState": "waiting", "rows": [
                 {"key": "1", "text": "Review the other checkout", "status": "passed"},
             ]},
         }
@@ -317,7 +346,7 @@ def task(key, changes=None):
         "stages": [{"role": "Review", "acceptance": [
             {"key": "1", "text": "Only show one receipt", "verdict": "passed", "reason": "old-stage-reason"},
         ]}],
-        "acceptance": {"applies": True, "proof": {"revision": "hidden-proof-fixture"}, "rows": [
+        "acceptance": {"applies": True, "evidenceState": "ready", "proof": {"revision": "hidden-proof-fixture"}, "rows": [
             {"key": "1", "text": "Only show one receipt", "status": "open",
              "stages": [{"role": "Review", "verdict": "passed", "reason": "old-stage-reason"}]},
             {"key": "2", "text": "Keep the order ID", "status": "failed",

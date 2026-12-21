@@ -409,14 +409,26 @@ class DiagnosticContract(unittest.TestCase):
             (0, 0, '{"status":"verified"}', "output", 74, "fixture verified on this runner only"),
             (1, 1, None, "none", 1, "fixture failed or receipt invalid"),
         )
-        matrix = [(image, *case) for image in
-                  ("ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "macos-15-intel",
-                   "ubuntu-26.04", "ubuntu-26.04-arm") for case in cases]
-        for image, rc, verdict, evidence, obstruct, expected_code, expected_note in matrix:
-            strict_unsupported = image.startswith("ubuntu-26.04") and rc == 77 and expected_code == 0
+        cohorts = (
+            ("Linux", "ubuntu-24.04", True),
+            ("Linux", "ubuntu-24.04-arm", True),
+            ("Linux", "ubuntu-26.04", False),
+            ("Linux", "ubuntu-26.04-arm", False),
+            ("macOS", "macos-15", False),
+            ("macOS", "macos-15-intel", False),
+            # Future images remain strict, and a permitted image name alone is not enough.
+            ("Linux", "ubuntu-24.04-future", False),
+            ("macOS", "ubuntu-24.04", False),
+        )
+        matrix = [(cohort, case) for cohort in cohorts for case in cases]
+        for cohort, case in matrix:
+            runner_os, image, allows_unsupported = cohort
+            rc, verdict, evidence, obstruct, expected_code, expected_note = case
+            strict_unsupported = not allows_unsupported and rc == 77 and expected_code == 0
             if strict_unsupported:
                 expected_code = 1
-            with self.subTest(image=image, rc=rc, evidence=evidence is not None, obstruct=obstruct), \
+            with self.subTest(runner_os=runner_os, image=image, rc=rc, evidence=evidence is not None,
+                              obstruct=obstruct), \
                  tempfile.TemporaryDirectory(prefix="private-synthetic-sentinel") as tmp:
                 root = Path(tmp)
                 private = root / "private"
@@ -429,8 +441,8 @@ class DiagnosticContract(unittest.TestCase):
                 elif obstruct == "output":
                     output.mkdir()
                 env = dict(os.environ, private=str(private), report=str(report), rc=str(rc),
-                           verdict=str(verdict), NATIVE_RUNNER_IMAGE=image, GITHUB_OUTPUT=str(output),
-                           GITHUB_STEP_SUMMARY=str(summary))
+                           verdict=str(verdict), RUNNER_OS=runner_os, NATIVE_RUNNER_IMAGE=image,
+                           GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
                 child = subprocess.run(["bash", "-e", "-c", publication], env=env, capture_output=True,
                                        text=True, timeout=10)
                 self.assertEqual(child.returncode, expected_code)
