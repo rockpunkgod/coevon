@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 #if canImport(Darwin)
 import Darwin
 #else
@@ -327,6 +328,64 @@ struct FeatureMap: Decodable {
     }
 }
 
+// Present itemized evidence from the selected task; this view cannot sign off or
+// grant permission. The host filters obsolete stage verdicts in row.status,
+// but a row's individual historical stage notes need not share its freshness.
+enum BeginnerAcceptanceReport {
+    static func lines(for task: [String: Any]) -> [String] {
+        typealias Row = [String: Any]
+        let unreadable = ["Itemized acceptance evidence is unavailable. No verdict is shown."]
+        guard let acceptance = task["acceptance"] as? Row else { return unreadable }
+        guard let flag = acceptance["applies"] as? NSNumber,
+              CFGetTypeID(flag) == CFBooleanGetTypeID(),
+              let rows = acceptance["rows"] as? [Row] else { return unreadable }
+        guard flag.boolValue else {
+            return rows.isEmpty
+                ? ["No itemized acceptance criteria. Scope and required test checks still apply."] : unreadable
+        }
+        guard !rows.isEmpty else { return unreadable }
+
+        let checks = task["redlines"] as? Row
+        let checkRows = checks?["rows"] as? [Row]
+        let knownResults = Set(["passed", "failed", "stale", "unverified", "notApplicable"])
+        let hasRedlines = checkRows.map { rows in
+            !rows.isEmpty && rows.allSatisfy { row in
+                guard let title = row["title"] as? String, !title.isEmpty,
+                      let result = row["result"] as? String else { return false }
+                return knownResults.contains(result)
+            }
+        } ?? false
+        let checked = task["running"] is NSNull && !(task["error"] is String)
+            && checks?["state"] as? String == "ready" && hasRedlines
+        let labels = ["passed": "Recorded pass", "failed": "Failed", "open": "Open · no current verdict",
+                      "needs_reason": "Sign-off reason required", "waived": "Waived · not a pass"]
+        var result = [checked ? "Acceptance criteria · last host check (not a sign-off)"
+                              : "Acceptance criteria · awaiting verified host results"]
+        result.append("Read the change report again after changing the worktree.")
+        var keys = Set<String>()
+        func nonblank(_ raw: Any?) -> String? {
+            guard let text = raw as? String else { return nil }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        for row in rows {
+            guard let key = nonblank(row["key"]), keys.insert(key).inserted,
+                  let text = nonblank(row["text"]) else { return unreadable }
+            let status = row["status"] as? String ?? ""
+            result.append("\(key). \(text) — \(checked ? (labels[status] ?? "Not verified") : "Not verified")")
+            guard checked, status == "failed", let stages = row["stages"] as? [Row] else { continue }
+            var seen = Set<String>()
+            for stage in stages where stage["verdict"] as? String == "failed" {
+                guard let reason = nonblank(stage["reason"]) else { continue }
+                let source = nonblank(stage["role"]) ?? nonblank(stage["stage"]) ?? "Stage"
+                let line = "  Recorded failure reason (may be from an earlier review) · \(source): \(reason)"
+                if seen.insert(line).inserted { result.append(line) }
+            }
+        }
+        return result
+    }
+}
+
 enum FeatureMapSelfTest {
     static func run() throws {
         let json = """
@@ -342,6 +401,61 @@ enum FeatureMapSelfTest {
         func check(_ condition: @autoclosure () -> Bool, _ detail: String) throws {
             guard condition() else { throw DesktopError.message("Feature-map self-test: \(detail)") }
         }
+        // Use the host's actual JSON types. Verify display text only, never authorize a task.
+        let acceptanceJSON = """
+        {"running":null,"redlines":{"state":"ready","rows":[{"title":"Workspace integrity","result":"passed"}]},"acceptance":{"applies":true,"rows":[
+          {"key":"1","text":"Open once","status":"passed"},
+          {"key":"2","text":"Do not duplicate","status":"failed","stages":[
+            {"role":"Reviewer","verdict":"failed","reason":"shown twice"},
+            {"role":"Reviewer","verdict":"failed","reason":"shown twice"}]},
+          {"key":"3","text":"Trial","status":"open","stages":[{"verdict":"failed","reason":"obsolete"}]},
+          {"key":"4","text":"Explain exception","status":"needs_reason"},
+          {"key":"5","text":"Manual criterion","status":"waived"},
+          {"key":"6","text":"New value","status":"unknown"}]}}
+        """
+        guard var candidate = try JSONSerialization.jsonObject(with: Data(acceptanceJSON.utf8)) as? [String: Any],
+              var acceptance = candidate["acceptance"] as? [String: Any],
+              var rows = acceptance["rows"] as? [[String: Any]] else { throw DesktopError.message("Acceptance fixture") }
+        let shown = BeginnerAcceptanceReport.lines(for: candidate)
+        try check(shown.contains("1. Open once — Recorded pass") && shown.contains("2. Do not duplicate — Failed")
+                  && shown.contains("3. Trial — Open · no current verdict")
+                  && shown.contains("4. Explain exception — Sign-off reason required")
+                  && shown.contains("5. Manual criterion — Waived · not a pass")
+                  && shown.contains("6. New value — Not verified")
+                  && shown.filter { $0.contains("may be from an earlier review") && $0.contains("shown twice") }.count == 1
+                  && !shown.contains(where: { $0.contains("obsolete") }), "current host aggregate and historical reason")
+        func showsNoVerdicts(_ task: [String: Any]) -> Bool {
+            let output = BeginnerAcceptanceReport.lines(for: task)
+            return output.contains("1. Open once — Not verified") && !output.contains(where: { $0.contains("shown twice") })
+        }
+        var pending = candidate
+        pending["redlines"] = ["state": "ready", "rows": []] as [String: Any]
+        try check(showsNoVerdicts(pending), "no redline facts")
+        pending["redlines"] = ["state": "ready", "rows": [["title": "Workspace"]]] as [String: Any]
+        try check(showsNoVerdicts(pending), "malformed redline facts")
+        pending["redlines"] = ["state": "checking", "rows": []] as [String: Any]
+        try check(showsNoVerdicts(pending), "cached acceptance while checking")
+        pending = candidate
+        pending["running"] = ["role": "worker"]
+        try check(showsNoVerdicts(pending), "running task")
+        pending.removeValue(forKey: "running")
+        try check(showsNoVerdicts(pending), "missing idle state")
+        pending = candidate
+        pending["error"] = "unreadable"
+        try check(showsNoVerdicts(pending), "failed task read")
+        guard let first = rows.first else { throw DesktopError.message("Empty acceptance fixture") }
+        rows.append(first)
+        acceptance["rows"] = rows
+        candidate["acceptance"] = acceptance
+        let unreadable = BeginnerAcceptanceReport.lines(for: [:])
+        try check(BeginnerAcceptanceReport.lines(for: candidate) == unreadable, "duplicate criterion key")
+        candidate["acceptance"] = ["applies": 1, "rows": [first]] as [String: Any]
+        try check(BeginnerAcceptanceReport.lines(for: candidate) == unreadable, "numeric flag is not a boolean")
+        candidate["acceptance"] = ["applies": false, "rows": [first]] as [String: Any]
+        try check(BeginnerAcceptanceReport.lines(for: candidate) == unreadable, "contradictory criterion list")
+        candidate["acceptance"] = ["applies": false, "rows": []] as [String: Any]
+        try check(BeginnerAcceptanceReport.lines(for: candidate).first?.contains("required test checks still apply") == true,
+                  "no itemized criteria is not a pass")
         let map = try FeatureMap.decode(Data(json.utf8), currentRevision: "r1")
         let names = map.titles()
         try check(map.scope(for: []).files.isEmpty, "nothing starts allowed")

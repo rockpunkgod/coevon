@@ -478,6 +478,36 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     private var focus: Int? { focusedID.flatMap { id in map?.groups.firstIndex { $0.id == id } } }
     private var panel: Panel = .plan
     private var review: Object?, tasks: [Object] = [], task: Object?, drill: Object?
+    // A task title is not its identity. A retry can reuse a worktree and task ID.
+    private struct ReportRound: Equatable {
+        let id: String, attempt: UInt64? // nil is the explicitly legacy, roundless card
+        static func unsigned(_ raw: Any?) -> UInt64? {
+            guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  ["c", "C", "s", "S", "i", "I", "l", "L", "q", "Q"].contains(String(cString: number.objCType))
+            else { return nil }
+            return UInt64(number.stringValue)
+        }
+
+        init?(_ card: Object) {
+            guard let id = card["id"] as? String, !id.isEmpty else { return nil }
+            self.id = id
+            if let n = Self.unsigned(card["attempt"]), n > 0 { attempt = n }
+            else if card["group"] as? String == "legacy", card["attempt"] is NSNull { attempt = nil }
+            else { return nil }
+        }
+
+        func matches(_ detail: Object?) -> Bool {
+            guard let detail, detail["id"] as? String == id,
+                  let legacy = detail["legacy"] as? NSNumber, CFGetTypeID(legacy) == CFBooleanGetTypeID()
+            else { return false }
+            if let attempt { return !legacy.boolValue && Self.unsigned(detail["attempt"]) == attempt }
+            return legacy.boolValue && Self.unsigned(detail["attempt"]) == 0
+        }
+
+        var label: String { attempt.map { "round \($0)" } ?? "legacy" }
+    }
+    private var selectedReport: ReportRound?, openedReport: ReportRound?
+    private var reportGeneration = 0
     private struct TrialRequest {
         let project: ProjectBinding
         let groups, files: [String]
@@ -542,6 +572,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         }
         host.onMessage = { [weak self] tone, text in
             guard let self = self else { return }
+            if tone == "danger", self.selectedReport != nil {
+                // openTask may retain an old detail and report a read error as a
+                // danger event before an otherwise successful RPC acknowledgement.
+                self.selectReport(self.selectedReport)
+                if self.panel == .tasks { self.render() }
+            }
             self.setStatus(text)
             if self.options.smoke && self.map == nil && tone == "danger" { self.endSmoke(error: text) }
         }
@@ -696,6 +732,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func resetMap(clearGoal: Bool) {
+        selectReport(nil)
         chosen.removeAll()
         map = nil
         names = []
@@ -779,8 +816,10 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             }
         case "tasks":
             tasks = (value as? Object)?["cards"] as? [Object] ?? []
+            if let selectedReport, listedRound(selectedReport.id) != selectedReport { selectReport(nil) }
         case "task":
             task = value as? Object
+            if let openedReport, !openedReport.matches(task) { self.openedReport = nil }
         case "drill":
             drill = value as? Object
             if drillPending { return }
@@ -1566,25 +1605,70 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         return lines
     }
 
+    private func listedRound(_ id: String) -> ReportRound? {
+        let matches = tasks.filter { $0["id"] as? String == id }
+        guard matches.count == 1, let only = matches.first else { return nil }
+        return ReportRound(only)
+    }
+
+    private func selectReport(_ choice: ReportRound?) {
+        reportGeneration += 1
+        selectedReport = choice
+        openedReport = nil
+    }
+
+    @discardableResult private func acceptReportRead(_ selected: ReportRound, project bound: ProjectBinding, generation: Int) -> Bool {
+        guard host.ready, !opening, project == bound, reportGeneration == generation,
+              selectedReport == selected, listedRound(selected.id) == selected, selected.matches(task) else { return false }
+        // The host deduplicates identical frames. Show its recorded snapshot, not
+        // a claim that a new verdict, a new diff or any project test was produced.
+        openedReport = selected
+        return true
+    }
+
+    @objc private func changeReportSelection(_ picker: NSPopUpButton) {
+        guard panel == .tasks, controls.arrangedSubviews.contains(where: { $0 === picker }) else { return }
+        let id = picker.selectedItem?.representedObject as? String
+        selectReport(id.flatMap(listedRound))
+        render()
+    }
+
     private func renderTasks() {
-        let list = tasks.compactMap { row -> (String, String)? in
-            guard let id = row["id"] as? String else { return nil }
-            return (id, "\(row["title"] as? String ?? id) · \(row["phase"] as? String ?? "")")
-        }
-        if !list.isEmpty {
+        // The picker is rebuilt on every host event. Preserve the user's explicit
+        // choice, never the last globally opened task or the old positional index.
+        if !tasks.isEmpty {
             let picker = NSPopUpButton(frame: .zero, pullsDown: false)
             picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             picker.setAccessibilityIdentifier("GuideTaskPicker")
-            picker.addItems(withTitles: list.map { $0.1 })
-            if let id = task?["id"] as? String, let i = list.firstIndex(where: { $0.0 == id }) { picker.selectItem(at: i) }
+            picker.autoenablesItems = false
+            picker.target = self
+            picker.action = #selector(changeReportSelection(_:))
+            picker.addItem(withTitle: "Choose a recorded task…")
+            for card in tasks {
+                guard let key = ReportRound(card), listedRound(key.id) == key else { continue }
+                let title = card["title"] as? String ?? key.id
+                let phase = card["phase"] as? String ?? ""
+                picker.addItem(withTitle: "\(key.id) · \(key.label) · \(title) · \(phase)")
+                guard let item = picker.item(at: picker.numberOfItems - 1) else { continue }
+                item.representedObject = key.id
+                if selectedReport == key { picker.select(item) }
+            }
             controls.addArrangedSubview(picker)
-            addControl("View Report") { [weak self] in
-                guard list.indices.contains(picker.indexOfSelectedItem) else { return }
-                self?.request("openTask", ["id": list[picker.indexOfSelectedItem].0])
+            addControl("View Report", enabled: selectedReport != nil && project != nil && host.ready && !opening) { [weak self] in
+                guard let self, let selected = self.selectedReport, self.listedRound(selected.id) == selected,
+                      self.host.ready, let bound = self.project, !self.opening, self.panel == .tasks else { return }
+                self.selectReport(selected)
+                let generation = self.reportGeneration
+                self.render()
+                self.request("openTask", ["id": selected.id]) { [weak self] _ in
+                    guard let self, self.acceptReportRead(selected, project: bound, generation: generation) else { return }
+                    self.render()
+                }
             }
         }
-        guard let task = task else {
-            setReport("Change Reports", list.isEmpty ? "This project has no recorded tasks." : "Choose a task to read its recorded delivery and checks.")
+        guard host.ready, !opening, project != nil, let selected = selectedReport, openedReport == selected,
+              listedRound(selected.id) == selected, let task, selected.matches(task) else {
+            setReport("Change Reports", tasks.isEmpty ? "This project has no recorded tasks." : "Choose a task and use View Report to read its current worktree and round.")
             return
         }
         var lines = ["Goal: \(task["trialGoal"] as? String ?? "No recorded trial goal")",
@@ -1597,12 +1681,20 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             }
         }
         lines.append(contentsOf: currentCheckLines(task))
+        lines.append(contentsOf: BeginnerAcceptanceReport.lines(for: task))
         if let changes = task["changes"] as? Object, let diff = changes["diff"] as? String, !diff.isEmpty {
             lines.append("Recorded Git diff preview" + (changes["truncated"] as? Bool == true ? " (truncated)" : "") + "\n" + diff)
         } else {
-            addControl("Read Diff") { [weak self] in self?.request("taskDiff") }
+            let generation = reportGeneration
+            addControl("Read Diff") { [weak self] in
+                guard let self, self.reportGeneration == generation, self.panel == .tasks, self.host.ready,
+                      self.project != nil, !self.opening, self.selectedReport == selected,
+                      self.openedReport == selected, self.listedRound(selected.id) == selected,
+                      selected.matches(self.task) else { return }
+                self.request("taskDiff")
+            }
         }
-        setReport("Change Report · \(task["title"] as? String ?? task["id"] as? String ?? "")", lines.joined(separator: "\n\n"))
+        setReport("Recorded Change Report · \(task["title"] as? String ?? selected.id) · \(selected.id) · \(selected.label)", lines.joined(separator: "\n\n"))
     }
 
     private func runSmoke() {
@@ -1677,7 +1769,21 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         // No host request, worktree, or provider is involved.
         let cached: Object = ["stage": [["name": "old-result", "status": "Passed"]]]
         let builtIn: Object = ["title": "Internal map", "result": "passed", "test": NSNull()]
-        var fixture: Object = ["id": "report-fixture", "running": NSNull(), "tests": cached]
+        let first: Object = ["id": "report-fixture", "title": "Same title", "phase": "Review", "attempt": 1]
+        let second: Object = ["id": "another-report", "title": "Same title", "phase": "Review", "attempt": 1]
+        var fixture: Object = ["id": "report-fixture", "attempt": 1, "legacy": false, "running": NSNull(), "tests": cached]
+        let modern = ReportRound(first)
+        guard modern?.matches(fixture) == true,
+              ReportRound(["id": "report-fixture", "attempt": 0]) == nil,
+              ReportRound(["id": "report-fixture", "attempt": true]) == nil,
+              modern?.matches(["id": "report-fixture", "attempt": 1, "legacy": 0]) == false,
+              modern?.matches(["id": "report-fixture", "attempt": 1, "legacy": true]) == false else {
+            endSmoke(error: "worktree report accepted a malformed or legacy round")
+            return
+        }
+        tasks = [first, second]
+        selectReport(ReportRound(first))
+        openedReport = selectedReport
         func shows(_ checks: Object, _ expected: String) -> Bool {
             fixture["redlines"] = checks
             task = fixture
@@ -1700,10 +1806,70 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             endSmoke(error: "the change report did not distinguish current project tests from cached or built-in checks")
             return
         }
+        // Render a current aggregate and an older stage annotation in the actual report widget.
+        // The obsolete stage verdict must never replace the host's current item status.
+        fixture["acceptance"] = ["applies": true, "rows": [
+            ["key": "1", "text": "One confirmation", "status": "open",
+             "stages": [["role": "Reviewer", "verdict": "failed", "reason": "obsolete stage reason"]]],
+            ["key": "2", "text": "Inspect on screen", "status": "waived"]
+        ]] as Object
+        guard shows(ready, "1. One confirmation — Open · no current verdict"),
+              report.string.contains("2. Inspect on screen — Waived · not a pass"),
+              !report.string.contains("obsolete stage reason"),
+              shows(["state": "checking", "rows": []], "1. One confirmation — Not verified"),
+              !report.string.contains("2. Inspect on screen — Waived") else {
+            endSmoke(error: "the itemized acceptance report treated a stale or waived verdict as current")
+            return
+        }
         fixture["running"] = ["role": "worker"]
         guard shows(ready, "No verified project-test result"),
               !report.string.contains(buildResult), !report.string.contains(reviewResult) else {
             endSmoke(error: "a running task showed an acceptance result")
+            return
+        }
+        // Drive the real picker action. Selecting the other identically titled task
+        // must immediately clear this report and its diff button, without calling a host.
+        guard let picker = controls.arrangedSubviews.compactMap({ $0 as? NSPopUpButton }).first,
+              picker.numberOfItems == 3,
+              picker.item(at: 1)?.title != picker.item(at: 2)?.title else {
+            endSmoke(error: "worktree selector did not distinguish equal task titles")
+            return
+        }
+        picker.selectItem(at: 2)
+        guard picker.sendAction(picker.action, to: picker.target),
+              selectedReport == ReportRound(second), openedReport == nil,
+              !report.string.contains("No verified project-test result"),
+              !controls.arrangedSubviews.contains(where: { ($0 as? NSButton)?.title == "Read Diff" }) else {
+            endSmoke(error: "the next worktree displayed the previous report or diff action")
+            return
+        }
+        self.state("tasks", ["cards": [second, first]])
+        guard selectedReport == ReportRound(second),
+              let refreshed = controls.arrangedSubviews.compactMap({ $0 as? NSPopUpButton }).first,
+              refreshed.selectedItem?.representedObject as? String == "another-report" else {
+            endSmoke(error: "card reordering changed the selected worktree")
+            return
+        }
+        guard let round = ReportRound(second), let bound = project else {
+            endSmoke(error: "the second synthetic task did not have a project and round")
+            return
+        }
+        let beforeError = reportGeneration
+        self.state("task", ["id": "another-report", "attempt": 1, "legacy": false])
+        guard acceptReportRead(round, project: bound, generation: beforeError) else {
+            endSmoke(error: "a matching recorded report could not be shown")
+            return
+        }
+        host.onMessage?("danger", "Synthetic read error retaining the previous snapshot.")
+        guard openedReport == nil, !acceptReportRead(round, project: bound, generation: beforeError) else {
+            endSmoke(error: "an old matching detail survived a failed report read")
+            return
+        }
+        var retry = second
+        retry["attempt"] = 2
+        self.state("tasks", ["cards": [retry, first]])
+        guard selectedReport == nil, openedReport == nil, !report.string.contains("No verified project-test result") else {
+            endSmoke(error: "the retry inherited another round's task selection")
             return
         }
         do {
