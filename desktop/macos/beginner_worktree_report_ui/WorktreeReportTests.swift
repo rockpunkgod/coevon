@@ -44,6 +44,11 @@ private final class ReportUI {
 
     private func usable(_ element: XCUIElement) -> Bool { element.exists && element.isEnabled && element.isHittable }
 
+    private func usableDiff(named name: String) -> Bool {
+        let button = diff
+        return usable(button) && (button.title == name || button.label == name)
+    }
+
     private func wait(_ description: String, until predicate: () -> Bool) throws {
         let end = min(deadline, ProcessInfo.processInfo.systemUptime + 20)
         while ProcessInfo.processInfo.systemUptime < end {
@@ -71,9 +76,20 @@ private final class ReportUI {
         let picker = window.popUpButtons["GuideTaskPicker"]
         try wait("the task selector") { self.usable(picker) }
         picker.click()
-        let item = app.menuItems.matching(NSPredicate(format: "label BEGINSWITH %@", "\(selected.id) · round 1 · ")).element
-        try wait("one exact ID and round in the menu") { self.usable(item) }
-        item.click()
+        let prefix = "\(selected.id) · round 1 · "
+        // NSMenuItem's displayed title is not necessarily its accessibility label.
+        let matches = app.menuItems.matching(NSPredicate(
+            format: "title BEGINSWITH %@ OR label BEGINSWITH %@", prefix, prefix))
+        do {
+            try wait("one exact ID and round in the menu") {
+                matches.count == 1 && self.usable(matches.element)
+            }
+        } catch {
+            throw NSError(domain: "CoevonWorktreeReportUI", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "Task menu selection timed out: \(app.menuItems.count) items, \(matches.count) exact matches.",
+            ])
+        }
+        matches.element.click()
         try wait("the new selection with no prior report") {
             self.usable(self.viewReport) && !self.diff.exists && !self.body.components(separatedBy: "\n").contains(oldLine)
         }
@@ -90,13 +106,13 @@ private final class ReportUI {
 
     func read(refresh: Bool, expected: String, excludes: [String]) throws {
         try wait(refresh ? "Refresh Diff" : "Read Diff") {
-            self.usable(self.diff) && self.diff.label == (refresh ? "Refresh Diff" : "Read Diff")
+            self.usableDiff(named: refresh ? "Refresh Diff" : "Read Diff")
         }
         diff.click()
         try wait("the bound diff marker and no other task markers") {
             let body = self.body
             let lines = body.components(separatedBy: "\n")
-            return self.usable(self.diff) && self.diff.label == "Refresh Diff"
+            return self.usableDiff(named: "Refresh Diff")
                 // Wait for checking→ready as well as the reply. The task frame
                 // rebuilds the picker; do not open its menu while that is still pending.
                 && body.contains("Current scope: ") && body.contains("Recorded Git diff preview")
