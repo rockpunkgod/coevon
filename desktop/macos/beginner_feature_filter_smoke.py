@@ -67,9 +67,18 @@ def run(preview, root):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300,
                             encoding="utf-8", errors="replace")
     if not completed(result.stdout, result.returncode):
-        tail = result.stdout[-8000:].replace(str(root), "<fixture>").replace(str(app), "<app>")
-        tail = "\n".join("  | " + "".join(ch for ch in s if ch.isprintable()).replace("::", ": :")
-                         for s in tail.splitlines()[-24:])
+        raw = result.stdout[-24000:]
+        for path, label in ((root, "<fixture>"), (app, "<app>")):
+            for spelling in (str(path), str(path).removeprefix("/private")):
+                raw = raw.replace(spelling, label)
+        lines = raw.splitlines()
+        # XCTest can emit a long hierarchy or build footer *after* the assertion.
+        # Keep the actual error in addition to the tail, without printing raw logs.
+        errors = [s for s in lines[:-24] if re.search(
+            r"\berror:|caught error|multiple matching elements|did not observe:", s, re.I)]
+        tail = "\n".join("  | " + "".join(ch for ch in s[:800] if ch.isprintable())
+                         .replace("::", ": :").replace("##[", "# #[")
+                         for s in errors[-3:] + lines[-24:])
         raise ValueError(f"Missing exact AppKit filter XCTest pass (exit {result.returncode}).\n{tail}")
     require(checkpoint() == before, "Filtering changed the fixture source, map, Git, tasks or bundle")
 

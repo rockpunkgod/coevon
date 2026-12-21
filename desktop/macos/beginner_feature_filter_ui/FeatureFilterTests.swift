@@ -14,7 +14,17 @@ private final class FilterUI {
         app.windows.matching(identifier: "Coevon · Feature Map — macOS Preview").element
     }
     private func control(_ id: String) -> XCUIElement {
-        window.descendants(matching: .any).matching(identifier: id).element
+        // NSSearchField's search-icon button shares its identifier on macOS.
+        // Match the actual AppKit widget class, never an arbitrary first match.
+        let query: XCUIElementQuery
+        switch id {
+        case "GuideSearch": query = window.searchFields
+        case "GuideGoal": query = window.textFields
+        case "GuideInspector": query = window.textViews
+        case "GuideInspectorTitle", "GuideCoverage": query = window.staticTexts
+        default: preconditionFailure("Unknown feature filter control: " + id)
+        }
+        return query.matching(identifier: id).element
     }
     private func button(_ id: String) -> XCUIElement { window.buttons.matching(identifier: id).element }
     private func grant(_ id: String) -> XCUIElement { button("GuideSelect-file:" + id) }
