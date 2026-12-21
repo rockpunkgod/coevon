@@ -271,7 +271,12 @@ class HistoryTest(unittest.TestCase):
             {"id": "B", "role": "Validate", "requiredTests": ["verify-local"]},
         ]
         if stamp:
-            task["acceptance"] = {"proof": {"revision": "45", "snapshot": stamp}, "rows": []}
+            task["acceptance"] = {
+                "proof": {"revision": "45", "snapshot": stamp}, "rows": [], "evidenceState": "ready"
+            }
+            task["redlines"] = {"state": "ready", "rows": [
+                {"title": "Workspace integrity", "result": "passed"}
+            ]}
         return task
 
     @staticmethod
@@ -595,6 +600,38 @@ class HistoryTest(unittest.TestCase):
             self.assertIn("verify-local: Passed", detail)
             self.assertEqual(client.acceptance_binding(), acceptance)
             self.assertIsNone(client.merge_binding())
+        self.assertEqual(client.host.calls, [])
+
+    def test_cached_proof_cannot_open_unready_or_archived_acceptance(self):
+        client = self.client
+        task = self.proof_task(stamp="reviewed")
+        task["acceptance"]["rows"] = [{
+            "key": "1", "text": "Complete result", "status": "passed",
+            "stages": [{"stage": "A", "role": "Prepare", "verdict": "passed", "reason": "Old record"}],
+        }]
+        client.state(task)
+        before = client.acceptance_binding()
+        self.assertIsNotNone(before)
+        for evidence, checks in (
+            ("checking", {"state": "checking"}),
+            ("error", {"state": "error", "error": "Cannot verify the selected tree"}),
+            ("waiting", {"state": "waiting"}),
+            ("ready", {"state": "ready", "rows": []}),
+            ("ready", {"state": "checking"}),
+            (None, task["redlines"]),
+        ):
+            with self.subTest(evidence=evidence, checks=checks):
+                acceptance = {**task["acceptance"], "evidenceState": evidence}
+                client.state({**task, "acceptance": acceptance, "redlines": checks})
+                self.assertEqual(client.task_binding(), before[0], "the diff stays available")
+                self.assertIsNone(client.acceptance_binding(), "cached proof is not a ready readout")
+        archived = {**task["acceptance"], "evidenceState": "archived"}
+        client.state({**task, "acceptance": archived})
+        self.assertIsNone(client.acceptance_binding())
+        self.assertIn("archived final review", client.detail_text)
+        self.assertNotIn("Host checks · current status", client.detail_text)
+        client.state(task)
+        self.assertEqual(client.acceptance_binding(), before)
         self.assertEqual(client.host.calls, [])
 
     def test_unknown_or_in_progress_host_checks_do_not_show_cached_success(self):

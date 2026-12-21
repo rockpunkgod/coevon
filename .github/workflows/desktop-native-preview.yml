@@ -126,7 +126,22 @@ jobs:
           export COEVON_CBM="$sidecars/tools/cbm-0.9.0/codebase-memory-mcp"
           test -x "$COEVON_TEST_PACKAGED_HOST"
           test -x "$COEVON_CBM"
-          cargo test --locked --offline -p archmap-host --test protocol
+          set -o pipefail
+          # Assert the exact cases ran: libtest also succeeds with zero matched tests.
+          protocol_case=native_task_diff_rechecks_the_same_attempt_without_mixing_snapshots_or_revisions
+          protocol_log="$RUNNER_TEMP/coevon-native-host-protocol.log"
+          cargo test --locked --offline -p archmap-host --test protocol -- --color never | tee "$protocol_log"
+          grep -Fqx -- "test $protocol_case ... ok" "$protocol_log"
+          run_host_unit() {
+            local case_name="$1" unit_log="$2"
+            cargo test --locked --offline -p archmap-host --bin coevon-host "$case_name" -- --exact --color never \
+              | tee "$unit_log"
+            grep -Fqx -- "test $case_name ... ok" "$unit_log"
+          }
+          run_host_unit task_view::readback_tests::diff_discards_late_readback_without_starting_another_read_while_pending \
+            "$RUNNER_TEMP/coevon-native-host-readback-unit.log"
+          run_host_unit view::tests::acceptance_projection_preserves_ready_and_windows_and_labels_archival \
+            "$RUNNER_TEMP/coevon-native-host-acceptance-projection-unit.log"
           cargo test --locked --offline -p archmap-runtime --lib run_host::
       - name: Build the disposable worktree and proof ledger fixture
         run: cargo build --locked --offline -p archmap-runtime --example ledger_seed

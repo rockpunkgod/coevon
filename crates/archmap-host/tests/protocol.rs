@@ -1667,6 +1667,174 @@ fn task_cards_and_step_rows_follow_the_open_project_and_incremental_updates() {
     assert_eq!(host.state["decisions"], json!({"items":[]}));
 }
 
+#[cfg(not(windows))]
+#[test]
+fn native_task_diff_rechecks_the_same_attempt_without_mixing_snapshots_or_revisions() {
+    use archmap_infra::{map_edit, worktree::Worktree};
+    use archmap_runtime::{
+        Delivery,
+        journal::{Event, Journal, Source},
+        run_host::TaskHost,
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let tasks = root.join("tasks");
+    fs::create_dir(&tasks).unwrap();
+    let work = Worktree::create(&repo, &map, &tasks).unwrap();
+    let folder = work.repo.parent().unwrap();
+    let id = folder.file_name().unwrap().to_str().unwrap();
+    let revision = map_edit::revision(&map, &fs::read(&map).unwrap()).unwrap();
+    let task = TaskHost::initialize(
+        work.clone(),
+        serde_json::from_value(json!({
+            "task": id, "map_revision": revision, "base": work.base, "branch": work.target,
+            "assignments": {"build": {"role": "backend", "reviewer": "design", "provider": "codex",
+                "model": "offline", "effort": "", "steps": ["A1"], "files": ["src/a.py"],
+                "depends_on": [], "required_tests": []}}
+        }))
+        .unwrap(),
+        serde_json::from_value(json!({
+            "build": {"prompt": "Offline fixture", "reviewer": {"provider": "manual", "model": "", "effort": ""},
+                "acceptance": [{"key": "1", "text": "The change is verified"}]}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let file = work.repo.join("src/a.py");
+    let original = fs::read(repo.join("src/a.py")).unwrap();
+    let reviewed_bytes = b"def a():\n    return 2\n";
+    let edited_bytes = b"def a():\n    return 3\n";
+    fs::write(&file, reviewed_bytes).unwrap();
+    let reviewed = task.review_snapshot().unwrap();
+    let journal_path = folder.join("v31.sqlite");
+    let mut journal = Journal::open(&journal_path).unwrap();
+    let (seq, mut state) = journal.load(id).unwrap().unwrap();
+    state.start("build").unwrap();
+    state
+        .deliver(
+            "build",
+            Delivery {
+                diff: None,
+                scope_hash: None,
+                content: reviewed.clone(),
+                files: ["src/a.py".into()].into(),
+                note: "Synthetic offline delivery".into(),
+            },
+        )
+        .unwrap();
+    journal
+        .save(
+            seq,
+            &state,
+            &Event {
+                stage_id: "build".into(),
+                role_id: "backend".into(),
+                agent: "fixture".into(),
+                steps: vec!["A1".into()],
+                source: Source::Runner,
+                kind: "delivered".into(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap();
+    drop(journal);
+    let record = |verdict, passed| {
+        task.manual_review_items(
+            "build",
+            &reviewed,
+            "Offline fixture review",
+            passed,
+            &[],
+            &serde_json::from_value::<Vec<_>>(json!([
+                {"key": "1", "verdict": verdict, "reason": "Offline review evidence"}
+            ]))
+            .unwrap(),
+        )
+        .unwrap();
+    };
+    let state_revision = || {
+        let (seq, state) = Journal::open_readonly(&journal_path)
+            .unwrap()
+            .load(id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state.attempt(), 1);
+        assert!(state.receipt().is_none());
+        seq
+    };
+    record("passed", true);
+    let initial_revision = state_revision();
+    let target = git(&repo, &["rev-parse", "HEAD"]);
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map": map})).unwrap();
+    host.call("openTask", json!({"id": id})).unwrap();
+    let report = |host: &Host, status: &str| {
+        host.state["task"]["redlines"]["state"] == "ready"
+            && host.state["task"]["acceptance"]["evidenceState"] == "ready"
+            && host.state["task"]["acceptance"]["rows"][0]["status"] == status
+    };
+    let pending = |host: &Host, state: &str| {
+        let acceptance = &host.state["task"]["acceptance"];
+        assert_eq!(acceptance["evidenceState"], state);
+        assert_eq!(acceptance["rows"][0]["status"], "open");
+        assert_eq!(acceptance["rows"][0]["stages"], json!([]));
+    };
+    host.until("initial review matches the candidate", |h| report(h, "passed"));
+    // The initial redline pass can predate this window's very first diff.
+    assert!(host.state["task"]["stamp"].is_null());
+
+    fs::write(&file, edited_bytes).unwrap();
+    let edited = task.review_snapshot().unwrap();
+    assert_ne!(edited, reviewed);
+    assert_eq!(host.call("taskDiff", json!({})).unwrap(), Value::Null);
+    assert_eq!(host.state["task"]["id"], id);
+    assert_eq!(host.state["task"]["attempt"], 1);
+    assert_eq!(host.state["task"]["stamp"], edited);
+    assert!(host.state["task"]["changes"]["diff"]
+        .as_str()
+        .is_some_and(|diff| diff.contains("+    return 3")));
+    pending(&host, "checking");
+    assert_eq!(host.state["task"]["acceptance"]["proof"]["snapshot"], edited);
+    host.until("same round, stale review", |h| report(h, "open"));
+    let redlines = host.state["task"]["redlines"]["rows"].as_array().unwrap();
+    assert!(redlines.iter().any(|row| row["result"] == "stale"));
+    assert_eq!(fs::read(&file).unwrap(), edited_bytes.as_slice());
+    assert_eq!(state_revision(), initial_revision);
+
+    fs::write(&file, reviewed_bytes).unwrap();
+    host.call("taskDiff", json!({})).unwrap();
+    host.until("review applies again after restoring the exact bytes", |h| {
+        report(h, "passed")
+    });
+    assert_eq!(host.state["task"]["stamp"], reviewed);
+    let proof = host.state["task"]["acceptance"]["proof"].clone();
+
+    // A second writer can record a different verdict without changing the bytes
+    // or the round. Do not combine the new checks with this window's old rows.
+    record("failed", false);
+    let new_revision = state_revision();
+    assert!(new_revision > initial_revision);
+    host.call("taskDiff", json!({})).unwrap();
+    pending(&host, "checking");
+    host.until("journal/version mismatch is not a ready report", |h| {
+        h.state["task"]["redlines"]["state"] == "error"
+    });
+    pending(&host, "error");
+    assert_eq!(host.state["task"]["acceptance"]["proof"], proof);
+    host.call("openTask", json!({"id": id})).unwrap();
+    host.until("same round with refreshed journal", |h| report(h, "failed"));
+    assert_eq!(host.state["task"]["attempt"], 1);
+    assert!(host.state["task"]["running"].is_null());
+    assert!(host.state["task"]["merge"].is_null());
+    assert_eq!(state_revision(), new_revision);
+    assert_eq!(fs::read(&file).unwrap(), reviewed_bytes.as_slice());
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), target);
+    assert_eq!(fs::read(repo.join("src/a.py")).unwrap(), original);
+}
+
 #[test]
 fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
     use archmap_infra::{map_edit, worktree::Worktree};
@@ -1885,7 +2053,9 @@ fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
     // One request verifies the receipt and prepares the merge form, so the second step never meets the first still running.
     accept(&mut host, proof).unwrap();
     host.until("waived, accepted and the merge form ready", |h| {
-        h.state["task"]["receipt"] == true && h.state["task"]["merge"].is_object()
+        h.state["task"]["receipt"] == true
+            && h.state["task"]["merge"].is_object()
+            && h.state["task"]["acceptance"]["rows"][0]["status"] == "waived"
     });
     assert_eq!(
         host.state["task"]["acceptance"]["rows"][0]["status"],

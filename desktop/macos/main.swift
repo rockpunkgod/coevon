@@ -1427,6 +1427,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             && task?["merge"] is NSNull
         acceptanceButton.isEnabled = available && task?["next"] as? String == "accept"
             && task?["acceptBlocked"] as? String == nil && acceptanceProof() != nil
+            && acceptanceEvidenceReady
         let next = task?["next"] as? String
         mergePreviewButton.isEnabled = available && (next == "merge" || next == "resolve")
         confirmMergeButton.isEnabled = mergeForm() != nil
@@ -2130,6 +2131,17 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
         return AcceptanceProof(revision: revision, snapshot: snapshot)
     }
 
+    private var acceptanceEvidenceReady: Bool {
+        guard let task, task["running"] is NSNull,
+              let acceptance = task["acceptance"] as? [String: Any],
+              acceptance["evidenceState"] as? String == "ready",
+              let checks = task["redlines"] as? [String: Any],
+              checks["state"] as? String == "ready",
+              let rows = checks["rows"] as? [[String: Any]], !rows.isEmpty
+        else { return false }
+        return true
+    }
+
     private func acceptanceRows() -> [[String: Any]] {
         let acceptance = task?["acceptance"] as? [String: Any]
         return acceptance?["rows"] as? [[String: Any]] ?? []
@@ -2152,7 +2164,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
                 return
             }
             let stageEvidence = (row["stages"] as? [[String: Any]] ?? []).map { verdict in
-                "  \(verdict["role"] ?? verdict["stage"] ?? "Stage") · \(verdict["verdict"] ?? "unknown"): \(verdict["reason"] ?? "")"
+                "  Recorded stage review · \(verdict["role"] ?? verdict["stage"] ?? "Stage") · \(verdict["verdict"] ?? "unknown"): \(verdict["reason"] ?? "")"
             }
             let content = (["\(key)  \(summary)  [\(state)]"] + stageEvidence).joined(separator: "\n")
             let label = NSTextField(wrappingLabelWithString: content)
@@ -2441,6 +2453,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSTableViewDataSou
             lines.append("\nAcceptance blocked: " + problem)
         } else if data["next"] as? String == "accept", acceptanceProof() == nil {
             lines.append("\nLoad the current changes before reviewing acceptance.")
+        } else if data["next"] as? String == "accept", !acceptanceEvidenceReady {
+            lines.append("\nCurrent acceptance checks are not ready. If they cannot be verified, refresh the worktree and load changes again.")
         }
         if let merge = data["merge"] as? [String: Any] {
             lines.append("\nVerified integration snapshot (review separately before applying)")

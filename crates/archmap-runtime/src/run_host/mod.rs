@@ -28,7 +28,7 @@ use archmap_infra::{
     worktree::Worktree,
 };
 pub use map_work::{MapKind, MapWork, MAP_CHECK};
-pub use redlines::{Redline, RedlineKind};
+pub use redlines::{Redline, RedlineKind, RedlineReadback};
 pub use revert::RevertPreparation;
 pub use review::{RequiredTest, TestCommand, TestEvidence, TestRun};
 use serde::{Deserialize, Serialize};

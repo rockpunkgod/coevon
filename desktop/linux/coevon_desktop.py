@@ -76,7 +76,7 @@ def acceptance_text(row):
     lines = [f'{row["key"]}  {row["text"]}  [{row["status"]}]']
     for record in row["stages"]:
         source = record.get("role") or record["stage"]
-        lines.append(f'  {source} · {record["verdict"]}: {record["reason"]}')
+        lines.append(f'  Recorded stage review · {source} · {record["verdict"]}: {record["reason"]}')
     if not row["stages"]:
         lines.append("  No stage verdict recorded.")
     return "\n".join(lines)
@@ -109,8 +109,19 @@ def integration_outcome_lines(outcome, phase):
     return lines
 
 
-def host_check_lines(redlines):
+def acceptance_evidence_ready(task):
+    acceptance, checks = task.get("acceptance"), task.get("redlines")
+    return ("running" in task and task["running"] is None and isinstance(acceptance, dict)
+            and acceptance.get("evidenceState") == "ready" and isinstance(checks, dict)
+            and checks.get("state") == "ready" and isinstance(checks.get("rows"), list)
+            and bool(checks["rows"]))
+
+
+def host_check_lines(redlines, *, archived=False):
     """Keep the current check projection separate from saved test readbacks."""
+    archive_title = "\nHost checks · archived final review (not a current worktree check)"
+    if archived and (not isinstance(redlines, dict) or redlines.get("state") != "ready"):
+        return [archive_title, "Archived check details are unavailable."]
     if not isinstance(redlines, dict):
         return []
     state = redlines.get("state")
@@ -130,8 +141,9 @@ def host_check_lines(redlines):
     rows = [row for row in rows if isinstance(row, dict) and isinstance(row.get("title"), str)
             and row["title"].strip()] if isinstance(rows, list) else []
     if not rows:
-        return ["\nHost checks · no results available"]
-    lines = ["\nHost checks · current status"]
+        return [archive_title, "Archived check details are unavailable."] if archived else [
+            "\nHost checks · no results available"]
+    lines = [archive_title if archived else "\nHost checks · current status"]
     if any(row.get("result") in ("stale", "failed") for row in rows):
         lines.append("The host reports failed or expired evidence. These checks are not an acceptance receipt.")
     for row in rows:
@@ -1694,7 +1706,7 @@ class Window(Gtk.ApplicationWindow):
         token = self.task_binding()
         task = self.task or {}
         if (not token or task.get("next") != "accept" or task.get("acceptBlocked")
-                or task.get("running") or task.get("merge")):
+                or task.get("merge") or not acceptance_evidence_ready(task)):
             return None
         acceptance = task.get("acceptance") or {}
         proof = acceptance.get("proof")
@@ -1826,7 +1838,9 @@ class Window(Gtk.ApplicationWindow):
                                 row.get("title"), row.get("detail")) if value))
         if data.get("executionBlocked"):
             indexed.append("\nAutomated stages disabled: strict host isolation is not verified.")
-        indexed.extend(host_check_lines(data.get("redlines")))
+        acceptance = data.get("acceptance")
+        archived = isinstance(acceptance, dict) and acceptance.get("evidenceState") == "archived"
+        indexed.extend(host_check_lines(data.get("redlines"), archived=archived))
         tests = data.get("tests") or {}
         # A runTask acknowledgement only starts the read. The same-round
         # results arrive in a later host task state, never in the reply.
@@ -1851,7 +1865,10 @@ class Window(Gtk.ApplicationWindow):
         if data.get("acceptBlocked"):
             indexed.append("\nAcceptance blocked: " + data["acceptBlocked"])
         elif data.get("next") == "accept" and not self.acceptance_binding():
-            indexed.append("\nLoad changes to review current acceptance evidence. A matching host proof is required.")
+            if self.task_binding() and not acceptance_evidence_ready(data):
+                indexed.append("\nCurrent acceptance checks are not ready. If they cannot be verified, refresh the worktree and load changes again.")
+            else:
+                indexed.append("\nLoad changes to review current acceptance evidence. A matching host proof is required.")
         merge = data.get("merge") or {}
         if merge:
             indexed.append("\nVerified integration snapshot (review separately before applying)")
