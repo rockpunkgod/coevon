@@ -1,6 +1,13 @@
 //! Read-only view of an existing map. Grouping, call-site hints and suggested labels
 //! never become authority to write a file. Dispatch re-resolves the original step IDs.
+mod diagnostics;
+pub mod index;
+pub mod signals;
+mod sources;
+mod trace;
 mod web;
+pub(crate) use sources::remember;
+pub use trace::{locate_error, TRACE_BYTES};
 
 use crate::Workspace;
 use archmap_core::{anchor_text::split_anchor, MapDocument};
@@ -17,18 +24,38 @@ struct Feature {
     // Tracked but absent from a draft's anchors. Never offered to trial_scope.
     #[serde(skip_serializing_if = "Option::is_none")]
     read_only_file: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    evidence_only: bool,
     ids: Vec<String>,
     files: BTreeSet<String>,
     tests: BTreeSet<String>,
     shared: BTreeSet<usize>,
     routes: BTreeSet<Route>,
-    affected: BTreeSet<usize>,
+    affected: Vec<usize>,
+    affected_limited: bool,
     topic: &'static str,
 }
 
-#[derive(Serialize, Ord, PartialOrd, Eq, PartialEq, Clone)]
+#[derive(Serialize, serde::Deserialize, Ord, PartialOrd, Eq, PartialEq, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum RouteKind {
+    Api,
+    Page,
+    Request,
+}
+impl RouteKind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Api => "api",
+            Self::Page => "page",
+            Self::Request => "request",
+        }
+    }
+}
+
+#[derive(Serialize, serde::Deserialize, Ord, PartialOrd, Eq, PartialEq, Clone)]
 struct Route {
-    kind: &'static str,
+    kind: RouteKind,
     path: String,
     method: String,
     file: String,
@@ -64,7 +91,24 @@ fn local_name(s: &str) -> Option<String> {
 
 // These are suggestions for display. Never derive an API link from a keyword.
 fn topic(s: &str) -> &'static str {
-    let keywords: BTreeSet<_> = s.split(|c: char| !c.is_alphanumeric()).collect();
+    // Keep both spellings: SignIn is a word here, while PayButton and
+    // sendOrderEmail contribute separate words. Never match "pay" in "payload".
+    let mut label = String::with_capacity(s.len());
+    let mut lower = false;
+    let mut split = false;
+    for c in s.chars() {
+        if c.is_uppercase() && lower {
+            split = true;
+            label.push(' ');
+        }
+        label.extend(c.to_lowercase());
+        lower = c.is_lowercase();
+    }
+    if split {
+        label.push(' ');
+        label.push_str(&s.to_lowercase());
+    }
+    let keywords: BTreeSet<_> = label.split(|c: char| !c.is_alphabetic()).collect();
     for (topic, words) in [
         ("refund", &["refund", "refunds", "退款"][..]),
         ("checkout", &["checkout", "结账", "结算"]),
@@ -258,6 +302,91 @@ pub fn trial_scope(
     Ok((ids, allow))
 }
 
+/// A persistent edit hook must not silently turn a selected alias into
+/// permission to edit its target, even when both are in this checkout.
+pub fn edit_files(
+    doc: &MapDocument,
+    ws: &Workspace,
+    chosen: &[String],
+) -> Result<BTreeSet<String>, String> {
+    let (_, files) = trial_scope(doc, ws, chosen)?;
+    let root = crate::map_code::root_of(ws);
+    for group in features(doc).into_iter().filter(|g| chosen.contains(&g.id)) {
+        for file in group.files {
+            crate::scope::open_plain(&ws.repo, &crate::map_code::in_repo(&root, &file))?;
+        }
+    }
+    Ok(files)
+}
+
+// Share the old 250-per-feature response budget. A central router or a
+// shared component can reach hundreds of pages on an otherwise sparse map.
+// Keep dense graphs bounded and tell callers exactly which lists were cut.
+fn impacts(groups: &mut [Feature], links: &BTreeSet<Link>) {
+    let mut next = vec![Vec::new(); groups.len()];
+    for edge in links {
+        // Changing a registration can affect its handlers. Editing one handler
+        // doesn't change the registration or its siblings. Preserve the original
+        // link in both endpoints' evidence, but follow it only in this direction.
+        let (from, to) = match edge.kind {
+            "map" | "mount" => (edge.from, edge.to),
+            _ => (edge.to, edge.from), // component, helper and HTTP consumers
+        };
+        next[from].push(to);
+    }
+    for children in &mut next {
+        children.sort_unstable();
+        children.dedup();
+    }
+    const SHARE: usize = 250;
+    let mut seen = vec![usize::MAX; groups.len()];
+    let mut spare = 0;
+    let mut truncated = 0;
+    for (i, group) in groups.iter_mut().enumerate() {
+        group.trace(i, &next, &mut seen, SHARE);
+        spare += SHARE - group.affected.len();
+        truncated += usize::from(group.affected_limited);
+    }
+    if truncated != 0 && spare >= truncated {
+        seen.fill(usize::MAX);
+        for (i, group) in groups.iter_mut().enumerate() {
+            if group.affected_limited {
+                group.trace(i, &next, &mut seen, SHARE + spare / truncated);
+            }
+        }
+    }
+}
+
+impl Feature {
+    fn trace(&mut self, start: usize, next: &[Vec<usize>], seen: &mut [usize], limit: usize) {
+        // Reuse the output as a BFS queue, preferring closer consumers if cut.
+        self.affected.clear();
+        self.affected_limited = false;
+        seen[start] = start;
+        let mut at = start;
+        let mut head = 0;
+        'visit: loop {
+            for &to in &next[at] {
+                if seen[to] == start {
+                    continue;
+                }
+                if self.affected.len() == limit {
+                    self.affected_limited = true;
+                    break 'visit;
+                }
+                seen[to] = start;
+                self.affected.push(to);
+            }
+            let Some(&to) = self.affected.get(head) else {
+                break;
+            };
+            at = to;
+            head += 1;
+        }
+        self.affected.sort_unstable();
+    }
+}
+
 pub fn overview(doc: &MapDocument, ws: &Workspace) -> Result<Value, String> {
     let prefix = ws
         .source
@@ -309,42 +438,28 @@ pub fn overview(doc: &MapDocument, ws: &Workspace) -> Result<Value, String> {
             }
         }
     }
-    let discover = by_file(doc) && ws.repo.join(".git").exists();
-    let mut coverage = web::scan(&ws.source, owners, &mut groups, &mut links, discover);
-    // Trace consumers back from a handler to the component and page that depend on it.
-    // Map flow edges point forward. Sequential layout alone is not evidence of a call.
-    let mut consumers = vec![BTreeSet::new(); groups.len()];
-    for edge in &links {
-        // A changed registration affects its mounted handlers and their
-        // callers. A handler edit must not climb back to a shared registration
-        // and make unrelated sibling routes appear affected.
-        match edge.kind {
-            "map" | "mount" => consumers[edge.from].insert(edge.to),
-            _ => consumers[edge.to].insert(edge.from),
-        };
-    }
-    for (idx, g) in groups.iter_mut().enumerate() {
-        let mut pending = std::collections::VecDeque::from([idx]);
-        'visit: while let Some(next) = pending.pop_front() {
-            for &caller in &consumers[next] {
-                if g.affected.len() >= 250 {
-                    coverage["limited"] = true.into();
-                    break 'visit;
-                }
-                if caller != idx && g.affected.insert(caller) {
-                    pending.push_back(caller);
-                }
-            }
-        }
-    }
+    let sources = sources::discover(doc, ws, &owners);
+    let mut report = diagnostics::Report::default();
+    diagnostics::messages(&ws.source, &owners, &sources, &mut links, &mut report);
+    diagnostics::translations(&ws.source, &owners, &sources, &mut report);
+    let coverage = web::scan(
+        &ws.source,
+        owners,
+        &mut groups,
+        &mut links,
+        &sources,
+        &mut report,
+    );
+    report.finish(&prefix, doc);
+    impacts(&mut groups, &links);
     for g in &mut groups {
-        g.topic = topic(&g.name.to_lowercase());
+        g.topic = topic(&g.name);
         if g.topic.is_empty() {
             let names: BTreeSet<_> = g
                 .routes
                 .iter()
-                .filter(|r| r.kind != "request")
-                .map(|r| topic(&r.path.to_lowercase()))
+                .filter(|r| r.kind != RouteKind::Request)
+                .map(|r| topic(&r.path))
                 .filter(|s| !s.is_empty())
                 .collect();
             if names.len() == 1 {
@@ -372,7 +487,7 @@ pub fn overview(doc: &MapDocument, ws: &Workspace) -> Result<Value, String> {
             }
         }
     }
-    Ok(json!({"groups": groups,"links":links,"coverage":coverage}))
+    Ok(json!({"groups": groups,"links":links,"coverage":coverage,"diagnostics":report}))
 }
 
 /// Explicitly add one piece of discovered evidence to the map. This cannot
@@ -395,7 +510,11 @@ pub fn add_feature(
     let view = overview(doc, ws)?;
     let code = view["groups"]
         .as_array()
-        .and_then(|groups| groups.iter().find(|g| g["readOnlyFile"] == file))
+        .and_then(|groups| {
+            groups
+                .iter()
+                .find(|g| g["readOnlyFile"] == file && g["evidenceOnly"] != true)
+        })
         .and_then(|g| g["id"].as_str()?.strip_prefix("file:"))
         .ok_or_else(stale)?;
     if code.trim() != code || crate::scope::scope_file(&ws.source, &ws.repo, code)? != file {
@@ -438,6 +557,27 @@ pub fn for_map(
     let mut result = overview(doc, ws)?;
     result["revision"] = crate::map_edit::revision(path, bytes)?.into();
     Ok(result)
+}
+
+/// Emit the same checks as the desktop, without transferring the entire graph.
+pub fn diagnose(
+    doc: &MapDocument,
+    ws: &Workspace,
+    path: &Path,
+    bytes: &[u8],
+) -> Result<Value, String> {
+    let mut view = for_map(doc, ws, path, bytes)?;
+    let mut report = view["diagnostics"].take();
+    report["revision"] = view["revision"].take();
+    report["coverage"] = view["coverage"].take();
+    report["incompleteImpacts"] = json!(view["groups"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|g| g["affectedLimited"] == true)
+        .map(|g| &g["id"])
+        .collect::<Vec<_>>());
+    Ok(report)
 }
 
 fn for_prefix(routes: &mut BTreeSet<Route>, prefix: &str) {

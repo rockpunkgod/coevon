@@ -318,10 +318,32 @@ fn closed_early(node: Node<'_>, src: &[u8]) -> bool {
     false
 }
 
-fn function_name<'a>(node: Node<'a>, src: &[u8]) -> Option<FunctionName<'a>> {
+fn function_name<'a>(node: Node<'a>, src: &[u8], mode: ReadMode) -> Option<FunctionName<'a>> {
     let name = resolve_declarator(node, src)?;
-    (!node.has_error() || src[name.id.byte_range()].iter().any(u8::is_ascii_lowercase))
-        .then_some(name)
+    if node.has_error() && !src[name.id.byte_range()].iter().any(u8::is_ascii_lowercase) {
+        // A location is useful for navigation, but it cannot prove that
+        // every edited line in a malformed body belongs to that function.
+        if mode == ReadMode::Diff {
+            return None;
+        }
+        // An uppercase annotation after a declaration can look like a
+        // function. Keep a real uppercase function when the header is
+        // intact and only the body (e.g. a conditional else) has errors.
+        let decl = node.child_by_field_name("declarator")?;
+        let body = node.child_by_field_name("body")?;
+        if node.child_by_field_name("type")?.kind() != "primitive_type"
+            || decl.kind() != "function_declarator"
+            || decl.child_by_field_name("declarator") != Some(name.id)
+            || !body.has_error()
+            || node
+                .children(&mut node.walk())
+                .any(|n| n != body && n.has_error())
+            || body.child(body.child_count().checked_sub(1)?)?.is_missing()
+        {
+            return None;
+        }
+    }
+    Some(name)
 }
 
 fn resolve_declarator<'a>(node: Node<'a>, src: &[u8]) -> Option<FunctionName<'a>> {
@@ -398,7 +420,7 @@ fn trusted_ranges(root: Node<'_>, src: &[u8]) -> bool {
                     .and_then(declarator_id)
                     .is_some()
             } else {
-                function_name(node, src).is_some()
+                function_name(node, src, ReadMode::Diff).is_some()
             };
             if !named {
                 return false;
@@ -500,9 +522,10 @@ fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, mode: Read
             conditional::append(node, src, &cond, mode, out);
             recovered |= out.len() > before;
         }
-        if ["preproc_if", "preproc_elif", "preproc_else"]
-            .iter()
-            .any(|p| tag.starts_with(p))
+        if mode != ReadMode::Locations
+            && ["preproc_if", "preproc_elif", "preproc_else"]
+                .iter()
+                .any(|p| tag.starts_with(p))
         {
             if let Some(first) = node.child(0) {
                 let expr = node
@@ -555,13 +578,16 @@ fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, mode: Read
             "function_definition" | "preproc_def" | "preproc_function_def"
         ) {
             let is_macro = tag != "function_definition";
+            if is_macro && mode == ReadMode::Locations {
+                continue;
+            }
             let body = node.child_by_field_name(if is_macro { "value" } else { "body" });
             let named = if is_macro {
                 node.child_by_field_name("name")
                     .filter(|_| !node.has_error())
                     .map(|id| FunctionName { id, prefix: None })
             } else {
-                function_name(node, src)
+                function_name(node, src, mode)
             };
             if let Some(FunctionName { id, prefix }) = named {
                 let mut scope = (*scope).clone();
@@ -577,13 +603,17 @@ fn walk(root: Node<'_>, src: &[u8], lang: &str, out: &mut Vec<Value>, mode: Read
                         start
                     }
                 });
+                let mut symbol = json!({"qualified_name":scope.join("."),"kind":if is_macro{"macro"}else{"function"},"language":lang,"evidence":"adapter","range":{"start_line":range_start.start_position().row+1,"end_line":node.end_position().row+usize::from(node.end_position().column!=0)}});
+                if mode == ReadMode::Locations {
+                    out.push(symbol);
+                    continue;
+                }
                 cond.extend(prefix.and_then(|n| tokens(n, src)));
                 cond.extend(
                     node.children(&mut node.walk())
                         .filter(|c| Some(*c) != body && c.start_byte() >= start.start_byte())
                         .filter_map(|c| tokens(c, src)),
                 );
-                let mut symbol = json!({"qualified_name":scope.join("."),"kind":if is_macro{"macro"}else{"function"},"language":lang,"evidence":"adapter","range":{"start_line":range_start.start_position().row+1,"end_line":node.end_position().row+usize::from(node.end_position().column!=0)}});
                 if let Some(branch) = branch {
                     symbol["branch"] = branch.into();
                     let node_start = node.start_position().row;
@@ -630,11 +660,32 @@ pub(super) fn definitions_for_index(src: &[u8], lang: &str) -> Result<(Vec<Value
     read(src, lang, ReadMode::Index)
 }
 
+/// Reuse the caller's syntax tree and the same declarator checks and
+/// conditional recovery as the map, without fingerprinting every body.
+pub(crate) fn locations(
+    root: Node<'_>,
+    src: &[u8],
+    lang: &str,
+) -> impl Iterator<Item = (String, usize, usize)> {
+    let mut functions = vec![];
+    walk(root, src, lang, &mut functions, ReadMode::Locations);
+    functions.into_iter().filter_map(|f| {
+        let name = f["qualified_name"].as_str()?;
+        let range = &f["range"];
+        Some((
+            name.to_owned(),
+            range["start_line"].as_u64()? as usize,
+            range["end_line"].as_u64()? as usize,
+        ))
+    })
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReadMode {
     Definitions,
     Diff,
     Index,
+    Locations,
 }
 
 fn read(src: &[u8], lang: &str, mode: ReadMode) -> Result<(Vec<Value>, bool), String> {
@@ -835,6 +886,25 @@ void seal(int n)
             assert_eq!(defs[0]["range"], json!({"start_line":3,"end_line":6}));
             assert_eq!(defs, parse(""));
         }
+    }
+
+    #[test]
+    fn uppercase_function_with_conditional_else_keeps_its_whole_body() {
+        let src = b"static void TRACE(int mode)\n{\n#if ENABLED > 1\n if (mode == 1) { emit(); }\n#if IS_ENABLED(EXTRA)\n else if (mode == 2) { alternate(); }\n#endif\n#endif\n}\nvoid after(void) {}\n";
+        let (functions, complete) = definitions(src, "c").unwrap();
+        assert!(!complete);
+        assert_eq!(functions.len(), 2, "{functions:?}");
+        assert_eq!(functions[0]["qualified_name"], "TRACE");
+        assert_eq!(functions[0]["range"], json!({"start_line":1,"end_line":9}));
+        assert_eq!(functions[1]["qualified_name"], "after");
+        assert!(!definitions_for_diff(src, "c").unwrap().1);
+        assert_eq!(
+            definitions_for_index(src, "c").unwrap().0[0]["qualified_name"],
+            "TRACE"
+        );
+        let tree = parser("c").unwrap().parse(src, None).unwrap();
+        let found: Vec<_> = locations(tree.root_node(), src, "c").collect();
+        assert_eq!(found, [("TRACE".into(), 1, 9), ("after".into(), 10, 10)]);
     }
 
     #[test]

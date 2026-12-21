@@ -20,6 +20,7 @@ tree-sitter-cpp='=0.23.4'
 regex='1'
 nucleo-matcher = "0.3"
 fluent-bundle = "0.16"
+fluent-syntax = "0.12"
 unic-langid = "0.9"
 spdx = { version = "0.13", default-features = false, features = ["detection", "text"] }
 archmap-core={path="../archmap-core"}

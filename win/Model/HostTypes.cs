@@ -52,7 +52,7 @@ public sealed record WorkspaceScope(string Label, int Files, long At);
 public sealed record RecentMap(string Map, string? Repo, string Label);
 /// <remarks><c>FromCode</c>: the map has no steps and can be drafted from its code, with no model.</remarks>
 public sealed record ProjectMapState(int Steps, bool Empty, int Problems, string? Pending, DraftInfo? Draft = null, bool FromCode = false,
-    Dictionary<string, List<string>>? Overview = null);
+    Dictionary<string, List<string>>? Overview = null, bool CheckIncomplete = false);
 /// <summary>A first map made from the code: the stages nobody has looked at yet, and how much code it reaches.</summary>
 public sealed record DraftInfo(List<string>? Unreviewed, DraftCoverage? Coverage);
 /// <remarks><c>Unreadable</c>: files the code reader stopped on, left out of the map (relative to the repository).</remarks>

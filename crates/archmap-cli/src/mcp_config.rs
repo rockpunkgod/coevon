@@ -24,6 +24,9 @@ pub struct Request {
     /// 只给查询工具，Agent 不能记录进展、提问或提方案
     #[arg(long)]
     pub read_only: bool,
+    /// Print a map-bound, read-only configuration with just coevon_query and coevon_check.
+    #[arg(long, conflicts_with_all = ["client", "print", "yes", "remove", "scope"])]
+    pub compact: bool,
     /// 接哪几家：claude、codex、cursor 或 all（默认）；可以重复，也可以用逗号隔开
     #[arg(long, value_enum, value_delimiter = ',')]
     pub client: Vec<Choice>,

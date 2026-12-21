@@ -24,6 +24,11 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
 
 | 命令 | 作用 |
 |---|---|
+| `entry [编号或关键词]` | 先看起点和各阶段，再按编号找到具体代码位置 |
+| `blast 编号或符号` | 查直接相邻的步骤和源码线索。重名用 `路径:符号`，`ref?` 只表明同名。没有范围标记不代表授权 |
+| `slice 路径:15-35` | 仅读取相关行。三条短查询默认最多 500 个 UTF-8 字节，按提示追加 `--offset N` |
+| `index` | 在本机更新索引。代码变动后刷新，再核对调用位置 |
+| `init --agents --preview` | 预览本项目的工具指引。应用配置、可选编辑检查和两工具只读 MCP 见[接入说明](docs/feature-map.md#连接编辑器) |
 | `init --project 名字 --root 代码目录` | 建一张空地图；`--root` 可以是绝对路径（地图不放在代码仓库里时） |
 | `scan [--root 目录] [--all]` | 起草线索：入口、执行上下文（中断、任务、线程、定时器、帧循环）、交接物（队列、信号量、话题、IPC、扩展消息）谁建谁写谁读、宿主扩展点（命令、钩子、事件、MCP 工具、路由）、接口（外设、HAL 句柄、外部 HTTP、数据库、串口、进程、窗口、环境变量） |
 | `import 配置文件或目录 [--merge]` | 从项目自己的配置导入接口模块：CubeMX `.ioc`（外设、引脚、DMA、NVIC、时钟、FreeRTOS 对象，并找出代码里的句柄和别名）、浏览器扩展 / Obsidian / Figma 的 `manifest.json`、VS Code 的 `package.json`、Claude Code 插件（`.claude-plugin`、skills、commands、agents、hooks、`.mcp.json`）、`package.json`、`pyproject.toml`、设备树 `.overlay/.dts`、compose 文件。`--merge` 写进地图，保留手写的 what、via 和额外的 match |
@@ -43,7 +48,7 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
 | `include-function`、`exclude-function` | 将源码根相对的 `文件:符号` 收进步骤或标为流程外 |
 | `decision`、`answer --question ID --answer TEXT --expected REV` | 记录决策，或回答此工作区中的一条 MCP 问题 |
 | `owners 编号 ...`、`criteria 编号 ...` | 查询角色、逐步标准与决策，返回 JSON |
-| `mcp-config --agent Cursor [--read-only]` | 输出绑定当前地图及工作区的 stdio 服务配置 |
+| `mcp-config --agent Cursor [--read-only] [--compact]` | 输出绑定当前地图及工作区的 stdio 服务配置，`--compact` 仅保留两个只读工具 |
 | `review-proposal --data JSON` | 按事件 ID 校验版本、审核人编辑后的差异，批准或驳回 |
 | `import-junit --file 报告.xml`、`attach-evidence --module ID --format CAN --file 抓包.log` | 登记工作区相对路径的运行证据，可加 `--source` 署名 |
 | `overlay` | 输出步骤状态、认领、待答问题、差异版本、阶段审计、步骤测试、接口证据和各任务工作树 |

@@ -207,7 +207,28 @@ struct FeatureMap: Decodable {
         let shared, affected: [Int]
         let routes: [Route]
         let readOnlyFile: String?
-        var grantable: Bool { readOnlyFile == nil && !ids.isEmpty && !files.isEmpty }
+        let evidenceOnly, affectedLimited: Bool
+        var grantable: Bool { !evidenceOnly && readOnlyFile == nil && !ids.isEmpty && !files.isEmpty }
+        var pinnableFile: String? { evidenceOnly ? nil : readOnlyFile }
+
+        private enum CodingKeys: String, CodingKey {
+            case id, name, ids, files, shared, affected, routes, readOnlyFile, evidenceOnly, affectedLimited
+        }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            id = try values.decode(String.self, forKey: .id)
+            name = try values.decode(String.self, forKey: .name)
+            ids = try values.decode([String].self, forKey: .ids)
+            files = try values.decode([String].self, forKey: .files)
+            shared = try values.decode([Int].self, forKey: .shared)
+            affected = try values.decode([Int].self, forKey: .affected)
+            routes = try values.decode([Route].self, forKey: .routes)
+            readOnlyFile = try values.decodeIfPresent(String.self, forKey: .readOnlyFile)
+            // Old projections omit both flags. An explicit invalid value is not a grant.
+            evidenceOnly = values.contains(.evidenceOnly) ? try values.decode(Bool.self, forKey: .evidenceOnly) : false
+            affectedLimited = values.contains(.affectedLimited) ? try values.decode(Bool.self, forKey: .affectedLimited) : false
+        }
     }
     struct Link: Decodable {
         let from, to: Int
@@ -311,6 +332,10 @@ struct FeatureMap: Decodable {
         return Set(picked.flatMap { groups[$0].affected }).subtracting(picked).sorted()
     }
 
+    func affectedIsLimited(by selection: Set<String>) -> Bool {
+        groups.contains { $0.affectedLimited && selection.contains($0.id) }
+    }
+
     func evidence(for i: Int, names: [String]) -> [String] {
         let group = groups[i]
         func location(_ file: String, _ line: Int) -> String {
@@ -318,7 +343,9 @@ struct FeatureMap: Decodable {
             return line > 0 ? "\(file):\(line)" : file
         }
         var facts = group.routes.map { "\($0.label)   \(location($0.file, $0.line))" }
-        if let file = group.readOnlyFile { facts.append("Not yet mapped   \(file)") }
+        if let file = group.readOnlyFile {
+            facts.append((group.evidenceOnly ? "Read-only evidence" : "Not yet mapped") + "   \(file)")
+        }
         facts += links.lazy.filter { $0.from == i || $0.to == i }.map { link in
             let related = "\(names[link.from]) → \(names[link.to])"
             return ([related, link.label, location(link.file, link.line), location(link.targetFile, link.targetLine)])
@@ -405,7 +432,8 @@ enum FeatureMapSelfTest {
           {"id":"checkout","name":"Checkout","ids":["view"],"files":["src/a","src/shared"],"shared":[1],"affected":[1],"routes":[]},
           {"id":"orders","name":"Orders","ids":["api"],"files":["src/b","src/shared"],"shared":[0],"affected":[0],"routes":[]},
           {"id":"later","name":"Orders","ids":[],"files":[],"shared":[],"affected":[],"routes":[],"readOnlyFile":"src/help.py"},
-          {"id":"standalone","name":"Upload","ids":["upload"],"files":["src/Upload","src/upload"],"shared":[],"affected":[],"routes":[]}
+          {"id":"standalone","name":"Upload","ids":["upload"],"files":["src/Upload","src/upload"],"shared":[],"affected":[],"routes":[],"affectedLimited":true},
+          {"id":"draft-evidence","name":"Draft Evidence","ids":[],"files":[],"shared":[],"affected":[],"routes":[],"readOnlyFile":"src/draft-only.py","evidenceOnly":true}
         ],"links":[{"from":0,"to":1,"kind":"http","label":"/orders","file":"src/a","line":4,"targetFile":"src/b","targetLine":8},
                     {"from":1,"to":0,"kind":"call","label":"","file":"","line":0,"targetFile":"","targetLine":0}],
         "coverage":{"parsed":2,"skipped":1,"unmatched":0,"limited":false}}
@@ -471,10 +499,25 @@ enum FeatureMapSelfTest {
         let map = try FeatureMap.decode(Data(json.utf8), currentRevision: "r1")
         let names = map.titles()
         try check(map.scope(for: []).files.isEmpty, "nothing starts allowed")
-        try check(map.visible(query: "", names: names).sorted() == [0, 1, 2, 3], "cycle and islands")
+        try check(map.visible(query: "", names: names).sorted() == [0, 1, 2, 3, 4], "cycle and islands")
         try check(map.visible(query: "HELP.PY", names: names) == [2], "search read-only paths")
         try check(names[1] != names[2], "distinct names for same title")
         try check(map.affected(by: ["orders"]) == [0], "impact does not imply permission")
+        try check(map.affected(by: ["standalone"]).isEmpty
+                  && map.affectedIsLimited(by: ["standalone"])
+                  && !map.affectedIsLimited(by: ["orders"]), "empty partial impact is not conclusive")
+        try check(map.groups[2].pinnableFile == "src/help.py" && !map.groups[2].grantable,
+                  "older read-only tracked file may be pinned but not directly granted")
+        try check(map.visible(query: "DRAFT-ONLY.PY", names: names) == [4]
+                  && map.evidence(for: 4, names: names).contains("Read-only evidence   src/draft-only.py")
+                  && map.groups[4].pinnableFile == nil && !map.groups[4].grantable
+                  && !map.scope(for: ["draft-evidence"]).canReview,
+                  "evidence-only path stays inspectable without pin or grant")
+        for (field, invalidValue) in [("evidenceOnly", "null"), ("affectedLimited", "1")] {
+            let malformed = json.replacingOccurrences(of: "\"\(field)\":true", with: "\"\(field)\":\(invalidValue)")
+            try check((try? FeatureMap.decode(Data(malformed.utf8), currentRevision: "r1")) == nil,
+                      "invalid \(field) must not silently clear the flag")
+        }
         try check(map.scope(for: ["orders"]).files == ["src/b"], "shared file stays locked")
         try check(map.scope(for: ["checkout", "orders"]).files == ["src/a", "src/b", "src/shared"], "all owners allowed")
         try check(map.scope(for: ["later"]).canReview == false, "read-only cannot be granted")

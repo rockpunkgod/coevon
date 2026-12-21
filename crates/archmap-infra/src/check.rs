@@ -474,12 +474,20 @@ fn run_with_rows(
             &collected
         }
     };
+    // One failed index read leaves all pending anchors unverified. It does
+    // not identify any step that an agent should rewrite.
+    let mut interrupted = None;
     for row in rows {
-        if row["status"] != "verified"
-            && !row["flags"]
+        let flagged = |flag: &str| {
+            row["flags"]
                 .as_array()
-                .is_some_and(|a| a.iter().any(|v| v == "legacy"))
-        {
+                .is_some_and(|a| a.iter().any(|v| v == flag))
+        };
+        if flagged("index_unavailable") {
+            interrupted = Some(txt(&row["reason"]));
+            continue;
+        }
+        if row["status"] != "verified" && !flagged("legacy") {
             let owner = txt(&row["owner_id"]);
             let text = format!(
                 "{owner} · {} · {}",
@@ -531,6 +539,15 @@ fn run_with_rows(
                 }
             }
         }
+    }
+    if let Some(cause) = interrupted {
+        let mut error = format!("{}\n{cause}", say("check-incomplete", &[]));
+        // Preserve independent findings, but fail closed for every consumer
+        // that needs a complete list (including fixMap and map updates).
+        for issue in issues.0 {
+            write!(error, "\n  {}", issue.text).unwrap();
+        }
+        return Err(error);
     }
     Ok(issues.0)
 }

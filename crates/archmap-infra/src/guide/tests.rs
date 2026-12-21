@@ -1,6 +1,9 @@
 use super::*;
 use std::fs;
 
+mod diagnostics;
+mod trace;
+
 fn sample(files: &[(&str, &str)]) -> Value {
     let d = tempfile::tempdir().unwrap();
     let repo = dunce::canonicalize(d.path()).unwrap();
@@ -16,6 +19,22 @@ fn sample(files: &[(&str, &str)]) -> Value {
     }
     let doc = serde_json::from_value(json!({"stages":stages})).unwrap();
     overview(&doc, &Workspace { repo, source }).unwrap()
+}
+
+#[test]
+fn topic_suggestions_recognize_component_names_without_substring_matches() {
+    for (name, expected) in [
+        ("CheckoutForm", "checkout"),
+        ("sendOrderEmail", "email"),
+        ("AuthMiddleware", "login"),
+        ("SignIn", "login"),
+        ("Pay499", "payment"),
+        ("Payload", ""),
+        ("searchable", ""),
+        ("退款", "refund"),
+    ] {
+        assert_eq!(topic(name), expected, "{name}");
+    }
 }
 
 #[test]
@@ -125,6 +144,9 @@ fn typed_routes_match_by_method_and_shape_only() {
     assert_eq!(g["links"].as_array().unwrap().len(), 2);
     assert_eq!(g["groups"][3]["topic"], "cart");
     assert_eq!(g["coverage"]["unmatched"], 1);
+    assert_eq!(g["diagnostics"]["entries"][0]["code"], "methodMismatch");
+    assert_eq!(g["diagnostics"]["entries"][0]["methods"], json!(["GET"]));
+    assert_eq!(g["diagnostics"]["entries"][0]["candidates"][0]["line"], 1);
 }
 
 #[test]
@@ -138,6 +160,16 @@ fn duplicate_handlers_external_hosts_comments_and_dynamic_methods_are_not_edges(
     assert_eq!(g["links"], json!([]));
     assert_eq!(g["coverage"]["unmatched"], 1);
     assert_eq!(g["groups"][2]["routes"].as_array().unwrap().len(), 1);
+    let d = &g["diagnostics"];
+    assert_eq!(d["review"], 2);
+    assert_eq!(d["entries"][0]["code"], "dynamicRequest");
+    assert_eq!(d["entries"][1]["code"], "ambiguousRequest");
+    assert_eq!(
+        d["entries"][1]["candidates"],
+        json!([
+            {"file":"shop/a.js","line":1},{"file":"shop/b.ts","line":1}
+        ])
+    );
 }
 
 #[test]
@@ -188,6 +220,74 @@ fn tracked_but_unmapped_pages_are_read_only_and_stay_within_the_source_root() {
     fs::write(&path, changed).unwrap();
     assert!(add_feature(&doc, &ws, &path, &rev, "web/app/orders/page.tsx", "Orders").is_err());
     assert_eq!(fs::read(path).unwrap(), changed);
+}
+
+#[test]
+fn drafts_keep_only_already_indexed_local_files_as_read_only_evidence() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = dunce::canonicalize(tmp.path()).unwrap();
+    let source = repo.join("shop");
+    fs::create_dir_all(source.join("app/pay")).unwrap();
+    fs::write(source.join("api.py"), "@app.post('/pay')\ndef pay(): pass").unwrap();
+    fs::write(
+        source.join("app/pay/page.tsx"),
+        "export default function Pay(){return fetch('/pay',{method:'POST'})}",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("outside.py"),
+        "@app.post('/pay')\ndef outside(): pass",
+    )
+    .unwrap();
+    fs::write(source.join("private.ts"), "fetch('/private')").unwrap();
+    let ws = Workspace { repo, source };
+    let mut raw = json!({"schema":2,"project":"shop","root":"shop",
+        "draft":{"by":"code","coverage":{"without_functions":["a.rs","broken.rs"],
+            "unreadable":["broken.rs"],"unreached":["app/other.ts","../outside.py"]}},
+        "stages":[{"id":"A","nodes":[{"id":"A1","title":"Pay","code":["api.py:pay"]}]}]});
+    for git in [false, true] {
+        if git {
+            crate::git::run(&ws.repo, &["init", "-q"]).unwrap();
+            crate::git::run(&ws.repo, &["add", "shop/api.py"]).unwrap();
+        }
+        raw.as_object_mut().unwrap().remove("guideSources");
+        remember(
+            &mut raw,
+            &BTreeSet::from(["api.py".into(), "app/pay/page.tsx".into()]),
+            &ws.source,
+            &ws.repo,
+        );
+        assert_eq!(raw["guideSources"]["files"], json!(["app/pay/page.tsx"]));
+        // A path injected into a saved map must not make the sibling above
+        // the source directory a competing endpoint.
+        raw["guideSources"]["files"]
+            .as_array_mut()
+            .unwrap()
+            .push("../outside.py".into());
+        let doc = serde_json::from_value(raw.clone()).unwrap();
+        let view = overview(&doc, &ws).unwrap();
+        assert_eq!(view["coverage"]["parsed"], 2);
+        assert_eq!(view["diagnostics"]["matchedHttp"], 1);
+        assert_eq!(view["diagnostics"]["draftGapCount"], 3);
+        assert_eq!(view["diagnostics"]["draftGaps"][0]["code"], "notIndexed");
+        assert_eq!(
+            view["diagnostics"]["draftGaps"][1]["at"]["file"],
+            "shop/a.rs"
+        );
+        let entry = &view["groups"][1];
+        assert_eq!(entry["evidenceOnly"], true);
+        assert_eq!(entry["readOnlyFile"], "shop/app/pay/page.tsx");
+        assert_eq!(entry["files"], json!([]));
+        assert!(trial_scope(&doc, &ws, &["file:app/pay/page.tsx".into()]).is_err());
+        assert!(!view.to_string().contains("private"));
+        assert!(!view.to_string().contains("outside.py"));
+        let path = ws.repo.join("sample.json");
+        let bytes = serde_json::to_vec(&raw).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        let rev = crate::map_edit::revision(&path, &bytes).unwrap();
+        assert!(add_feature(&doc, &ws, &path, &rev, "shop/app/pay/page.tsx", "Page").is_err());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
 }
 
 #[test]
@@ -247,6 +347,37 @@ fn editing_a_route_does_not_affect_siblings_through_their_shared_registration() 
     assert_eq!(groups[2]["affected"], json!([5]));
     assert_eq!(groups[0]["affected"], json!([1, 2, 3, 4, 5]));
     assert_eq!(g["links"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn a_shared_component_can_reach_all_pages_but_dense_cycles_stay_bounded() {
+    let link = |from, to| Link {
+        from,
+        to,
+        kind: "component",
+        label: String::new(),
+        file: String::new(),
+        line: 1,
+        target_file: String::new(),
+        target_line: 1,
+    };
+    let mut groups: Vec<_> = (0..501).map(|_| Feature::default()).collect();
+    let links = (1..501).map(|i| link(i, 0)).collect();
+    impacts(&mut groups, &links);
+    assert_eq!(groups[0].affected, (1..501).collect::<Vec<_>>());
+    assert!(groups.iter().all(|g| !g.affected_limited));
+    assert!(groups[1..].iter().all(|g| g.affected.is_empty()));
+
+    let cycle = |n| (0..n).map(|i| link((i + 1) % n, i)).collect();
+    impacts(&mut groups[..251], &cycle(251));
+    assert!(groups[..251]
+        .iter()
+        .all(|g| g.affected.len() == 250 && !g.affected_limited));
+    impacts(&mut groups, &cycle(501));
+    assert!(groups
+        .iter()
+        .all(|g| g.affected.len() == 250 && g.affected_limited));
+    assert_eq!(groups[500].affected, (0..250).collect::<Vec<_>>());
 }
 
 #[test]
@@ -378,6 +509,47 @@ fn next_aliases_reach_a_service_and_handler_only_through_actual_uses() {
 }
 
 #[test]
+fn named_reexports_are_traced_by_symbol_without_joining_unrelated_pages() {
+    let g = sample(&[
+        ("app/checkout/page.tsx", "import { Submit as Buy } from '../../ui'\nexport default function Checkout(){return <Buy/>}"),
+        ("app/refund/page.tsx", "import { Refund } from '../../ui'\nexport default function RefundPage(){return <Refund/>}"),
+        ("ui/index.ts", "export {default as Refund} from './Refund'\nexport {Pay as Submit} from './actions'"),
+        ("ui/actions.ts", "import Button from './Pay'\nexport {Button as Pay}"),
+        ("ui/Pay.tsx", "// the real button\nexport default function Pay() {return fetch('/orders')}"),
+        ("ui/Refund.tsx", "export default function Refund(){return null}"),
+        ("api.py", "@app.get('/orders')\ndef orders(): pass"),
+    ]);
+    let links = g["links"].as_array().unwrap();
+    let buy = links
+        .iter()
+        .find(|l| l["kind"] == "component" && l["from"] == 0)
+        .unwrap();
+    assert_eq!(buy["targetFile"], "shop/ui/Pay.tsx");
+    assert_eq!(buy["line"], 2);
+    assert_eq!(buy["targetLine"], 2);
+    assert!(links.iter().any(|l| l["kind"] == "reexport"
+        && l["from"] == 0
+        && l["to"] == 2
+        && l["targetLine"] == 2));
+    assert_eq!(g["groups"][2]["affected"], json!([0, 1]));
+    assert_eq!(g["groups"][3]["affected"], json!([0]));
+    assert_eq!(g["groups"][6]["affected"], json!([0, 4]));
+    assert_eq!(g["groups"][5]["affected"], json!([1]));
+    assert_eq!(g["coverage"]["unmatched"], 0);
+}
+
+#[test]
+fn type_only_cyclic_and_missing_reexports_create_no_calls() {
+    let g = sample(&[
+        ("client.ts", "import {a, b, c, d} from './index'; a(); b(); c(); d()"),
+        ("index.ts", "export {a} from './next'\nexport type {b} from './next'\nexport {type c} from './next'\nexport {d} from './missing'"),
+        ("next.ts", "export {a} from './index'; export type b = string; export interface c {}"),
+    ]);
+    assert_eq!(g["links"], json!([]));
+    assert_eq!(g["coverage"]["unmatched"], 4);
+}
+
+#[test]
 fn unresolved_aliases_never_guess_a_matching_file_or_use_ancestor_defaults() {
     let g = sample(&[
         (
@@ -435,4 +607,5 @@ fn shared_files_are_declared_and_invalid_sources_are_not_read() {
     assert_eq!(g["groups"][0]["shared"], json!([1]));
     assert_eq!(g["groups"][1]["shared"], json!([0]));
     assert_eq!(g["coverage"]["skipped"], 1);
+    assert_eq!(g["diagnostics"]["entries"][0]["code"], "skippedFile");
 }

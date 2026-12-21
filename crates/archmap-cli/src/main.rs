@@ -3,6 +3,7 @@ mod browser;
 mod check;
 mod connect;
 mod facts;
+mod guard;
 #[cfg(unix)]
 mod interrupt;
 mod lookup;
@@ -11,7 +12,9 @@ mod mcp_config;
 mod offline_viewer;
 mod oneshot;
 mod publishing;
+mod quick;
 mod scan;
+mod setup;
 mod task;
 mod team;
 mod windows_entry;
@@ -137,6 +140,28 @@ struct EditArgs {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// L0. Start with stages, or find steps by text, ID or path.
+    Entry {
+        target: Option<String>,
+        #[command(flatten)]
+        page: quick::Page,
+    },
+    /// L1. Show map neighbors and indexed candidates for an ID, file or symbol.
+    Blast {
+        target: String,
+        #[command(flatten)]
+        page: quick::Page,
+    },
+    /// L2. Read numbered source lines, e.g. src/auth.ts:15-35.
+    Slice {
+        target: String,
+        #[command(flatten)]
+        page: quick::Page,
+    },
+    /// Refresh local symbol and web hints. Does not edit code or the map.
+    Index,
+    /// Check structured edits against explicitly selected files (0 allow, 2 deny).
+    Guard(guard::Options),
     /// Map a folder and open it in the browser: its stages, steps, functions and calls, from the code (no model)
     Map(oneshot::Request),
     Team(team::Request),
@@ -196,12 +221,8 @@ enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
-    Init {
-        #[arg(long)]
-        project: Option<String>,
-        #[arg(long)]
-        root: Option<String>,
-    },
+    /// Create a blank map, or use --agents for lightweight project instructions.
+    Init(setup::Options),
     Build {
         #[arg(long)]
         html: bool,
@@ -245,6 +266,9 @@ enum Command {
         ids: Vec<String>,
         #[arg(long)]
         approval: Vec<String>,
+        /// Keep per-function coverage and conflicts, omit repeated call graphs.
+        #[arg(long)]
+        summary: bool,
     },
     MapDiff {
         #[arg(long)]
@@ -314,22 +338,44 @@ enum Command {
     Facts(facts::Request),
     /// Read-only business view of the map, web routes and possible impact.
     Guide,
+    /// Locate stack frames from standard input in this project. Does not execute the project.
+    LocateError,
+    /// Run a specified Python or Node.js reproduction in a disposable, sandboxed checkout.
+    SignalProbe {
+        #[arg(long, required = true, action=clap::ArgAction::SetTrue)]
+        confirm: bool,
+        #[arg(long)]
+        expected: String,
+    },
+    /// Generate and run boundary cases for selected functions in disposable worktrees.
+    SignalBoundary {
+        #[arg(long, required = true, action=clap::ArgAction::SetTrue)]
+        confirm: bool,
+        #[arg(long)]
+        expected: String,
+    },
+    /// Find symptom paths and local Git evidence. Reads a stack, URL or text from stdin.
+    Signals {
+        /// Recent non-merge commits (1..500). Defaults to the past seven days.
+        #[arg(long)]
+        commits: Option<usize>,
+        /// Focus on these selected map steps (repeat for a chain).
+        #[arg(long)]
+        step: Vec<String>,
+    },
+    /// Check requests, literal field types, web links and Fluent resources without running project code.
+    Diagnose {
+        /// Return a nonzero exit status on a mismatch or incomplete check.
+        #[arg(long)]
+        strict: bool,
+    },
     /// Detect editors. Only --apply with one client configures a read-only connection.
     Connect(connect::Options),
     Overlay,
     /// 把 Coevon 的 MCP 接进 Claude Code、Codex、Cursor 的用户级配置（先列出要改的地方，确认后再改）；在有地图的项目里不带新选项时，照旧打印这张地图的配置
     McpConfig(mcp_config::Request),
     /// MCP 服务（stdio）。不给 --map 时用 Agent 所在项目的地图，没有地图就在第一次调用时现画一张（只读）
-    Mcp {
-        #[arg(long)]
-        host_events: bool,
-        #[arg(long)]
-        activity_root: Option<PathBuf>,
-        #[arg(long, default_value = "external")]
-        agent: String,
-        #[arg(long)]
-        read_only: bool,
-    },
+    Mcp(mcp::Server),
     Impact {
         #[arg(num_args=1..)]
         ids: Vec<String>,
@@ -441,7 +487,7 @@ fn render_impact(
     }
     output.push('\n');
 }
-fn run(args: Parsed) -> Result<(), String> {
+fn run(mut args: Parsed) -> Result<(), String> {
     if let Command::Map(req) = args.command {
         return oneshot::run(req, args.repo.as_deref());
     }
@@ -458,8 +504,8 @@ fn run(args: Parsed) -> Result<(), String> {
         }
         return Ok(());
     }
-    if let Command::Init { project, root } = args.command {
-        return publishing::init(args.map.as_deref(), project, root, args.repo.as_deref());
+    if let Command::Init(options) = args.command {
+        return setup::run(args.map, args.repo, options);
     }
     match args.command {
         Command::Models { ref provider } => {
@@ -538,17 +584,22 @@ fn run(args: Parsed) -> Result<(), String> {
         }
         Command::FirstMap { root, out } => return scan::first_map(args.repo, root, out),
         // Without --map the server works in any project: it is bound and its map found when first needed.
-        Command::Mcp {
-            ref agent,
-            read_only,
+        Command::Mcp(mcp::Server {
+            profile:
+                mcp::Profile {
+                    ref agent,
+                    read_only,
+                    compact: false,
+                },
             host_events,
             ref activity_root,
-        } if args.map.is_none() => {
+        }) if args.map.is_none() => {
             return mcp::serve_anywhere(
                 args.repo.as_deref(),
                 &mcp::McpAccess {
                     actor: archmap_infra::activity::Assignment::external(agent),
                     read_only,
+                    compact: false,
                     host_events,
                     activity_root: activity_root.as_deref(),
                 },
@@ -558,14 +609,35 @@ fn run(args: Parsed) -> Result<(), String> {
         }
         // Setting up the agents needs no map; without the new options and with a map, the map's configuration as before.
         Command::McpConfig(ref request)
-            if !request.legacy() || (args.map.is_none() && find_map(None).is_err()) =>
+            if !request.compact
+                && (!request.legacy() || (args.map.is_none() && find_map(None).is_err())) =>
         {
             return mcp_config::run(request);
         }
         _ => {}
     }
+    // A discovered map may have been copied from another checkout. Use the
+    // project where it was found, even if its metadata names the old repo.
+    let discover = args.map.is_none()
+        && match &args.command {
+            Command::Entry { .. }
+            | Command::Blast { .. }
+            | Command::Slice { .. }
+            | Command::Index
+            | Command::Guard(_)
+            | Command::Connect(_) => true,
+            Command::McpConfig(request) => request.compact,
+            Command::Mcp(server) => server.profile.compact,
+            _ => false,
+        };
+    if discover {
+        args.map = args.repo.as_ref().map(|p| p.join("docs/arch-map.json"));
+    }
     let path = find_map(args.map)?;
     let full = std::path::absolute(&path).map_err(|e| e.to_string())?;
+    if discover && args.repo.is_none() && std::env::var_os("ARCHMAP_TASK_REPO").is_none() {
+        args.repo = full.parent().and_then(Path::parent).map(Path::to_owned);
+    }
     use archmap_infra::map_edit::{self, Edit};
     let edit = match &args.command {
         Command::SetCriteria(a) => Some((Edit::SetCriteria, a)),
@@ -590,7 +662,45 @@ fn run(args: Parsed) -> Result<(), String> {
     })?;
     let doc: MapDocument =
         serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", full.display()))?;
+    let quick = |op, target: &str, page| {
+        let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+        let view = quick::View {
+            ws: &ws,
+            doc: &doc,
+            path: &full,
+            bytes: &bytes,
+            activity_root: None,
+        };
+        println!("{}", view.run(op, target, page)?);
+        Ok::<(), String>(())
+    };
     let result = match args.command {
+        Command::Entry { target, page } => {
+            return quick(quick::Op::Entry, target.as_deref().unwrap_or(""), page)
+        }
+        Command::Blast { target, page } => return quick(quick::Op::Blast, &target, page),
+        Command::Slice { target, page } => return quick(quick::Op::Slice, &target, page),
+        Command::Index => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            serde_json::to_value(archmap_infra::guide::index::refresh(
+                &doc, &ws, &full, &bytes,
+            )?)
+            .map_err(|e| e.to_string())?
+        }
+        Command::Guard(mut options) => {
+            let activity_root = options.activity_root.take();
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            return guard::run(
+                &quick::View {
+                    ws: &ws,
+                    doc: &doc,
+                    path: &full,
+                    bytes: &bytes,
+                    activity_root: activity_root.as_deref(),
+                },
+                options,
+            );
+        }
         Command::Map(_)
         | Command::Team(_)
         | Command::Worktask(_)
@@ -602,7 +712,7 @@ fn run(args: Parsed) -> Result<(), String> {
         | Command::Scan { .. }
         | Command::Draft { .. }
         | Command::FirstMap { .. }
-        | Command::Init { .. }
+        | Command::Init(_)
         | Command::Facts(_)
         | Command::SetCriteria(_)
         | Command::BindTests(_)
@@ -610,12 +720,87 @@ fn run(args: Parsed) -> Result<(), String> {
         Command::Connect(options) => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
             archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
-            connect::run(&full, &ws.repo, options)?
+            connect::run(
+                &quick::View {
+                    path: &full,
+                    bytes: &bytes,
+                    doc: &doc,
+                    ws: &ws,
+                    activity_root: None,
+                },
+                options,
+            )?
         }
         Command::Guide => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
             archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
             archmap_infra::guide::for_map(&doc, &ws, &full, &bytes)?
+        }
+        Command::SignalProbe {
+            confirm,
+            ref expected,
+        }
+        | Command::SignalBoundary {
+            confirm,
+            ref expected,
+        } => {
+            use std::io::Read;
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            if !confirm || *expected != archmap_infra::map_edit::revision(&full, &bytes)? {
+                return Err("Confirm the current map revision".into());
+            }
+            let mut request = String::new();
+            std::io::stdin()
+                .lock()
+                .take(16385)
+                .read_to_string(&mut request)
+                .map_err(|e| e.to_string())?;
+            if request.len() > 16384 {
+                return Err("Probe request too large".into());
+            }
+            if matches!(args.command, Command::SignalBoundary { .. }) {
+                archmap_infra::guide::signals::boundary::run(&ws, &request)?
+            } else {
+                archmap_infra::guide::signals::probe::run(&ws, &request)?
+            }
+        }
+        Command::LocateError | Command::Signals { .. } => {
+            use std::io::Read;
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            let mut trace = Vec::new();
+            std::io::stdin()
+                .lock()
+                .take(archmap_infra::guide::TRACE_BYTES as u64 + 1)
+                .read_to_end(&mut trace)
+                .map_err(|e| e.to_string())?;
+            let input = String::from_utf8_lossy(&trace);
+            let mut result = if let Command::Signals { commits, step } = args.command {
+                archmap_infra::guide::signals::inspect(&doc, &ws, &input, commits, &step)?
+            } else {
+                archmap_infra::guide::locate_error(&doc, &ws, &input)?
+            };
+            result["revision"] = archmap_infra::map_edit::revision(&full, &bytes)?.into();
+            result
+        }
+        Command::Diagnose { strict } => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
+            let report = archmap_infra::guide::diagnose(&doc, &ws, &full, &bytes)?;
+            if strict
+                && (report["errors"] != 0
+                    || report["review"] != 0
+                    || report["truncated"] == true
+                    || report["coverage"]["limited"] == true
+                    || report["incompleteImpacts"]
+                        .as_array()
+                        .is_some_and(|a| !a.is_empty()))
+            {
+                println!("{}", archmap_infra::python_json(&report));
+                std::process::exit(1);
+            }
+            report
         }
         Command::McpConfig(request) => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
@@ -625,18 +810,25 @@ fn run(args: Parsed) -> Result<(), String> {
                     &full,
                     &ws.repo,
                     request.agent.as_deref().unwrap_or("external"),
-                    request.read_only
+                    request.read_only,
+                    request.compact,
                 )?
             );
-            mcp_config::legacy_hint();
+            if !request.compact {
+                mcp_config::legacy_hint();
+            }
             return Ok(());
         }
-        Command::Mcp {
-            agent,
-            read_only,
+        Command::Mcp(mcp::Server {
+            profile:
+                mcp::Profile {
+                    agent,
+                    read_only,
+                    compact,
+                },
             host_events,
             activity_root,
-        } => {
+        }) => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
             archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
             return mcp::serve_with(
@@ -644,7 +836,8 @@ fn run(args: Parsed) -> Result<(), String> {
                 &ws.repo,
                 &mcp::McpAccess {
                     actor: archmap_infra::activity::Assignment::external(&agent),
-                    read_only,
+                    read_only: read_only || compact,
+                    compact,
                     host_events,
                     activity_root: activity_root.as_deref(),
                 },
@@ -715,9 +908,18 @@ fn run(args: Parsed) -> Result<(), String> {
             );
             return Ok(());
         }
-        Command::Preview { ids, approval } => {
+        Command::Preview {
+            ids,
+            approval,
+            summary,
+        } => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
-            archmap_infra::preview::preview(&full, &ws, &ids, &approval)?
+            let preview = archmap_infra::preview::preview(&full, &ws, &ids, &approval)?;
+            if summary {
+                archmap_infra::preview::compact(preview)
+            } else {
+                preview
+            }
         }
         Command::MapDiff { since } => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
@@ -890,6 +1092,7 @@ fn main() {
     #[cfg(unix)]
     interrupt::install();
     let args = Args::parse().parsed().unwrap_or_else(|e| e.exit());
+    let hook = matches!(args.command, Command::Guard(_));
     let result = run(args);
     #[cfg(unix)]
     if archmap_infra::cancel::requested() {
@@ -897,6 +1100,13 @@ fn main() {
         std::process::exit(interrupt::STOPPED);
     }
     if let Err(e) = result {
+        if hook {
+            eprintln!(
+                "已拦截，未授权此次编辑\n{}",
+                quick::clip(&quick::clean(&e), 300)
+            );
+            std::process::exit(2);
+        }
         eprintln!("{e}");
         std::process::exit(1)
     }

@@ -166,7 +166,10 @@ fn project_page<T>(
             match archmap_infra::check::run_with_diagnostics(doc, ws, &rows) {
                 Ok((true, _)) => vec![],
                 Ok((false, s)) => s.lines().skip(1).map(|s| s.trim().to_string()).collect(),
-                Err(e) => vec![e],
+                Err(e) => {
+                    resolved.insert("check_incomplete".into(), true.into());
+                    vec![e]
+                }
             }
         };
         problems.extend(warning);
@@ -288,6 +291,9 @@ fn check_page(raw: &Value) -> Result<(), String> {
         .as_array()
         .filter(|a| !a.is_empty())
     {
+        if raw["resolved"]["check_incomplete"] == true {
+            return Err(issues.iter().map(text).collect::<Vec<_>>().join("\n"));
+        }
         return Err(format!(
             "地图和代码对不上：\n  {}",
             issues.iter().map(text).collect::<Vec<_>>().join("\n  ")

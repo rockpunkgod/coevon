@@ -62,7 +62,10 @@ fn project(s: &Session) -> Value {
         return Value::Null;
     };
     let steps = p.doc.nodes().count();
-    let mut map = json!({"steps":steps, "empty":steps == 0, "problems":p.problems.as_ref().map_or(1, Vec::len)});
+    let mut map = json!({"steps":steps, "empty":steps == 0, "problems":p.problems.as_ref().map_or(0, Vec::len)});
+    if p.problems.is_err() {
+        map["checkIncomplete"] = true.into();
+    }
     // A map with no steps kept in Coevon's folder can be drafted from its code (no model), as a new project's is.
     if steps == 0 && p.map_file == archmap_infra::worktree::EXTERNAL_MAP {
         map["fromCode"] = json!(true);

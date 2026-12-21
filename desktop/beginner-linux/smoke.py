@@ -50,6 +50,12 @@ PROJECTION = {
 }
 
 
+def evidence_only_group():
+    # main reports untracked linked source as evidence without map eligibility.
+    return {**PROJECTION["groups"][2], "id": "file:referral", "name": "Untracked referral",
+            "readOnlyFile": "src/referral.py", "evidenceOnly": True}
+
+
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
@@ -95,6 +101,40 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(list(guide.ordered("")), [0, 1, 2])
         self.assertEqual(guide.evidence(1)[1][1][1].label, "src/orders.py:2")
         self.assertEqual(guide.evidence(2)[0][1][0].file, "src/help.py")
+
+    def test_main_evidence_only_and_limited_impact_flags(self):
+        raw = copy.deepcopy(PROJECTION)
+        raw["groups"].append(evidence_only_group())
+        raw["groups"][1].update(affectedLimited=True, affected=[])
+        guide = self.guide(raw)
+        self.assertTrue(guide.groups[2].pinnable)  # An older tracked read-only result still works.
+        self.assertFalse(guide.groups[2].grantable)
+        self.assertFalse(guide.groups[3].pinnable)
+        self.assertFalse(guide.groups[3].grantable)
+        self.assertEqual(guide.evidence(3)[0][0], "Evidence only · cannot add to map")
+        self.assertEqual(guide.evidence(3)[0][1][0].file, "src/referral.py")
+        with self.assertRaisesRegex(ValueError, "view-only"):
+            guide.scope({3})
+        self.assertFalse(guide.scope(set()).affected_limited)
+        self.assertFalse(guide.scope({0}).affected_limited)
+        limited = guide.scope({1})
+        self.assertTrue(limited.affected_limited)
+        self.assertEqual(limited.affected, ())
+        self.assertEqual(limited.files, ("src/orders.py",))
+        self.assertEqual(limited.shared, ("src/shared.py",))
+        ordinary = self.guide().scope({1})
+        self.assertFalse(ordinary.affected_limited)
+        self.assertEqual(limited.files, ordinary.files)
+        self.assertEqual(limited.ids, ordinary.ids)
+        for key in ("evidenceOnly", "affectedLimited"):
+            for bad in (None, "false", 0, {}):
+                broken = copy.deepcopy(raw)
+                broken["groups"][1][key] = bad
+                with self.assertRaisesRegex(ValueError, key):
+                    self.guide(broken)
+        raw["groups"][1]["evidenceOnly"] = True
+        with self.assertRaisesRegex(ValueError, "feature identity or file scope"):
+            self.guide(raw)
 
     def test_local_explanation_uses_bounded_projection_evidence(self):
         guide = self.guide()
@@ -474,7 +514,9 @@ def fixture_app(root):
     widget_projection = copy.deepcopy(PROJECTION)
     widget_projection["groups"].append(dict(widget_projection["groups"][0], id="file:checkout-other",
                                             ids=["checkout-other"], files=["src/other.py"], shared=[]))
-    widget_projection["coverage"]["parsed"] += 1
+    widget_projection["groups"].append(evidence_only_group())
+    widget_projection["groups"][1]["affectedLimited"] = True
+    widget_projection["coverage"]["parsed"] += 2
     (root / "projection.json").write_text(json.dumps(widget_projection), encoding="utf-8")
     for name, program in (("fake-cli", FAKE_CLI), ("fake-host", FAKE_HOST)):
         path = root / name
@@ -508,7 +550,7 @@ def fixture_app(root):
 
     try:
         wait_for(lambda: w.guide is not None, "host-bound guide")
-        require(w.get_visible() and w.get_title().endswith("4 features"), "No mapped GTK feature map")
+        require(w.get_visible() and w.get_title().endswith("5 features"), "No mapped GTK feature map")
         require(not w.chosen and not w.try_button.get_sensitive(), "A file was pre-granted")
         require(not w.toggles[2].get_sensitive(), "Read-only discovery was grantable")
         # Exercise duplicate names, then the two owners of a shared file. Looking at
@@ -569,11 +611,13 @@ def fixture_app(root):
                 and w.scope().affected == (0,) and w.sequence == sequence and w.try_button.get_sensitive(),
                 "Relocking lost the draft, changed the search, or left the shared file authorized")
         w.search.set_text("")
-        wait_for(lambda: set(w.toggles) == {0, 1, 2, 3}, "Restore the filtered cards")
+        wait_for(lambda: set(w.toggles) == {0, 1, 2, 3, 4}, "Restore the filtered cards")
         require(not w.toggles[0].get_active() and w.toggles[1].get_active(),
                 "The restored cards disagree with the inspector")
         w.toggles[1].set_active(False)
         w.toggles[0].set_active(True)
+        require("Impact list is incomplete." not in w.scope_label.get_text(),
+                "A known-complete selection inherited another group's impact warning")
         w.goal.get_buffer().set_text("Unsent trial goal")
         before_draft = (w.chosen.copy(), w.scope(), w.goal_text(), w.sequence)
         controls = [b for b in descendants(w.flow) if isinstance(b, Gtk.Button)
@@ -624,6 +668,7 @@ def fixture_app(root):
         plan = w.scope_label.get_text()
         require("src/orders.py" in plan and "Shared files stay locked:\nsrc/shared.py" in plan
                 and "Possible impact · not granted:\nCheckout" in plan, "Wrong permit/impact presentation")
+        require("Impact list is incomplete." in plan, "Main's bounded impact list looked exhaustive")
         require(not w.try_button.get_sensitive(), "Trial was allowed without a user goal")
         w.goal.get_buffer().set_text("Show one confirmation")
 
@@ -641,6 +686,37 @@ def fixture_app(root):
         GLib.idle_add(inspect_evidence)
         w.details(w.guide, 1)
         require(checked == [True] and w.chosen == {1}, "Native details lost source links or changed a grant")
+        no_changes = (w.chosen.copy(), w.scope(), w.goal_text(), w.sequence)
+        for index, file, can_pin in ((2, "src/help.py", True), (4, "src/referral.py", False)):
+            inspected = []
+
+            def inspect_pin():
+                visible = [d for d in Gtk.Window.list_toplevels() if isinstance(d, Gtk.Dialog)
+                           and d.get_transient_for() == w and d.get_visible()]
+                if not visible:
+                    return GLib.SOURCE_CONTINUE
+                d = visible[0]
+                labels = [child.get_label() for child in descendants(d) if isinstance(child, Gtk.Button)]
+                pin = d.get_widget_for_response(Gtk.ResponseType.APPLY)
+                inspected.append(len(visible) == 1 and file in labels
+                                 and ((pin is not None and pin.get_label() == "Add to map…") if can_pin
+                                      else pin is None))
+                d.response(Gtk.ResponseType.CLOSE)
+                return GLib.SOURCE_REMOVE
+
+            source_id = GLib.idle_add(inspect_pin)
+            try:
+                w.details(w.guide, index)
+            finally:
+                if not inspected:
+                    GLib.source_remove(source_id)
+            require(inspected == [True] and not w.toggles[index].get_sensitive(),
+                    "Native details advertised pinning an evidence-only file, or hid an ordinary mapped discovery")
+        # A stale/programmatic activation may not bypass a missing dialog action.
+        with patch("coevon_desktop.Gtk.Dialog", side_effect=AssertionError("Unexpected evidence-only pin dialog")):
+            w.add_feature(w.guide, 4)
+        require((w.chosen, w.scope(), w.goal_text(), w.sequence) == no_changes,
+                "Inspecting an evidence-only file altered allowed files, draft or Host calls")
         require(w.try_button.get_sensitive(), "Exact valid trial scope was not available")
         w.try_button.clicked()
         wait_for(lambda: w.trial_review is not None, "async trial review after preparing=false")

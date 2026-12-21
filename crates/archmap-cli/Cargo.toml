@@ -14,6 +14,7 @@ serde_json = { version="1", features=["preserve_order"] }
 clap = {version="4",features=["derive"]}
 dunce="1"
 url="2"
+toml="0.8"
 
 tempfile="3"
 # Already in Cargo.lock (through `toml`): edits Codex's config.toml keeping its comments.

@@ -488,7 +488,7 @@ pub fn with_diagnostics_using<T>(
                     "unverified",
                     &e,
                     Value::Null,
-                    &[],
+                    &["index_unavailable"],
                     None,
                 ))
             }

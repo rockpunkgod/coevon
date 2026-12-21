@@ -11,9 +11,31 @@ use std::{
     io::{BufRead, Write},
     path::Path,
 };
+#[derive(clap::Args)]
+pub struct Profile {
+    #[arg(long, default_value = "external")]
+    pub agent: String,
+    #[arg(long)]
+    pub read_only: bool,
+    /// Advertise only coevon_query and coevon_check. Implies --read-only.
+    #[arg(long)]
+    pub compact: bool,
+}
+
+#[derive(clap::Args)]
+pub struct Server {
+    #[arg(long, conflicts_with = "compact")]
+    pub host_events: bool,
+    #[arg(long)]
+    pub activity_root: Option<std::path::PathBuf>,
+    #[command(flatten)]
+    pub profile: Profile,
+}
+
 pub struct McpAccess<'a> {
     pub actor: Assignment,
     pub read_only: bool,
+    pub compact: bool,
     pub host_events: bool,
     pub activity_root: Option<&'a Path>,
 }
@@ -23,14 +45,23 @@ pub fn configuration(
     repo: &Path,
     agent: &str,
     read_only: bool,
+    compact: bool,
 ) -> Result<Value, String> {
     let map = dunce::canonicalize(path).map_err(|e| e.to_string())?;
     archmap_infra::map_edit::check_scope(&map, Some(repo))?;
     let journal = Journal::open(&map, repo, None)?;
     let executable = dunce::canonicalize(std::env::current_exe().map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
-    let args =
-        archmap_infra::activity::stdio_args(&map, repo, agent, journal.activity_root(), read_only)?;
+    let mut args = archmap_infra::activity::stdio_args(
+        &map,
+        repo,
+        agent,
+        journal.activity_root(),
+        read_only || compact,
+    )?;
+    if compact {
+        args.push("--compact".into());
+    }
     let executable = executable.to_str().ok_or("MCP 程序路径需要 UTF-8")?;
     Ok(json!({"mcpServers":{"coevon":{"command":executable,"args":args}}}))
 }
@@ -82,7 +113,10 @@ const TOOLS: [(&str, &str); 4] = [
     ("criteria", "验收标准与历史决策"),
 ];
 /// Tools that read the code itself (through the code index), not only the map.
-const CODE_TOOLS: [(&str, &str); 5] = [
+const CODE_TOOLS: [(&str, &str); 8] = [
+    ("signals", "只读排障。按去敏后的堆栈、接口、文案或状态名查询候选链路、读写点、结构风险和 Git 共变。不会运行项目。"),
+    ("locate_error", "只读定位报错文本里的项目文件、行号和引用该文件的步骤。只传必要的调用栈，去掉敏感内容"),
+    ("diagnose", "只读核对请求名、字段、可判断的类型和界面翻译，定位未匹配的网页请求、重复接口和检查缺口，列出源码位置"),
     ("feature_map", "只读查看业务功能、页面、组件、接口及可能受影响的功能，包含静态证据和未匹配数量"),
     (
         "library",
@@ -109,6 +143,13 @@ fn list() -> Value {
     }).collect();
     for (name, desc) in CODE_TOOLS {
         let properties = match name {
+            "signals" => json!({
+                "query": {"type":"string","description":"现象或状态名，空字符串查看全局风险"},
+                "commits": {"type":"integer","minimum":1,"maximum":500,"description":"近期提交数，省略时查看最近七天"},
+            }),
+            "locate_error" => json!({
+                "trace": {"type":"string","description":"调用栈文本，最多 256 KiB，不接受日志文件路径"},
+            }),
             "functions" => json!({
                 "step": {"type": "string", "description": "步骤编号，如 C3"},
                 "file": {"type": "string", "description": "文件，相对地图的代码目录"},
@@ -122,7 +163,15 @@ fn list() -> Value {
             }),
             _ => json!({}),
         };
-        tools.push(json!({"name":name,"description":desc,"inputSchema":{"type":"object","properties":properties,"additionalProperties":false}}));
+        let mut schema =
+            json!({"type":"object","properties":properties,"additionalProperties":false});
+        if name == "locate_error" {
+            schema["required"] = json!(["trace"]);
+        }
+        if name == "signals" {
+            schema["required"] = json!(["query"]);
+        }
+        tools.push(json!({"name":name,"description":desc,"inputSchema":schema}));
     }
     json!({"tools":tools})
 }
@@ -143,7 +192,9 @@ fn invoke(
         "functions" => &["step", "file", "name"],
         "changes" => &["scope"],
         "library" => &["query"],
-        "first_map" | "feature_map" => &[],
+        "locate_error" => &["trace"],
+        "signals" => &["query", "commits"],
+        "first_map" | "feature_map" | "diagnose" => &[],
         _ => &["ids"],
     };
     if args.keys().any(|k| !allowed.contains(&k.as_str())) {
@@ -216,8 +267,39 @@ fn invoke(
         }
         "functions" => functions(&doc, &ws, args, code),
         "changes" => changes_now(&doc, &ws, args, code),
+        "signals" => {
+            let query = args
+                .get("query")
+                .and_then(Value::as_str)
+                .ok_or("请提供现象文本")?;
+            let commits = args
+                .get("commits")
+                .map(|v| {
+                    v.as_u64()
+                        .filter(|n| (1..=500).contains(n))
+                        .map(|n| n as usize)
+                        .ok_or("提交数应为 1 至 500")
+                })
+                .transpose()?;
+            let mut result =
+                archmap_infra::guide::signals::inspect(&doc, &ws, query, commits, &[])?;
+            result["revision"] = archmap_infra::map_edit::revision(path, &bytes)?.into();
+            Ok(archmap_infra::python_json(&result))
+        }
         "library" => library(path, &doc.project, args),
         "feature_map" => Ok(archmap_infra::python_json(&archmap_infra::guide::for_map(
+            &doc, &ws, path, &bytes,
+        )?)),
+        "locate_error" => {
+            let trace = args
+                .get("trace")
+                .and_then(Value::as_str)
+                .ok_or("请提供调用栈文本")?;
+            let mut result = archmap_infra::guide::locate_error(&doc, &ws, trace)?;
+            result["revision"] = archmap_infra::map_edit::revision(path, &bytes)?.into();
+            Ok(archmap_infra::python_json(&result))
+        }
+        "diagnose" => Ok(archmap_infra::python_json(&archmap_infra::guide::diagnose(
             &doc, &ws, path, &bytes,
         )?)),
         "first_map" => {
@@ -487,7 +569,11 @@ struct Named<'a> {
 
 impl Maps for Named<'_> {
     fn tools(&mut self, access: &McpAccess) -> Value {
-        available(access.read_only)
+        if access.compact {
+            super::quick::tools()
+        } else {
+            available(access.read_only)
+        }
     }
 
     fn call(
@@ -497,6 +583,12 @@ impl Maps for Named<'_> {
         access: &McpAccess,
         code: &mut Option<Index>,
     ) -> (Result<String, String>, Option<String>) {
+        if access.compact {
+            return (
+                super::quick::invoke(self.path, self.repo, access.activity_root, name, args),
+                None,
+            );
+        }
         let writable = !access.read_only && WRITABLE.iter().any(|(n, _)| *n == name);
         let answer = if writable {
             Journal::open(self.path, self.repo, access.activity_root)
@@ -573,9 +665,12 @@ fn serve(
                             let name = msg["params"]["name"].as_str().unwrap_or("");
                             let writable =
                                 !access.read_only && WRITABLE.iter().any(|(n, _)| *n == name);
-                            if !writable
-                                && !TOOLS.iter().chain(&CODE_TOOLS).any(|(n, _)| *n == name)
-                            {
+                            let allowed = if access.compact {
+                                matches!(name, "coevon_query" | "coevon_check")
+                            } else {
+                                writable || TOOLS.iter().chain(&CODE_TOOLS).any(|(n, _)| *n == name)
+                            };
+                            if !allowed {
                                 Err((-32602, "Unknown or unavailable tool"))
                             } else {
                                 let (answer, note) =

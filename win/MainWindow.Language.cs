@@ -94,6 +94,8 @@ public sealed partial class MainWindow
         if (Drilling) OnDrillState();
         _ = RefreshTray();
         AllEdgesText.Text = Tr.T("header-all-edges");
+        SignalsText.Text = Tr.T("signals-title");
+        Say(SignalsBtn, "signals-title", "signals-input");
         Say(AllEdgesBtn, "header-all-edges", "header-all-edges-tip");
         RequirementsText.Text = Tr.T("header-requirements");
         Say(RequirementsBtn, "header-requirements", "header-requirements-tip");
@@ -200,7 +202,7 @@ public sealed partial class MainWindow
     void FitHeader()
     {
         if (MapHeader.ActualWidth <= 0 || GraphCommands.Visibility != Visibility.Visible) return;
-        var labels = new[] { AllEdgesText, RequirementsText, AddModuleText };
+        var labels = new[] { SignalsText, AllEdgesText, RequirementsText, AddModuleText };
         foreach (var label in labels) label.Visibility = Visibility.Visible;
         var size = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
         GraphCommands.Measure(size);

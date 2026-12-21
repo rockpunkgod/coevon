@@ -2,10 +2,7 @@
 use super::{activity::Journal, board, facts::Index, proposal, Workspace};
 use crate::i18n::say;
 use archmap_core::{
-    facts::{FactProvider, SymbolQuery},
-    graph::BusinessGraph,
-    team::Ownership,
-    Direction, MapDocument,
+    facts::SymbolQuery, graph::BusinessGraph, team::Ownership, Direction, MapDocument,
 };
 use serde_json::{json, Value};
 use std::{
@@ -118,6 +115,9 @@ fn collect_rows(found: &mut BTreeMap<String, Value>, rows: Vec<Value>) {
         }
     }
 }
+const IMPACT_DEPTH: usize = 3;
+const IMPACT_LIMIT: usize = 200;
+
 fn facts(
     ws: &Workspace,
     owners: &BTreeMap<String, Vec<String>>,
@@ -154,6 +154,9 @@ fn facts(
             ];
         }
     };
+    // This index is local to the preview. Reuse its immutable symbol and call
+    // tables across anchors. The final freshness check below rejects the entire
+    // batch if the checkout changed, including a change during the last lookup.
     let mut result = vec![];
     for id in ids {
         for anchor in &owners[id] {
@@ -165,7 +168,7 @@ fn facts(
                 ..Default::default()
             };
             let seeds = if symbol.is_empty() {
-                match index.locate(index.snapshot(), &filter) {
+                match index.matching_symbols(&filter) {
                     Ok(ss) => ss
                         .into_iter()
                         .filter(|s| {
@@ -193,10 +196,10 @@ fn facts(
                     signature_hash: seed["signature_hash"].as_str().map(str::to_owned),
                     ..Default::default()
                 };
-                result.push(match index.impact(index.snapshot(),&q,Direction::Both,3,200){
-                Ok(graph)=>json!({"owner":id,"file":file,"symbol":name,"status":"ok","data":graph}),
-                Err(e)=>json!({"owner":id,"file":file,"symbol":name,"status":"partial","reason":e})
-            })
+                result.push(match index.impact_in_snapshot(&q, Direction::Both, IMPACT_DEPTH, IMPACT_LIMIT) {
+                    Ok(graph) => json!({"owner":id,"file":file,"symbol":name,"status":"ok","data":graph}),
+                    Err(e) => json!({"owner":id,"file":file,"symbol":name,"status":"partial","reason":e}),
+                });
             }
         }
     }
@@ -205,6 +208,55 @@ fn facts(
     }
     result.push(json!({"status":"partial","reason":say("preview-static-call-graph-covers", &[])}));
     result
+}
+
+// Count affected queries, not distinct code defects. Several queries may
+// encounter the same unresolved symbol or the same possible language bridge.
+fn fact_coverage(rows: &[Value]) -> Value {
+    let graphs = rows
+        .iter()
+        .filter_map(|row| row.get("data").filter(|v| v.is_object()));
+    let n = graphs.clone().count();
+    let partial = rows
+        .iter()
+        .filter(|row| row["status"] != "ok" && row.get("owner").is_some())
+        .count();
+    json!({
+        "queries": n + partial,
+        "partial": partial,
+        "unavailable": n == 0,
+        "truncated": graphs.clone().filter(|d| d["truncated"] == true).count(),
+        "with_unresolved": graphs.clone().filter(|d| list(&d["symbols"]).iter().any(|s| s.get("unresolved").is_some())).count(),
+        "with_unverified": graphs.filter(|d| list(&d["relations"]).iter().any(|r| r["certainty"] == "unverified")).count(),
+        "depth": IMPACT_DEPTH,
+        "symbol_limit": IMPACT_LIMIT,
+    })
+}
+
+/// Keep the full perimeter, conflicts, warnings and query identifiers. Only
+/// the repeated graph bodies are shortened, after collecting their evidence.
+pub fn compact(mut preview: Value) -> Value {
+    for row in preview["facts"].as_array_mut().into_iter().flatten() {
+        if !row.get("data").is_some_and(Value::is_object) {
+            continue;
+        }
+        let graph = row["data"].take();
+        let symbols = list(&graph["symbols"]);
+        let relations = list(&graph["relations"]);
+        let unverified = relations.iter().filter(|r| r["certainty"] == "unverified");
+        let location = |s: &Value| json!({"file":s["file"],"line":s["range"]["start_line"],"name":s["qualified_name"]});
+        row["data"] = json!({
+            "truncated": graph["truncated"],
+            "symbol_count": symbols.len(),
+            "relation_count": relations.len(),
+            "unresolved_count": symbols.iter().filter(|s| s.get("unresolved").is_some()).count(),
+            "unverified_count": unverified.clone().count(),
+            "unverified_examples": unverified.take(3).map(|r| json!({
+                "from":location(&r["from"]), "to":location(&r["to"]), "reason":r["reason"]
+            })).collect::<Vec<_>>()
+        });
+    }
+    preview
 }
 pub fn preview(
     path: &Path,
@@ -366,6 +418,7 @@ fn preview_material(
     let fact_files = facts
         .iter()
         .flat_map(|r| list(&r["data"]["symbols"]))
+        .filter(|s| s["certainty"] != "unverified")
         .filter_map(|s| s["file"].as_str())
         .collect::<BTreeSet<_>>();
     let files = map_files
@@ -404,7 +457,8 @@ fn preview_material(
         selected_files.map(|items| items.iter().map(String::as_str).collect::<BTreeSet<_>>());
     let requested = conflict_files.as_ref().unwrap_or(&files);
     let conflicts = task_conflicts(&tasks, &selected, requested);
-    let mut result = json!({"selected":ids,"up":up,"down":down,"files":files,"map_files":map_files,"fact_files":fact_files,"file_owners":file_owners,"roles":roles,"owners":owners,"modules":modules,"facts":facts,"conflicts":conflicts});
+    let mut result = json!({"selected":ids,"up":up,"down":down,"files":files,"map_files":map_files,"fact_files":fact_files,"file_owners":file_owners,"roles":roles,"owners":owners,"modules":modules,"fact_coverage":fact_coverage(&facts),"conflicts":conflicts});
+    result["facts"] = Value::Array(facts);
     if !scan.warnings.is_empty() {
         result["task_warnings"] = scan.warnings.into();
         result["conflicts_verified"] = false.into();
@@ -443,4 +497,84 @@ pub fn task_conflicts(
         }
     }
     conflicts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compact_previews_keep_conflicts_and_surface_incomplete_queries() {
+        let rows = vec![
+            json!({"owner":"A1","file":"a.cs","symbol":"Run","status":"ok","data":{
+                "symbols":[{"file":"a.cs"},{"unresolved":"Unknown"}],"truncated":true,
+                "relations":[{"certainty":"unverified","reason":"cross_language",
+                    "from":{"file":"a.cs","qualified_name":"Run","range":{"start_line":3}},
+                    "to":{"file":"b.rs","qualified_name":"Run","range":{"start_line":7}}}]
+            }}),
+            json!({"owner":"A1","status":"partial","reason":"missing symbol"}),
+            json!({"status":"partial","reason":"static analysis only"}),
+        ];
+        let full = json!({"selected":["A1"],"files":["a.cs"],"conflicts":[{"task":"other"}],
+            "facts":rows,"fact_coverage":fact_coverage(&rows)});
+        let summary = compact(full.clone());
+        for key in ["selected", "files", "conflicts", "fact_coverage"] {
+            assert_eq!(summary[key], full[key]);
+        }
+        let coverage = &summary["fact_coverage"];
+        assert_eq!(coverage["queries"], 2);
+        for key in ["truncated", "partial", "with_unresolved", "with_unverified"] {
+            assert_eq!(coverage[key], 1);
+        }
+        let data = &summary["facts"][0]["data"];
+        assert!(data.get("relations").is_none());
+        assert_eq!(data["truncated"], true);
+        assert_eq!(data["unresolved_count"], 1);
+        assert_eq!(data["unverified_examples"][0]["to"]["line"], 7);
+        assert_eq!(summary["facts"][1], rows[1]);
+        assert_eq!(summary["facts"][2], rows[2]);
+        assert_eq!(
+            fact_coverage(&[json!({"status":"error","data":null})])["unavailable"],
+            true
+        );
+    }
+
+    #[test]
+    #[ignore = "uses the separately installed, pinned CBM 0.9.0"]
+    fn batch_queries_match_the_provider_and_reject_a_stale_snapshot() {
+        use archmap_core::facts::FactProvider;
+        let d = tempfile::tempdir().unwrap();
+        let repo = dunce::canonicalize(d.path()).unwrap();
+        let file = repo.join("shop.py");
+        fs::write(
+            &file,
+            "def pay():\n    return 1\n\ndef checkout():\n    return pay()\n",
+        )
+        .unwrap();
+        let index = Index::refresh(
+            &Index::installed(),
+            &Workspace {
+                source: repo.clone(),
+                repo,
+            },
+        )
+        .unwrap();
+        for name in ["pay", "checkout"] {
+            let q = SymbolQuery {
+                file: Some("shop.py".into()),
+                symbol: Some(name.into()),
+                ..Default::default()
+            };
+            let public = index.locate(index.snapshot(), &q).unwrap();
+            assert_eq!(public.len(), 1);
+            assert_eq!(public, index.matching_symbols(&q).unwrap());
+            for dir in [Direction::Up, Direction::Down, Direction::Both] {
+                let graph = index.impact(index.snapshot(), &q, dir, 3, 200).unwrap();
+                assert_eq!(graph, index.impact_in_snapshot(&q, dir, 3, 200).unwrap());
+            }
+        }
+        index.ensure_fresh().unwrap();
+        fs::write(file, "def checkout():\n    return 0\n").unwrap();
+        assert!(index.ensure_fresh().is_err());
+    }
 }

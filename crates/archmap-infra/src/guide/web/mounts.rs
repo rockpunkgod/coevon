@@ -1,20 +1,20 @@
 //! Delay route assembly until imports and top-level registrations are known.
 //! A dynamic or repeated prefix must not silently become the empty prefix.
-use super::{aliases::Aliases, import_file, literal, named, path_literal, Facts, Route};
+use super::{aliases::Aliases, literal, named, path_literal, resolve_export, Facts, Route};
 use std::{
     collections::{BTreeMap, HashMap},
     path::Path,
 };
 use tree_sitter::Node;
 
-#[derive(Default)]
+#[derive(Default, serde::Deserialize, serde::Serialize)]
 pub(super) struct Mounts {
     declared: HashMap<String, (Option<String>, usize)>,
     registered: BTreeMap<String, Registration>,
     pub handlers: Vec<(String, Route)>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Deserialize, serde::Serialize)]
 struct Registration {
     host: String,
     file: Option<String>,
@@ -242,7 +242,7 @@ fn python_file<'a>(
 
 fn imported<'a>(
     source: &Path,
-    file: &str,
+    file: &'a str,
     local: &str,
     facts: &'a Facts,
     parsed: &'a BTreeMap<String, Facts>,
@@ -251,8 +251,9 @@ fn imported<'a>(
     let (base, member) = local
         .split_once('.')
         .map_or((local, None), |(base, rest)| (base, Some(rest)));
-    let (module, symbol) = facts.imports.get(base)?;
+    let import = facts.imports.get(base)?;
     if file.ends_with(".py") {
+        let (module, symbol) = import;
         let (module, name) = if let Some(member) = member {
             let sep = if module.ends_with('.') { "" } else { "." };
             (format!("{module}{sep}{symbol}"), member)
@@ -263,15 +264,8 @@ fn imported<'a>(
         let (key, _) = parsed[target].mounts.declared.get_key_value(name)?;
         return Some((target, key.as_str()));
     }
-    let target = if module.starts_with("./") || module.starts_with("../") {
-        import_file(file, module, parsed)?
-    } else {
-        let (config, mapped) = aliases.mapped(source, file, module)?;
-        import_file(&config, &mapped, parsed)?
-    };
-    let other = &parsed[target];
-    other.exports.get(symbol)?;
-    Some((target, other.exported_names.get(symbol).unwrap_or(symbol)))
+    let export = resolve_export(source, file, import, parsed, aliases).ok()?;
+    Some((export.file, export.local))
 }
 
 pub(super) fn resolve(

@@ -13,25 +13,29 @@ use std::{
 pub struct Options {
     #[arg(long, value_enum)]
     client: Option<Client>,
-    /// Write after confirming Cursor or Windsurf. Claude Code setup is manual.
+    /// Apply the confirmed connection for Codex, Cursor or Windsurf. Direct Claude Code setup is manual.
     #[arg(long, requires = "client")]
     apply: bool,
 }
 
-#[derive(Clone, Copy, ValueEnum, Serialize, PartialEq, Eq)]
+#[derive(
+    Clone, Copy, Debug, ValueEnum, Serialize, serde::Deserialize, PartialEq, Eq, PartialOrd, Ord,
+)]
 #[serde(rename_all = "lowercase")]
-enum Client {
+pub enum Client {
     Cursor,
     Windsurf,
     Claude,
+    Codex,
 }
 
 impl Client {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Cursor => "Cursor",
             Self::Windsurf => "Windsurf",
             Self::Claude => "Claude Code",
+            Self::Codex => "Codex",
         }
     }
 
@@ -39,7 +43,7 @@ impl Client {
         match self {
             Self::Cursor => Some(".cursor/mcp.json"),
             Self::Windsurf => Some(".codeium/windsurf/mcp_config.json"),
-            Self::Claude => None,
+            Self::Claude | Self::Codex => None,
         }
     }
 
@@ -48,6 +52,7 @@ impl Client {
             Self::Cursor => "cursor",
             Self::Windsurf => "windsurf",
             Self::Claude => "claude",
+            Self::Codex => "codex",
         };
         let native = format!("{bin}{}", env::consts::EXE_SUFFIX);
         let mut dirs = vec![home.join(".local/bin")];
@@ -71,41 +76,82 @@ impl Client {
     }
 }
 
-pub fn run(map: &Path, repo: &Path, options: Options) -> Result<Value, String> {
-    // A read-only MCP grant must not start an unguarded Claude Code process.
-    if options.apply && options.client == Some(Client::Claude) {
-        return Err(say("guide-editor-claude", &[]));
-    }
+pub fn detect(repo: &Path) -> Result<Vec<Client>, String> {
     let home = env::home_dir()
         .and_then(|p| dunce::canonicalize(p).ok())
         .ok_or_else(|| say("guide-editor-home", &[]))?;
     let paths: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
+    Ok(Client::value_variants()
+        .iter()
+        .copied()
+        .filter(|c| {
+            let settings = match c {
+                Client::Codex => env::var_os("CODEX_HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| home.join(".codex")),
+                Client::Claude => home.join(".claude"),
+                Client::Cursor => home.join(".cursor"),
+                Client::Windsurf => home.join(".codeium/windsurf"),
+            };
+            settings.is_dir() || c.executable(&home, repo, &paths).is_some()
+        })
+        .collect())
+}
+
+// Do not start Claude Code as a side effect of adding a read-only connection.
+fn require_safe_apply(options: &Options) -> Result<(), String> {
+    if options.apply && options.client == Some(Client::Claude) {
+        return Err(say("guide-editor-claude", &[]));
+    }
+    Ok(())
+}
+
+pub fn run(view: &crate::quick::View, options: Options) -> Result<Value, String> {
+    require_safe_apply(&options)?;
+    let (map, repo) = (view.path, view.ws.repo.as_path());
+    let home = env::home_dir()
+        .and_then(|p| dunce::canonicalize(p).ok())
+        .ok_or_else(|| say("guide-editor-home", &[]))?;
     let mut clients = Vec::new();
-    for client in [Client::Cursor, Client::Windsurf, Client::Claude] {
+    let installed = detect(repo)?;
+    for &client in Client::value_variants() {
         if options.client.is_some_and(|wanted| wanted != client) {
             continue;
         }
-        let config = client.config().map(|p| home.join(p));
-        let exe = client.executable(&home, repo, &paths);
-        let detected = exe.is_some()
-            || config
-                .as_ref()
-                .and_then(|p| p.parent())
-                .is_some_and(Path::is_dir);
+        let config = if client == Client::Codex {
+            Some(repo.join(".codex/config.toml"))
+        } else {
+            client.config().map(|p| home.join(p))
+        };
+        let detected = installed.contains(&client);
         if !options.apply {
             clients.push(
-                json!({"key":client, "name":client.name(),"detected":detected,"config":config}),
+                json!({"key":client, "name":client.name(),"detected":detected,"config":config,"hook":matches!(client,Client::Claude|Client::Codex),"rules":if client==Client::Claude{"CLAUDE.md"}else{"AGENTS.md"}}),
             );
             continue;
         }
         if !detected {
             return Err(say("guide-editor-missing", &[]));
         }
+        let entry = super::mcp::configuration(map, repo, client.name(), true, true)?["mcpServers"]
+            ["coevon"]
+            .take();
+        super::setup::verify_mcp(&entry)?;
+        if client == Client::Codex {
+            return super::setup::codex_mcp(repo, &entry);
+        }
         let file = config.ok_or_else(|| say("guide-editor-claude", &[]))?;
-        let config = super::mcp::configuration(map, repo, client.name(), true)?;
-        return install(&home, &file, &config["mcpServers"]["coevon"]);
+        return install(&home, &file, &entry);
     }
-    Ok(json!({"clients":clients}))
+    let saved = crate::guard::Selection::load(view);
+    let scope = match &saved {
+        Ok(Some(s)) => json!({"files":s.files,"groups":s.groups,"clients":s.clients}),
+        Ok(None) => Value::Null,
+        Err(_) => json!({"stale":true}),
+    };
+    Ok(
+        json!({"clients":clients,"scope":scope,"installed":repo.join(".coevon/local/cli.json").is_file()}),
+    )
 }
 
 fn read(file: &Path) -> Result<Option<Vec<u8>>, String> {
@@ -180,14 +226,10 @@ mod tests {
     use super::*;
     #[test]
     fn claude_automatic_setup_is_refused_before_reading_the_profile() {
-        let result = run(
-            Path::new("unused-map"),
-            Path::new("unused-repo"),
-            Options {
-                client: Some(Client::Claude),
-                apply: true,
-            },
-        );
+        let result = require_safe_apply(&Options {
+            client: Some(Client::Claude),
+            apply: true,
+        });
         assert_eq!(result, Err(say("guide-editor-claude", &[])));
     }
 

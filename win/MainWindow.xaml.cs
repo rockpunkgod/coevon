@@ -80,11 +80,25 @@ public sealed partial class MainWindow : Window, IShell
         Host = new HostClient(DispatcherQueue);
         graph = new GraphView(this);
         guide = new GuideView(this);
+        guide.ClearSearch += () => Search.Text = "";
         flow = new FlowView(this);
         modules = new ModulesView(this);
         todo = new TodoPage(this);
         tasks = new TasksPage(this);
-        guide.FeaturesReady += () => { if (view == "tasks") tasks.Refresh(); };
+        var checkOnOpen = options.View == "diagnose";
+        void OpenCheckWhenReady()
+        {
+            // Small maps can finish before the window has a XamlRoot.
+            // Either event may arrive first. Consume the launch request once.
+            if (!checkOnOpen || !Root.IsLoaded || Root.XamlRoot == null || Data?.Features == null) return;
+            checkOnOpen = false;
+            if (view == "guide") _ = guide.ShowDiagnostics();
+        }
+        guide.FeaturesReady += () =>
+        {
+            if (view == "tasks") tasks.Refresh();
+            OpenCheckWhenReady();
+        };
         team = new TeamPage(this);
         changes = new ChangesPage(this);
         details = new DetailsPane(this);
@@ -145,7 +159,12 @@ public sealed partial class MainWindow : Window, IShell
         MapHeader.SizeChanged += (_, _) => FitHeader();
         selection.SizeChanged += (_, _) => FitSelectionSpace();
         AppTitleBar.SizeChanged += (_, _) => FitCaptionGap();
-        Root.Loaded += (_, _) => { FitCaptionGap(); Root.XamlRoot.Changed += (_, _) => FitCaptionGap(); };
+        Root.Loaded += (_, _) =>
+        {
+            FitCaptionGap();
+            Root.XamlRoot.Changed += (_, _) => FitCaptionGap();
+            OpenCheckWhenReady();
+        };
         graph.LegendHeightChanged += FitSelectionSpace;
         decisionsFlyout.Opening += (_, _) => FitDecisions();
         var presenter = new Style(typeof(FlyoutPresenter)) { BasedOn = Res.Style("DefaultFlyoutPresenterStyle") };
@@ -156,7 +175,7 @@ public sealed partial class MainWindow : Window, IShell
         LayoutProbe.Start(Root, Environment.GetEnvironmentVariable("ARCHMAP_LAYOUT_PROBE"));
         SetTheme(Environment.GetEnvironmentVariable("ARCHMAP_THEME") ?? savedTheme);
         (Motion.Choice switch { "on" => MotionOn, "reduced" => MotionReduced, _ => MotionSystem }).IsChecked = true;
-        SetView(options.View ?? "guide", animate: false);
+        SetView(checkOnOpen ? "guide" : options.View ?? "guide", animate: false);
         PaneTabs.SelectedItem = options.Agent ? ChatTab : DetailsTab;
         if (options.Map != null) _ = OpenMap(options.Map, options.Repo);
         else _ = OpenLast();
@@ -392,9 +411,11 @@ public sealed partial class MainWindow : Window, IShell
         var dated = version.Length >= 10 && DateOnly.TryParseExact(version[..10], "yyyy-MM-dd", out _);
         StVer.Text = version.Length == 0 ? "" : dated ? Tr.T("main-map-updated", ("version", version[..10])) : Tr.T("main-map-version", ("version", version));
         ToolTipService.SetToolTip(StVer, dated && version.Length > 10 ? version : null);
-        if (d.Problems.Count > 0)
+        if (d.Doc.Resolved.CheckIncomplete || d.Problems.Count > 0)
         {
-            StProblems.Content = Tr.T("main-match-code", ("count", d.Problems.Count));
+            StProblems.Content = d.Doc.Resolved.CheckIncomplete
+                ? "⚠ " + Tr.T("check-incomplete")
+                : Tr.T("main-match-code", ("count", d.Problems.Count));
             ToolTipService.SetToolTip(StProblems, string.Join("\n", d.Problems.Take(15)));
             StProblems.Visibility = Visibility.Visible;
         }
@@ -506,7 +527,9 @@ public sealed partial class MainWindow : Window, IShell
         var changed = key != view || pages[key].Visibility != Visibility.Visible;
         // A tip belongs to the page it points into.
         if (changed) CloseTip();
+        bool switchSearch = (view == "guide") != (key == "guide");
         view = key;
+        if (switchSearch) RunSearch(Search.Text, quiet: true);
         if (changed && key == "graph") TipForMap();
         State.View = key;
         foreach (var (k, p) in pages) p.Visibility = k == key ? Visibility.Visible : Visibility.Collapsed;
@@ -693,7 +716,14 @@ public sealed partial class MainWindow : Window, IShell
     {
         var d = Data;
         var q = text.Trim();
-        if (view == "guide") guide.Filter(q);
+        if (view == "guide")
+        {
+            // The feature list includes tracked pages that have no step ID.
+            // Never offer an unrelated step as a suggestion or default action.
+            Search.ItemsSource = null;
+            guide.Filter(q);
+            return;
+        }
         Matches = d == null || q.Length == 0 ? null : d.Search(q);
         Recompute();
         if (!quiet) RefreshAll();
@@ -709,6 +739,7 @@ public sealed partial class MainWindow : Window, IShell
 
     void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
+        if (view == "guide") { guide.Filter(sender.Text.Trim()); return; }
         var d = Data;
         if (d == null) return;
         string? id = (args.ChosenSuggestion as string)?.Split("  ")[0];
@@ -785,6 +816,15 @@ public sealed partial class MainWindow : Window, IShell
     {
         if (!await Ask("setExtension", new { name = "team", on = TeamItem.IsChecked })) UpdateCommands();
     }
+    public async Task<string?> PickSignalFile(bool runtime)
+    {
+        var picker = new FileOpenPicker { ViewMode = PickerViewMode.List };
+        string[] extensions = runtime ? [".exe"] : [".py", ".js", ".mjs", ".cjs", ".ts", ".cts", ".mts"];
+        foreach (var ext in extensions) picker.FileTypeFilter.Add(ext);
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
     public async Task<string?> PickTeamFile(bool save)
     {
         if (Environment.GetEnvironmentVariable("ARCHMAP_TEST_PICK_TEAM_FILE") is { Length: > 0 } chosen) return chosen;
@@ -955,6 +995,12 @@ public sealed partial class MainWindow : Window, IShell
     }
 
     void OnFit(object sender, RoutedEventArgs e) => graph.Fit();
+    async void OnSignals(object sender, RoutedEventArgs e)
+    {
+        if (Data is { } map) await SignalPanel.Show(this, map);
+        graph.Refresh();
+        details.Rebuild();
+    }
     async void OnAddModule(object sender, RoutedEventArgs e) => await modules.ShowAddModuleAsync();
     void OnAllEdges(object sender, RoutedEventArgs e) { graph.AllEdges = AllEdgesBtn.IsChecked == true; State.AllEdges = graph.AllEdges; graph.Refresh(); SaveStateLater(); }
     void OnReload(object sender, RoutedEventArgs e) => _ = Reload(external: false);

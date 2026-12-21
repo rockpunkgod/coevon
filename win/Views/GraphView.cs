@@ -19,7 +19,7 @@ using Windows.UI;
 namespace ArchMap.Views;
 
 /// <summary>The 全图 view: the whole map drawn with Win2D, with its own camera, semantic zoom and focus highlighting.</summary>
-public sealed class GraphView : UserControl
+public sealed partial class GraphView : UserControl
 {
     readonly CanvasControl canvas;
     readonly Halo halo;
@@ -92,7 +92,12 @@ public sealed class GraphView : UserControl
         canvas.PointerReleased += OnPointerReleased;
         canvas.PointerExited += (_, _) => { hoverMark = false; hoverMarkTip = null; SetHover(null, null); tipTimer.Stop(); tip.IsOpen = false; };
         canvas.PointerWheelChanged += OnWheel;
-        canvas.PointerCaptureLost += (_, _) => { pressed = panning = hoverMark = false; hoverMarkTip = null; ProtectedCursor = null; };
+        canvas.PointerCaptureLost += (_, _) =>
+        {
+            pressed = panning = hoverMark = selecting = false;
+            hoverMarkTip = null; ProtectedCursor = null;
+            canvas.Invalidate();
+        };
         canvas.DoubleTapped += OnDoubleTapped;
         canvas.RightTapped += OnRightTapped;
         canvas.ManipulationMode = ManipulationModes.Scale | ManipulationModes.TranslateX | ManipulationModes.TranslateY | ManipulationModes.TranslateInertia;
@@ -407,7 +412,7 @@ public sealed class GraphView : UserControl
             text = Tr.T("graph-text", ("kind", kind), ("label", hoverRoute.Label)) + (string.IsNullOrEmpty(hoverRoute.How) ? "" : $"\n{MapData.HowShown(hoverRoute.How)}");
         }
         else if (hoverId != null && data.ById.TryGetValue(hoverId, out var n))
-            text = $"{n.Id} {n.Title}\n{n.What}" + RunTip(n.Id);
+            text = $"{n.Id} {n.Title}\n{n.What}" + RunTip(n.Id) + BoundaryTip(n.Id);
         else if (hoverId != null && data.ModById.TryGetValue(hoverId, out var m))
         {
             var evidenceCount = RunOverlay.Evidence(data, m.Id).Count;
@@ -451,11 +456,17 @@ public sealed class GraphView : UserControl
             if (!panning && Math.Abs(dx) + Math.Abs(dy) > 4)
             {
                 panning = true;
-                ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeAll);
+                ProtectedCursor = InputSystemCursor.Create(selecting ? InputSystemCursorShape.Cross : InputSystemCursorShape.SizeAll);
                 tip.IsOpen = false;
             }
             if (panning)
             {
+                if (selecting)
+                {
+                    selectionEnd = p.Position;
+                    canvas.Invalidate();
+                    return;
+                }
                 animStart = -1;
                 Moved();
                 camX = panX0 - dx / zoom;
@@ -501,6 +512,8 @@ public sealed class GraphView : UserControl
         pressed = true;
         panning = false;
         downAt = p.Position;
+        selecting = RunOverlay.Preview == null && e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift);
+        selectionEnd = downAt;
         (panX0, panY0) = (camX, camY);
         canvas.CapturePointer(e.Pointer);
         tip.IsOpen = false;
@@ -512,9 +525,16 @@ public sealed class GraphView : UserControl
         var p = e.GetCurrentPoint(canvas);
         if (!pressed) return;                         // a right or middle button, or touch: not a click
         var wasPan = panning;
-        pressed = panning = false;
+        var box = selecting && panning;
+        pressed = panning = selecting = false;
         canvas.ReleasePointerCapture(e.Pointer);
         ProtectedCursor = null;
+        if (box)
+        {
+            SelectBox(p.Position, e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control));
+            canvas.Invalidate();
+            return;
+        }
         if (wasPan) return;
         if (HitMark(p.Position) is { } mark) { mark.Open(p.Position); return; }
         var mods = e.KeyModifiers;
@@ -944,6 +964,13 @@ public sealed class GraphView : UserControl
 
         // map proposals waiting for a decision, dashed, over the cards they change
         DrawProposals(ds);
+        if (preview == null && data.Signals is { } signals) DrawSignals(ds, signals);
+        if (selecting && panning)
+        {
+            var box = SelectionBounds(selectionEnd);
+            ds.FillRectangle(box, Palette.A(pal.AccentText, 38));
+            ds.DrawRectangle(box, pal.AccentText, 1.5f);
+        }
         foreach (var (row, text) in callouts)
             Pill(ds, text, new Vector2((float)(row.X + row.Width / 2), (float)row.Bottom + 3), pal.Text1, pal.CardRaised, pal.CardStroke,
                 Math.Clamp(11 * z, MinIdText, 12), wrap: true, maxW: (float)Math.Max(160, row.Width - 16), hang: true);

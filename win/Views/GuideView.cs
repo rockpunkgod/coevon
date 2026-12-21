@@ -13,18 +13,24 @@ namespace ArchMap.Views;
 public sealed partial class GuideView : UserControl
 {
     public event Action? FeaturesReady;
+    public event Action? ClearSearch;
     readonly IShell shell;
     readonly HashSet<int> chosen = [];
+    readonly Dictionary<int, Action> paintLocks = new();
     readonly StackPanel cards = Kit.Column(10), summary = Kit.Column(12);
     readonly TextBox goal = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 80, MaxHeight = 156, MaxLength = 2000 };
     readonly TextBlock count = Kit.Hint("");
+    enum ListMode { All, Pages, Api, Selected, Impact }
+    ListMode mode;
+    readonly WrapPanel filters = Kit.Wrap();
+    readonly ScrollViewer left;
     string filter = "";
     string? addedFile;
     int columns = 1;
     GuideScope? scope;
     readonly Grid layout = new() { ColumnSpacing = 24, RowSpacing = 16, MaxWidth = 1350, HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly StackPanel plan;
-    readonly Button tryIt, undo, explain;
+    readonly Button tryIt, undo, explain, diagnose;
     readonly TextBlock footnote = Kit.Hint("");
     readonly Border status = new();
     readonly StackPanel head = Kit.Column(6);
@@ -41,6 +47,8 @@ public sealed partial class GuideView : UserControl
         tryIt = Kit.Primary("\uE768", "", StartTrial);
         undo = Kit.Secondary("\uE7A7", "", Undo);
         explain = Kit.Ghost("\uE8BD", "", () => Explain());
+        diagnose = Kit.Secondary("\uE9D9", "", () => _ = ShowDiagnostics());
+        AutomationProperties.SetAutomationId(diagnose, "GuideDiagnostics");
         AutomationProperties.SetAutomationId(tryIt, "GuideTry");
         AutomationProperties.SetAutomationId(undo, "GuideUndo");
         AutomationProperties.SetAutomationId(explain, "GuideExplain");
@@ -52,7 +60,7 @@ public sealed partial class GuideView : UserControl
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(332) });
         layout.RowDefinitions.Add(new RowDefinition());
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(0) });
-        var left = Kit.Scroll(cards, new Thickness(0, 0, 12, 20));
+        left = Kit.Scroll(cards, new Thickness(0, 0, 12, 20));
         var right = Kit.Scroll(planCard, new Thickness(0, 0, 8, 20));
         Kit.Fill(layout, left, right);
         Grid.SetColumn(right, 1);
@@ -93,9 +101,11 @@ public sealed partial class GuideView : UserControl
         Kit.Say(explain, "\uE8BD", Tr.T("guide-explain"), Tr.T("guide-explain-tip"));
         footnote.Text = Tr.T("guide-preview-note");
         head.Children.Clear();
+        filters.Children.Clear();
         var editors = Kit.Secondary("\uE71B", Tr.T("guide-connect"), OpenEditors);
         AutomationProperties.SetAutomationId(editors, "GuideEditors");
-        Kit.Fill(head, Kit.Wrap(title, count, editors, Kit.Ghost("\uE707", Tr.T("guide-inspect-map"), () => shell.GoTo("graph"))), intro);
+        var signals = Kit.Ghost("\uE9D9", Tr.T("signals-title"), () => { if (project is { } map) _ = SignalPanel.Show(shell, map); });
+        Kit.Fill(head, Kit.Wrap(title, count, diagnose, signals, editors, Kit.Ghost("\uE707", Tr.T("guide-inspect-map"), () => shell.GoTo("graph")), filters), intro);
         ShowCards();
         UpdatePlan();
     }
@@ -105,12 +115,16 @@ public sealed partial class GuideView : UserControl
         loading?.Cancel();
         project = null;
         guide = null;
+        diagnose.Visibility = Visibility.Collapsed;
         chosen.Clear();
         goal.Text = "";
         count.Text = filter = "";
+        mode = ListMode.All;
+        filters.Children.Clear();
         addedFile = null;
         scope = null;
         cards.Children.Clear();
+        paintLocks.Clear();
         summary.Children.Clear();
         layout.Visibility = Visibility.Collapsed;
         status.Child = null;
@@ -120,6 +134,7 @@ public sealed partial class GuideView : UserControl
     public void FinishTrial()
     {
         chosen.Clear();
+        mode = ListMode.All;
         goal.Text = "";
         ShowCards();
         UpdatePlan();
@@ -133,8 +148,13 @@ public sealed partial class GuideView : UserControl
         else loading?.Cancel();
         project = data;
         guide = null;
+        diagnose.Visibility = Visibility.Collapsed;
         // Never carry index-based permissions through a reload.
         chosen.Clear();
+        paintLocks.Clear();
+        scope = null;
+        mode = ListMode.All;
+        filters.Children.Clear();
         if (Visibility == Visibility.Visible) Open();
     }
 
@@ -149,6 +169,47 @@ public sealed partial class GuideView : UserControl
         if (filter == query) return;
         filter = query;
         ShowCards();
+        left.ChangeView(null, 0, null, true);
+    }
+
+    void ChooseList(ListMode value)
+    {
+        mode = value;
+        // A search for one file must not hide other grants or related pages.
+        // Within a list the user can still narrow it with a new search.
+        if (filter.Length != 0)
+        {
+            filter = "";
+            ClearSearch?.Invoke();
+        }
+        ShowCards();
+        left.ChangeView(null, 0, null, true);
+    }
+
+    void ShowFilters(Guide data)
+    {
+        var many = data.Groups.Count > PageSize;
+        filters.Visibility = many || chosen.Count > 0 || filter.Length != 0 ? Visibility.Visible : Visibility.Collapsed;
+        void Option(ListMode value, string title)
+        {
+            var button = new ToggleButton { Content = Tr.T(title), Tag = value };
+            AutomationProperties.SetAutomationId(button, "GuideFilter" + value);
+            button.Click += (_, _) => ChooseList(value);
+            filters.Children.Add(button);
+        }
+        if (filters.Children.Count == 0)
+        {
+            Option(ListMode.All, "guide-filter-all");
+            if (many && data.Groups.Any(g => g.Page.Length != 0)) Option(ListMode.Pages, "guide-filter-pages");
+            if (many && data.Groups.Any(g => g.IsApi)) Option(ListMode.Api, "guide-filter-api");
+            Option(ListMode.Selected, "guide-filter-selected");
+            Option(ListMode.Impact, "guide-filter-impact");
+        }
+        foreach (var button in filters.Children.OfType<ToggleButton>())
+        {
+            button.IsChecked = (ListMode)button.Tag == mode;
+            button.IsEnabled = chosen.Count > 0 || (ListMode)button.Tag is not (ListMode.Selected or ListMode.Impact);
+        }
     }
 
     async Task Read(MapData map)
@@ -184,11 +245,21 @@ public sealed partial class GuideView : UserControl
     void ShowCards()
     {
         if (guide is not { } data || project is not { } map) return;
+        ShowFilters(data);
         bool Match(string s) => s.Contains(filter, StringComparison.CurrentCultureIgnoreCase);
-        var visible = Enumerable.Range(0, data.Groups.Count).Where(i =>
+        var all = Enumerable.Range(0, data.Groups.Count);
+        IEnumerable<int> subset = mode switch
+        {
+            ListMode.Pages => all.Where(i => data.Groups[i].Page.Length > 0),
+            ListMode.Api => all.Where(i => data.Groups[i].IsApi),
+            ListMode.Selected => chosen,
+            ListMode.Impact => chosen.Concat(data.Affected(chosen)),
+            _ => all,
+        };
+        var visible = subset.Where(i =>
         {
             var g = data.Groups[i];
-            return filter == "" || Match(g.Name) || Match(g.Title) || g.Routes.Any(r => Match(r.Path))
+            return filter == "" || Match(g.Name) || Match(data.Name(i)) || g.Routes.Any(r => Match(r.Label))
                 || g.ReadOnlyFile != null && Match(g.ReadOnlyFile) || g.Files.Any(Match) || g.Ids.Any(id => Match(id) || Match(map.Title(id)));
         }).ToHashSet();
         var order = data.Diagram(visible).ToList();
@@ -204,6 +275,7 @@ public sealed partial class GuideView : UserControl
         }
         count.Text = Tr.T("guide-count", ("count", order.Count));
         cards.Children.Clear();
+        paintLocks.Clear();
         shown = 0;
         if (order.Count == 0) cards.Children.Add(Kit.Hint(Tr.T("guide-empty")));
         void More()
@@ -227,7 +299,8 @@ public sealed partial class GuideView : UserControl
                         Grid.SetColumn(arrow, col * 2 - 1);
                         row.Children.Add(arrow);
                     }
-                    var tile = Card(data, map, i, col + 1 < columns && shown < order.Count ? order[shown] : -1);
+                    var tile = Card(data, map, i, col + 1 < columns && shown < order.Count ? order[shown] : -1,
+                        mode == ListMode.Impact ? visible : null);
                     Grid.SetColumn(tile, col * 2);
                     row.Children.Add(tile);
                 }
@@ -251,7 +324,7 @@ public sealed partial class GuideView : UserControl
         _ => group.Page != "" ? "\uE774" : "\uE8F1",
     };
 
-    Border Card(Guide data, MapData map, int i, int neighbour)
+    Border Card(Guide data, MapData map, int i, int neighbour, IReadOnlySet<int>? context)
     {
         var g = data.Groups[i];
         var toggle = new ToggleButton { IsChecked = chosen.Contains(i), IsEnabled = g.Files.Count > 0,
@@ -269,6 +342,7 @@ public sealed partial class GuideView : UserControl
             ? Kit.IconButton("\uE8A7", Tr.T("guide-evidence"), () => _ = Evidence(map, data, i))
             : Kit.IconButton("\uE710", Tr.T("guide-pin"), () => _ = AddFeature(map, data, i));
         AutomationProperties.SetAutomationId(evidence, (g.ReadOnlyFile == null ? "GuideEvidence-" : "GuidePin-") + g.Id);
+        if (g.EvidenceOnly) evidence.Visibility = Visibility.Collapsed;
         var title = data.Name(i);
         var titleLine = Kit.Strong(title);
         titleLine.FontSize = 17;
@@ -277,7 +351,7 @@ public sealed partial class GuideView : UserControl
         ToolTipService.SetToolTip(titleLine, title == g.Name ? title : $"{title}\n{g.Name}");
         var panel = Kit.Column(7, Kit.Split(icon, toggle), titleLine);
         var purpose = g.Automatic ? null : g.Ids.Select(map.Title).FirstOrDefault(s => s.Length != 0 && s != g.Name && s != g.Title);
-        var label = purpose ?? data.Description(i);
+        var label = purpose ?? data.Description(i, context);
         if (label.Length > 0 && label != titleLine.Text)
         {
             var line = Kit.Hint(label);
@@ -286,7 +360,7 @@ public sealed partial class GuideView : UserControl
             ToolTipService.SetToolTip(line, label);
             panel.Children.Add(line);
         }
-        var more = data.Next(i).Where(next => next != neighbour).Select(data.Name)
+        var more = data.Next(i).Where(next => next != neighbour && context?.Contains(next) != false).Select(data.Name)
             .Where(name => !label.Contains(name, StringComparison.CurrentCultureIgnoreCase)).Distinct().Take(2).ToList();
         if (more.Count > 0)
         {
@@ -306,21 +380,33 @@ public sealed partial class GuideView : UserControl
         void Paint()
         {
             var on = chosen.Contains(i);
-            var word = Tr.T(g.Files.Count == 0 ? "guide-readonly" : on ? "guide-green" : "guide-red");
-            var pill = Kit.Pill(g.Files.Count == 0 ? "neutral" : on ? "success" : "danger", word);
+            var blocked = on && scope?.Blocked.Contains(i) == true;
+            var word = Tr.T(g.Files.Count == 0 ? "guide-readonly" : blocked ? "guide-pending" : on ? "guide-green" : "guide-red");
+            var pill = Kit.Pill(g.Files.Count == 0 ? "neutral" : blocked ? "warn" : on ? "success" : "danger", word);
             if (on) card.BorderBrush = ((TextBlock)pill.Child).Foreground;
             else card.ClearValue(Border.BorderBrushProperty);
             toggle.Content = pill;
             AutomationProperties.SetName(toggle, data.Name(i) + " · " + word);
-            ToolTipService.SetToolTip(toggle, Tr.T(g.Files.Count == 0 ? "guide-readonly" : on ? "guide-lock" : "guide-unlock"));
+            ToolTipService.SetToolTip(toggle, Tr.T(g.Files.Count == 0 ? "guide-readonly" : blocked ? "guide-unpick" : on ? "guide-lock" : "guide-unlock"));
         }
         Paint();
+        if (g.Shared.Count != 0) paintLocks[i] = Paint;
         toggle.Click += (_, _) =>
         {
             if (project != map || guide != data) return;
             if (toggle.IsChecked == true) chosen.Add(i); else chosen.Remove(i);
-            Paint();
             UpdatePlan();
+            if (mode is ListMode.Selected or ListMode.Impact)
+            {
+                if (chosen.Count == 0) mode = ListMode.All;
+                ShowCards();
+            }
+            else
+            {
+                Paint();
+                foreach (var other in g.Shared) paintLocks.GetValueOrDefault(other)?.Invoke();
+                ShowFilters(data);
+            }
         };
         return card;
     }
@@ -395,7 +481,7 @@ public sealed partial class GuideView : UserControl
         else dialog.Content = scroll;
         Show("");
         if (g.Ids.Count > 0) dialog.SecondaryButtonText = Tr.T("guide-explain");
-        if (g.ReadOnlyFile != null) dialog.PrimaryButtonText = Tr.T("guide-pin");
+        if (g.ReadOnlyFile != null && !g.EvidenceOnly) dialog.PrimaryButtonText = Tr.T("guide-pin");
         var result = await shell.ShowDialog(dialog);
         if (project != map || guide != data) return;
         if (result == ContentDialogResult.Primary) await AddFeature(map, data, i);
@@ -406,23 +492,30 @@ public sealed partial class GuideView : UserControl
     void UpdatePlan()
     {
         summary.Children.Clear();
+        diagnose.Visibility = guide?.Diagnostics == null ? Visibility.Collapsed : Visibility.Visible;
         if (guide is not { } data) { scope = null; UpdateActions(); return; }
+        var issues = data.Diagnostics is { } report ? report.Errors + report.Review : 0;
+        Kit.Say(diagnose, "\uE9D9", Tr.T("guide-diagnose") + (issues > 0 ? $" · {issues}" : ""));
         scope = data.Scope(chosen);
-        var selected = string.Join(Tr.T("list-sep"), chosen.Order().Select(data.Name));
+        var selected = string.Join(Tr.T("list-sep"), chosen.Order().Take(3).Select(data.Name));
         Kit.Fill(summary, Kit.Strong(Tr.T("guide-plan")),
-            chosen.Count == 0 ? Kit.Hint(Tr.T("guide-locked")) : Kit.Tone("success", Tr.T("guide-allowed", ("names", selected))));
+            chosen.Count == 0 ? Kit.Hint(Tr.T("guide-locked")) : Kit.Tone(scope.EmptyGroup ? "warn" : "success",
+                chosen.Count <= 3 ? Tr.T(scope.EmptyGroup ? "guide-picked" : "guide-allowed", ("names", selected))
+                : Tr.T("guide-allowed-count", ("count", chosen.Count))));
         if (chosen.Count != 0)
         {
             if (scope.Shared.Count > 0)
                 Kit.Fill(summary, Kit.Tone("warn", Tr.T("guide-stays-locked", ("names", string.Join(Tr.T("list-sep"), scope.LockedBy.Select(data.Name))))),
                     Kit.Disclosure(Tr.T("guide-locked-files"), () => Kit.Selectable(Kit.Mono(string.Join("\n", scope.Shared)))));
             var affected = data.Affected(chosen);
-            summary.Children.Add(Kit.Hint(affected.Count == 0 ? Tr.T("guide-no-links")
-                : Tr.T("guide-check", ("names", string.Join(Tr.T("list-sep"), affected.Select(data.Name).Distinct().Take(6))))));
-            if (affected.Count > 6)
-                summary.Children.Add(Kit.Disclosure(Tr.T("guide-affected-all", ("count", affected.Count)),
-                    () => Kit.Selectable(Kit.Hint(string.Join("\n", affected.Select(data.Name))))));
-            foreach (var e in data.Links.Where(e => e.From != e.To && (chosen.Contains(e.From) || chosen.Contains(e.To))).DistinctBy(e => (e.From, e.To)).Take(3))
+            var partial = chosen.Any(i => data.Groups[i].AffectedLimited);
+            if (affected.Count > 0)
+                summary.Children.Add(Kit.Hint(Tr.T("guide-check", ("names", string.Join(Tr.T("list-sep"), affected.Take(3).Select(data.Name))))));
+            else if (!partial) summary.Children.Add(Kit.Hint(Tr.T("guide-no-links")));
+            if (affected.Count > 3)
+                summary.Children.Add(Kit.Ghost("\uE8A7", Tr.T("guide-affected-all", ("count", affected.Count)), () => ChooseList(ListMode.Impact)));
+            if (partial) summary.Children.Add(Kit.Tone("warn", Tr.T("guide-impact-limited")));
+            foreach (var e in data.Links.Where(e => e.From != e.To && e.Kind is not ("mount" or "reexport") && (chosen.Contains(e.From) || chosen.Contains(e.To))).DistinctBy(e => (e.From, e.To)).Take(2))
                 summary.Children.Add(Kit.Hint($"{data.Name(e.From)}  →  {data.Name(e.To)}"));
             summary.Children.Add(Kit.Disclosure(Tr.T("guide-file-count", ("count", scope.Files.Count)),
                 () => Kit.Selectable(Kit.Mono(string.Join("\n", scope.Files)))));
@@ -430,11 +523,14 @@ public sealed partial class GuideView : UserControl
             summary.Children.Add(Kit.Ghost(null, Tr.T("guide-clear"), () =>
             {
                 chosen.Clear();
-                ShowCards();
+                ChooseList(ListMode.All);
                 UpdatePlan();
             }));
         }
-        if (data.Coverage is { Skipped: > 0 } or { Unmatched: > 0 })
+        if (issues > 0)
+            summary.Children.Add(Kit.Tone(data.Diagnostics!.Errors > 0 ? "danger" : "warn",
+                Tr.T("guide-diag-issues", ("errors", data.Diagnostics.Errors), ("review", data.Diagnostics.Review))));
+        else if (data.Coverage is { Skipped: > 0 } or { Unmatched: > 0 })
             summary.Children.Add(Kit.Hint(Tr.T("guide-incomplete", ("skipped", data.Coverage.Skipped), ("unmatched", data.Coverage.Unmatched))));
         if (data.Coverage.Limited) summary.Children.Add(Kit.Hint(Tr.T("guide-limited")));
         UpdateActions();

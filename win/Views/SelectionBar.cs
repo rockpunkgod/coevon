@@ -53,15 +53,20 @@ public sealed partial class SelectionBar : UserControl
         // Asking is read-only and creates nothing. A requirement leads to a proposal that can be sent out as work.
         var ask = Kit.Secondary("", Tr.T("selection-ask-button"), () => _ = shell.AskAbout("Ask"), Tr.T("selection-ask-about-selection-read"));
         AutomationProperties.SetAutomationId(ask, "SelectionAsk");
+        var boundary = Kit.Secondary("\uE9D9", Tr.T("boundary-title"), () =>
+        {
+            if (shell.Data is { } map) _ = SignalPanel.Show(shell, map, boundaries: true);
+        }, Tr.T("boundary-select"));
+        AutomationProperties.SetAutomationId(boundary, "SelectionBoundary");
         require = Kit.Secondary("", Tr.T("selection-raise-requirement"), () => _ = shell.AskAbout("Business"), Tr.T("selection-raise-requirement-about-selection"));
         up = Trace("", Tr.T("details-upstream"), "up", Tr.T("details-what-depends-on-u"));
         var add = Kit.Secondary("", Tr.T("details-add-do"), () => _ = shell.AddToTodo(), Tr.T("selection-add-do-list-ctrl"));
         var copy = Kit.IconButton("", Tr.T("selection-copy-change-order-ctrl"), shell.CopyBrief);
         var clear = Kit.IconButton("", Tr.T("selection-clear-selection"), shell.ClearSelection);
         // Keep the actual buttons, their automation names, tooltip and click handlers even in compact mode.
-        secondaryLabels = new ButtonBase[] { down, up, ask, require, add }
+        secondaryLabels = new ButtonBase[] { down, up, ask, boundary, require, add }
             .Select(b => (TextBlock)((StackPanel)b.Content).Children[1]).ToArray();
-        row = Kit.Row(4, label, count, down, up, ask, require, add, copy, clear);
+        row = Kit.Row(4, label, count, down, up, boundary, ask, require, add, copy, clear);
         Content = new Border
         {
             Style = Res.Style("FloatingStyle"), Padding = new Thickness(8), Child = row,

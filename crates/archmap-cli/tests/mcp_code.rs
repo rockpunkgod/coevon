@@ -399,6 +399,8 @@ fn the_read_only_feature_map_matches_the_cli_without_a_code_index() {
             json!({"jsonrpc":"2.0","method":"tools/list","id":1}),
             json!({"jsonrpc":"2.0","method":"tools/call","id":2,"params":{"name":"feature_map","arguments":{}}}),
             json!({"jsonrpc":"2.0","method":"tools/call","id":3,"params":{"name":"feature_map","arguments":{"repo":".."}}}),
+            json!({"jsonrpc":"2.0","method":"tools/call","id":4,"params":{"name":"diagnose","arguments":{}}}),
+            json!({"jsonrpc":"2.0","method":"tools/call","id":5,"params":{"name":"diagnose","arguments":{"repo":".."}}}),
         ],
     );
     assert!(replies[1]["result"]["tools"]
@@ -411,7 +413,236 @@ fn the_read_only_feature_map_matches_the_cli_without_a_code_index() {
     assert_eq!(guide, via_cli);
     assert_eq!(guide["links"][0]["label"], "GET /orders");
     assert!(replies[3]["result"]["isError"] == true || replies[3].get("error").is_some());
+    assert!(replies[1]["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["name"] == "diagnose"));
+    let via_mcp: Value =
+        serde_json::from_str(replies[4]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let strict = || {
+        Command::new(env!("CARGO_BIN_EXE_coevon"))
+            .arg("--map")
+            .arg(&map)
+            .arg("--repo")
+            .arg(repo)
+            .args(["diagnose", "--strict"])
+            .output()
+            .unwrap()
+    };
+    let clean = strict();
+    assert!(clean.status.success());
+    assert_eq!(
+        via_mcp,
+        serde_json::from_slice::<Value>(&clean.stdout).unwrap()
+    );
+    assert_eq!(via_mcp["matchedHttp"], 1);
+    assert_eq!(via_mcp["revision"], guide["revision"]);
+    assert!(replies[5]["result"]["isError"] == true || replies[5].get("error").is_some());
+    fs::write(
+        repo.join("page.tsx"),
+        "function Pay(){ return fetch('/missing'); }",
+    )
+    .unwrap();
+    let review = strict();
+    assert_eq!(review.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&review.stdout).unwrap();
+    assert_eq!(report["entries"][0]["code"], "unmatchedRequest");
     assert_eq!(fs::read_to_string(&map).unwrap(), contents);
+}
+
+#[test]
+fn locate_error_reads_text_only_and_the_cli_and_mcp_agree() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    let map = repo.join("map.json");
+    let doc = json!({"schema":2, "project":"Sample", "stages":[{"id":"A","name":"UI",
+        "nodes":[{"id":"A1","title":"Home","what":"Show","code":["Home.cs"]}]}]})
+    .to_string();
+    fs::write(&map, &doc).unwrap();
+    fs::write(repo.join("Home.cs"), "first\nsecond\n").unwrap();
+    let trace =
+        "private details\n at Show() in Home.cs:line 2\n at other() in /else/Home.cs:line 1";
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_coevon"))
+        .arg("--map")
+        .arg(&map)
+        .arg("--repo")
+        .arg(repo)
+        .arg("locate-error")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    cli.stdin
+        .take()
+        .unwrap()
+        .write_all(trace.as_bytes())
+        .unwrap();
+    let out = cli.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let via_cli: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let replies = exchange(
+        repo,
+        &map,
+        &[
+            json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"locate_error","arguments":{"trace":trace}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"locate_error","arguments":{"path":"Home.cs"}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"locate_error","arguments":{}}}),
+        ],
+    );
+    let result: Value =
+        serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(via_cli, result);
+    assert_eq!(result["locations"].as_array().unwrap().len(), 1);
+    assert_eq!(result["locations"][0]["line"], 2);
+    assert_eq!(result["locations"][0]["steps"], json!(["A1"]));
+    assert!(!result.to_string().contains("private"));
+    for reply in &replies[2..] {
+        assert!(reply["result"]["isError"] == true || reply.get("error").is_some());
+    }
+    assert_eq!(fs::read_to_string(map).unwrap(), doc);
+}
+
+#[test]
+fn self_check_reproduces_broken_trial_requests_in_disposable_copies() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    let map = repo.join("arch-map.json");
+    let sources = [
+        "win/Model/HostClient.cs",
+        "win/MainWindow.Host.cs",
+        "win/Views/GuideView.Actions.cs",
+        "crates/archmap-host/src/calls.rs",
+        "crates/archmap-host/src/dispatch/trial.rs",
+    ];
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for file in sources {
+        let dest = repo.join(file);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::copy(base.join(file), dest).unwrap();
+    }
+    let contents = json!({"schema":2, "project":"Trial", "root":".","stages":[
+        {"id":"A","name":"Desktop","nodes":[{"id":"A1","title":"Trial","what":"Send","code":&sources[..3]}]},
+        {"id":"B","name":"Host","nodes":[{"id":"B1","title":"Trial","what":"Receive","code":&sources[3..]}]}
+    ]}).to_string();
+    fs::write(&map, &contents).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_coevon"))
+            .arg("--map")
+            .arg(&map)
+            .arg("--repo")
+            .arg(repo)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let trial = repo.join(sources[2]);
+    let original = fs::read_to_string(&trial).unwrap();
+    let host = repo.join(sources[0]);
+    let sender = fs::read_to_string(&host).unwrap();
+    for (before, after, code) in [
+        ("@params =", "payload =", "requestEnvelope"),
+        ("id, method,", "id, action = method,", "requestEnvelope"),
+        ("new { id, method,", "new { rid = id, method,", "replyId"),
+        ("new { id, method,", "new { id = 0, method,", "replyId"),
+    ] {
+        let edited = sender.replacen(before, after, 1);
+        assert_ne!(edited, sender);
+        fs::write(&host, edited).unwrap();
+        assert!(run(&["check"]).status.success());
+        let strict = run(&["diagnose", "--strict"]);
+        let report: Value = serde_json::from_slice(&strict.stdout).unwrap();
+        assert_eq!(strict.status.code(), Some(1), "{code} {report}");
+        assert_eq!(report["review"], 1);
+        let finding = &report["entries"][0];
+        assert_eq!(finding["code"], code);
+        assert_eq!(finding["at"]["file"], sources[0]);
+        if code == "replyId" {
+            assert_eq!(finding["receiver"]["file"], sources[0]);
+            assert_ne!(finding["at"]["line"], finding["receiver"]["line"]);
+        } else {
+            assert_eq!(finding["receiver"]["file"], sources[3]);
+            assert_eq!(report["passed"], 0);
+        }
+    }
+    fs::write(&host, &sender).unwrap();
+    for (before, after, code) in [
+        ("prepareTrial", "prepareTrail", "unknownMethod"),
+        ("scope.Files, note", "scope.Files", "missingFields"),
+        (
+            "scope.Files, note",
+            "scope.Files, note = false",
+            "typeMismatch",
+        ),
+        (
+            "scope.Files, note",
+            "scope.Files, note = 1199",
+            "typeMismatch",
+        ),
+        (
+            "scope.Files, note",
+            "scope.Files, note = new { text = note }",
+            "typeMismatch",
+        ),
+        (
+            "scope.Files, note",
+            r#"files = "not-in-report", note"#,
+            "typeMismatch",
+        ),
+        (
+            "scope.Files, note",
+            r#"scope.Files, note, memo = "not-in-report""#,
+            "rejectedFields",
+        ),
+        ("", "", "matched"),
+    ] {
+        let edited = original.replacen(before, after, 1);
+        let ok = code == "matched";
+        assert_eq!(edited == original, ok);
+        fs::write(&trial, &edited).unwrap();
+        let old = run(&["check"]);
+        assert!(
+            old.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&old.stdout),
+            String::from_utf8_lossy(&old.stderr)
+        );
+        let strict = run(&["diagnose", "--strict"]);
+        let report: Value = serde_json::from_slice(&strict.stdout).unwrap();
+        assert_eq!(strict.status.code(), Some(i32::from(!ok)), "{report}");
+        let finding = report["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["caller"] == "StartTrial")
+            .unwrap();
+        assert_eq!(finding["code"], code, "{report}");
+        assert_eq!(finding["at"]["file"], sources[2]);
+        assert_eq!(finding["receiver"]["file"], sources[3]);
+        if code != "unknownMethod" {
+            assert_eq!(finding["schema"]["file"], sources[4]);
+            assert_eq!(finding["handler"]["file"], sources[3]);
+        }
+        if code == "missingFields" {
+            assert_eq!(finding["missing"], json!(["note"]));
+        }
+        if code == "rejectedFields" {
+            assert_eq!(finding["extra"], json!(["memo"]));
+        }
+        if code == "typeMismatch" {
+            let mismatch = &finding["types"][0];
+            match mismatch["field"].as_str() {
+                Some("files") => assert_eq!(mismatch["expected"], "list"),
+                Some("note") => assert_eq!(mismatch["expected"], "text"),
+                _ => panic!("{finding}"),
+            }
+            assert!(!finding.to_string().contains("1199"));
+        }
+        assert!(!report.to_string().contains("not-in-report"));
+        assert_eq!(fs::read_to_string(&trial).unwrap(), edited);
+        assert_eq!(fs::read_to_string(&map).unwrap(), contents);
+    }
 }
 
 #[test]
@@ -471,4 +702,60 @@ fn first_map_for_agents_stays_chinese_with_an_english_interface() {
         .unwrap()
         .starts_with("由代码推出的草图"));
     assert_eq!(map["version"], "草图");
+}
+
+#[test]
+fn signals_mcp_accepts_only_read_only_queries_and_matches_the_cli() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    let map = repo.join("map.json");
+    let doc = json!({"schema":2,"project":"Shop","stages":[{"id":"A","name":"UI","nodes":[
+        {"id":"A1","title":"Submit","what":"Send","code":["app.js:submit"]}
+    ]}]})
+    .to_string();
+    fs::write(&map, &doc).unwrap();
+    fs::write(
+        repo.join("app.js"),
+        "function submit(){ store.amount = 0; throw Error('order declined') }",
+    )
+    .unwrap();
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_coevon"))
+        .arg("--map")
+        .arg(&map)
+        .arg("--repo")
+        .arg(repo)
+        .args(["signals", "--commits", "4"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    cli.stdin
+        .take()
+        .unwrap()
+        .write_all(b"order declined")
+        .unwrap();
+    let out = cli.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["nodes"][0]["steps"], json!(["A1"]));
+    assert_eq!(data["nodes"][0]["events"][0]["key"], "store.amount");
+    assert!(!data.to_string().contains("declined"));
+    let replies = exchange(
+        repo,
+        &map,
+        &[
+            json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"signals","arguments":{"query":"order declined","commits":4}}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"signals","arguments":{"query":"","commits":0}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"signals","arguments":{"query":"","entry":"app.js"}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"signal_probe","arguments":{}}}),
+        ],
+    );
+    let mcp: Value =
+        serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(mcp, data);
+    for reply in &replies[2..] {
+        assert!(reply["result"]["isError"] == true || reply.get("error").is_some());
+    }
+    assert_eq!(fs::read_to_string(map).unwrap(), doc);
 }

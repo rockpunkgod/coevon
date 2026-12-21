@@ -42,11 +42,15 @@ locate 是底层 where；原 coevon where / impact 仍是业务步骤/接口查�
 | SymbolQuery | symbol（全名优先，可按裸名找候选）、可选 file、language、kind、signature_hash |
 | SymbolRef | file、qualified_name、kind、language、可选 signature_hash；provider_id 仅在本快照内有效 |
 | Symbol | SymbolRef + range（start_line/end_line，1-based inclusive，可选列，未知位置不填）、signature_hash/body_hash/hash_version（可为空）、evidence |
-| Relation | from/to（SymbolRef 或明确 unresolved 目标）、kind（calls/references 等）、evidence（compiler/graph/adapter/manual）、certainty（resolved/inferred/unknown）、可选来源文件、行号、说明 |
+| Relation | from/to（SymbolRef 或明确 unresolved 目标）、kind（calls/references 等）、evidence（compiler/graph/adapter/manual）、certainty（resolved/inferred/unknown/unverified）、可选来源文件、行号、说明 |
 | ImpactGraph | seeds、symbols、relations、direction、depth、truncated；只表示指定代码关系的可达范围，不保证运行时或业务影响的完备性 |
 | Capabilities | API/引擎版本、支持语言、支持操作、指纹能力、编译上下文能力、覆盖报告能力；不支持显式返回，不伪造结果 |
 
 direction 为 up/down/both。depth 正整数，默认 3；limit 默认 200（可调，超出返回 truncated）；访问集合防止环导致无限遍历；无精确符号时返回多个候选，不擅自选第一个。返回应按稳定路径和符号身份排序。调用者/被调用者仅一跳，impact 是有界多跳；不能将普通文本命中当作已解析调用。
+
+Rust 适配器核对显式的 `child::function()` 和 `child::Type::method()`。只补标准文件布局下能对应到唯一子模块、定义和行号的直接调用。对特型实现、别名、重定向模块、条件定义和动态分派不补边。补回的关系带有 `evidence=adapter`、`via=rust_module`、调用方文件和首个调用行，仍属静态推断。已保存的关系指纹不包含这类新增边。
+
+只有跨语言名称匹配（`cross_language`）、将同名 Rust 宏看成函数（`rust_macro`）或将方法看成独立函数（`rust_method`）时，对应关系标为 `certainty=unverified`。查询优先返回有依据的调用。待核实项保留在事实结果和函数详情里，不继续展开，不计入首图可达性和调用数。通过 `preview --summary` 可查看各函数的截断、未解析和未核实数量以及示例。
 
 ### 返回、错误和版本
 

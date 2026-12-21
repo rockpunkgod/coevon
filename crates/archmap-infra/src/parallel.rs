@@ -8,11 +8,21 @@ use std::sync::{
 
 /// At most this many threads, so a project being read leaves the rest of the computer usable.
 const MOST_THREADS: usize = 8;
-/// Items are handed out this many at a time: few enough that slow files spread over the threads.
-const BATCH: usize = 16;
-
 /// `work` on every item, on several threads, the results in the order of the items.
 pub fn map<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    batched::<16, _, _>(items, work)
+}
+
+/// AST scans reserve the byte budget in groups of at most 32 or 64 files.
+/// Give workers one file at a time so one large source doesn't stall a batch.
+pub(crate) fn parse<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    batched::<1, _, _>(items, work)
+}
+
+fn batched<const BATCH: usize, T: Sync, R: Send>(
+    items: &[T],
+    work: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
     let threads = std::thread::available_parallelism()
         .map_or(1, |n| n.get())
         .min(MOST_THREADS)
@@ -57,5 +67,6 @@ mod tests {
         assert_eq!(doubled, items.iter().map(|n| n * 2).collect::<Vec<_>>());
         assert_eq!(super::map(&[] as &[u32], |n| *n), Vec::<u32>::new());
         assert_eq!(super::map(&[7], |n| n + 1), [8]);
+        assert_eq!(super::parse(&items[..32], |n| n * 2), doubled[..32]);
     }
 }

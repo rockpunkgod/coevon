@@ -154,68 +154,83 @@ pub(super) fn is_test_function(f: &Function) -> bool {
         .any(|p| p == "tests" || p == "test" || p.starts_with("test_"))
 }
 
-/// The keys of the definitions in one file that are tests by how they are written: right under a test attribute
-/// (`#[test]`, `[Fact]`, `@Test` …), or inside a Rust `#[cfg(test)]` module (where Rust's tests usually live).
+/// Name rules shared by the first map and the desktop drill.
+pub fn named_test(f: &Function) -> bool {
+    is_test_function(f) || set_aside(&f.file) == Some("测试")
+}
+
+/// Inline Rust test modules in a source file. Reuse their spans for all
+/// functions in the layer instead of scanning the file per function.
+#[derive(Default)]
+pub struct TestLocations(Vec<(usize, usize)>);
+
+impl TestLocations {
+    pub fn new(file: &str, text: &str) -> Self {
+        if !file.ends_with(".rs") || !text.contains("cfg") || !text.contains("test") {
+            return Self::default();
+        }
+        let mut parser = tree_sitter::Parser::new();
+        if parser
+            .set_language(&tree_sitter_rust::LANGUAGE.into())
+            .is_err()
+        {
+            return Self::default();
+        }
+        let Some(tree) = parser.parse(text, None) else {
+            return Self::default();
+        };
+        let mut spans = Vec::new();
+        let mut stack = vec![tree.root_node()];
+        while let Some(scope) = stack.pop() {
+            let mut test = false;
+            for item in scope.named_children(&mut scope.walk()) {
+                if item.is_extra() {
+                    continue;
+                }
+                if item.kind() == "attribute_item" {
+                    let attr: String = text[item.byte_range()].split_whitespace().collect();
+                    test |= attr == "#[cfg(test)]";
+                    continue;
+                }
+                if item.kind() == "mod_item" && !item.has_error() {
+                    if let Some(body) = item.child_by_field_name("body") {
+                        if test {
+                            spans
+                                .push((body.start_position().row + 1, body.end_position().row + 1));
+                        } else {
+                            stack.push(body);
+                        }
+                    }
+                }
+                test = false;
+            }
+        }
+        Self(spans)
+    }
+
+    pub fn contains(&self, lines: &[impl AsRef<str>], line: u64) -> bool {
+        let at = line as usize;
+        self.0.iter().any(|&(from, to)| from <= at && at <= to) || test_marked(lines, at)
+    }
+}
+
+/// Resolve test markers once per file, including helpers inside test-only modules.
 pub(super) fn tests_in(file: &str, text: &str, definitions: &[&Function]) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
-    let modules = if file.ends_with(".rs") {
-        test_modules(&lines)
-    } else {
-        Vec::new()
-    };
+    let tests = TestLocations::new(file, text);
     definitions
         .iter()
-        .filter(|f| {
-            let at = f.line as usize;
-            let in_module = modules.iter().any(|(from, to)| *from < at && at <= *to);
-            in_module || test_marked(&lines, at)
-        })
+        .filter(|f| tests.contains(&lines, f.line))
         .map(|f| f.key.clone())
         .collect()
 }
 
-/// The lines (1-based, first and last) of each `#[cfg(test)] mod name { … }` in a Rust file, by its braces. A module
-/// declared with `mod name;` lives in another file and is no range here.
-fn test_modules(lines: &[&str]) -> Vec<(usize, usize)> {
-    let mut out = Vec::new();
-    for (i, line) in lines.iter().enumerate() {
-        if !line.trim_start().starts_with("#[cfg(test)]") {
-            continue;
-        }
-        let Some(head) = (i + 1..lines.len().min(i + 4)).find(|&k| {
-            let t = lines[k].trim_start();
-            (t.starts_with("mod ") || t.starts_with("pub mod ") || t.starts_with("pub(crate) mod "))
-                && !t.ends_with(';')
-        }) else {
-            continue;
-        };
-        let mut depth = 0i64;
-        let mut opened = false;
-        for (k, l) in lines.iter().enumerate().skip(head) {
-            for c in l.chars() {
-                match c {
-                    '{' => {
-                        depth += 1;
-                        opened = true;
-                    }
-                    '}' => depth -= 1,
-                    _ => {}
-                }
-            }
-            if opened && depth <= 0 {
-                out.push((head + 1, k + 1));
-                break;
-            }
-        }
-    }
-    out
-}
-
 /// Whether a definition is marked as a test: on its own first line, or on the lines right above it, going up only through
 /// attributes, comments and blank lines (`#[test]`, `[Fact]`, `@Test`, `@pytest.mark…`).
-fn test_marked(lines: &[&str], at: usize) -> bool {
-    const MARKS: [&str; 12] = [
+fn test_marked(lines: &[impl AsRef<str>], at: usize) -> bool {
+    const MARKS: &[&str] = &[
         "#[test",
+        "#[cfg(test)",
         "#[tokio::test",
         "#[rstest",
         "#[test_case",
@@ -224,16 +239,34 @@ fn test_marked(lines: &[&str], at: usize) -> bool {
         "[Fact",
         "[Theory",
         "[Test",
+        "[TestCase",
         "[TestMethod",
         "@Test",
         "@pytest",
     ];
-    let marked = |l: &str| MARKS.iter().any(|m| l.trim_start().starts_with(m));
-    if at == 0 || lines.get(at - 1).is_some_and(|l| marked(l)) {
-        return at != 0;
+    let marked = |l: &str| {
+        MARKS.iter().any(|m| {
+            l.trim_start()
+                .strip_prefix(m)
+                .is_some_and(|tail| !tail.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+        })
+    };
+    if at == 0 || at > lines.len() {
+        return false;
+    }
+    if marked(lines[at - 1].as_ref()) {
+        return true;
     }
     for k in (0..at - 1).rev() {
-        let t = lines[k].trim();
+        let t = lines[k].as_ref().trim();
+        // An attribute on the same line as the previous declaration is spent.
+        if (t.starts_with("#[") || t.starts_with('['))
+            && t.rsplit_once(']').is_some_and(|(_, tail)| {
+                !tail.trim().is_empty() && !tail.trim_start().starts_with("//")
+            })
+        {
+            return false;
+        }
         if marked(t) {
             return true;
         }
@@ -328,7 +361,8 @@ mod tests {
     fn a_test_module_is_bounded_by_its_braces_and_a_declared_one_is_elsewhere() {
         let text = "#[cfg(test)]\nmod tests;\n\npub fn real() {}\n\n#[test]\nfn t() {}\npub fn after() {}\n\n#[cfg(test)]\nmod inner {\n    fn helper() {}\n}\n\npub fn last() {}\n";
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(test_modules(&lines), [(11, 13)]);
+        assert_eq!(TestLocations::new("src/lib.rs", text).0, [(11, 13)]);
+        assert!(!test_marked(&lines, 200), "stale definition line");
         // Line numbers of each function, 1-based.
         assert!(!test_marked(&lines, 4), "real");
         assert!(test_marked(&lines, 7), "t");
@@ -337,5 +371,34 @@ mod tests {
             "after, right below a one-line test"
         );
         assert!(!test_marked(&lines, 15), "last");
+    }
+
+    #[test]
+    fn inline_test_markers_cannot_consume_neighbouring_production_functions() {
+        let text = r#"#[cfg(test)]
+mod helpers;
+mod production {
+    fn real() {}
+}
+#[cfg(test)] mod specs {
+    fn first() { let _ = "}"; }
+    fn second() {}
+}
+#[test] fn one() {}
+fn after() {}
+#[test_support]
+fn not_a_test() {}"#;
+        let tests = TestLocations::new("src/lib.rs", text);
+        let lines = text.lines().collect::<Vec<_>>();
+        for line in [7, 8, 10] {
+            assert!(tests.contains(&lines, line), "{line}");
+        }
+        for line in [0, 4, 11, 13, 1000] {
+            assert!(!tests.contains(&lines, line), "{line}");
+        }
+        assert!(!test_marked(
+            &["[Fact] void Example() {}", "void Real() {}"],
+            2
+        ));
     }
 }

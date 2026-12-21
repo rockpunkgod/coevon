@@ -12,6 +12,20 @@ pub fn first_map(
     root: Option<PathBuf>,
     out: Option<PathBuf>,
 ) -> Result<(), String> {
+    let text = first_map_text(repo, root)?;
+    match out {
+        Some(out) => super::publishing::scoped_write(&out, true, text.as_bytes()),
+        None => {
+            println!("{text}");
+            Ok(())
+        }
+    }
+}
+
+pub(super) fn first_map_text(
+    repo: Option<PathBuf>,
+    root: Option<PathBuf>,
+) -> Result<String, String> {
     let task = std::env::var_os("ARCHMAP_TASK_REPO").map(PathBuf::from);
     let base = repo
         .as_deref()
@@ -64,14 +78,7 @@ pub fn first_map(
             started.elapsed().as_secs_f64()
         );
     }
-    let text = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
-    match out {
-        Some(out) => super::publishing::scoped_write(&out, true, text.as_bytes()),
-        None => {
-            println!("{text}");
-            Ok(())
-        }
-    }
+    serde_json::to_string_pretty(&map).map_err(|e| e.to_string())
 }
 
 pub fn run(

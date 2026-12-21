@@ -37,7 +37,7 @@ public sealed partial class GuideView
 
     async Task AddFeature(MapData map, Guide data, int i)
     {
-        if (map != project || data != guide || data.Groups[i].ReadOnlyFile is not { } file) return;
+        if (map != project || data != guide || data.Groups[i].EvidenceOnly || data.Groups[i].ReadOnlyFile is not { } file) return;
         var p = BoundProject();
         if (p == null) { shell.ShowMessage(Tr.T("guide-stale")); return; }
         if (shell.Host.Get<ReviewState>("review") != null || shell.Host.Get<TodoState>("todos")?.Preparing == true)

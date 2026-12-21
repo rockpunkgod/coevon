@@ -25,6 +25,8 @@ fn relationship_digest(index: &Index, s: &Value) -> Option<String> {
     let mut rows = result["relations"]
         .as_array()?
         .iter()
+        // Adding inferred Rust calls must not invalidate existing relation fingerprints.
+        .filter(|r| r["via"] != "rust_module")
         .map(|r| json!([ident(&r["from"]), ident(&r["to"])]))
         .collect::<Vec<_>>();
     rows.sort_by_cached_key(crate::evidence::packed);

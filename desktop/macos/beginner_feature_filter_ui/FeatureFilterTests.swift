@@ -104,13 +104,32 @@ private final class FilterUI {
 
         // Select the evidence-only card's row (not its disabled grant); never invoke Add to Map.
         try filter("src/app/help/page.tsx", count: 1)
-        let rows = window.tables.matching(identifier: "GuideCards").element.tableRows
-            .containing(.button, identifier: "GuideSelect-file:" + help)
-        try wait("one view-only native row") {
-            let viewOnly = self.grant(help)
-            return rows.count == 1 && viewOnly.exists && !viewOnly.isEnabled && self.usable(rows.element)
+        let table = window.tables.matching(identifier: "GuideCards").element
+        let helpID = "GuideSelect-file:" + help
+        let grants = table.buttons.matching(identifier: helpID)
+        try wait("one disabled Help permission in the single result") {
+            guard grants.count == 1 else { return false }
+            let offer = grants.element
+            return !offer.isEnabled && (offer.title == "Read only" || offer.label.hasSuffix(": Read only"))
         }
-        rows.element.click()
+        let rows = table.tableRows.containing(.button, identifier: helpID)
+        let label = grants.element.label, suffix = ": Read only"
+        let title = label.hasSuffix(suffix) ? String(label.dropLast(suffix.count)) : ""
+        let labels = table.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", title, title))
+        var activation: XCUIElement?
+        try wait("an exact hittable Help row or its bound title, not the disabled button") {
+            // Rows/text need not expose AXEnabled. Prefer the uniquely bound row;
+            // otherwise use only the exact visible title of this same offer.
+            let n = rows.count
+            guard n <= 1 else { return false }
+            if n == 1 && rows.element.isHittable { activation = rows.element; return true }
+            if !title.isEmpty && labels.count == 1 && labels.element.isHittable {
+                activation = labels.element
+                return true
+            }
+            return false
+        }
+        try XCTUnwrap(activation).click()
         try click(button("GuideEvidence"), "the evidence tab")
         try wait("the help file and its Add to Map action") {
             self.text("GuideInspector").contains("src/app/help/page.tsx") && self.usable(self.button("GuidePin"))

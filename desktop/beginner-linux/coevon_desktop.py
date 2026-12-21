@@ -847,7 +847,7 @@ class Window(Gtk.ApplicationWindow):
         dialog.set_default_size(690, 520)
         dialog.add_button("Close", Gtk.ResponseType.CLOSE)
         g = guide.groups[i]
-        if g.read_only_file and self.can_edit_map() and not self.host_busy():
+        if self.can_add_feature(guide, i):
             dialog.add_button("Add to map…", Gtk.ResponseType.APPLY)
         dialog.set_default_response(Gtk.ResponseType.CLOSE)
         box = padded(column())
@@ -997,6 +997,8 @@ class Window(Gtk.ApplicationWindow):
                 report.extend(("", "Shared files stay locked:", *s.shared))
             if s.affected:
                 report.extend(("", "Possible impact · not granted:", *(self.guide.names[i] for i in s.affected)))
+            if s.affected_limited:
+                report.extend(("", "Impact list is incomplete. Additional features may be affected."))
             if s.empty_group:
                 report.extend(("", "At least one selected feature has no unshared files."))
             self.scope_label.set_text("\n".join(report))
@@ -1125,12 +1127,14 @@ class Window(Gtk.ApplicationWindow):
 
         self.request("setExtension", {"name": "strict", "on": True}, enabled)
 
+    def can_add_feature(self, guide, i):
+        return (self.alive and guide is self.guide and self.bound() and self.can_edit_map()
+                and not self.host_busy() and guide.groups[i].pinnable)
+
     def add_feature(self, guide, i):
-        if guide is not self.guide or not self.bound() or not self.can_edit_map() or self.host_busy():
+        if not self.can_add_feature(guide, i):
             return
         group = guide.groups[i]
-        if not group.read_only_file:
-            return
         dialog = Gtk.Dialog(title="Add one file to the map", transient_for=self, modal=True)
         dialog.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Update map", Gtk.ResponseType.APPLY)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
@@ -1152,10 +1156,7 @@ class Window(Gtk.ApplicationWindow):
         response = dialog.run()
         chosen_name = name.get_text().strip()
         dialog.destroy()
-        if (
-            response != Gtk.ResponseType.APPLY or not chosen_name or guide is not self.guide
-            or not self.bound() or not self.can_edit_map() or self.host_busy()
-        ):
+        if response != Gtk.ResponseType.APPLY or not chosen_name or not self.can_add_feature(guide, i):
             return
         self.operation = ("map_write",)
         self.update_actions()

@@ -7,11 +7,11 @@
 ### A shared world for human and AI — pioneering **Shared Model Interaction (SMI)**, starting with software engineering.
 
 *Understand together. Create together. Evolve together.*  
-**Coevon for Engineering (v1.1)** is a local-first codebase architecture navigator & AI engineering workbench — built for scaling Vibe Coding projects into real repos and for professional engineers reading, editing, and reviewing large codebases. Generate a drillable architecture map in **2.8 s with zero LLM calls**, trace blast radius to exact functions and source lines, hand scoped change orders to any coding agent (Cursor / Claude Code / Codex), or enable strict isolated Git worktrees with independent read-only review and explicit fast-forward merge.
+**Coevon for Engineering (v1.1)** is a local-first codebase architecture navigator & AI engineering workbench for **Windows, macOS, and Linux** — built for scaling Vibe Coding projects into real repos and for professional engineers reading, editing, and reviewing large codebases. Generate a drillable architecture map in **2.8 s with zero LLM calls** (verified up to the **96,080-file Linux kernel**), trace blast radius to exact functions and source lines, run generated C/C++/Rust boundary tests, hand scoped change orders to any coding agent (Cursor / Claude Code / Codex) via MCP, or enable isolated Git worktrees with independent read-only review and explicit fast-forward merge.
 
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Rust%20CLI-0078D6?style=flat-square&logo=windows)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon#one-line-install-macos-linux-windows)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
@@ -24,15 +24,21 @@
 
 https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
-> **Try it in 60 seconds:** [Download Windows x64 v1.1.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0) (zero prerequisites) · [Live Demo: Coevon](https://rockpunkgod.github.io/coevon/) · [Live Demo: Full Linux Kernel (96k files)](https://rockpunkgod.github.io/coevon/linux/) · [Live Demo: Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [Jump to Quick Start](#-quick-start)
+> **Try it in 60 seconds:** [One-line install (macOS / Linux / Windows)](#one-line-install-macos-linux-windows) · [Download Windows x64 v1.1.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0) · [Live Demo: Coevon](https://rockpunkgod.github.io/coevon/) · [Live Demo: Full Linux Kernel (96k files)](https://rockpunkgod.github.io/coevon/linux/) · [Live Demo: Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
 ---
 
-## Start with a feature (development preview)
+## Start with a feature (Windows development preview)
 
-On Windows, new projects with a map open on the **Feature map**. Select the orders API to see which pages might need a check. Review the allowed files before creating a trial copy. The task report calls out changes outside that scope, distinguishes test results from the author's description and suggests a manual check. Open **Details** for the underlying code and diff.
+New projects open on the **Feature map**. Select the orders API to see which pages might need a check. Review the allowed files before creating a trial copy. The task report calls out changes outside that scope, distinguishes test results from the author's description and suggests a manual check. Open **Details** for the underlying code and diff.
 
-Build this branch to try the preview. [See the walkthrough, undo behavior and read-only editor setup](docs/feature-map.md).
+**Project check** compares web requests with local routes, checks C# desktop requests against Rust field names and types where the values are explicit, and finds broken or missing Fluent translations. Expand a finding to see the source locations. In Coevon's own map, search for `prepareTrial` to see how the desktop passes a trial to the host.
+
+If the problem only appears at runtime, choose **Locate error** in **Project check**. Paste the stack frames to find matching lines in the current checkout and the steps that reference those files. This lookup runs locally.
+
+Build this branch to try the preview. In **Connect AI tools**, add project instructions or preview the changes with `coevon init --agents --preview`. Start with `coevon entry`, check nearby dependencies with `coevon blast <ID>`, then read only the lines you need with `coevon slice path:15-35`. Run `coevon index` after edits. [See the walkthrough, optional edit checks and compact MCP setup](docs/feature-map.md#连接编辑器).
+
+Open **Investigate** to trace a stack, URL or button label, inspect shared state and Git co-changes, or sample runtime values. On Windows, Shift-drag over a chain and choose **Boundary tests**. Coevon tests Python, Node.js, C/C++ and Rust functions in temporary Git worktrees. It checks signed values, overflow and division by zero, including Linux IIO rescale arithmetic. It shows each failure's input, expected and actual result on the map. No reproduction script is required. [See the CLI and MCP examples](docs/signals.md#cli-and-read-only-mcp).
 
 For macOS (AppKit) and Linux (GTK 3), see the [native Feature Map preview](packaging/unix/BEGINNER.md) and [desktop acceptance and packaging criteria](docs/coevon-native-desktop.md). These are development builds, not stable desktop releases. The Unix preview does not establish provider confinement or enable automated implementation or review.
 

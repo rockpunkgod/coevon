@@ -8,6 +8,7 @@ fn request(clients: &[Choice]) -> Request {
     Request {
         agent: None,
         read_only: false,
+        compact: false,
         client: clients.to_vec(),
         print: false,
         yes: false,

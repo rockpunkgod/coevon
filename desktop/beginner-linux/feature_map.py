@@ -33,6 +33,13 @@ def natural(raw):
     return raw
 
 
+def projection_flag(group, key):
+    value = group.get(key, False)  # Older hosts omit these optional flags.
+    if type(value) is not bool:
+        raise ValueError(f"Invalid {key} feature flag")
+    return value
+
+
 def path_parts(file):
     if (
         not file or "\\" in file or ":" in file or "\0" in file
@@ -107,10 +114,16 @@ class Group:
     affected: frozenset
     topic: str
     read_only_file: str | None
+    evidence_only: bool
+    affected_limited: bool
 
     @property
     def grantable(self):
-        return not self.read_only_file and bool(self.ids and self.files)
+        return not self.evidence_only and not self.read_only_file and bool(self.ids and self.files)
+
+    @property
+    def pinnable(self):
+        return bool(self.read_only_file and not self.evidence_only)
 
 
 @dataclass(frozen=True)
@@ -120,6 +133,7 @@ class Scope:
     shared: tuple
     locked_by: tuple
     affected: tuple
+    affected_limited: bool
     empty_group: bool
 
 
@@ -181,11 +195,14 @@ class Guide:
                 ),
                 indexed_set(g.get("affected")), string_value(g.get("topic")),
                 None if g.get("readOnlyFile") is None else source_path(g["readOnlyFile"]),
+                projection_flag(g, "evidenceOnly"), projection_flag(g, "affectedLimited"),
             )
             for g in map(object_value, rows)
         )
         if len({g.id for g in self.groups}) != len(self.groups) or any(
-            not g.id or "" in g.files or (g.read_only_file is not None and (not g.read_only_file or g.files))
+            not g.id or "" in g.files
+            or (g.read_only_file is not None and (not g.read_only_file or g.files))
+            or (g.evidence_only and (not g.read_only_file or g.ids))
             for g in self.groups
         ):
             raise ValueError("Invalid or ambiguous feature identity or file scope")
@@ -254,7 +271,8 @@ class Guide:
         group = self.groups[number]
         rows = []
         if group.read_only_file:
-            rows.append(("Not mapped yet · view only", (Location(group.read_only_file, 0),)))
+            heading = "Evidence only · cannot add to map" if group.evidence_only else "Not mapped yet · view only"
+            rows.append((heading, (Location(group.read_only_file, 0),)))
         for route in group.routes:
             rows.append((route.label, (route.location,)))
         for edge in self.evidence_links[number]:
@@ -305,6 +323,7 @@ class Guide:
         return Scope(
             tuple(self.groups[i].id for i in chosen), tuple(sorted(files - locked_files)),
             tuple(sorted(files & locked_files)), tuple(sorted(locked_by)), tuple(sorted(affected)),
+            any(self.groups[i].affected_limited for i in chosen),
             any(self.groups[i].files <= locked_files for i in chosen),
         )
 

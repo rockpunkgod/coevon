@@ -110,6 +110,9 @@ impl Index {
         let graph = self.calls()?;
         let (mut callers, mut callees) = (BTreeSet::new(), BTreeSet::new());
         for &i in graph.incident.get(key).into_iter().flatten() {
+            if graph.unverified.contains_key(&i) {
+                continue;
+            }
             let (a, b) = &graph.edges[i];
             if a == key {
                 callees.insert(b.as_str());
@@ -139,18 +142,22 @@ impl Index {
         Ok(out)
     }
 
-    /// Every call from one definition of this project to another, by their keys, each once. Calls to itself and to
-    /// anything outside the project are left out.
+    /// Calls eligible for the first map. Omit self calls, outside definitions
+    /// and unverified name matches.
     pub fn call_pairs(&self) -> Result<Vec<(String, String)>, String> {
         let symbols = self.entities()?;
         let graph = self.calls()?;
         let pairs: BTreeSet<(&str, &str)> = graph
             .edges
             .iter()
-            .filter(|(a, b)| {
-                a != b && symbols.by_id.contains_key(a) && symbols.by_id.contains_key(b)
+            .enumerate()
+            .filter(|(i, (a, b))| {
+                a != b
+                    && symbols.by_id.contains_key(a)
+                    && symbols.by_id.contains_key(b)
+                    && !graph.unverified.contains_key(i)
             })
-            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .map(|(_, (a, b))| (a.as_str(), b.as_str()))
             .collect();
         Ok(pairs
             .into_iter()
@@ -168,7 +175,7 @@ impl Index {
             .flatten()
             .filter(|&&i| {
                 let (a, b) = &graph.edges[i];
-                b == key && a != key
+                b == key && a != key && !graph.unverified.contains_key(&i)
             })
             .count())
     }

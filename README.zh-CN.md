@@ -7,11 +7,11 @@
 ### 一个属于人类与 AI 的共享世界 —— 探索 **Shared Model Interaction（共享认知式交互，SMI）**，从软件工程出发
 
 *Understand together. Create together. Evolve together. · 共同理解，共同创造，共同演进。*  
-**Coevon for Engineering（v1.1）** 是本地优先的代码架构导航与 AI 协同工作台，兼顾从 Vibe Coding 玩具项目迈向真实大项目的开发者，以及日常读陌生仓库、写代码、审 PR 的专业程序员：**2.8 秒零模型出图**，从全图一路下钻到函数与源码、实时追踪改动影响面；一键给任意 Agent（Cursor / Claude Code / Codex）复制带【范围】的改动单，或按需开启独立 Git Worktree + 只读交叉验收 + 显式快进合入。
+**Coevon for Engineering（v1.1）** 是支持 **Windows / macOS / Linux** 的本地优先代码架构导航与 AI 协同工作台，兼顾从 Vibe Coding 玩具项目迈向真实大项目的开发者，以及日常读陌生仓库、写代码、审 PR 的专业程序员：**2.8 秒零模型出图**（实测可离线映射 **96,080 文件的 Linux 内核**），从全图一路下钻到函数与源码、实时追踪影响面并运行 C/C++/Rust 边界测试；通过 MCP 给任意 Agent（Cursor / Claude Code / Codex）复制带【范围】的改动单，或按需开启独立 Git Worktree + 只读交叉验收 + 显式快进合入。
 
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Rust%20CLI-0078D6?style=flat-square&logo=windows)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon/blob/main/README.zh-CN.md#一行安装macoslinuxwindows)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
@@ -24,15 +24,21 @@
 
 https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 
-> **60 秒快速体验：** [下载 Windows x64 v1.1.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)（零环境依赖） · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [直达快速上手](#-快速体验)
+> **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 Windows x64 v1.1.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
 ---
 
-## 从功能开始看项目（开发预览）
+## 从功能开始看项目（Windows 开发预览）
 
-Windows 上首次打开已有地图的项目，默认显示**功能地图**。点亮“订单接口”，就能看到结账页面、支付等可能需要一起检查的地方。其余功能保持锁定。点击**试运行**先看范围，确认后才创建副本。验收单会说明有无越界、哪些测试通过、还要手动检查什么。**查看详情**可追到原始代码和差异。
+新项目默认打开**功能地图**。点亮“订单接口”，就能看到结账页面、支付等可能需要一起检查的地方。其余功能保持锁定。点击**试运行**先看范围，确认后才创建副本。验收单会说明有无越界、哪些测试通过、还要手动检查什么。**查看详情**可追到原始代码和差异。
 
-这项功能需要从当前分支构建。[查看操作示例、撤销规则和只读编辑器接入](docs/feature-map.md)。
+点**项目自检**，可以核对网页请求和接口、桌面请求的字段和能确定的类型，还能发现界面翻译里的语法错误、漏译和占位符差异。展开结果可查看源码位置。在 Coevon 自己的地图里搜索 `prepareTrial` 就能看到试运行的交接过程。
+
+只在运行时出错？点**项目自检 → 定位报错**，粘贴报错中带文件名和行号的部分。Coevon 会在本机查找对应代码，列出哪些功能引用了这些文件。
+
+这项功能需要从当前分支构建。在**连接 AI 工具**里添加项目指引，或用 `coevon init --agents --preview` 预览。先用 `coevon entry` 找入口，再用 `coevon blast <编号>` 查影响，最后用 `coevon slice 路径:15-35` 读相关行。改完用 `coevon index` 更新索引。[查看用法、编辑范围和精简 MCP 接入](docs/feature-map.md#连接编辑器)。
+
+在全图打开**排障**，从调用栈、接口地址或按钮文案追到读写点，查看 Git 共变提示和运行时采样。Windows 上按住 Shift 框选链路，点**边界测试**，即可在临时 Git 工作树里生成并运行用例。支持 Python、Node.js、C/C++ 和 Rust，可检查 Linux IIO 换算中的负数、符号翻转、整数溢出和除零。失败节点会显示输入、预期值和实际值，跑完自动清理，无需手写复现脚本。[查看排障示例](docs/signals.md)。
 
 macOS（AppKit）和 Linux（GTK 3）可参考[原生功能地图预览](packaging/unix/BEGINNER.md)及[桌面验收与打包标准](docs/coevon-native-desktop.md)从源码构建。这些是开发预览，不是稳定发行版。Unix 预览不能证明执行隔离，自动实施和自动验收仍未启用。
 

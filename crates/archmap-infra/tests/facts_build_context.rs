@@ -59,17 +59,31 @@ fn standalone_sources_keep_a_scoped_snapshot_without_git() {
     fs::create_dir(&source).unwrap();
     let file = source.join("unit.c");
     fs::write(&file, "int sample(void){return 3;}\n").unwrap();
-    let index = Index::refresh(
-        &Index::installed(),
-        &Workspace {
-            repo: repo.clone(),
-            source,
-        },
-    )
-    .unwrap();
+    fs::write(source.join("en.ftl"), "pay = Pay\n").unwrap();
+    fs::write(source.join("fr.ftl"), "pay = {\n").unwrap();
+    fs::write(repo.join("outside.ftl"), "pay = {\n").unwrap();
+    fs::create_dir(source.join("tests")).unwrap();
+    fs::write(source.join("tests/sample.ftl"), "pay = {\n").unwrap();
+    let ws = Workspace {
+        repo: repo.clone(),
+        source,
+    };
+    let index = Index::refresh(&Index::installed(), &ws).unwrap();
     assert_eq!(index.snapshot().commit, None);
     assert_eq!(index.snapshot().root, "nested");
     assert!(index.includes("nested/unit.c"));
+    let map = archmap_infra::first_map::from_index(&repo, "App", "en", &index, &|_| {}).unwrap();
+    assert_eq!(map["draft"]["coverage"]["files"], 1);
+    assert_eq!(
+        map["guideSources"]["files"],
+        serde_json::json!(["en.ftl", "fr.ftl"])
+    );
+    let doc = serde_json::from_value(map).unwrap();
+    let guide = archmap_infra::guide::overview(&doc, &ws).unwrap();
+    let d = &guide["diagnostics"];
+    assert_eq!(d["translationFiles"], 2);
+    assert_eq!(d["errors"], 1);
+    assert_eq!(d["entries"][0]["at"]["file"], "nested/fr.ftl");
     let query = SymbolQuery {
         symbol: Some("sample".into()),
         ..Default::default()

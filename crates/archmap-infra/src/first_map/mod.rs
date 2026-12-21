@@ -35,7 +35,7 @@ mod words;
 use words::Words;
 pub use words::{is_nothing_to_draw, is_own_reason, nothing_to_draw, reviewed};
 
-pub use aside::set_aside;
+pub use aside::{named_test, set_aside, TestLocations};
 pub use input::{At, Found, Handoff, Input, Registration, RegistrationSite};
 pub use names::short;
 
@@ -180,6 +180,17 @@ fn from_index_scanned(
     crate::timings::mark("check");
     let mut map = settle::settle(map, checkout, &source, &Words::new(lang))?;
     coverage::attach(&mut map, &code, assigned);
+    // Fluent resources belong to diagnostics, never to the denominator of
+    // function coverage. Keep only files in this exact source snapshot.
+    let mut evidence = input.source_files;
+    evidence.extend(
+        index
+            .files()
+            .filter(|f| f.ends_with(".ftl"))
+            .map(|f| crate::map_code::in_map(&snapshot.root, f))
+            .filter(|f| aside::why(f, &input.others).is_none()),
+    );
+    crate::guide::remember(&mut map, &evidence, &source, checkout);
     // Files the code reader crashed on were left out; the draft names them.
     let unreadable = index.unreadable();
     if !unreadable.is_empty() {

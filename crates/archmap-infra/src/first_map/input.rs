@@ -52,7 +52,7 @@ pub struct Input {
     pub definitions: Vec<Function>,
     /// Calls between definitions, by their keys.
     pub calls: Vec<(String, String)>,
-    /// The subset of calls recovered inside C bodies. They enrich descriptions
+    /// Direct calls recovered from C and Rust syntax. They enrich descriptions
     /// and drill results while the original calls continue to determine the map layout.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub adapter_calls: BTreeSet<(String, String)>,

@@ -1141,6 +1141,32 @@ fn picking_a_project_reuses_its_map_and_failed_reads_keep_the_current_project() 
 }
 
 #[test]
+fn missing_reader_does_not_create_a_map_repair_task() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    let map = project(&root);
+    let mut doc: Value = serde_json::from_slice(&fs::read(&map).unwrap()).unwrap();
+    for (i, name) in ["a", "b"].iter().enumerate() {
+        doc["stages"][0]["nodes"][i]["anchors"] = json!([{
+            "id":"a1","file":format!("src/{name}.py"),"kind":"symbol","symbol":name
+        }]);
+    }
+    fs::write(&map, doc.to_string()).unwrap();
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("absent.exe"))]);
+    host.call("openProject", json!({"map":map})).unwrap();
+    let state = &host.state["project"]["mapState"];
+    assert_eq!(state["checkIncomplete"], true);
+    assert_eq!(state["problems"], 0);
+    let before = host.state["todos"].clone();
+    assert!(
+        host.call("fixMap", json!({}))
+            .unwrap_err()
+            .contains("未能完成地图核对")
+    );
+    assert_eq!(host.state["todos"], before);
+}
+
+#[test]
 fn fix_map_uses_current_code_and_keeps_its_step_scope_across_reopen() {
     let tmp = tempfile::tempdir().unwrap();
     let root = dunce(tmp.path());

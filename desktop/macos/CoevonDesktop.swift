@@ -1365,7 +1365,16 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 let impact = map.affected(by: chosen)
                 let selected = map.groups.indices.filter { chosen.contains(map.groups[$0].id) }
                 text = "Allowed features\n" + selected.map { "  " + names[$0] }.joined(separator: "\n")
-                text += "\n\nPossible effects · no permission change\n" + (impact.isEmpty ? "  No effects were identified." : impact.map { "  " + names[$0] }.joined(separator: "\n"))
+                let partial = map.affectedIsLimited(by: chosen)
+                text += "\n\nPossible effects · no permission change"
+                if !impact.isEmpty {
+                    text += "\n" + impact.map { "  " + names[$0] }.joined(separator: "\n")
+                } else if !partial {
+                    text += "\n  No effects were identified."
+                }
+                if partial {
+                    text += "\n  This list is incomplete; other features may be affected."
+                }
                 text += "\n\nAllowed files (\(scope.files.count))\n" + (scope.files.isEmpty ? "  None." : scope.files.map { "  " + $0 }.joined(separator: "\n"))
                 if !scope.lockedFiles.isEmpty {
                     text += "\n\nShared files still locked\n" + scope.lockedFiles.map { "  " + $0 }.joined(separator: "\n")
@@ -1400,7 +1409,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             let note = "Paths and positive line numbers are relative to the repository. Static discovery may miss dynamic paths or external systems."
             setReport("Evidence · \(names[i])", ([note] + (facts.isEmpty ? ["No relationship locations were recorded."] : facts) + group.files)
                 .joined(separator: "\n\n"))
-            if mayEditMap && group.readOnlyFile != nil {
+            if mayEditMap && group.pinnableFile != nil {
                 addControl("Add to Map…", id: "GuidePin", enabled: !actionPending && review == nil && !preparing && !options.smoke) { [weak self] in
                     self?.addFeature(i)
                 }
@@ -1583,19 +1592,21 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
 
     private func addFeature(_ i: Int) {
         guard mayEditMap, let bound = project, let map = map, map.revision == bound.revision, map.groups.indices.contains(i),
-              let file = map.groups[i].readOnlyFile, !actionPending, !preparing, review == nil else { return }
+              let file = map.groups[i].pinnableFile, !actionPending, !preparing, review == nil else { return }
+        let card = map.groups[i]
         let alert = NSAlert()
         alert.messageText = "Add this file to the map?"
         alert.informativeText = "\(file)\n\nThis updates \(bound.map), resets selection, and does not make a Git commit or unlock the file."
-        let name = NSTextField(string: map.groups[i].name)
+        let name = NSTextField(string: card.name)
         name.frame = NSRect(x: 0, y: 0, width: 360, height: 26)
         alert.accessoryView = name
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Add to Map")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self = self, response == .alertSecondButtonReturn,
-                  self.mayEditMap, self.project == bound, self.map?.groups.indices.contains(i) == true,
-                  self.map?.groups[i].readOnlyFile == file, !self.actionPending, !self.preparing, self.review == nil else { return }
+                  self.mayEditMap, self.project == bound, let current = self.map, current.revision == bound.revision,
+                  current.groups.indices.contains(i), current.groups[i].id == card.id,
+                  current.groups[i].pinnableFile == file, !self.actionPending, !self.preparing, self.review == nil else { return }
             let title = name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty, title.unicodeScalars.count <= 160 else {
                 self.setStatus("Enter a feature name from 1 to 160 characters.")

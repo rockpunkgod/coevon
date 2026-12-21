@@ -40,6 +40,9 @@ fn read(repo: &Path) -> State {
             "status",
             "--porcelain=v2",
             "--branch",
+            // Count files like the Changes page. A new directory can contain
+            // many files, even when the user's default status hides them.
+            "--untracked-files=all",
         ],
     ) {
         Ok(raw) => raw,
@@ -168,5 +171,13 @@ mod tests {
         std::fs::write(repo.join("a.txt"), "two").unwrap();
         std::fs::write(repo.join("# new.txt"), "untracked").unwrap();
         assert!(matches!(read(&repo), State::Known { dirty: 2, .. }));
+
+        std::fs::create_dir_all(repo.join("features/orders")).unwrap();
+        std::fs::write(repo.join("features/orders/page.tsx"), "page").unwrap();
+        std::fs::write(repo.join("features/orders/api.ts"), "api").unwrap();
+        run(&["config", "--local", "status.showUntrackedFiles", "no"]);
+        let changes = archmap_infra::changes::uncommitted(&repo);
+        assert_eq!(changes.len(), 4);
+        assert!(matches!(read(&repo), State::Known { dirty, .. } if dirty == changes.len()));
     }
 }

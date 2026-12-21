@@ -178,6 +178,7 @@ public sealed class AnchorDiagnostic
 
 public sealed class Resolved
 {
+    public bool CheckIncomplete { get; set; }
     public List<AnchorDiagnostic> Anchors { get; set; } = new();
     public Dictionary<string, Dictionary<string, LinkInfo>> Links { get; set; } = new();
     public List<Edge> Edges { get; set; } = new();
@@ -343,6 +344,7 @@ public sealed class Basket
 public sealed class MapData
 {
     public Guide? Features { get; internal set; }
+    internal SignalOverlay? Signals { get; set; }
     public MapOverlay Overlay { get; }
     public IReadOnlyList<Role> DefaultRoles { get; }
     public static readonly ActionKind[] Actions =
@@ -652,6 +654,7 @@ public sealed class MapData
         };
         var resolved = new Resolved
         {
+            CheckIncomplete = Doc.Resolved.CheckIncomplete,
             Anchors = Doc.Resolved.Anchors,
             Links = Doc.Resolved.Links,
             Edges = Doc.Resolved.Edges,
