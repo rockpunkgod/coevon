@@ -9,13 +9,16 @@ permissions:
   contents: read
 jobs:
   desktop:
-    name: Native preview (${{ matrix.label }})
+    name: Native preview (${{ matrix.label }}${{ matrix.cohort_suffix }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - {os: ubuntu-24.04, machine: x86_64, label: linux-x86_64, target: x86_64-unknown-linux-musl}
           - {os: ubuntu-24.04-arm, machine: aarch64, label: linux-arm64, target: aarch64-unknown-linux-musl}
+          # Keep the package/receipt labels canonical. The suffix only names this CI cohort.
+          - {os: ubuntu-26.04, machine: x86_64, label: linux-x86_64, target: x86_64-unknown-linux-musl, cohort_suffix: "-ubuntu-26.04-strict"}
+          - {os: ubuntu-26.04-arm, machine: aarch64, label: linux-arm64, target: aarch64-unknown-linux-musl, cohort_suffix: "-ubuntu-26.04-strict"}
           - {os: macos-15-intel, machine: x86_64, label: macos-x86_64, target: x86_64-apple-darwin}
           - {os: macos-15, machine: arm64, label: macos-arm64, target: aarch64-apple-darwin}
     runs-on: ${{ matrix.os }}
@@ -23,6 +26,7 @@ jobs:
     env:
       NATIVE_LABEL: ${{ matrix.label }}
       NATIVE_TARGET: ${{ matrix.target }}
+      NATIVE_RUNNER_IMAGE: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +35,16 @@ jobs:
         env:
           EXPECTED_MACHINE: ${{ matrix.machine }}
         run: test "$(uname -m)" = "$EXPECTED_MACHINE"
+      - name: Verify the strict Linux cohort is on its stated hosted image
+        if: matrix.os == 'ubuntu-26.04' || matrix.os == 'ubuntu-26.04-arm'
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          python3 -I -B - <<'PY'
+          import platform
+          release = platform.freedesktop_os_release()
+          if (release.get("ID"), release.get("VERSION_ID")) != ("ubuntu", "26.04"):
+              raise SystemExit("Expected native Ubuntu 26.04 runner")
+          PY
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -40,7 +54,7 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
-          key: native-preview-${{ matrix.target }}
+          key: native-preview-${{ matrix.target }}${{ matrix.cohort_suffix }}
       - name: Prepare native Linux build and visual smoke dependencies
         if: runner.os == 'Linux'
         run: |
@@ -163,6 +177,20 @@ jobs:
              [[ -f "$report" && ! -L "$report" ]] &&
              cat "$report" 2> /dev/null &&
              printf 'public_report=%s\n' "$report" 2> /dev/null >> "$GITHUB_OUTPUT"; then
+            # The 24.04 compatibility jobs still allow a valid unsupported receipt.
+            # Both 26.04 jobs require the probe and its existing validator to succeed.
+            case "$NATIVE_RUNNER_IMAGE" in
+              ubuntu-26.04|ubuntu-26.04-arm)
+                if [[ "$verdict" == 0 && "$rc" != 0 ]]; then
+                  message='Strict fixture not verified on this Ubuntu 26.04 runner. Preview package blocked.'
+                  printf '%s\n' "$message"
+                  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+                    printf '%s\n' "$message" 2> /dev/null >> "$GITHUB_STEP_SUMMARY" || :
+                  fi
+                  exit 1
+                fi
+                ;;
+            esac
             exit "$verdict"
           fi
           # A failed publication is not an isolation finding and cannot publish an app.
@@ -184,14 +212,14 @@ jobs:
         if: ${{ failure() && steps.confinement.outcome == 'failure' && steps.confinement.outputs.public_report != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: confinement-diagnostic-failure-${{ matrix.label }}
+          name: confinement-diagnostic-failure-${{ matrix.label }}${{ matrix.cohort_suffix }}
           if-no-files-found: error
           path: ${{ steps.confinement.outputs.public_report }}
       - name: Upload the desktop preview package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: native-preview-${{ matrix.label }}
+          name: native-preview-${{ matrix.label }}${{ matrix.cohort_suffix }}
           if-no-files-found: error
           compression-level: 0
           path: |

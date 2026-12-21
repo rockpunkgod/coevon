@@ -87,6 +87,42 @@ public evidence cannot be published, the package is blocked separately from the
 probe's verdict. Neither a successful probe nor a green UI build certifies that
 an installed provider or its descendants can safely execute or be stopped.
 
+## macOS: what the authorization boundary must prove
+
+For Intel and Apple Silicon, keep the native window, a fixed signed helper, and
+an arbitrary provider as **three different capabilities**. The macOS UI can
+review a host-owned task without authorizing execution. Apple documents a
+supported primitive for several steps below; that does not make the combined
+production backend verified.
+
+| Decision | Supported building block | What is still blocked |
+| --- | --- | --- |
+| Open a project; approve a change | AppKit's system file chooser can grant the selected item to the requesting app. The host binds a proposed file list to the current map, task, round and review. | A selected **directory** can grant its subtree recursively. A project selection, bookmark, or service entitlement is not permission to edit every file in a feature, run a tool, or forward the directory to a worker. |
+| Separate a worker from the host | An embedded XPC service can have its own signed App Sandbox entitlements. A read-only descriptor for a fixed synthetic input and a typed reply are narrower than a directory grant. | The service has a writable container of its own. Its identity is not a new OS storage boundary for each task. Do not claim cross-worktree or independent-review confidentiality from different task IDs, nonces or one clean VM. |
+| Authorize an IPC operation | A signing requirement checks the peer of **received** XPC messages. Validate the operation against the host's current grants separately. | A passing handshake and the same reported PID do not guarantee the recipient of a subsequent outgoing FD or bytes. No real source, credentials, project bookmark, or general-purpose command goes on this fixture channel. |
+| Stop one attempt | XPC manages service lifetime. The fixed lifecycle fixture checks its own typed Stop. | Disconnect, idle termination, or an acknowledged Stop is not proof that every owned descendant stopped or that another task kept running. Require independent exit and no-further-writes evidence for the exact launch. |
+| Network and promotion | Keep networking out of the fixed worker. A refusal against the controlled IPv4 loopback listener is evidence about that endpoint. | A fixed refusal does not prove general egress, proxy authorization or provider execution. Keep `UNIX_EXECUTION_CONFINEMENT_UNVERIFIED` for both modes until the actual product entry point satisfies every required boundary. Do not use custom SBPL as a supported production contract. |
+
+**Next distinct fixture:** exercise two disposable tasks through the same
+installed service identity, not two fresh app identities. Include a service
+relaunch between attempts and an independent reviewer. Require B's allowed
+work to succeed without seeing A's task-private state, reusing its grants or
+changing its canaries. The external host must check both worktrees and refuse
+stale receipts. Use synthetic material only. If shared container state makes
+that guarantee impossible for a design, record **unsupported** and change
+the design; clearing a directory between tests is not an isolation guarantee.
+
+At [`cf68b58` in the Intel lifecycle experiment](https://github.com/rockpunkgod/coevon/actions/runs/50734218651),
+both Foundation and AppKit completed the fixed fixture on **separate** matched
+VMs. This does not establish that changing the lifecycle fixed the earlier
+intermittent failure. The [strict native check on that same commit](https://github.com/rockpunkgod/coevon/actions/runs/50734218413)
+still failed on both Mac architectures. Neither result is a release decision.
+
+Apple references: [App Sandbox file grants and app containers](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox),
+[XPC service isolation and lifecycle](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingXPCServices.html),
+[direction of XPC code-signing checks](https://developer.apple.com/forums/thread/837286),
+and [the support status of custom SBPL](https://developer.apple.com/forums/thread/777509).
+
 ## Preview entry points
 
 - Linux: run desktop/linux/coevon_desktop.py with system Python 3, --host /absolute/path/to/coevon-host,

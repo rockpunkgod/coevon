@@ -409,8 +409,14 @@ class DiagnosticContract(unittest.TestCase):
             (0, 0, '{"status":"verified"}', "output", 74, "fixture verified on this runner only"),
             (1, 1, None, "none", 1, "fixture failed or receipt invalid"),
         )
-        for rc, verdict, evidence, obstruct, expected_code, expected_note in cases:
-            with self.subTest(rc=rc, evidence=evidence is not None, obstruct=obstruct), \
+        matrix = [(image, *case) for image in
+                  ("ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "macos-15-intel",
+                   "ubuntu-26.04", "ubuntu-26.04-arm") for case in cases]
+        for image, rc, verdict, evidence, obstruct, expected_code, expected_note in matrix:
+            strict_unsupported = image.startswith("ubuntu-26.04") and rc == 77 and expected_code == 0
+            if strict_unsupported:
+                expected_code = 1
+            with self.subTest(image=image, rc=rc, evidence=evidence is not None, obstruct=obstruct), \
                  tempfile.TemporaryDirectory(prefix="private-synthetic-sentinel") as tmp:
                 root = Path(tmp)
                 private = root / "private"
@@ -423,7 +429,8 @@ class DiagnosticContract(unittest.TestCase):
                 elif obstruct == "output":
                     output.mkdir()
                 env = dict(os.environ, private=str(private), report=str(report), rc=str(rc),
-                           verdict=str(verdict), GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary))
+                           verdict=str(verdict), NATIVE_RUNNER_IMAGE=image, GITHUB_OUTPUT=str(output),
+                           GITHUB_STEP_SUMMARY=str(summary))
                 child = subprocess.run(["bash", "-e", "-c", publication], env=env, capture_output=True,
                                        text=True, timeout=10)
                 self.assertEqual(child.returncode, expected_code)
@@ -431,6 +438,8 @@ class DiagnosticContract(unittest.TestCase):
                 if expected_note is None:
                     self.assertEqual(report.read_text(encoding="utf-8"), evidence)
                     self.assertIn("public_report=", output.read_text(encoding="utf-8"))
+                    if strict_unsupported:
+                        self.assertIn("Strict fixture not verified", summary.read_text(encoding="utf-8"))
                 else:
                     self.assertIn(expected_note, child.stdout)
                     self.assertIn("Preview package blocked", summary.read_text(encoding="utf-8"))
