@@ -7,7 +7,9 @@ use archmap_runtime::{
     acceptance::{self, ItemStatus},
     journal::{Journal, LoggedEvent, StageUsage},
     limits::LimitReached,
-    run_host::{MapKind, MapWork, Redline, RedlineReadback, RequirementOrigin, StageInput, TaskHost},
+    run_host::{
+        MapKind, MapWork, Redline, RedlineReadback, RequirementOrigin, StageInput, TaskHost,
+    },
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -809,16 +811,25 @@ mod readback_tests {
         for _ in 0..2 {
             detail.begin_diff_readback();
             detail.stamp = Some(snapshot.into());
-            assert!(!detail.needs_redline_readback(), "the previous read is still in flight");
+            assert!(
+                !detail.needs_redline_readback(),
+                "the previous read is still in flight"
+            );
             assert!(detail.redlines.is_none());
         }
 
         // An old result can agree on both the journal and the bytes even when
         // required-test artifacts changed outside the worktree snapshot.
         assert!(old_tx.send(Ok(readback(TestResult::Passed))).is_ok());
-        assert!(detail.needs_redline_readback(), "the latest request needs a new read");
+        assert!(
+            detail.needs_redline_readback(),
+            "the latest request needs a new read"
+        );
         assert!(detail.redline_rx.is_none());
-        assert!(detail.redlines.is_none(), "a superseded pass must not be shown");
+        assert!(
+            detail.redlines.is_none(),
+            "a superseded pass must not be shown"
+        );
 
         let (fresh_tx, rx) = mpsc::channel();
         detail.redline_rx = Some(PendingRedlines {

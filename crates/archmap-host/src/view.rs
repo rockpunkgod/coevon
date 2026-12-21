@@ -1199,7 +1199,9 @@ mod tests {
         let empty = Ok(vec![]);
         let project = |windows, archived, running, checks| {
             let evidence = acceptance_evidence_state(windows, archived, running, checks);
-            acceptance_projection(&inputs, &reviews, false, checks, evidence, |_| "Build".into())
+            acceptance_projection(&inputs, &reviews, false, checks, evidence, |_| {
+                "Build".into()
+            })
         };
         let rows = json!([{
             "key": "1", "text": "Exact result confirmed", "status": "passed",

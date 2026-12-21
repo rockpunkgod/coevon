@@ -1782,7 +1782,9 @@ fn native_task_diff_rechecks_the_same_attempt_without_mixing_snapshots_or_revisi
         assert_eq!(acceptance["rows"][0]["status"], "open");
         assert_eq!(acceptance["rows"][0]["stages"], json!([]));
     };
-    host.until("initial review matches the candidate", |h| report(h, "passed"));
+    host.until("initial review matches the candidate", |h| {
+        report(h, "passed")
+    });
     // The initial redline pass can predate this window's very first diff.
     assert!(host.state["task"]["stamp"].is_null());
 
@@ -1793,11 +1795,16 @@ fn native_task_diff_rechecks_the_same_attempt_without_mixing_snapshots_or_revisi
     assert_eq!(host.state["task"]["id"], id);
     assert_eq!(host.state["task"]["attempt"], 1);
     assert_eq!(host.state["task"]["stamp"], edited);
-    assert!(host.state["task"]["changes"]["diff"]
-        .as_str()
-        .is_some_and(|diff| diff.contains("+    return 3")));
+    assert!(
+        host.state["task"]["changes"]["diff"]
+            .as_str()
+            .is_some_and(|diff| diff.contains("+    return 3"))
+    );
     pending(&host, "checking");
-    assert_eq!(host.state["task"]["acceptance"]["proof"]["snapshot"], edited);
+    assert_eq!(
+        host.state["task"]["acceptance"]["proof"]["snapshot"],
+        edited
+    );
     host.until("same round, stale review", |h| report(h, "open"));
     let redlines = host.state["task"]["redlines"]["rows"].as_array().unwrap();
     assert!(redlines.iter().any(|row| row["result"] == "stale"));
@@ -1806,9 +1813,10 @@ fn native_task_diff_rechecks_the_same_attempt_without_mixing_snapshots_or_revisi
 
     fs::write(&file, reviewed_bytes).unwrap();
     host.call("taskDiff", json!({})).unwrap();
-    host.until("review applies again after restoring the exact bytes", |h| {
-        report(h, "passed")
-    });
+    host.until(
+        "review applies again after restoring the exact bytes",
+        |h| report(h, "passed"),
+    );
     assert_eq!(host.state["task"]["stamp"], reviewed);
     let proof = host.state["task"]["acceptance"]["proof"].clone();
 
