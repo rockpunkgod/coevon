@@ -235,6 +235,29 @@ class DiagnosticContract(unittest.TestCase):
         self.assertNotIn("pid", launch)
         self.assertNotIn("stack", launch["native_crash"])
 
+    def test_public_mac_exec_witness_is_fixed_and_not_a_success(self):
+        marker = {"category": "exec_reported", "basis": "termination_namespace"}
+        crash = {"status": "matched", "exception": "EXC_CRASH", "signal": "SIGABRT"}
+        secret = "/private/synthetic-exec-indicator"
+        for arch in ("x86_64", "arm64"):
+            for basis in ("termination_namespace", "faulting_startup_frame", None):
+                with self.subTest(arch=arch, basis=basis):
+                    label = "macos-" + arch
+                    context = {"category": "exec_reported", "detail": secret}
+                    if basis is not None:
+                        context["basis"] = basis
+                    private = crash | {"namespace": "EXEC", "code": 123456789,
+                                       "indicator": secret, "startup_context": context}
+                    failure = {"phase": "read_only", "tool": "sandbox-exec", "returncode": -6,
+                               "signal": "SIGABRT", "native_crash": private}
+                    report = dict(self.mac_report(), arch=arch, status="failed", reason=secret, launch_failure=failure)
+                    public = module.public_receipt(report, classify(report, 1, label), label)
+                    self.assertEqual(classify(public, 1, label), "failed")
+                    self.assertFalse(public["provider_execution_verified"])
+                    expected = crash | {"startup_context": marker} if basis == "termination_namespace" else crash
+                    self.assertEqual(public["launch_failure"]["native_crash"], expected)
+                    self.assertNotIn(secret, json.dumps(public))
+
     def test_stock_reported_role_only_on_matched_failed_stock_controls(self):
         for name, role in (("sandbox-exec", "launcher"), ("true", "stock_target")):
             with self.subTest(name=name):

@@ -384,14 +384,15 @@ class FixtureTests(unittest.TestCase):
         abort = {"exception": {"type": "EXC_CRASH", "signal": "SIGABRT"}, "other": "private text"}
         for name, category in (("DYLD", "loader"), ("LIBSYSTEM", "libsystem"),
                                ("CODESIGNING", "system_policy"), ("SANDBOX", "system_policy"),
-                               ("SECINIT", "system_policy")):
+                               ("SECINIT", "system_policy"), ("EXEC", "exec_reported")):
             with self.subTest(name=name):
                 projected = fixture.startup_crash_context(abort | {"termination": {
                     "namespace": name, "code": 1, "indicator": "private path", "byPid": 45}})
                 self.assertEqual(projected, {"category": category, "basis": "termination_namespace"})
         for termination in (None, "DYLD", {"namespace": ["DYLD"], "code": 1}, {"namespace": "DYLD"},
                             {"namespace": "DYLD", "code": True}, {"namespace": "DYLD", "code": -1},
-                            {"namespace": "DYLD", "code": 2**32}, {"namespace": "OTHER", "code": 1}):
+                            {"namespace": "DYLD", "code": 2**32}, {"namespace": "EXEC"},
+                            {"namespace": "EXEC ", "code": 1}, {"namespace": "OTHER", "code": 1}):
             with self.subTest(termination=termination):
                 self.assertIsNone(fixture.startup_crash_context(abort | {"termination": termination}))
         self.assertIsNone(fixture.startup_crash_context({"termination": {"namespace": "DYLD", "code": 1}}))
@@ -419,8 +420,9 @@ class FixtureTests(unittest.TestCase):
         stack = [{"imageIndex": 0, "symbol": "dyld4::halt"}, {"imageIndex": 1, "symbol": "libSystem_initializer"}]
         evidence({"faultingThread": 0, "threads": [{"frames": stack}], "usedImages": apple},
                  "not_recorded", "conflicting_markers")
-        evidence({"faultingThread": 0, "threads": [{"frames": stack[:1]}], "usedImages": apple,
-                  "termination": {"namespace": "LIBSYSTEM", "code": 1}}, "recognized", "recognized")
+        for namespace in ("LIBSYSTEM", "EXEC"):
+            evidence({"faultingThread": 0, "threads": [{"frames": stack[:1]}], "usedImages": apple,
+                      "termination": {"namespace": namespace, "code": 1}}, "recognized", "recognized")
         self.assertEqual(fixture.startup_projection({"exception": {"type": "private", "signal": "SIGABRT"}}), {})
 
     def test_startup_context_cannot_change_the_strict_exit_and_reason(self):

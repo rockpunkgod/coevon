@@ -40,7 +40,7 @@ CRASH_NAMESPACES = ("SIGNAL", "DYLD", "CODESIGNING", "LIBSYSTEM", "EXEC", "SANDB
 # reporting component, not a denied operation, path or defective policy rule.
 STARTUP_NAMESPACES = {"DYLD": "loader", "LIBSYSTEM": "libsystem",
                       "CODESIGNING": "system_policy", "SANDBOX": "system_policy",
-                      "SECINIT": "system_policy"}
+                      "SECINIT": "system_policy", "EXEC": "exec_reported"}
 STARTUP_FRAMES = {
     ("dyld", "/usr/lib/dyld", "dyld4::halt"): "loader",
     ("libSystem.B.dylib", "/usr/lib/libSystem.B.dylib", "libSystem_initializer"): "libsystem",

@@ -60,9 +60,10 @@ On GitHub-hosted macOS only, a silent abort also allows a short search for
 that exact fixture PID/name and recent launch in the runner user's .ips
 reports. The original exception/termination enums and numeric code are
 unchanged. A uniquely matched record may add `startup_context`: a closed
-category (`loader`, `libsystem`, `system_policy`) and basis
-(`termination_namespace` or `faulting_startup_frame`). The optional
-projection uses only the report already read, a documented namespace or
+category (`loader`, `libsystem`, `system_policy`, `exec_reported`) and basis
+(`termination_namespace` or `faulting_startup_frame`). `exec_reported` is
+only a coarse label for the documented `EXEC` namespace. The projection
+uses only the report already read, a documented namespace or
 an exact recognized startup symbol in its expected system image on the
 actual crashing thread. General abort wrappers and a plain dyld entry
 frame do not qualify. Unknown, malformed, duplicate, conflicting or

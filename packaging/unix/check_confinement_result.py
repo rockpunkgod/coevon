@@ -108,7 +108,7 @@ CRASH_PROJECTION = {
                   "EXC_GUARD", "EXC_RESOURCE"),
     "signal": "SIGABRT",
     "startup_context": {
-        "category": ("loader", "libsystem", "system_policy"),
+        "category": ("loader", "libsystem", "system_policy", "exec_reported"),
         "basis": ("termination_namespace", "faulting_startup_frame"),
     },
     "startup_context_unavailable": {
@@ -182,6 +182,10 @@ def public_fields(source, allowed, *, unexpected=None):
             item = public_fields(source[key], spec, unexpected=unexpected)
             if item is not None:
                 result[key] = item
+        if allowed is CRASH_PROJECTION and isinstance(context := result.get("startup_context"), dict):
+            # EXEC is a namespace-only witness, not a frame classification.
+            if context.get("category") == "exec_reported" and context.get("basis") != "termination_namespace":
+                del result["startup_context"]
         return result if unexpected is not None else (result or None)
     choices = allowed if isinstance(allowed, tuple) else (allowed,)
     return next((choice for choice in choices if type(source) is type(choice) and source == choice), unexpected)
