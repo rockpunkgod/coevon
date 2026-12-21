@@ -477,6 +477,53 @@ static void diagnostic_group3_atexit(void) {
 }
 #endif
 
+#if defined(MP_DIAGNOSTIC_BACKGROUND_APPKIT) && MP_DIAGNOSTIC_BACKGROUND_APPKIT == 1
+#import <AppKit/AppKit.h>
+
+// Only the separately built B host has an AppKit lifecycle. LSBackgroundOnly
+// is unchanged. No windows, input synthesis, new entitlements or launch path.
+@interface MPBackgroundDelegate : NSObject <NSApplicationDelegate>
+@property(nonatomic, copy) int (^exerciseBlock)(void);
+@property(nonatomic) BOOL began;
+@property(nonatomic) BOOL completed;
+@end
+
+@implementation MPBackgroundDelegate
+- (void)applicationDidFinishLaunching:(NSNotification *)note {
+    if (note.object != NSApp || ![NSThread isMainThread] || self.began) exit(2);
+    self.began = YES;
+    // Defer until the launch callback has returned. Keep the main event loop
+    // available to LaunchServices while the unchanged synchronous exercise runs.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            @autoreleasepool {
+                const int status = self.exerciseBlock();
+                if (status != 0) exit(status);  // terminate: is not an exit-code transport.
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    self.completed = YES;
+                    [NSApp terminate:nil];
+                });
+            }
+        });
+    });
+}
+
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+    return sender == NSApp && self.completed ? NSTerminateNow : NSTerminateCancel;
+}
+@end
+
+static int run_background_lifecycle(int (^exerciseBlock)(void)) {
+    NSApplication *app = [NSApplication sharedApplication];
+    // NSApplication.delegate is not the owner: survive the whole event loop.
+    MPBackgroundDelegate *delegate __attribute__((objc_precise_lifetime)) = [MPBackgroundDelegate new];
+    delegate.exerciseBlock = exerciseBlock;
+    app.delegate = delegate;
+    [app run];
+    return 2;  // Unexpected run-loop return is never success.
+}
+#endif
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         if (argc != 3 || strcmp(argv[1], "--group") != 0 ||
@@ -487,6 +534,9 @@ int main(int argc, char **argv) {
         record_stale_group_entry(group);
         client_queue = dispatch_queue_create("coevon.manual-proposal.fixture.client", DISPATCH_QUEUE_SERIAL);
         atomic_init(&interrupted, false);
+#if defined(MP_DIAGNOSTIC_BACKGROUND_APPKIT) && MP_DIAGNOSTIC_BACKGROUND_APPKIT == 1
+        return run_background_lifecycle(^int{
+#endif
         int result = exercise(group);
 #if defined(MP_DIAGNOSTIC_GROUP3_ATEXIT) && MP_DIAGNOSTIC_GROUP3_ATEXIT == 1
         // Only the intentionally separate signed diagnostic build adds this.
@@ -507,6 +557,9 @@ int main(int argc, char **argv) {
             }
         }
         return result;
+#if defined(MP_DIAGNOSTIC_BACKGROUND_APPKIT) && MP_DIAGNOSTIC_BACKGROUND_APPKIT == 1
+        });
+#endif
     }
 }
 #endif

@@ -326,6 +326,8 @@ class AdapterTest(unittest.TestCase):
             self.assertIn("-Werror", args)
             self.assertEqual(native.ATEXIT_DEFINE in args,
                              diagnostic.group3_atexit_enabled and phase == "compile peer-pinning fixture host")
+            appkit_host = diagnostic.background_appkit and phase == "compile peer-pinning fixture host"
+            self.assertEqual((native.APPKIT_DEFINE in args, "AppKit" in args), (appkit_host, appkit_host))
             self.assertIn(header, args)
             text = header.read_text()
             self.assertNotIn("synthetic source", text)
@@ -369,13 +371,15 @@ class AdapterTest(unittest.TestCase):
             runner.unchanged_copies()
             trace.clear()
             calls.clear()
-            diagnostic.group3_atexit_enabled = True
-            separate = Path(d) / "separate-fixture"
-            separate.mkdir(mode=0o700)
-            native.Runner(separate, SimpleNamespace(getsockname=lambda: ("127.0.0.1", 43001)),
-                          {}, diagnostic)
-            self.assertEqual([stage for stage, _ in trace],
-                             ["compile XPC service", "compile peer-pinning fixture host"])
+            for variant in ("group3_atexit_enabled", "background_appkit"):
+                diagnostic = native.Diagnostic(**{variant: True})
+                separate = Path(d) / variant
+                separate.mkdir(mode=0o700)
+                trace.clear()
+                native.Runner(separate, SimpleNamespace(getsockname=lambda: ("127.0.0.1", 43001)),
+                              {}, diagnostic)
+                self.assertEqual([stage for stage, _ in trace],
+                                 ["compile XPC service", "compile peer-pinning fixture host"])
 
     def test_native_main_does_not_forward_exception_text(self):
         argv = [str(HERE / "check.py"), "--disposable-mac", "--manual-proposal"]

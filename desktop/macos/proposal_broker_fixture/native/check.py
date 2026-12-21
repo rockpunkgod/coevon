@@ -31,6 +31,7 @@ PRIVATE_LIMIT = 4096
 ENTRY_GROUP, ENTRY_NAME, ENTRY_LENGTH = 4, "entered-4", 66
 ATEXIT_GROUP, ATEXIT_NAME = 3, "group3-atexit"
 ATEXIT_DEFINE = "-DMP_DIAGNOSTIC_GROUP3_ATEXIT=1"
+APPKIT_DEFINE = "-DMP_DIAGNOSTIC_BACKGROUND_APPKIT=1"
 BOOL_FIELDS = {"wrong_pin_no_fd", "pinned_peer_before_fd", "read_only_input_and_live_controls",
                "finish_closed_before_reply", "stopped_and_stale_controls"}
 FIXTURE_SOURCE = HERE / "bridge.m"
@@ -69,6 +70,7 @@ class Diagnostic:
     bridge_receipt: BridgeObservation | None = None
     group3_atexit_enabled: bool = False
     group3_atexit: Group3AtexitObservation | None = None
+    background_appkit: bool = False  # Only the separate paired Intel diagnostic enables this.
 
 
 class Refused(Exception):
@@ -222,6 +224,9 @@ class Runner:
                     "\n#define MP_WRONG_REQUIREMENT " + checked.fixed_c_string(wrong) + "\n")
         self.diag.phase = Phase.COMPILE_HOST
         diagnostic_args = [ATEXIT_DEFINE] if self.diag.group3_atexit_enabled else []
+        if self.diag.background_appkit:
+            require(not self.diag.group3_atexit_enabled, "mixed_fixture_variants")
+            diagnostic_args = [APPKIT_DEFINE, "-framework", "AppKit"]
         checked.compile_fixture([*args, *diagnostic_args, "-lproc", "-o", host], "compile peer-pinning fixture host",
                                 env, root, FIXTURE_SOURCE, header)
         self.diag.phase = Phase.SIGN_HOST
@@ -587,6 +592,8 @@ def run_native(diag):
     major = platform.mac_ver()[0].partition(".")[0]
     if sys.platform != "darwin" or machine not in ("arm64", "x86_64") or major != "15":
         raise checked.Unavailable("requires native macOS 15 arm64 or x86_64")
+    if diag.background_appkit and (machine != "x86_64" or diag.group3_atexit_enabled):
+        raise checked.Unavailable("background AppKit variant requires its own native Intel pair")
     if diag.group3_atexit_enabled and machine != "x86_64":
         raise checked.Unavailable("the separate Group 3 diagnostic requires native Intel macOS 15")
     if os.getuid() == 0 or os.getuid() != os.geteuid():
