@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import secrets
 import select
 import signal
@@ -294,8 +295,124 @@ def matching_crash_enums(folder, names, pid, started, finished, *, stock_role=Fa
                 except (OSError, ValueError, RecursionError):
                     continue  # May be partially written or unavailable.
     except OSError:
-        pass
+        # A partial directory listing cannot establish a unique match.
+        return None
     return matches[0] if len(matches) == 1 else None
+
+
+# A close-in-time matching sandbox report is context, not a cause or a pass.
+# Only exact fixed stock_target, on the explicit hosted comparison. Never store
+# a raw event, read another process's entries, widen the query, or use privileges.
+LOG_LIMIT = 48 * 1024
+LOG_KINDS = {"file-read-data": "file_read", "file-read-metadata": "file_read",
+             "file-map-executable": "executable_map", "file-write-create": "file_write",
+             "file-write-data": "file_write", "mach-lookup": "service_lookup",
+             "process-exec": "execution", "network-outbound": "outbound"}
+
+
+def stock_log_argv(pid, started, finished):
+    if (type(pid) is not int or not 1 < pid < 2**31
+            or type(started) not in (int, float) or type(finished) not in (int, float)
+            or not 0 < started <= finished <= started + 4):
+        raise ValueError("ineligible fixture interval")
+    # UTC in the utility's environment. Round outwards for second-resolution
+    # command-line bounds; recheck the precise interval on every returned row.
+    def stamp(at):
+        return time.strftime("%Y-%m-%d %H:%M:%S+0000", time.gmtime(at))
+
+    # macOS log(1), FILES: its .logrc example uses the bare messageType enum error.
+    pred = ('messageType == error AND subsystem == "com.apple.sandbox.reporting" AND category == "violation" '
+            f'AND eventMessage BEGINSWITH "Sandbox: true({pid}) deny("')
+    return ["/usr/bin/log", "show", "--no-pager", "--no-info", "--no-debug", "--no-loss",
+            "--no-signpost", "--timezone", "UTC", "--style", "json", "--start", stamp(int(started)),
+            "--end", stamp(int(finished) + 1), "--predicate", pred]
+
+
+def stock_log_projection(raw, pid, started, finished):
+    if not raw or len(raw) > LOG_LIMIT:
+        return "unavailable"
+    try:
+        rows, duplicates = crash_json(raw)
+        if duplicates or not isinstance(rows, list) or len(rows) > 1:
+            return "unavailable"
+        if not rows:
+            return "not_observed"
+        row = rows[0]
+        if (not isinstance(row, dict) or row.get("subsystem") != "com.apple.sandbox.reporting"
+                or row.get("category") != "violation" or row.get("messageType") != "Error"
+                or row.get("eventType") != "logEvent" or row.get("processImagePath") != "/usr/libexec/sandboxd"
+                or type(row.get("eventMessage")) is not str):
+            return "unavailable"
+        at = ips_time(row.get("timestamp"))
+        if at is None or not started <= at <= finished:
+            return "unavailable"
+        lines = row["eventMessage"].splitlines()
+        prefix = f"Sandbox: true({pid}) deny(1) "
+        # Target identity is in the violation, not the process that logged it.
+        # Never interpret parameters after the operation (paths, services etc).
+        def field_values(label):
+            # Console/OS formats may align values. Preserve exact values;
+            # count indented duplicate labels instead of overlooking them.
+            values = []
+            for line in lines:
+                part = line.lstrip(" \t")
+                if part.startswith(label + ":"):
+                    rest = part[len(label) + 1:]
+                    values.append(rest.lstrip(" \t") if rest.startswith((" ", "\t")) else None)
+            return values
+
+        if (not lines or not lines[0].startswith(prefix)
+                or field_values("Process") != [f"true [{pid}]"] or field_values("Path") != ["/usr/bin/true"]):
+            return "unavailable"
+        op = lines[0][len(prefix):].partition(" ")[0]
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", op):
+            return "unavailable"
+        return LOG_KINDS.get(op, "other_denial")
+    except (ValueError, RecursionError, UnicodeError, OverflowError, OSError):
+        return "unavailable"
+
+
+def stock_log_observation(pid, started, finished):
+    try:
+        cmd = stock_log_argv(pid, started, finished)
+        # Bound both wall time and bytes. subprocess.run(capture_output=True)
+        # alone would buffer unbounded output before possibly rejecting it.
+        with subprocess.Popen(cmd, cwd="/", env={"HOME": "/var/empty", "LC_ALL": "C", "TZ": "UTC", "PATH": "/usr/bin:/bin"},
+                              stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE) as proc:
+            try:
+                raw = bytearray()
+                end = time.monotonic() + 3
+                while len(raw) <= LOG_LIMIT:
+                    remaining = end - time.monotonic()
+                    if remaining <= 0 or not select.select([proc.stdout], [], [], remaining)[0]:
+                        return "unavailable"
+                    chunk = os.read(proc.stdout.fileno(), min(4096, LOG_LIMIT + 1 - len(raw)))
+                    if not chunk:
+                        if proc.wait(timeout=max(0, end - time.monotonic())) != 0:
+                            return "unavailable"
+                        return stock_log_projection(raw, pid, started, finished)
+                    raw.extend(chunk)
+                return "unavailable"
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+    except (OSError, ValueError, OverflowError, subprocess.SubprocessError):
+        return "unavailable"
+
+
+def stock_log_enabled(phase, role):
+    return (phase == "strict_startup_stock" and role == "stock_target"
+            and sys.platform == "darwin" and os.geteuid() != 0
+            and os.environ.get("GITHUB_ACTIONS") == "true"
+            and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and os.environ.get("GITHUB_REPOSITORY") == "rockpunkgod/coevon"
+            and os.environ.get("GITHUB_EVENT_NAME") == "push"
+            and os.environ.get("GITHUB_REF") == "refs/heads/codex/coevon-native-max-20261218"
+            and os.environ.get("GITHUB_WORKFLOW_REF") == (
+                "rockpunkgod/coevon/.github/workflows/macos-26-isolation-comparison.yml"
+                "@refs/heads/codex/coevon-native-max-20261218")
+            and os.environ.get("COEVON_FIXED_STOCK_DENIAL") == "1")
 
 
 def native_crash_enums(phase, pid, started, finished):
@@ -312,6 +429,8 @@ def native_crash_enums(phase, pid, started, finished):
                                       stock_role=phase in ("strict_startup_stock",
                                                            "strict_startup_stock_worktree_tmpdir"))
         if result is not None:
+            if stock_log_enabled(phase, result.get("reported_image_role")):
+                result["sandbox_report"] = stock_log_observation(pid, started, finished)
             return {"status": "matched", **result}
         if attempt < 4:
             time.sleep(0.5)

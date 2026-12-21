@@ -75,16 +75,15 @@ jobs:
           report=$(mktemp "${RUNNER_TEMP:?}/coevon-macos26.XXXXXXXX")
           trap 'rm -f "$report"' EXIT
           code=0
-          "$python" -I -B desktop/macos/check_confinement.py >"$report" || code=$?
+          COEVON_FIXED_STOCK_DENIAL=1 "$python" -I -B desktop/macos/check_confinement.py >"$report" 2>/dev/null || code=$?
           bytes=$(wc -c <"$report")
           if (( bytes == 0 || bytes > 8192 )); then
             echo '::error::The fixture did not produce a bounded receipt; no evidence collected.'
             exit 1
           fi
-          # Only the fixture's bounded JSON is logged; nothing is uploaded.
-          cat "$report"
+          # Log only the public projection; never the private fixture report.
           checked=0
-          "$python" -I -B packaging/unix/check_confinement_result.py "$report" "$code" "$NATIVE_LABEL" || checked=$?
+          "$python" -I -B packaging/unix/check_confinement_result.py --public-json "$report" "$code" "$NATIVE_LABEL" 2>/dev/null || checked=$?
           # The shared classifier distinguishes unavailable from failed. A
           # diagnostic-only leg must not go green for an unavailable probe.
           (( checked == 0 && code == 0 ))

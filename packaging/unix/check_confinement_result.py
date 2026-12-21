@@ -215,6 +215,12 @@ def publish_stock_image_roles(raw_launch, shown_launch):
             crash["reported_image_role"] = "launcher"
         elif identity == ("true", "stock_target"):
             crash["reported_image_role"] = "stock_target"
+            # Exact, closed values on the primary stock control only. Never use
+            # a supplemental observation to change the fixture result or gate.
+            if slot == "stock" and private.get("sandbox_report") in (
+                    "not_observed", "unavailable", "file_read", "file_write", "executable_map",
+                    "service_lookup", "execution", "outbound", "other_denial"):
+                crash["sandbox_report"] = private["sandbox_report"]
 
 
 def mac_canned_boundary_failure(reason):

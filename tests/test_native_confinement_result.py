@@ -282,6 +282,16 @@ class DiagnosticContract(unittest.TestCase):
                 def receipt(slot, shown):
                     return shown[slot]["launch_failure"]["native_crash"]
 
+                for marker in ("not_observed", "unavailable", "file_read", "file_write", "executable_map",
+                               "service_lookup", "execution", "outbound", "other_denial", "/private/never-publish"):
+                    with patch.dict(private, {"sandbox_report": marker}):
+                        seen = public()
+                        if role == "stock_target" and marker != "/private/never-publish":
+                            self.assertEqual(receipt("stock", seen)["sandbox_report"], marker)
+                        else:
+                            self.assertNotIn("sandbox_report", receipt("stock", seen))
+                        for slot in ("worker", "stock_worktree_tmpdir"):
+                            self.assertNotIn("sandbox_report", receipt(slot, seen))
                 shown = public()
                 for slot in ("stock", "stock_worktree_tmpdir"):
                     self.assertEqual(receipt(slot, shown)["reported_image_role"], role)
@@ -480,6 +490,51 @@ class DiagnosticContract(unittest.TestCase):
                     self.assertIn("Preview package blocked", summary.read_text(encoding="utf-8"))
                     if obstruct != "output":
                         self.assertFalse(output.exists())
+
+    @unittest.skipUnless(sys.platform in ("linux", "darwin"), "native preview uses POSIX Bash")
+    def test_native_upload_requires_the_exact_three_files(self):
+        workflow = (path.parents[2] / ".github/workflows/desktop-native-preview.yml").read_text(encoding="utf-8")
+        block = workflow.split("# BEGIN native preview upload inputs\n", 1)[1].split(
+            "          # END native preview upload inputs", 1)[0]
+        upload = workflow.split("      - name: Upload the desktop preview package\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertEqual(upload.partition("          path: |\n")[2].splitlines(), [
+            "            ${{ steps.package.outputs.archive }}",
+            "            ${{ steps.package.outputs.archive }}.sha256",
+            "            ${{ steps.confinement.outputs.public_report }}",
+        ])
+        self.assertIn("        if: ${{ success() }}", upload)
+        for label in ("macos-arm64", "macos-x86_64", "linux-arm64", "linux-x86_64"):
+            with self.subTest(label=label), tempfile.TemporaryDirectory(prefix="native upload ") as tmp:
+                dist = Path(tmp) / "native-dist"
+                dist.mkdir()
+                archive = dist / f"Coevon-DesktopPreview-1.1.0-{label}.tar.gz"
+                report = dist / f"confinement-{label}.json"
+                files = [archive, Path(str(archive) + ".sha256"), report]
+                # An unrelated match must not rescue a missing required input.
+                (dist / "Coevon-DesktopPreview-other.tar.gz").write_text("other", encoding="utf-8")
+                for file in files:
+                    file.write_text("fixture", encoding="utf-8")
+                env = dict(os.environ, RUNNER_TEMP=tmp, NATIVE_LABEL=label, ARCHIVE=str(archive),
+                           PUBLIC_REPORT=str(report))
+
+                def run(**overrides):
+                    return subprocess.run(["bash", "-e", "-c", block], env={**env, **overrides},
+                                          capture_output=True, timeout=10).returncode
+
+                self.assertEqual(run(), 0)
+                self.assertNotEqual(run(PUBLIC_REPORT=str(archive)), 0)
+                self.assertNotEqual(run(ARCHIVE=str(dist / "Coevon-DesktopPreview-other.tar.gz")), 0)
+                for file in files:
+                    with self.subTest(file=file.name):
+                        file.unlink()
+                        self.assertNotEqual(run(), 0)
+                        file.touch()
+                        self.assertNotEqual(run(), 0)
+                        file.unlink()
+                        file.symlink_to(dist / "Coevon-DesktopPreview-other.tar.gz")
+                        self.assertNotEqual(run(), 0)
+                        file.unlink()
+                        file.write_text("fixture", encoding="utf-8")
 
 
 if __name__ == "__main__":

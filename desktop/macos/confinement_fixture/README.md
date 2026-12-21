@@ -91,6 +91,19 @@ is added to the public evidence.
 See Apple's [JSON crash format](https://developer.apple.com/documentation/xcode/interpreting-the-json-format-of-a-crash-report)
 and [reason namespaces](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/reason.h).
 
+The opt-in hosted macOS 26 comparison can consult one independent Apple
+[violation event](https://developer.apple.com/documentation/security/discovering-and-diagnosing-app-sandbox-violations)
+for the primary strict stock process only, after a unique stock-target crash
+match. Only a row attributed to the system sandbox daemon is accepted;
+unsupported reporter identities are inconclusive. The query filters by subsystem, category,
+exact PID/message prefix and short time range, once; output is size capped.
+Only a fixed coarse denial category is published, never messages, PIDs,
+paths, or service names. No record is not proof that no denial occurred;
+multiple, unmatched, malformed, redacted, or inaccessible records are
+inconclusive. A report recorded asynchronously after the process ended is
+intentionally not matched. A correlated report is not a diagnosis and cannot pass a gate.
+No production code or real host is inspected.
+
 Portable harness regression tests (including the real, *unsandboxed* control):
 `python3 -B desktop/macos/confinement_fixture/test_check.py`.
 

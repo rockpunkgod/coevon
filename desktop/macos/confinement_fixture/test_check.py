@@ -31,6 +31,104 @@ def fake_rows(work_write=None, sibling_read=None, connect=None):
 
 
 class FixtureTests(unittest.TestCase):
+    def test_apple_stock_report_is_a_unique_fixed_process_not_a_crash_cause(self):
+        start, end, pid = 1_800_000_000.1, 1_800_000_000.4, 4312
+        timestamp = datetime.fromtimestamp(start + .1, timezone.utc).isoformat()
+        secret = "/private/never-retain"
+        first = f"Sandbox: true({pid}) deny(1) file-read-data {secret}"
+        identity = f"\nProcess: true [{pid}]\nPath: /usr/bin/true"
+        row = {"eventMessage": first + identity, "subsystem": "com.apple.sandbox.reporting",
+               "category": "violation", "messageType": "Error", "eventType": "logEvent", "timestamp": timestamp,
+               "processImagePath": "/usr/libexec/sandboxd", "processID": pid + 100}
+        def projection(rows):
+            return fixture.stock_log_projection(json.dumps(rows).encode(), pid, start, end)
+
+        self.assertEqual(projection([row]), "file_read")
+        aligned = first + identity.replace("Process: ", "Process:        ").replace("Path: ", "Path:\t  ")
+        self.assertEqual(projection([{**row, "eventMessage": aligned}]), "file_read")
+        for op, expected in (("mach-lookup", "service_lookup"), ("network-outbound", "outbound"),
+                             ("future-event", "other_denial"), ("<private>", "unavailable")):
+            self.assertEqual(projection([{**row, "eventMessage": first.replace("file-read-data", op) + identity}]), expected)
+        self.assertEqual(projection([]), "not_observed")
+        for bad in ([row, row], [None], {}, [{"eventMessage": first}], [{**row, "category": "else"}],
+                    [{**row, "subsystem": "else"}], [{**row, "messageType": "Info"}],
+                    [{**row, "processImagePath": "/usr/bin/true"}], [{**row, "processImagePath": None}],
+                    [{**row, "eventType": "activityEvent"}], [{**row, "timestamp": "bad"}],
+                    [{**row, "timestamp": "2000-01-01T00:00:00+00:00"}],
+                    [{**row, "eventMessage": first + identity.replace("true [", "sample [")}],
+                    [{**row, "eventMessage": first.replace("4312", "43120") + identity}],
+                    [{**row, "eventMessage": first + identity.replace("/usr/bin/true", secret)}],
+                    [{**row, "eventMessage": first + identity + "\nPath: /usr/bin/true"}],
+                    [{**row, "eventMessage": first + identity + "\n  Path:\t/usr/bin/true"}]):
+            self.assertEqual(projection(bad), "unavailable")
+        for raw in (b"bad", b"[" + b" " * fixture.LOG_LIMIT, b'[{"eventType":0,"eventType":0}]'):
+            self.assertEqual(fixture.stock_log_projection(raw, pid, start, end), "unavailable")
+        cmd = fixture.stock_log_argv(pid, start, end)
+        self.assertEqual(cmd[0:2], ["/usr/bin/log", "show"])
+        self.assertIn("messageType == error", cmd[-1])
+        self.assertIn('subsystem == "com.apple.sandbox.reporting"', cmd[-1])
+        self.assertIn('category == "violation"', cmd[-1])
+        self.assertIn(f'BEGINSWITH "Sandbox: true({pid}) deny("', cmd[-1])
+        self.assertNotIn("--last", cmd)
+        for params in ((True, start, end), (1, start, end), (pid, end, start), (pid, start, end + 60)):
+            with self.assertRaises(ValueError):
+                fixture.stock_log_argv(*params)
+
+    def test_stock_log_is_explicit_hosted_opt_in_and_never_reads_other_controls(self):
+        env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+               "GITHUB_REPOSITORY": "rockpunkgod/coevon", "GITHUB_EVENT_NAME": "push",
+               "GITHUB_REF": "refs/heads/codex/coevon-native-max-20261218", "COEVON_FIXED_STOCK_DENIAL": "1",
+               "GITHUB_WORKFLOW_REF": ("rockpunkgod/coevon/.github/workflows/macos-26-isolation-comparison.yml"
+                                       "@refs/heads/codex/coevon-native-max-20261218")}
+        with patch.dict(os.environ, env, clear=True), patch.object(sys, "platform", "darwin"):
+            with patch.object(os, "geteuid", return_value=501, create=True):
+                self.assertTrue(fixture.stock_log_enabled("strict_startup_stock", "stock_target"))
+                for key in env:
+                    with patch.dict(os.environ, {key: "wrong"}):
+                        self.assertFalse(fixture.stock_log_enabled("strict_startup_stock", "stock_target"))
+                for phase in ("read_only", "strict_startup_worker", "strict_startup_stock_worktree_tmpdir"):
+                    self.assertFalse(fixture.stock_log_enabled(phase, "stock_target"))
+                self.assertFalse(fixture.stock_log_enabled("strict_startup_stock", "launcher"))
+            with patch.object(os, "geteuid", return_value=0, create=True):
+                self.assertFalse(fixture.stock_log_enabled("strict_startup_stock", "stock_target"))
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(fixture.stock_log_enabled("strict_startup_stock", "stock_target"))
+
+    @unittest.skipUnless(os.name == "posix", "the macOS collector uses a POSIX pipe")
+    def test_stock_log_collector_bounds_without_reading_a_host_log(self):
+        # Mock *only* the fixed executable, exercising pipes, caps, status, timeout.
+        for code, expected in (("print('[]')", "not_observed"),
+                               ("print('warning'); print('[]')", "unavailable"),
+                               ("import sys; print('[]'); sys.exit(1)", "unavailable"),
+                               ("print('x' * 60000)", "unavailable"),
+                               ("import time; time.sleep(9)", "unavailable")):
+            with self.subTest(expected=expected), patch.object(
+                    fixture, "stock_log_argv", return_value=[sys.executable, "-I", "-B", "-c", code]):
+                self.assertEqual(fixture.stock_log_observation(4312, 1., 2.), expected)
+
+    def test_stock_log_bound_to_one_exact_matched_phase(self):
+        # No filesystem, logs or services: model only the pre-existing IPS matcher.
+        env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}
+        with patch.dict(os.environ, env, clear=True), patch.object(sys, "platform", "darwin"), \
+                patch.object(fixture.time, "sleep"), patch.object(fixture, "stock_log_enabled",
+                    side_effect=lambda phase, role: (phase, role) == ("strict_startup_stock", "stock_target")), \
+                patch.object(fixture, "stock_log_observation", return_value="execution") as observed:
+            for phase, role in (("strict_startup_stock", "stock_target"),
+                                ("strict_startup_stock_worktree_tmpdir", "stock_target"),
+                                ("strict_startup_stock", "launcher"), ("strict_startup_worker", "stock_target"),
+                                ("strict_startup_stock", None)):
+                matched = {"reported_image_role": role} if role else None
+                with self.subTest(phase=phase, role=role), patch.object(
+                        fixture, "matching_crash_enums", return_value=matched):
+                    result = fixture.native_crash_enums(phase, 4312, 1., 2.)
+                    if (phase, role) == ("strict_startup_stock", "stock_target"):
+                        observed.assert_called_once_with(4312, 1., 2.)
+                        self.assertEqual(result["sandbox_report"], "execution")
+                    else:
+                        observed.assert_not_called()
+                        self.assertNotIn("sandbox_report", result)
+                    observed.reset_mock()
+
     def test_observations_require_a_distinct_child(self):
         valid = fake_rows()
         self.assertEqual(set(fixture.parse_report(valid)), {"parent", "child"})
@@ -245,6 +343,17 @@ class FixtureTests(unittest.TestCase):
             }})
             second = add("valid-second", body)
             self.assertIsNone(find(), "an ambiguous exact match cannot emit a context")
+            # Both records exist, but the directory iterator stops before the second.
+            with os.scandir(folder) as entries:
+                first = next(entry for entry in entries if entry.name == valid.name)
+
+            def interrupted_listing():
+                yield first
+                raise OSError(errno.EIO, "synthetic interrupted directory read")
+
+            with patch.object(fixture.os, "scandir") as scan:
+                scan.return_value.__enter__.return_value = interrupted_listing()
+                self.assertIsNone(find(), "a partial listing is not proof of uniqueness")
             second.unlink()
             # Duplicates cannot add hints. Legacy fields stay identical to the
             # old last-value parse, even if the duplicate matched values agree.

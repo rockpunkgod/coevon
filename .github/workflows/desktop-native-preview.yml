@@ -105,6 +105,7 @@ jobs:
             shasum -a 256 -c SHA256SUMS
           fi
           printf 'bundle=%s\n' "$bundle" >> "$GITHUB_OUTPUT"
+          printf 'archive=%s\n' "$dist/$archive" >> "$GITHUB_OUTPUT"
       - name: Check the unpacked release sidecar against the desktop protocol
         env:
           BUNDLE: ${{ steps.package.outputs.bundle }}
@@ -231,6 +232,26 @@ jobs:
           name: confinement-diagnostic-failure-${{ matrix.label }}${{ matrix.cohort_suffix }}
           if-no-files-found: error
           path: ${{ steps.confinement.outputs.public_report }}
+      - name: Verify all three files just before native preview upload
+        if: ${{ success() }}
+        env:
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          PUBLIC_REPORT: ${{ steps.confinement.outputs.public_report }}
+        run: |
+          # BEGIN native preview upload inputs
+          dist="$RUNNER_TEMP/native-dist"
+          if [[ "${ARCHIVE%/*}" != "$dist" || "${ARCHIVE##*/}" != Coevon-DesktopPreview-*-"$NATIVE_LABEL".tar.gz ||
+                "$PUBLIC_REPORT" != "$dist/confinement-$NATIVE_LABEL.json" ]]; then
+            echo "Unexpected native preview upload paths." >&2
+            exit 1
+          fi
+          for required in "$ARCHIVE" "$ARCHIVE.sha256" "$PUBLIC_REPORT"; do
+            if [[ ! -f "$required" || -L "$required" || ! -s "$required" ]]; then
+              echo "Native preview upload requires the archive, its checksum and the public receipt." >&2
+              exit 1
+            fi
+          done
+          # END native preview upload inputs
       - name: Upload the desktop preview package
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
@@ -239,6 +260,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           path: |
-            ${{ runner.temp }}/native-dist/Coevon-DesktopPreview-*.tar.gz
-            ${{ runner.temp }}/native-dist/Coevon-DesktopPreview-*.tar.gz.sha256
+            ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.archive }}.sha256
             ${{ steps.confinement.outputs.public_report }}
