@@ -454,6 +454,18 @@ Licensed under the [Apache License 2.0](LICENSE). Bundled third-party components
 
 ---
 
+## ⭐ Star History
+
+<a href="https://www.star-history.com/#rockpunkgod/coevon&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=rockpunkgod/coevon&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=rockpunkgod/coevon&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=rockpunkgod/coevon&type=Date" />
+ </picture>
+</a>
+
+---
+
 <div align="center">
 
 ### ⭐ Find Coevon Useful? Give It a Star!
