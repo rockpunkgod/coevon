@@ -38,7 +38,14 @@ pub fn dark() -> bool {
         .contains("Dark")
 }
 pub fn palette() -> paint::Palette {
-    paint::Palette::new(dark(), shade(Hue::Accent), shade(Hue::Accent))
+    let accent = shade(Hue::Accent);
+    let mut words = accent;
+    if dark() {
+        // The system's blue is as dark as the cards; words in it are lightened to be read.
+        let lighter = |c: u8| c + ((255 - c) as f64 * 0.45) as u8;
+        (words.r, words.g, words.b) = (lighter(words.r), lighter(words.g), lighter(words.b));
+    }
+    paint::Palette::new(dark(), accent, words)
 }
 /// A colour as the map draws it.
 pub fn shade(h: Hue) -> Color {

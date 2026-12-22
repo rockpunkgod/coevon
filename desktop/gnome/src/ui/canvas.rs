@@ -221,8 +221,17 @@ impl Painter for Brush<'_> {
         } else {
             -1
         });
+        // The map keeps its places in every language, so words start at the left of theirs. Pango swaps left and right for
+        // words that run the other way than the window.
+        let against = match layout.context().base_dir() {
+            pango::Direction::Rtl => pango::Direction::Ltr,
+            _ => pango::Direction::Rtl,
+        };
+        let turned = pango::find_base_dir(words) == against;
         layout.set_alignment(if font.center {
             pango::Alignment::Center
+        } else if turned {
+            pango::Alignment::Right
         } else {
             pango::Alignment::Left
         });

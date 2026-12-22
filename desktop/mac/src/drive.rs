@@ -82,7 +82,15 @@ async fn step(what: &str, rest: &str, out: &std::path::Path) -> bool {
             wait(700).await;
         }
         "see" => return found_soon(&words).await.is_some(),
-        "gone" => return find(&words).is_none(),
+        "gone" => {
+            for _ in 0..120 {
+                if find(&words).is_none() {
+                    return true;
+                }
+                wait(500).await;
+            }
+            return false;
+        }
         "press" => {
             press(rest);
             wait(500).await;
@@ -198,7 +206,8 @@ fn gather(v: &NSView, w: &Retained<NSWindow>, all: &mut Vec<Named>) {
     if v.isHidden() {
         return;
     }
-    let seen = v.visibleRect();
+    // Since macOS 14 a view that does not clip says that more than itself can be seen.
+    let seen = NSIntersectionRect(v.visibleRect(), v.bounds());
     if seen.size.width > 0.5 && seen.size.height > 0.5 {
         let middle = |r: NSRect| {
             v.convertPoint_toView(

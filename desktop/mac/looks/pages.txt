@@ -10,7 +10,8 @@ press cmd+4
 wait 800
 shot 04-todo
 press cmd+5
-wait 12000
+gone @changes-reading
+wait 800
 shot 05-changes
 pick @nav-guide
 wait 6000

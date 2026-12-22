@@ -74,7 +74,8 @@ fn set(words: &str, font: Font, c: Color) -> Retained<NSAttributedString> {
     para.setAlignment(if font.center {
         NSTextAlignment::Center
     } else {
-        NSTextAlignment::Natural
+        // The map keeps its places in every language, so words start at the left of theirs.
+        NSTextAlignment::Left
     });
     // SAFETY: each attribute gets the kind of value AppKit expects for it.
     unsafe {
