@@ -56,6 +56,8 @@ TRACE_MARKERS = {
 }
 # No arbitrary program, developer-supplied profile, credential, or network service.
 # The loader may read system libraries; other file *data* is not implicitly allowed.
+# Process startup opens "/" itself and maps the shared cache from the system cryptex. Without those reads every program,
+# /usr/bin/true included, aborts before main. The literal grants only the root folder's own listing, nothing below it.
 # Filesystem paths are passed to sandbox-exec as parameters, never profile source.
 PROFILE = """(version 1)
 (deny default)
@@ -67,7 +69,10 @@ PROFILE = """(version 1)
 (allow file-read-metadata)
 (allow file-read* file-map-executable
     (literal (param "WORKER"))
+    (literal "/")
     (subpath "/System/Library")
+    (subpath "/System/Cryptexes/OS")
+    (subpath "/System/Volumes/Preboot/Cryptexes/OS")
     (subpath "/usr/lib"))
 (allow file-read* (subpath (param "WORKTREE")))
 """
