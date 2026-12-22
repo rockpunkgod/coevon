@@ -13,10 +13,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    cell::Cell,
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 fn store_error(e: impl std::fmt::Display) -> String {
@@ -36,6 +37,26 @@ fn sqlite_error(operation: &'static str, step: &'static str, e: rusqlite::Error)
         ));
     }
     store_error(e)
+}
+
+/// How long a statement waits for another connection to let go of the database.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+
+/// Waits by the clock. SQLite's own timeout adds up the sleeps it asked for, however long they really took: on macOS
+/// five seconds became more than ten, and a turn whose stop could not be read ran on for as long.
+fn wait_for_lock(tries: i32) -> bool {
+    thread_local!(static SINCE: Cell<Option<Instant>> = const { Cell::new(None) });
+    let now = Instant::now();
+    if tries == 0 {
+        SINCE.set(Some(now));
+    }
+    if SINCE.get().is_none_or(|since| now - since >= LOCK_WAIT) {
+        return false;
+    }
+    std::thread::sleep(Duration::from_millis(
+        [1, 2, 5, 10].get(tries as usize).copied().unwrap_or(20),
+    ));
+    true
 }
 
 #[derive(Clone, Copy)]
@@ -219,7 +240,7 @@ impl Project {
             rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
         )
         .map_err(|e| sqlite_error(operation, "open", e))?;
-        db.busy_timeout(Duration::from_secs(5))
+        db.busy_handler(Some(wait_for_lock))
             .map_err(|e| sqlite_error(operation, "busy-timeout", e))?;
         Ok(db)
     }
@@ -231,8 +252,7 @@ impl Project {
         self.require_enabled()?;
         fs::create_dir_all(&self.dir).map_err(store_error)?;
         let db = Connection::open(self.dir.join("runs.sqlite")).map_err(store_error)?;
-        db.busy_timeout(Duration::from_secs(5))
-            .map_err(store_error)?;
+        db.busy_handler(Some(wait_for_lock)).map_err(store_error)?;
         db.execute_batch("BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, state TEXT NOT NULL, stop INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS events(run TEXT NOT NULL,seq INTEGER NOT NULL,source TEXT NOT NULL,kind TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(run,seq)); COMMIT;").map_err(store_error)?;
         let folder = tempfile::Builder::new()
@@ -600,6 +620,32 @@ mod sqlite_diagnostics_tests {
     use super::*;
 
     #[test]
+    fn a_held_database_is_waited_for_by_the_clock() {
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("runs.sqlite");
+        let owner = Connection::open(&path).unwrap();
+        owner
+            .execute_batch("CREATE TABLE runs(id TEXT); BEGIN EXCLUSIVE")
+            .unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader.busy_handler(Some(wait_for_lock)).unwrap();
+        // The second wait starts afresh instead of finding the first one's time used up.
+        for _ in 0..2 {
+            let started = Instant::now();
+            let refused = reader.execute_batch("SELECT id FROM runs").unwrap_err();
+            let waited = started.elapsed();
+            assert_eq!(
+                refused.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DatabaseBusy)
+            );
+            assert!(waited >= LOCK_WAIT, "gave up early: {waited:?}");
+            assert!(waited < LOCK_WAIT * 3 / 2, "waited too long: {waited:?}");
+        }
+        owner.execute_batch("ROLLBACK").unwrap();
+        reader.execute_batch("SELECT id FROM runs").unwrap();
+    }
+
+    #[test]
     fn lock_errors_keep_watchdog_reads_and_raw_appends_distinct() {
         let scratch = tempfile::tempdir().unwrap();
         let path = scratch.path().join("runs.sqlite");
@@ -614,7 +660,7 @@ mod sqlite_diagnostics_tests {
             .unwrap();
         let reader = Connection::open(&path).unwrap();
         // Only these two disposable handles avoid waiting so the test is deterministic.
-        // The production five-second timeout and default journal mode are untouched.
+        // The production five-second wait and default journal mode are untouched.
         reader.busy_timeout(Duration::ZERO).unwrap();
         owner.execute_batch("BEGIN EXCLUSIVE").unwrap();
         let stopped_error = reader
