@@ -8,7 +8,8 @@
 //!
 //! The watcher recognizes the program's processes by something they cannot shake off. On Linux, orphans are handed to the
 //! nearest "child subreaper", which is the watcher. On macOS every process keeps the "responsible process" it was started
-//! under, and the program is started as its own.
+//! under, but only for as long as that one lives. So a shell that is its own responsible process starts the program and
+//! then rests, stopped, until everything else is gone.
 use std::{
     io,
     process::{ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus},
@@ -110,9 +111,16 @@ mod unix {
                             if libc::setpgid(0, 0) != 0 {
                                 return Err(io::Error::last_os_error());
                             }
-                            os.enter()
+                            os.enter(tell_fd)
                         }
-                        program => watch(&os, program, life_fd, tell_fd),
+                        program => {
+                            let mut all = std::mem::zeroed();
+                            libc::sigfillset(&mut all);
+                            libc::sigprocmask(libc::SIG_SETMASK, &all, std::ptr::null_mut());
+                            // Holding the program's output open would hide its end.
+                            close_others(life_fd, tell_fd);
+                            os.watch(program, life_fd, tell_fd)
+                        }
                     }
                 });
             }
@@ -139,11 +147,11 @@ mod unix {
             if self.status.is_none() {
                 let mut raw = [0; 4];
                 match self.report.read(&mut raw) {
-                    Ok(4) => self.status = Some(ExitStatus::from_raw(i32::from_ne_bytes(raw))),
-                    Ok(_) => {
-                        return Err(io::Error::other(
-                            "the watcher ended without the program's result",
-                        ))
+                    Ok(n) => {
+                        let raw = os::result(&raw[..n]).ok_or_else(|| {
+                            io::Error::other("the watcher ended without the program's result")
+                        })?;
+                        self.status = Some(ExitStatus::from_raw(raw));
                     }
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
                     Err(e) => return Err(e),
@@ -177,61 +185,18 @@ mod unix {
         }
     }
 
-    /// Runs in the watcher and never returns. No allocation: the process is a fork of a program with many threads.
+    /// Waits one tick; whether the lifeline has closed.
     ///
     /// # Safety
-    /// Only for a process that has just been forked.
-    unsafe fn watch(os: &os::Launch, program: pid_t, life: c_int, tell: c_int) -> ! {
-        // SAFETY: system calls on this process's own descriptors, signal mask and children.
-        unsafe {
-            let mut all = std::mem::zeroed();
-            libc::sigfillset(&mut all);
-            libc::sigprocmask(libc::SIG_SETMASK, &all, std::ptr::null_mut());
-            // Holding the program's output open would hide its end.
-            close_others(life, tell);
-            let (mut program_ended, mut stopping, mut ticks) = (false, false, 0);
-            loop {
-                let mut fd = libc::pollfd {
-                    // A closed lifeline stays readable, so it is no longer waited on.
-                    fd: if stopping { -1 } else { life },
-                    events: libc::POLLIN,
-                    revents: 0,
-                };
-                if libc::poll(&mut fd, 1, TICK_MS) > 0 {
-                    stopping = true;
-                }
-                let mut children = true;
-                loop {
-                    let mut status = 0;
-                    match libc::waitpid(-1, &mut status, libc::WNOHANG) {
-                        0 => break,
-                        -1 => {
-                            children = false;
-                            break;
-                        }
-                        pid if pid == program => {
-                            program_ended = true;
-                            let raw = status.to_ne_bytes();
-                            libc::write(tell, raw.as_ptr().cast(), raw.len());
-                        }
-                        _ => {}
-                    }
-                }
-                if !children && program_ended && !os.left(program, stopping) {
-                    libc::_exit(0);
-                }
-                if stopping {
-                    ticks += 1;
-                    if ticks > STOP_TICKS {
-                        libc::_exit(LEFT_RUNNING);
-                    }
-                    if !program_ended {
-                        libc::kill(program, libc::SIGKILL);
-                    }
-                    os.left(program, true);
-                }
-            }
-        }
+    /// `life` is open in this process.
+    unsafe fn told_to_stop(life: c_int) -> bool {
+        let mut fd = libc::pollfd {
+            fd: life,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one descriptor, described by a local value.
+        unsafe { libc::poll(&mut fd, 1, TICK_MS) > 0 }
     }
 
     /// # Safety
@@ -280,46 +245,89 @@ mod unix {
                 }
             }
             /// In the program's process, just before it starts.
-            pub(super) fn enter(&self) -> io::Result<()> {
+            pub(super) fn enter(&self, _: c_int) -> io::Result<()> {
                 Ok(())
             }
-            /// Orphans are the watcher's own children, which `waitpid` already counted. Killing the direct children hands
-            /// theirs to the watcher, so repeating this reaches everything.
-            pub(super) fn left(&self, _: pid_t, kill: bool) -> bool {
-                if !kill {
-                    return false;
-                }
-                // SAFETY: reads a list of this process's children into a local buffer and signals them. A listed child
-                // cannot be replaced by another process, because only the watcher itself can reap it.
+            /// Runs in the watcher and never returns. No allocation: the process is a fork of a program with many threads.
+            ///
+            /// # Safety
+            /// Only for a process that has just been forked.
+            pub(super) unsafe fn watch(&self, program: pid_t, life: c_int, tell: c_int) -> ! {
+                // SAFETY: system calls on this process's own descriptors and children.
                 unsafe {
-                    let fd = libc::open(
-                        c"/proc/thread-self/children".as_ptr(),
-                        libc::O_RDONLY | libc::O_CLOEXEC,
-                    );
-                    if fd < 0 {
-                        return false;
-                    }
-                    let mut buffer = [0u8; 4096];
-                    let mut pid: pid_t = 0;
+                    let (mut program_ended, mut stopping, mut ticks) = (false, false, 0);
                     loop {
-                        let n = libc::read(fd, buffer.as_mut_ptr().cast(), buffer.len());
-                        if n <= 0 {
-                            break;
-                        }
-                        for &byte in &buffer[..n as usize] {
-                            if byte.is_ascii_digit() {
-                                pid = pid.wrapping_mul(10).wrapping_add(pid_t::from(byte - b'0'));
-                            } else {
-                                if pid > 1 {
-                                    libc::kill(pid, libc::SIGKILL);
+                        // A closed lifeline stays readable, so it is no longer waited on.
+                        stopping |= told_to_stop(if stopping { -1 } else { life });
+                        let mut children = true;
+                        loop {
+                            let mut status = 0;
+                            match libc::waitpid(-1, &mut status, libc::WNOHANG) {
+                                0 => break,
+                                -1 => {
+                                    children = false;
+                                    break;
                                 }
-                                pid = 0;
+                                pid if pid == program => {
+                                    program_ended = true;
+                                    let raw = status.to_ne_bytes();
+                                    libc::write(tell, raw.as_ptr().cast(), raw.len());
+                                }
+                                _ => {}
                             }
                         }
+                        if !children && program_ended {
+                            libc::_exit(0);
+                        }
+                        if stopping {
+                            ticks += 1;
+                            if ticks > STOP_TICKS {
+                                libc::_exit(LEFT_RUNNING);
+                            }
+                            kill_children();
+                        }
                     }
-                    libc::close(fd);
                 }
-                false
+            }
+        }
+
+        /// The program's result as the watcher wrote it.
+        pub(super) fn result(told: &[u8]) -> Option<c_int> {
+            Some(c_int::from_ne_bytes(told.try_into().ok()?))
+        }
+
+        /// Orphans are the watcher's own children. Killing the direct children hands theirs to the watcher, so repeating
+        /// this reaches everything.
+        fn kill_children() {
+            // SAFETY: reads a list of this process's children into a local buffer and signals them. A listed child
+            // cannot be replaced by another process, because only the watcher itself can reap it.
+            unsafe {
+                let fd = libc::open(
+                    c"/proc/thread-self/children".as_ptr(),
+                    libc::O_RDONLY | libc::O_CLOEXEC,
+                );
+                if fd < 0 {
+                    return;
+                }
+                let mut buffer = [0u8; 4096];
+                let mut pid: pid_t = 0;
+                loop {
+                    let n = libc::read(fd, buffer.as_mut_ptr().cast(), buffer.len());
+                    if n <= 0 {
+                        break;
+                    }
+                    for &byte in &buffer[..n as usize] {
+                        if byte.is_ascii_digit() {
+                            pid = pid.wrapping_mul(10).wrapping_add(pid_t::from(byte - b'0'));
+                        } else {
+                            if pid > 1 {
+                                libc::kill(pid, libc::SIGKILL);
+                            }
+                            pid = 0;
+                        }
+                    }
+                }
+                libc::close(fd);
             }
         }
     }
@@ -331,11 +339,22 @@ mod unix {
             cell::UnsafeCell,
             collections::BTreeMap,
             ffi::{c_char, c_void, CString, OsStr, OsString},
-            os::unix::ffi::{OsStrExt, OsStringExt},
+            os::unix::{
+                ffi::{OsStrExt, OsStringExt},
+                fs::PermissionsExt,
+            },
+            path::{Path, PathBuf},
             ptr,
         };
 
         const MAX_PIDS: usize = 32_768;
+        /// Where the shell writes the program's result.
+        const RESULT_FD: c_int = 9;
+        /// Runs the program, writes how it ended, and rests. A trapped signal only waits here, and the program does not
+        /// inherit the trap. The shell's own remarks about a killed program are not part of the program's output.
+        const RUN: &std::ffi::CStr =
+            c"trap : HUP INT QUIT TERM; exec 8>&2 2>/dev/null; \"$@\" 2>&8 8>&- 9>&-; \
+            printf %s \"$?\" >&9; exec 0<&- 1>&- 8>&- 9>&-; while :; do kill -STOP $$; done";
         type Disclaim = unsafe extern "C" fn(*mut libc::posix_spawnattr_t, c_int) -> c_int;
         type Responsible = unsafe extern "C" fn(pid_t) -> pid_t;
 
@@ -353,7 +372,6 @@ mod unix {
 
         /// The program's arguments and environment, made before the fork, because nothing may be allocated after it.
         pub(super) struct Launch {
-            program: CString,
             _words: Vec<CString>,
             argv: Vec<*mut c_char>,
             envp: Vec<*mut c_char>,
@@ -378,8 +396,8 @@ mod unix {
             /// `Command` does not tell whether `env_clear` was called, so the program also gets Coevon's own variables.
             pub(super) fn prepare(command: &Command) -> io::Result<Self> {
                 let word = |s: &OsStr| CString::new(s.as_bytes()).map_err(io::Error::other);
-                let program = word(command.get_program())?;
-                let mut args = vec![program.clone()];
+                let mut args = vec![c"/bin/sh".into(), c"-c".into(), RUN.into(), c"sh".into()];
+                args.push(word(runnable(command)?.as_os_str())?);
                 for arg in command.get_args() {
                     args.push(word(arg)?);
                 }
@@ -411,7 +429,6 @@ mod unix {
                     )
                 };
                 Ok(Self {
-                    program,
                     _words: args,
                     argv,
                     envp,
@@ -423,10 +440,16 @@ mod unix {
             pub(super) fn adopt(&self) -> io::Result<()> {
                 Ok(())
             }
-            /// Becomes the program, as its own responsible process. Returns only when that fails.
-            pub(super) fn enter(&self) -> io::Result<()> {
-                // SAFETY: every pointer was prepared in `prepare` and outlives the call.
+            /// Becomes the shell that runs the program, as its own responsible process. Returns only when that fails.
+            pub(super) fn enter(&self, tell: c_int) -> io::Result<()> {
+                // SAFETY: every pointer was prepared in `prepare` and outlives the call. This process keeps no descriptor
+                // of its own past this call, so the number for the result is free to take.
                 unsafe {
+                    if tell != RESULT_FD && libc::dup2(tell, RESULT_FD) < 0
+                        || libc::fcntl(RESULT_FD, libc::F_SETFD, 0) < 0
+                    {
+                        return Err(io::Error::last_os_error());
+                    }
                     let mut attr = std::mem::zeroed();
                     let mut failed = libc::posix_spawnattr_init(&mut attr);
                     if failed == 0 {
@@ -439,9 +462,9 @@ mod unix {
                         failed = (self.disclaim)(&mut attr, 1);
                     }
                     if failed == 0 {
-                        failed = libc::posix_spawnp(
+                        failed = libc::posix_spawn(
                             ptr::null_mut(),
-                            self.program.as_ptr(),
+                            c"/bin/sh".as_ptr(),
                             ptr::null(),
                             &attr,
                             self.argv.as_ptr(),
@@ -451,9 +474,51 @@ mod unix {
                     Err(io::Error::from_raw_os_error(failed))
                 }
             }
-            /// Whether anything the program started is still running, and kills it if asked.
-            pub(super) fn left(&self, program: pid_t, kill: bool) -> bool {
-                // SAFETY: `pids` has room for MAX_PIDS numbers and only this process uses its copy.
+            /// Runs in the watcher and never returns. No allocation: the process is a fork of a program with many threads.
+            ///
+            /// # Safety
+            /// Only for a process that has just been forked.
+            pub(super) unsafe fn watch(&self, shell: pid_t, life: c_int, tell: c_int) -> ! {
+                // SAFETY: system calls on this process's own descriptors and its one child.
+                unsafe {
+                    let (mut resting, mut stopping, mut ticks) = (false, false, 0);
+                    loop {
+                        stopping |= told_to_stop(if stopping { -1 } else { life });
+                        let mut status = 0;
+                        while libc::waitpid(shell, &mut status, libc::WNOHANG | libc::WUNTRACED) > 0
+                        {
+                            if libc::WIFSTOPPED(status) {
+                                resting = true;
+                                continue;
+                            }
+                            // Something killed the shell, and with it the way to tell what belongs to the program.
+                            if !resting {
+                                libc::write(tell, c"137".as_ptr().cast(), 3);
+                            }
+                            libc::kill(-shell, libc::SIGKILL);
+                            libc::_exit(LEFT_RUNNING);
+                        }
+                        // A shell that rests starts nothing more, so an empty look is final.
+                        if resting && !self.left(shell, stopping) {
+                            libc::kill(shell, libc::SIGKILL);
+                            libc::_exit(0);
+                        }
+                        if stopping {
+                            ticks += 1;
+                            if ticks > STOP_TICKS {
+                                libc::_exit(LEFT_RUNNING);
+                            }
+                            if !resting {
+                                libc::kill(shell, libc::SIGSTOP);
+                            }
+                        }
+                    }
+                }
+            }
+            /// Whether anything besides the shell is still running, and kills it if asked.
+            fn left(&self, shell: pid_t, kill: bool) -> bool {
+                // SAFETY: `pids` has room for MAX_PIDS numbers and only this process uses its copy. Each look at a process
+                // fills a local value.
                 unsafe {
                     let size = (MAX_PIDS * size_of::<pid_t>()) as c_int;
                     let pids = (*self.pids.get()).as_mut_ptr();
@@ -464,16 +529,64 @@ mod unix {
                     let mut left = false;
                     for i in 0..count as usize {
                         let pid = *pids.add(i);
-                        if pid > 1 && (self.responsible)(pid) == program {
-                            left = true;
-                            if kill {
-                                libc::kill(pid, libc::SIGKILL);
-                            }
+                        if pid <= 1 || pid == shell || (self.responsible)(pid) != shell {
+                            continue;
+                        }
+                        // One that has ended but that nobody has asked about yet is still listed.
+                        let mut info: libc::proc_bsdinfo = std::mem::zeroed();
+                        let size = size_of_val(&info) as c_int;
+                        let found = libc::proc_pidinfo(
+                            pid,
+                            libc::PROC_PIDTBSDINFO,
+                            0,
+                            (&raw mut info).cast(),
+                            size,
+                        );
+                        if found <= 0 && *libc::__error() == libc::ESRCH {
+                            continue;
+                        }
+                        left = true;
+                        if kill {
+                            libc::kill(pid, libc::SIGKILL);
                         }
                     }
                     left
                 }
             }
+        }
+
+        /// The program's result as the shell wrote it: 128 and the number of the signal that ended it, or its exit code.
+        pub(super) fn result(told: &[u8]) -> Option<c_int> {
+            let code: c_int = std::str::from_utf8(told).ok()?.parse().ok()?;
+            Some(if (129..=128 + 31).contains(&code) {
+                code - 128
+            } else {
+                code << 8
+            })
+        }
+
+        /// The file that will run. The shell could only say later, and less clearly, that there is none.
+        fn runnable(command: &Command) -> io::Result<PathBuf> {
+            let program = Path::new(command.get_program());
+            let dir = command.get_current_dir().unwrap_or(Path::new("."));
+            let runs = |p: &Path| {
+                dir.join(p)
+                    .metadata()
+                    .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            };
+            if program.as_os_str().as_bytes().contains(&b'/') {
+                return match dir.join(program).metadata() {
+                    Err(e) => Err(e),
+                    Ok(_) if runs(program) => Ok(program.into()),
+                    Ok(_) => Err(io::ErrorKind::PermissionDenied.into()),
+                };
+            }
+            let own = command.get_envs().find(|v| v.0 == "PATH");
+            let path = own.map_or_else(|| std::env::var_os("PATH"), |v| v.1.map(Into::into));
+            std::env::split_paths(&path.unwrap_or_default())
+                .map(|folder| folder.join(program))
+                .find(|p| runs(p))
+                .ok_or_else(|| io::ErrorKind::NotFound.into())
         }
     }
 }
