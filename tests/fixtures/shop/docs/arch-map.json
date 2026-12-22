@@ -1,0 +1,170 @@
+{
+  "schema": 2,
+  "project": "示例：小店订单",
+  "summary": "从下单、付款到退款的流程",
+  "version": "示例",
+  "lanes": [
+    {
+      "id": "api",
+      "label": "后端"
+    },
+    {
+      "id": "web",
+      "label": "页面"
+    }
+  ],
+  "stages": [
+    {
+      "id": "A",
+      "name": "下单",
+      "lane": "api",
+      "main": true,
+      "nodes": [
+        {
+          "id": "A1",
+          "title": "创建订单",
+          "what": "校验商品和收货地址，生成订单号。",
+          "code": [
+            "src/orders.py:create"
+          ]
+        },
+        {
+          "id": "A2",
+          "title": "计算金额",
+          "what": "合计商品、运费和优惠。",
+          "code": [
+            "src/orders.py:total"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "付款",
+      "lane": "api",
+      "main": true,
+      "nodes": [
+        {
+          "id": "B1",
+          "title": "发起支付",
+          "what": "调用支付网关并记录流水。",
+          "code": [
+            "src/payments.py:pay"
+          ],
+          "modules": [
+            "gateway"
+          ]
+        },
+        {
+          "id": "B2",
+          "title": "对账",
+          "what": "每晚核对支付流水。",
+          "code": [
+            "src/payments.py:settle"
+          ],
+          "modules": [
+            "db"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "退款",
+      "lane": "api",
+      "main": true,
+      "nodes": [
+        {
+          "id": "C1",
+          "title": "申请退款",
+          "what": "检查订单是否允许退款，写入退款单。",
+          "code": [
+            "src/refunds.py:request"
+          ],
+          "modules": [
+            "db"
+          ]
+        },
+        {
+          "id": "C2",
+          "title": "查询进度",
+          "what": "返回退款单的当前状态。",
+          "code": [
+            "src/refunds.py:status"
+          ],
+          "modules": [
+            "db",
+            "gateway"
+          ]
+        },
+        {
+          "id": "C3",
+          "title": "通知客户",
+          "what": "状态变化时发站内信。",
+          "code": [
+            "src/notify.py:send"
+          ],
+          "modules": [
+            "sms"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "name": "客户页面",
+      "lane": "web",
+      "nodes": [
+        {
+          "id": "D1",
+          "title": "退款进度页",
+          "what": "展示退款进度。",
+          "code": [
+            "web/refund_page.py:render"
+          ]
+        }
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "id": "gateway",
+      "name": "支付网关",
+      "kind": "外部服务",
+      "group": "外部服务",
+      "what": "第三方支付接口"
+    },
+    {
+      "id": "db",
+      "name": "订单库",
+      "kind": "数据库",
+      "group": "数据",
+      "what": "订单、流水和退款单"
+    },
+    {
+      "id": "sms",
+      "name": "消息服务",
+      "kind": "外部服务",
+      "group": "外部服务",
+      "what": "短信和站内信"
+    }
+  ],
+  "history": [
+    {
+      "ids": [
+        "A1"
+      ],
+      "agent": "codex",
+      "question": "订单号要不要带日期？",
+      "answer": "带日期",
+      "options": [
+        "带日期",
+        "不带"
+      ],
+      "kind": "decision",
+      "at": "2026-12-22T09:20:47.068263+00:00",
+      "note": "订单号要不要带日期？ → 带日期",
+      "question_id": "090cec97731098de865103b66a06a02c"
+    }
+  ]
+}

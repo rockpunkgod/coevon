@@ -1,0 +1,51 @@
+name: Mac window
+
+# Builds the Mac's own window, goes through it on a real Mac as a person would, and keeps pictures of what it showed.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["desktop/mac/**", ".github/workflows/mac-window.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: mac-window-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  window:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+    env:
+      HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            desktop/mac
+      - name: Build the window
+        run: |
+          mkdir -p "$RUNNER_TEMP/looks"
+          cargo build --locked --manifest-path desktop/mac/Cargo.toml 2>&1 | tee "$RUNNER_TEMP/looks/build.log"
+          exit "${PIPESTATUS[0]}"
+      - name: Build the engine
+        run: cargo build --locked -p PKGCLI -p PKGHOST
+      - name: Go through the window
+        run: desktop/mac/looks/run.sh "$RUNNER_TEMP/looks"
+      - name: Keep the pictures
+        if: always()
+        run: python3 desktop/mac/looks/post.py "Pictures (${{ matrix.os }})" "$RUNNER_TEMP/looks"
