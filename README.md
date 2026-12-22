@@ -48,12 +48,12 @@ coevon report --allow src/orders --test "npm test"
 
 | What you need | What Coevon does | Where |
 | --- | --- | --- |
-| **Understand it** | Every step on the map links to real code. `coevon trace` goes from an error or an address to the lines behind it. In the desktop app, a small model of your choice can explain a feature in everyday language when you ask. | Map and trace: all platforms. Explanations: Windows desktop |
-| **Change it safely** | Green features may change, red ones stay locked. Direct edits outside the limit by Codex and Claude Code are blocked, and a commit check stops files changed any other way. Try a change in a separate copy, and undo a merged one with one click. | Edit guard and commit check: all platforms. Trial copies and undo: Windows desktop |
+| **Understand it** | Every step on the map links to real code. `coevon trace` goes from an error or an address to the lines behind it. In the desktop app, a small model of your choice can explain a feature in everyday language when you ask. | Map and trace: all platforms. Explanations: desktop app |
+| **Change it safely** | Green features may change, red ones stay locked. Direct edits outside the limit by Codex and Claude Code are blocked, and a commit check stops files changed any other way. Try a change in a separate copy, and undo a merged one with one click. | Edit guard and commit check: all platforms. Trial copies and undo: desktop app |
 | **Check it clearly** | `coevon report` works after any tool, and Claude Code and Codex can show it each time they finish. It says what changed, what else uses it, whether it stayed inside the allowed files, whether your test passed, and what to try by hand. | All platforms |
 | **Spend less** | `entry`, `blast` and `slice` answer in 500 bytes by default, so an AI tool reads lines instead of whole folders. The index only rereads changed files. MCP is optional. | All platforms |
-| **Go as deep as you like** | The first view is simple. One click leads to call chains, source, diffs and the evidence behind each statement. | All platforms; source and diffs in the Windows desktop |
-| **Start quickly** | One-line install and one command to connect an AI tool. Web projects and Python get the most attention: routes, page components, requests and messages are linked to each other. | All platforms; the desktop app is Windows first |
+| **Go as deep as you like** | The first view is simple. One click leads to call chains, source, diffs and the evidence behind each statement. | All platforms; source and diffs in the desktop app |
+| **Start quickly** | One-line install and one command to connect an AI tool. Web projects and Python get the most attention: routes, page components, requests and messages are linked to each other. | All platforms |
 
 **Let it run by itself.** Connect your AI tool once. From then on, Claude Code and Codex end each task with the report, and files outside the limit stay out of your commits. `coevon guide` lists the ids to allow.
 
@@ -64,11 +64,13 @@ coevon init --agents --allow file:src/orders.py --commits
 
 **Known limits.** The edit guard covers direct edits. What an AI changes with a terminal command is caught in the report and at the commit, not before it happens, and a person can skip a commit check on purpose. Calls that are only decided while a program runs can be missing from the map, and no report can tell whether a change is what you had in mind.
 
+**The desktop app.** Each system has a window of its own: WinUI on Windows, AppKit on macOS, GTK 4 on Linux. They share one engine and have the same features. v1.2.0 comes with the Windows one; macOS and Linux get theirs from the next version.
+
 **Tested on ourselves and on Linux.** Coevon is developed with [its own map](docs/arch-map.json). The Linux kernel, with 96,080 files, is our test of how far it scales.
 
 ---
 
-## Start with a feature (Windows desktop)
+## Start with a feature (desktop app)
 
 New projects open on the **Feature map**. Select the orders API to see which pages might need a check. Review the allowed files before creating a trial copy. The task report calls out changes outside that scope, distinguishes test results from the author's description and suggests a manual check. Open **Details** for the underlying code and diff.
 
@@ -78,9 +80,9 @@ If the problem only appears at runtime, choose **Locate error** in **Project che
 
 In **Connect AI tools**, add project instructions or preview the changes with `coevon init --agents --preview`. Start with `coevon entry`, check nearby dependencies with `coevon blast <ID>`, then read only the lines you need with `coevon slice path:15-35`. Run `coevon index` after edits. [See the walkthrough, optional edit checks and compact MCP setup](docs/feature-map.md#连接编辑器).
 
-Open **Investigate** to trace a stack, URL or button label, inspect shared state and Git co-changes, or sample runtime values. On Windows, Shift-drag over a chain and choose **Boundary tests**. Coevon tests Python, Node.js, C/C++ and Rust functions in temporary Git worktrees. It checks signed values, overflow and division by zero, including Linux IIO rescale arithmetic. It shows each failure's input, expected and actual result on the map. No reproduction script is required. [See the CLI and MCP examples](docs/signals.md#cli-and-read-only-mcp).
+Open **Investigate** to trace a stack, URL or button label, inspect shared state and Git co-changes, or sample runtime values. Shift-drag over a chain and choose **Boundary tests**. Coevon tests Python, Node.js, C/C++ and Rust functions in temporary Git worktrees. It checks signed values, overflow and division by zero, including Linux IIO rescale arithmetic. It shows each failure's input, expected and actual result on the map. No reproduction script is required. [See the CLI and MCP examples](docs/signals.md#cli-and-read-only-mcp).
 
-For macOS (AppKit) and Linux (GTK 3), see the [native Feature Map preview](packaging/unix/BEGINNER.md) and [desktop acceptance and packaging criteria](docs/coevon-native-desktop.md). These are development builds from source, not part of the v1.2 packages. The Unix preview does not establish provider confinement or enable automated implementation or review.
+How the three windows are held to the same features, and what differs by system: [the desktop app on each system](docs/coevon-native-desktop.md).
 
 ## 🐧 Real-World Proof: Linux Kernel Maps & Upstream Patch
 
@@ -123,12 +125,12 @@ Read the full vision, 8-step loop, and 3-space UI north star (*World · Decision
 
 - **🔎 `coevon trace`** (all platforms): Paste an error, a URL or a stack and the map opens on the code behind it, with a short brief to hand to any AI tool. New in the search, also in the desktop app and MCP: addresses served under a prefix such as `/api/v1`, messages whose names and numbers are filled in at run time, and messages kept in constants.
 - **✅ `coevon report`** (all platforms): A plain-language report on any change, whoever made it. Add `--allow` to set the limit, `--test` to run your own test and `--strict` to fail a script or CI job when something is wrong.
-- **📦 One-line install on macOS, Linux and Windows**: `curl … | sh` or `irm … | iex` downloads the release, checks its SHA-256 and installs for the current user. No sudo, Rust or Python needed. macOS (Apple silicon, Intel) and Linux (x86_64, arm64) get the CLI with the bundled code reader. Windows also gets the desktop app.
+- **📦 One-line install on macOS, Linux and Windows**: `curl … | sh` or `irm … | iex` downloads the release, checks its SHA-256 and installs for the current user. No sudo, Rust or Python needed. macOS (Apple silicon, Intel) and Linux (x86_64, arm64) get the CLI with the bundled code reader. Windows also gets the desktop app; macOS and Linux get theirs from the next version.
 - **🗺️ `coevon map .`**: From any folder to a drillable map page in your browser in one command, down to functions and calls, in six interface languages. Nothing is written into the repository.
 - **🔌 `coevon mcp-config` for Claude Code, Codex and Cursor**: Shows the change, asks, backs up your settings, then connects. `coevon mcp` also works in a repository that has no map yet.
-- **🧭 Feature map (Windows desktop)**: Start from a feature instead of a file. Unlock only what may change, review the scope, and try it in a separate copy.
+- **🧭 Feature map (desktop app)**: Start from a feature instead of a file. Unlock only what may change, review the scope, and try it in a separate copy.
 - **🩺 Project check and Investigate**: Find mismatched requests, routes, fields and translations. Trace a stack, URL or button label to the code, with Git co-change hints on the map.
-- **🧪 Generated boundary tests (Windows desktop)**: Pick a chain and run edge cases for Python, Node.js, C/C++ and Rust in temporary worktrees. Failures show input, expected and actual values on the map.
+- **🧪 Generated boundary tests (desktop app)**: Pick a chain and run edge cases for Python, Node.js, C/C++ and Rust in temporary worktrees. Failures show input, expected and actual values on the map.
 
 ### Also in Coevon
 
@@ -284,7 +286,7 @@ Coevon v1.2
 
 ### One-line install (macOS, Linux, Windows)
 
-The macOS and Linux packages contain the CLI and the code reader. The native desktop for those systems is still a preview that you [build from source](packaging/unix/BEGINNER.md).
+In v1.2.0 the macOS and Linux packages contain the CLI and the code reader. From the next version they contain the desktop app too.
 
 macOS and Linux (no sudo; installs into `~/.local`):
 
