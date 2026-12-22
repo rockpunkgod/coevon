@@ -189,7 +189,9 @@ public sealed partial class MainWindow : Window, IShell
 
     // ------------------------------------------------------------------ window placement
 
-    double Scale => Os.Scale(this);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    double Scale => GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
 
     static string WindowFile => Path.Combine(Engine.LocalBase, "window.json");
 
@@ -232,7 +234,8 @@ public sealed partial class MainWindow : Window, IShell
         }
         var s = Scale;
         AppWindow.Resize(new SizeInt32((int)(w * s), (int)(h * s)));
-        Os.Center(AppWindow, (int)(w * s), (int)(h * s));
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        AppWindow.Move(new PointInt32(area.X + Math.Max(0, (area.Width - (int)(w * s)) / 2), area.Y + Math.Max(0, (area.Height - (int)(h * s)) / 2)));
         if (AppWindow.Presenter is OverlappedPresenter op)
         {
             op.PreferredMinimumWidth = (int)(760 * s);
@@ -816,7 +819,7 @@ public sealed partial class MainWindow : Window, IShell
     public async Task<string?> PickSignalFile(bool runtime)
     {
         var picker = new FileOpenPicker { ViewMode = PickerViewMode.List };
-        string[] extensions = runtime ? Os.ProgramTypes : [".py", ".js", ".mjs", ".cjs", ".ts", ".cts", ".mts"];
+        string[] extensions = runtime ? [".exe"] : [".py", ".js", ".mjs", ".cjs", ".ts", ".cts", ".mts"];
         foreach (var ext in extensions) picker.FileTypeFilter.Add(ext);
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
         return (await picker.PickSingleFileAsync())?.Path;
@@ -882,12 +885,26 @@ public sealed partial class MainWindow : Window, IShell
         Launch(path, line);
     }
 
-    /// <summary>Opens a file in VS Code at a line, or with the system when VS Code is not there.</summary>
+    /// <summary>Opens a file in VS Code at a line, or with Windows when VS Code is not there.</summary>
     void Launch(string path, int line)
     {
-        try { Os.OpenFile(path, line); }
+        try
+        {
+            var code = FindOnPath("code.cmd");
+            if (code != null)
+            {
+                Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"\"{code}\" -g \"{path}{(line > 0 ? ":" + line : "")}\"\"") { CreateNoWindow = true, UseShellExecute = false });
+                return;
+            }
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
         catch (Exception e) { ShowMessage(Tr.T("main-can-t-open", ("message", e.Message)), error: true); }
     }
+
+    static string? FindOnPath(string exe) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(dir => { try { return Path.Combine(dir.Trim(), exe); } catch { return ""; } })
+            .FirstOrDefault(File.Exists);
 
     public void OpenMenu(string id, UIElement target, Point at)
     {
@@ -997,7 +1014,7 @@ public sealed partial class MainWindow : Window, IShell
 
     void OnReveal(object sender, RoutedEventArgs e)
     {
-        if (mapPath != null) Os.Reveal(mapPath);
+        if (mapPath != null) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{mapPath}\"") { UseShellExecute = false });
     }
 
     async void OnOpen(object sender, RoutedEventArgs e)
@@ -1256,7 +1273,7 @@ public sealed partial class MainWindow : Window, IShell
         if (AppWindow.Presenter is OverlappedPresenter op) op.IsAlwaysOnTop = true;
         var delay = int.TryParse(Environment.GetEnvironmentVariable("ARCHMAP_SHOT_DELAY"), out var ms) ? ms : 1600;
         await Task.Delay(delay);
-        try { await Os.Capture(this, path); }
+        try { Shot.Capture(WindowNative.GetWindowHandle(this), path); }
         catch (Exception e) { File.WriteAllText(path + ".error.txt", e.ToString()); }
         Close();
     }

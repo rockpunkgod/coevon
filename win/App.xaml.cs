@@ -1,4 +1,5 @@
 using ArchMap.Ui;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 
 namespace ArchMap;
@@ -47,13 +48,16 @@ public partial class App : Application
 {
     MainWindow? window;
 
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
     public App()
     {
         // Resolve the window's language before loading any WinUI resources, including framework-owned strings.
         MainWindow.EarlyLanguage();
         Tr.Changed += Tr.ApplyFrameworkLanguage;
         InitializeComponent();
-        Os.Start();
+        try { SetCurrentProcessExplicitAppUserModelID("Coevon.Desktop"); } catch { }
         // Off unless a path is given. It records exceptions as they are thrown, including the ones that end the process.
         if (Environment.GetEnvironmentVariable("ARCHMAP_TRACE") is { Length: > 0 } trace && Path.IsPathFullyQualified(trace))
             AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
@@ -102,6 +106,7 @@ public partial class App : Application
         var options = LaunchOptions.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
         window = new MainWindow(options);
         window.Activate();
-        _ = Task.Run(Os.KeepIcon);
+        // Shortcuts show the icon of the release that runs (after an install or a rollback by any launcher).
+        _ = Task.Run(Model.InstallIcon.Keep);
     }
 }
