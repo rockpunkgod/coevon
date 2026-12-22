@@ -148,12 +148,14 @@ pub fn tone(tone: &str, words: &str) -> Label {
 pub fn mono(words: &str) -> Label {
     let l = classed(words, "monospace small");
     l.left_to_right();
+    l.at_line_start(true);
     l.set_selectable(true);
     l
 }
 /// Code as it is written: no wrapping unless asked, always left to right, and it can be copied.
 pub fn code(words: &str, wraps: bool) -> Label {
     let l = mono(words);
+    l.at_line_start(false);
     l.set_wrap(wraps);
     l
 }

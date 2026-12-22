@@ -208,12 +208,17 @@ pub fn tone(tone: &str, words: &str) -> gtk::Label {
 pub fn mono(words: &str) -> gtk::Label {
     let l = classed(words, "monospace small");
     l.set_direction(gtk::TextDirection::Ltr);
+    // It runs from left to right, and still stands where the page's lines start.
+    if gtk::Widget::default_direction() == gtk::TextDirection::Rtl {
+        l.set_xalign(1.0);
+    }
     l.set_selectable(true);
     l
 }
 /// Code as it is written: no wrapping unless asked, always left to right, and it can be copied.
 pub fn code(words: &str, wraps: bool) -> gtk::Label {
     let l = mono(words);
+    l.set_xalign(0.0);
     l.set_wrap(wraps);
     l
 }

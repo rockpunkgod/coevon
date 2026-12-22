@@ -182,6 +182,7 @@ struct LabelBody {
     most: Cell<i32>,
     least: Cell<i32>,
     centered: Cell<bool>,
+    at_right: Cell<bool>,
     /// Says the whole of it on hover when it is cut.
     says: Cell<bool>,
     tip: RefCell<Option<String>>,
@@ -261,6 +262,7 @@ impl Label {
             most: Cell::new(0),
             least: Cell::new(0),
             centered: Cell::new(false),
+            at_right: Cell::new(false),
             says: Cell::new(false),
             tip: Default::default(),
         };
@@ -311,6 +313,8 @@ impl Label {
         }
         b.field.setAlignment(if b.centered.get() {
             NSTextAlignment::Center
+        } else if b.at_right.get() {
+            NSTextAlignment::Right
         } else {
             NSTextAlignment::Natural
         });
@@ -376,6 +380,11 @@ impl Label {
     /// Told where a link leads when it is clicked.
     pub fn on_link(&self, act: impl Fn(String) + 'static) {
         *self.body().field.ivars().borrow_mut() = Some(Rc::new(act));
+    }
+    /// For words that run from left to right, and still stand where the page's lines start.
+    pub fn at_line_start(&self, on: bool) {
+        self.body().at_right.set(on && right_to_left());
+        self.dress_words();
     }
     /// Code is read from left to right in every language.
     pub fn left_to_right(&self) {
