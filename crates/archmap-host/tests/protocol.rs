@@ -56,7 +56,11 @@ impl Host {
                 // A configured workstation must not mask a missing-reader test.
                 command.env_remove("COEVON_CBM");
             }
-            command.env(key, value);
+            if value.as_os_str().is_empty() {
+                command.env_remove(key); // The way an installed desktop starts it.
+            } else {
+                command.env(key, value);
+            }
         }
         let mut child = command
             .stdin(Stdio::piped())
@@ -991,6 +995,39 @@ fn git_subfolder_background_empty_draft_can_be_reopened_and_redrawn() {
     });
     assert_eq!(host.state["creating"]["source"], json!(source));
     assert_eq!(fs::read(kept).unwrap(), raw);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}
+
+// An installed desktop does not name a settings file. Maps then go to the platform's maps folder, apart from the settings.
+#[cfg(unix)]
+#[test]
+fn a_first_map_is_kept_in_the_platform_folder_when_no_settings_file_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    project(&root);
+    let repo = root.join("repo");
+    git(&repo, &["rm", "-q", "docs/arch-map.json"]);
+    git(&repo, &["commit", "-qm", "no map"]);
+    let home = root.join("home");
+    fs::create_dir(&home).unwrap();
+    let mut host = Host::start_with(
+        &root,
+        &[
+            ("ARCHMAP_DESKTOP_STATE", Path::new("")),
+            ("HOME", &home),
+            ("XDG_STATE_HOME", &home.join("state")),
+            ("XDG_DATA_HOME", &home.join("share")),
+            ("XDG_CACHE_HOME", &home.join("cache")),
+            ("COEVON_CBM", &root.join("missing-reader")),
+        ],
+    );
+    host.call("createMap", json!({"repo":repo, "aside":true}))
+        .unwrap();
+    host.until("empty draft saved", |h| {
+        h.state["creating"]["state"] == "empty"
+    });
+    let map = dunce(Path::new(host.state["creating"]["map"].as_str().unwrap()));
+    assert!(map.starts_with(&home) && map.is_file(), "{}", map.display());
     assert_eq!(git(&repo, &["status", "--porcelain"]), "");
 }
 
