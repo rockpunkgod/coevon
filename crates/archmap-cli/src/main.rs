@@ -1136,6 +1136,20 @@ fn run(mut args: Parsed) -> Result<(), String> {
     Ok(())
 }
 fn main() {
+    // Windows gives a program's first thread 1 MiB, which a debug build's larger commands outgrow; Linux and macOS
+    // give it 8. The same everywhere, so that what works in one place works in the others.
+    let work = std::thread::Builder::new()
+        .name("main".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(command_line)
+        .expect("a thread to work on");
+    if work.join().is_err() {
+        // The panic has been reported already.
+        std::process::exit(101);
+    }
+}
+
+fn command_line() {
     // The command line speaks Chinese, for agents and for people at a terminal. The window starts it with its own
     // language, so the problems it shows from `export` are in the person's language.
     if let Ok(code) = std::env::var("ARCHMAP_LANGUAGE") {
