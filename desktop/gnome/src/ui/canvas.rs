@@ -2,9 +2,11 @@
 
 use crate::paint::{Color, Font, Icon, Painter, Pt, Rect};
 use gtk::prelude::*;
-use gtk::{gdk, graphene, gsk, pango};
-use std::cell::RefCell;
+use gtk::subclass::prelude::ObjectSubclassIsExt;
+use gtk::{gdk, glib, graphene, gsk, pango};
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// Laid-out words, kept between pictures: a map repeats the same few hundred.
 #[derive(Default)]
@@ -203,5 +205,123 @@ impl Painter for Brush<'_> {
         self.snapshot.push_repeat(&area(r), Some(&one));
         self.fill_circle(Pt { x: from.x + r.x + radius, y: from.y + r.y + radius }, radius, c);
         self.snapshot.pop();
+    }
+}
+
+// ---------------------------------------------------------------- the widget it is drawn on
+
+type Draw = dyn Fn(&gtk::Snapshot, &gtk::Widget);
+type Placed = dyn Fn(f64, f64);
+
+mod imp {
+    use super::*;
+    use gtk::subclass::prelude::*;
+
+    #[derive(Default)]
+    pub struct Canvas {
+        pub draw: RefCell<Option<Rc<Draw>>>,
+        pub placed: RefCell<Option<Rc<Placed>>>,
+    }
+    #[glib::object_subclass]
+    impl ObjectSubclass for Canvas {
+        const NAME: &'static str = "CoevonCanvas";
+        type Type = super::Canvas;
+        type ParentType = gtk::Widget;
+        fn class_init(class: &mut Self::Class) {
+            class.set_css_name("canvas");
+        }
+    }
+    impl ObjectImpl for Canvas {}
+    impl WidgetImpl for Canvas {
+        fn snapshot(&self, snapshot: &gtk::Snapshot) {
+            let draw = self.draw.borrow().clone();
+            if let Some(draw) = draw {
+                draw(snapshot, self.obj().upcast_ref());
+            }
+        }
+        fn size_allocate(&self, width: i32, height: i32, _: i32) {
+            let placed = self.placed.borrow().clone();
+            if let Some(placed) = placed {
+                placed(width as f64, height as f64);
+            }
+        }
+    }
+}
+glib::wrapper! {
+    pub struct Canvas(ObjectSubclass<imp::Canvas>) @extends gtk::Widget, @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+impl Canvas {
+    pub fn new(draw: impl Fn(&gtk::Snapshot, &gtk::Widget) + 'static) -> Self {
+        let c: Canvas = glib::Object::new();
+        *c.imp().draw.borrow_mut() = Some(Rc::new(draw));
+        c.set_overflow(gtk::Overflow::Hidden);
+        c
+    }
+    /// Told its size each time it gets one.
+    pub fn on_size(&self, act: impl Fn(f64, f64) + 'static) {
+        *self.imp().placed.borrow_mut() = Some(Rc::new(act));
+    }
+}
+
+/// Rings that breathe around what an agent works on now.
+pub struct Halo {
+    pub root: Canvas,
+    rings: Rc<RefCell<Vec<Rect>>>,
+    ticking: Cell<bool>,
+}
+impl Halo {
+    pub fn new() -> Rc<Self> {
+        let rings: Rc<RefCell<Vec<Rect>>> = Default::default();
+        let own = rings.clone();
+        let root = Canvas::new(move |snapshot, widget| {
+            let k = match widget.frame_clock().filter(|_| super::kit::motion()) {
+                Some(c) => 0.6 - 0.35 * (c.frame_time() as f64 / 1e6 / 2.6 * std::f64::consts::TAU).cos(),
+                None => 0.9,
+            };
+            let mut c = crate::app::app().color("accent_color");
+            c.set_alpha(k as f32);
+            for r in own.borrow().iter() {
+                snapshot.append_border(&gsk::RoundedRect::from_rect(area(r.grow(5.0)), 9.0), &[2.5; 4], &[c; 4]);
+            }
+        });
+        root.set_can_target(false);
+        let halo = Rc::new(Halo { root, rings, ticking: Cell::new(false) });
+        let own = Rc::downgrade(&halo);
+        halo.root.connect_map(move |_| {
+            if let Some(own) = own.upgrade() {
+                own.breathe();
+            }
+        });
+        halo
+    }
+    pub fn show(self: &Rc<Self>, rings: Vec<Rect>) {
+        if *self.rings.borrow() != rings {
+            *self.rings.borrow_mut() = rings;
+            self.root.queue_draw();
+        }
+        self.breathe();
+    }
+    fn breathes(&self) -> bool {
+        self.root.is_mapped() && !self.rings.borrow().is_empty() && super::kit::motion()
+    }
+    fn breathe(self: &Rc<Self>) {
+        if !self.breathes() || self.ticking.replace(true) {
+            return;
+        }
+        let own = Rc::downgrade(self);
+        let last = Cell::new(0);
+        self.root.add_tick_callback(move |w, clock| {
+            let Some(own) = own.upgrade() else { return glib::ControlFlow::Break };
+            // Thirty steps a second look smooth over a breath this slow.
+            if clock.frame_time() - last.get() > 32_000 {
+                last.set(clock.frame_time());
+                w.queue_draw();
+            }
+            if own.breathes() {
+                return glib::ControlFlow::Continue;
+            }
+            own.ticking.set(false);
+            glib::ControlFlow::Break
+        });
     }
 }

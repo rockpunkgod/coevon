@@ -547,7 +547,7 @@ impl App {
             }
             "drill" => self.pages().graph.drill.changed(),
             "chat" => self.pages().chat.changed(),
-            "repoGroup" | "systemMap" | "assembly" => self.group_changed(scope),
+            "repoGroup" | "systemMap" | "assembly" | "takePreview" => self.group_changed(scope),
             "decisions" => self.decisions_changed(),
             _ => {}
         }
