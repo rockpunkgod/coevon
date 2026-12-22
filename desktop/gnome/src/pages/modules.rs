@@ -40,16 +40,39 @@ fn facts(d: &MapData, m: &Module) -> String {
         out.push(tr!("modules-text-2", count = m.pins.len()));
     }
     if !m.irq.is_empty() {
-        out.push(tr!("modules-interrupts", join = joined(m.irq.iter().map(|q| format!("{} {}", get(q, "name"), get(q, "priority"))))));
+        out.push(tr!(
+            "modules-interrupts",
+            join = joined(m.irq.iter().map(|q| format!(
+                "{} {}",
+                get(q, "name"),
+                get(q, "priority")
+            )))
+        ));
     }
     if !m.dma.is_empty() {
-        out.push(tr!("modules-dma", join = joined(m.dma.iter().map(|x| get(x, "stream")).filter(|s| !s.is_empty()))));
+        out.push(tr!(
+            "modules-dma",
+            join = joined(
+                m.dma
+                    .iter()
+                    .map(|x| get(x, "stream"))
+                    .filter(|s| !s.is_empty())
+            )
+        ));
     }
     if !m.via.is_empty() {
-        out.push(tr!("modules-via", join = joined(m.via.iter().map(|v| d.title(v)))));
+        out.push(tr!(
+            "modules-via",
+            join = joined(m.via.iter().map(|v| d.title(v)))
+        ));
     }
     if !m.config.is_empty() && out.len() < 2 {
-        let some: Vec<String> = m.config.iter().take(3).map(|(k, v)| format!("{k}={}", word(v))).collect();
+        let some: Vec<String> = m
+            .config
+            .iter()
+            .take(3)
+            .map(|(k, v)| format!("{k}={}", word(v)))
+            .collect();
         out.push(some.join(&tr!("assembly-warning-sep")));
     }
     out.join(" · ")
@@ -59,8 +82,17 @@ fn used_by(d: &MapData, id: &str) -> String {
     if users.is_empty() {
         return tr!("layout-used-by-no-step");
     }
-    let more = if users.len() > 4 { tr!("main-others") } else { String::new() };
-    tr!("modules-text-3", count = users.len(), join = joined(users.iter().take(4).map(|u| &u.0)), users = more)
+    let more = if users.len() > 4 {
+        tr!("main-others")
+    } else {
+        String::new()
+    };
+    tr!(
+        "modules-text-3",
+        count = users.len(),
+        join = joined(users.iter().take(4).map(|u| &u.0)),
+        users = more
+    )
 }
 fn body(d: &MapData, m: &Module, kept: &str) -> gtk::Widget {
     let pic = kit::icon(icon_name(module_icon(m)));
@@ -72,26 +104,30 @@ fn body(d: &MapData, m: &Module, kept: &str) -> gtk::Widget {
     kind.set_valign(Align::Baseline);
     let some = |s: String| (!s.is_empty()).then_some(s);
     let words = col![4;
-        row![8; kit::strong(&m.name).one_line(), kind],
-        some(m.what.clone()).map(|w| {
-            let l = kit::hint(&w);
-            l.set_lines(2);
-            l.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            l
-        }),
-        some(facts(d, m)).map(|f| kit::hint(&f).one_line()),
-        some(kept.into()).map(|e| {
-            let pic = kit::icon("mail-attachment-symbolic");
-            pic.set_pixel_size(12);
-            pic.add_css_class("accent");
-            let b = row![6; pic, kit::tone("accent", &e).one_line()];
-            kit::tip(&b, &tr!("modules-evidence-tip"));
-            b
-        })];
+    row![8; kit::strong(&m.name).one_line(), kind],
+    some(m.what.clone()).map(|w| {
+        let l = kit::hint(&w);
+        l.set_lines(2);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        l
+    }),
+    some(facts(d, m)).map(|f| kit::hint(&f).one_line()),
+    some(kept.into()).map(|e| {
+        let pic = kit::icon("mail-attachment-symbolic");
+        pic.set_pixel_size(12);
+        pic.add_css_class("accent");
+        let b = row![6; pic, kit::tone("accent", &e).one_line()];
+        kit::tip(&b, &tr!("modules-evidence-tip"));
+        b
+    })];
     words.set_hexpand(true);
     let used = kit::hint(&used_by(d, &m.id));
     used.set_max_width_chars(36);
-    let side = crate::wrap![preview_badge(&m.id).inspect(|b| b.add_css_class("ringed")), used, hops(&m.id).map(|h| badge("accent", None, &h, ""))];
+    let side = crate::wrap![
+        preview_badge(&m.id).inspect(|b| b.add_css_class("ringed")),
+        used,
+        hops(&m.id).map(|h| badge("accent", None, &h, ""))
+    ];
     side.set_valign(Align::Start);
     let all = kit::split(&row![12; pic, words], &side);
     all.add_css_class("row-body");
@@ -99,7 +135,9 @@ fn body(d: &MapData, m: &Module, kept: &str) -> gtk::Widget {
 }
 /// PA2 comes before PA10.
 fn pin_key(pin: &str) -> String {
-    let rest = pin.strip_prefix('P').filter(|r| r.starts_with(|c: char| c.is_ascii_uppercase()));
+    let rest = pin
+        .strip_prefix('P')
+        .filter(|r| r.starts_with(|c: char| c.is_ascii_uppercase()));
     let Some(rest) = rest else { return pin.into() };
     let digits: String = rest[1..].chars().take_while(char::is_ascii_digit).collect();
     match digits.parse::<u32>() {
@@ -111,7 +149,8 @@ fn pin_key(pin: &str) -> String {
 impl Modules {
     pub fn new() -> Self {
         let rows = Rows::new();
-        let (bar, pins, none, evidence) = (Keyed::new(0), Keyed::new(0), Keyed::new(0), Keyed::new(0));
+        let (bar, pins, none, evidence) =
+            (Keyed::new(0), Keyed::new(0), Keyed::new(0), Keyed::new(0));
         kit::margins(&pins.root, 0, 18, 16);
         none.root.set_valign(Align::Center);
         let body = gtk::Stack::new();
@@ -120,31 +159,67 @@ impl Modules {
         body.add_named(&none.root, Some("none"));
         body.set_vexpand(true);
         let root = col![0; &bar.root, &body, &evidence.root];
-        Modules { root: root.upcast(), rows, bar, body, pins, none, evidence, on_pins: Cell::new(false), sort: Cell::new(("pin", false)) }
+        Modules {
+            root: root.upcast(),
+            rows,
+            bar,
+            body,
+            pins,
+            none,
+            evidence,
+            on_pins: Cell::new(false),
+            sort: Cell::new(("pin", false)),
+        }
     }
     fn own() -> impl Fn(&dyn Fn(&Modules)) {
         |act| act(&app().pages().modules)
     }
     pub fn refresh(&self) {
         let Some(d) = app().data() else { return };
-        let (some, pins) = (!d.modules().is_empty(), d.modules().iter().any(|m| !m.pins.is_empty()));
+        let (some, pins) = (
+            !d.modules().is_empty(),
+            d.modules().iter().any(|m| !m.pins.is_empty()),
+        );
         if !pins {
             self.on_pins.set(false);
         }
         let on_pins = self.on_pins.get();
-        self.body.set_visible_child_name(if !some { "none" } else if on_pins { "pins" } else { "rows" });
-        self.bar.show(vec![item("bar", version!(some, pins, on_pins), move || bar(some, pins, on_pins))]);
-        self.none.show(if some { vec![] } else {
+        self.body.set_visible_child_name(if !some {
+            "none"
+        } else if on_pins {
+            "pins"
+        } else {
+            "rows"
+        });
+        self.bar.show(vec![item(
+            "bar",
+            version!(some, pins, on_pins),
+            move || bar(some, pins, on_pins),
+        )]);
+        self.none.show(if some {
+            vec![]
+        } else {
             vec![item("none", version!(0), || {
                 let add = kit::primary("", &tr!("modules-add-module"), add_dialog);
-                kit::empty("application-x-addon-symbolic", &tr!("modules-none-yet"), &tr!("modules-none-said"), Some(add.upcast()), false).upcast()
+                kit::empty(
+                    "application-x-addon-symbolic",
+                    &tr!("modules-none-yet"),
+                    &tr!("modules-none-said"),
+                    Some(add.upcast()),
+                    false,
+                )
+                .upcast()
             })]
         });
 
         let looking = activity::view();
         let mut groups: Vec<(String, Vec<&Module>)> = Vec::new();
         for m in d.modules() {
-            let name = if m.group.is_empty() { tr!("chat-other") } else { m.group.clone() };
+            let name = if m.group.is_empty() {
+                tr!("chat-other")
+            } else {
+                m.group.clone()
+            };
             match groups.iter_mut().find(|g| g.0 == name) {
                 Some(g) => g.1.push(m),
                 None => groups.push((name, vec![m])),
@@ -155,7 +230,12 @@ impl Modules {
             for (i, m) in list.iter().enumerate() {
                 let kept = activity::evidence(&d, &m.id);
                 let kept = kept.first().map_or(String::new(), |(e, _)| {
-                    tr!("modules-run-evidence-latest", count = kept.len(), formatLabel = runs::format_label(activity::text(&e.data, "format")), time = runs::when(&e.at))
+                    tr!(
+                        "modules-run-evidence-latest",
+                        count = kept.len(),
+                        formatLabel = runs::format_label(activity::text(&e.data, "format")),
+                        time = runs::when(&e.at)
+                    )
                 });
                 let head = (i == 0).then(|| {
                     let count = kit::hint(&tr!("details-text-3", count = list.len()));
@@ -164,11 +244,23 @@ impl Modules {
                     kit::margins(&h, 18, 4, 8);
                     h.upcast()
                 });
-                let version = version!(list::serial(&d), kept, hops(&m.id), looking.preview.as_ref().is_some_and(|p| p.contains(&m.id)),
-                    looking.marks.as_ref().and_then(|k| k.get(&m.id)));
+                let version = version!(
+                    list::serial(&d),
+                    kept,
+                    hops(&m.id),
+                    looking.preview.as_ref().is_some_and(|p| p.contains(&m.id)),
+                    looking.marks.as_ref().and_then(|k| k.get(&m.id))
+                );
                 let (d2, own) = (d.clone(), (*m).clone());
                 items.push(Row {
-                    id: m.id.clone(), name: tr!("modules-text", name = m.name.as_str(), kind = m.kind.as_str()), head, version,
+                    id: m.id.clone(),
+                    name: tr!(
+                        "modules-text",
+                        name = m.name.as_str(),
+                        kind = m.kind.as_str()
+                    ),
+                    head,
+                    version,
                     build: Box::new(move || body(&d2, &own, &kept)),
                 });
             }
@@ -177,17 +269,39 @@ impl Modules {
         self.show_pins(&d);
 
         let picked: Vec<String> = app().sel().into_iter().filter(|i| d.is_mod(i)).collect();
-        let one = picked.first().filter(|_| picked.len() == 1 && !on_pins).cloned();
-        self.evidence.show(one.into_iter().map(|id| {
-            let own = d.clone();
-            item(format!("evidence {id}"), version!(d.path), move || evidence_panel(&own, &id))
-        }).collect());
+        let one = picked
+            .first()
+            .filter(|_| picked.len() == 1 && !on_pins)
+            .cloned();
+        self.evidence.show(
+            one.into_iter()
+                .map(|id| {
+                    let own = d.clone();
+                    item(format!("evidence {id}"), version!(d.path), move || {
+                        evidence_panel(&own, &id)
+                    })
+                })
+                .collect(),
+        );
     }
     fn show_pins(&self, d: &Rc<MapData>) {
         let (key, down) = self.sort.get();
         let sel = app().sel();
-        let mut rows: Vec<[String; 5]> = d.modules().iter()
-            .flat_map(|m| m.pins.iter().map(|p| [get(p, "pin"), get(p, "signal"), get(p, "mode"), m.name.clone(), m.id.clone()])).collect();
+        let mut rows: Vec<[String; 5]> = d
+            .modules()
+            .iter()
+            .flat_map(|m| {
+                m.pins.iter().map(|p| {
+                    [
+                        get(p, "pin"),
+                        get(p, "signal"),
+                        get(p, "mode"),
+                        m.name.clone(),
+                        m.id.clone(),
+                    ]
+                })
+            })
+            .collect();
         let by = |r: &[String; 5]| match key {
             "signal" => r[1].clone(),
             "mode" => r[2].clone(),
@@ -196,48 +310,77 @@ impl Modules {
         };
         rows.sort_by(|a, b| {
             let first = by(a).cmp(&by(b));
-            if down { first.reverse() } else { first }.then_with(|| pin_key(&a[0]).cmp(&pin_key(&b[0])))
+            if down { first.reverse() } else { first }
+                .then_with(|| pin_key(&a[0]).cmp(&pin_key(&b[0])))
         });
         if !self.on_pins.get() {
             return;
         }
-        self.pins.show(vec![item("table", version!(d.serial, key, down, sel), move || {
-            let g = gtk::Grid::new();
-            g.set_column_spacing(24);
-            g.add_css_class("table");
-            for (i, (id, word)) in [("pin", "modules-pin"), ("signal", "modules-signal"), ("mode", "modules-mode"), ("module", "modules-module")].into_iter().enumerate() {
-                let b = kit::link(&tr!(word), move || Self::own()(&|m| {
-                    let (was, down) = m.sort.get();
-                    m.sort.set((id, was == id && !down));
-                    app().refresh();
-                }));
-                if id == key {
-                    let l = gtk::Label::new(Some(&format!("{} {}", tr!(word), if down { "↓" } else { "↑" })));
-                    b.set_child(Some(&l));
+        self.pins.show(vec![item(
+            "table",
+            version!(d.serial, key, down, sel),
+            move || {
+                let g = gtk::Grid::new();
+                g.set_column_spacing(24);
+                g.add_css_class("table");
+                for (i, (id, word)) in [
+                    ("pin", "modules-pin"),
+                    ("signal", "modules-signal"),
+                    ("mode", "modules-mode"),
+                    ("module", "modules-module"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let b = kit::link(&tr!(word), move || {
+                        Self::own()(&|m| {
+                            let (was, down) = m.sort.get();
+                            m.sort.set((id, was == id && !down));
+                            app().refresh();
+                        })
+                    });
+                    if id == key {
+                        let l = gtk::Label::new(Some(&format!(
+                            "{} {}",
+                            tr!(word),
+                            if down { "↓" } else { "↑" }
+                        )));
+                        b.set_child(Some(&l));
+                    }
+                    b.add_css_class("heading");
+                    g.attach(&b, i as i32, 0, 1, 1);
                 }
-                b.add_css_class("heading");
-                g.attach(&b, i as i32, 0, 1, 1);
-            }
-            for (at, r) in rows.into_iter().enumerate() {
-                let id = r[4].clone();
-                let line = gtk::Button::new();
-                line.add_css_class("flat");
-                line.set_child(Some(&kit::strong(&r[0])));
-                line.update_property(&[gtk::accessible::Property::Label(&format!("{} {}", r[0], r[1]))]);
-                if sel.contains(&id) {
-                    line.add_css_class("picked");
-                }
-                line.connect_clicked(move |_| app().select(vec![id.clone()], Some(&id)));
-                g.attach(&line, 0, at as i32 + 1, 1, 1);
-                for (i, l) in [kit::text(&r[1]), kit::hint(&r[2]), kit::tone("accent", &r[3])].into_iter().enumerate() {
+                for (at, r) in rows.into_iter().enumerate() {
                     let id = r[4].clone();
-                    let l = l.one_line();
-                    kit::on_click(&l, move |_, _| app().select(vec![id.clone()], Some(&id)));
-                    g.attach(&l, i as i32 + 1, at as i32 + 1, 1, 1);
+                    let line = gtk::Button::new();
+                    line.add_css_class("flat");
+                    line.set_child(Some(&kit::strong(&r[0])));
+                    line.update_property(&[gtk::accessible::Property::Label(&format!(
+                        "{} {}",
+                        r[0], r[1]
+                    ))]);
+                    if sel.contains(&id) {
+                        line.add_css_class("picked");
+                    }
+                    line.connect_clicked(move |_| app().select(vec![id.clone()], Some(&id)));
+                    g.attach(&line, 0, at as i32 + 1, 1, 1);
+                    for (i, l) in [
+                        kit::text(&r[1]),
+                        kit::hint(&r[2]),
+                        kit::tone("accent", &r[3]),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let id = r[4].clone();
+                        let l = l.one_line();
+                        kit::on_click(&l, move |_, _| app().select(vec![id.clone()], Some(&id)));
+                        g.attach(&l, i as i32 + 1, at as i32 + 1, 1, 1);
+                    }
                 }
-            }
-            g.upcast()
-        })]);
+                g.upcast()
+            },
+        )]);
     }
     pub fn reveal(&self, id: &str) {
         self.on_pins.set(false);
@@ -269,7 +412,11 @@ fn bar(some: bool, pins: bool, on_pins: bool) -> gtk::Widget {
     let tabs = row![0; modules, table];
     tabs.add_css_class("linked");
     tabs.set_visible(pins);
-    let attach = kit::ghost("mail-attachment-symbolic", &tr!("modules-attach-evidence"), attach_dialog);
+    let attach = kit::ghost(
+        "mail-attachment-symbolic",
+        &tr!("modules-attach-evidence"),
+        attach_dialog,
+    );
     kit::tip(&attach, &tr!("modules-attach-evidence-tip"));
     let add = kit::ghost("list-add-symbolic", &tr!("modules-add-module"), add_dialog);
     kit::tip(&add, &tr!("modules-add-module-tip"));
@@ -287,9 +434,15 @@ fn kept(id: &str) -> gtk::Box {
     let fill = {
         let (list, id) = (Rc::downgrade(&list), id.to_owned());
         move || {
-            let (Some(list), Some(d)) = (list.upgrade(), app().data()) else { return };
+            let (Some(list), Some(d)) = (list.upgrade(), app().data()) else {
+                return;
+            };
             let rows = activity::evidence(&d, &id);
-            let version = version!(rows.iter().map(|r| (r.1.as_ref().map(|t| t.id.clone()), r.0.id.clone())).collect::<Vec<_>>());
+            let version = version!(
+                rows.iter()
+                    .map(|r| (r.1.as_ref().map(|t| t.id.clone()), r.0.id.clone()))
+                    .collect::<Vec<_>>()
+            );
             list.show(vec![item("rows", version, move || runs::evidence(&rows))]);
         }
     };
@@ -304,7 +457,12 @@ fn kept(id: &str) -> gtk::Box {
 }
 fn evidence_panel(d: &Rc<MapData>, id: &str) -> gtk::Widget {
     let count = activity::evidence(d, id).len();
-    let words = tr!("modules-run-evidence", title = d.title(id), id = id, count = count);
+    let words = tr!(
+        "modules-run-evidence",
+        title = d.title(id),
+        id = id,
+        count = count
+    );
     let content = col![12; kept(id), runs::attach_evidence(id)];
     let s = kit::scroll_code(&content, 260);
     s.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
@@ -315,7 +473,12 @@ fn evidence_panel(d: &Rc<MapData>, id: &str) -> gtk::Widget {
     kit::every_second(&e, move || {
         if let (Some(e), Some(d)) = (own.upgrade(), app().data()) {
             let count = activity::evidence(&d, &id).len();
-            let words = tr!("modules-run-evidence", title = d.title(&id), id = id.as_str(), count = count);
+            let words = tr!(
+                "modules-run-evidence",
+                title = d.title(&id),
+                id = id.as_str(),
+                count = count
+            );
             if e.label().is_none_or(|l| l != words) {
                 e.set_label(Some(&words));
             }
@@ -332,11 +495,17 @@ fn attach_dialog() {
     let p = Panel::new(&tr!("modules-module-run-evidence"), 480);
     match &picked[..] {
         [id] => {
-            p.body.append(&kit::text(&tr!("modules-run-evidence-kept-by", title = d.title(id), id = id.as_str())));
+            p.body.append(&kit::text(&tr!(
+                "modules-run-evidence-kept-by",
+                title = d.title(id),
+                id = id.as_str()
+            )));
             p.body.append(&kept(id));
             p.body.append(&runs::attach_evidence(id));
         }
-        _ => p.body.append(&kit::text(&tr!("modules-pick-module-in-list"))),
+        _ => p
+            .body
+            .append(&kit::text(&tr!("modules-pick-module-in-list"))),
     }
     a.present(&p.dialog);
 }
@@ -349,8 +518,12 @@ fn code_lines(words: &str) -> Result<Vec<String>, String> {
         if line.is_empty() {
             continue;
         }
-        let file = line.rsplit_once(':').filter(|p| !p.1.contains('/')).map_or(line.as_str(), |p| p.0);
-        let drive = line.as_bytes().get(1) == Some(&b':') && line.as_bytes()[0].is_ascii_alphabetic();
+        let file = line
+            .rsplit_once(':')
+            .filter(|p| !p.1.contains('/'))
+            .map_or(line.as_str(), |p| p.0);
+        let drive =
+            line.as_bytes().get(1) == Some(&b':') && line.as_bytes()[0].is_ascii_alphabetic();
         if drive || line.starts_with(['/', '~']) || file.split('/').any(|p| p == "..") {
             return Err(raw.trim().into());
         }
@@ -370,32 +543,65 @@ pub fn add_dialog() {
         p.body.append(&kit::field(&tr!(label), &e));
         e
     };
-    let id = field("modules-id-required", &tr!("modules-for-example-uart-debug"));
-    let name = field("modules-name-required", &tr!("modules-for-example-debug-serial"));
-    let kind = field("modules-kind-optional", &tr!("modules-for-example-serial-port"));
+    let id = field(
+        "modules-id-required",
+        &tr!("modules-for-example-uart-debug"),
+    );
+    let name = field(
+        "modules-name-required",
+        &tr!("modules-for-example-debug-serial"),
+    );
+    let kind = field(
+        "modules-kind-optional",
+        &tr!("modules-for-example-serial-port"),
+    );
     let mut groups: Vec<&String> = Vec::new();
-    for g in d.modules().iter().map(|m| &m.group).filter(|g| !g.is_empty()) {
+    for g in d
+        .modules()
+        .iter()
+        .map(|m| &m.group)
+        .filter(|g| !g.is_empty())
+    {
         if !groups.contains(&g) && groups.len() < 3 {
             groups.push(g);
         }
     }
-    let example = if groups.is_empty() { tr!("modules-leave-empty-for-other") } else { tr!("modules-for-example-leave-empty", join = joined(groups)) };
+    let example = if groups.is_empty() {
+        tr!("modules-leave-empty-for-other")
+    } else {
+        tr!("modules-for-example-leave-empty", join = joined(groups))
+    };
     let group = field("modules-group-optional", &example);
     let what = kit::Area::new("", &tr!("modules-what-module-offers-who"), 60, 120);
-    p.body.append(&kit::area_field(&tr!("modules-what-does-optional"), &what));
+    p.body
+        .append(&kit::area_field(&tr!("modules-what-does-optional"), &what));
     let code = kit::Area::new("", "drivers/uart.c\napi/pay.ts:createOrder", 72, 140);
     code.view.set_monospace(true);
     code.view.set_direction(gtk::TextDirection::Ltr);
-    p.body.append(&kit::area_field(&tr!("panels-code-locations-optional-one"), &code));
-    p.body.append(&kit::hint(&if d.root.is_empty() || d.root == "." { tr!("modules-paths-relative-map-s") } else { tr!("modules-paths-relative-map-s-2", root = d.root.as_str()) }));
+    p.body.append(&kit::area_field(
+        &tr!("panels-code-locations-optional-one"),
+        &code,
+    ));
+    p.body
+        .append(&kit::hint(&if d.root.is_empty() || d.root == "." {
+            tr!("modules-paths-relative-map-s")
+        } else {
+            tr!("modules-paths-relative-map-s-2", root = d.root.as_str())
+        }));
 
-    let picked: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(a.sel().into_iter().filter(|i| d.is_step(i)).collect()));
+    let picked: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(
+        a.sel().into_iter().filter(|i| d.is_step(i)).collect(),
+    ));
     let heading = kit::hint("");
     let count = {
         let (heading, picked) = (heading.clone(), picked.clone());
         move || {
             let n = picked.borrow().len();
-            heading.set_text(&if n > 0 { tr!("modules-related-steps-optional-picked", count = n) } else { tr!("modules-related-steps-optional") });
+            heading.set_text(&if n > 0 {
+                tr!("modules-related-steps-optional-picked", count = n)
+            } else {
+                tr!("modules-related-steps-optional")
+            });
         }
     };
     count();
@@ -403,7 +609,10 @@ pub fn add_dialog() {
     let steps = col![2];
     for n in d.nodes() {
         let title = if n.title.is_empty() { &n.id } else { &n.title };
-        let stage = d.stage_of(&n.id).map(|s| s.name.as_str()).filter(|s| !s.is_empty());
+        let stage = d
+            .stage_of(&n.id)
+            .map(|s| s.name.as_str())
+            .filter(|s| !s.is_empty());
         let c = gtk::CheckButton::new();
         c.set_child(Some(&col![0; kit::text(title).one_line(), kit::hint(&stage.map_or(n.id.clone(), |s| format!("{s} · {}", n.id))).one_line()]));
         c.update_property(&[gtk::accessible::Property::Label(title)]);
@@ -474,18 +683,31 @@ pub fn add_dialog() {
             return complain(&tr!("modules-module-id-can-t"), Some(id.upcast_ref()));
         }
         if now.has(&own_id) {
-            return complain(&tr!("modules-map-already-has-module", id = own_id), Some(id.upcast_ref()));
+            return complain(
+                &tr!("modules-map-already-has-module", id = own_id),
+                Some(id.upcast_ref()),
+            );
         }
         if own_name.is_empty() {
             return complain(&tr!("modules-enter-module-name"), Some(name.upcast_ref()));
         }
         let lines = match code_lines(&code.text()) {
             Ok(l) => l,
-            Err(line) => return complain(&tr!("modules-code-locations-must-be", trim = line), Some(code.view.upcast_ref())),
+            Err(line) => {
+                return complain(
+                    &tr!("modules-code-locations-must-be", trim = line),
+                    Some(code.view.upcast_ref()),
+                );
+            }
         };
         let module = NewModule {
-            id: own_id, name: own_name, kind: kind.text().trim().into(), group: group.text().trim().into(), what: what.text().trim().into(),
-            code: lines, steps: picked.borrow().clone(),
+            id: own_id,
+            name: own_name,
+            kind: kind.text().trim().into(),
+            group: group.text().trim().into(),
+            what: what.text().trim().into(),
+            code: lines,
+            steps: picked.borrow().clone(),
         };
         error.set_visible(false);
         busy.set(true);
@@ -493,7 +715,13 @@ pub fn add_dialog() {
         own.dialog.set_can_close(false);
         add.set_sensitive(false);
         add.set_label(&tr!("modules-adding"));
-        let (own, busy, add, map, complain) = (own.clone(), busy.clone(), add.clone(), d.path.clone(), complain.clone());
+        let (own, busy, add, map, complain) = (
+            own.clone(),
+            busy.clone(),
+            add.clone(),
+            d.path.clone(),
+            complain.clone(),
+        );
         go(async move {
             let done = engine::add_module(&map, &module).await;
             busy.set(false);

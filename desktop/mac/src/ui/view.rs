@@ -7,7 +7,7 @@ use super::run::later;
 use super::style::{self, Hue, Ink, Look, mtm};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::*;
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString, NSURL};
 use std::any::Any;
@@ -34,10 +34,11 @@ pub fn area(x: f64, y: f64, w: f64, h: f64) -> Area {
     Area { x, y, w, h }
 }
 pub fn frame(a: Area) -> NSRect {
-    NSRect::new(NSPoint::new(a.x, a.y), NSSize::new(a.w.max(0.0), a.h.max(0.0)))
+    NSRect::new(
+        NSPoint::new(a.x, a.y),
+        NSSize::new(a.w.max(0.0), a.h.max(0.0)),
+    )
 }
-/// As a height with no end to it.
-pub const FAR: f64 = 100_000.0;
 
 /// How a view measures and places what is in it. Sizes are of the content alone, without padding or margins.
 pub trait Layout: Any {
@@ -72,8 +73,10 @@ pub struct Mods {
 impl From<NSEventModifierFlags> for Mods {
     fn from(f: NSEventModifierFlags) -> Self {
         Mods {
-            shift: f.contains(NSEventModifierFlags::Shift), command: f.contains(NSEventModifierFlags::Command),
-            option: f.contains(NSEventModifierFlags::Option), control: f.contains(NSEventModifierFlags::Control),
+            shift: f.contains(NSEventModifierFlags::Shift),
+            command: f.contains(NSEventModifierFlags::Command),
+            option: f.contains(NSEventModifierFlags::Option),
+            control: f.contains(NSEventModifierFlags::Control),
         }
     }
 }
@@ -94,7 +97,12 @@ pub enum Key {
     Other,
 }
 pub fn key(e: &NSEvent) -> Key {
-    let Some(c) = e.charactersIgnoringModifiers().and_then(|s| s.to_string().chars().next()) else { return Key::Other };
+    let Some(c) = e
+        .charactersIgnoringModifiers()
+        .and_then(|s| s.to_string().chars().next())
+    else {
+        return Key::Other;
+    };
     match c as u32 {
         0x0d | 0x03 => Key::Return,
         0x20 => Key::Space,
@@ -166,7 +174,6 @@ pub struct Node {
     target: Cell<bool>,
     focusable: Cell<bool>,
     least: Cell<(f64, f64)>,
-    pub(super) most: Cell<Option<f64>>,
     classes: RefCell<Vec<String>>,
     look: Cell<Look>,
     hovered: Cell<bool>,
@@ -509,13 +516,23 @@ define_class!(
 use objc2_foundation::NSObjectProtocol;
 /// The files put on a pasteboard by a drag or a copy.
 pub fn files_on(board: &NSPasteboard) -> Vec<String> {
-    let Some(items) = board.pasteboardItems() else { return Vec::new() };
+    let Some(items) = board.pasteboardItems() else {
+        return Vec::new();
+    };
     let kind = unsafe { NSPasteboardTypeFileURL };
-    items.iter().filter_map(|i| i.stringForType(kind)).filter_map(|s| NSURL::URLWithString(&s)).filter_map(|u| u.path())
-        .map(|p| p.to_string()).collect()
+    items
+        .iter()
+        .filter_map(|i| i.stringForType(kind))
+        .filter_map(|s| NSURL::URLWithString(&s))
+        .filter_map(|u| u.path())
+        .map(|p| p.to_string())
+        .collect()
 }
 pub fn rounded(r: NSRect, radius: f64) -> Retained<NSBezierPath> {
-    let k = radius.min(r.size.width / 2.0).min(r.size.height / 2.0).max(0.0);
+    let k = radius
+        .min(r.size.width / 2.0)
+        .min(r.size.height / 2.0)
+        .max(0.0);
     NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r, k, k)
 }
 impl Host {
@@ -559,12 +576,36 @@ impl View {
     /// One of AppKit's own controls.
     pub fn around(kind: &'static str, ns: Retained<NSView>, layout: impl Layout) -> View {
         View(Rc::new(Node {
-            ns, layout: Box::new(layout), kind, parent: Default::default(), kids: Default::default(), margin: Cell::new([0.0; 4]),
-            halign: Default::default(), valign: Default::default(), hexpand: Default::default(), vexpand: Default::default(), visible: Cell::new(true),
-            sensitive: Cell::new(true), target: Cell::new(true), focusable: Cell::new(false), least: Default::default(), most: Default::default(),
-            classes: Default::default(), look: Default::default(), hovered: Default::default(), pressed: Default::default(), focused: Default::default(),
-            width: Default::default(), heights: Default::default(), given: Default::default(), changed: Cell::new(true), root: Default::default(),
-            acts: Default::default(), kept: Default::default(), worn: Default::default(), words: Default::default(), tag: OnceCell::new(),
+            ns,
+            layout: Box::new(layout),
+            kind,
+            parent: Default::default(),
+            kids: Default::default(),
+            margin: Cell::new([0.0; 4]),
+            halign: Default::default(),
+            valign: Default::default(),
+            hexpand: Default::default(),
+            vexpand: Default::default(),
+            visible: Cell::new(true),
+            sensitive: Cell::new(true),
+            target: Cell::new(true),
+            focusable: Cell::new(false),
+            least: Default::default(),
+            classes: Default::default(),
+            look: Default::default(),
+            hovered: Default::default(),
+            pressed: Default::default(),
+            focused: Default::default(),
+            width: Default::default(),
+            heights: Default::default(),
+            given: Default::default(),
+            changed: Cell::new(true),
+            root: Default::default(),
+            acts: Default::default(),
+            kept: Default::default(),
+            worn: Default::default(),
+            words: Default::default(),
+            tag: OnceCell::new(),
         }))
     }
     pub fn ns(&self) -> &NSView {
@@ -575,12 +616,12 @@ impl View {
         let l: &dyn Any = &*self.0.layout;
         l.downcast_ref().expect("made with this layout")
     }
-    pub fn try_how<L: Layout>(&self) -> Option<&L> {
-        let l: &dyn Any = &*self.0.layout;
-        l.downcast_ref()
-    }
     pub fn downcast<T: Part>(self) -> Result<T, View> {
-        if T::KIND.is_empty() || self.kind == T::KIND { Ok(T::from_view(self)) } else { Err(self) }
+        if T::KIND.is_empty() || self.kind == T::KIND {
+            Ok(T::from_view(self))
+        } else {
+            Err(self)
+        }
     }
     pub fn downcast_ref<T: Part>(&self) -> Option<T> {
         self.clone().downcast().ok()
@@ -603,7 +644,12 @@ impl View {
         self.kids.borrow().clone()
     }
     pub fn shown_kids(&self) -> Vec<View> {
-        self.kids.borrow().iter().filter(|k| k.visible.get()).cloned().collect()
+        self.kids
+            .borrow()
+            .iter()
+            .filter(|k| k.visible.get())
+            .cloned()
+            .collect()
     }
     pub fn first_child(&self) -> Option<View> {
         self.kids.borrow().first().cloned()
@@ -614,12 +660,17 @@ impl View {
     pub fn next_sibling(&self) -> Option<View> {
         let p = self.parent()?;
         let kids = p.kids.borrow();
-        kids.iter().position(|k| k == self).and_then(|i| kids.get(i + 1).cloned())
+        kids.iter()
+            .position(|k| k == self)
+            .and_then(|i| kids.get(i + 1).cloned())
     }
     pub fn prev_sibling(&self) -> Option<View> {
         let p = self.parent()?;
         let kids = p.kids.borrow();
-        kids.iter().position(|k| k == self).filter(|i| *i > 0).and_then(|i| kids.get(i - 1).cloned())
+        kids.iter()
+            .position(|k| k == self)
+            .filter(|i| *i > 0)
+            .and_then(|i| kids.get(i - 1).cloned())
     }
     pub fn parent(&self) -> Option<View> {
         self.0.parent.borrow().upgrade().map(View)
@@ -646,7 +697,11 @@ impl View {
             kids.get(at + 1).cloned()
         };
         match before {
-            Some(b) => into.addSubview_positioned_relativeTo(kid.ns(), NSWindowOrderingMode::Below, Some(b.ns())),
+            Some(b) => into.addSubview_positioned_relativeTo(
+                kid.ns(),
+                NSWindowOrderingMode::Below,
+                Some(b.ns()),
+            ),
             None => into.addSubview(kid.ns()),
         }
         kid.dress();
@@ -697,9 +752,6 @@ impl View {
         self.halign.set(a);
         self.resize();
     }
-    pub fn halign(&self) -> Align {
-        self.halign.get()
-    }
     pub fn set_valign(&self, a: Align) {
         self.valign.set(a);
         self.resize();
@@ -714,10 +766,20 @@ impl View {
     }
     /// Wants what is left over, by its own word or because something in it does.
     pub fn hexpand(&self) -> bool {
-        self.hexpand.get().unwrap_or_else(|| self.kids.borrow().iter().any(|k| k.visible.get() && k.hexpand()))
+        self.hexpand.get().unwrap_or_else(|| {
+            self.kids
+                .borrow()
+                .iter()
+                .any(|k| k.visible.get() && k.hexpand())
+        })
     }
     pub fn vexpand(&self) -> bool {
-        self.vexpand.get().unwrap_or_else(|| self.kids.borrow().iter().any(|k| k.visible.get() && k.vexpand()))
+        self.vexpand.get().unwrap_or_else(|| {
+            self.kids
+                .borrow()
+                .iter()
+                .any(|k| k.visible.get() && k.vexpand())
+        })
     }
     fn margin(&self, side: usize, by: i32) {
         let mut m = self.margin.get();
@@ -754,7 +816,9 @@ impl View {
     }
     /// Where it is in another part it is somewhere inside of.
     pub fn place_in(&self, outer: &View) -> Area {
-        let r = self.ns.convertRect_toView(self.ns.bounds(), Some(outer.ns()));
+        let r = self
+            .ns
+            .convertRect_toView(self.ns.bounds(), Some(outer.ns()));
         area(r.origin.x, r.origin.y, r.size.width, r.size.height)
     }
 
@@ -828,7 +892,11 @@ impl View {
         if self.halign.get() != Align::Fill {
             inner = inner.min(self.widths().1 - across);
         }
-        let h = self.layout.height(self, (inner - look.pad[1] - look.pad[3]).max(0.0)) + look.pad[0] + look.pad[2];
+        let h = self
+            .layout
+            .height(self, (inner - look.pad[1] - look.pad[3]).max(0.0))
+            + look.pad[0]
+            + look.pad[2];
         let h = (h.max(self.least.get().1).max(look.least.1) + down).ceil();
         self.heights.borrow_mut().push((width, h));
         h
@@ -855,7 +923,15 @@ impl View {
             };
             to.h = h;
         }
-        self.fill(area(to.x.round(), to.y.round(), to.w.max(0.0).round(), to.h.max(0.0).round()), true);
+        self.fill(
+            area(
+                to.x.round(),
+                to.y.round(),
+                to.w.max(0.0).round(),
+                to.h.max(0.0).round(),
+            ),
+            true,
+        );
     }
     fn fill(&self, to: Area, moves: bool) {
         let before = self.given.replace(Some(to));
@@ -871,7 +947,15 @@ impl View {
             self.ns.setNeedsDisplay(true);
         }
         let p = self.look.get().pad;
-        self.layout.place(self, area(p[3], p[0], (to.w - p[1] - p[3]).max(0.0), (to.h - p[0] - p[2]).max(0.0)));
+        self.layout.place(
+            self,
+            area(
+                p[3],
+                p[0],
+                (to.w - p[1] - p[3]).max(0.0),
+                (to.h - p[0] - p[2]).max(0.0),
+            ),
+        );
         if !same {
             tell(&self.acts.placed, (to.w, to.h));
         }
@@ -895,7 +979,11 @@ impl View {
         }
     }
     pub fn set_class(&self, class: &str, on: bool) {
-        if on { self.add_class(class) } else { self.remove_class(class) }
+        if on {
+            self.add_class(class)
+        } else {
+            self.remove_class(class)
+        }
     }
     pub fn has_class(&self, class: &str) -> bool {
         self.classes.borrow().iter().any(|c| c == class)
@@ -918,10 +1006,20 @@ impl View {
         let mut up = self.parent();
         while let Some(v) = up {
             let l = v.look.get();
-            (ink, size, weight, mono) = (ink.or(l.ink), size.or(l.size), weight.or(l.weight), mono || l.mono);
+            (ink, size, weight, mono) = (
+                ink.or(l.ink),
+                size.or(l.size),
+                weight.or(l.weight),
+                mono || l.mono,
+            );
             up = v.parent();
         }
-        (ink.unwrap_or(Ink(Hue::Text, 1.0)), size.unwrap_or(13.0), weight.unwrap_or(400), mono)
+        (
+            ink.unwrap_or(Ink(Hue::Text, 1.0)),
+            size.unwrap_or(13.0),
+            weight.unwrap_or(400),
+            mono,
+        )
     }
     /// Words in it take up its look again.
     pub fn dress(&self) {
@@ -950,21 +1048,25 @@ impl View {
             NSGraphicsContext::saveGraphicsState_class();
             s.set();
             Ink(Hue::Window, 1.0).color().setFill();
-            rounded(r.insetBy(1.0), l.radius).fill();
+            rounded(r.inset_by(1.0), l.radius).fill();
             NSGraphicsContext::restoreGraphicsState_class();
         }
         if let Some(f) = l.fill {
             f.color().setFill();
             rounded(r, l.radius).fill();
         }
-        let over = l.hover.filter(|_| self.usable() && (self.hovered.get() || self.pressed.get()));
+        let over = l
+            .hover
+            .filter(|_| self.usable() && (self.hovered.get() || self.pressed.get()));
         if let Some(h) = over {
-            Ink(h.0, if self.pressed.get() { h.1 * 1.8 } else { h.1 }).color().setFill();
+            Ink(h.0, if self.pressed.get() { h.1 * 1.8 } else { h.1 })
+                .color()
+                .setFill();
             rounded(r, l.radius).fill();
         }
         if let Some((c, w)) = l.line {
             c.color().setStroke();
-            let path = rounded(r.insetBy(w / 2.0), l.radius - w / 2.0);
+            let path = rounded(r.inset_by(w / 2.0), l.radius - w / 2.0);
             path.setLineWidth(w);
             path.stroke();
         }
@@ -985,9 +1087,6 @@ impl View {
             self.set_enabled(self.parent().is_none_or(|p| p.usable()));
         }
     }
-    pub fn is_sensitive(&self) -> bool {
-        self.sensitive.get()
-    }
     fn usable(&self) -> bool {
         self.sensitive.get() && self.parent().is_none_or(|p| p.usable())
     }
@@ -1005,9 +1104,16 @@ impl View {
     }
     fn listens(&self) -> bool {
         let a = &self.acts;
-        a.press.borrow().is_some() || !a.click.borrow().is_empty() || a.menu.borrow().is_some() || a.scroll.borrow().is_some()
-            || a.drop.borrow().is_some() || !a.hover.borrow().is_empty() || !a.moved.borrow().is_empty() || self.ns.toolTip().is_some()
-            || self.focusable.get() || self.look.get().shadow
+        a.press.borrow().is_some()
+            || !a.click.borrow().is_empty()
+            || a.menu.borrow().is_some()
+            || a.scroll.borrow().is_some()
+            || a.drop.borrow().is_some()
+            || !a.hover.borrow().is_empty()
+            || !a.moved.borrow().is_empty()
+            || self.ns.toolTip().is_some()
+            || self.focusable.get()
+            || self.look.get().shadow
     }
     pub fn set_can_target(&self, on: bool) {
         self.target.set(on);
@@ -1019,44 +1125,54 @@ impl View {
         self.focusable.get()
     }
     pub fn grab_focus(&self) -> bool {
-        self.ns.window().is_some_and(|w| w.makeFirstResponder(Some(self.ns())))
+        self.ns
+            .window()
+            .is_some_and(|w| w.makeFirstResponder(Some(self.ns())))
     }
     /// The keyboard goes to it or to something in it.
     pub fn has_focus(&self) -> bool {
-        let Some(r) = self.ns.window().and_then(|w| w.firstResponder()) else { return false };
-        let Ok(mut v) = r.downcast::<NSView>() else { return false };
+        let Some(r) = self.ns.window().and_then(|w| w.firstResponder()) else {
+            return false;
+        };
+        let Ok(mut v) = r.downcast::<NSView>() else {
+            return false;
+        };
         // While a field is edited the keyboard goes to an editor that stands inside of it.
         loop {
             if std::ptr::eq(&*v, self.ns()) {
                 return true;
             }
-            let Some(up) = (unsafe { v.superview() }) else { return false };
+            let Some(up) = (unsafe { v.superview() }) else {
+                return false;
+            };
             v = up;
         }
     }
     pub fn set_tooltip_text(&self, words: Option<&str>) {
         self.ns.setToolTip(words.map(NSString::from_str).as_deref());
     }
-    pub fn tooltip(&self) -> Option<String> {
-        self.ns.toolTip().map(|t| t.to_string())
-    }
     /// What it is called when it is read out.
     pub fn set_name(&self, words: &str) {
         *self.words.borrow_mut() = words.into();
-        self.ns.setAccessibilityLabel(Some(&NSString::from_str(words)));
+        self.ns
+            .setAccessibilityLabel(Some(&NSString::from_str(words)));
     }
     pub fn said_name(&self) -> String {
         self.words.borrow().clone()
     }
     pub fn set_help(&self, words: &str) {
-        self.ns.setAccessibilityHelp(Some(&NSString::from_str(words)));
+        self.ns
+            .setAccessibilityHelp(Some(&NSString::from_str(words)));
     }
     pub fn set_role(&self, role: &NSAccessibilityRole) {
         self.ns.setAccessibilityElement(true);
         self.ns.setAccessibilityRole(Some(role));
     }
     pub fn on_click(&self, act: impl Fn(Mods, i32) + 'static) {
-        self.acts.click.borrow_mut().push(Rc::new(move |(m, n)| act(m, n)));
+        self.acts
+            .click
+            .borrow_mut()
+            .push(Rc::new(move |(m, n)| act(m, n)));
         self.set_enabled(self.parent().is_none_or(|p| p.usable()));
     }
     pub fn click(&self) {
@@ -1083,15 +1199,23 @@ impl View {
         self.ns.updateTrackingAreas();
     }
     pub fn on_move(&self, act: impl Fn(f64, f64) + 'static) {
-        self.acts.moved.borrow_mut().push(Rc::new(move |(x, y)| act(x, y)));
+        self.acts
+            .moved
+            .borrow_mut()
+            .push(Rc::new(move |(x, y)| act(x, y)));
         self.ns.updateTrackingAreas();
     }
     /// Told how far, where, the keys held, and whether the distance is in points rather than lines.
     pub fn on_scroll(&self, act: impl Fn(f64, f64, f64, f64, Mods, bool) -> bool + 'static) {
-        *self.acts.scroll.borrow_mut() = Some(Rc::new(move |(dx, dy, x, y, m, fine)| act(dx, dy, x, y, m, fine)));
+        *self.acts.scroll.borrow_mut() = Some(Rc::new(move |(dx, dy, x, y, m, fine)| {
+            act(dx, dy, x, y, m, fine)
+        }));
     }
     pub fn on_zoom(&self, act: impl Fn(f64, f64, f64) + 'static) {
-        self.acts.zoom.borrow_mut().push(Rc::new(move |(by, x, y)| act(by, x, y)));
+        self.acts
+            .zoom
+            .borrow_mut()
+            .push(Rc::new(move |(by, x, y)| act(by, x, y)));
     }
     /// Taken out of its window.
     pub fn on_gone(&self, act: impl Fn() + 'static) {
@@ -1102,21 +1226,27 @@ impl View {
     }
     /// Told its size each time it gets another one.
     pub fn on_size(&self, act: impl Fn(f64, f64) + 'static) {
-        self.acts.placed.borrow_mut().push(Rc::new(move |(w, h)| act(w, h)));
+        self.acts
+            .placed
+            .borrow_mut()
+            .push(Rc::new(move |(w, h)| act(w, h)));
     }
     pub fn on_drop_files(&self, act: impl Fn(Vec<String>) -> bool + 'static) {
         *self.acts.drop.borrow_mut() = Some(Rc::new(act));
-        self.ns.registerForDraggedTypes(&NSArray::from_slice(&[unsafe { NSPasteboardTypeFileURL }]));
-    }
-    pub fn retained(&self) -> Retained<NSView> {
-        self.ns.retain()
+        self.ns
+            .registerForDraggedTypes(&NSArray::from_slice(&[unsafe { NSPasteboardTypeFileURL }]));
     }
 }
 trait Inset {
-    fn insetBy(&self, by: f64) -> NSRect;
+    fn inset_by(&self, by: f64) -> NSRect;
 }
 impl Inset for NSRect {
-    fn insetBy(&self, by: f64) -> NSRect {
-        frame(area(self.origin.x + by, self.origin.y + by, self.size.width - by * 2.0, self.size.height - by * 2.0))
+    fn inset_by(&self, by: f64) -> NSRect {
+        frame(area(
+            self.origin.x + by,
+            self.origin.y + by,
+            self.size.width - by * 2.0,
+            self.size.height - by * 2.0,
+        ))
     }
 }

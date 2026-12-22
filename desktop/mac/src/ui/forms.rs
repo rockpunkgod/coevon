@@ -2,9 +2,9 @@
 //! coloured box that says how something stands.
 
 use super::kit::{self, Area, Timer, go};
-use crate::{col, row, tr};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, tr};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
@@ -28,7 +28,10 @@ pub fn banner(tone: &str, title: &str, words: &str, more: Option<View>) -> View 
     body.set_hexpand(true);
     let b = row![12; icon, body];
     b.add_class("banner");
-    b.add_class(&format!("banner-{}", if tone.is_empty() { "neutral" } else { tone }));
+    b.add_class(&format!(
+        "banner-{}",
+        if tone.is_empty() { "neutral" } else { tone }
+    ));
     b.upcast()
 }
 
@@ -44,7 +47,12 @@ pub fn tabs(words: &[String], current: usize, act: impl Fn(usize) + 'static) -> 
 }
 
 /// A choice with its label above it. A value that is not on the list is added to it, so nothing is changed by being shown.
-pub fn pick(label: &str, options: Vec<(String, String)>, value: &str, act: impl Fn(String) + 'static) -> Stack {
+pub fn pick(
+    label: &str,
+    options: Vec<(String, String)>,
+    value: &str,
+    act: impl Fn(String) + 'static,
+) -> Stack {
     let mut options = options;
     if options.iter().all(|o| o.0 != value) {
         options.push((value.into(), value.into()));
@@ -66,7 +74,9 @@ pub fn keep(area: &Area, only_on_leave: bool, save: impl Fn(String) -> Saving + 
         let last = last.clone();
         let save = Rc::new(save);
         Rc::new(move || {
-            let Some(text) = own.upgrade().map(|v| v.text()) else { return };
+            let Some(text) = own.upgrade().map(|v| v.text()) else {
+                return;
+            };
             let before = last.replace(text.clone());
             if before == text {
                 return;
@@ -99,7 +109,12 @@ pub fn keep(area: &Area, only_on_leave: bool, save: impl Fn(String) -> Saving + 
 }
 
 /// A model's name: typed, or picked from the ones the agent's own program lists. A refused name goes back to the one kept.
-pub fn model(label: &str, value: &str, known: Vec<String>, save: impl Fn(String) -> Saving + 'static) -> Stack {
+pub fn model(
+    label: &str,
+    value: &str,
+    known: Vec<String>,
+    save: impl Fn(String) -> Saving + 'static,
+) -> Stack {
     let e = kit::entry(value, &tr!("review-choose-or-type-model"));
     e.set_width_chars(20);
     let kept = Rc::new(RefCell::new(value.to_owned()));
@@ -131,19 +146,30 @@ pub fn model(label: &str, value: &str, known: Vec<String>, save: impl Fn(String)
     e.on_leave(move || act());
     if !known.is_empty() {
         let own = e.downgrade();
-        let more = kit::icon_button("chevron.down", &tr!("review-choose-or-type-model"), move || {
-            let Some(e) = own.upgrade() else { return };
-            let items = known.iter().map(|m| {
-                let (own, now, send) = (m.clone(), e.downgrade(), send.clone());
-                kit::item(if e.text() == *m { kit::CHECK } else { "" }, m.clone(), move || {
-                    if let Some(e) = now.upgrade() {
-                        e.set_text(&own);
-                        send();
-                    }
-                })
-            }).collect();
-            kit::menu(&e, None, items);
-        });
+        let more = kit::icon_button(
+            "chevron.down",
+            &tr!("review-choose-or-type-model"),
+            move || {
+                let Some(e) = own.upgrade() else { return };
+                let items = known
+                    .iter()
+                    .map(|m| {
+                        let (own, now, send) = (m.clone(), e.downgrade(), send.clone());
+                        kit::item(
+                            if e.text() == *m { kit::CHECK } else { "" },
+                            m.clone(),
+                            move || {
+                                if let Some(e) = now.upgrade() {
+                                    e.set_text(&own);
+                                    send();
+                                }
+                            },
+                        )
+                    })
+                    .collect();
+                kit::menu(&e, None, items);
+            },
+        );
         e.set_more(&more);
     }
     kit::field(label, &e)
@@ -160,7 +186,10 @@ pub type Bounds = (Option<i64>, Option<i64>);
 impl Limits {
     pub fn new(now: Bounds) -> Self {
         let one = |label: &str, n: Option<i64>| {
-            let e = kit::entry(&n.map_or(String::new(), |n| n.to_string()), &tr!("tasks-no-limit"));
+            let e = kit::entry(
+                &n.map_or(String::new(), |n| n.to_string()),
+                &tr!("tasks-no-limit"),
+            );
             e.set_max_length(6);
             e.set_width_chars(10);
             e.set_hexpand(false);
@@ -175,8 +204,15 @@ impl Limits {
             });
             (kit::field(&tr!(label), &e), e)
         };
-        let ((a, actions), (m, minutes)) = (one("tasks-most-actions", now.0), one("tasks-most-minutes", now.1));
-        Limits { root: row![12; a, m], actions, minutes }
+        let ((a, actions), (m, minutes)) = (
+            one("tasks-most-actions", now.0),
+            one("tasks-most-minutes", now.1),
+        );
+        Limits {
+            root: row![12; a, m],
+            actions,
+            minutes,
+        }
     }
     pub fn read(&self) -> Bounds {
         let n = |e: &Entry| e.text().parse::<i64>().ok().filter(|n| *n >= 1);

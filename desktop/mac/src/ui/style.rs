@@ -32,7 +32,10 @@ pub struct Ink(pub Hue, pub f64);
 
 pub fn dark() -> bool {
     let app = NSApplication::sharedApplication(mtm());
-    app.effectiveAppearance().name().to_string().contains("Dark")
+    app.effectiveAppearance()
+        .name()
+        .to_string()
+        .contains("Dark")
 }
 pub fn palette() -> paint::Palette {
     paint::Palette::new(dark(), shade(Hue::Accent), shade(Hue::Accent))
@@ -40,9 +43,16 @@ pub fn palette() -> paint::Palette {
 /// A colour as the map draws it.
 pub fn shade(h: Hue) -> Color {
     let c = Ink(h, 1.0).color();
-    let Some(c) = c.colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace()) else { return paint::rgb(0) };
+    let Some(c) = c.colorUsingColorSpace(&objc2_app_kit::NSColorSpace::sRGBColorSpace()) else {
+        return paint::rgb(0);
+    };
     let part = |v: f64| (v * 255.0).round() as u8;
-    Color { r: part(c.redComponent()), g: part(c.greenComponent()), b: part(c.blueComponent()), a: part(c.alphaComponent()) }
+    Color {
+        r: part(c.redComponent()),
+        g: part(c.greenComponent()),
+        b: part(c.blueComponent()),
+        a: part(c.alphaComponent()),
+    }
 }
 pub fn solid(c: Color) -> Retained<NSColor> {
     let part = |v: u8| v as f64 / 255.0;
@@ -65,7 +75,11 @@ impl Ink {
             Hue::Lane(n) => solid(palette().lane(n)),
             Hue::Rgb(v) => solid(paint::rgb(v)),
         };
-        if self.1 < 1.0 { c.colorWithAlphaComponent(self.1) } else { c }
+        if self.1 < 1.0 {
+            c.colorWithAlphaComponent(self.1)
+        } else {
+            c
+        }
     }
 }
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -127,16 +141,28 @@ pub fn wear(l: &mut Look, class: &str) {
             (l.pad, l.radius, l.size, l.weight) = (pad(1.0, 7.0), 99.0, Some(10.5), Some(600));
             (l.fill, l.ink) = (Some(Ink(Accent, 1.0)), Some(Ink(OnAccent, 1.0)));
         }
-        "badge" => (l.pad, l.radius, l.size, l.weight, l.ink) = (pad(1.0, 8.0), 99.0, Some(10.5), Some(600), Some(Ink(Window, 1.0))),
+        "badge" => {
+            (l.pad, l.radius, l.size, l.weight, l.ink) = (
+                pad(1.0, 8.0),
+                99.0,
+                Some(10.5),
+                Some(600),
+                Some(Ink(Window, 1.0)),
+            )
+        }
         "ringed" => {
             let c = l.fill.map_or(Ink(Quiet, 1.0), |f| Ink(f.0, 1.0));
             (l.fill, l.ink, l.line) = (None, Some(c), Some((c, 1.0)));
         }
         "id-chip" => (l.pad, l.radius, l.fill) = (pad(4.0, 9.0), 6.0, Some(Ink(Text, 0.08))),
-        "card" => (l.radius, l.fill, l.line) = (10.0, Some(Ink(Card, 1.0)), Some((Ink(Edge, 1.0), 1.0))),
+        "card" => {
+            (l.radius, l.fill, l.line) = (10.0, Some(Ink(Card, 1.0)), Some((Ink(Edge, 1.0), 1.0)))
+        }
         "padded" => l.pad = all(14.0),
         "inset" => (l.pad, l.radius, l.fill) = (all(12.0), 8.0, Some(Ink(Text, 0.045))),
-        "area" => (l.radius, l.fill, l.line) = (6.0, Some(Ink(Text, 0.04)), Some((Ink(Edge, 1.0), 1.0))),
+        "area" => {
+            (l.radius, l.fill, l.line) = (6.0, Some(Ink(Text, 0.04)), Some((Ink(Edge, 1.0), 1.0)))
+        }
         "quiet-link" => (l.pad, l.ink) = (pad(2.0, 4.0), Some(Ink(Accent, 1.0))),
         "bare" => l.pad = all(0.0),
         "flat" => (l.radius, l.hover) = (6.0, Some(Ink(Text, 0.07))),
@@ -145,20 +171,61 @@ pub fn wear(l: &mut Look, class: &str) {
         "picked" => l.fill = Some(Ink(Accent, 0.2)),
         "strip" => l.pad = pad(4.0, 12.0),
         "status" => l.pad = pad(2.0, 10.0),
-        "floating" => (l.pad, l.radius, l.fill, l.line, l.shadow) = (pad(6.0, 10.0), 12.0, Some(Ink(Window, 1.0)), Some((Ink(Edge, 1.0), 1.0)), true),
+        "floating" => {
+            (l.pad, l.radius, l.fill, l.line, l.shadow) = (
+                pad(6.0, 10.0),
+                12.0,
+                Some(Ink(Window, 1.0)),
+                Some((Ink(Edge, 1.0), 1.0)),
+                true,
+            )
+        }
         "function" => l.pad = pad(10.0, 12.0),
         "center" => l.line = Some((Ink(Accent, 1.0), 2.0)),
         "changed" => l.line = Some((Ink(Tone("modified"), 1.0), 2.0)),
         "banner" => (l.pad, l.radius, l.fill) = (pad(12.0, 14.0), 10.0, Some(Ink(Text, 0.05))),
-        "section-head" => (l.pad, l.radius, l.hover) = (pad(10.0, 14.0), 10.0, Some(Ink(Text, 0.05))),
+        "section-head" => {
+            (l.pad, l.radius, l.hover) = (pad(10.0, 14.0), 10.0, Some(Ink(Text, 0.05)))
+        }
         "section-body" => l.pad = [12.0, 14.0, 14.0, 14.0],
-        "member" => (l.pad, l.radius, l.fill, l.line, l.hover) = (all(12.0), 9.0, Some(Ink(Card, 1.0)), Some((Ink(Edge, 1.0), 1.0)), Some(Ink(Text, 0.05))),
-        "route" => (l.pad, l.radius, l.fill, l.line, l.hover) = (pad(3.0, 10.0), 99.0, Some(Ink(Window, 1.0)), Some((Ink(Edge, 1.0), 1.0)), Some(Ink(Text, 0.05))),
+        "member" => {
+            (l.pad, l.radius, l.fill, l.line, l.hover) = (
+                all(12.0),
+                9.0,
+                Some(Ink(Card, 1.0)),
+                Some((Ink(Edge, 1.0), 1.0)),
+                Some(Ink(Text, 0.05)),
+            )
+        }
+        "route" => {
+            (l.pad, l.radius, l.fill, l.line, l.hover) = (
+                pad(3.0, 10.0),
+                99.0,
+                Some(Ink(Window, 1.0)),
+                Some((Ink(Edge, 1.0), 1.0)),
+                Some(Ink(Text, 0.05)),
+            )
+        }
         "chosen" => l.line = Some((Ink(Accent, 1.0), 2.0)),
-        "item-chip" => (l.pad, l.radius, l.fill, l.least, l.hover) = (pad(0.0, 8.0), 8.0, Some(Ink(Text, 0.13)), (28.0, 40.0), Some(Ink(Text, 0.06))),
+        "item-chip" => {
+            (l.pad, l.radius, l.fill, l.least, l.hover) = (
+                pad(0.0, 8.0),
+                8.0,
+                Some(Ink(Text, 0.13)),
+                (28.0, 40.0),
+                Some(Ink(Text, 0.06)),
+            )
+        }
         "interface" => (l.fill, l.ink) = (Some(Ink(Accent, 0.16)), Some(Ink(Accent, 1.0))),
         "plain" => (l.fill, l.ink) = (Some(Ink(Text, 0.08)), Some(Ink(Quiet, 1.0))),
-        "composer" => (l.pad, l.radius, l.fill, l.line) = (all(8.0), 10.0, Some(Ink(Card, 1.0)), Some((Ink(Edge, 1.0), 1.0))),
+        "composer" => {
+            (l.pad, l.radius, l.fill, l.line) = (
+                all(8.0),
+                10.0,
+                Some(Ink(Card, 1.0)),
+                Some((Ink(Edge, 1.0), 1.0)),
+            )
+        }
         "said" => (l.pad, l.radius, l.fill) = (pad(8.0, 12.0), 12.0, Some(Ink(Accent, 0.16))),
         "part-free" => l.line = Some((Ink(Success, 1.0), 2.0)),
         "part-held" => l.line = Some((Ink(Warn, 1.0), 2.0)),
@@ -182,12 +249,25 @@ pub fn wear(l: &mut Look, class: &str) {
             } else if let Some(t) = class.strip_prefix("tone-") {
                 match t {
                     "none" => (l.fill, l.ink) = (None, Some(Ink(Quiet, 1.0))),
-                    "green" => (l.fill, l.ink) = (Some(Ink(Tone("green"), 0.16)), Some(Ink(Tone("green"), 1.0))),
-                    "accent" => (l.fill, l.ink) = (Some(Ink(Accent, 1.0)), Some(Ink(OnAccent, 1.0))),
+                    "green" => {
+                        (l.fill, l.ink) = (
+                            Some(Ink(Tone("green"), 0.16)),
+                            Some(Ink(Tone("green"), 1.0)),
+                        )
+                    }
+                    "accent" => {
+                        (l.fill, l.ink) = (Some(Ink(Accent, 1.0)), Some(Ink(OnAccent, 1.0)))
+                    }
                     _ => l.fill = Some(Ink(tone(t), 1.0)),
                 }
             } else if let Some(t) = class.strip_prefix("run-") {
-                (l.fill, l.line) = (Some(Ink(tone(t), 0.11)), Some((Ink(tone(t), 1.0), if tone(t) == Tone("failed") { 2.0 } else { 1.0 })));
+                (l.fill, l.line) = (
+                    Some(Ink(tone(t), 0.11)),
+                    Some((
+                        Ink(tone(t), 1.0),
+                        if tone(t) == Tone("failed") { 2.0 } else { 1.0 },
+                    )),
+                );
             } else if let Some(t) = class.strip_prefix("banner-") {
                 if t != "neutral" {
                     l.fill = Some(Ink(tone(t), 0.13));
@@ -209,7 +289,11 @@ pub fn weight(w: i32) -> NSFontWeight {
     }
 }
 pub fn font(size: f64, w: i32, mono: bool) -> Retained<NSFont> {
-    if mono { NSFont::monospacedSystemFontOfSize_weight(size, weight(w)) } else { NSFont::systemFontOfSize_weight(size, weight(w)) }
+    if mono {
+        NSFont::monospacedSystemFontOfSize_weight(size, weight(w))
+    } else {
+        NSFont::systemFontOfSize_weight(size, weight(w))
+    }
 }
 /// What the system says in the person's own languages, best first.
 pub fn languages() -> Vec<String> {

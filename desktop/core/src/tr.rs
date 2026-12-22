@@ -1,14 +1,20 @@
 //! The window's words in the person's language: the same Fluent files as the background service. A word missing in a
 //! language falls back to English, then Chinese, then to its id, so nothing is ever blank.
 
-use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
 use chrono::{DateTime, Datelike, Local};
+use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
 /// The six official languages of the United Nations, in the UN's order, each named in itself.
-pub const LANGUAGES: [(&str, &str); 6] =
-    [("ar", "العربية"), ("zh-CN", "中文"), ("en", "English"), ("fr", "Français"), ("ru", "Русский"), ("es", "Español")];
+pub const LANGUAGES: [(&str, &str); 6] = [
+    ("ar", "العربية"),
+    ("zh-CN", "中文"),
+    ("en", "English"),
+    ("fr", "Français"),
+    ("ru", "Русский"),
+    ("es", "Español"),
+];
 
 fn source(code: &str) -> &'static str {
     match code {
@@ -30,6 +36,11 @@ fn here(id: &str) -> &str {
         "tasks-open-in-file-explorer" if mac => "tasks-open-in-finder",
         "tasks-open-in-file-explorer" => "tasks-open-in-files",
         "tasks-tests-can-only-run" => "tasks-tests-can-only-run-unix",
+        // Claude Proxy Guard exists only for Windows.
+        "mapdata-claude-code-sends-list" => "mapdata-claude-code-sends-list-unix",
+        "mapdata-claude-code-sends-plan" => "mapdata-claude-code-sends-plan-unix",
+        "mapdata-gemini-agy-sends-list" => "mapdata-gemini-agy-sends-list-unix",
+        "mapdata-gemini-agy-sends-plan" => "mapdata-gemini-agy-sends-plan-unix",
         "engine-installation-incomplete-archmap-exe" => "engine-installation-incomplete-unix",
         "host-installation-incomplete-archmap-host" => "host-installation-incomplete-unix",
         _ => id,
@@ -63,7 +74,10 @@ fn of_system() -> &'static str {
     let names = SYSTEM.with(|s| s.borrow().clone());
     for name in names {
         let two = name.split(['_', '-', '.']).next().unwrap_or("").to_owned();
-        if let Some(l) = LANGUAGES.iter().find(|l| l.0.split('-').next() == Some(two.as_str())) {
+        if let Some(l) = LANGUAGES
+            .iter()
+            .find(|l| l.0.split('-').next() == Some(two.as_str()))
+        {
             return l.0;
         }
     }
@@ -91,18 +105,35 @@ pub fn reply_line() -> String {
         "ar" => "阿拉伯语（العربية）",
         _ => return String::new(),
     };
-    format!("\n【回复语言】用{name}写你的回复、方案、交付单和退回单；写进地图的名字和说明也用{name}。代码、文件名和命令保持原样。")
+    format!(
+        "\n【回复语言】用{name}写你的回复、方案、交付单和退回单；写进地图的名字和说明也用{name}。代码、文件名和命令保持原样。"
+    )
 }
 
 /// Keys as a Mac names them. The command key does there what Ctrl does elsewhere.
 pub fn mac_keys(words: String) -> String {
-    if !["Ctrl", "Alt+", "Shift+", "Maj+", "Mayús+"].iter().any(|k| words.contains(k)) {
+    if !["Ctrl", "Alt+", "Shift+", "Maj+", "Mayús+"]
+        .iter()
+        .any(|k| words.contains(k))
+    {
         return words;
     }
     const KEYS: [(&str, &str); 14] = [
         // With Shift and a digit the system takes pictures of the screen.
-        ("Ctrl+Shift+1", "⌥⌘1"), ("Ctrl+Maj+1", "⌥⌘1"), ("Ctrl+Mayús+1", "⌥⌘1"), ("Ctrl+Shift+", "⇧⌘"), ("Ctrl+Maj+", "⇧⌘"), ("Ctrl+Mayús+", "⇧⌘"),
-        ("Ctrl+Y", "⇧⌘Z"), ("Ctrl+Enter", "⌘↩"), ("Ctrl+", "⌘"), ("Ctrl", "⌘"), ("Alt+", "⌥"), ("Shift+", "⇧"), ("Maj+", "⇧"), ("Mayús+", "⇧"),
+        ("Ctrl+Shift+1", "⌥⌘1"),
+        ("Ctrl+Maj+1", "⌥⌘1"),
+        ("Ctrl+Mayús+1", "⌥⌘1"),
+        ("Ctrl+Shift+", "⇧⌘"),
+        ("Ctrl+Maj+", "⇧⌘"),
+        ("Ctrl+Mayús+", "⇧⌘"),
+        ("Ctrl+Y", "⇧⌘Z"),
+        ("Ctrl+Enter", "⌘↩"),
+        ("Ctrl+", "⌘"),
+        ("Ctrl", "⌘"),
+        ("Alt+", "⌥"),
+        ("Shift+", "⇧"),
+        ("Maj+", "⇧"),
+        ("Mayús+", "⇧"),
     ];
     KEYS.iter().fold(words, |w, (from, to)| w.replace(from, to))
 }
@@ -120,15 +151,24 @@ pub fn say(id: &str, args: Option<&FluentArgs>) -> String {
                 let mut bundle = FluentBundle::new(vec![code.parse().unwrap_or_default()]);
                 bundle.set_use_isolating(false);
                 // A broken entry is left out and the rest still says its words; the background service's tests name it.
-                let resource = FluentResource::try_new(source(code).to_owned()).unwrap_or_else(|(kept, _)| kept);
+                let resource = FluentResource::try_new(source(code).to_owned())
+                    .unwrap_or_else(|(kept, _)| kept);
                 bundle.add_resource_overriding(resource);
                 bundle
             });
             let pattern = bundle.get_message(id)?.value()?;
-            Some(bundle.format_pattern(pattern, args, &mut Vec::new()).into_owned())
+            Some(
+                bundle
+                    .format_pattern(pattern, args, &mut Vec::new())
+                    .into_owned(),
+            )
         });
         if let Some(said) = said {
-            return if cfg!(target_os = "macos") { mac_keys(said) } else { said };
+            return if cfg!(target_os = "macos") {
+                mac_keys(said)
+            } else {
+                said
+            };
         }
     }
     id.to_owned()
@@ -147,11 +187,19 @@ macro_rules! tr {
 
 /// The project's own words inside a sentence of ours, kept apart in Arabic so each reads in its own direction.
 pub fn data(value: &str) -> String {
-    if current() == "ar" && !value.is_empty() { format!("\u{2068}{value}\u{2069}") } else { value.to_owned() }
+    if current() == "ar" && !value.is_empty() {
+        format!("\u{2068}{value}\u{2069}")
+    } else {
+        value.to_owned()
+    }
 }
 
 pub fn joined<I: IntoIterator<Item = S>, S: AsRef<str>>(items: I) -> String {
-    items.into_iter().map(|s| s.as_ref().to_owned()).collect::<Vec<_>>().join(&tr!("list-sep"))
+    items
+        .into_iter()
+        .map(|s| s.as_ref().to_owned())
+        .collect::<Vec<_>>()
+        .join(&tr!("list-sep"))
 }
 
 fn local(ms: i64) -> Option<DateTime<Local>> {
@@ -160,23 +208,92 @@ fn local(ms: i64) -> Option<DateTime<Local>> {
 
 /// The time of day with seconds.
 pub fn clock(ms: i64) -> String {
-    local(ms).map(|t| t.format("%H:%M:%S").to_string()).unwrap_or_default()
+    local(ms)
+        .map(|t| t.format("%H:%M:%S").to_string())
+        .unwrap_or_default()
 }
 
 fn month(n: u32) -> &'static str {
     let names = match current() {
-        "fr" => ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
-        "es" => ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
-        "ru" => ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"],
-        "ar" => ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
-        _ => ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+        "fr" => [
+            "janvier",
+            "février",
+            "mars",
+            "avril",
+            "mai",
+            "juin",
+            "juillet",
+            "août",
+            "septembre",
+            "octobre",
+            "novembre",
+            "décembre",
+        ],
+        "es" => [
+            "enero",
+            "febrero",
+            "marzo",
+            "abril",
+            "mayo",
+            "junio",
+            "julio",
+            "agosto",
+            "septiembre",
+            "octubre",
+            "noviembre",
+            "diciembre",
+        ],
+        "ru" => [
+            "января",
+            "февраля",
+            "марта",
+            "апреля",
+            "мая",
+            "июня",
+            "июля",
+            "августа",
+            "сентября",
+            "октября",
+            "ноября",
+            "декабря",
+        ],
+        "ar" => [
+            "يناير",
+            "فبراير",
+            "مارس",
+            "أبريل",
+            "مايو",
+            "يونيو",
+            "يوليو",
+            "أغسطس",
+            "سبتمبر",
+            "أكتوبر",
+            "نوفمبر",
+            "ديسمبر",
+        ],
+        _ => [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ],
     };
     names[n.clamp(1, 12) as usize - 1]
 }
 
 /// A moment as people write it: the day and month, then the time.
 pub fn when(ms: i64) -> String {
-    let Some(t) = local(ms) else { return String::new() };
+    let Some(t) = local(ms) else {
+        return String::new();
+    };
     let time = t.format("%H:%M");
     match current() {
         "zh-CN" => format!("{}月{}日 {time}", t.month(), t.day()),
@@ -189,14 +306,24 @@ pub fn when(ms: i64) -> String {
 /// Milliseconds since 1970 of an ISO time.
 pub fn moment(at: &str) -> Option<i64> {
     let at = at.trim();
-    DateTime::parse_from_rfc3339(at).map(|t| t.timestamp_millis()).ok()
-        .or_else(|| chrono::NaiveDateTime::parse_from_str(at, "%Y-%m-%dT%H:%M:%S%.f").ok().map(|t| t.and_utc().timestamp_millis()))
+    DateTime::parse_from_rfc3339(at)
+        .map(|t| t.timestamp_millis())
+        .ok()
+        .or_else(|| {
+            chrono::NaiveDateTime::parse_from_str(at, "%Y-%m-%dT%H:%M:%S%.f")
+                .ok()
+                .map(|t| t.and_utc().timestamp_millis())
+        })
 }
 
 /// `1:02:03`, or `02:03` under an hour.
 pub fn span(seconds: i64) -> String {
     let s = seconds.max(0);
-    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{:02}:{:02}", s / 60, s % 60) }
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{:02}:{:02}", s / 60, s % 60)
+    }
 }
 
 pub fn now_ms() -> i64 {
@@ -212,7 +339,11 @@ pub fn size(bytes: i64) -> String {
     };
     let n = format!("{:.1}", bytes as f64 / by as f64);
     let n = n.strip_suffix(".0").unwrap_or(&n);
-    let n = if matches!(current(), "fr" | "es" | "ru") { n.replace('.', ",") } else { n.to_owned() };
+    let n = if matches!(current(), "fr" | "es" | "ru") {
+        n.replace('.', ",")
+    } else {
+        n.to_owned()
+    };
     format!("{n} {}", tr!(unit))
 }
 
@@ -221,7 +352,10 @@ mod tests {
     #[test]
     fn keys_are_named_as_on_a_mac() {
         let say = |w: &str| super::mac_keys(w.into());
-        assert_eq!(say("复制勾选的条目（Ctrl+Shift+C）"), "复制勾选的条目（⇧⌘C）");
+        assert_eq!(
+            say("复制勾选的条目（Ctrl+Shift+C）"),
+            "复制勾选的条目（⇧⌘C）"
+        );
         assert_eq!(say("Ctrl+Shift+1 … 9"), "⌥⌘1 … 9");
         assert_eq!(say("Ctrl+Z / Ctrl+Y"), "⌘Z / ⇧⌘Z");
         assert_eq!(say("Alt+3"), "⌥3");

@@ -54,7 +54,12 @@ mod imp {
         fn request_mode(&self, _: &gtk::Widget) -> SizeRequestMode {
             SizeRequestMode::HeightForWidth
         }
-        fn measure(&self, widget: &gtk::Widget, orientation: Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
             if orientation == Orientation::Horizontal {
                 let (mut min, mut nat, mut n) = (0, 0, 0);
                 for c in children(widget) {
@@ -63,11 +68,17 @@ mod imp {
                     nat += m.1;
                     n += 1;
                 }
-                return (min, (nat + self.across.get() * (n - 1).max(0)).max(min), -1, -1);
+                return (
+                    min,
+                    (nat + self.across.get() * (n - 1).max(0)).max(min),
+                    -1,
+                    -1,
+                );
             }
             let width = if for_size < 0 { i32::MAX / 4 } else { for_size };
             let lines = self.lines(widget, width);
-            let height = lines.iter().map(|l| l.0).sum::<i32>() + self.down.get() * (lines.len() as i32 - 1).max(0);
+            let height = lines.iter().map(|l| l.0).sum::<i32>()
+                + self.down.get() * (lines.len() as i32 - 1).max(0);
             (height, height, -1, -1)
         }
         fn allocate(&self, widget: &gtk::Widget, width: i32, _: i32, _: i32) {
@@ -77,7 +88,12 @@ mod imp {
                 let mut x = 0;
                 for (c, w) in line {
                     let own = c.measure(Orientation::Vertical, w).1.min(height);
-                    let at = gtk::Allocation::new(if rtl { width - x - w } else { x }, y + (height - own) / 2, w, own);
+                    let at = gtk::Allocation::new(
+                        if rtl { width - x - w } else { x },
+                        y + (height - own) / 2,
+                        w,
+                        own,
+                    );
                     c.size_allocate(&at, -1);
                     x += w + self.across.get();
                 }
@@ -95,7 +111,12 @@ mod imp {
     }
     impl Default for Columns {
         fn default() -> Self {
-            Columns { spacing: Cell::new(8), most: Cell::new(1), width: Cell::new(480), even: Cell::new(false) }
+            Columns {
+                spacing: Cell::new(8),
+                most: Cell::new(1),
+                width: Cell::new(480),
+                even: Cell::new(false),
+            }
         }
     }
     #[glib::object_subclass]
@@ -106,7 +127,11 @@ mod imp {
     }
     impl ObjectImpl for Columns {}
     impl Columns {
-        fn place(&self, widget: &gtk::Widget, width: i32) -> (Vec<(gtk::Widget, gtk::Allocation)>, i32) {
+        fn place(
+            &self,
+            widget: &gtk::Widget,
+            width: i32,
+        ) -> (Vec<(gtk::Widget, gtk::Allocation)>, i32) {
             let kids: Vec<gtk::Widget> = children(widget).collect();
             let gap = self.spacing.get();
             let fit = (width + gap) / (self.width.get() + gap);
@@ -123,7 +148,10 @@ mod imp {
                 for row in kids.chunks(n as usize) {
                     let height = row.iter().map(height_of).max().unwrap_or(0);
                     for (k, c) in row.iter().enumerate() {
-                        out.push((c.clone(), gtk::Allocation::new(k as i32 * (each + gap), y, each, height)));
+                        out.push((
+                            c.clone(),
+                            gtk::Allocation::new(k as i32 * (each + gap), y, each, height),
+                        ));
                     }
                     y += height + gap;
                 }
@@ -131,9 +159,16 @@ mod imp {
             }
             for c in kids {
                 let at = (0..heights.len()).min_by_key(|&i| heights[i]).unwrap_or(0);
-                let y = if heights[at] > 0 { heights[at] + gap } else { 0 };
+                let y = if heights[at] > 0 {
+                    heights[at] + gap
+                } else {
+                    0
+                };
                 let height = height_of(&c);
-                out.push((c, gtk::Allocation::new(at as i32 * (each + gap), y, each, height)));
+                out.push((
+                    c,
+                    gtk::Allocation::new(at as i32 * (each + gap), y, each, height),
+                ));
                 heights[at] = y + height;
             }
             (out, heights.into_iter().max().unwrap_or(0))
@@ -143,12 +178,23 @@ mod imp {
         fn request_mode(&self, _: &gtk::Widget) -> SizeRequestMode {
             SizeRequestMode::HeightForWidth
         }
-        fn measure(&self, widget: &gtk::Widget, orientation: Orientation, for_size: i32) -> (i32, i32, i32, i32) {
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
             if orientation == Orientation::Horizontal {
-                let (min, nat) = children(widget).map(|c| c.measure(Orientation::Horizontal, -1)).fold((0, 0), |a, m| (a.0.max(m.0), a.1.max(m.1)));
+                let (min, nat) = children(widget)
+                    .map(|c| c.measure(Orientation::Horizontal, -1))
+                    .fold((0, 0), |a, m| (a.0.max(m.0), a.1.max(m.1)));
                 return (min, nat, -1, -1);
             }
-            let width = if for_size < 0 { widget.measure(Orientation::Horizontal, -1).1 } else { for_size };
+            let width = if for_size < 0 {
+                widget.measure(Orientation::Horizontal, -1).1
+            } else {
+                for_size
+            };
             let height = self.place(widget, width).1;
             (height, height, -1, -1)
         }

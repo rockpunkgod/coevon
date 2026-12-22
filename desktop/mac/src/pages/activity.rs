@@ -9,10 +9,10 @@ use crate::ui::forms::banner;
 use crate::ui::keyed::{Keyed, item};
 use crate::ui::kit::{self, Area, LabelExt, go};
 use crate::ui::runs;
-use crate::{col, row, tr, version, wrap};
 use crate::ui::sheet::Dialog;
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, tr, version, wrap};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -43,15 +43,30 @@ async fn open(task: bool) {
     if !a.ask("openActivity", json!({ "task": task })).await {
         return;
     }
-    let p = kit::Panel::new(&tr!(if task { "tasks-task-questions-map-proposals" } else { "menu-activity" }), 560);
+    let p = kit::Panel::new(
+        &tr!(if task {
+            "tasks-task-questions-map-proposals"
+        } else {
+            "menu-activity"
+        }),
+        560,
+    );
     let rows = Keyed::new(12);
     p.body.append(&rows.root);
-    let shown = Rc::new(Shown { dialog: p.dialog.clone(), rows, kept: Default::default() });
+    let shown = Rc::new(Shown {
+        dialog: p.dialog.clone(),
+        rows,
+        kept: Default::default(),
+    });
     SHOWN.with(|s| *s.borrow_mut() = Some(shown));
     refresh();
     let d = p.dialog.downgrade();
     p.dialog.connect_closed(move || {
-        let ours = SHOWN.with(|s| s.borrow().as_ref().is_some_and(|s| d.upgrade().is_none_or(|d| s.dialog == d)));
+        let ours = SHOWN.with(|s| {
+            s.borrow()
+                .as_ref()
+                .is_some_and(|s| d.upgrade().is_none_or(|d| s.dialog == d))
+        });
         if ours {
             SHOWN.with(|s| s.borrow_mut().take());
             go(async { app().quietly("closeActivity", Value::Null).await });
@@ -60,33 +75,61 @@ async fn open(task: bool) {
     a.present(&p.dialog);
 }
 fn act(action: Value) -> impl Future<Output = bool> + 'static {
-    async move { app().ask("actOnActivity", json!({ "action": action })).await }
+    async move {
+        app()
+            .ask("actOnActivity", json!({ "action": action }))
+            .await
+    }
 }
 fn list(v: &Value) -> Vec<Value> {
     v.as_array().cloned().unwrap_or_default()
 }
 
 pub fn refresh() {
-    let Some(shown) = SHOWN.with(|s| s.borrow().clone()) else { return };
+    let Some(shown) = SHOWN.with(|s| s.borrow().clone()) else {
+        return;
+    };
     let Some(a) = app().host.get::<ActivityState>("activity") else {
-        return shown.rows.show(vec![item("closed", version!(), || kit::hint(&tr!("activity-window-has-closed-open")).upcast())]);
+        return shown.rows.show(vec![item("closed", version!(), || {
+            kit::hint(&tr!("activity-window-has-closed-open")).upcast()
+        })]);
     };
     let own = a.clone();
-    let mut rows = vec![item("note", version!(a.note, a.busy, a.read_only, a.functions.is_some()), move || note(&own))];
+    let mut rows = vec![item(
+        "note",
+        version!(a.note, a.busy, a.read_only, a.functions.is_some()),
+        move || note(&own),
+    )];
     if let Some(functions) = &a.functions {
         let writable = a.read_only.is_none() && !a.busy;
         let (questions, proposals) = (list(&a.questions), list(&a.proposals));
-        let empty = questions.is_empty() && proposals.is_empty() && functions.is_empty() && a.diagnostics.is_empty();
+        let empty = questions.is_empty()
+            && proposals.is_empty()
+            && functions.is_empty()
+            && a.diagnostics.is_empty();
         for q in questions {
             let kept = shown.kept.clone();
-            rows.push(item(format!("question:{}", text(&q, "id")), version!(q, writable), move || question(&q, writable, &kept)));
+            rows.push(item(
+                format!("question:{}", text(&q, "id")),
+                version!(q, writable),
+                move || question(&q, writable, &kept),
+            ));
         }
         for p in proposals {
             let task = a.task.then(|| {
                 let t = super::tasks::now().unwrap_or_default();
-                TaskActivity { id: t.id, repo: t.path, map: a.map.clone(), ..Default::default() }
+                TaskActivity {
+                    id: t.id,
+                    repo: t.path,
+                    map: a.map.clone(),
+                    ..Default::default()
+                }
             });
-            rows.push(item(format!("proposal:{}", text(&p["row"], "id")), version!(p, writable), move || proposal(&p, task.as_ref(), writable)));
+            rows.push(item(
+                format!("proposal:{}", text(&p["row"], "id")),
+                version!(p, writable),
+                move || proposal(&p, task.as_ref(), writable),
+            ));
         }
         if a.task {
             let count = functions.len();
@@ -97,22 +140,36 @@ pub fn refresh() {
         }
         for code in functions {
             let (code, steps, kept) = (code.clone(), a.steps.clone(), shown.kept.clone());
-            rows.push(item(format!("function:{code}"), version!(steps, writable), move || function(&code, &steps, writable, &kept)));
+            rows.push(item(
+                format!("function:{code}"),
+                version!(steps, writable),
+                move || function(&code, &steps, writable, &kept),
+            ));
         }
         if !a.diagnostics.is_empty() {
             let all = a.diagnostics.clone();
-            rows.push(item("diagnostics", version!(all), move || diagnostics(&all)));
+            rows.push(item("diagnostics", version!(all), move || {
+                diagnostics(&all)
+            }));
         }
         if empty {
-            rows.push(item("none", version!(), || kit::hint(&tr!("activity-no-open-questions-map")).upcast()));
+            rows.push(item("none", version!(), || {
+                kit::hint(&tr!("activity-no-open-questions-map")).upcast()
+            }));
         }
     }
     shown.rows.show(rows);
 }
 fn note(a: &ActivityState) -> View {
-    let path = kit::hint(&tr!(if a.task { "activity-task-s-own-map" } else { "activity-current-project-s-map" }));
+    let path = kit::hint(&tr!(if a.task {
+        "activity-task-s-own-map"
+    } else {
+        "activity-current-project-s-map"
+    }));
     kit::tip(&path, &a.map);
-    let again = kit::ghost_slow("arrow.clockwise", &tr!("panels-check-again"), || act(json!({ "kind": "refresh" })));
+    let again = kit::ghost_slow("arrow.clockwise", &tr!("panels-check-again"), || {
+        act(json!({ "kind": "refresh" }))
+    });
     again.set_sensitive(!a.busy);
     let all = col![8; kit::split(&path, &again)];
     if a.busy {
@@ -124,7 +181,15 @@ fn note(a: &ActivityState) -> View {
         all.append(&banner("", &tr!("activity-read-only"), why, None));
     }
     if !a.note.is_empty() {
-        let l = kit::tone(if a.functions.is_none() && !a.busy { "danger" } else { "success" }, &a.note).selectable();
+        let l = kit::tone(
+            if a.functions.is_none() && !a.busy {
+                "danger"
+            } else {
+                "success"
+            },
+            &a.note,
+        )
+        .selectable();
         all.append(&l);
     }
     all.upcast()
@@ -140,36 +205,64 @@ fn question(q: &Value, writable: bool, kept: &Rc<Kept>) -> View {
     };
     // The first is never shown: it is what nothing picked looks like.
     let none = CheckButton::new();
-    let choices: Vec<CheckButton> = options.iter().map(|o| {
-        let c = CheckButton::new();
-        c.set_child(Some(&kit::text(o)));
-        c.set_group(Some(&none));
-        c.set_sensitive(writable);
-        c
-    }).collect();
+    let choices: Vec<CheckButton> = options
+        .iter()
+        .map(|o| {
+            let c = CheckButton::new();
+            c.set_child(Some(&kit::text(o)));
+            c.set_group(Some(&none));
+            c.set_sensitive(writable);
+            c
+        })
+        .collect();
     match choice.and_then(|i| choices.get(i)) {
         Some(c) => c.set_active(true),
         None => none.set_active(true),
     }
-    let own = Area::new(&typed, &tr!(if options.is_empty() { "panels-write-answer" } else { "panels-or-write-your-own" }), 56, 160);
+    let own = Area::new(
+        &typed,
+        &tr!(if options.is_empty() {
+            "panels-write-answer"
+        } else {
+            "panels-or-write-your-own"
+        }),
+        56,
+        160,
+    );
     own.view.set_sensitive(writable);
     own.view.set_name(&tr!("activity-write-your-own-answer"));
     let answer = {
         let (own, choices, options) = (own.clone(), choices.clone(), options.clone());
         move || {
             let words = own.text().trim().to_owned();
-            if !words.is_empty() { words } else { choices.iter().position(|c| c.is_active()).map(|i| options[i].clone()).unwrap_or_default() }
+            if !words.is_empty() {
+                words
+            } else {
+                choices
+                    .iter()
+                    .position(|c| c.is_active())
+                    .map(|i| options[i].clone())
+                    .unwrap_or_default()
+            }
         }
     };
     let submit = {
         let (id, answer) = (id.clone(), answer.clone());
-        kit::secondary_slow("checkmark", &tr!("panels-answer-write-into-map"), move || act(json!({ "kind": "answer", "id": id, "text": answer() })))
+        kit::secondary_slow(
+            "checkmark",
+            &tr!("panels-answer-write-into-map"),
+            move || act(json!({ "kind": "answer", "id": id, "text": answer() })),
+        )
     };
     submit.set_halign(Align::Start);
     let changed = Rc::new({
-        let (own, choices, submit, kept) = (own.clone(), choices.clone(), submit.clone(), kept.clone());
+        let (own, choices, submit, kept) =
+            (own.clone(), choices.clone(), submit.clone(), kept.clone());
         move || {
-            kept.answers.borrow_mut().insert(id.clone(), (own.text(), choices.iter().position(|c| c.is_active())));
+            kept.answers.borrow_mut().insert(
+                id.clone(),
+                (own.text(), choices.iter().position(|c| c.is_active())),
+            );
             submit.set_sensitive(writable && !answer().is_empty());
         }
     });
@@ -210,7 +303,9 @@ fn proposal(entry: &Value, task: Option<&TaskActivity>, writable: bool) -> View 
         let id = p.id.clone();
         let submit: runs::Submit = Rc::new(move |approve, items| {
             let items: Vec<Value> = items.iter().map(|i| i.json()).collect();
-            Box::pin(act(json!({ "kind": "review", "proposal": name, "expected": id, "approve": approve, "items": items })))
+            Box::pin(act(
+                json!({ "kind": "review", "proposal": name, "expected": id, "approve": approve, "items": items }),
+            ))
         });
         return kit::card(&runs::proposal(&p, task, Some(submit))).upcast();
     }
@@ -225,16 +320,22 @@ fn proposal(entry: &Value, task: Option<&TaskActivity>, writable: bool) -> View 
             all.append(&kit::hint(&tr!("activity-s-in-do-list")));
         } else {
             let id = text(one, "id").to_owned();
-            let b = kit::secondary_slow("arrow.clockwise", &tr!("activity-add-do-list-again"), move || {
-                let event = json!({ "event": id });
-                async move { app().ask("recoverApproval", event).await }
-            });
+            let b = kit::secondary_slow(
+                "arrow.clockwise",
+                &tr!("activity-add-do-list-again"),
+                move || {
+                    let event = json!({ "event": id });
+                    async move { app().ask("recoverApproval", event).await }
+                },
+            );
             b.set_halign(Align::Start);
             all.append(&b);
         }
     }
     let raw = serde_json::to_string_pretty(&body).unwrap_or_default();
-    all.append(&kit::disclosure(&tr!("todo-raw"), move || kit::code(&raw, true).upcast()));
+    all.append(&kit::disclosure(&tr!("todo-raw"), move || {
+        kit::code(&raw, true).upcast()
+    }));
     kit::card(&all).upcast()
 }
 fn function(code: &str, steps: &[NamedStep], writable: bool, kept: &Rc<Kept>) -> View {
@@ -257,7 +358,14 @@ fn function(code: &str, steps: &[NamedStep], writable: bool, kept: &Rc<Kept>) ->
                 }
                 if step.is_none() {
                     let words = format!("{code}\n\n{}", tr!("activity-once-confirmed-map-stops"));
-                    if !app().confirm(&tr!("activity-confirm-belongs-no-step"), &words, &tr!("activity-belongs-no-step")).await {
+                    if !app()
+                        .confirm(
+                            &tr!("activity-confirm-belongs-no-step"),
+                            &words,
+                            &tr!("activity-belongs-no-step"),
+                        )
+                        .await
+                    {
                         return false;
                     }
                 }
@@ -270,12 +378,21 @@ fn function(code: &str, steps: &[NamedStep], writable: bool, kept: &Rc<Kept>) ->
         })
     };
     save.set_name(&tr!("activity-confirm-where-belongs", code = code));
-    choice.set_selected(Some(kept.picks.borrow().get(code).copied().filter(|i| *i < words.len()).unwrap_or(0)));
+    choice.set_selected(Some(
+        kept.picks
+            .borrow()
+            .get(code)
+            .copied()
+            .filter(|i| *i < words.len())
+            .unwrap_or(0),
+    ));
     save.set_sensitive(writable && choice.selected().is_some_and(|i| i > 0));
     choice.connect_selected_notify({
         let (code, save, kept) = (code.to_owned(), save.clone(), kept.clone());
         move |c| {
-            kept.picks.borrow_mut().insert(code.clone(), c.selected().unwrap_or(0));
+            kept.picks
+                .borrow_mut()
+                .insert(code.clone(), c.selected().unwrap_or(0));
             save.set_sensitive(writable && c.selected().is_some_and(|i| i > 0));
         }
     });
@@ -286,7 +403,9 @@ fn diagnostics(all: &[ActivityDiagnostic]) -> View {
     for d in all {
         b.append(&kit::text(&d.text).selectable());
         if let Some(raw) = d.raw.clone() {
-            b.append(&kit::disclosure(&tr!("todo-raw"), move || kit::code(&raw, true).upcast()));
+            b.append(&kit::disclosure(&tr!("todo-raw"), move || {
+                kit::code(&raw, true).upcast()
+            }));
         }
     }
     kit::card(&b).upcast()

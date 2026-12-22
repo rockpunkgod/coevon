@@ -10,18 +10,31 @@ use std::rc::Rc;
 pub fn wire(a: &Rc<App>) {
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-    keys.connect_key_pressed(|_, key, code, state| if pressed(key, code, state) { glib::Propagation::Stop } else { glib::Propagation::Proceed });
+    keys.connect_key_pressed(|_, key, code, state| {
+        if pressed(key, code, state) {
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
     a.window.add_controller(keys);
     group::take_drops(&a.window);
 }
 
 /// The digit on the key, also where the layout needs Shift for it or Shift makes it a sign.
 fn digit(key: gdk::Key, code: u32) -> Option<usize> {
-    let plain = key.to_unicode().and_then(|c| c.to_digit(10)).map(|n| n as usize);
-    plain.or_else(|| {
-        let keys = gdk::Display::default()?.map_keycode(code)?;
-        keys.iter().find_map(|(_, k)| k.to_unicode()?.to_digit(10)).map(|n| n as usize)
-    }).filter(|n| *n > 0)
+    let plain = key
+        .to_unicode()
+        .and_then(|c| c.to_digit(10))
+        .map(|n| n as usize);
+    plain
+        .or_else(|| {
+            let keys = gdk::Display::default()?.map_keycode(code)?;
+            keys.iter()
+                .find_map(|(_, k)| k.to_unicode()?.to_digit(10))
+                .map(|n| n as usize)
+        })
+        .filter(|n| *n > 0)
 }
 
 fn pressed(key: gdk::Key, code: u32, state: gdk::ModifierType) -> bool {
@@ -32,11 +45,17 @@ fn pressed(key: gdk::Key, code: u32, state: gdk::ModifierType) -> bool {
         return false;
     }
     let has = |m| state.contains(m);
-    let (ctrl, shift, alt) = (has(gdk::ModifierType::CONTROL_MASK), has(gdk::ModifierType::SHIFT_MASK), has(gdk::ModifierType::ALT_MASK));
+    let (ctrl, shift, alt) = (
+        has(gdk::ModifierType::CONTROL_MASK),
+        has(gdk::ModifierType::SHIFT_MASK),
+        has(gdk::ModifierType::ALT_MASK),
+    );
     let key = key.to_lower();
     let chrome = a.chrome();
     let at = gtk::prelude::GtkWindowExt::focus(&a.window);
-    let typing = at.as_ref().is_some_and(|w| w.is::<gtk::Text>() || w.is::<gtk::TextView>() || w.is::<gtk::Entry>());
+    let typing = at
+        .as_ref()
+        .is_some_and(|w| w.is::<gtk::Text>() || w.is::<gtk::TextView>() || w.is::<gtk::Entry>());
     let open = a.data().is_some();
 
     if ctrl && !shift && !alt && !typing && group::tray_shown() && matches!(key, Key::z | Key::y) {
@@ -144,7 +163,10 @@ fn pressed(key: gdk::Key, code: u32, state: gdk::ModifierType) -> bool {
     let chosen = a.has_sel();
     let focus = a.picked.borrow().focus.clone();
     // A widget with words of its own selected copies those.
-    let own_words = at.as_ref().and_then(|w| w.downcast_ref::<gtk::Label>()).is_some_and(|l| l.selection_bounds().is_some());
+    let own_words = at
+        .as_ref()
+        .and_then(|w| w.downcast_ref::<gtk::Label>())
+        .is_some_and(|l| l.selection_bounds().is_some());
     match key {
         Key::c if ctrl && chosen && !own_words => {
             a.copy_brief();
@@ -163,7 +185,11 @@ fn pressed(key: gdk::Key, code: u32, state: gdk::ModifierType) -> bool {
         }
         Key::Escape => {
             // What is open over the page closes first.
-            if at.as_ref().and_then(|w| w.ancestor(gtk::Popover::static_type())).is_some() {
+            if at
+                .as_ref()
+                .and_then(|w| w.ancestor(gtk::Popover::static_type()))
+                .is_some()
+            {
                 return false;
             }
             a.clear_all();
@@ -190,9 +216,14 @@ fn cycle(step: isize) {
     let a = app();
     let chrome = a.chrome();
     let at = gtk::prelude::GtkWindowExt::focus(&a.window);
-    let now = at.and_then(|w| [chrome.in_search(&w), chrome.in_page(&w), chrome.in_pane(&w)].iter().position(|x| *x));
+    let now = at.and_then(|w| {
+        [chrome.in_search(&w), chrome.in_page(&w), chrome.in_pane(&w)]
+            .iter()
+            .position(|x| *x)
+    });
     let zones = if chrome.pane_open() { 3 } else { 2 };
-    let next = (now.map_or(if step > 0 { 0 } else { zones - 1 }, |n| n as isize + step)).rem_euclid(zones);
+    let next =
+        (now.map_or(if step > 0 { 0 } else { zones - 1 }, |n| n as isize + step)).rem_euclid(zones);
     match next {
         0 => chrome.start_search(),
         1 => a.pages().focus(a.view.get()),
@@ -215,7 +246,10 @@ pub fn show() {
         ("Ctrl+N".into(), "title-business"),
         ("Ctrl+J".into(), "title-decisions-tip"),
         (tr!("main-shift-arrow-keys-shift"), "main-select-run-flow"),
-        (tr!("main-ctrl-click-ctrl-space"), "main-add-selection-one-at"),
+        (
+            tr!("main-ctrl-click-ctrl-space"),
+            "main-add-selection-one-at",
+        ),
         ("Ctrl+A".into(), "main-select-whole-stage"),
         ("D / U".into(), "main-trace-downstream-upstream"),
         ("Ctrl+C".into(), "details-copy-change-order"),

@@ -2,13 +2,13 @@
 //! person's language, what the window remembers, and how the graph is laid out and drawn.
 
 pub mod json;
-pub mod tr;
 pub mod model;
+pub mod tr;
 
 pub use fluent_bundle;
-pub mod graph;
-pub mod paint;
 pub mod command;
 pub mod drill;
+pub mod graph;
+pub mod paint;
 pub mod sample;
 pub mod text;

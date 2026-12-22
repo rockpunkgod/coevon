@@ -8,12 +8,12 @@ use crate::model::map::Basket;
 use crate::paint::Rect;
 use crate::ui::canvas::Halo;
 use crate::ui::kit::{self, LabelExt, go};
-use crate::{col, tr, version};
 use crate::ui::style;
 use crate::ui::view::*;
+use crate::ui::widgets::*;
+use crate::{col, tr, version};
 use objc2_app_kit::NSBezierPath;
 use objc2_foundation::NSPoint;
-use crate::ui::widgets::*;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -46,7 +46,11 @@ fn draw_lines(scene: &Scene) {
         let dx = ((to.x - from.x).abs() / 2.0).max(24.0);
         let b = NSBezierPath::bezierPath();
         b.moveToPoint(NSPoint::new(from.x, from.y));
-        b.curveToPoint_controlPoint1_controlPoint2(NSPoint::new(to.x, to.y), NSPoint::new(from.x + dx, from.y), NSPoint::new(to.x - dx, to.y));
+        b.curveToPoint_controlPoint1_controlPoint2(
+            NSPoint::new(to.x, to.y),
+            NSPoint::new(from.x + dx, from.y),
+            NSPoint::new(to.x - dx, to.y),
+        );
         b.setLineWidth(1.3);
         let pattern = match dash {
             Dash::Solid => None,
@@ -83,14 +87,33 @@ impl Drill {
         let legend = kit::hint("");
         kit::margins(&legend, 4, 16, 8);
         let d = Rc::new(Drill {
-            root: col![0; &crumbs, &body, &legend], crumbs, body, state, scroll, surface, lines, halo, legend, path: Default::default(),
-            map: Default::default(), shown: Default::default(), place: Default::default(), layer: Default::default(), scene,
-            cards: Default::default(), summary: Default::default(), labels: Default::default(),
+            root: col![0; &crumbs, &body, &legend],
+            crumbs,
+            body,
+            state,
+            scroll,
+            surface,
+            lines,
+            halo,
+            legend,
+            path: Default::default(),
+            map: Default::default(),
+            shown: Default::default(),
+            place: Default::default(),
+            layer: Default::default(),
+            scene,
+            cards: Default::default(),
+            summary: Default::default(),
+            labels: Default::default(),
         });
         let own = Rc::downgrade(&d);
         d.surface.on_scroll(move |_, dy, _, _, m, fine| {
-            let Some(d) = own.upgrade().filter(|_| m.command) else { return false };
-            d.scroll.set_zoom((d.scroll.zoom() * (dy * if fine { 0.01 } else { 0.12 }).exp()).clamp(0.4, 2.0));
+            let Some(d) = own.upgrade().filter(|_| m.command) else {
+                return false;
+            };
+            d.scroll.set_zoom(
+                (d.scroll.zoom() * (dy * if fine { 0.01 } else { 0.12 }).exp()).clamp(0.4, 2.0),
+            );
             true
         });
         d
@@ -103,14 +126,24 @@ impl Drill {
     }
     /// The step or interface that is open here.
     pub fn is_at(&self, id: &str) -> bool {
-        self.path.borrow().last().is_some_and(|t| matches!(text(t, "kind"), "step" | "module") && text(t, "id") == id)
+        self.path
+            .borrow()
+            .last()
+            .is_some_and(|t| matches!(text(t, "kind"), "step" | "module") && text(t, "id") == id)
     }
     /// What is shown now, while the page below the map is the one in view.
     pub fn layer(&self) -> Option<Value> {
-        self.layer.borrow().clone().filter(|_| self.inside() && app().view.get() == "graph")
+        self.layer
+            .borrow()
+            .clone()
+            .filter(|_| self.inside() && app().view.get() == "graph")
     }
     pub fn title(&self) -> String {
-        self.labels.borrow().last().cloned().unwrap_or_else(|| tr!("nav-graph"))
+        self.labels
+            .borrow()
+            .last()
+            .cloned()
+            .unwrap_or_else(|| tr!("nav-graph"))
     }
     pub fn summary(&self) -> String {
         self.summary.borrow().clone()
@@ -119,7 +152,9 @@ impl Drill {
         let a = app();
         let Some(d) = a.data() else { return };
         // Another folder of an overview opens as a project of its own.
-        if a.project().is_some_and(|p| p.map_state.is_some_and(|m| m.overview.is_some())) {
+        if a.project()
+            .is_some_and(|p| p.map_state.is_some_and(|m| m.overview.is_some()))
+        {
             crate::entry::open_folder(crate::entry::overview_folders(id).unwrap_or_default());
             return;
         }
@@ -163,7 +198,9 @@ impl Drill {
         self.send();
     }
     pub fn to_function(&self, step: &str, file: &str, name: &str, line: i32) {
-        let Some(d) = app().data().filter(|d| d.is_step(step)) else { return };
+        let Some(d) = app().data().filter(|d| d.is_step(step)) else {
+            return;
+        };
         self.path.borrow_mut().clear();
         self.path.borrow_mut().extend(shared::target_of(&d, step));
         self.open(json!({ "kind": "function", "file": file, "name": name, "line": line }));
@@ -204,7 +241,10 @@ impl Drill {
         if self.shown.replace(key.clone()) == key {
             return;
         }
-        let labels: Vec<String> = Vec::<Value>::take(raw["path"].clone()).iter().map(|p| text(p, "label").to_owned()).collect();
+        let labels: Vec<String> = Vec::<Value>::take(raw["path"].clone())
+            .iter()
+            .map(|p| text(p, "label").to_owned())
+            .collect();
         self.show_path(&labels);
         *self.labels.borrow_mut() = labels;
         let reading = text(&raw, "state") == "reading";
@@ -222,7 +262,10 @@ impl Drill {
     fn show_path(self: &Rc<Self>, labels: &[String]) {
         kit::clear(&self.crumbs);
         self.crumbs.set_name(&tr!("drill-where-you-are"));
-        let all: Vec<String> = [tr!("nav-graph")].into_iter().chain(labels.iter().cloned()).collect();
+        let all: Vec<String> = [tr!("nav-graph")]
+            .into_iter()
+            .chain(labels.iter().cloned())
+            .collect();
         for (i, l) in all.iter().enumerate() {
             if i > 0 {
                 self.crumbs.append(&kit::quiet_icon("chevron.right", 12));
@@ -254,9 +297,19 @@ impl Drill {
             b
         } else {
             *self.summary.borrow_mut() = tr!("drill-couldn-t-read-level");
-            let retry = (text(raw, "state") == "failed")
-                .then(|| kit::primary("arrow.clockwise", &tr!("drill-try-again"), || app().send("drillRetry", Value::Null)).upcast());
-            kit::empty("xmark.octagon", &tr!("drill-couldn-t-read-level"), problem, retry, false)
+            let retry = (text(raw, "state") == "failed").then(|| {
+                kit::primary("arrow.clockwise", &tr!("drill-try-again"), || {
+                    app().send("drillRetry", Value::Null)
+                })
+                .upcast()
+            });
+            kit::empty(
+                "xmark.octagon",
+                &tr!("drill-couldn-t-read-level"),
+                problem,
+                retry,
+                false,
+            )
         };
         self.state.set_child(Some(&shown));
         self.body.set_visible_child_name("state");
@@ -267,12 +320,23 @@ impl Drill {
         let scene = shared::scene(layer, d.as_deref());
         let here = format!("{}|{}", text(layer, "kind"), self.labels.borrow().join("/"));
         let same = self.place.replace(here.clone()) == here;
-        let held = same.then(|| self.cards.borrow().iter().find(|c| c.1.has_focus()).map(|c| c.0.clone())).flatten();
+        let held = same
+            .then(|| {
+                self.cards
+                    .borrow()
+                    .iter()
+                    .find(|c| c.1.has_focus())
+                    .map(|c| c.0.clone())
+            })
+            .flatten();
         while let Some(c) = self.surface.first_child() {
             self.surface.remove(&c);
         }
-        self.lines.set_size_request(scene.width as i32, scene.height as i32);
-        self.halo.root.set_size_request(scene.width as i32, scene.height as i32);
+        self.lines
+            .set_size_request(scene.width as i32, scene.height as i32);
+        self.halo
+            .root
+            .set_size_request(scene.width as i32, scene.height as i32);
         self.surface.put(&self.lines, 0.0, 0.0);
         let mut cards = HashMap::new();
         let mut first = None;
@@ -285,7 +349,12 @@ impl Drill {
             cards.insert(c.key.clone(), w);
         }
         self.surface.put(&self.halo.root, 0.0, 0.0);
-        let rings: Vec<Rect> = scene.cards.iter().filter(|c| c.working).map(|c| c.r).collect();
+        let rings: Vec<Rect> = scene
+            .cards
+            .iter()
+            .filter(|c| c.working)
+            .map(|c| c.r)
+            .collect();
         self.legend.set_text(&scene.legend);
         self.legend.set_visible(true);
         let scene_size = (scene.width, scene.height);
@@ -293,12 +362,15 @@ impl Drill {
         *self.layer.borrow_mut() = Some(layer.clone());
         self.halo.show(rings);
         self.lines.queue_draw();
-        self.surface.set_size_request(scene_size.0 as i32, scene_size.1 as i32);
+        self.surface
+            .set_size_request(scene_size.0 as i32, scene_size.1 as i32);
         if !same {
             self.scroll.set_zoom(1.0);
         }
         self.body.set_visible_child_name("cards");
-        let focus = held.and_then(|k| cards.get(&k).cloned()).or(first.filter(|_| !same));
+        let focus = held
+            .and_then(|k| cards.get(&k).cloned())
+            .or(first.filter(|_| !same));
         *self.cards.borrow_mut() = cards;
         if !same {
             self.scroll.go_to_start();
@@ -377,7 +449,9 @@ impl Drill {
                 }
                 b.set_name(&c.name);
                 kit::tip(&b, if c.tip.is_empty() { &c.name } else { &c.tip });
-                b.set_focusable(!(c.to == To::Nowhere && c.look != Look::Center && c.inside.is_empty()));
+                b.set_focusable(
+                    !(c.to == To::Nowhere && c.look != Look::Center && c.inside.is_empty()),
+                );
                 b.upcast()
             }
         }
@@ -406,7 +480,13 @@ impl Drill {
         p.popup(beside);
     }
     pub fn focus(&self) {
-        let first = self.scene.borrow().cards.iter().find_map(|c| self.cards.borrow().get(&c.key).filter(|w| w.is_focusable()).cloned());
+        let first = self.scene.borrow().cards.iter().find_map(|c| {
+            self.cards
+                .borrow()
+                .get(&c.key)
+                .filter(|w| w.is_focusable())
+                .cloned()
+        });
         if let Some(w) = first {
             w.grab_focus();
         }
@@ -415,14 +495,20 @@ impl Drill {
     // ------------------------------------------------------------ what can be done with the function in the middle
 
     fn steps(&self, f: &Value) -> Vec<String> {
-        app().data().map(|d| shared::steps_of(f, &self.path.borrow(), &d)).unwrap_or_default()
+        app()
+            .data()
+            .map(|d| shared::steps_of(f, &self.path.borrow(), &d))
+            .unwrap_or_default()
     }
     pub async fn ask_about(self: Rc<Self>, f: Value) {
         let a = app();
         if a.data().is_none() {
             return;
         }
-        if a.host.get::<crate::model::host_types::ChatState>("chat").is_some_and(|c| c.live.is_some()) {
+        if a.host
+            .get::<crate::model::host_types::ChatState>("chat")
+            .is_some_and(|c| c.live.is_some())
+        {
             a.message(&tr!("drillin-reply-being-written-ask"), false);
             a.open_chat(None);
             return;
@@ -434,13 +520,17 @@ impl Drill {
             a.select(steps, None);
             a.ask_about("Ask").await;
         }
-        a.ask("chatContext", json!({ "addFile": text(&f, "file") })).await;
-        a.ask("chatDraft", json!({ "text": shared::about(&f) })).await;
+        a.ask("chatContext", json!({ "addFile": text(&f, "file") }))
+            .await;
+        a.ask("chatDraft", json!({ "text": shared::about(&f) }))
+            .await;
         a.pages().chat.focus_input();
     }
     pub fn copy_brief(&self, layer: &Value) {
         let a = app();
-        let (Some(d), Some(f)) = (a.data(), layer.get("function")) else { return };
+        let (Some(d), Some(f)) = (a.data(), layer.get("function")) else {
+            return;
+        };
         let steps = self.steps(f);
         let order = {
             let s = a.state.borrow();
@@ -448,7 +538,13 @@ impl Drill {
         };
         if let Some(order) = order {
             let name = text(f, "short");
-            a.copy_order(&order, &steps, name, &tr!("drillin-copied-change-order-for", str = name), &[text(f, "file").into()]);
+            a.copy_order(
+                &order,
+                &steps,
+                name,
+                &tr!("drillin-copied-change-order-for", str = name),
+                &[text(f, "file").into()],
+            );
         }
     }
     pub fn add_todo(&self, f: &Value) {
@@ -460,8 +556,20 @@ impl Drill {
         }
         let basket = {
             let s = a.state.borrow();
-            let note = tr!("drillin-function", str = text(f, "short"), str2 = text(f, "file"), lines = shared::lines_of(f), note = s.note.as_str());
-            Basket { ids, action: s.action.clone(), goals: s.goals.clone(), note: note.trim().into(), ..Default::default() }
+            let note = tr!(
+                "drillin-function",
+                str = text(f, "short"),
+                str2 = text(f, "file"),
+                lines = shared::lines_of(f),
+                note = s.note.as_str()
+            );
+            Basket {
+                ids,
+                action: s.action.clone(),
+                goals: s.goals.clone(),
+                note: note.trim().into(),
+                ..Default::default()
+            }
         };
         go(async move {
             if a.add_baskets(&[basket]).await {

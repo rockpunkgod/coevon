@@ -36,30 +36,46 @@ impl Composer {
             a.save_later();
             true
         };
-        let actions: Vec<(String, String)> = ACTIONS.iter().map(|k| (k.key.to_owned(), tr!(format!("action-{}", k.key)))).collect();
+        let actions: Vec<(String, String)> = ACTIONS
+            .iter()
+            .map(|k| (k.key.to_owned(), tr!(format!("action-{}", k.key))))
+            .collect();
         let action = kit::choice(&actions, "", move |v| {
             if changed() {
                 app().state.borrow_mut().action = v;
                 app().pages().details.composer.refresh();
             }
         });
-        let goals: Vec<gtk::ToggleButton> = GOALS.iter().map(|g| {
-            let b = gtk::ToggleButton::with_label(&goal_shown(g.0));
-            b.add_css_class("pill-tag");
-            b.connect_toggled(move |b| {
-                if changed() {
-                    let a = app();
-                    {
-                        let mut s = a.state.borrow_mut();
-                        let now: Vec<String> = GOALS.iter().map(|x| x.0)
-                            .filter(|x| if *x == g.0 { b.is_active() } else { s.goals.iter().any(|y| y == x) }).map(Into::into).collect();
-                        s.goals = now;
+        let goals: Vec<gtk::ToggleButton> = GOALS
+            .iter()
+            .map(|g| {
+                let b = gtk::ToggleButton::with_label(&goal_shown(g.0));
+                b.add_css_class("pill-tag");
+                b.connect_toggled(move |b| {
+                    if changed() {
+                        let a = app();
+                        {
+                            let mut s = a.state.borrow_mut();
+                            let now: Vec<String> = GOALS
+                                .iter()
+                                .map(|x| x.0)
+                                .filter(|x| {
+                                    if *x == g.0 {
+                                        b.is_active()
+                                    } else {
+                                        s.goals.iter().any(|y| y == x)
+                                    }
+                                })
+                                .map(Into::into)
+                                .collect();
+                            s.goals = now;
+                        }
+                        a.pages().details.composer.refresh();
                     }
-                    a.pages().details.composer.refresh();
-                }
-            });
-            b
-        }).collect();
+                });
+                b
+            })
+            .collect();
         let note = kit::Area::new("", &tr!("details-what-s-wrong-now"), 92, 220);
         note.on_change(move |words| {
             if changed() {
@@ -67,9 +83,15 @@ impl Composer {
                 app().pages().details.composer.refresh();
             }
         });
-        let add = kit::primary_slow("list-add-symbolic", &tr!("details-add-do"), || async { app().add_to_todo().await });
+        let add = kit::primary_slow("list-add-symbolic", &tr!("details-add-do"), || async {
+            app().add_to_todo().await
+        });
         kit::tip(&add, &tr!("details-add-do-list-hand"));
-        let copy = kit::secondary("edit-copy-symbolic", &tr!("details-copy-change-order"), || app().copy_brief());
+        let copy = kit::secondary(
+            "edit-copy-symbolic",
+            &tr!("details-copy-change-order"),
+            || app().copy_brief(),
+        );
         kit::tip(&copy, &tr!("details-copy-change-order-paste"));
         let order = kit::code("", true).selectable();
         let preview = gtk::Expander::new(Some(&tr!("details-preview-change-order")));
@@ -85,7 +107,16 @@ impl Composer {
         outer.connect_expanded_notify(|e| app().pages().details.composer.open.set(e.is_expanded()));
         let card = kit::card(&outer);
         card.set_margin_top(16);
-        *self.parts.borrow_mut() = Some(Parts { outer, action, goals, note, copy, add, preview, order });
+        *self.parts.borrow_mut() = Some(Parts {
+            outer,
+            action,
+            goals,
+            note,
+            copy,
+            add,
+            preview,
+            order,
+        });
         self.sync();
         card.upcast()
     }
@@ -118,10 +149,14 @@ impl Composer {
         let a = app();
         let sel = a.sel();
         p.copy.set_sensitive(!sel.is_empty());
-        p.add.set_sensitive(!sel.is_empty() && !p.add.has_css_class("working"));
+        p.add
+            .set_sensitive(!sel.is_empty() && !p.add.has_css_class("working"));
         if p.preview.is_expanded() {
             let s = a.state.borrow();
-            let order = a.data().filter(|_| !sel.is_empty()).map(|d| d.brief(&sel, &s.action, &s.goals, &s.note, true));
+            let order = a
+                .data()
+                .filter(|_| !sel.is_empty())
+                .map(|d| d.brief(&sel, &s.action, &s.goals, &s.note, true));
             let order = order.unwrap_or_default();
             if p.order.text() != order {
                 p.order.set_text(&order);

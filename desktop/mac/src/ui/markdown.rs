@@ -3,24 +3,27 @@
 use super::kit::{self, LabelExt};
 use crate::app::app;
 use crate::text::markdown::{Block, Spans, Style, blocks};
-use crate::{col, row, tr};
 use crate::ui::style::{Hue, Ink};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, tr};
 
 fn runs(spans: &Spans) -> Vec<Run> {
-    spans.iter().map(|(text, style)| {
-        let mut r = Run::plain(text.as_str());
-        match style {
-            Style::Plain => {}
-            Style::Code => (r.mono, r.back) = (true, Some(Ink(Hue::Text, 0.07))),
-            Style::Bold => r.bold = true,
-            Style::Italic => r.italic = true,
-            Style::Gone => r.gone = true,
-            Style::Link(url) => r.link = Some(url.clone()),
-        }
-        r
-    }).collect()
+    spans
+        .iter()
+        .map(|(text, style)| {
+            let mut r = Run::plain(text.as_str());
+            match style {
+                Style::Plain => {}
+                Style::Code => (r.mono, r.back) = (true, Some(Ink(Hue::Text, 0.07))),
+                Style::Bold => r.bold = true,
+                Style::Italic => r.italic = true,
+                Style::Gone => r.gone = true,
+                Style::Link(url) => r.link = Some(url.clone()),
+            }
+            r
+        })
+        .collect()
 }
 fn text(spans: &Spans) -> Label {
     let l = kit::text("").selectable();
@@ -28,7 +31,14 @@ fn text(spans: &Spans) -> Label {
     // Where a link leads is shown before it opens, since an agent wrote it.
     l.on_link(|url| {
         kit::go(async move {
-            if app().confirm(&tr!("markdown-open-link-in-browser"), &url, &tr!("tray-open")).await {
+            if app()
+                .confirm(
+                    &tr!("markdown-open-link-in-browser"),
+                    &url,
+                    &tr!("tray-open"),
+                )
+                .await
+            {
                 app().launch_uri(&url);
             }
         });
@@ -37,13 +47,19 @@ fn text(spans: &Spans) -> Label {
 }
 
 pub fn code(words: &str, language: &str) -> Stack {
-    let label = kit::hint(if (1..=24).contains(&language.len()) { language } else { "" });
+    let label = kit::hint(if (1..=24).contains(&language.len()) {
+        language
+    } else {
+        ""
+    });
     if label.text().is_empty() {
         label.set_text(&tr!("details-code-2"));
     }
     label.set_valign(Align::Center);
     let whole = words.to_owned();
-    let copy = kit::icon_button("doc.on.doc", &tr!("markdown-copy-code"), move || app().copy_text(&whole, &tr!("markdown-code-copied")));
+    let copy = kit::icon_button("doc.on.doc", &tr!("markdown-copy-code"), move || {
+        app().copy_text(&whole, &tr!("markdown-code-copied"))
+    });
     kit::inset(&col![4; kit::split(&label, &copy), kit::scroll_code(&kit::code(words, false), 0)])
 }
 
@@ -80,7 +96,11 @@ pub fn view(source: &str) -> Stack {
                 l.add_class("dim-label");
                 b.append(&kit::inset(&l));
             }
-            Block::Item { depth, mark, text: t } => {
+            Block::Item {
+                depth,
+                mark,
+                text: t,
+            } => {
                 let mark = kit::hint(&mark);
                 mark.remove_class("small");
                 mark.set_valign(Align::Start);

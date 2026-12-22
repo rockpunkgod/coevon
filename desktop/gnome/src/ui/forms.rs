@@ -28,7 +28,10 @@ pub fn banner(tone: &str, title: &str, words: &str, more: Option<gtk::Widget>) -
     body.set_hexpand(true);
     let b = row![12; icon, body];
     b.add_css_class("banner");
-    b.add_css_class(&format!("banner-{}", if tone.is_empty() { "neutral" } else { tone }));
+    b.add_css_class(&format!(
+        "banner-{}",
+        if tone.is_empty() { "neutral" } else { tone }
+    ));
     b.upcast()
 }
 
@@ -59,7 +62,12 @@ pub fn tabs(words: &[String], current: usize, act: impl Fn(usize) + 'static) -> 
 }
 
 /// A choice with its label above it. A value that is not on the list is added to it, so nothing is changed by being shown.
-pub fn pick(label: &str, options: Vec<(String, String)>, value: &str, act: impl Fn(String) + 'static) -> gtk::Box {
+pub fn pick(
+    label: &str,
+    options: Vec<(String, String)>,
+    value: &str,
+    act: impl Fn(String) + 'static,
+) -> gtk::Box {
     let mut options = options;
     if options.iter().all(|o| o.0 != value) {
         options.push((value.into(), value.into()));
@@ -120,7 +128,12 @@ pub fn keep(area: &Area, only_on_leave: bool, save: impl Fn(String) -> Saving + 
 }
 
 /// A model's name: typed, or picked from the ones the agent's own program lists. A refused name goes back to the one kept.
-pub fn model(label: &str, value: &str, known: Vec<String>, save: impl Fn(String) -> Saving + 'static) -> gtk::Box {
+pub fn model(
+    label: &str,
+    value: &str,
+    known: Vec<String>,
+    save: impl Fn(String) -> Saving + 'static,
+) -> gtk::Box {
     let e = kit::entry(value, &tr!("review-choose-or-type-model"));
     e.set_width_chars(20);
     let kept = Rc::new(RefCell::new(value.to_owned()));
@@ -156,15 +169,26 @@ pub fn model(label: &str, value: &str, known: Vec<String>, save: impl Fn(String)
         e.set_secondary_icon_name(Some("pan-down-symbolic"));
         e.set_secondary_icon_tooltip_text(Some(&tr!("review-choose-or-type-model")));
         e.connect_icon_press(move |e, _| {
-            let items = known.iter().map(|m| {
-                let (own, e, send) = (m.clone(), e.downgrade(), send.clone());
-                kit::item(if e.upgrade().is_some_and(|e| e.text() == *m) { "object-select-symbolic" } else { "" }, m.clone(), move || {
-                    if let Some(e) = e.upgrade() {
-                        e.set_text(&own);
-                        send();
-                    }
+            let items = known
+                .iter()
+                .map(|m| {
+                    let (own, e, send) = (m.clone(), e.downgrade(), send.clone());
+                    kit::item(
+                        if e.upgrade().is_some_and(|e| e.text() == *m) {
+                            "object-select-symbolic"
+                        } else {
+                            ""
+                        },
+                        m.clone(),
+                        move || {
+                            if let Some(e) = e.upgrade() {
+                                e.set_text(&own);
+                                send();
+                            }
+                        },
+                    )
                 })
-            }).collect();
+                .collect();
             kit::menu(e, None, items);
         });
     }
@@ -182,7 +206,10 @@ pub type Bounds = (Option<i64>, Option<i64>);
 impl Limits {
     pub fn new(now: Bounds) -> Self {
         let one = |label: &str, n: Option<i64>| {
-            let e = kit::entry(&n.map_or(String::new(), |n| n.to_string()), &tr!("tasks-no-limit"));
+            let e = kit::entry(
+                &n.map_or(String::new(), |n| n.to_string()),
+                &tr!("tasks-no-limit"),
+            );
             e.set_input_purpose(gtk::InputPurpose::Digits);
             e.set_max_length(6);
             e.set_width_chars(10);
@@ -198,8 +225,15 @@ impl Limits {
             });
             (kit::field(&tr!(label), &e), e)
         };
-        let ((a, actions), (m, minutes)) = (one("tasks-most-actions", now.0), one("tasks-most-minutes", now.1));
-        Limits { root: row![12; a, m], actions, minutes }
+        let ((a, actions), (m, minutes)) = (
+            one("tasks-most-actions", now.0),
+            one("tasks-most-minutes", now.1),
+        );
+        Limits {
+            root: row![12; a, m],
+            actions,
+            minutes,
+        }
     }
     pub fn read(&self) -> Bounds {
         let n = |e: &gtk::Entry| e.text().parse::<i64>().ok().filter(|n| *n >= 1);

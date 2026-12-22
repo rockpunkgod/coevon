@@ -95,10 +95,13 @@ pub fn app() -> Rc<App> {
     APP.with(|a| a.get().expect("the window exists before its parts").clone())
 }
 pub fn motion_choice() -> String {
-    APP.with(|a| a.get().map(|a| a.choices.borrow().motion.clone())).unwrap_or_default()
+    APP.with(|a| a.get().map(|a| a.choices.borrow().motion.clone()))
+        .unwrap_or_default()
 }
 
-pub const VIEWS: [&str; 8] = ["guide", "graph", "flow", "modules", "todo", "changes", "tasks", "team"];
+pub const VIEWS: [&str; 8] = [
+    "guide", "graph", "flow", "modules", "todo", "changes", "tasks", "team",
+];
 
 pub fn start(gtk_app: &adw::Application, launch: Launch) {
     if let Some(a) = APP.with(|a| a.get().cloned()) {
@@ -119,20 +122,48 @@ pub fn start(gtk_app: &adw::Application, launch: Launch) {
     let toasts = adw::ToastOverlay::new();
     window.set_content(Some(&toasts));
     let app = Rc::new(App {
-        gtk: gtk_app.clone(), window, toasts, host: Default::default(), choices: RefCell::new(choices), state: Default::default(),
-        picked: Default::default(), launch: RefCell::new(launch.clone()), data: Default::default(), opened: Default::default(),
-        view: Cell::new("guide"), problem: Default::default(), query: Default::default(), recent: Default::default(),
-        loading: Cell::new(false), reading: Cell::new(0), first: Cell::new(true), new_module: Default::default(),
-        host_revision: Default::default(), shared: Default::default(), last_activity: Default::default(), watched: Default::default(),
-        lost: Default::default(), asking: Cell::new(false), panel: Default::default(), close_confirmed: Cell::new(false),
-        decisions_seen: Default::default(), toast: Default::default(), refreshing: Cell::new(false), pages: OnceCell::new(),
-        chrome: Default::default(), timers: OnceCell::new(), entry: Default::default(), trail: Default::default(),
+        gtk: gtk_app.clone(),
+        window,
+        toasts,
+        host: Default::default(),
+        choices: RefCell::new(choices),
+        state: Default::default(),
+        picked: Default::default(),
+        launch: RefCell::new(launch.clone()),
+        data: Default::default(),
+        opened: Default::default(),
+        view: Cell::new("guide"),
+        problem: Default::default(),
+        query: Default::default(),
+        recent: Default::default(),
+        loading: Cell::new(false),
+        reading: Cell::new(0),
+        first: Cell::new(true),
+        new_module: Default::default(),
+        host_revision: Default::default(),
+        shared: Default::default(),
+        last_activity: Default::default(),
+        watched: Default::default(),
+        lost: Default::default(),
+        asking: Cell::new(false),
+        panel: Default::default(),
+        close_confirmed: Cell::new(false),
+        decisions_seen: Default::default(),
+        toast: Default::default(),
+        refreshing: Cell::new(false),
+        pages: OnceCell::new(),
+        chrome: Default::default(),
+        timers: OnceCell::new(),
+        entry: Default::default(),
+        trail: Default::default(),
     });
     APP.with(|a| a.set(app.clone()).ok().expect("one window"));
     let _ = app.timers.set(Timers {
         reload: Timer::new(450, || go(async { crate::app::app().reload(true).await })),
         save: Timer::new(800, || crate::app::app().save()),
-        activity: Timer::new(350, || go(async { crate::app::app().read_activity().await })),
+        activity: Timer::new(350, || {
+            go(async { crate::app::app().read_activity().await })
+        }),
     });
     let _ = app.pages.set(Pages::new());
     app.set_theme();
@@ -182,25 +213,37 @@ impl App {
         matches!(self.view.get(), "graph" | "flow" | "modules")
     }
     pub fn strict(&self) -> bool {
-        self.host.get::<ExtensionsState>("extensions").is_some_and(|e| e.strict)
+        self.host
+            .get::<ExtensionsState>("extensions")
+            .is_some_and(|e| e.strict)
     }
     pub fn team(&self) -> bool {
-        self.host.get::<ExtensionsState>("extensions").is_some_and(|e| e.team)
+        self.host
+            .get::<ExtensionsState>("extensions")
+            .is_some_and(|e| e.team)
     }
     pub fn project(&self) -> Option<ProjectState> {
         self.host.get("project")
     }
     pub fn views(&self) -> Vec<&'static str> {
-        VIEWS[1..].iter().copied().filter(|v| match *v {
-            "tasks" => self.strict(),
-            "team" => self.team(),
-            _ => true,
-        }).collect()
+        VIEWS[1..]
+            .iter()
+            .copied()
+            .filter(|v| match *v {
+                "tasks" => self.strict(),
+                "team" => self.team(),
+                _ => true,
+            })
+            .collect()
     }
 
     /// The window's frame is made again for another language; the pages stay and say their words again.
     fn build(self: &Rc<Self>) {
-        gtk::Widget::set_default_direction(if crate::tr::current() == "ar" { gtk::TextDirection::Rtl } else { gtk::TextDirection::Ltr });
+        gtk::Widget::set_default_direction(if crate::tr::current() == "ar" {
+            gtk::TextDirection::Rtl
+        } else {
+            gtk::TextDirection::Ltr
+        });
         if let Some(old) = self.chrome.borrow_mut().take() {
             old.dismantle();
         }
@@ -223,7 +266,8 @@ impl App {
         });
     }
     pub fn set_theme(&self) {
-        let asked = std::env::var("ARCHMAP_THEME").unwrap_or_else(|_| self.choices.borrow().theme.clone());
+        let asked =
+            std::env::var("ARCHMAP_THEME").unwrap_or_else(|_| self.choices.borrow().theme.clone());
         adw::StyleManager::default().set_color_scheme(match asked.as_str() {
             "light" => adw::ColorScheme::ForceLight,
             "dark" => adw::ColorScheme::ForceDark,
@@ -262,7 +306,11 @@ impl App {
         });
         self.window.connect_close_request(|_| {
             let a = app();
-            if a.may_close() { a.closing() } else { glib::Propagation::Stop }
+            if a.may_close() {
+                a.closing()
+            } else {
+                glib::Propagation::Stop
+            }
         });
         let style = adw::StyleManager::default();
         style.connect_dark_notify(|_| app().refresh());
@@ -290,7 +338,9 @@ impl App {
         }
         self.last_activity.borrow_mut().take();
         self.new_module.borrow_mut().take();
-        let repo = repo.filter(|r| !r.trim().is_empty()).map(|r| full(r).to_string_lossy().into_owned());
+        let repo = repo
+            .filter(|r| !r.trim().is_empty())
+            .map(|r| full(r).to_string_lossy().into_owned());
         *self.opened.borrow_mut() = Some((p.clone(), repo.clone()));
         self.trail.borrow_mut().step(&p, repo.as_deref());
         *self.data.borrow_mut() = None;
@@ -302,7 +352,11 @@ impl App {
         let mut state = MapState::load(&p);
         let launch = self.launch.borrow().clone();
         state.details |= launch.agent;
-        let first_view = if launch.select.is_some() || launch.trace.is_some() { "graph".into() } else { state.view.clone() };
+        let first_view = if launch.select.is_some() || launch.trace.is_some() {
+            "graph".into()
+        } else {
+            state.view.clone()
+        };
         *self.state.borrow_mut() = state;
         self.first.set(true);
         if launch.view.is_none() {
@@ -323,7 +377,8 @@ impl App {
             }
         };
         both(load, host).await;
-        if self.view.get() == "tasks" && self.map().as_deref() == Some(&p) && self.data().is_some() {
+        if self.view.get() == "tasks" && self.map().as_deref() == Some(&p) && self.data().is_some()
+        {
             self.pages().tasks.opened();
         }
     }
@@ -332,7 +387,9 @@ impl App {
     }
 
     pub async fn reload(self: &Rc<Self>, external: bool) {
-        let Some((path, repo)) = self.opened.borrow().clone() else { return };
+        let Some((path, repo)) = self.opened.borrow().clone() else {
+            return;
+        };
         let mine = self.reading.get() + 1;
         self.reading.set(mine);
         self.loading.set(self.data().is_none());
@@ -357,10 +414,16 @@ impl App {
         let first = self.first.replace(false);
         let (select, trace) = {
             let mut l = self.launch.borrow_mut();
-            (l.select.take().filter(|_| first), l.trace.take().filter(|_| first))
+            (
+                l.select.take().filter(|_| first),
+                l.trace.take().filter(|_| first),
+            )
         };
         // Evidence laid over the code stays with the code it was read from.
-        if let Some(old) = self.data().filter(|o| o.doc.revision == d.doc.revision && o.path == d.path) {
+        if let Some(old) = self
+            .data()
+            .filter(|o| o.doc.revision == d.doc.revision && o.path == d.path)
+        {
             d.features.replace(old.features.borrow().clone());
             d.signals.replace(old.signals.borrow().clone());
         }
@@ -369,14 +432,20 @@ impl App {
         self.last_activity.borrow_mut().take();
         self.watch_activity();
         self.activity_soon();
-        let before = if first { self.state.borrow().sel.clone() } else { self.sel() };
+        let before = if first {
+            self.state.borrow().sel.clone()
+        } else {
+            self.sel()
+        };
         let mut keep: Vec<String> = before.into_iter().filter(|i| d.has(i)).collect();
         if let Some(s) = &select {
             keep = expand(&d, s);
         }
         if first && keep.is_empty() {
             let start = Some(d.doc.start.clone()).filter(|s| d.has(s));
-            let start = start.or_else(|| d.main_nodes().next().map(|n| n.id.clone())).or_else(|| d.nodes().next().map(|n| n.id.clone()));
+            let start = start
+                .or_else(|| d.main_nodes().next().map(|n| n.id.clone()))
+                .or_else(|| d.nodes().next().map(|n| n.id.clone()));
             keep.extend(start);
         }
         let sel = d.sort_ids(&keep);
@@ -398,7 +467,11 @@ impl App {
             self.message(&tr!("main-map-file-changed-was"), false);
         }
         if let Some(id) = sel.first().filter(|_| select.is_some()) {
-            if self.view.get() == "graph" { self.pages().graph.open_at(id) } else { self.reveal(id, None) }
+            if self.view.get() == "graph" {
+                self.pages().graph.open_at(id)
+            } else {
+                self.reveal(id, None)
+            }
         }
         let added = self.new_module.borrow_mut().take_if(|m| d.is_mod(m));
         if let Some(m) = added {
@@ -445,7 +518,8 @@ impl App {
             Ok(()) => {
                 self.lost.borrow_mut().take();
                 if crate::tr::current() != "zh-CN" {
-                    self.quietly("setLanguage", json!({ "code": crate::tr::current() })).await;
+                    self.quietly("setLanguage", json!({ "code": crate::tr::current() }))
+                        .await;
                 }
                 if let Some(map) = self.map() {
                     self.open_in_host(&map).await;
@@ -459,7 +533,12 @@ impl App {
             return;
         }
         self.host_revision.borrow_mut().take();
-        let asked = self.ask("openProject", json!({ "map": path, "repo": self.chosen_repo() })).await;
+        let asked = self
+            .ask(
+                "openProject",
+                json!({ "map": path, "repo": self.chosen_repo() }),
+            )
+            .await;
         if asked && self.map().as_deref() == Some(path) {
             *self.host_revision.borrow_mut() = self.project().map(|p| p.revision);
         }
@@ -470,7 +549,11 @@ impl App {
         self.call(method, params).await.is_some()
     }
     pub async fn call(self: &Rc<Self>, method: &str, params: Value) -> Option<Value> {
-        self.host.call(method, params).await.map_err(|e| self.message(&e, true)).ok()
+        self.host
+            .call(method, params)
+            .await
+            .map_err(|e| self.message(&e, true))
+            .ok()
     }
     pub async fn quietly(&self, method: &str, params: Value) {
         let _ = self.host.call(method, params).await;
@@ -523,10 +606,15 @@ impl App {
                     }
                 }
                 drop(known);
-                let now = project.as_ref().map(|p| format!("{}\n{}\n{}", p.map, p.repo, p.revision));
+                let now = project
+                    .as_ref()
+                    .map(|p| format!("{}\n{}\n{}", p.map, p.repo, p.revision));
                 let before = self.shared.replace(now.clone());
                 if now != before {
-                    let map = |s: &Option<String>| s.as_ref().and_then(|s| s.split('\n').next().map(str::to_owned));
+                    let map = |s: &Option<String>| {
+                        s.as_ref()
+                            .and_then(|s| s.split('\n').next().map(str::to_owned))
+                    };
                     if map(&now) != map(&before) {
                         self.decisions_seen.borrow_mut().take();
                     }
@@ -536,7 +624,10 @@ impl App {
                     }
                 }
                 self.watch_activity();
-                self.pages().graph.drill.for_map(project.as_ref().map(|p| p.map.as_str()));
+                self.pages()
+                    .graph
+                    .drill
+                    .for_map(project.as_ref().map(|p| p.map.as_str()));
             }
             "tasks" => name_tasks(self.host.get("tasks").as_ref()),
             "extensions" => {
@@ -572,7 +663,9 @@ impl App {
                 if self.last_activity.borrow().as_ref() == Some(&text) {
                     return;
                 }
-                let Ok(value) = serde_json::from_str::<Value>(&text) else { return };
+                let Ok(value) = serde_json::from_str::<Value>(&text) else {
+                    return;
+                };
                 *map.overlay.borrow_mut() = Rc::new(ActivitySnapshot::take(value.clone()));
                 *self.last_activity.borrow_mut() = Some(text);
                 self.pages().graph.read_activity();
@@ -589,11 +682,26 @@ impl App {
     }
     /// The service lists what waits for the person from the same reading.
     pub async fn share_activity(&self, map: &MapData, overlay: Value) {
-        let Some(p) = self.project().filter(|p| same_path(&map.path, &p.map) && same_path(map.repo(), &p.repo)) else { return };
-        self.quietly("setDecisionEvidence", json!({ "revision": p.revision, "repo": p.repo, "overlay": overlay })).await;
+        let Some(p) = self
+            .project()
+            .filter(|p| same_path(&map.path, &p.map) && same_path(map.repo(), &p.repo))
+        else {
+            return;
+        };
+        self.quietly(
+            "setDecisionEvidence",
+            json!({ "revision": p.revision, "repo": p.repo, "overlay": overlay }),
+        )
+        .await;
     }
     fn watch_activity(self: &Rc<Self>) {
-        let Some(root) = self.project().and_then(|p| p.activity_root).filter(|r| !r.is_empty()) else { return };
+        let Some(root) = self
+            .project()
+            .and_then(|p| p.activity_root)
+            .filter(|r| !r.is_empty())
+        else {
+            return;
+        };
         if self.watched.borrow().0 == root {
             return;
         }
@@ -605,19 +713,27 @@ impl App {
         if depth > 4 || self.watched.borrow().1.len() > 400 {
             return;
         }
-        match gio::File::for_path(&folder).monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, None::<&gio::Cancellable>) {
+        match gio::File::for_path(&folder).monitor_directory(
+            gio::FileMonitorFlags::WATCH_MOVES,
+            None::<&gio::Cancellable>,
+        ) {
             Ok(m) => {
                 m.connect_changed(move |_, file, _, event| {
                     let a = app();
                     a.activity_soon();
-                    let path = file.path().filter(|p| event == gio::FileMonitorEvent::Created && p.is_dir());
+                    let path = file
+                        .path()
+                        .filter(|p| event == gio::FileMonitorEvent::Created && p.is_dir());
                     if let Some(p) = path {
                         a.watch_folder(p, depth + 1);
                     }
                 });
                 self.watched.borrow_mut().1.push(m);
             }
-            Err(e) if depth == 0 => self.message(&tr!("hostui-can-t-watch-agent", message = e.to_string()), true),
+            Err(e) if depth == 0 => self.message(
+                &tr!("hostui-can-t-watch-agent", message = e.to_string()),
+                true,
+            ),
             Err(_) => {}
         }
         for e in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
@@ -651,7 +767,9 @@ impl App {
         self.refresh();
     }
     pub fn click(self: &Rc<Self>, id: &str, shift: bool, ctrl: bool) {
-        let Some(d) = self.data().filter(|d| d.has(id)) else { return };
+        let Some(d) = self.data().filter(|d| d.has(id)) else {
+            return;
+        };
         let anchor = self.picked.borrow().anchor.clone().filter(|_| shift);
         if let Some(anchor) = anchor {
             let line = d.line_of(id);
@@ -701,18 +819,38 @@ impl App {
     pub fn set_trace(self: &Rc<Self>, direction: &str) {
         {
             let mut p = self.picked.borrow_mut();
-            p.trace = if p.trace == direction { String::new() } else { direction.into() };
+            p.trace = if p.trace == direction {
+                String::new()
+            } else {
+                direction.into()
+            };
         }
         self.recompute();
         let p = self.picked.borrow().clone();
         if !p.trace.is_empty() && !p.sel.is_empty() && p.traced.is_empty() {
-            let others = if p.sel.len() > 3 { tr!("main-others") } else { String::new() };
-            self.message(&tr!("main-no-2", join = crate::tr::joined(p.sel.iter().take(3)), sel = others, traceName = self.trace_name()), false);
+            let others = if p.sel.len() > 3 {
+                tr!("main-others")
+            } else {
+                String::new()
+            };
+            self.message(
+                &tr!(
+                    "main-no-2",
+                    join = crate::tr::joined(p.sel.iter().take(3)),
+                    sel = others,
+                    traceName = self.trace_name()
+                ),
+                false,
+            );
         }
         self.refresh();
     }
     pub fn trace_name(&self) -> String {
-        tr!(if self.picked.borrow().trace == "down" { "details-downstream" } else { "details-upstream" })
+        tr!(if self.picked.borrow().trace == "down" {
+            "details-downstream"
+        } else {
+            "details-upstream"
+        })
     }
     fn recompute(&self) {
         let mut p = self.picked.borrow_mut();
@@ -720,7 +858,11 @@ impl App {
             Some(d) if !p.trace.is_empty() && !p.sel.is_empty() => d.reach(&p.sel, p.trace == "up"),
             _ => HashMap::new(),
         };
-        p.highlight = if p.traced.is_empty() { p.matches.clone() } else { Some(p.sel.iter().chain(p.traced.keys()).cloned().collect()) };
+        p.highlight = if p.traced.is_empty() {
+            p.matches.clone()
+        } else {
+            Some(p.sel.iter().chain(p.traced.keys()).cloned().collect())
+        };
     }
     pub fn search(self: &Rc<Self>, words: &str) {
         *self.query.borrow_mut() = words.trim().into();
@@ -731,11 +873,16 @@ impl App {
     fn search_again(&self) {
         let q = self.query.borrow().clone();
         let guide = self.view.get() == "guide";
-        self.picked.borrow_mut().matches = self.data().filter(|_| !q.is_empty() && !guide).map(|d| d.search(&q));
+        self.picked.borrow_mut().matches = self
+            .data()
+            .filter(|_| !q.is_empty() && !guide)
+            .map(|d| d.search(&q));
     }
     /// The best matches, in the map's order.
     pub fn found(&self) -> Vec<String> {
-        let (Some(d), Some(m)) = (self.data(), self.picked.borrow().matches.clone()) else { return Vec::new() };
+        let (Some(d), Some(m)) = (self.data(), self.picked.borrow().matches.clone()) else {
+            return Vec::new();
+        };
         let mut ids: Vec<String> = m.into_iter().collect();
         ids.sort_by_key(|i| d.rank_of(i));
         ids
@@ -746,7 +893,11 @@ impl App {
         let Some(d) = self.data() else { return };
         self.pages().graph.drill.leave();
         let own = if d.is_mod(id) { "modules" } else { "flow" };
-        let target = on.unwrap_or(if self.view.get() == "graph" { "graph" } else { own });
+        let target = on.unwrap_or(if self.view.get() == "graph" {
+            "graph"
+        } else {
+            own
+        });
         self.go_to(target);
         let (own, id, target) = (self.clone(), id.to_owned(), target.to_owned());
         // The page has its place and its rows by then.
@@ -762,7 +913,12 @@ impl App {
     pub fn go_to(self: &Rc<Self>, page: &str) {
         let mut key = VIEWS.into_iter().find(|v| *v == page).unwrap_or("graph");
         // Until the service has said which parts are on, the page asked for stands.
-        if key == "team" && self.host.get::<ExtensionsState>("extensions").is_some_and(|e| !e.team) {
+        if key == "team"
+            && self
+                .host
+                .get::<ExtensionsState>("extensions")
+                .is_some_and(|e| !e.team)
+        {
             key = "changes";
         }
         let before = self.view.replace(key);
@@ -793,7 +949,11 @@ impl App {
     }
     pub fn open_task(self: &Rc<Self>, id: &str) {
         self.go_to("tasks");
-        if self.host.get::<TaskState>("task").is_none_or(|t| t.id != id) {
+        if self
+            .host
+            .get::<TaskState>("task")
+            .is_none_or(|t| t.id != id)
+        {
             self.send("openTask", json!({ "id": id }));
         }
     }
@@ -821,7 +981,9 @@ impl App {
         if self.asking.get() || self.data().is_none() || !self.has_sel() {
             return;
         }
-        let Some(now) = self.host.get::<ChatState>("chat") else { return };
+        let Some(now) = self.host.get::<ChatState>("chat") else {
+            return;
+        };
         if now.live.is_some() {
             self.message(&tr!("hostui-reply-being-written-ask"), false);
             self.open_chat(None);
@@ -845,7 +1007,8 @@ impl App {
             chat = self.host.get("chat")?;
         }
         for step in chat.steps.iter().filter(|s| !ids.contains(s)) {
-            self.call("chatContext", json!({ "removeStep": step })).await?;
+            self.call("chatContext", json!({ "removeStep": step }))
+                .await?;
         }
         for id in ids.iter().filter(|i| !chat.steps.contains(i)) {
             self.call("chatContext", json!({ "addStep": id })).await?;
@@ -860,7 +1023,9 @@ impl App {
         self.message(message, false);
     }
     pub fn copy_brief(self: &Rc<Self>) {
-        let (Some(d), sel) = (self.data(), self.sel()) else { return };
+        let (Some(d), sel) = (self.data(), self.sel()) else {
+            return;
+        };
         if sel.is_empty() {
             return;
         }
@@ -869,12 +1034,27 @@ impl App {
             d.brief(&sel, &s.action, &s.goals, &s.note, true)
         };
         let label = d.label(&sel);
-        self.copy_order(&text, &sel, &label, &tr!("main-copied-change-order-for", label = label.as_str()), &[]);
+        self.copy_order(
+            &text,
+            &sel,
+            &label,
+            &tr!("main-copied-change-order-for", label = label.as_str()),
+            &[],
+        );
     }
     /// The service then watches whether the changes stay inside what the order was for.
-    pub fn copy_order(self: &Rc<Self>, text: &str, ids: &[String], label: &str, message: &str, files: &[String]) {
+    pub fn copy_order(
+        self: &Rc<Self>,
+        text: &str,
+        ids: &[String],
+        label: &str,
+        message: &str,
+        files: &[String],
+    ) {
         self.copy_text(text, message);
-        let (Some(d), true) = (self.data(), self.project().is_some()) else { return };
+        let (Some(d), true) = (self.data(), self.project().is_some()) else {
+            return;
+        };
         let mut scope: Vec<String> = Vec::new();
         for f in d.scope_files(ids).into_iter().chain(files.iter().cloned()) {
             if !f.is_empty() && !scope.contains(&f) {
@@ -883,7 +1063,10 @@ impl App {
         }
         if !scope.is_empty() {
             let (own, label) = (self.clone(), label.to_owned());
-            go(async move { own.quietly("orderScope", json!({ "files": scope, "label": label })).await });
+            go(async move {
+                own.quietly("orderScope", json!({ "files": scope, "label": label }))
+                    .await
+            });
         }
     }
     pub async fn add_baskets(self: &Rc<Self>, items: &[Basket]) -> bool {
@@ -891,7 +1074,10 @@ impl App {
         if !self.ask("addBaskets", json!({ "items": items })).await {
             return false;
         }
-        let n = self.host.get::<TodoState>("todos").map_or(0, |t| t.items.len());
+        let n = self
+            .host
+            .get::<TodoState>("todos")
+            .map_or(0, |t| t.items.len());
         self.message(&tr!("hostui-added-do-list-in", host = n), false);
         true
     }
@@ -901,7 +1087,13 @@ impl App {
         }
         let basket = {
             let s = self.state.borrow();
-            Basket { ids: self.sel(), action: s.action.clone(), goals: s.goals.clone(), note: s.note.clone(), ..Default::default() }
+            Basket {
+                ids: self.sel(),
+                action: s.action.clone(),
+                goals: s.goals.clone(),
+                note: s.note.clone(),
+                ..Default::default()
+            }
         };
         let note = basket.note.clone();
         if !self.add_baskets(&[basket]).await {
@@ -922,7 +1114,11 @@ impl App {
         let (file, name) = split_anchor(anchor);
         let path = d.disk_path(&file);
         let last = name.rsplit(['.', ':']).next().unwrap_or("");
-        let line = if last.is_empty() { 0 } else { std::fs::read_to_string(&path).map_or(0, |t| line_of(&t, last)) };
+        let line = if last.is_empty() {
+            0
+        } else {
+            std::fs::read_to_string(&path).map_or(0, |t| line_of(&t, last))
+        };
         self.open_file(&path, line);
     }
     pub fn open_code_at(self: &Rc<Self>, repo_file: &str, line: i32) {
@@ -935,10 +1131,19 @@ impl App {
             self.message(&tr!("main-file-not-found", path = path), true);
             return;
         }
-        if let Some(code) = ["code", "codium"].into_iter().find_map(glib::find_program_in_path) {
-            let place = if line > 0 { format!("{path}:{line}") } else { path.to_owned() };
-            let started = gio::Subprocess::newv(&[code.as_os_str(), "-g".as_ref(), place.as_ref()],
-                gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE);
+        if let Some(code) = ["code", "codium"]
+            .into_iter()
+            .find_map(glib::find_program_in_path)
+        {
+            let place = if line > 0 {
+                format!("{path}:{line}")
+            } else {
+                path.to_owned()
+            };
+            let started = gio::Subprocess::newv(
+                &[code.as_os_str(), "-g".as_ref(), place.as_ref()],
+                gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE,
+            );
             if started.is_ok() {
                 return;
             }
@@ -948,7 +1153,10 @@ impl App {
     pub fn launch_uri(self: &Rc<Self>, uri: &str) {
         let (own, uri) = (self.clone(), uri.to_owned());
         go(async move {
-            if let Err(e) = gtk::UriLauncher::new(&uri).launch_future(Some(&own.window)).await {
+            if let Err(e) = gtk::UriLauncher::new(&uri)
+                .launch_future(Some(&own.window))
+                .await
+            {
                 own.message(&tr!("main-can-t-open", message = e.message()), true);
             }
         });
@@ -957,14 +1165,19 @@ impl App {
     pub fn show_in_files(self: &Rc<Self>, path: &str) {
         let (own, file) = (self.clone(), gio::File::for_path(path));
         go(async move {
-            let shown = gtk::FileLauncher::new(Some(&file)).open_containing_folder_future(Some(&own.window)).await;
+            let shown = gtk::FileLauncher::new(Some(&file))
+                .open_containing_folder_future(Some(&own.window))
+                .await;
             if let Err(e) = shown {
                 own.message(&tr!("main-can-t-open", message = e.message()), true);
             }
         });
     }
     pub async fn pick_folder(&self, title: &str) -> Option<String> {
-        if let Some(chosen) = std::env::var("ARCHMAP_TEST_PICK_FOLDER").ok().filter(|c| !c.is_empty()) {
+        if let Some(chosen) = std::env::var("ARCHMAP_TEST_PICK_FOLDER")
+            .ok()
+            .filter(|c| !c.is_empty())
+        {
             return Some(chosen);
         }
         let d = gtk::FileDialog::builder().title(title).modal(true).build();
@@ -972,14 +1185,28 @@ impl App {
         Some(folder.path()?.to_string_lossy().into_owned())
     }
     /// A file to read, or a new one to write; `kinds` are the endings it may have.
-    pub async fn pick_file(&self, title: &str, kinds: &[&str], save_as: Option<&str>) -> Option<String> {
-        if let Some(chosen) = std::env::var("ARCHMAP_TEST_PICK_FILE").ok().filter(|c| !c.is_empty()) {
+    pub async fn pick_file(
+        &self,
+        title: &str,
+        kinds: &[&str],
+        save_as: Option<&str>,
+    ) -> Option<String> {
+        if let Some(chosen) = std::env::var("ARCHMAP_TEST_PICK_FILE")
+            .ok()
+            .filter(|c| !c.is_empty())
+        {
             return Some(chosen);
         }
         let d = gtk::FileDialog::builder().title(title).modal(true).build();
         if !kinds.is_empty() {
             let f = gtk::FileFilter::new();
-            f.set_name(Some(&kinds.iter().map(|k| format!("*.{k}")).collect::<Vec<_>>().join(", ")));
+            f.set_name(Some(
+                &kinds
+                    .iter()
+                    .map(|k| format!("*.{k}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ));
             kinds.iter().for_each(|k| f.add_suffix(k));
             let all = gio::ListStore::new::<gtk::FileFilter>();
             all.append(&f);
@@ -1015,14 +1242,22 @@ impl App {
     pub fn announce(&self, words: &str) {
         // GTK itself fails here when the desktop has no screen reader service to talk to.
         if self.window.at_context().type_().name() == "GtkAtSpiContext" {
-            self.window.announce(words, gtk::AccessibleAnnouncementPriority::Medium);
+            self.window
+                .announce(words, gtk::AccessibleAnnouncementPriority::Medium);
         }
     }
     pub async fn confirm(&self, title: &str, text: &str, action: &str) -> bool {
         self.form(title, text, None, action, false).await
     }
     /// A question with fields of its own below the words. `sure` makes the action the one Enter picks.
-    pub async fn form(&self, title: &str, text: &str, fields: Option<&gtk::Widget>, action: &str, sure: bool) -> bool {
+    pub async fn form(
+        &self,
+        title: &str,
+        text: &str,
+        fields: Option<&gtk::Widget>,
+        action: &str,
+        sure: bool,
+    ) -> bool {
         let d = adw::AlertDialog::new(Some(title), Some(text));
         d.set_extra_child(fields);
         d.add_response("no", &tr!("group-cancel"));
@@ -1034,7 +1269,10 @@ impl App {
     }
     /// A panel over the window, in place of the one that was there.
     pub fn present(&self, dialog: &adw::Dialog) {
-        let old = self.panel.replace(Some(dialog.clone())).filter(|o| o != dialog);
+        let old = self
+            .panel
+            .replace(Some(dialog.clone()))
+            .filter(|o| o != dialog);
         if let Some(old) = old {
             old.force_close();
         }
@@ -1050,7 +1288,11 @@ impl App {
         if self.project().is_none() {
             return;
         }
-        let items = self.host.get::<DecisionsState>("decisions").unwrap_or_default().items;
+        let items = self
+            .host
+            .get::<DecisionsState>("decisions")
+            .unwrap_or_default()
+            .items;
         let keys: HashSet<String> = items.iter().map(|i| i.key.clone()).collect();
         let Some(before) = self.decisions_seen.replace(None) else {
             *self.decisions_seen.borrow_mut() = Some(keys);
@@ -1059,18 +1301,33 @@ impl App {
         let fresh: Vec<&DecisionItem> = items.iter().filter(|i| !before.contains(&i.key)).collect();
         *self.decisions_seen.borrow_mut() = Some(before.union(&keys).cloned().collect());
         let Some(first) = fresh.first() else { return };
-        self.announce(&tr!("notify-waiting-for-you-new", count = fresh.len(), count2 = items.len()));
+        self.announce(&tr!(
+            "notify-waiting-for-you-new",
+            count = fresh.len(),
+            count2 = items.len()
+        ));
         if self.window.is_active() || std::env::var("ARCHMAP_NOTIFY").is_ok_and(|v| v == "0") {
             return;
         }
         let title = if fresh.len() == 1 {
             tr!("notify-something-new-waiting-for", count = items.len())
         } else {
-            tr!("notify-new-things-are-waiting", count = fresh.len(), count2 = items.len())
+            tr!(
+                "notify-new-things-are-waiting",
+                count = fresh.len(),
+                count2 = items.len()
+            )
         };
-        let about: Vec<&str> = [first.title.as_str(), &first.why].into_iter().filter(|s| !s.trim().is_empty()).collect();
+        let about: Vec<&str> = [first.title.as_str(), &first.why]
+            .into_iter()
+            .filter(|s| !s.trim().is_empty())
+            .collect();
         let note = gio::Notification::new(&title);
-        note.set_body(Some(&if about.is_empty() { tr!("notify-open-archmap-see") } else { about.join(&tr!("graph-text-3")) }));
+        note.set_body(Some(&if about.is_empty() {
+            tr!("notify-open-archmap-see")
+        } else {
+            about.join(&tr!("graph-text-3"))
+        }));
         note.set_default_action("app.decisions");
         self.gtk.send_notification(Some("decisions"), &note);
     }
@@ -1084,7 +1341,9 @@ impl App {
                 }
             }
             ("activity", _) => {
-                let step = self.data().and_then(|d| item.steps.iter().find(|s| d.has(s)).cloned());
+                let step = self
+                    .data()
+                    .and_then(|d| item.steps.iter().find(|s| d.has(s)).cloned());
                 let Some(step) = step else {
                     crate::pages::activity::show();
                     return;
@@ -1126,8 +1385,14 @@ impl App {
         if self.close_confirmed.get() || !self.host.connected() {
             return true;
         }
-        let running = self.host.get::<RunningState>("running").map_or(0, |r| r.tasks.len());
-        let replying = self.host.get::<ChatState>("chat").is_some_and(|c| c.live.is_some());
+        let running = self
+            .host
+            .get::<RunningState>("running")
+            .map_or(0, |r| r.tasks.len());
+        let replying = self
+            .host
+            .get::<ChatState>("chat")
+            .is_some_and(|c| c.live.is_some());
         let drafting = self.entry.drafting_aside();
         if running == 0 && !replying && drafting.is_none() {
             return true;
@@ -1149,7 +1414,10 @@ impl App {
         let own = self.clone();
         go(async move {
             let title = tr!("hostui-close-anyway", what = crate::tr::joined(what));
-            if own.confirm(&title, &body.join("\n"), &tr!("hostui-stop-close")).await {
+            if own
+                .confirm(&title, &body.join("\n"), &tr!("hostui-stop-close"))
+                .await
+            {
                 own.close_confirmed.set(true);
                 own.window.close();
             }
@@ -1175,11 +1443,20 @@ impl App {
     }
     pub fn color(&self, name: &str) -> gdk::RGBA {
         #[allow(deprecated)]
-        self.window.style_context().lookup_color(name).unwrap_or(gdk::RGBA::BLUE)
+        self.window
+            .style_context()
+            .lookup_color(name)
+            .unwrap_or(gdk::RGBA::BLUE)
     }
     pub fn folder_name(map: &str, repo: Option<&str>) -> String {
-        let mut folder = repo.map(PathBuf::from).unwrap_or_else(|| Path::new(map).parent().unwrap_or(Path::new(map)).to_owned());
-        if repo.is_none() && folder.file_name().is_some_and(|n| n.eq_ignore_ascii_case("docs")) {
+        let mut folder = repo
+            .map(PathBuf::from)
+            .unwrap_or_else(|| Path::new(map).parent().unwrap_or(Path::new(map)).to_owned());
+        if repo.is_none()
+            && folder
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("docs"))
+        {
             folder.pop();
         }
         file_name(&folder.to_string_lossy())
@@ -1192,15 +1469,30 @@ async fn both(a: impl Future<Output = ()>, b: impl Future<Output = ()>) {
     std::future::poll_fn(|cx| {
         a_done = a_done || a.as_mut().poll(cx).is_ready();
         b_done = b_done || b.as_mut().poll(cx).is_ready();
-        if a_done && b_done { std::task::Poll::Ready(()) } else { std::task::Poll::Pending }
-    }).await;
+        if a_done && b_done {
+            std::task::Poll::Ready(())
+        } else {
+            std::task::Poll::Pending
+        }
+    })
+    .await;
 }
 
 /// The line that defines a name, or the first that uses it.
 fn line_of(text: &str, name: &str) -> i32 {
-    let marks = [format!("{name}("), format!("def {name}"), format!("class {name}"), format!("{name} ="), format!("{name}=")];
+    let marks = [
+        format!("{name}("),
+        format!("def {name}"),
+        format!("class {name}"),
+        format!("{name} ="),
+        format!("{name}="),
+    ];
     let mut line = 0;
-    for (i, l) in text.lines().enumerate().filter(|l| marks.iter().any(|m| l.1.contains(m))) {
+    for (i, l) in text
+        .lines()
+        .enumerate()
+        .filter(|l| marks.iter().any(|m| l.1.contains(m)))
+    {
         line = i as i32 + 1;
         if !l.trim_end().ends_with(';') {
             break;
@@ -1213,8 +1505,15 @@ fn line_of(text: &str, name: &str) -> i32 {
 fn expand(d: &MapData, spec: &str) -> Vec<String> {
     let order: Vec<&String> = d.nodes().map(|n| &n.id).collect();
     let mut out: Vec<String> = Vec::new();
-    for token in spec.split([',', ' ', '，', '、']).map(str::trim).filter(|t| !t.is_empty()) {
-        let ends = ["--", "–", "..", "~", "-"].iter().find_map(|s| token.split_once(s)).filter(|_| !d.has(token));
+    for token in spec
+        .split([',', ' ', '，', '、'])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        let ends = ["--", "–", "..", "~", "-"]
+            .iter()
+            .find_map(|s| token.split_once(s))
+            .filter(|_| !d.has(token));
         let at = |id: &str| order.iter().position(|o| *o == id);
         if let Some((a, b)) = ends.and_then(|(a, b)| Some((at(a)?, at(b)?))) {
             out.extend(order[a.min(b)..=a.max(b)].iter().map(|s| (*s).clone()));

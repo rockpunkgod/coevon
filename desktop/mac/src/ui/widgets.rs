@@ -13,7 +13,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 part! { Master Segments Label Image Button ToggleButton CheckButton Stack Flow Columns Grid Overlay Fixed Clamp Bin Pages Scroller Expander Entry SearchEntry TextView
-    DropDown SpinButton Spinner Separator Revealer Canvas Beside Rows Secret Progress }
+DropDown SpinButton Spinner Separator Revealer Canvas Beside Rows }
 
 pub fn ns(words: &str) -> Retained<NSString> {
     NSString::from_str(words)
@@ -167,7 +167,10 @@ pub struct Run {
 }
 impl Run {
     pub fn plain(words: impl Into<String>) -> Run {
-        Run { words: words.into(), ..Default::default() }
+        Run {
+            words: words.into(),
+            ..Default::default()
+        }
     }
 }
 struct LabelBody {
@@ -186,11 +189,16 @@ struct LabelBody {
 impl LabelBody {
     fn size(&self, width: f64) -> (f64, f64) {
         let bounds = frame(area(0.0, 0.0, width, 1e5));
-        let s = self.field.cell().map_or(NSSize::ZERO, |c| c.cellSizeForBounds(bounds));
+        let s = self
+            .field
+            .cell()
+            .map_or(NSSize::ZERO, |c| c.cellSizeForBounds(bounds));
         (s.width.ceil(), s.height.ceil())
     }
     fn line(&self) -> f64 {
-        self.field.font().map_or(16.0, |f| (f.ascender() - f.descender() + f.leading()).ceil())
+        self.field.font().map_or(16.0, |f| {
+            (f.ascender() - f.descender() + f.leading()).ceil()
+        })
     }
     fn chars(&self, n: i32) -> f64 {
         n as f64 * self.field.font().map_or(7.0, |f| f.pointSize() * 0.56)
@@ -204,12 +212,20 @@ impl Layout for LabelBody {
         }
         let least = self.chars(self.least.get());
         nat = nat.max(least);
-        let min = if self.wrap.get() || self.cut.get() { nat.min(28.0) } else { nat };
+        let min = if self.wrap.get() || self.cut.get() {
+            nat.min(28.0)
+        } else {
+            nat
+        };
         (min.max(least), nat)
     }
     fn height(&self, _: &View, width: f64) -> f64 {
         let whole = self.size(if self.wrap.get() { width } else { 1e5 }).1;
-        if self.lines.get() > 0 { whole.min(self.lines.get() as f64 * self.line() + 2.0) } else { whole }
+        if self.lines.get() > 0 {
+            whole.min(self.lines.get() as f64 * self.line() + 2.0)
+        } else {
+            whole
+        }
     }
     fn place(&self, v: &View, at: Area) {
         if self.says.get() && self.tip.borrow().is_none() {
@@ -230,8 +246,16 @@ impl Label {
         field.setSelectable(false);
         field.setStringValue(&ns(words));
         let body = LabelBody {
-            field: field.clone(), runs: Default::default(), wrap: Cell::new(false), cut: Cell::new(false), lines: Cell::new(0), most: Cell::new(0),
-            least: Cell::new(0), centered: Cell::new(false), says: Cell::new(false), tip: Default::default(),
+            field: field.clone(),
+            runs: Default::default(),
+            wrap: Cell::new(false),
+            cut: Cell::new(false),
+            lines: Cell::new(0),
+            most: Cell::new(0),
+            least: Cell::new(0),
+            centered: Cell::new(false),
+            says: Cell::new(false),
+            tip: Default::default(),
         };
         let l = Label(View::new(Self::KIND, body));
         l.ns().addSubview(&field);
@@ -250,14 +274,25 @@ impl Label {
         b.field.setFont(Some(&font));
         b.field.setTextColor(Some(&ink.color()));
         if let Some(runs) = &*b.runs.borrow() {
-            b.field.setAttributedStringValue(&rich(runs, &ink.color(), size, weight, mono, b.centered.get()));
+            b.field.setAttributedStringValue(&rich(
+                runs,
+                &ink.color(),
+                size,
+                weight,
+                mono,
+                b.centered.get(),
+            ));
         }
     }
     fn breaks(&self) {
         let b = self.body();
         let one = !b.wrap.get();
         b.field.setUsesSingleLineMode(one && b.cut.get());
-        b.field.setMaximumNumberOfLines(if one && b.cut.get() { 1 } else { b.lines.get().max(0) as isize });
+        b.field.setMaximumNumberOfLines(if one && b.cut.get() {
+            1
+        } else {
+            b.lines.get().max(0) as isize
+        });
         b.field.setLineBreakMode(match (one, b.cut.get()) {
             (true, true) => NSLineBreakMode::ByTruncatingTail,
             (true, false) => NSLineBreakMode::ByClipping,
@@ -267,7 +302,11 @@ impl Label {
             c.setWraps(!one);
             c.setTruncatesLastVisibleLine(b.cut.get());
         }
-        b.field.setAlignment(if b.centered.get() { NSTextAlignment::Center } else { NSTextAlignment::Natural });
+        b.field.setAlignment(if b.centered.get() {
+            NSTextAlignment::Center
+        } else {
+            NSTextAlignment::Natural
+        });
         self.resize();
     }
     pub fn text(&self) -> String {
@@ -301,7 +340,9 @@ impl Label {
     /// One line that is cut at its start, for the end of a path.
     pub fn cut_start(&self) {
         self.set_cut(true);
-        self.body().field.setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
+        self.body()
+            .field
+            .setLineBreakMode(NSLineBreakMode::ByTruncatingHead);
     }
     pub fn say_when_cut(&self) {
         self.body().says.set(true);
@@ -314,10 +355,6 @@ impl Label {
         self.body().most.set(n);
         self.resize();
     }
-    pub fn set_width_chars(&self, n: i32) {
-        self.body().least.set(n);
-        self.resize();
-    }
     pub fn set_centered(&self, on: bool) {
         self.body().centered.set(on);
         self.breaks();
@@ -325,21 +362,29 @@ impl Label {
     }
     pub fn set_selectable(&self, on: bool) {
         self.body().field.setSelectable(on);
-        self.body().field.setAllowsEditingTextAttributes(on && self.body().runs.borrow().is_some());
+        self.body()
+            .field
+            .setAllowsEditingTextAttributes(on && self.body().runs.borrow().is_some());
     }
     /// Told where a link leads when it is clicked.
     pub fn on_link(&self, act: impl Fn(String) + 'static) {
         *self.body().field.ivars().borrow_mut() = Some(Rc::new(act));
     }
-    pub fn has_picked(&self) -> bool {
-        self.body().field.currentEditor().is_some_and(|e| e.selectedRange().length > 0)
-    }
     /// Code is read from left to right in every language.
     pub fn left_to_right(&self) {
-        self.body().field.setBaseWritingDirection(NSWritingDirection::LeftToRight);
+        self.body()
+            .field
+            .setBaseWritingDirection(NSWritingDirection::LeftToRight);
     }
 }
-pub fn rich(runs: &[Run], ink: &NSColor, size: f64, weight: i32, mono: bool, centered: bool) -> Retained<NSAttributedString> {
+pub fn rich(
+    runs: &[Run],
+    ink: &NSColor,
+    size: f64,
+    weight: i32,
+    mono: bool,
+    centered: bool,
+) -> Retained<NSAttributedString> {
     let all = NSMutableAttributedString::new();
     let para = NSMutableParagraphStyle::new();
     para.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
@@ -347,29 +392,49 @@ pub fn rich(runs: &[Run], ink: &NSColor, size: f64, weight: i32, mono: bool, cen
         para.setAlignment(NSTextAlignment::Center);
     }
     for r in runs {
-        let part = NSMutableAttributedString::initWithString(NSMutableAttributedString::alloc(), &ns(&r.words));
+        let part = NSMutableAttributedString::initWithString(
+            NSMutableAttributedString::alloc(),
+            &ns(&r.words),
+        );
         let whole = NSRange::new(0, part.length());
         let mut font = style::font(size, if r.bold { 700 } else { weight }, mono || r.mono);
         if r.italic {
-            font = NSFontManager::sharedFontManager(mtm()).convertFont_toHaveTrait(&font, NSFontTraitMask::ItalicFontMask);
+            font = NSFontManager::sharedFontManager(mtm())
+                .convertFont_toHaveTrait(&font, NSFontTraitMask::ItalicFontMask);
         }
         let color = r.ink.map(|i| i.color());
         // SAFETY: each attribute gets the kind of value AppKit expects for it.
         unsafe {
             part.addAttribute_value_range(NSFontAttributeName, &font, whole);
-            part.addAttribute_value_range(NSForegroundColorAttributeName, color.as_deref().unwrap_or(ink), whole);
+            part.addAttribute_value_range(
+                NSForegroundColorAttributeName,
+                color.as_deref().unwrap_or(ink),
+                whole,
+            );
             part.addAttribute_value_range(NSParagraphStyleAttributeName, &para, whole);
             if let Some(b) = r.back {
                 part.addAttribute_value_range(NSBackgroundColorAttributeName, &b.color(), whole);
             }
             if r.gone {
-                part.addAttribute_value_range(NSStrikethroughStyleAttributeName, &NSNumber::new_isize(1), whole);
+                part.addAttribute_value_range(
+                    NSStrikethroughStyleAttributeName,
+                    &NSNumber::new_isize(1),
+                    whole,
+                );
             }
             if let Some(url) = &r.link {
                 part.addAttribute_value_range(NSToolTipAttributeName, &ns(url), whole);
                 part.addAttribute_value_range(NSLinkAttributeName, &ns(url), whole);
-                part.addAttribute_value_range(NSUnderlineStyleAttributeName, &NSNumber::new_isize(1), whole);
-                part.addAttribute_value_range(NSForegroundColorAttributeName, &NSColor::linkColor(), whole);
+                part.addAttribute_value_range(
+                    NSUnderlineStyleAttributeName,
+                    &NSNumber::new_isize(1),
+                    whole,
+                );
+                part.addAttribute_value_range(
+                    NSForegroundColorAttributeName,
+                    &NSColor::linkColor(),
+                    whole,
+                );
             }
         }
         all.appendAttributedString(&part);
@@ -399,14 +464,22 @@ impl Layout for ImageBody {
 /// One of the system's symbols.
 pub fn symbol(name: &str, size: f64, weight: i32) -> Option<Retained<NSImage>> {
     let i = NSImage::imageWithSystemSymbolName_accessibilityDescription(&ns(name), None)?;
-    let how = NSImageSymbolConfiguration::configurationWithPointSize_weight(size, style::weight(weight));
+    let how =
+        NSImageSymbolConfiguration::configurationWithPointSize_weight(size, style::weight(weight));
     i.imageWithSymbolConfiguration(&how).or(Some(i))
 }
 impl Image {
     pub fn new(name: &str) -> Self {
         let view = NSImageView::new(mtm());
         view.setImageScaling(NSImageScaling::ScaleProportionallyDown);
-        let i = Image(View::new(Self::KIND, ImageBody { view: view.clone(), size: Cell::new(16.0), name: RefCell::new(name.into()) }));
+        let i = Image(View::new(
+            Self::KIND,
+            ImageBody {
+                view: view.clone(),
+                size: Cell::new(16.0),
+                name: RefCell::new(name.into()),
+            },
+        ));
         i.ns().addSubview(&view);
         *i.worn.borrow_mut() = Some(Rc::new(|v| Image::from_view(v.clone()).dress_picture()));
         i.dress_picture();
@@ -414,7 +487,8 @@ impl Image {
     }
     fn dress_picture(&self) {
         let b: &ImageBody = self.how();
-        b.view.setImage(symbol(&b.name.borrow(), b.size.get() * 0.85, 400).as_deref());
+        b.view
+            .setImage(symbol(&b.name.borrow(), b.size.get() * 0.85, 400).as_deref());
         b.view.setContentTintColor(Some(&self.written().0.color()));
     }
     pub fn set_pixel_size(&self, size: i32) {
@@ -449,7 +523,14 @@ impl Layout for ButtonBody {
             return c.widths();
         }
         let w = self.own.intrinsicContentSize().width.ceil();
-        (if self.words.borrow().is_empty() { w } else { w.min(44.0) }, w)
+        (
+            if self.words.borrow().is_empty() {
+                w
+            } else {
+                w.min(44.0)
+            },
+            w,
+        )
     }
     fn height(&self, _: &View, width: f64) -> f64 {
         match &*self.child.borrow() {
@@ -463,7 +544,12 @@ impl Layout for ButtonBody {
         }
         self.own.setFrame(self.own.frameForAlignmentRect(frame(at)));
         if let Some(w) = &*self.wheel.borrow() {
-            w.setFrame(frame(area(at.x + 6.0, at.y + (at.h - 14.0) / 2.0, 14.0, 14.0)));
+            w.setFrame(frame(area(
+                at.x + 6.0,
+                at.y + (at.h - 14.0) / 2.0,
+                14.0,
+                14.0,
+            )));
         }
     }
 }
@@ -484,10 +570,21 @@ fn button(kind: &'static str, sort: Sort, toggles: bool) -> View {
         c.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     }
     let ears: Rc<Ears> = Default::default();
-    let v = View::new(kind, ButtonBody {
-        own: own.clone(), ears: ears.clone(), child: Default::default(), icon: Default::default(), words: Default::default(), on: Cell::new(false),
-        toggles: Cell::new(toggles), group: Default::default(), toggled: Default::default(), wheel: Default::default(),
-    });
+    let v = View::new(
+        kind,
+        ButtonBody {
+            own: own.clone(),
+            ears: ears.clone(),
+            child: Default::default(),
+            icon: Default::default(),
+            words: Default::default(),
+            on: Cell::new(false),
+            toggles: Cell::new(toggles),
+            group: Default::default(),
+            toggled: Default::default(),
+            wheel: Default::default(),
+        },
+    );
     v.ns().addSubview(&own);
     listen(&v, &own, &ears);
     let weak = v.downgrade();
@@ -526,36 +623,67 @@ fn dress_button(v: &View) {
     b.own.setTitle(&ns(&words));
     if !check {
         let bare = v.has_class("flat") || v.has_class("pill-tag");
-        b.own.setBezelStyle(if bare { NSBezelStyle::AccessoryBarAction } else { NSBezelStyle::Push });
+        b.own.setBezelStyle(if bare {
+            NSBezelStyle::AccessoryBarAction
+        } else {
+            NSBezelStyle::Push
+        });
         if v.has_class("pill-tag") {
             b.own.setBezelStyle(NSBezelStyle::AccessoryBar);
         }
         if b.toggles.get() {
             b.own.setButtonType(NSButtonType::PushOnPushOff);
         }
-        b.own.setShowsBorderOnlyWhileMouseInside(v.has_class("flat"));
-        b.own.setBezelColor(v.has_class("suggested-action").then(NSColor::controlAccentColor).as_deref());
+        b.own
+            .setShowsBorderOnlyWhileMouseInside(v.has_class("flat"));
+        b.own.setBezelColor(
+            v.has_class("suggested-action")
+                .then(NSColor::controlAccentColor)
+                .as_deref(),
+        );
         let ink = v.look().ink;
         b.own.setContentTintColor(ink.map(|i| i.color()).as_deref());
-        b.own.setImage(if icon.is_empty() { None } else { symbol(&icon, 12.0, 500) }.as_deref());
-        b.own.setImagePosition(match (icon.is_empty(), words.is_empty()) {
-            (true, _) => NSCellImagePosition::NoImage,
-            (_, true) => NSCellImagePosition::ImageOnly,
-            _ => NSCellImagePosition::ImageLeading,
-        });
+        b.own.setImage(
+            if icon.is_empty() {
+                None
+            } else {
+                symbol(&icon, 12.0, 500)
+            }
+            .as_deref(),
+        );
+        b.own
+            .setImagePosition(match (icon.is_empty(), words.is_empty()) {
+                (true, _) => NSCellImagePosition::NoImage,
+                (_, true) => NSCellImagePosition::ImageOnly,
+                _ => NSCellImagePosition::ImageLeading,
+            });
         b.own.setImageHugsTitle(true);
     }
-    b.own.setState(if b.on.get() { NSControlStateValueOn } else { NSControlStateValueOff });
+    b.own.setState(if b.on.get() {
+        NSControlStateValueOn
+    } else {
+        NSControlStateValueOff
+    });
 }
 fn turn(v: &View, on: bool) {
     let b: &ButtonBody = v.how();
     let was = b.on.replace(on);
-    b.own.setState(if on { NSControlStateValueOn } else { NSControlStateValueOff });
+    b.own.setState(if on {
+        NSControlStateValueOn
+    } else {
+        NSControlStateValueOff
+    });
     if was == on {
         return;
     }
     if on {
-        let others: Vec<View> = b.group.borrow().iter().filter_map(|o| o.upgrade()).filter(|o| o != v).collect();
+        let others: Vec<View> = b
+            .group
+            .borrow()
+            .iter()
+            .filter_map(|o| o.upgrade())
+            .filter(|o| o != v)
+            .collect();
         for o in others {
             turn(&o, false);
         }
@@ -566,7 +694,13 @@ fn turn(v: &View, on: bool) {
     tell(&b.toggled);
 }
 fn join(v: &View, to: &View) {
-    let mut all: Vec<View> = to.how::<ButtonBody>().group.borrow().iter().filter_map(|o| o.upgrade()).collect();
+    let mut all: Vec<View> = to
+        .how::<ButtonBody>()
+        .group
+        .borrow()
+        .iter()
+        .filter_map(|o| o.upgrade())
+        .collect();
     if all.is_empty() {
         all.push(to.clone());
     }
@@ -577,6 +711,7 @@ fn join(v: &View, to: &View) {
 }
 macro_rules! button_like {
     ($($name:ident)*) => {$(
+        #[allow(dead_code)] // Not each kind needs each of these.
         impl $name {
             pub fn with_label(words: &str) -> Self {
                 let b = Self::new();
@@ -645,6 +780,7 @@ macro_rules! button_like {
 button_like! { Button ToggleButton CheckButton }
 macro_rules! toggles {
     ($($name:ident)*) => {$(
+        #[allow(dead_code)] // Not each kind needs each of these.
         impl $name {
             pub fn is_active(&self) -> bool {
                 self.how::<ButtonBody>().on.get()
@@ -689,10 +825,6 @@ impl Button {
         }
         self.resize();
     }
-    /// Red, for what takes something away.
-    pub fn be_destructive(&self) {
-        self.how::<ButtonBody>().own.setHasDestructiveAction(true);
-    }
 }
 impl ToggleButton {
     pub fn new() -> Self {
@@ -723,7 +855,9 @@ impl CheckButton {
 // ---------------------------------------------------------------- rows, columns and other ways to put parts together
 
 fn take(widths: &[(f64, f64)], room: f64) -> Vec<f64> {
-    let (min, nat): (f64, f64) = widths.iter().fold((0.0, 0.0), |a, w| (a.0 + w.0, a.1 + w.1));
+    let (min, nat): (f64, f64) = widths
+        .iter()
+        .fold((0.0, 0.0), |a, w| (a.0 + w.0, a.1 + w.1));
     if nat <= room {
         return widths.iter().map(|w| w.1).collect();
     }
@@ -783,19 +917,28 @@ impl Layout for Line {
     fn height(&self, v: &View, width: f64) -> f64 {
         let kids = v.shown_kids();
         if self.down.get() {
-            return kids.iter().map(|k| k.height_at(width)).sum::<f64>() + self.gap.get() * kids.len().saturating_sub(1) as f64;
+            return kids.iter().map(|k| k.height_at(width)).sum::<f64>()
+                + self.gap.get() * kids.len().saturating_sub(1) as f64;
         }
         let widths = self.across(&kids, width);
-        kids.iter().zip(widths).map(|(k, w)| k.height_at(w)).fold(0.0, f64::max)
+        kids.iter()
+            .zip(widths)
+            .map(|(k, w)| k.height_at(w))
+            .fold(0.0, f64::max)
     }
     fn place(&self, v: &View, at: Area) {
         let kids = v.shown_kids();
         if self.down.get() {
             let heights: Vec<f64> = kids.iter().map(|k| k.height_at(at.w)).collect();
-            let used = heights.iter().sum::<f64>() + self.gap.get() * kids.len().saturating_sub(1) as f64;
+            let used =
+                heights.iter().sum::<f64>() + self.gap.get() * kids.len().saturating_sub(1) as f64;
             let tall = kids.iter().filter(|k| k.vexpand()).count();
             // Something that scrolls gives way when there is not enough room.
-            let extra = if tall > 0 { (at.h - used) / tall as f64 } else { 0.0 };
+            let extra = if tall > 0 {
+                (at.h - used) / tall as f64
+            } else {
+                0.0
+            };
             let mut y = at.y;
             for (k, h) in kids.iter().zip(heights) {
                 let h = if k.vexpand() { (h + extra).max(0.0) } else { h };
@@ -807,7 +950,12 @@ impl Layout for Line {
         let back = right_to_left();
         let mut x = 0.0;
         for (k, w) in kids.iter().zip(self.across(&kids, at.w)) {
-            k.allocate(area(if back { at.x + at.w - x - w } else { at.x + x }, at.y, w, at.h));
+            k.allocate(area(
+                if back { at.x + at.w - x - w } else { at.x + x },
+                at.y,
+                w,
+                at.h,
+            ));
             x += w + self.gap.get();
         }
     }
@@ -817,7 +965,14 @@ pub fn right_to_left() -> bool {
 }
 impl Stack {
     fn make(down: bool, gap: i32) -> Self {
-        Stack(View::new(Self::KIND, Line { down: Cell::new(down), gap: Cell::new(gap as f64), even: Cell::new(false) }))
+        Stack(View::new(
+            Self::KIND,
+            Line {
+                down: Cell::new(down),
+                gap: Cell::new(gap as f64),
+                even: Cell::new(false),
+            },
+        ))
     }
     pub fn down(gap: i32) -> Self {
         Self::make(true, gap)
@@ -840,6 +995,7 @@ pub trait Holds {
 }
 macro_rules! holds {
     ($($name:ident)*) => {$(
+        #[allow(dead_code)] // Not each kind needs each of these.
         impl $name {
             pub fn append(&self, kid: &impl Part) {
                 self.0.add(kid);
@@ -856,12 +1012,7 @@ macro_rules! holds {
     )*};
 }
 holds! { Stack Flow Columns }
-impl Stack {
-    pub fn insert_child_after(&self, kid: &impl Part, before: Option<&View>) {
-        let at = before.and_then(|b| self.kids().iter().position(|k| k == b)).map_or(0, |i| i + 1);
-        self.0.insert(kid.view(), at, self.0.ns());
-    }
-}
+impl Stack {}
 
 /// Beside one another, and onto the next line when there is no room.
 struct Flowing(f64, f64);
@@ -888,7 +1039,10 @@ impl Layout for Flowing {
     fn width(&self, v: &View) -> (f64, f64) {
         let widths: Vec<(f64, f64)> = v.shown_kids().iter().map(|k| k.widths()).collect();
         let gaps = self.0 * widths.len().saturating_sub(1) as f64;
-        (widths.iter().map(|w| w.0).fold(0.0, f64::max), widths.iter().map(|w| w.1).sum::<f64>() + gaps)
+        (
+            widths.iter().map(|w| w.0).fold(0.0, f64::max),
+            widths.iter().map(|w| w.1).sum::<f64>() + gaps,
+        )
     }
     fn height(&self, v: &View, width: f64) -> f64 {
         let lines = self.lines(v, width);
@@ -901,7 +1055,12 @@ impl Layout for Flowing {
             let mut x = 0.0;
             for (k, w) in line {
                 let own = k.height_at(w).min(height);
-                k.allocate(area(if back { at.x + at.w - x - w } else { at.x + x }, y + (height - own) / 2.0, w, own));
+                k.allocate(area(
+                    if back { at.x + at.w - x - w } else { at.x + x },
+                    y + (height - own) / 2.0,
+                    w,
+                    own,
+                ));
                 x += w + self.0;
             }
             y += height + self.1;
@@ -926,21 +1085,33 @@ impl Masonry {
         let kids = v.shown_kids();
         let fit = ((width + self.gap) / (self.least + self.gap)) as usize;
         let n = fit.clamp(1, self.most.get().min(kids.len()).max(1));
-        let each = ((width - self.gap * (n - 1) as f64) / n as f64).floor().max(1.0);
+        let each = ((width - self.gap * (n - 1) as f64) / n as f64)
+            .floor()
+            .max(1.0);
         let mut out = Vec::with_capacity(kids.len());
         if self.even && n > 1 {
             let mut y = 0.0;
             for row in kids.chunks(n) {
                 let h = row.iter().map(|k| k.height_at(each)).fold(0.0, f64::max);
-                out.extend(row.iter().enumerate().map(|(i, k)| (k.clone(), area(i as f64 * (each + self.gap), y, each, h))));
+                out.extend(
+                    row.iter()
+                        .enumerate()
+                        .map(|(i, k)| (k.clone(), area(i as f64 * (each + self.gap), y, each, h))),
+                );
                 y += h + self.gap;
             }
             return (out, (y - self.gap).max(0.0));
         }
         let mut heights = vec![0.0f64; n];
         for k in kids {
-            let at = (0..n).min_by(|&a, &b| heights[a].total_cmp(&heights[b])).unwrap_or(0);
-            let y = if heights[at] > 0.0 { heights[at] + self.gap } else { 0.0 };
+            let at = (0..n)
+                .min_by(|&a, &b| heights[a].total_cmp(&heights[b]))
+                .unwrap_or(0);
+            let y = if heights[at] > 0.0 {
+                heights[at] + self.gap
+            } else {
+                0.0
+            };
             let h = k.height_at(each);
             heights[at] = y + h;
             out.push((k, area(at as f64 * (each + self.gap), y, each, h)));
@@ -960,14 +1131,26 @@ impl Layout for Masonry {
     }
     fn place(&self, v: &View, at: Area) {
         for (k, a) in self.spots(v, at.w).0 {
-            let x = if right_to_left() { at.w - a.x - a.w } else { a.x };
+            let x = if right_to_left() {
+                at.w - a.x - a.w
+            } else {
+                a.x
+            };
             k.allocate(area(at.x + x, at.y + a.y, a.w, a.h));
         }
     }
 }
 impl Columns {
     pub fn new(gap: i32, most: i32, least: i32, even: bool) -> Self {
-        Columns(View::new(Self::KIND, Masonry { gap: gap as f64, most: Cell::new(most.max(1) as usize), least: least as f64, even }))
+        Columns(View::new(
+            Self::KIND,
+            Masonry {
+                gap: gap as f64,
+                most: Cell::new(most.max(1) as usize),
+                least: least as f64,
+                even,
+            },
+        ))
     }
 }
 
@@ -980,7 +1163,12 @@ struct Cells {
 }
 impl Cells {
     fn shown(&self) -> Vec<(View, [usize; 4])> {
-        self.at.borrow().iter().filter(|c| c.0.is_visible()).cloned().collect()
+        self.at
+            .borrow()
+            .iter()
+            .filter(|c| c.0.is_visible())
+            .cloned()
+            .collect()
     }
     fn wide(&self) -> Vec<(f64, f64)> {
         let all = self.shown();
@@ -991,15 +1179,23 @@ impl Cells {
             out[c[0]] = (out[c[0]].0.max(w.0), out[c[0]].1.max(w.1));
         }
         for (k, c) in all.iter().filter(|c| c.1[2] > 1) {
-            let (w, gaps, n) = (k.widths(), self.gaps.get().0 * (c[2] - 1) as f64, c[2] as f64);
-            let have = out[c[0]..c[0] + c[2]].iter().fold((0.0, 0.0), |a, w| (a.0 + w.0, a.1 + w.1));
+            let (w, gaps, n) = (
+                k.widths(),
+                self.gaps.get().0 * (c[2] - 1) as f64,
+                c[2] as f64,
+            );
+            let have = out[c[0]..c[0] + c[2]]
+                .iter()
+                .fold((0.0, 0.0), |a, w| (a.0 + w.0, a.1 + w.1));
             for o in &mut out[c[0]..c[0] + c[2]] {
                 o.0 += ((w.0 - gaps - have.0) / n).max(0.0);
                 o.1 += ((w.1 - gaps - have.1) / n).max(0.0);
             }
         }
         if self.even.get() {
-            let most = out.iter().fold((0.0f64, 0.0f64), |a, w| (a.0.max(w.0), a.1.max(w.1)));
+            let most = out
+                .iter()
+                .fold((0.0f64, 0.0f64), |a, w| (a.0.max(w.0), a.1.max(w.1)));
             out.fill(most);
         }
         out
@@ -1012,7 +1208,12 @@ impl Cells {
         }
         let mut out = take(&wide, room);
         let extra = room - out.iter().sum::<f64>();
-        let mut grows: Vec<usize> = self.shown().iter().filter(|(k, c)| c[2] == 1 && k.hexpand()).map(|(_, c)| c[0]).collect();
+        let mut grows: Vec<usize> = self
+            .shown()
+            .iter()
+            .filter(|(k, c)| c[2] == 1 && k.hexpand())
+            .map(|(_, c)| c[0])
+            .collect();
         grows.sort_unstable();
         grows.dedup();
         for &i in &grows {
@@ -1028,7 +1229,8 @@ impl Cells {
         let n = all.iter().map(|(_, c)| c[1] + c[3]).max().unwrap_or(0);
         let mut out = vec![0.0f64; n];
         for (k, c) in all.iter().filter(|c| c.1[3] == 1) {
-            out[c[1]] = out[c[1]].max(k.height_at(self.span(columns, c[0], c[2], self.gaps.get().0)));
+            out[c[1]] =
+                out[c[1]].max(k.height_at(self.span(columns, c[0], c[2], self.gaps.get().0)));
         }
         out
     }
@@ -1037,7 +1239,8 @@ impl Layout for Cells {
     fn width(&self, _: &View) -> (f64, f64) {
         let wide = self.wide();
         let gaps = self.gaps.get().0 * wide.len().saturating_sub(1) as f64;
-        wide.iter().fold((gaps, gaps), |a, w| (a.0 + w.0, a.1 + w.1))
+        wide.iter()
+            .fold((gaps, gaps), |a, w| (a.0 + w.0, a.1 + w.1))
     }
     fn height(&self, _: &View, width: f64) -> f64 {
         let rows = self.rows(&self.columns(width));
@@ -1052,7 +1255,12 @@ impl Layout for Cells {
             let y = rows[..c[1]].iter().sum::<f64>() + down * c[1] as f64;
             let w = self.span(&columns, c[0], c[2], across);
             let x = if right_to_left() { at.w - x - w } else { x };
-            k.allocate(area(at.x + x, at.y + y, w, self.span(&rows, c[1], c[3], down)));
+            k.allocate(area(
+                at.x + x,
+                at.y + y,
+                w,
+                self.span(&rows, c[1], c[3], down),
+            ));
         }
     }
 }
@@ -1061,7 +1269,10 @@ impl Grid {
         Grid(View::new(Self::KIND, Cells::default()))
     }
     pub fn attach(&self, kid: &impl Part, x: i32, y: i32, w: i32, h: i32) {
-        self.how::<Cells>().at.borrow_mut().push((kid.view().clone(), [x as usize, y as usize, w as usize, h as usize]));
+        self.how::<Cells>().at.borrow_mut().push((
+            kid.view().clone(),
+            [x as usize, y as usize, w as usize, h as usize],
+        ));
         self.add(kid);
     }
     pub fn set_column_spacing(&self, by: i32) {
@@ -1127,11 +1338,20 @@ struct Spots {
 }
 impl Layout for Spots {
     fn width(&self, _: &View) -> (f64, f64) {
-        let w = self.at.borrow().iter().filter_map(|(k, x, _)| Some(x + k.upgrade()?.widths().1)).fold(0.0, f64::max);
+        let w = self
+            .at
+            .borrow()
+            .iter()
+            .filter_map(|(k, x, _)| Some(x + k.upgrade()?.widths().1))
+            .fold(0.0, f64::max);
         (w, w)
     }
     fn height(&self, _: &View, _: f64) -> f64 {
-        self.at.borrow().iter().filter_map(|(k, _, y)| k.upgrade().map(|k| y + k.height_at(k.widths().1))).fold(0.0, f64::max)
+        self.at
+            .borrow()
+            .iter()
+            .filter_map(|(k, _, y)| k.upgrade().map(|k| y + k.height_at(k.widths().1)))
+            .fold(0.0, f64::max)
     }
     fn place(&self, _: &View, at: Area) {
         let all = self.at.borrow().clone();
@@ -1148,7 +1368,10 @@ impl Fixed {
         Fixed(View::new(Self::KIND, Spots::default()))
     }
     pub fn put(&self, kid: &impl Part, x: f64, y: f64) {
-        self.how::<Spots>().at.borrow_mut().push((kid.view().downgrade(), x, y));
+        self.how::<Spots>()
+            .at
+            .borrow_mut()
+            .push((kid.view().downgrade(), x, y));
         self.add(kid);
     }
     pub fn move_(&self, kid: &impl Part, x: f64, y: f64) {
@@ -1158,10 +1381,6 @@ impl Fixed {
             }
         }
         self.resize();
-    }
-    pub fn take(&self, kid: &impl Part) {
-        self.how::<Spots>().at.borrow_mut().retain(|s| s.0.upgrade().is_some_and(|k| k != *kid.view()));
-        self.remove(kid);
     }
 }
 
@@ -1173,7 +1392,8 @@ impl Layout for Narrow {
         (w.0.min(self.0), w.1.min(self.0))
     }
     fn height(&self, v: &View, width: f64) -> f64 {
-        v.first_child().map_or(0.0, |c| c.height_at(width.min(self.0).floor()))
+        v.first_child()
+            .map_or(0.0, |c| c.height_at(width.min(self.0).floor()))
     }
     fn place(&self, v: &View, at: Area) {
         let w = at.w.min(self.0).floor();
@@ -1211,12 +1431,20 @@ impl Layout for Leaves {
 }
 impl Pages {
     pub fn new() -> Self {
-        Pages(View::new(Self::KIND, Leaves { names: Default::default(), now: Default::default() }))
+        Pages(View::new(
+            Self::KIND,
+            Leaves {
+                names: Default::default(),
+                now: Default::default(),
+            },
+        ))
     }
     pub fn add_named(&self, kid: &impl Part, name: Option<&str>) {
         let b: &Leaves = self.how();
         let name = name.unwrap_or_default().to_owned();
-        b.names.borrow_mut().push((name.clone(), kid.view().clone()));
+        b.names
+            .borrow_mut()
+            .push((name.clone(), kid.view().clone()));
         let first = b.names.borrow().len() == 1;
         kid.view().set_visible(first);
         if first {
@@ -1225,10 +1453,18 @@ impl Pages {
         self.add(kid);
     }
     pub fn child_by_name(&self, name: &str) -> Option<View> {
-        self.how::<Leaves>().names.borrow().iter().find(|n| n.0 == name).map(|n| n.1.clone())
+        self.how::<Leaves>()
+            .names
+            .borrow()
+            .iter()
+            .find(|n| n.0 == name)
+            .map(|n| n.1.clone())
     }
     pub fn take(&self, kid: &View) {
-        self.how::<Leaves>().names.borrow_mut().retain(|n| n.1 != *kid);
+        self.how::<Leaves>()
+            .names
+            .borrow_mut()
+            .retain(|n| n.1 != *kid);
         self.remove(kid);
     }
     pub fn set_visible_child_name(&self, name: &str) {
@@ -1257,21 +1493,43 @@ impl Layout for Two {
     fn width(&self, v: &View) -> (f64, f64) {
         let k = v.shown_kids();
         let w: Vec<(f64, f64)> = k.iter().map(|k| k.widths()).collect();
-        (w.iter().map(|w| w.0).fold(0.0, f64::max), w.iter().map(|w| w.1).sum::<f64>() + self.gap)
+        (
+            w.iter().map(|w| w.0).fold(0.0, f64::max),
+            w.iter().map(|w| w.1).sum::<f64>() + self.gap,
+        )
     }
     fn height(&self, v: &View, width: f64) -> f64 {
         let k = v.shown_kids();
         match k.as_slice() {
-            [a, b] if width >= self.least => a.height_at(width - self.side - self.gap).max(b.height_at(self.side)),
-            _ => k.iter().map(|k| k.height_at(width)).sum::<f64>() + self.gap * k.len().saturating_sub(1) as f64,
+            [a, b] if width >= self.least => a
+                .height_at(width - self.side - self.gap)
+                .max(b.height_at(self.side)),
+            _ => {
+                k.iter().map(|k| k.height_at(width)).sum::<f64>()
+                    + self.gap * k.len().saturating_sub(1) as f64
+            }
         }
     }
     fn place(&self, v: &View, at: Area) {
         let k = v.shown_kids();
         if let ([a, b], true) = (k.as_slice(), at.w >= self.least) {
             let (main, back) = (at.w - self.side - self.gap, right_to_left());
-            a.allocate(area(if back { at.x + self.side + self.gap } else { at.x }, at.y, main, at.h));
-            b.allocate(area(if back { at.x } else { at.x + main + self.gap }, at.y, self.side, b.height_at(self.side)));
+            a.allocate(area(
+                if back {
+                    at.x + self.side + self.gap
+                } else {
+                    at.x
+                },
+                at.y,
+                main,
+                at.h,
+            ));
+            b.allocate(area(
+                if back { at.x } else { at.x + main + self.gap },
+                at.y,
+                self.side,
+                b.height_at(self.side),
+            ));
             return;
         }
         let mut y = at.y;
@@ -1297,7 +1555,10 @@ impl Layout for Pair {
         (w, w.max(self.least))
     }
     fn height(&self, v: &View, width: f64) -> f64 {
-        v.kids().iter().map(|k| k.height_at(width.min(self.width))).fold(0.0, f64::max)
+        v.kids()
+            .iter()
+            .map(|k| k.height_at(width.min(self.width)))
+            .fold(0.0, f64::max)
     }
     fn place(&self, v: &View, at: Area) {
         let narrow = at.w < self.least;
@@ -1306,7 +1567,9 @@ impl Layout for Pair {
             super::run::later(move || all.iter().for_each(|act| act()));
         }
         let kids = v.kids();
-        let [list, edge, body] = kids.as_slice() else { return };
+        let [list, edge, body] = kids.as_slice() else {
+            return;
+        };
         let show = |k: &View, on: bool| k.ns().setHidden(!on);
         show(list, !narrow || !self.content.get());
         show(edge, !narrow);
@@ -1317,17 +1580,35 @@ impl Layout for Pair {
             return;
         }
         let back = right_to_left();
-        let x = |from: f64, w: f64| if back { at.x + at.w - from - w } else { at.x + from };
+        let x = |from: f64, w: f64| {
+            if back {
+                at.x + at.w - from - w
+            } else {
+                at.x + from
+            }
+        };
         list.allocate(area(x(0.0, self.width), at.y, self.width, at.h));
         edge.allocate(area(x(self.width, 1.0), at.y, 1.0, at.h));
-        body.allocate(area(x(self.width + 1.0, at.w - self.width - 1.0), at.y, at.w - self.width - 1.0, at.h));
+        body.allocate(area(
+            x(self.width + 1.0, at.w - self.width - 1.0),
+            at.y,
+            at.w - self.width - 1.0,
+            at.h,
+        ));
     }
 }
 impl Master {
     pub fn new(list: &impl Part, body: &impl Part, width: i32, least: i32) -> Self {
-        let m = Master(View::new(Self::KIND, Pair {
-            width: width as f64, least: least as f64, narrow: Cell::new(false), content: Cell::new(false), told: Default::default(),
-        }));
+        let m = Master(View::new(
+            Self::KIND,
+            Pair {
+                width: width as f64,
+                least: least as f64,
+                narrow: Cell::new(false),
+                content: Cell::new(false),
+                told: Default::default(),
+            },
+        ));
         m.add(list);
         m.add(&Separator::new(true));
         m.add(body);
@@ -1346,7 +1627,14 @@ impl Master {
 }
 impl Beside {
     pub fn new(main: &impl Part, side: &impl Part, width: i32, gap: i32, least: f64) -> Self {
-        let b = Beside(View::new(Self::KIND, Two { side: width as f64, gap: gap as f64, least }));
+        let b = Beside(View::new(
+            Self::KIND,
+            Two {
+                side: width as f64,
+                gap: gap as f64,
+                least,
+            },
+        ));
         b.add(main);
         b.add(side);
         b
@@ -1369,25 +1657,47 @@ struct Scrolling {
 impl Layout for Scrolling {
     fn width(&self, v: &View) -> (f64, f64) {
         let w = v.first_child().map_or((0.0, 0.0), |c| c.widths());
-        if self.across.get() { (w.0.min(40.0), w.1) } else { w }
+        if self.across.get() {
+            (w.0.min(40.0), w.1)
+        } else {
+            w
+        }
     }
     fn height(&self, v: &View, width: f64) -> f64 {
         if !self.natural.get() {
             return self.least.get();
         }
-        let Some(c) = v.first_child() else { return self.least.get() };
+        let Some(c) = v.first_child() else {
+            return self.least.get();
+        };
         let (min, nat) = c.widths();
-        let h = c.height_at(if self.across.get() { width.max(if min > width { min } else { nat }) } else { width });
-        let h = if self.most.get() > 0.0 { h.min(self.most.get()) } else { h };
+        let h = c.height_at(if self.across.get() {
+            width.max(if min > width { min } else { nat })
+        } else {
+            width
+        });
+        let h = if self.most.get() > 0.0 {
+            h.min(self.most.get())
+        } else {
+            h
+        };
         h.max(self.least.get())
     }
     fn place(&self, v: &View, at: Area) {
         self.view.setFrame(frame(at));
         let Some(c) = v.first_child() else { return };
         let room = self.view.contentSize();
-        let w = if self.across.get() { room.width.max(c.widths().1) } else { room.width };
+        let w = if self.across.get() {
+            room.width.max(c.widths().1)
+        } else {
+            room.width
+        };
         let h = c.height_at(w);
-        let h = if self.down.get() { h.max(room.height) } else { room.height.max(h) };
+        let h = if self.down.get() {
+            h.max(room.height)
+        } else {
+            room.height.max(h)
+        };
         self.sheet.setFrameSize(NSSize::new(w, h));
         c.allocate(area(0.0, 0.0, w, h));
     }
@@ -1437,13 +1747,23 @@ impl Scroller {
         view.setHasHorizontalScroller(across);
         view.setAutohidesScrollers(true);
         view.setScrollerStyle(NSScrollerStyle::Overlay);
-        let sheet: Retained<Paper> = unsafe { msg_send![super(Paper::alloc(mtm()).set_ivars(())), init] };
+        let sheet: Retained<Paper> =
+            unsafe { msg_send![super(Paper::alloc(mtm()).set_ivars(())), init] };
         let sheet: Retained<NSView> = sheet.into_super();
         view.setDocumentView(Some(&sheet));
-        let s = Scroller(View::new(Self::KIND, Scrolling {
-            view: view.clone(), sheet, across: Cell::new(across), down: Cell::new(down), natural: Default::default(), least: Default::default(),
-            most: Default::default(), moved: Default::default(),
-        }));
+        let s = Scroller(View::new(
+            Self::KIND,
+            Scrolling {
+                view: view.clone(),
+                sheet,
+                across: Cell::new(across),
+                down: Cell::new(down),
+                natural: Default::default(),
+                least: Default::default(),
+                most: Default::default(),
+                moved: Default::default(),
+            },
+        ));
         s.ns().addSubview(&view);
         s
     }
@@ -1462,10 +1782,6 @@ impl Scroller {
         self.how::<Scrolling>().most.set(h as f64);
         self.resize();
     }
-    pub fn set_min_content_height(&self, h: i32) {
-        self.how::<Scrolling>().least.set(h as f64);
-        self.resize();
-    }
     /// How far down it is, how tall a view of it is, and how tall all of it is.
     pub fn at(&self) -> (f64, f64, f64) {
         let b: &Scrolling = self.how();
@@ -1479,7 +1795,10 @@ impl Scroller {
         let b: &Scrolling = self.how();
         let (_, page, all) = self.at();
         let clip = b.view.contentView();
-        clip.scrollToPoint(NSPoint::new(self.at_x(), y.clamp(0.0, (all - page).max(0.0))));
+        clip.scrollToPoint(NSPoint::new(
+            self.at_x(),
+            y.clamp(0.0, (all - page).max(0.0)),
+        ));
         b.view.reflectScrolledClipView(&clip);
     }
     pub fn go_to_end(&self) {
@@ -1515,7 +1834,12 @@ impl Scroller {
             clip.setPostsBoundsChangedNotifications(true);
             let own: &AnyObject = &l;
             unsafe {
-                NSNotificationCenter::defaultCenter().addObserver_selector_name_object(own, sel!(pressed:), Some(NSViewBoundsDidChangeNotification), Some(&clip));
+                NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    own,
+                    sel!(pressed:),
+                    Some(NSViewBoundsDidChangeNotification),
+                    Some(&clip),
+                );
             }
             self.keep(l);
         }
@@ -1537,22 +1861,48 @@ impl Folding {
 }
 impl Layout for Folding {
     fn width(&self, _: &View) -> (f64, f64) {
-        let h = self.head.borrow().as_ref().map_or((0.0, 0.0), |h| h.widths());
+        let h = self
+            .head
+            .borrow()
+            .as_ref()
+            .map_or((0.0, 0.0), |h| h.widths());
         let c = self.inner().map_or((0.0, 0.0), |c| c.widths());
         ((h.0 + ARROW).max(c.0), (h.1 + ARROW).max(c.1))
     }
     fn height(&self, _: &View, width: f64) -> f64 {
-        let h = self.head.borrow().as_ref().map_or(0.0, |h| h.height_at(width - ARROW)).max(16.0);
+        let h = self
+            .head
+            .borrow()
+            .as_ref()
+            .map_or(0.0, |h| h.height_at(width - ARROW))
+            .max(16.0);
         h + self.inner().map_or(0.0, |c| c.height_at(width))
     }
     fn place(&self, _: &View, at: Area) {
         let back = right_to_left();
         let head = self.head.borrow().clone();
-        let h = head.as_ref().map_or(0.0, |h| h.height_at(at.w - ARROW)).max(16.0);
+        let h = head
+            .as_ref()
+            .map_or(0.0, |h| h.height_at(at.w - ARROW))
+            .max(16.0);
         let first = h.min(18.0);
-        self.arrow.setFrame(frame(area(if back { at.x + at.w - ARROW + 2.0 } else { at.x - 2.0 }, at.y + (first - 14.0) / 2.0, 14.0, 14.0)));
+        self.arrow.setFrame(frame(area(
+            if back {
+                at.x + at.w - ARROW + 2.0
+            } else {
+                at.x - 2.0
+            },
+            at.y + (first - 14.0) / 2.0,
+            14.0,
+            14.0,
+        )));
         if let Some(l) = head {
-            l.allocate(area(if back { at.x } else { at.x + ARROW }, at.y, at.w - ARROW, h));
+            l.allocate(area(
+                if back { at.x } else { at.x + ARROW },
+                at.y,
+                at.w - ARROW,
+                h,
+            ));
         }
         if let Some(c) = self.inner() {
             c.allocate(area(at.x, at.y + h, at.w, at.h - h));
@@ -1566,9 +1916,16 @@ impl Expander {
         arrow.setButtonType(NSButtonType::PushOnPushOff);
         arrow.setTitle(&ns(""));
         arrow.setAccessibilityLabel(Some(&ns(words)));
-        let e = Expander(View::new(Self::KIND, Folding {
-            arrow: arrow.clone(), head: Default::default(), child: Default::default(), open: Default::default(), told: Default::default(),
-        }));
+        let e = Expander(View::new(
+            Self::KIND,
+            Folding {
+                arrow: arrow.clone(),
+                head: Default::default(),
+                child: Default::default(),
+                open: Default::default(),
+                told: Default::default(),
+            },
+        ));
         e.ns().addSubview(&arrow);
         let ears: Rc<Ears> = Default::default();
         listen(&e, &arrow, &ears);
@@ -1586,7 +1943,10 @@ impl Expander {
     }
     pub fn set_label(&self, words: &str) {
         let head = self.how::<Folding>().head.borrow().clone();
-        if let Some(l) = head.and_then(|h| h.first_child()).and_then(|h| h.downcast_ref::<Label>()) {
+        if let Some(l) = head
+            .and_then(|h| h.first_child())
+            .and_then(|h| h.downcast_ref::<Label>())
+        {
             l.set_text(words);
         }
         self.set_name(words);
@@ -1604,7 +1964,11 @@ impl Expander {
                 e.set_expanded(!e.is_expanded());
             }
         });
-        if let Some(old) = self.how::<Folding>().head.replace(Some(line.view().clone())) {
+        if let Some(old) = self
+            .how::<Folding>()
+            .head
+            .replace(Some(line.view().clone()))
+        {
             old.unparent();
         }
         self.add(&line);
@@ -1629,7 +1993,11 @@ impl Expander {
     }
     pub fn set_expanded(&self, on: bool) {
         let b: &Folding = self.how();
-        b.arrow.setState(if on { NSControlStateValueOn } else { NSControlStateValueOff });
+        b.arrow.setState(if on {
+            NSControlStateValueOn
+        } else {
+            NSControlStateValueOff
+        });
         if b.open.replace(on) == on {
             return;
         }
@@ -1642,11 +2010,14 @@ impl Expander {
     }
     pub fn connect_expanded_notify(&self, act: impl Fn(&Self) + 'static) {
         let own = self.downgrade();
-        self.how::<Folding>().told.borrow_mut().push(Rc::new(move || {
-            if let Some(own) = own.upgrade() {
-                act(&own);
-            }
-        }));
+        self.how::<Folding>()
+            .told
+            .borrow_mut()
+            .push(Rc::new(move || {
+                if let Some(own) = own.upgrade() {
+                    act(&own);
+                }
+            }));
     }
 }
 /// Shows its part or takes no room at all.
@@ -1669,9 +2040,6 @@ impl Revealer {
     pub fn set_reveal_child(&self, on: bool) {
         self.set_visible(on);
     }
-    pub fn reveals_child(&self) -> bool {
-        self.is_visible()
-    }
 }
 
 // ---------------------------------------------------------------- what is typed
@@ -1685,7 +2053,11 @@ struct FieldBody {
 }
 impl Layout for FieldBody {
     fn width(&self, _: &View) -> (f64, f64) {
-        let nat = if self.chars.get() > 0 { self.chars.get() as f64 * 8.0 + 12.0 } else { 160.0 };
+        let nat = if self.chars.get() > 0 {
+            self.chars.get() as f64 * 8.0 + 12.0
+        } else {
+            160.0
+        };
         (nat.min(90.0), nat)
     }
     fn height(&self, _: &View, _: f64) -> f64 {
@@ -1694,7 +2066,8 @@ impl Layout for FieldBody {
     fn place(&self, _: &View, at: Area) {
         let more = self.more.borrow().clone();
         let side = if more.is_some() { 24.0 } else { 0.0 };
-        self.field.setFrame(frame(area(at.x, at.y, at.w - side, at.h)));
+        self.field
+            .setFrame(frame(area(at.x, at.y, at.w - side, at.h)));
         if let Some(m) = more {
             m.allocate(area(at.x + at.w - 22.0, at.y, 22.0, at.h));
         }
@@ -1706,9 +2079,16 @@ fn field(kind: &'static str, field: Retained<NSTextField>) -> View {
         c.setScrollable(true);
     }
     let ears: Rc<Ears> = Default::default();
-    let v = View::new(kind, FieldBody {
-        field: field.clone(), ears: ears.clone(), chars: Default::default(), most: Default::default(), more: Default::default(),
-    });
+    let v = View::new(
+        kind,
+        FieldBody {
+            field: field.clone(),
+            ears: ears.clone(),
+            chars: Default::default(),
+            most: Default::default(),
+            more: Default::default(),
+        },
+    );
     v.ns().addSubview(&field);
     let l = Listener::new(ears.clone());
     // SAFETY: the view keeps the delegate for as long as it keeps the field.
@@ -1720,7 +2100,8 @@ fn field(kind: &'static str, field: Retained<NSTextField>) -> View {
         let b: &FieldBody = v.how();
         let words = b.field.stringValue().to_string();
         if b.most.get() > 0 && words.chars().count() > b.most.get() {
-            b.field.setStringValue(&ns(&words.chars().take(b.most.get()).collect::<String>()));
+            b.field
+                .setStringValue(&ns(&words.chars().take(b.most.get()).collect::<String>()));
         }
     }));
     v.set_hexpand(true);
@@ -1728,6 +2109,7 @@ fn field(kind: &'static str, field: Retained<NSTextField>) -> View {
 }
 macro_rules! fields {
     ($($name:ident)*) => {$(
+        #[allow(dead_code)] // Not each kind needs each of these.
         impl $name {
             fn body(&self) -> &FieldBody {
                 self.how()
@@ -1800,7 +2182,7 @@ macro_rules! fields {
         }
     )*};
 }
-fields! { Entry SearchEntry Secret }
+fields! { Entry SearchEntry }
 impl Entry {
     pub fn new() -> Self {
         Entry(field(Self::KIND, NSTextField::new(mtm())))
@@ -1809,11 +2191,6 @@ impl Entry {
     pub fn set_more(&self, b: &Button) {
         *self.body().more.borrow_mut() = Some(b.view().clone());
         self.add(b);
-    }
-}
-impl Secret {
-    pub fn new() -> Self {
-        Secret(field(Self::KIND, NSSecureTextField::new(mtm()).into_super()))
     }
 }
 impl SearchEntry {
@@ -1858,13 +2235,29 @@ impl Writing {
         let side = self.view.textContainerInset();
         let words = self.view.string();
         // A last line that is empty has no words to measure.
-        let words = if words.length() == 0 || words.hasSuffix(&ns("\n")) { ns(&format!("{words} ")) } else { words.copy() };
-        let font = self.view.font().unwrap_or_else(|| style::font(13.0, 400, false));
+        let words = if words.length() == 0 || words.hasSuffix(&ns("\n")) {
+            ns(&format!("{words} "))
+        } else {
+            words.copy()
+        };
+        let font = self
+            .view
+            .font()
+            .unwrap_or_else(|| style::font(13.0, 400, false));
         let s = NSAttributedString::from_nsstring(&words);
-        let s = NSMutableAttributedString::initWithAttributedString(NSMutableAttributedString::alloc(), &s);
-        unsafe { s.addAttribute_value_range(NSFontAttributeName, &font, NSRange::new(0, s.length())) };
-        let r = s.boundingRectWithSize_options_context(NSSize::new((width - side.width * 2.0 - 12.0).max(20.0), 1e6),
-            NSStringDrawingOptions::UsesLineFragmentOrigin | NSStringDrawingOptions::UsesFontLeading, None);
+        let s = NSMutableAttributedString::initWithAttributedString(
+            NSMutableAttributedString::alloc(),
+            &s,
+        );
+        unsafe {
+            s.addAttribute_value_range(NSFontAttributeName, &font, NSRange::new(0, s.length()))
+        };
+        let r = s.boundingRectWithSize_options_context(
+            NSSize::new((width - side.width * 2.0 - 12.0).max(20.0), 1e6),
+            NSStringDrawingOptions::UsesLineFragmentOrigin
+                | NSStringDrawingOptions::UsesFontLeading,
+            None,
+        );
         r.size.height.ceil() + side.height * 2.0 + 2.0
     }
 }
@@ -1873,15 +2266,24 @@ impl Layout for Writing {
         (80.0, 260.0)
     }
     fn height(&self, _: &View, width: f64) -> f64 {
-        self.tall(width).clamp(self.least.get(), self.most.get().max(self.least.get()))
+        self.tall(width)
+            .clamp(self.least.get(), self.most.get().max(self.least.get()))
     }
     fn place(&self, _: &View, at: Area) {
         self.scroll.setFrame(frame(at));
         let room = self.scroll.contentSize();
         self.view.setMinSize(room);
         self.view.setMaxSize(NSSize::new(1e7, 1e7));
-        self.view.setFrameSize(NSSize::new(room.width, self.tall(room.width).max(room.height)));
-        self.ghost.setFrame(frame(area(at.x + 9.0, at.y + 7.0, at.w - 18.0, at.h - 10.0)));
+        self.view.setFrameSize(NSSize::new(
+            room.width,
+            self.tall(room.width).max(room.height),
+        ));
+        self.ghost.setFrame(frame(area(
+            at.x + 9.0,
+            at.y + 7.0,
+            at.w - 18.0,
+            at.h - 10.0,
+        )));
     }
 }
 impl TextView {
@@ -1905,7 +2307,12 @@ impl TextView {
         scroll.setHasVerticalScroller(true);
         scroll.setAutohidesScrollers(true);
         scroll.setDocumentView(Some(&view));
-        let ghost: Retained<Words> = unsafe { msg_send![super(Words::alloc(mtm()).set_ivars(Default::default())), init] };
+        let ghost: Retained<Words> = unsafe {
+            msg_send![
+                super(Words::alloc(mtm()).set_ivars(Default::default())),
+                init
+            ]
+        };
         ghost.setBezeled(false);
         ghost.setDrawsBackground(false);
         ghost.setEditable(false);
@@ -1914,13 +2321,21 @@ impl TextView {
         ghost.setFont(Some(&style::font(13.0, 400, false)));
         let ghost: Retained<NSTextField> = ghost.into_super();
         let ears: Rc<Ears> = Default::default();
-        let v = TextView(View::new(Self::KIND, Writing {
-            view: view.clone(), scroll: scroll.clone(), ears: ears.clone(), least: Cell::new(least as f64), most: Cell::new(most as f64), ghost: ghost.clone(),
-        }));
+        let v = TextView(View::new(
+            Self::KIND,
+            Writing {
+                view: view.clone(),
+                scroll: scroll.clone(),
+                ears: ears.clone(),
+                least: Cell::new(least as f64),
+                most: Cell::new(most as f64),
+                ghost: ghost.clone(),
+            },
+        ));
         v.ns().addSubview(&scroll);
         v.ns().addSubview(&ghost);
         let l = Listener::new(ears.clone());
-        unsafe { view.setDelegate(Some(ProtocolObject::from_ref(&*l))) };
+        view.setDelegate(Some(ProtocolObject::from_ref(&*l)));
         v.keep(l);
         let weak = v.downgrade();
         ears.changed.borrow_mut().push(Rc::new(move || {
@@ -1949,7 +2364,9 @@ impl TextView {
     }
     pub fn set_placeholder(&self, words: &str) {
         self.body().ghost.setStringValue(&ns(words));
-        self.body().view.setAccessibilityPlaceholderValue(Some(&ns(words)));
+        self.body()
+            .view
+            .setAccessibilityPlaceholderValue(Some(&ns(words)));
     }
     pub fn call(&self, words: &str) {
         self.set_name(words);
@@ -1957,18 +2374,17 @@ impl TextView {
     }
     /// For code, which runs that way in every language.
     pub fn left_to_right(&self) {
-        self.body().view.setBaseWritingDirection(NSWritingDirection::LeftToRight);
+        self.body()
+            .view
+            .setBaseWritingDirection(NSWritingDirection::LeftToRight);
     }
     pub fn set_editable(&self, on: bool) {
         self.body().view.setEditable(on);
     }
     pub fn set_monospace(&self) {
-        self.body().view.setFont(Some(&style::font(12.0, 400, true)));
-    }
-    pub fn set_heights(&self, least: i32, most: i32) {
-        self.body().least.set(least as f64);
-        self.body().most.set(most as f64);
-        self.resize();
+        self.body()
+            .view
+            .setFont(Some(&style::font(12.0, 400, true)));
     }
     pub fn on_change(&self, act: impl Fn(String) + 'static) {
         let own = self.downgrade();
@@ -1986,17 +2402,14 @@ impl TextView {
     }
     pub fn is_typing(&self) -> bool {
         let own = self.control();
-        own.window().and_then(|w| w.firstResponder()).is_some_and(|r| r.downcast_ref::<NSTextView>().is_some_and(|t| *t == *own))
+        own.window()
+            .and_then(|w| w.firstResponder())
+            .is_some_and(|r| r.downcast_ref::<NSTextView>().is_some_and(|t| *t == *own))
     }
     pub fn focus(&self) {
         if let Some(w) = self.ns().window() {
             w.makeFirstResponder(Some(&self.body().view));
         }
-    }
-    pub fn go_to_end(&self) {
-        let n = self.body().view.string().length();
-        self.body().view.setSelectedRange(NSRange::new(n, 0));
-        self.body().view.scrollRangeToVisible(NSRange::new(n, 0));
     }
 }
 
@@ -2015,7 +2428,8 @@ impl Layout for Picking {
         self.menu.intrinsicContentSize().height.ceil().max(20.0)
     }
     fn place(&self, _: &View, at: Area) {
-        self.menu.setFrame(self.menu.frameForAlignmentRect(frame(at)));
+        self.menu
+            .setFrame(self.menu.frameForAlignmentRect(frame(at)));
     }
 }
 impl DropDown {
@@ -2030,7 +2444,13 @@ impl DropDown {
             }
         }
         let ears: Rc<Ears> = Default::default();
-        let d = DropDown(View::new(Self::KIND, Picking { menu: menu.clone(), ears: ears.clone() }));
+        let d = DropDown(View::new(
+            Self::KIND,
+            Picking {
+                menu: menu.clone(),
+                ears: ears.clone(),
+            },
+        ));
         d.ns().addSubview(&menu);
         listen(&d, &menu, &ears);
         d
@@ -2040,20 +2460,28 @@ impl DropDown {
         usize::try_from(self.how::<Picking>().menu.indexOfSelectedItem()).ok()
     }
     pub fn set_selected(&self, at: Option<usize>) {
-        self.how::<Picking>().menu.selectItemAtIndex(at.map_or(-1, |i| i as isize));
+        self.how::<Picking>()
+            .menu
+            .selectItemAtIndex(at.map_or(-1, |i| i as isize));
         self.resize();
     }
     pub fn call(&self, words: &str) {
         self.set_name(words);
-        self.how::<Picking>().menu.setAccessibilityLabel(Some(&ns(words)));
+        self.how::<Picking>()
+            .menu
+            .setAccessibilityLabel(Some(&ns(words)));
     }
     pub fn connect_selected_notify(&self, act: impl Fn(&Self) + 'static) {
         let own = self.downgrade();
-        self.how::<Picking>().ears.pressed.borrow_mut().push(Rc::new(move || {
-            if let Some(own) = own.upgrade() {
-                act(&own);
-            }
-        }));
+        self.how::<Picking>()
+            .ears
+            .pressed
+            .borrow_mut()
+            .push(Rc::new(move || {
+                if let Some(own) = own.upgrade() {
+                    act(&own);
+                }
+            }));
     }
 }
 
@@ -2071,8 +2499,10 @@ impl Layout for Counting {
         26.0
     }
     fn place(&self, _: &View, at: Area) {
-        self.entry.allocate(area(at.x, at.y + 2.0, at.w - 20.0, 22.0));
-        self.step.setFrame(frame(area(at.x + at.w - 17.0, at.y - 1.0, 17.0, 28.0)));
+        self.entry
+            .allocate(area(at.x, at.y + 2.0, at.w - 20.0, 22.0));
+        self.step
+            .setFrame(frame(area(at.x + at.w - 17.0, at.y - 1.0, 17.0, 28.0)));
     }
 }
 impl SpinButton {
@@ -2084,7 +2514,13 @@ impl SpinButton {
         step.setValueWraps(false);
         let entry = Entry::new();
         entry.set_width_chars(5);
-        let s = SpinButton(View::new(Self::KIND, Counting { entry: entry.clone(), step: step.clone() }));
+        let s = SpinButton(View::new(
+            Self::KIND,
+            Counting {
+                entry: entry.clone(),
+                step: step.clone(),
+            },
+        ));
         s.add(&entry);
         s.ns().addSubview(&step);
         let ears: Rc<Ears> = Default::default();
@@ -2112,15 +2548,9 @@ impl SpinButton {
         self.how::<Counting>().step.doubleValue()
     }
     pub fn set_value(&self, n: f64) {
-        self.how::<Counting>().entry.set_text(&(n as i64).to_string());
-    }
-    pub fn connect_value_changed(&self, act: impl Fn(&Self) + 'static) {
-        let own = self.downgrade();
-        self.how::<Counting>().entry.connect_changed(move |_| {
-            if let Some(own) = own.upgrade() {
-                act(&own);
-            }
-        });
+        self.how::<Counting>()
+            .entry
+            .set_text(&(n as i64).to_string());
     }
 }
 
@@ -2139,7 +2569,11 @@ impl Layout for Turning {
 fn wheel(size: f64) -> Retained<NSProgressIndicator> {
     let w = NSProgressIndicator::new(mtm());
     w.setStyle(NSProgressIndicatorStyle::Spinning);
-    w.setControlSize(if size > 20.0 { NSControlSize::Regular } else { NSControlSize::Small });
+    w.setControlSize(if size > 20.0 {
+        NSControlSize::Regular
+    } else {
+        NSControlSize::Small
+    });
     w.setIndeterminate(true);
     w.setFrame(frame(area(0.0, 0.0, size, size)));
     unsafe { w.startAnimation(None) };
@@ -2155,12 +2589,6 @@ impl Spinner {
         s
     }
     pub fn start(&self) {}
-    pub fn set_large(&self) {
-        let t: &Turning = self.how();
-        t.0.setControlSize(NSControlSize::Regular);
-        t.1.set(32.0);
-        self.resize();
-    }
 }
 
 struct Thin(bool);
@@ -2179,7 +2607,11 @@ impl Separator {
         s.set_draw(|v, w, h| {
             style::Ink(style::Hue::Edge, 1.0).color().setFill();
             let down = v.how::<Thin>().0;
-            NSBezierPath::fillRect(frame(if down { area(0.0, 0.0, 1.0, h) } else { area(0.0, 0.0, w, 1.0) }));
+            NSBezierPath::fillRect(frame(if down {
+                area(0.0, 0.0, 1.0, h)
+            } else {
+                area(0.0, 0.0, w, 1.0)
+            }));
         });
         s
     }
@@ -2211,16 +2643,33 @@ impl Layout for Listing {
 }
 impl Rows {
     pub fn new(gap: i32) -> Self {
-        let line = Line { down: Cell::new(true), gap: Cell::new(gap as f64), even: Cell::new(false) };
-        let r = Rows(View::new(Self::KIND, Listing { line, now: Default::default(), opened: Default::default() }));
+        let line = Line {
+            down: Cell::new(true),
+            gap: Cell::new(gap as f64),
+            even: Cell::new(false),
+        };
+        let r = Rows(View::new(
+            Self::KIND,
+            Listing {
+                line,
+                now: Default::default(),
+                opened: Default::default(),
+            },
+        ));
         let own = r.downgrade();
         r.on_key(move |k, m: Mods| {
             let Some(r) = own.upgrade() else { return false };
             if m.command || m.option || m.control {
                 return false;
             }
-            let all: Vec<View> = r.shown_kids().into_iter().filter(|k| k.has_class("line")).collect();
-            let at = r.selected_row().and_then(|n| all.iter().position(|k| *k == n));
+            let all: Vec<View> = r
+                .shown_kids()
+                .into_iter()
+                .filter(|k| k.has_class("line"))
+                .collect();
+            let at = r
+                .selected_row()
+                .and_then(|n| all.iter().position(|k| *k == n));
             let to = match (k, at) {
                 (Key::Down, None) | (Key::Home, _) => Some(0),
                 (Key::Down, Some(i)) => Some(i + 1),
@@ -2263,7 +2712,11 @@ impl Rows {
         }
     }
     pub fn selected_row(&self) -> Option<View> {
-        self.how::<Listing>().now.borrow().clone().filter(|v| v.parent().is_some())
+        self.how::<Listing>()
+            .now
+            .borrow()
+            .clone()
+            .filter(|v| v.parent().is_some())
     }
     /// Shows it as picked without opening it.
     pub fn select_row(&self, row: Option<&View>) {
@@ -2318,21 +2771,19 @@ impl Segments {
             control.setLabel_forSegment(&ns(w), i as isize);
         }
         let ears: Rc<Ears> = Default::default();
-        let v = View::new(Self::KIND, Parts { control: control.clone(), ears: ears.clone() });
+        let v = View::new(
+            Self::KIND,
+            Parts {
+                control: control.clone(),
+                ears: ears.clone(),
+            },
+        );
         v.ns().addSubview(&control);
         listen(&v, &control, &ears);
         Segments(v)
     }
     pub fn control(&self) -> Retained<NSSegmentedControl> {
         self.how::<Parts>().control.clone()
-    }
-    pub fn set_label(&self, at: usize, words: &str) {
-        self.control().setLabel_forSegment(&ns(words), at as isize);
-        self.resize();
-    }
-    pub fn set_icon(&self, at: usize, name: &str) {
-        self.control().setImage_forSegment(symbol(name, 12.0, 400).as_deref(), at as isize);
-        self.resize();
     }
     pub fn selected(&self) -> usize {
         self.control().selectedSegment().max(0) as usize
@@ -2343,10 +2794,14 @@ impl Segments {
     }
     pub fn on_pick(&self, act: impl Fn(usize) + 'static) {
         let own = self.downgrade();
-        self.how::<Parts>().ears.pressed.borrow_mut().push(Rc::new(move || {
-            if let Some(s) = own.upgrade() {
-                act(s.selected());
-            }
-        }));
+        self.how::<Parts>()
+            .ears
+            .pressed
+            .borrow_mut()
+            .push(Rc::new(move || {
+                if let Some(s) = own.upgrade() {
+                    act(s.selected());
+                }
+            }));
     }
 }

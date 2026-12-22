@@ -4,12 +4,12 @@ use super::kit::{self, LabelExt};
 use super::run::later;
 use super::style::mtm;
 use super::view::{Align, Part, View, area, frame};
-use super::widgets::{Button, Label, Overlay, Scroller, Stack, ns, symbol};
+use super::widgets::{Label, Overlay, Scroller, Stack, ns, symbol};
 use crate::{col, tr};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2::{ClassType, DefinedClass, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
 use objc2_foundation::*;
 use std::cell::{Cell, RefCell};
@@ -99,8 +99,16 @@ impl Dialog {
         window.setContentView(Some(root.ns()));
         window.setAutorecalculatesKeyViewLoop(true);
         let d = Dialog(Rc::new(Inner {
-            window, root, body, title, width: Cell::new(480.0), height: Cell::new(0.0), can_close: Cell::new(true), closed: Default::default(),
-            refused: Default::default(), open: Cell::new(false),
+            window,
+            root,
+            body,
+            title,
+            width: Cell::new(480.0),
+            height: Cell::new(0.0),
+            can_close: Cell::new(true),
+            closed: Default::default(),
+            refused: Default::default(),
+            open: Cell::new(false),
         }));
         *d.0.window.ivars().borrow_mut() = Rc::downgrade(&d.0);
         // As tall as what is in it, also when that changes.
@@ -143,15 +151,15 @@ impl Dialog {
     pub fn connect_closed(&self, act: impl Fn() + 'static) {
         self.0.closed.borrow_mut().push(Rc::new(act));
     }
-    /// It was asked to close while it may not.
-    pub fn connect_close_attempt(&self, act: impl Fn() + 'static) {
-        self.0.refused.borrow_mut().push(Rc::new(act));
-    }
     fn size(&self) -> NSSize {
         let room = crate::app::app().window.frame().size;
         let w = self.0.width.get().min(room.width - 40.0).max(280.0);
         let most = (room.height - 90.0).max(240.0);
-        let h = if self.0.height.get() > 0.0 { self.0.height.get() } else { self.0.body.height_at(w) };
+        let h = if self.0.height.get() > 0.0 {
+            self.0.height.get()
+        } else {
+            self.0.body.height_at(w)
+        };
         NSSize::new(w, h.min(most))
     }
     fn fit(&self) {
@@ -162,7 +170,11 @@ impl Dialog {
         }
         // The upper edge stays where it hangs.
         let mut r = self.0.window.frame();
-        let new = self.0.window.frameRectForContentRect(NSRect::new(NSPoint::ZERO, size)).size;
+        let new = self
+            .0
+            .window
+            .frameRectForContentRect(NSRect::new(NSPoint::ZERO, size))
+            .size;
         r.origin.y += r.size.height - new.height;
         r.size = new;
         self.0.window.setFrame_display(r, true);
@@ -176,9 +188,6 @@ impl Dialog {
         top_window().beginSheet_completionHandler(&self.0.window, None);
         // Kept until it is closed.
         SHEETS.with(|s| s.borrow_mut().push(self.clone()));
-    }
-    pub fn is_open(&self) -> bool {
-        self.0.open.get()
     }
     pub fn close(&self) -> bool {
         if self.0.can_close.get() {
@@ -222,7 +231,6 @@ pub struct Panel {
     pub dialog: Dialog,
     pub body: Stack,
     pub buttons: super::widgets::Flow,
-    done: Button,
 }
 impl Panel {
     pub fn new(title: &str, width: i32) -> Self {
@@ -246,14 +254,14 @@ impl Panel {
         dialog.set_title(title);
         dialog.set_content_width(width);
         dialog.set_child(&col![0; s, kit::separator(), &buttons]);
-        Panel { dialog, body, buttons, done }
+        Panel {
+            dialog,
+            body,
+            buttons,
+        }
     }
     pub fn button(&self, b: &impl Part) {
         self.buttons.append(b);
-    }
-    /// What the closing button says when there is something it would throw away.
-    pub fn say_done(&self, words: &str) {
-        self.done.set_label(words);
     }
     pub fn close(&self) {
         self.dialog.force_close();
@@ -281,10 +289,19 @@ impl Question {
         let alert = NSAlert::new(mtm());
         alert.setMessageText(&ns(title));
         alert.setInformativeText(&ns(text));
-        Question { alert, answers: Default::default(), off: Default::default(), fields, root: Default::default(), sure: Rc::new(Cell::new(true)) }
+        Question {
+            alert,
+            answers: Default::default(),
+            off: Default::default(),
+            fields,
+            root: Default::default(),
+            sure: Rc::new(Cell::new(true)),
+        }
     }
     pub fn answer(self, id: &str, words: &str, main: bool) -> Self {
-        self.answers.borrow_mut().push((id.into(), words.into(), main));
+        self.answers
+            .borrow_mut()
+            .push((id.into(), words.into(), main));
         self
     }
     /// Return does nothing until the person has looked: the main answer is only clicked.
@@ -328,7 +345,9 @@ impl Question {
             let place = {
                 let (alert, own, f) = (self.alert.clone(), root.downgrade(), f.downgrade());
                 move || {
-                    let (Some(root), Some(f)) = (own.upgrade(), f.upgrade()) else { return };
+                    let (Some(root), Some(f)) = (own.upgrade(), f.upgrade()) else {
+                        return;
+                    };
                     let h = f.height_at(ASKED).min(460.0);
                     if (root.ns().frame().size.height - h).abs() >= 1.0 {
                         root.ns().setFrame(frame(area(0.0, 0.0, ASKED, h)));
@@ -350,20 +369,21 @@ impl Question {
             }
         });
         OPEN.with(|o| o.set(o.get() + 1));
-        self.alert.beginSheetModalForWindow_completionHandler(&top_window(), Some(&answered));
+        self.alert
+            .beginSheetModalForWindow_completionHandler(&top_window(), Some(&answered));
         if let Some(f) = self.root.borrow().as_ref() {
             focus_first(f);
         }
         let r = waiting.await.unwrap_or(NSAlertFirstButtonReturn);
         OPEN.with(|o| o.set(o.get() - 1));
         self.root.borrow_mut().take();
-        usize::try_from(r - NSAlertFirstButtonReturn).ok().and_then(|i| order.get(i)).map_or("no".into(), |o| o.0.clone())
+        usize::try_from(r - NSAlertFirstButtonReturn)
+            .ok()
+            .and_then(|i| order.get(i))
+            .map_or("no".into(), |o| o.0.clone())
     }
 }
 thread_local!(static OPEN: Cell<i32> = const { Cell::new(0) });
-pub fn asking() -> bool {
-    OPEN.with(Cell::get) > 0
-}
 /// The keyboard goes to the first thing that is typed in.
 pub fn focus_first(v: &View) -> bool {
     v.kids().iter().any(|k| {
@@ -426,9 +446,21 @@ impl Popover {
         let own = NSPopover::new(mtm());
         own.setBehavior(NSPopoverBehavior::Transient);
         own.setAnimates(kit::motion());
-        let watcher: Retained<Watcher> = unsafe { msg_send![super(Watcher::alloc(mtm()).set_ivars(Default::default())), init] };
-        unsafe { own.setDelegate(Some(ProtocolObject::from_ref(&*watcher))) };
-        let b = Rc::new(Bubble { own, root: Default::default(), closed: Default::default(), _watcher: watcher, width: Cell::new(0.0), most: Cell::new(560.0) });
+        let watcher: Retained<Watcher> = unsafe {
+            msg_send![
+                super(Watcher::alloc(mtm()).set_ivars(Default::default())),
+                init
+            ]
+        };
+        own.setDelegate(Some(ProtocolObject::from_ref(&*watcher)));
+        let b = Rc::new(Bubble {
+            own,
+            root: Default::default(),
+            closed: Default::default(),
+            _watcher: watcher,
+            width: Cell::new(0.0),
+            most: Cell::new(560.0),
+        });
         *b._watcher.ivars().borrow_mut() = Rc::downgrade(&b);
         Popover(b)
     }
@@ -437,7 +469,9 @@ impl Popover {
     }
     /// Stays while the person does something else, until it is closed.
     pub fn set_stays(&self) {
-        self.0.own.setBehavior(NSPopoverBehavior::ApplicationDefined);
+        self.0
+            .own
+            .setBehavior(NSPopoverBehavior::ApplicationDefined);
     }
     pub fn set_width_request(&self, w: i32) {
         self.0.width.set(w as f64);
@@ -470,10 +504,16 @@ impl Popover {
         self.fit();
     }
     fn fit(&self) {
-        let Some(root) = self.0.root.borrow().clone() else { return };
+        let Some(root) = self.0.root.borrow().clone() else {
+            return;
+        };
         let Some(s) = root.first_child() else { return };
         let asked = self.0.width.get();
-        let w = if asked > 0.0 { asked } else { s.widths().1.clamp(120.0, 460.0) };
+        let w = if asked > 0.0 {
+            asked
+        } else {
+            s.widths().1.clamp(120.0, 460.0)
+        };
         let size = NSSize::new(w, s.height_at(w).min(self.0.most.get()));
         if self.0.own.contentSize() != size {
             self.0.own.setContentSize(size);
@@ -484,7 +524,9 @@ impl Popover {
         if v.window().is_none() {
             return;
         }
-        self.0.own.showRelativeToRect_ofView_preferredEdge(v.bounds(), v, NSRectEdge::MaxY);
+        self.0
+            .own
+            .showRelativeToRect_ofView_preferredEdge(v.bounds(), v, NSRectEdge::MaxY);
         // Kept while it is shown.
         let keep = Cell::new(Some(self.clone()));
         self.connect_closed(move || drop(keep.take()));
@@ -495,12 +537,20 @@ impl Popover {
         if v.window().is_none() {
             return;
         }
-        self.0.own.showRelativeToRect_ofView_preferredEdge(frame(area(at.0, at.1, 1.0, 1.0)), v, NSRectEdge::MaxY);
+        self.0.own.showRelativeToRect_ofView_preferredEdge(
+            frame(area(at.0, at.1, 1.0, 1.0)),
+            v,
+            NSRectEdge::MaxY,
+        );
         let keep = Cell::new(Some(self.clone()));
         self.connect_closed(move || drop(keep.take()));
     }
     pub fn popup_at(&self, ns_view: &NSView) {
-        self.0.own.showRelativeToRect_ofView_preferredEdge(ns_view.bounds(), ns_view, NSRectEdge::MinY);
+        self.0.own.showRelativeToRect_ofView_preferredEdge(
+            ns_view.bounds(),
+            ns_view,
+            NSRectEdge::MinY,
+        );
     }
     pub fn popdown(&self) {
         if self.is_visible() {
@@ -518,32 +568,70 @@ impl Popover {
 // ---------------------------------------------------------------- menus
 
 pub enum Entry {
-    Item { icon: &'static str, text: String, tip: String, on: bool, act: Rc<dyn Fn()> },
+    Item {
+        icon: &'static str,
+        text: String,
+        tip: String,
+        on: bool,
+        act: Rc<dyn Fn()>,
+    },
     /// The keys that do the same, shown at the end of the line above.
     Keys(&'static str),
-    Heading(String),
     Line,
-    More { text: String, items: Vec<Entry> },
+    More {
+        text: String,
+        items: Vec<Entry>,
+    },
 }
 /// In place of a picture: this one is the one in use.
 pub const CHECK: &str = "checkmark";
 impl Entry {
     pub fn with_tip(self, words: &str) -> Entry {
         match self {
-            Entry::Item { icon, text, on, act, .. } => Entry::Item { icon, text, tip: words.into(), on, act },
+            Entry::Item {
+                icon,
+                text,
+                on,
+                act,
+                ..
+            } => Entry::Item {
+                icon,
+                text,
+                tip: words.into(),
+                on,
+                act,
+            },
             other => other,
         }
     }
     /// Shown, but only for use while it can be.
     pub fn when(self, can: bool) -> Entry {
         match self {
-            Entry::Item { icon, text, tip, act, .. } => Entry::Item { icon, text, tip, on: can, act },
+            Entry::Item {
+                icon,
+                text,
+                tip,
+                act,
+                ..
+            } => Entry::Item {
+                icon,
+                text,
+                tip,
+                on: can,
+                act,
+            },
             other => other,
         }
     }
 }
 pub fn item(icon: &'static str, words: impl Into<String>, act: impl Fn() + 'static) -> Entry {
-    Entry::Item { icon, text: words.into(), tip: String::new(), on: true, act: Rc::new(act) }
+    Entry::Item {
+        icon,
+        text: words.into(),
+        tip: String::new(),
+        on: true,
+        act: Rc::new(act),
+    }
 }
 define_class!(
     #[unsafe(super(NSObject))]
@@ -575,7 +663,12 @@ pub fn keys(words: &str) -> Option<(String, NSEventModifierFlags)> {
     }
     let key = match last {
         "Enter" => "\r".to_owned(),
-        "F1" => return Some(("/".into(), NSEventModifierFlags::Command | NSEventModifierFlags::Shift)),
+        "F1" => {
+            return Some((
+                "/".into(),
+                NSEventModifierFlags::Command | NSEventModifierFlags::Shift,
+            ));
+        }
         "F5" => return Some(("r".into(), NSEventModifierFlags::Command)),
         k if k.chars().count() == 1 => k.to_lowercase(),
         _ => return None,
@@ -588,21 +681,17 @@ pub fn menu_of(entries: Vec<Entry>) -> Retained<NSMenu> {
     add_to(&m, entries);
     m
 }
-fn heading(words: &str) -> Retained<NSMenuItem> {
-    // Said this way since macOS 14.
-    if NSMenuItem::class().responds_to(sel!(sectionHeaderWithTitle:)) {
-        return NSMenuItem::sectionHeaderWithTitle(&ns(words), mtm());
-    }
-    let i = NSMenuItem::new(mtm());
-    i.setTitle(&ns(words));
-    i.setEnabled(false);
-    i
-}
 pub fn add_to(m: &NSMenu, entries: Vec<Entry>) {
     let mut last: Option<Retained<NSMenuItem>> = None;
     for e in entries {
         match e {
-            Entry::Item { icon, text, tip, on, act } => {
+            Entry::Item {
+                icon,
+                text,
+                tip,
+                on,
+                act,
+            } => {
                 let i = line(&text, act);
                 i.setEnabled(on);
                 if icon == CHECK {
@@ -622,7 +711,6 @@ pub fn add_to(m: &NSMenu, entries: Vec<Entry>) {
                     i.setKeyEquivalentModifierMask(held);
                 }
             }
-            Entry::Heading(words) => m.addItem(&heading(&words)),
             Entry::Line => m.addItem(&NSMenuItem::separatorItem(mtm())),
             Entry::More { text, items } => {
                 let i = NSMenuItem::new(mtm());
@@ -651,13 +739,17 @@ define_class!(
     }
 );
 /// A menu whose lines are worked out each time it opens. The filler has to be kept as long as the menu.
-pub fn live_menu(title: &str, fill: impl Fn() -> Vec<Entry> + 'static) -> (Retained<NSMenu>, Retained<Filler>) {
-    let f: Retained<Filler> = unsafe { msg_send![super(Filler::alloc(mtm()).set_ivars(Box::new(fill))), init] };
+pub fn live_menu(
+    title: &str,
+    fill: impl Fn() -> Vec<Entry> + 'static,
+) -> (Retained<NSMenu>, Retained<Filler>) {
+    let f: Retained<Filler> =
+        unsafe { msg_send![super(Filler::alloc(mtm()).set_ivars(Box::new(fill))), init] };
     let m = NSMenu::new(mtm());
     m.setTitle(&ns(title));
     m.setAutoenablesItems(false);
     // SAFETY: the caller keeps the filler.
-    unsafe { m.setDelegate(Some(ProtocolObject::from_ref(&*f))) };
+    m.setDelegate(Some(ProtocolObject::from_ref(&*f)));
     (m, f)
 }
 
@@ -677,8 +769,12 @@ impl Default for Hints {
 impl Hints {
     pub fn new() -> Self {
         let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
-            NSPanel::alloc(mtm()), frame(area(0.0, 0.0, 320.0, 100.0)),
-            NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel, NSBackingStoreType::Buffered, true);
+            NSPanel::alloc(mtm()),
+            frame(area(0.0, 0.0, 320.0, 100.0)),
+            NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
+            NSBackingStoreType::Buffered,
+            true,
+        );
         // SAFETY: it is kept here.
         unsafe { panel.setReleasedWhenClosed(false) };
         panel.setOpaque(false);
@@ -695,7 +791,10 @@ impl Hints {
             l.setCornerRadius(10.0);
             l.setMasksToBounds(true);
         }
-        root.ns().setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
+        root.ns().setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable
+                | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
         root.ns().setFrame(back.bounds());
         back.addSubview(root.ns());
         panel.setContentView(Some(&back));
@@ -709,7 +808,10 @@ impl Hints {
         let width = r.size.width.max(least);
         let height = self.root.height_at(width).min(420.0);
         let x = r.origin.x + r.size.width - width;
-        self.panel.setFrame_display(frame(area(x, r.origin.y - height - 4.0, width, height)), true);
+        self.panel.setFrame_display(
+            frame(area(x, r.origin.y - height - 4.0, width, height)),
+            true,
+        );
         self.root.settle();
         if !self.is_shown() {
             // SAFETY: it is taken off again when it is hidden.
@@ -746,6 +848,10 @@ pub fn menu(on: &impl Part, at: Option<(f64, f64)>, entries: Vec<Entry>) {
     // A menu goes on until something is picked, so it is not opened in the middle of something else.
     later(move || {
         let (x, y) = at.unwrap_or((0.0, v.height_now() + 4.0));
-        menu_of(entries).popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(x, y), Some(v.ns()));
+        menu_of(entries).popUpMenuPositioningItem_atLocation_inView(
+            None,
+            NSPoint::new(x, y),
+            Some(v.ns()),
+        );
     });
 }

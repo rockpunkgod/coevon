@@ -8,9 +8,9 @@ use crate::ui::forms::{self, Bounds, Limits, banner};
 use crate::ui::keyed::{Item, Keyed, item};
 use crate::ui::kit::{self, LabelExt, go};
 use crate::ui::tags::{Tag, Tags};
-use crate::{col, row, tr, version, wrap};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, tr, version, wrap};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -52,9 +52,20 @@ fn now() -> Option<ReviewState> {
 fn own() -> Rc<Review> {
     app().pages().todo.review.clone()
 }
-fn set_role(role: &str, field: &'static str, value: String) -> impl std::future::Future<Output = bool> + 'static {
+fn set_role(
+    role: &str,
+    field: &'static str,
+    value: String,
+) -> impl std::future::Future<Output = bool> + 'static {
     let role = role.to_owned();
-    async move { app().ask("setRole", json!({ "role": role, "field": field, "value": value })).await }
+    async move {
+        app()
+            .ask(
+                "setRole",
+                json!({ "role": role, "field": field, "value": value }),
+            )
+            .await
+    }
 }
 
 impl Review {
@@ -64,13 +75,25 @@ impl Review {
         let body = kit::page_body(&col![24; &content.root, &roles.root], 1200);
         let root = col![0; &head.root, body];
         Rc::new(Review {
-            root: root.upcast(), head, content, roles, strips: Default::default(), limits: Default::default(), said: Default::default(),
-            checked: Default::default(), turn: Cell::new(0), checking: Cell::new(false),
+            root: root.upcast(),
+            head,
+            content,
+            roles,
+            strips: Default::default(),
+            limits: Default::default(),
+            said: Default::default(),
+            checked: Default::default(),
+            turn: Cell::new(0),
+            checking: Cell::new(false),
         })
     }
     pub fn toggle(&self, index: usize) -> bool {
         let strips = self.strips.borrow();
-        let held = strips.values().find(|s| s.root.has_focus()).or_else(|| strips.values().next()).cloned();
+        let held = strips
+            .values()
+            .find(|s| s.root.has_focus())
+            .or_else(|| strips.values().next())
+            .cloned();
         drop(strips);
         held.is_some_and(|s| s.toggle(index))
     }
@@ -89,23 +112,48 @@ impl Review {
         };
         self.auto_check(&r);
         self.show_head(&r);
-        self.strips.borrow_mut().retain(|id, _| r.roles.iter().any(|x| x.id == *id));
+        self.strips
+            .borrow_mut()
+            .retain(|id, _| r.roles.iter().any(|x| x.id == *id));
 
         let mut cards: Vec<Item> = Vec::new();
         let own = r.clone();
-        cards.push(item("state", version!(r.trial, r.revision, r.ready, r.busy, r.passed, r.problems, r.results), move || status(&own)));
-        let (own, files) = (r.clone(), r.roles.iter().map(|x| &x.files).collect::<Vec<_>>());
-        cards.push(item("entries", version!(r.trial_groups, r.entries, r.base, r.branch, files), move || entries(&own)));
+        cards.push(item(
+            "state",
+            version!(
+                r.trial, r.revision, r.ready, r.busy, r.passed, r.problems, r.results
+            ),
+            move || status(&own),
+        ));
+        let (own, files) = (
+            r.clone(),
+            r.roles.iter().map(|x| &x.files).collect::<Vec<_>>(),
+        );
+        cards.push(item(
+            "entries",
+            version!(r.trial_groups, r.entries, r.base, r.branch, files),
+            move || entries(&own),
+        ));
         let own = r.clone();
-        cards.push(item("limits", version!(r.trial), move || self::own().limits_card(&own)));
+        cards.push(item("limits", version!(r.trial), move || {
+            self::own().limits_card(&own)
+        }));
         self.content.show(cards);
 
-        self.roles.show(r.roles.iter().map(|x| {
-            let known = (r.models.get(&x.setting.provider), r.models.get(&x.setting.review_agent));
-            let (own, r) = (x.clone(), r.clone());
-            let version = version!(r.trial, x.name, x.setting, x.limits, x.steps, known);
-            item(x.id.clone(), version, move || role(&own, &r))
-        }).collect());
+        self.roles.show(
+            r.roles
+                .iter()
+                .map(|x| {
+                    let known = (
+                        r.models.get(&x.setting.provider),
+                        r.models.get(&x.setting.review_agent),
+                    );
+                    let (own, r) = (x.clone(), r.clone());
+                    let version = version!(r.trial, x.name, x.setting, x.limits, x.steps, known);
+                    item(x.id.clone(), version, move || role(&own, &r))
+                })
+                .collect(),
+        );
         for x in &r.roles {
             let strip = self.strips.borrow().get(&x.id).cloned();
             if let Some(s) = strip {
@@ -118,7 +166,16 @@ impl Review {
 
     fn show_head(&self, r: &ReviewState) {
         let (trial, busy) = (r.trial, r.busy || self.checking.get());
-        let sub = if trial { tr!("guide-copy") } else { tr!("review-branch", count = r.entries.len(), count2 = r.roles.len(), branch = r.branch.as_str()) };
+        let sub = if trial {
+            tr!("guide-copy")
+        } else {
+            tr!(
+                "review-branch",
+                count = r.entries.len(),
+                count2 = r.roles.len(),
+                branch = r.branch.as_str()
+            )
+        };
         let failed = !r.problems.is_empty();
         let (ready, passed) = (r.ready, r.passed);
         self.head.show(vec![item("head", version!(trial, sub, busy, ready, passed, failed), move || {
@@ -176,7 +233,11 @@ impl Review {
             self.checked.borrow_mut().take();
             return;
         }
-        if r.busy || r.passed || r.revision.is_empty() || self.checked.borrow().as_ref() == Some(&r.revision) {
+        if r.busy
+            || r.passed
+            || r.revision.is_empty()
+            || self.checked.borrow().as_ref() == Some(&r.revision)
+        {
             return;
         }
         *self.checked.borrow_mut() = Some(r.revision.clone());
@@ -188,7 +249,10 @@ impl Review {
         });
     }
     fn stale(&self, turn: u64, revision: Option<&str>) -> bool {
-        turn != self.turn.get() || now().is_none_or(|r| r.busy || r.passed || !r.ready || revision.is_some_and(|v| r.revision != v))
+        turn != self.turn.get()
+            || now().is_none_or(|r| {
+                r.busy || r.passed || !r.ready || revision.is_some_and(|v| r.revision != v)
+            })
     }
     async fn check(&self, turn: u64, revision: Option<String>) -> bool {
         let mut done = false;
@@ -213,7 +277,10 @@ impl Review {
     // ------------------------------------------------------------ the limits of a round
 
     fn limits_card(&self, r: &ReviewState) -> View {
-        let bounds = r.limits.as_ref().map_or((None, None), |l| (l.actions, l.minutes));
+        let bounds = r
+            .limits
+            .as_ref()
+            .map_or((None, None), |l| (l.actions, l.minutes));
         self.said.set(bounds);
         let limits = Limits::new(bounds);
         limits.on_change(|| {
@@ -227,11 +294,16 @@ impl Review {
         if !r.trial {
             return card.upcast();
         }
-        kit::disclosure(&tr!("review-limits-for-each-round"), move || card.clone().upcast()).upcast()
+        kit::disclosure(&tr!("review-limits-for-each-round"), move || {
+            card.clone().upcast()
+        })
+        .upcast()
     }
     /// Whether the service holds what the boxes say.
     async fn save_limits(&self) -> bool {
-        let Some(wanted) = self.limits.borrow().as_ref().map(Limits::read) else { return true };
+        let Some(wanted) = self.limits.borrow().as_ref().map(Limits::read) else {
+            return true;
+        };
         let before = self.said.replace(wanted);
         if before == wanted {
             return true;
@@ -243,8 +315,16 @@ impl Review {
         ok
     }
     fn sync_limits(&self, r: &ReviewState) {
-        let host = r.limits.as_ref().map_or((None, None), |l| (l.actions, l.minutes));
-        if let Some(l) = self.limits.borrow().as_ref().filter(|l| l.read() == self.said.get() && host != self.said.get()) {
+        let host = r
+            .limits
+            .as_ref()
+            .map_or((None, None), |l| (l.actions, l.minutes));
+        if let Some(l) = self
+            .limits
+            .borrow()
+            .as_ref()
+            .filter(|l| l.read() == self.said.get() && host != self.said.get())
+        {
             self.said.set(host);
             l.set(host);
         }
@@ -255,7 +335,11 @@ impl Review {
                 return false;
             }
             match now() {
-                Some(r) => app().ask("freezeReview", json!({ "revision": r.revision })).await,
+                Some(r) => {
+                    app()
+                        .ask("freezeReview", json!({ "revision": r.revision }))
+                        .await
+                }
                 None => false,
             }
         }
@@ -267,36 +351,82 @@ fn lines(all: Vec<String>) -> View {
 }
 fn status(r: &ReviewState) -> View {
     if r.trial && r.ready && !r.busy && (r.passed || !r.problems.is_empty()) {
-        let blocked: Vec<&ReviewRole> = r.roles.iter()
-            .filter(|x| !r.passed && matches!(x.setting.provider.as_str(), "claude" | "gemini") && x.limits.iter().any(|l| l.tone == "danger"))
+        let blocked: Vec<&ReviewRole> = r
+            .roles
+            .iter()
+            .filter(|x| {
+                !r.passed
+                    && matches!(x.setting.provider.as_str(), "claude" | "gemini")
+                    && x.limits.iter().any(|l| l.tone == "danger")
+            })
             .collect();
         let evidence: Vec<String> = if r.passed {
-            r.results.iter().map(|x| x.detail.as_ref().map_or(x.text.clone(), |d| format!("{}\n{d}", x.text))).collect()
+            r.results
+                .iter()
+                .map(|x| {
+                    x.detail
+                        .as_ref()
+                        .map_or(x.text.clone(), |d| format!("{}\n{d}", x.text))
+                })
+                .collect()
         } else {
             r.problems.clone()
         };
         let more = col![8];
         for x in &blocked {
             let (id, revision) = (x.id.clone(), r.revision.clone());
-            more.append(&kit::secondary_slow("arrow.left.arrow.right", &tr!("guide-switch", role = x.name.as_str()), move || {
-                let (id, revision) = (id.clone(), revision.clone());
-                async move { now().is_some_and(|r| r.trial && !r.busy && r.revision == revision) && set_role(&id, "provider", "codex".into()).await }
-            }));
+            more.append(&kit::secondary_slow(
+                "arrow.left.arrow.right",
+                &tr!("guide-switch", role = x.name.as_str()),
+                move || {
+                    let (id, revision) = (id.clone(), revision.clone());
+                    async move {
+                        now().is_some_and(|r| r.trial && !r.busy && r.revision == revision)
+                            && set_role(&id, "provider", "codex".into()).await
+                    }
+                },
+            ));
         }
-        more.append(&kit::disclosure(&tr!("guide-details"), move || lines(evidence.clone())));
+        more.append(&kit::disclosure(&tr!("guide-details"), move || {
+            lines(evidence.clone())
+        }));
         return if r.passed {
-            banner("success", &tr!("guide-preflight-ok"), "", Some(more.upcast()))
+            banner(
+                "success",
+                &tr!("guide-preflight-ok"),
+                "",
+                Some(more.upcast()),
+            )
         } else {
-            let help = tr!(if blocked.is_empty() { "guide-preflight-help" } else { "guide-switch-help" });
-            banner("danger", &tr!("guide-preflight-failed"), &help, Some(more.upcast()))
+            let help = tr!(if blocked.is_empty() {
+                "guide-preflight-help"
+            } else {
+                "guide-switch-help"
+            });
+            banner(
+                "danger",
+                &tr!("guide-preflight-failed"),
+                &help,
+                Some(more.upcast()),
+            )
         };
     }
     if !r.problems.is_empty() {
         let list = col![4; r.problems.iter().map(|p| kit::text(&format!("• {p}")).selectable()).collect::<Vec<_>>()];
-        return banner("danger", &tr!("review-deal-with-first", count = r.problems.len()), "", Some(list.upcast()));
+        return banner(
+            "danger",
+            &tr!("review-deal-with-first", count = r.problems.len()),
+            "",
+            Some(list.upcast()),
+        );
     }
     if r.busy {
-        return banner("accent", &tr!("review-checking-permissions-on-computer-2"), &tr!("review-step-sends-no-model"), None);
+        return banner(
+            "accent",
+            &tr!("review-checking-permissions-on-computer-2"),
+            &tr!("review-step-sends-no-model"),
+            None,
+        );
     }
     if r.passed {
         let list = (!r.results.is_empty()).then(|| {
@@ -304,17 +434,32 @@ fn status(r: &ReviewState) -> View {
                 let l = kit::hint(&x.text).selectable();
                 kit::tip(&l, x.detail.as_deref().unwrap_or(""));
                 l
-            }).collect::<Vec<_>>()].upcast()
+            }).collect::<Vec<_>>()]
+            .upcast()
         });
-        return banner("success", &tr!("review-permission-check-passed-on"), &tr!("review-freezing-only-creates-separate"), list);
+        return banner(
+            "success",
+            &tr!("review-permission-check-passed-on"),
+            &tr!("review-freezing-only-creates-separate"),
+            list,
+        );
     }
-    banner("accent", &tr!("review-scope-complete"), &tr!("review-checking-permissions-on-computer-3"), None)
+    banner(
+        "accent",
+        &tr!("review-scope-complete"),
+        &tr!("review-checking-permissions-on-computer-3"),
+        None,
+    )
 }
 
 fn entries(r: &ReviewState) -> View {
     let a = app();
     if r.trial {
-        let mut files: Vec<String> = r.roles.iter().flat_map(|x| x.files.iter().cloned()).collect();
+        let mut files: Vec<String> = r
+            .roles
+            .iter()
+            .flat_map(|x| x.files.iter().cloned())
+            .collect();
         files.sort();
         files.dedup();
         let mut notes: Vec<&str> = Vec::new();
@@ -323,10 +468,29 @@ fn entries(r: &ReviewState) -> View {
                 notes.push(&e.note);
             }
         }
-        let names = a.guide().filter(|g| g.doc.revision == r.map_revision).map_or(String::new(), |g| {
-            joined(g.doc.groups.iter().enumerate().filter(|(_, x)| r.trial_groups.contains(&x.id)).map(|(i, _)| g.name(i)))
-        });
-        let details = format!("{}\n{}\n{}", r.branch, r.base, r.entries.iter().map(|e| e.step.as_str()).collect::<Vec<_>>().join("\n"));
+        let names = a
+            .guide()
+            .filter(|g| g.doc.revision == r.map_revision)
+            .map_or(String::new(), |g| {
+                joined(
+                    g.doc
+                        .groups
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, x)| r.trial_groups.contains(&x.id))
+                        .map(|(i, _)| g.name(i)),
+                )
+            });
+        let details = format!(
+            "{}\n{}\n{}",
+            r.branch,
+            r.base,
+            r.entries
+                .iter()
+                .map(|e| e.step.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
         let count = files.len();
         return kit::card(&col![8; kit::strong(&tr!("guide-original")), kit::text(&notes.join("\n")).selectable(),
             (!names.is_empty()).then(|| kit::tone("success", &tr!("guide-allowed", names = names.as_str()))),
@@ -337,7 +501,10 @@ fn entries(r: &ReviewState) -> View {
     let all = col![8; kit::strong(&tr!("review-items-picked"))];
     let d = a.data();
     for e in &r.entries {
-        let title = d.as_ref().and_then(|d| d.step(&e.step)).map_or(e.step.clone(), |s| format!("{} {}", e.step, s.title));
+        let title = d
+            .as_ref()
+            .and_then(|d| d.step(&e.step))
+            .map_or(e.step.clone(), |s| format!("{} {}", e.step, s.title));
         all.append(&col![4; kit::text(&title), (!e.note.is_empty()).then(|| kit::hint(&e.note).selectable())]);
     }
     kit::card(&all).upcast()
@@ -350,11 +517,28 @@ fn role(x: &ReviewRole, r: &ReviewState) -> View {
         "human" | "manual" | "user" | "" => tr!("tasks-you"),
         id => project.as_ref().map_or(id.into(), |p| p.role_name(id)),
     };
-    let duty = kit::duty(&kit::agent_model(&s.provider, &s.model), &job, &kit::agent_model(&s.review_agent, &s.review_model));
+    let duty = kit::duty(
+        &kit::agent_model(&s.provider, &s.model),
+        &job,
+        &kit::agent_model(&s.review_agent, &s.review_model),
+    );
     let all = col![12; wrap![kit::strong(&x.name), kit::hint(&joined(&x.steps))], kit::hint(&duty)];
     for l in &x.limits {
-        let title = tr!(if l.tone == "danger" { "review-agent-can-t-implement" } else { "review-how-review-works" });
-        all.append(&banner(if matches!(l.tone.as_str(), "danger" | "warn") { &l.tone } else { "accent" }, &title, &l.text, None));
+        let title = tr!(if l.tone == "danger" {
+            "review-agent-can-t-implement"
+        } else {
+            "review-how-review-works"
+        });
+        all.append(&banner(
+            if matches!(l.tone.as_str(), "danger" | "warn") {
+                &l.tone
+            } else {
+                "accent"
+            },
+            &title,
+            &l.text,
+            None,
+        ));
     }
     let choose = |label: &str, field: &'static str, value: &str, values: &[&str]| {
         let id = x.id.clone();
@@ -367,9 +551,17 @@ fn role(x: &ReviewRole, r: &ReviewState) -> View {
     };
     let model = |label: &str, field: &'static str, value: &str, agent: &str| {
         let id = x.id.clone();
-        forms::model(label, value, r.models.get(agent).cloned().unwrap_or_default(), move |v| Box::pin(set_role(&id, field, v)))
+        forms::model(
+            label,
+            value,
+            r.models.get(agent).cloned().unwrap_or_default(),
+            move |v| Box::pin(set_role(&id, field, v)),
+        )
     };
-    let mut who: Vec<(String, String)> = project.iter().flat_map(|p| p.roles.iter().map(|(id, n)| (id.clone(), n.clone()))).collect();
+    let mut who: Vec<(String, String)> = project
+        .iter()
+        .flat_map(|p| p.roles.iter().map(|(id, n)| (id.clone(), n.clone())))
+        .collect();
     who.sort();
     who.push(("human".into(), tr!("review-you")));
     let id = x.id.clone();
@@ -390,7 +582,9 @@ fn role(x: &ReviewRole, r: &ReviewState) -> View {
     controls.append(&strip.root);
     own().strips.borrow_mut().insert(x.id.clone(), strip);
     if r.trial {
-        all.append(&kit::disclosure(&tr!("guide-role-details"), move || controls.clone().upcast()));
+        all.append(&kit::disclosure(&tr!("guide-role-details"), move || {
+            controls.clone().upcast()
+        }));
     } else {
         all.append(&controls);
     }
@@ -398,22 +592,61 @@ fn role(x: &ReviewRole, r: &ReviewState) -> View {
 }
 
 fn tags(r: &ReviewState, x: &ReviewRole) -> Vec<Tag> {
-    let candidates = if x.candidates.is_empty() { x.files.clone() } else { x.candidates.clone() };
-    let others: Vec<(String, String)> = r.roles.iter().filter(|o| o.id != x.id).map(|o| (o.id.clone(), o.name.clone())).collect();
+    let candidates = if x.candidates.is_empty() {
+        x.files.clone()
+    } else {
+        x.candidates.clone()
+    };
+    let others: Vec<(String, String)> = r
+        .roles
+        .iter()
+        .filter(|o| o.id != x.id)
+        .map(|o| (o.id.clone(), o.name.clone()))
+        .collect();
     let none = x.files.is_empty();
     let count = format!("{}/{}", x.files.len(), candidates.len());
     let (f, t, d, s) = (x.clone(), x.clone(), x.clone(), x.clone());
     vec![
-        Tag::new("files", "folder", tr!("tasks-allowed-files"), version!(x.files, candidates), move || files(&f, &candidates))
-            .count(if none { "danger" } else { "neutral" }, count).problem(none),
-        Tag::new("tests", "checkmark.seal", tr!("tasks-required-tests"), version!(x.tests), move || tests(&t)).count("neutral", x.tests.len()),
-        Tag::new("depends", "arrow.up.arrow.down", tr!("review-order"), version!(x.depends_on, others), move || depends(&d, &others))
-            .count("neutral", x.depends_on.len()),
-        Tag::new("sent", "paperplane.fill", tr!("review-what-s-sent"), version!(x.setting, x.prompt, x.reviewer), move || sent(&s)),
+        Tag::new(
+            "files",
+            "folder",
+            tr!("tasks-allowed-files"),
+            version!(x.files, candidates),
+            move || files(&f, &candidates),
+        )
+        .count(if none { "danger" } else { "neutral" }, count)
+        .problem(none),
+        Tag::new(
+            "tests",
+            "checkmark.seal",
+            tr!("tasks-required-tests"),
+            version!(x.tests),
+            move || tests(&t),
+        )
+        .count("neutral", x.tests.len()),
+        Tag::new(
+            "depends",
+            "arrow.up.arrow.down",
+            tr!("review-order"),
+            version!(x.depends_on, others),
+            move || depends(&d, &others),
+        )
+        .count("neutral", x.depends_on.len()),
+        Tag::new(
+            "sent",
+            "paperplane.fill",
+            tr!("review-what-s-sent"),
+            version!(x.setting, x.prompt, x.reviewer),
+            move || sent(&s),
+        ),
     ]
 }
 /// A tick that goes back when the service refuses it.
-fn tick(words: &Label, on: bool, ask: impl Fn(bool) -> (&'static str, Value) + 'static) -> CheckButton {
+fn tick(
+    words: &Label,
+    on: bool,
+    ask: impl Fn(bool) -> (&'static str, Value) + 'static,
+) -> CheckButton {
     let c = CheckButton::new();
     c.set_child(Some(words));
     c.set_active(on);
@@ -438,7 +671,9 @@ fn files(x: &ReviewRole, candidates: &[String]) -> View {
     let all = col![4; kit::hint(&tr!("review-role-may-change-only"))];
     for file in candidates {
         let (id, own) = (x.id.clone(), file.clone());
-        all.append(&tick(&kit::mono(file), x.files.contains(file), move |on| ("setScope", json!({ "role": id, "file": own, "on": on }))));
+        all.append(&tick(&kit::mono(file), x.files.contains(file), move |on| {
+            ("setScope", json!({ "role": id, "file": own, "on": on }))
+        }));
     }
     if candidates.is_empty() {
         all.append(&kit::hint(&tr!("review-no-files-pick-go")));
@@ -470,7 +705,16 @@ fn depends(x: &ReviewRole, others: &[(String, String)]) -> View {
     let all = col![4; kit::hint(&tr!("review-once-ticked-role-starts"))];
     for (id, name) in others {
         let (role, stage) = (x.id.clone(), id.clone());
-        all.append(&tick(&kit::text(name), x.depends_on.contains(id), move |on| ("setDependency", json!({ "role": role, "stage": stage, "on": on }))));
+        all.append(&tick(
+            &kit::text(name),
+            x.depends_on.contains(id),
+            move |on| {
+                (
+                    "setDependency",
+                    json!({ "role": role, "stage": stage, "on": on }),
+                )
+            },
+        ));
     }
     all.upcast()
 }
@@ -478,20 +722,28 @@ fn sent(x: &ReviewRole) -> View {
     let s = &x.setting;
     let prompt = x.prompt.clone();
     let all = col![8;
-        kit::strong(&tr!("review-implementation", provider = kit::provider(&s.provider), model = s.model.as_str())),
-        kit::hint(&tr!("review-at-start-gets-work")),
-        kit::disclosure(&tr!("review-see-implementation-prompt-will"), move || {
-            let own = prompt.clone();
-            col![8; kit::ghost("doc.on.doc", &tr!("review-copy-prompt"), move || app().copy_text(&own, &tr!("review-prompt-copied"))),
-                kit::mono(&prompt).selectable()].upcast()
-        })];
+    kit::strong(&tr!("review-implementation", provider = kit::provider(&s.provider), model = s.model.as_str())),
+    kit::hint(&tr!("review-at-start-gets-work")),
+    kit::disclosure(&tr!("review-see-implementation-prompt-will"), move || {
+        let own = prompt.clone();
+        col![8; kit::ghost("doc.on.doc", &tr!("review-copy-prompt"), move || app().copy_text(&own, &tr!("review-prompt-copied"))),
+            kit::mono(&prompt).selectable()].upcast()
+    })];
     if s.review_agent == "manual" {
         all.append(&kit::strong(&tr!("review-review-by-hand")));
         all.append(&kit::hint(&tr!("review-you-look-at-delivery")));
         return all.upcast();
     }
-    all.append(&kit::strong(&tr!("review-review", provider = kit::provider(&s.review_agent), reviewModel = s.review_model.as_str())));
+    all.append(&kit::strong(&tr!(
+        "review-review",
+        provider = kit::provider(&s.review_agent),
+        reviewModel = s.review_model.as_str()
+    )));
     all.append(&kit::hint(&tr!("review-at-review-gets-phase")));
-    all.append(&kit::hint(&tr!(if s.review_agent == "codex" { "review-looks-at-code-directly" } else { "review-sees-only-what-s" })));
+    all.append(&kit::hint(&tr!(if s.review_agent == "codex" {
+        "review-looks-at-code-directly"
+    } else {
+        "review-sees-only-what-s"
+    })));
     all.upcast()
 }

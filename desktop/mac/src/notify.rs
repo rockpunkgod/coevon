@@ -7,7 +7,7 @@ use crate::ui::widgets::ns;
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject};
-use objc2::{define_class, msg_send, AnyThread};
+use objc2::{AnyThread, define_class, msg_send};
 use objc2_app_kit::NSApplication;
 use objc2_foundation::*;
 use objc2_user_notifications::*;
@@ -21,7 +21,12 @@ define_class!(
     unsafe impl NSObjectProtocol for Listener {}
     unsafe impl UNUserNotificationCenterDelegate for Listener {
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
-        fn answered(&self, _: &UNUserNotificationCenter, _: &UNNotificationResponse, done: &DynBlock<dyn Fn()>) {
+        fn answered(
+            &self,
+            _: &UNUserNotificationCenter,
+            _: &UNNotificationResponse,
+            done: &DynBlock<dyn Fn()>,
+        ) {
             later(|| {
                 let a = app();
                 NSApplication::sharedApplication(mtm()).activate();
@@ -56,7 +61,11 @@ pub fn show(title: &str, body: &str) {
     let content = UNMutableNotificationContent::new();
     content.setTitle(&ns(title));
     content.setBody(&ns(body));
-    let note = UNNotificationRequest::requestWithIdentifier_content_trigger(&ns("decisions"), &content, None);
+    let note = UNNotificationRequest::requestWithIdentifier_content_trigger(
+        &ns("decisions"),
+        &content,
+        None,
+    );
     let own = c.clone();
     // Asked for when there is first something to say, not when the program starts.
     let may = RcBlock::new(move |yes: Bool, _: *mut NSError| {
@@ -64,15 +73,22 @@ pub fn show(title: &str, body: &str) {
             own.addNotificationRequest_withCompletionHandler(&note, None);
         }
     });
-    c.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound, &may);
+    c.requestAuthorizationWithOptions_completionHandler(
+        UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+        &may,
+    );
 }
 pub fn withdraw() {
     if let Some(c) = center() {
-        c.removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&[ns("decisions")]));
+        c.removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&[ns(
+            "decisions",
+        )]));
     }
 }
 /// How much waits, on the program's picture in the Dock.
 pub fn badge(n: usize) {
     let words = (n > 0).then(|| ns(&n.to_string()));
-    NSApplication::sharedApplication(mtm()).dockTile().setBadgeLabel(words.as_deref());
+    NSApplication::sharedApplication(mtm())
+        .dockTile()
+        .setBadgeLabel(words.as_deref());
 }

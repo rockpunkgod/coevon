@@ -38,9 +38,16 @@ pub struct Pages {
 impl Pages {
     pub fn new() -> Self {
         Pages {
-            guide: guide::GuidePage::new(), graph: graph::GraphPage::new(), flow: flow::Flow::new(), modules: modules::Modules::new(),
-            todo: todo::Todo::new(), changes: changes::Changes::new(), tasks: tasks::Tasks::new(), team: team::Team::new(),
-            details: details::Details::new(), chat: chat::Chat::new(),
+            guide: guide::GuidePage::new(),
+            graph: graph::GraphPage::new(),
+            flow: flow::Flow::new(),
+            modules: modules::Modules::new(),
+            todo: todo::Todo::new(),
+            changes: changes::Changes::new(),
+            tasks: tasks::Tasks::new(),
+            team: team::Team::new(),
+            details: details::Details::new(),
+            chat: chat::Chat::new(),
         }
     }
     pub fn root(&self, view: &str) -> View {

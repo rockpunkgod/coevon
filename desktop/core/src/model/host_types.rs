@@ -124,7 +124,8 @@ records! {
     StageReviewView { passed: bool, reviewer: String, attempt: i64, evidence: String, snapshot: String }
     ItemStageVerdict { stage: String, role: String, verdict: String, reason: String }
     AcceptanceRow { key: String, text: String, status: String, stages: Vec<ItemStageVerdict> }
-    AcceptanceView { applies: bool, rows: Vec<AcceptanceRow> }
+    AcceptanceView { applies: bool, rows: Vec<AcceptanceRow>, proof: Option<AcceptanceProof> }
+    AcceptanceProof { revision: String, snapshot: String }
     StepsCompare { pending: bool, planned: Vec<String>, touched: Vec<String>, extra: Vec<String> }
     AcceptanceItemView { key: String, text: String, verdict: Option<String>, reason: Option<String> }
     StageView {
@@ -208,7 +209,10 @@ records! {
 
 impl UsageView {
     pub fn line(&self) -> &str {
-        self.short.as_deref().filter(|s| !s.is_empty()).unwrap_or(&self.text)
+        self.short
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&self.text)
     }
 }
 impl ProjectState {
@@ -227,10 +231,17 @@ impl RoleSetting {
 thread_local!(static TITLES: RefCell<HashMap<String, String>> = RefCell::default());
 
 pub fn name_tasks(state: Option<&TasksState>) {
-    let titles = state.map(|s| s.cards.iter().filter_map(|c| Some((c.id.clone(), c.title.clone().filter(|t| !t.is_empty())?))).collect());
+    let titles = state.map(|s| {
+        s.cards
+            .iter()
+            .filter_map(|c| Some((c.id.clone(), c.title.clone().filter(|t| !t.is_empty())?)))
+            .collect()
+    });
     TITLES.with(|t| *t.borrow_mut() = titles.unwrap_or_default());
 }
 /// A task by what it is about; its id when it has no title.
 pub fn task_name(id: &str) -> String {
-    TITLES.with(|t| t.borrow().get(id).cloned()).unwrap_or_else(|| id.into())
+    TITLES
+        .with(|t| t.borrow().get(id).cloned())
+        .unwrap_or_else(|| id.into())
 }

@@ -15,15 +15,28 @@ pub struct Command {
 
 impl Command {
     pub fn new(program: &str, args: &[&str], timeout: i64) -> Self {
-        Command { program: program.into(), args: args.iter().map(|a| (*a).to_owned()).collect(), timeout }
+        Command {
+            program: program.into(),
+            args: args.iter().map(|a| (*a).to_owned()).collect(),
+            timeout,
+        }
     }
     /// As the service keeps it.
     pub fn read(json: &str) -> Option<Self> {
         let v: Value = serde_json::from_str(json).ok()?;
         Some(Command {
             program: v.get("program")?.as_str()?.into(),
-            args: v.get("args").and_then(Value::as_array).into_iter().flatten().map(|a| a.as_str().unwrap_or("").to_owned()).collect(),
-            timeout: v.get("timeout_seconds").and_then(Value::as_i64).unwrap_or(120),
+            args: v
+                .get("args")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|a| a.as_str().unwrap_or("").to_owned())
+                .collect(),
+            timeout: v
+                .get("timeout_seconds")
+                .and_then(Value::as_i64)
+                .unwrap_or(120),
         })
     }
     pub fn json(&self) -> Value {
@@ -41,14 +54,28 @@ impl Command {
         let key = name.replace('-', "_").to_lowercase();
         let scripts = scripts(&root.join("tests"));
         for file in &scripts {
-            if !file.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase().contains(&key)) {
+            if !file
+                .file_stem()
+                .is_some_and(|s| s.to_string_lossy().to_lowercase().contains(&key))
+            {
                 continue;
             }
-            let own = file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/");
+            let own = file
+                .strip_prefix(root)
+                .unwrap_or(file)
+                .to_string_lossy()
+                .replace('\\', "/");
             let runs = std::fs::read_to_string(file).is_ok_and(|t| t.contains("__main__"));
-            return if runs { Command::new("python3", &["-B", &own], 120) } else { Command::new("python3", &["-m", "pytest", "-q", &own], 600) };
+            return if runs {
+                Command::new("python3", &["-B", &own], 120)
+            } else {
+                Command::new("python3", &["-m", "pytest", "-q", &own], 600)
+            };
         }
-        if root.join("pyproject.toml").is_file() || root.join("pytest.ini").is_file() || !scripts.is_empty() {
+        if root.join("pyproject.toml").is_file()
+            || root.join("pytest.ini").is_file()
+            || !scripts.is_empty()
+        {
             return Command::new("python3", &["-m", "pytest", "-q"], 600);
         }
         Command::new("", &[], 120)
@@ -70,32 +97,55 @@ impl Command {
         looks.is_match(&stored) || stored.contains("PRIVATE KEY-----")
     }
     pub fn args_line(&self) -> String {
-        self.args.iter().map(|a| quote(a)).collect::<Vec<_>>().join(" ")
+        self.args
+            .iter()
+            .map(|a| quote(a))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 
 /// Python files in the tests folder and one folder down.
 fn scripts(tests: &Path) -> Vec<PathBuf> {
     let read = |dir: &Path| -> Vec<PathBuf> {
-        let mut all: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        let mut all: Vec<PathBuf> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
         all.sort();
         all
     };
     let own = read(tests);
-    let below: Vec<PathBuf> = own.iter().filter(|p| p.is_dir()).flat_map(|d| read(d)).collect();
-    own.into_iter().chain(below).filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "py")).collect()
+    let below: Vec<PathBuf> = own
+        .iter()
+        .filter(|p| p.is_dir())
+        .flat_map(|d| read(d))
+        .collect();
+    own.into_iter()
+        .chain(below)
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "py"))
+        .collect()
 }
 
 /// A program by the name the person knows it by.
 pub fn program_name(program: &str) -> String {
     let p = Path::new(program);
-    if p.is_absolute() { p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { program.into() }
+    if p.is_absolute() {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    } else {
+        program.into()
+    }
 }
 
 #[cfg(unix)]
 fn runs(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    path.metadata()
+        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 #[cfg(not(unix))]
 fn runs(path: &Path) -> bool {
@@ -108,20 +158,35 @@ pub fn find(name: &str, repo: &str) -> Result<String, String> {
     let given = Path::new(name);
     let full = |p: PathBuf| p.to_string_lossy().into_owned();
     if given.is_absolute() {
-        return if runs(given) { Ok(name.into()) } else { Err(missing()) };
+        return if runs(given) {
+            Ok(name.into())
+        } else {
+            Err(missing())
+        };
     }
     if name.contains('/') {
         if repo.is_empty() {
             return Err(missing());
         }
-        if given.components().any(|c| matches!(c, Component::ParentDir)) {
+        if given
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+        {
             return Err(tr!("tasks-program-must-be-inside"));
         }
         let own = crate::model::full(&Path::new(repo).join(given).to_string_lossy());
-        return if runs(&own) { Ok(full(own)) } else { Err(missing()) };
+        return if runs(&own) {
+            Ok(full(own))
+        } else {
+            Err(missing())
+        };
     }
-    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).filter(|d| d.is_absolute()).map(|d| d.join(name)).find(|p| runs(p))
-        .map(full).ok_or_else(missing)
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join(name))
+        .find(|p| runs(p))
+        .map(full)
+        .ok_or_else(missing)
 }
 
 fn quote(arg: &str) -> String {
@@ -135,7 +200,10 @@ fn quote(arg: &str) -> String {
             slashes += 1;
             continue;
         }
-        out.extend(std::iter::repeat_n('\\', if c == '"' { slashes * 2 + 1 } else { slashes }));
+        out.extend(std::iter::repeat_n(
+            '\\',
+            if c == '"' { slashes * 2 + 1 } else { slashes },
+        ));
         slashes = 0;
         out.push(c);
     }
@@ -196,7 +264,12 @@ mod tests {
 
     #[test]
     fn a_line_and_its_words_go_both_ways() {
-        for args in [vec!["-m", "pytest"], vec!["a b", ""], vec![r#"say "hi""#, r"C:\x\ y\"], vec![r"end\\"]] {
+        for args in [
+            vec!["-m", "pytest"],
+            vec!["a b", ""],
+            vec![r#"say "hi""#, r"C:\x\ y\"],
+            vec![r"end\\"],
+        ] {
             let c = Command::new("p", &args, 1);
             assert_eq!(split(&c.args_line()).unwrap(), args, "{}", c.args_line());
         }
@@ -206,10 +279,21 @@ mod tests {
     #[test]
     fn credentials_are_seen() {
         let secret = |args: &[&str]| Command::new("x", args, 1).secret();
-        for s in ["--token", "API_KEY=abc", "Bearer abcdefghijklmnop", "ghp_abcdefghijklmnopqrst", "https://a:b@host/"] {
+        for s in [
+            "--token",
+            "API_KEY=abc",
+            "Bearer abcdefghijklmnop",
+            "ghp_abcdefghijklmnopqrst",
+            "https://a:b@host/",
+        ] {
             assert!(secret(&[s]), "{s}");
         }
-        for s in ["-q", "tests/test_tokens.py", "--maxfail=1", "https://host/a"] {
+        for s in [
+            "-q",
+            "tests/test_tokens.py",
+            "--maxfail=1",
+            "https://host/a",
+        ] {
             assert!(!secret(&[s]), "{s}");
         }
     }
@@ -220,6 +304,9 @@ mod tests {
         crate::tr::set("en");
         assert!(find("sh", "").is_ok_and(|p| p.ends_with("/sh")));
         assert!(find("/no/such", "").is_err());
-        assert_eq!(find("../x", "/tmp"), Err(tr!("tasks-program-must-be-inside")));
+        assert_eq!(
+            find("../x", "/tmp"),
+            Err(tr!("tasks-program-must-be-inside"))
+        );
     }
 }

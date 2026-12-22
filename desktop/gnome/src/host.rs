@@ -19,9 +19,15 @@ type Answer = futures_channel::oneshot::Sender<Result<Value, String>>;
 pub enum Event {
     /// One scope of the state changed.
     State(String),
-    Message { tone: String, text: String },
+    Message {
+        tone: String,
+        text: String,
+    },
     Copy(String),
-    Navigate { page: String, trial: bool },
+    Navigate {
+        page: String,
+        trial: bool,
+    },
     /// The service ended although nobody asked it to.
     Lost(String),
 }
@@ -39,13 +45,22 @@ pub struct Host {
 
 /// A program installed with this one: beside it, where a package keeps private programs, or on the path.
 pub fn program(name: &str, variable: &str) -> Option<PathBuf> {
-    if let Some(chosen) = std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute() && p.is_file()) {
+    if let Some(chosen) = std::env::var_os(variable)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_file())
+    {
         return Some(chosen);
     }
     let own = std::env::current_exe().ok()?.canonicalize().ok()?;
     let here = own.parent()?;
-    [here.join(name), here.join("../libexec/coevon").join(name), here.join("../bin").join(name)].into_iter().find(|p| p.is_file())
-        .or_else(|| glib::find_program_in_path(name))
+    [
+        here.join(name),
+        here.join("../libexec/coevon").join(name),
+        here.join("../bin").join(name),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
+    .or_else(|| glib::find_program_in_path(name))
 }
 
 impl Host {
@@ -66,16 +81,24 @@ impl Host {
         if self.connected() {
             return Ok(());
         }
-        let program = program("coevon-host", "ARCHMAP_HOST").ok_or_else(|| tr!("host-installation-incomplete-archmap-host"))?;
-        let pipes = gio::SubprocessFlags::STDIN_PIPE | gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE;
-        let child = gio::Subprocess::newv(&[program.as_os_str()], pipes).map_err(|_| tr!("host-background-service-can-t"))?;
+        let program = program("coevon-host", "ARCHMAP_HOST")
+            .ok_or_else(|| tr!("host-installation-incomplete-archmap-host"))?;
+        let pipes = gio::SubprocessFlags::STDIN_PIPE
+            | gio::SubprocessFlags::STDOUT_PIPE
+            | gio::SubprocessFlags::STDERR_PIPE;
+        let child = gio::Subprocess::newv(&[program.as_os_str()], pipes)
+            .map_err(|_| tr!("host-background-service-can-t"))?;
         self.state.borrow_mut().clear();
         // Requests are written by one task, so they keep the order the person made them in.
         let (send, lines) = async_channel::unbounded::<String>();
         let input = child.stdin_pipe().expect("piped");
         glib::spawn_future_local(async move {
             while let Ok(line) = lines.recv().await {
-                if input.write_all_future(line.into_bytes(), glib::Priority::DEFAULT).await.is_err() {
+                if input
+                    .write_all_future(line.into_bytes(), glib::Priority::DEFAULT)
+                    .await
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -86,7 +109,10 @@ impl Host {
         let errors = child.stderr_pipe().expect("piped");
         let errors = glib::spawn_future_local(async move {
             let mut kept = Vec::new();
-            while let Ok(more) = errors.read_bytes_future(16 * 1024, glib::Priority::DEFAULT).await {
+            while let Ok(more) = errors
+                .read_bytes_future(16 * 1024, glib::Priority::DEFAULT)
+                .await
+            {
                 if more.is_empty() {
                     break;
                 }
@@ -104,11 +130,17 @@ impl Host {
         glib::spawn_future_local(async move {
             let mut ready = Some(ready);
             while let Ok(Some(line)) = output.read_line_future(glib::Priority::DEFAULT).await {
-                let Ok(message) = serde_json::from_slice::<Value>(&line) else { continue };
+                let Ok(message) = serde_json::from_slice::<Value>(&line) else {
+                    continue;
+                };
                 if message["event"] == "ready" {
                     let same = message["protocol"].as_i64() == Some(PROTOCOL);
                     if let Some(r) = ready.take() {
-                        let _ = r.send(if same { Ok(()) } else { Err(tr!("host-window-background-service-are")) });
+                        let _ = r.send(if same {
+                            Ok(())
+                        } else {
+                            Err(tr!("host-window-background-service-are"))
+                        });
                     }
                 } else if host.is_current(&source) {
                     host.receive(message);
@@ -116,7 +148,11 @@ impl Host {
             }
             let detail = errors.await.unwrap_or_default();
             if let Some(r) = ready.take() {
-                let _ = r.send(Err(if detail.is_empty() { tr!("host-background-service-quit-as") } else { detail.clone() }));
+                let _ = r.send(Err(if detail.is_empty() {
+                    tr!("host-background-service-quit-as")
+                } else {
+                    detail.clone()
+                }));
             }
             host.ended(&source, &detail);
         });
@@ -133,7 +169,10 @@ impl Host {
     }
 
     fn is_current(&self, child: &gio::Subprocess) -> bool {
-        self.process.borrow().as_ref().is_some_and(|p| &p.0 == child)
+        self.process
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| &p.0 == child)
     }
 
     fn ended(&self, child: &gio::Subprocess, detail: &str) {
@@ -164,14 +203,29 @@ impl Host {
                 self.state.borrow_mut().insert(scope.clone(), take("data"));
                 self.tell(Event::State(scope));
             }
-            Some("message") => self.tell(Event::Message { tone: String::take(take("tone")), text: String::take(take("text")) }),
+            Some("message") => self.tell(Event::Message {
+                tone: String::take(take("tone")),
+                text: String::take(take("text")),
+            }),
             Some("copy") => self.tell(Event::Copy(String::take(take("text")))),
-            Some("navigate") => self.tell(Event::Navigate { page: String::take(take("page")), trial: bool::take(take("trial")) }),
+            Some("navigate") => self.tell(Event::Navigate {
+                page: String::take(take("page")),
+                trial: bool::take(take("trial")),
+            }),
             Some(_) => {}
             None => {
-                let Some(answer) = take("id").as_i64().and_then(|id| self.waiting.borrow_mut().remove(&id)) else { return };
+                let Some(answer) = take("id")
+                    .as_i64()
+                    .and_then(|id| self.waiting.borrow_mut().remove(&id))
+                else {
+                    return;
+                };
                 let error = take("error");
-                let _ = answer.send(if error.is_null() { Ok(take("result")) } else { Err(crate::words::error(&String::take(error))) });
+                let _ = answer.send(if error.is_null() {
+                    Ok(take("result"))
+                } else {
+                    Err(crate::words::error(&String::take(error)))
+                });
             }
         }
     }
@@ -181,7 +235,12 @@ impl Host {
     }
     /// The state of a scope; None while the service has nothing to say there.
     pub fn get<T: Take>(&self, scope: &str) -> Option<T> {
-        self.state.borrow().get(scope).filter(|v| v.is_object()).cloned().map(T::take)
+        self.state
+            .borrow()
+            .get(scope)
+            .filter(|v| v.is_object())
+            .cloned()
+            .map(T::take)
     }
 
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, String> {
@@ -194,13 +253,22 @@ impl Host {
         let (send, answer) = futures_channel::oneshot::channel();
         self.waiting.borrow_mut().insert(id, send);
         let params = if params.is_null() { json!({}) } else { params };
-        let line = format!("{}\n", json!({ "id": id, "method": method, "params": params }));
-        let sent = self.process.borrow().as_ref().is_some_and(|p| p.1.try_send(line).is_ok());
+        let line = format!(
+            "{}\n",
+            json!({ "id": id, "method": method, "params": params })
+        );
+        let sent = self
+            .process
+            .borrow()
+            .as_ref()
+            .is_some_and(|p| p.1.try_send(line).is_ok());
         if !sent {
             self.waiting.borrow_mut().remove(&id);
             return Err(gone());
         }
-        answer.await.unwrap_or_else(|_| Err(tr!("host-background-service-disconnected-s")))
+        answer
+            .await
+            .unwrap_or_else(|_| Err(tr!("host-background-service-disconnected-s")))
     }
 
     /// Ends the service: it stops its agents once its input is closed.

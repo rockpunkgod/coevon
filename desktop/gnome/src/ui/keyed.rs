@@ -2,8 +2,8 @@
 //! scrolled in the others stays.
 
 use super::kit;
-use gtk::glib;
 use adw::prelude::*;
+use gtk::glib;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -13,8 +13,16 @@ pub struct Item {
     pub version: String,
     pub build: Box<dyn FnOnce() -> gtk::Widget>,
 }
-pub fn item(key: impl Into<String>, version: impl Into<String>, build: impl FnOnce() -> gtk::Widget + 'static) -> Item {
-    Item { key: key.into(), version: version.into(), build: Box::new(build) }
+pub fn item(
+    key: impl Into<String>,
+    version: impl Into<String>,
+    build: impl FnOnce() -> gtk::Widget + 'static,
+) -> Item {
+    Item {
+        key: key.into(),
+        version: version.into(),
+        build: Box::new(build),
+    }
 }
 
 pub struct Keyed {
@@ -27,7 +35,10 @@ impl Keyed {
         Self::with(gtk::Box::new(gtk::Orientation::Vertical, spacing))
     }
     pub fn with(root: gtk::Box) -> Self {
-        Keyed { root, rows: Default::default() }
+        Keyed {
+            root,
+            rows: Default::default(),
+        }
     }
     pub fn show(&self, items: Vec<Item>) {
         let mut rows = self.rows.borrow_mut();
@@ -41,7 +52,10 @@ impl Keyed {
         });
         let mut before: Option<gtk::Widget> = None;
         for i in items {
-            let same = rows.get(&i.key).filter(|r| r.0 == i.version).map(|r| r.1.clone());
+            let same = rows
+                .get(&i.key)
+                .filter(|r| r.0 == i.version)
+                .map(|r| r.1.clone());
             let widget = same.unwrap_or_else(|| {
                 let new = (i.build)();
                 if let Some((_, old)) = rows.insert(i.key.clone(), (i.version, new.clone())) {

@@ -2,11 +2,11 @@
 
 use super::{SOME, bound, plan, preparing, review_open, still};
 use crate::app::app;
+use crate::col;
 use crate::model::guide::Guide;
 use crate::model::map::MapData;
 use crate::tr;
 use crate::ui::kit::{self, LabelExt, Panel, go};
-use crate::col;
 use adw::prelude::*;
 use gtk::Align;
 use serde_json::json;
@@ -23,13 +23,33 @@ struct Place {
 
 pub fn show(d: &Rc<MapData>, g: &Rc<Guide>, i: usize) {
     let x = &g.doc.groups[i];
-    let plain = |label: String, file: &str, line: i32| Place { label, file: file.into(), line, target: String::new(), target_line: 0 };
-    let mut all: Vec<Place> = x.read_only_file.iter().map(|f| plain(tr!("guide-not-mapped"), f, 0)).collect();
+    let plain = |label: String, file: &str, line: i32| Place {
+        label,
+        file: file.into(),
+        line,
+        target: String::new(),
+        target_line: 0,
+    };
+    let mut all: Vec<Place> = x
+        .read_only_file
+        .iter()
+        .map(|f| plain(tr!("guide-not-mapped"), f, 0))
+        .collect();
     all.extend(x.routes.iter().map(|r| plain(r.label(), &r.file, r.line)));
     for e in g.doc.links.iter().filter(|e| e.from == i || e.to == i) {
         let (from, to) = (g.name(e.from), g.name(e.to));
-        let more = if e.label.is_empty() || e.label == from || e.label == to { String::new() } else { format!(" · {}", e.label) };
-        all.push(Place { label: format!("{from} → {to}{more}"), file: e.file.clone(), line: e.line, target: e.target_file.clone(), target_line: e.target_line });
+        let more = if e.label.is_empty() || e.label == from || e.label == to {
+            String::new()
+        } else {
+            format!(" · {}", e.label)
+        };
+        all.push(Place {
+            label: format!("{from} → {to}{more}"),
+            file: e.file.clone(),
+            line: e.line,
+            target: e.target_file.clone(),
+            target_line: e.target_line,
+        });
     }
     all.extend(x.files.iter().map(|f| plain(String::new(), f, 0)));
 
@@ -42,17 +62,46 @@ pub fn show(d: &Rc<MapData>, g: &Rc<Guide>, i: usize) {
         Rc::new(move |query: &str| {
             let q = query.trim().to_lowercase();
             let hit = |s: &str| s.to_lowercase().contains(&q);
-            let found: Vec<usize> = (0..all.len()).filter(|&n| q.is_empty() || hit(&all[n].label) || hit(&all[n].file) || hit(&all[n].target)).collect();
+            let found: Vec<usize> = (0..all.len())
+                .filter(|&n| {
+                    q.is_empty() || hit(&all[n].label) || hit(&all[n].file) || hit(&all[n].target)
+                })
+                .collect();
             kit::clear(&list);
             if found.is_empty() {
-                list.append(&kit::hint(&tr!(if q.is_empty() { "guide-no-links" } else { "guide-empty" })));
+                list.append(&kit::hint(&tr!(if q.is_empty() {
+                    "guide-no-links"
+                } else {
+                    "guide-empty"
+                })));
             }
             let (all, close) = (all.clone(), close.clone());
-            pages(&list, found, SOME, Rc::new(move |n| {
-                let p = &all[n];
-                let at = |file: &str, line: i32| (!file.is_empty()).then(|| place(&format!("{file}{}", if line > 0 { format!(" · {line}") } else { String::new() }), file, line, &close));
-                col![2; (!p.label.is_empty()).then(|| kit::strong(&p.label)), at(&p.file, p.line), at(&p.target, p.target_line)].upcast()
-            }));
+            pages(
+                &list,
+                found,
+                SOME,
+                Rc::new(move |n| {
+                    let p = &all[n];
+                    let at = |file: &str, line: i32| {
+                        (!file.is_empty()).then(|| {
+                            place(
+                                &format!(
+                                    "{file}{}",
+                                    if line > 0 {
+                                        format!(" · {line}")
+                                    } else {
+                                        String::new()
+                                    }
+                                ),
+                                file,
+                                line,
+                                &close,
+                            )
+                        })
+                    };
+                    col![2; (!p.label.is_empty()).then(|| kit::strong(&p.label)), at(&p.file, p.line), at(&p.target, p.target_line)].upcast()
+                }),
+            );
         })
     };
     if many {
@@ -67,31 +116,44 @@ pub fn show(d: &Rc<MapData>, g: &Rc<Guide>, i: usize) {
     panel.body.append(&list);
     if !x.ids.is_empty() {
         let (d, g, p) = (d.clone(), g.clone(), panel.dialog.downgrade());
-        panel.button(&kit::secondary("chat-message-new-symbolic", &tr!("guide-explain"), move || {
-            if let Some(p) = p.upgrade() {
-                p.force_close();
-            }
-            if still(&d, &g) {
-                go(async move {
-                    plan::explain(vec![i]).await;
-                });
-            }
-        }));
+        panel.button(&kit::secondary(
+            "chat-message-new-symbolic",
+            &tr!("guide-explain"),
+            move || {
+                if let Some(p) = p.upgrade() {
+                    p.force_close();
+                }
+                if still(&d, &g) {
+                    go(async move {
+                        plan::explain(vec![i]).await;
+                    });
+                }
+            },
+        ));
     }
     if x.read_only_file.is_some() && !x.evidence_only {
         let (d, g, p) = (d.clone(), g.clone(), panel.dialog.downgrade());
-        panel.button(&kit::primary("list-add-symbolic", &tr!("guide-pin"), move || {
-            if let Some(p) = p.upgrade() {
-                p.force_close();
-            }
-            let (d, g) = (d.clone(), g.clone());
-            go(async move { add_feature(&d, &g, i).await });
-        }));
+        panel.button(&kit::primary(
+            "list-add-symbolic",
+            &tr!("guide-pin"),
+            move || {
+                if let Some(p) = p.upgrade() {
+                    p.force_close();
+                }
+                let (d, g) = (d.clone(), g.clone());
+                go(async move { add_feature(&d, &g, i).await });
+            },
+        ));
     }
     app().present(&panel.dialog);
 }
 /// A file that opens at its line; only its name when no line is known.
-pub fn place(words: &str, file: &str, line: i32, over: &gtk::glib::WeakRef<adw::Dialog>) -> gtk::Widget {
+pub fn place(
+    words: &str,
+    file: &str,
+    line: i32,
+    over: &gtk::glib::WeakRef<adw::Dialog>,
+) -> gtk::Widget {
     if line <= 0 {
         return kit::mono(words).selectable().upcast();
     }
@@ -101,10 +163,16 @@ pub fn place(words: &str, file: &str, line: i32, over: &gtk::glib::WeakRef<adw::
             d.force_close();
         }
         app().open_code_at(&file, line);
-    }).upcast()
+    })
+    .upcast()
 }
 /// Shows some rows, and the next when asked.
-pub fn pages(list: &gtk::Box, rows: Vec<usize>, some: usize, build: Rc<dyn Fn(usize) -> gtk::Widget>) {
+pub fn pages(
+    list: &gtk::Box,
+    rows: Vec<usize>,
+    some: usize,
+    build: Rc<dyn Fn(usize) -> gtk::Widget>,
+) {
     for &n in rows.iter().take(some) {
         list.append(&build(n));
     }
@@ -112,7 +180,11 @@ pub fn pages(list: &gtk::Box, rows: Vec<usize>, some: usize, build: Rc<dyn Fn(us
     if rest.is_empty() {
         return;
     }
-    let more = kit::ghost("pan-down-symbolic", &tr!("guide-more", count = rest.len()), || {});
+    let more = kit::ghost(
+        "pan-down-symbolic",
+        &tr!("guide-more", count = rest.len()),
+        || {},
+    );
     more.set_halign(Align::Start);
     let to = list.downgrade();
     more.connect_clicked(move |b| {
@@ -127,7 +199,13 @@ pub fn pages(list: &gtk::Box, rows: Vec<usize>, some: usize, build: Rc<dyn Fn(us
 pub async fn add_feature(d: &Rc<MapData>, g: &Rc<Guide>, i: usize) {
     let a = app();
     let x = &g.doc.groups[i];
-    let Some(file) = x.read_only_file.clone().filter(|_| still(d, g) && !x.evidence_only) else { return };
+    let Some(file) = x
+        .read_only_file
+        .clone()
+        .filter(|_| still(d, g) && !x.evidence_only)
+    else {
+        return;
+    };
     if bound(d).is_none() {
         a.message(&tr!("guide-stale"), false);
         return;
@@ -140,10 +218,17 @@ pub async fn add_feature(d: &Rc<MapData>, g: &Rc<Guide>, i: usize) {
     name.set_max_length(160);
     let inside = Path::new(&d.path).strip_prefix(d.repo()).is_ok();
     let path = d.path.clone();
-    let short = Path::new(&d.path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let short = Path::new(&d.path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let fields = col![12; kit::mono(&file).selectable(), kit::field(&tr!("modules-name-required"), &name), kit::hint(&tr!("guide-pin-info")),
         kit::disclosure(&short, move || kit::mono(&path).selectable().upcast()), inside.then(|| kit::tone("warn", &tr!("guide-pin-inside")))];
-    let ask = Rc::new(kit::Question::new(&tr!("guide-pin"), "", &fields).answer("yes", &tr!("guide-pin"), true));
+    let ask = Rc::new(kit::Question::new(&tr!("guide-pin"), "", &fields).answer(
+        "yes",
+        &tr!("guide-pin"),
+        true,
+    ));
     ask.enable("yes", !name.text().trim().is_empty());
     let own = Rc::downgrade(&ask);
     name.connect_changed(move |n| {

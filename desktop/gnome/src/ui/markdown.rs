@@ -9,14 +9,21 @@ use gtk::{Align, glib};
 
 fn markup(spans: &Spans) -> String {
     let safe = |t: &str| glib::markup_escape_text(t).to_string();
-    spans.iter().map(|(text, style)| match style {
-        Style::Plain => safe(text),
-        Style::Code => format!("<tt>{}</tt>", safe(text)),
-        Style::Bold => format!("<b>{}</b>", safe(text)),
-        Style::Italic => format!("<i>{}</i>", safe(text)),
-        Style::Gone => format!("<s>{}</s>", safe(text)),
-        Style::Link(url) => format!("<a href=\"{0}\" title=\"{0}\">{1}</a>", safe(url), safe(text)),
-    }).collect()
+    spans
+        .iter()
+        .map(|(text, style)| match style {
+            Style::Plain => safe(text),
+            Style::Code => format!("<tt>{}</tt>", safe(text)),
+            Style::Bold => format!("<b>{}</b>", safe(text)),
+            Style::Italic => format!("<i>{}</i>", safe(text)),
+            Style::Gone => format!("<s>{}</s>", safe(text)),
+            Style::Link(url) => format!(
+                "<a href=\"{0}\" title=\"{0}\">{1}</a>",
+                safe(url),
+                safe(text)
+            ),
+        })
+        .collect()
 }
 fn text(spans: &Spans) -> gtk::Label {
     let l = kit::text("").selectable();
@@ -25,7 +32,14 @@ fn text(spans: &Spans) -> gtk::Label {
     l.connect_activate_link(|_, url| {
         let url = url.to_owned();
         kit::go(async move {
-            if app().confirm(&tr!("markdown-open-link-in-browser"), &url, &tr!("tray-open")).await {
+            if app()
+                .confirm(
+                    &tr!("markdown-open-link-in-browser"),
+                    &url,
+                    &tr!("tray-open"),
+                )
+                .await
+            {
                 app().launch_uri(&url);
             }
         });
@@ -35,13 +49,21 @@ fn text(spans: &Spans) -> gtk::Label {
 }
 
 pub fn code(words: &str, language: &str) -> gtk::Box {
-    let label = kit::hint(if (1..=24).contains(&language.len()) { language } else { "" });
+    let label = kit::hint(if (1..=24).contains(&language.len()) {
+        language
+    } else {
+        ""
+    });
     if label.text().is_empty() {
         label.set_text(&tr!("details-code-2"));
     }
     label.set_valign(Align::Center);
     let whole = words.to_owned();
-    let copy = kit::icon_button("edit-copy-symbolic", &tr!("markdown-copy-code"), move || app().copy_text(&whole, &tr!("markdown-code-copied")));
+    let copy = kit::icon_button(
+        "edit-copy-symbolic",
+        &tr!("markdown-copy-code"),
+        move || app().copy_text(&whole, &tr!("markdown-code-copied")),
+    );
     kit::inset(&col![4; kit::split(&label, &copy), kit::scroll_code(&kit::code(words, false), 0)])
 }
 
@@ -78,7 +100,11 @@ pub fn view(source: &str) -> gtk::Box {
                 l.add_css_class("dim-label");
                 b.append(&kit::inset(&l));
             }
-            Block::Item { depth, mark, text: t } => {
+            Block::Item {
+                depth,
+                mark,
+                text: t,
+            } => {
                 let mark = kit::hint(&mark);
                 mark.remove_css_class("small");
                 mark.set_valign(Align::Start);

@@ -176,13 +176,17 @@ impl Chrome {
         header.pack_end(&pane_button);
         let bell_count = count_badge();
         let bell = gtk::MenuButton::new();
-        bell.set_child(Some(&row![4; kit::icon("preferences-system-notifications-symbolic"), &bell_count]));
+        bell.set_child(Some(
+            &row![4; kit::icon("preferences-system-notifications-symbolic"), &bell_count],
+        ));
         kit::tip(&bell, &tr!("title-decisions-tip"));
         let waiting = gtk::Popover::new();
         waiting.set_width_request(400);
         bell.set_popover(Some(&waiting));
         header.pack_end(&bell);
-        let business = kit::ghost("chat-message-new-symbolic", &tr!("title-business"), || app().open_chat(Some("Business")));
+        let business = kit::ghost("chat-message-new-symbolic", &tr!("title-business"), || {
+            app().open_chat(Some("Business"))
+        });
         kit::tip(&business, &tr!("title-business-tip"));
         header.pack_end(&business);
 
@@ -195,7 +199,11 @@ impl Chrome {
         let search_bar = gtk::SearchBar::new();
         search_bar.set_child(Some(&clamp));
         search_bar.connect_entry(&search);
-        search_bar.bind_property("search-mode-enabled", &search_button, "active").bidirectional().sync_create().build();
+        search_bar
+            .bind_property("search-mode-enabled", &search_button, "active")
+            .bidirectional()
+            .sync_create()
+            .build();
         let results = gtk::Popover::new();
         results.set_autohide(false);
         results.set_has_arrow(false);
@@ -206,13 +214,32 @@ impl Chrome {
         // ---- the page
         let commands = crate::ui::layout::flow(4, 4);
         kit::margins(&commands, 4, 12, 4);
-        let signals = kit::ghost("applications-engineering-symbolic", &tr!("signals-title"), || crate::pages::signals::show(false));
+        let signals = kit::ghost(
+            "applications-engineering-symbolic",
+            &tr!("signals-title"),
+            || crate::pages::signals::show(false),
+        );
         kit::tip(&signals, &tr!("signals-input"));
-        let all_edges = bare_toggle("network-wired-symbolic", &tr!("header-all-edges"), &tr!("header-all-edges-tip"));
-        let marks = bare_toggle("text-x-generic-symbolic", &tr!("header-requirements"), &tr!("header-requirements-tip"));
-        let module = kit::ghost("list-add-symbolic", &tr!("header-add-module"), || crate::pages::modules::add_dialog());
+        let all_edges = bare_toggle(
+            "network-wired-symbolic",
+            &tr!("header-all-edges"),
+            &tr!("header-all-edges-tip"),
+        );
+        let marks = bare_toggle(
+            "text-x-generic-symbolic",
+            &tr!("header-requirements"),
+            &tr!("header-requirements-tip"),
+        );
+        let module = kit::ghost("list-add-symbolic", &tr!("header-add-module"), || {
+            crate::pages::modules::add_dialog()
+        });
         kit::tip(&module, &tr!("header-add-module-name"));
-        for w in [signals.upcast_ref::<gtk::Widget>(), all_edges.upcast_ref(), marks.upcast_ref(), module.upcast_ref()] {
+        for w in [
+            signals.upcast_ref::<gtk::Widget>(),
+            all_edges.upcast_ref(),
+            marks.upcast_ref(),
+            module.upcast_ref(),
+        ] {
             commands.append(w);
         }
         let graph_only = vec![all_edges.clone().upcast(), module.upcast()];
@@ -262,8 +289,18 @@ impl Chrome {
 
         // ---- the pane
         let tabs = adw::ViewStack::new();
-        tabs.add_titled_with_icon(&pages.details.root, Some("details"), &tr!("details-properties"), "view-list-symbolic");
-        tabs.add_titled_with_icon(&pages.chat.root, Some("chat"), &tr!("pane-chat"), "chat-message-new-symbolic");
+        tabs.add_titled_with_icon(
+            &pages.details.root,
+            Some("details"),
+            &tr!("details-properties"),
+            "view-list-symbolic",
+        );
+        tabs.add_titled_with_icon(
+            &pages.chat.root,
+            Some("chat"),
+            &tr!("pane-chat"),
+            "chat-message-new-symbolic",
+        );
         let switch = adw::ViewSwitcher::new();
         switch.set_stack(Some(&tabs));
         switch.set_policy(adw::ViewSwitcherPolicy::Wide);
@@ -286,14 +323,24 @@ impl Chrome {
         outer.set_content(Some(&inner));
         outer.set_min_sidebar_width(200.0);
         outer.set_max_sidebar_width(230.0);
-        outer.bind_property("show-sidebar", &nav_button, "active").bidirectional().sync_create().build();
+        outer
+            .bind_property("show-sidebar", &nav_button, "active")
+            .bidirectional()
+            .sync_create()
+            .build();
 
         let bin = adw::BreakpointBin::new();
         bin.set_size_request(420, 420);
         bin.set_child(Some(&outer));
         let narrow = |most: f64, split: &[&adw::OverlaySplitView]| {
-            let b = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, most, adw::LengthUnit::Px));
-            split.iter().for_each(|s| b.add_setter(*s, "collapsed", Some(&true.to_value())));
+            let b = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+                adw::BreakpointConditionLengthType::MaxWidth,
+                most,
+                adw::LengthUnit::Px,
+            ));
+            split
+                .iter()
+                .for_each(|s| b.add_setter(*s, "collapsed", Some(&true.to_value())));
             bin.add_breakpoint(b);
         };
         // The last one that fits wins, so the narrower one says both.
@@ -301,9 +348,43 @@ impl Chrome {
         narrow(760.0, &[&inner, &outer]);
 
         let c = Rc::new(Chrome {
-            root: bin.upcast(), outer, inner, project, project_button, nav, badges, title, search_bar, search, results, bell, bell_count,
-            business, pane_button, nav_button, strip, notes, tray, commands, all_edges, marks, graph_only, body, empty, selection, status, repo,
-            problems, trace, map_version, zoom, zoom_text, tabs, filling: Cell::new(false), over: Cell::new(false), on_work: Cell::new(false),
+            root: bin.upcast(),
+            outer,
+            inner,
+            project,
+            project_button,
+            nav,
+            badges,
+            title,
+            search_bar,
+            search,
+            results,
+            bell,
+            bell_count,
+            business,
+            pane_button,
+            nav_button,
+            strip,
+            notes,
+            tray,
+            commands,
+            all_edges,
+            marks,
+            graph_only,
+            body,
+            empty,
+            selection,
+            status,
+            repo,
+            problems,
+            trace,
+            map_version,
+            zoom,
+            zoom_text,
+            tabs,
+            filling: Cell::new(false),
+            over: Cell::new(false),
+            on_work: Cell::new(false),
             decisions: Default::default(),
         });
         c.wire(&grip);
@@ -386,7 +467,9 @@ impl Chrome {
         let keys = gtk::EventControllerKey::new();
         let c = Rc::downgrade(self);
         keys.connect_key_pressed(move |_, key, _, _| {
-            let Some(c) = c.upgrade() else { return glib::Propagation::Proceed };
+            let Some(c) = c.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
             let first = c.results.child().and_then(|l| l.first_child());
             if key == gdk::Key::Down && c.results.is_visible() {
                 if let Some(f) = first {
@@ -409,10 +492,25 @@ impl Chrome {
         drag.connect_drag_update(move |g, _, _| {
             let Some(c) = c.upgrade() else { return };
             // Measured against the window, since the grip itself moves along.
-            let Some((x, _)) = g.point(None).and_then(|p| c.inner.compute_point(&c.root, &gtk::graphene::Point::new(0.0, 0.0)).map(|_| p)) else { return };
-            let Some(at) = g.widget().and_then(|w| w.compute_point(&c.inner, &gtk::graphene::Point::new(x as f32, 0.0))) else { return };
+            let Some((x, _)) = g.point(None).and_then(|p| {
+                c.inner
+                    .compute_point(&c.root, &gtk::graphene::Point::new(0.0, 0.0))
+                    .map(|_| p)
+            }) else {
+                return;
+            };
+            let Some(at) = g
+                .widget()
+                .and_then(|w| w.compute_point(&c.inner, &gtk::graphene::Point::new(x as f32, 0.0)))
+            else {
+                return;
+            };
             let rtl = c.inner.direction() == gtk::TextDirection::Rtl;
-            let width = if rtl { at.x() as f64 } else { c.inner.width() as f64 - at.x() as f64 };
+            let width = if rtl {
+                at.x() as f64
+            } else {
+                c.inner.width() as f64 - at.x() as f64
+            };
             app().state.borrow_mut().pane_width = width.clamp(340.0, 640.0);
             c.place_pane();
         });
@@ -433,7 +531,9 @@ impl Chrome {
     fn suggest(self: &Rc<Self>) {
         let a = app();
         let ids: Vec<String> = a.found().into_iter().take(10).collect();
-        let Some(d) = a.data().filter(|_| !ids.is_empty() && self.search.has_focus() | self.search.focus_child().is_some()) else {
+        let Some(d) = a.data().filter(|_| {
+            !ids.is_empty() && self.search.has_focus() | self.search.focus_child().is_some()
+        }) else {
             self.results.popdown();
             return;
         };
@@ -443,7 +543,9 @@ impl Chrome {
                 let id = id.clone();
                 move || app().chrome().found(Some(&id))
             });
-            b.set_child(Some(&kit::text(&format!("{id}  {}", d.title(&id))).one_line()));
+            b.set_child(Some(
+                &kit::text(&format!("{id}  {}", d.title(&id))).one_line(),
+            ));
             b.set_halign(Align::Fill);
             b.add_css_class("menu-item");
             list.append(&b);
@@ -499,7 +601,13 @@ impl Chrome {
         self.inner.set_min_sidebar_width(width);
         self.inner.set_max_sidebar_width(width);
         let open = a.data().is_some()
-            && if self.inner.is_collapsed() { self.over.get() } else if a.on_map() { a.state.borrow().details } else { self.on_work.get() };
+            && if self.inner.is_collapsed() {
+                self.over.get()
+            } else if a.on_map() {
+                a.state.borrow().details
+            } else {
+                self.on_work.get()
+            };
         self.inner.set_show_sidebar(open);
         self.pane_button.set_active(open);
         self.pane_button.set_sensitive(a.data().is_some());
@@ -531,14 +639,33 @@ impl Chrome {
             (Some(d), _) => Some(d.project.clone()),
             (None, Some(map)) => Some(App::folder_name(&map, a.chosen_repo().as_deref())),
             _ => None,
-        }.filter(|n| !n.trim().is_empty());
-        self.project.set_text(&name.clone().unwrap_or_else(|| tr!("title-open-project")));
-        a.window.set_title(Some(&name.as_ref().map_or(tr!("app-name"), |n| format!("{n} — {}", tr!("app-name")))));
-        kit::tip(&self.project_button, &name.map_or(tr!("title-open-project-tip"), |n| tr!("title-project-tip", name = n)));
+        }
+        .filter(|n| !n.trim().is_empty());
+        self.project
+            .set_text(&name.clone().unwrap_or_else(|| tr!("title-open-project")));
+        a.window.set_title(Some(
+            &name
+                .as_ref()
+                .map_or(tr!("app-name"), |n| format!("{n} — {}", tr!("app-name"))),
+        ));
+        kit::tip(
+            &self.project_button,
+            &name.map_or(tr!("title-open-project-tip"), |n| {
+                tr!("title-project-tip", name = n)
+            }),
+        );
 
-        let files = a.host.get::<WorkspaceState>("workspace").map_or(0, |w| w.files.max(0) as usize);
-        let todos = a.host.get::<TodoState>("todos").map_or(0, |t| t.items.len());
-        let waiting = a.host.get::<TasksState>("tasks").map_or(0, |t| t.cards.iter().filter(|c| c.group == "waiting").count());
+        let files = a
+            .host
+            .get::<WorkspaceState>("workspace")
+            .map_or(0, |w| w.files.max(0) as usize);
+        let todos = a
+            .host
+            .get::<TodoState>("todos")
+            .map_or(0, |t| t.items.len());
+        let waiting = a.host.get::<TasksState>("tasks").map_or(0, |t| {
+            t.cards.iter().filter(|c| c.group == "waiting").count()
+        });
         for (v, r, badge) in &self.badges {
             r.set_visible(match *v {
                 "tasks" => strict,
@@ -546,85 +673,156 @@ impl Chrome {
                 _ => true,
             });
             r.set_sensitive(d.is_some());
-            set_count(badge, match *v {
-                "todo" => todos,
-                "changes" => files,
-                "tasks" => waiting,
-                _ => 0,
-            });
+            set_count(
+                badge,
+                match *v {
+                    "todo" => todos,
+                    "changes" => files,
+                    "tasks" => waiting,
+                    _ => 0,
+                },
+            );
             if *v == view && !r.is_selected() {
                 self.nav.select_row(Some(r));
             }
         }
         self.nav_button.set_visible(self.outer.is_collapsed());
         self.business.set_visible(d.is_some() && strict);
-        self.search.set_placeholder_text(Some(&tr!(if view == "guide" { "guide-search" } else { "title-search" })));
+        self.search
+            .set_placeholder_text(Some(&tr!(if view == "guide" {
+                "guide-search"
+            } else {
+                "title-search"
+            })));
 
         // ---- the page, or why there is none
         let empty = crate::entry::empty_page();
         let shows_page = empty.is_none();
         self.empty.show(empty.into_iter().collect());
-        self.body.set_visible_child_name(if shows_page { view } else { "empty" });
+        self.body
+            .set_visible_child_name(if shows_page { view } else { "empty" });
         let drill = &a.pages().graph.drill;
         let below = drill.inside() && view == "graph";
         let (title, sub) = match &d {
             Some(_) if below => (drill.title(), drill.summary()),
-            Some(d) => (tr!(format!("nav-{view}")), match view {
-                "flow" | "graph" => tr!("header-stages-steps", stages = d.stages().len(), steps = d.nodes().count()),
-                "modules" if !d.modules().is_empty() => {
-                    tr!("header-modules", modules = d.modules().len(), links = d.doc.resolved.links.values().map(|l| l.len()).sum::<usize>())
-                }
-                _ => String::new(),
-            }),
+            Some(d) => (
+                tr!(format!("nav-{view}")),
+                match view {
+                    "flow" | "graph" => tr!(
+                        "header-stages-steps",
+                        stages = d.stages().len(),
+                        steps = d.nodes().count()
+                    ),
+                    "modules" if !d.modules().is_empty() => {
+                        tr!(
+                            "header-modules",
+                            modules = d.modules().len(),
+                            links = d
+                                .doc
+                                .resolved
+                                .links
+                                .values()
+                                .map(|l| l.len())
+                                .sum::<usize>()
+                        )
+                    }
+                    _ => String::new(),
+                },
+            ),
             None => (tr!("app-name"), String::new()),
         };
         self.title.set_title(&title);
         self.title.set_subtitle(&sub);
-        kit::tip(&self.title, &match view {
-            "graph" if !below => tr!("header-graph-tip"),
-            "flow" => tr!("header-flow-tip"),
-            _ => String::new(),
-        });
-        self.commands.set_visible(shows_page && d.is_some() && matches!(view, "graph" | "flow") && !below);
-        self.graph_only.iter().for_each(|w| w.set_visible(view == "graph"));
+        kit::tip(
+            &self.title,
+            &match view {
+                "graph" if !below => tr!("header-graph-tip"),
+                "flow" => tr!("header-flow-tip"),
+                _ => String::new(),
+            },
+        );
+        self.commands
+            .set_visible(shows_page && d.is_some() && matches!(view, "graph" | "flow") && !below);
+        self.graph_only
+            .iter()
+            .for_each(|w| w.set_visible(view == "graph"));
         self.all_edges.set_active(a.state.borrow().all_edges);
         self.marks.set_active(a.choices.borrow().requirements);
-        self.notes.show(if shows_page || d.is_some() { crate::entry::notes(view, below) } else { Vec::new() });
-        self.notes.root.set_visible(self.notes.root.first_child().is_some());
+        self.notes.show(if shows_page || d.is_some() {
+            crate::entry::notes(view, below)
+        } else {
+            Vec::new()
+        });
+        self.notes
+            .root
+            .set_visible(self.notes.root.first_child().is_some());
         self.strip.refresh();
         crate::group::show_tray(&self.tray);
-        self.selection.refresh(shows_page && a.on_map() && !below && d.is_some());
-        let raised = if view == "graph" { a.pages().graph.legend_height() as i32 + 6 } else { 12 };
+        self.selection
+            .refresh(shows_page && a.on_map() && !below && d.is_some());
+        let raised = if view == "graph" {
+            a.pages().graph.legend_height() as i32 + 6
+        } else {
+            12
+        };
         self.selection.root.set_margin_bottom(raised);
 
         // ---- below
         self.status.set_visible(d.is_some());
         if let Some(d) = &d {
-            self.zoom.set_visible(view == "graph" && !below && shows_page);
+            self.zoom
+                .set_visible(view == "graph" && !below && shows_page);
             self.show_zoom();
             let p = a.picked.borrow().clone();
             self.trace.set_visible(a.on_map());
-            self.trace.set_text(&if !p.trace.is_empty() && !p.sel.is_empty() {
-                if p.traced.is_empty() {
-                    tr!("main-no", traceName = a.trace_name())
+            self.trace
+                .set_text(&if !p.trace.is_empty() && !p.sel.is_empty() {
+                    if p.traced.is_empty() {
+                        tr!("main-no", traceName = a.trace_name())
+                    } else {
+                        tr!(
+                            "main-text",
+                            traceName = a.trace_name(),
+                            count = p.traced.len()
+                        )
+                    }
                 } else {
-                    tr!("main-text", traceName = a.trace_name(), count = p.traced.len())
-                }
-            } else {
-                p.matches.map_or(String::new(), |m| tr!("main-text-2", count = m.len()))
-            });
+                    p.matches
+                        .map_or(String::new(), |m| tr!("main-text-2", count = m.len()))
+                });
             let version = &d.doc.version;
-            let day = version.get(..10).filter(|v| v.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }));
+            let day = version.get(..10).filter(|v| {
+                v.bytes().enumerate().all(|(i, b)| {
+                    if i == 4 || i == 7 {
+                        b == b'-'
+                    } else {
+                        b.is_ascii_digit()
+                    }
+                })
+            });
             self.map_version.set_text(&match day {
                 _ if version.is_empty() => String::new(),
                 Some(day) => tr!("main-map-updated", version = day),
                 None => tr!("main-map-version", version = version.as_str()),
             });
             let incomplete = d.doc.resolved.check_incomplete;
-            self.problems.set_visible(incomplete || !d.problems().is_empty());
-            let words = if incomplete { format!("⚠ {}", tr!("check-incomplete")) } else { tr!("main-match-code", count = d.problems().len()) };
+            self.problems
+                .set_visible(incomplete || !d.problems().is_empty());
+            let words = if incomplete {
+                format!("⚠ {}", tr!("check-incomplete"))
+            } else {
+                tr!("main-match-code", count = d.problems().len())
+            };
             self.problems.set_label(&words);
-            kit::tip(&self.problems, &d.problems().iter().take(15).cloned().collect::<Vec<_>>().join("\n"));
+            kit::tip(
+                &self.problems,
+                &d.problems()
+                    .iter()
+                    .take(15)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
         }
         let repo: Option<RepoState> = a.host.get("repo").filter(|_| a.map().is_some());
         self.repo.set_visible(repo.is_some());
@@ -635,10 +833,24 @@ impl Chrome {
                 "danger" => "dialog-error-symbolic",
                 _ => "dialog-information-symbolic",
             };
-            let when = r.checked_at.map_or(tr!("hostui-not-checked-yet"), |at| tr!("hostui-checked", fromUnixTimeMilliseconds = crate::tr::clock(at)));
-            self.repo.set_child(Some(&row![6; kit::icon(icon), kit::tone(&r.tone, &r.text).one_line()]));
+            let when = r.checked_at.map_or(tr!("hostui-not-checked-yet"), |at| {
+                tr!(
+                    "hostui-checked",
+                    fromUnixTimeMilliseconds = crate::tr::clock(at)
+                )
+            });
+            self.repo.set_child(Some(
+                &row![6; kit::icon(icon), kit::tone(&r.tone, &r.text).one_line()],
+            ));
             let again = tr!("hostui-click-check-again");
-            kit::tip(&self.repo, &[r.hint.as_str(), &when, &again].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n"));
+            kit::tip(
+                &self.repo,
+                &[r.hint.as_str(), &when, &again]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
         }
         self.bell.set_visible(a.project().is_some());
         self.fill_decisions(false);
@@ -649,7 +861,10 @@ impl Chrome {
     pub fn show_zoom(&self) {
         let words = percent(app().pages().graph.zoom());
         self.zoom_text.set_label(&words);
-        kit::tip(&self.zoom_text, &tr!("main-zoom-fit-window-2", text = words));
+        kit::tip(
+            &self.zoom_text,
+            &tr!("main-zoom-fit-window-2", text = words),
+        );
     }
     pub fn strip(&self) -> &strip::Strip {
         &self.strip
@@ -675,23 +890,41 @@ impl Chrome {
 
     fn fill_decisions(&self, shown: bool) {
         let a = app();
-        let items = a.host.get::<DecisionsState>("decisions").unwrap_or_default().items;
+        let items = a
+            .host
+            .get::<DecisionsState>("decisions")
+            .unwrap_or_default()
+            .items;
         set_count(&self.bell_count, items.len());
-        self.bell.update_property(&[gtk::accessible::Property::Label(&tr!("title-decisions-count", count = items.len()))]);
-        let Some(p) = self.bell.popover().filter(|p| shown || p.is_visible()) else { return };
+        self.bell
+            .update_property(&[gtk::accessible::Property::Label(&tr!(
+                "title-decisions-count",
+                count = items.len()
+            ))]);
+        let Some(p) = self.bell.popover().filter(|p| shown || p.is_visible()) else {
+            return;
+        };
         let key = version!(items, a.data().map(|d| d.serial));
         if self.decisions.replace(key.clone()) == key && p.child().is_some() {
             return;
         }
         let close = p.downgrade();
         let list: gtk::Widget = if items.is_empty() {
-            kit::empty("preferences-system-notifications-symbolic", &tr!("hostui-nothing-waiting-for-you"), &tr!("hostui-when-something-needs-your"), None, true).upcast()
+            kit::empty(
+                "preferences-system-notifications-symbolic",
+                &tr!("hostui-nothing-waiting-for-you"),
+                &tr!("hostui-when-something-needs-your"),
+                None,
+                true,
+            )
+            .upcast()
         } else {
             decisions::list(&items, move || {
                 if let Some(p) = close.upgrade() {
                     p.popdown();
                 }
-            }).upcast()
+            })
+            .upcast()
         };
         let s = kit::scroll(&list);
         s.set_propagate_natural_height(true);
@@ -704,7 +937,11 @@ impl Chrome {
         }
     }
     pub fn toggle_decisions(&self) {
-        if self.bell.popover().is_some_and(|p| p.is_visible()) { self.bell.popdown() } else { self.show_decisions() }
+        if self.bell.popover().is_some_and(|p| p.is_visible()) {
+            self.bell.popdown()
+        } else {
+            self.show_decisions()
+        }
     }
 }
 
@@ -723,14 +960,27 @@ fn project_menu() -> Vec<Entry> {
     let a = app();
     let mut out = crate::group::menu();
     let here = (a.map().unwrap_or_default(), a.chosen_repo());
-    for r in a.recent.borrow().iter().filter(|r| !(crate::model::same_path(&r.map, &here.0) && r.repo == here.1)).take(10) {
+    for r in a
+        .recent
+        .borrow()
+        .iter()
+        .filter(|r| !(crate::model::same_path(&r.map, &here.0) && r.repo == here.1))
+        .take(10)
+    {
         let (map, repo) = (r.map.clone(), r.repo.clone());
         let tip = match &r.repo {
             None => r.label.clone(),
-            Some(repo) => tr!("main-code-repository", label = r.label.as_str(), repo = repo.as_str()),
+            Some(repo) => tr!(
+                "main-code-repository",
+                label = r.label.as_str(),
+                repo = repo.as_str()
+            ),
         };
-        out.push(Entry::Item { on: true,
-            icon: "", text: App::folder_name(&r.map, r.repo.as_deref()), tip,
+        out.push(Entry::Item {
+            on: true,
+            icon: "",
+            text: App::folder_name(&r.map, r.repo.as_deref()),
+            tip,
             act: Rc::new(move || {
                 let (map, repo) = (map.clone(), repo.clone());
                 go(async move { app().open_map(&map, repo.as_deref(), false).await });
@@ -745,9 +995,17 @@ fn project_menu() -> Vec<Entry> {
 }
 fn open_items() -> Vec<Entry> {
     vec![
-        kit::item("folder-open-symbolic", tr!("menu-open-project"), || crate::entry::start(None)).with_tip(&tr!("menu-open-project-tip")),
+        kit::item("folder-open-symbolic", tr!("menu-open-project"), || {
+            crate::entry::start(None)
+        })
+        .with_tip(&tr!("menu-open-project-tip")),
         Entry::Keys("Ctrl+O"),
-        kit::item("document-open-symbolic", tr!("menu-open-map"), open_map_file).with_tip(&tr!("menu-open-map-tip")),
+        kit::item(
+            "document-open-symbolic",
+            tr!("menu-open-map"),
+            open_map_file,
+        )
+        .with_tip(&tr!("menu-open-map-tip")),
     ]
 }
 pub fn open_map_file() {
@@ -765,56 +1023,121 @@ fn more_menu() -> Vec<Entry> {
     let a = app();
     let mut out = open_items();
     if let Some(map) = a.map() {
-        out.push(kit::item("view-refresh-symbolic", tr!("menu-reload"), || go(async { app().reload(false).await })));
+        out.push(kit::item(
+            "view-refresh-symbolic",
+            tr!("menu-reload"),
+            || go(async { app().reload(false).await }),
+        ));
         out.push(Entry::Keys("F5"));
         let own = map.clone();
-        out.push(kit::item("folder-symbolic", tr!("menu-choose-repo"), move || {
-            let map = own.clone();
-            go(async move {
-                let a = app();
-                if let Some(repo) = a.pick_folder(&tr!("menu-choose-repo")).await {
-                    a.open_map(&map, Some(&repo), false).await;
-                }
-            });
-        }).with_tip(&tr!("menu-choose-repo-tip")));
-        out.push(kit::item("system-file-manager-symbolic", tr!("menu-reveal"), move || app().show_in_files(&map)));
+        out.push(
+            kit::item("folder-symbolic", tr!("menu-choose-repo"), move || {
+                let map = own.clone();
+                go(async move {
+                    let a = app();
+                    if let Some(repo) = a.pick_folder(&tr!("menu-choose-repo")).await {
+                        a.open_map(&map, Some(&repo), false).await;
+                    }
+                });
+            })
+            .with_tip(&tr!("menu-choose-repo-tip")),
+        );
+        out.push(kit::item(
+            "system-file-manager-symbolic",
+            tr!("menu-reveal"),
+            move || app().show_in_files(&map),
+        ));
     }
     out.push(Entry::Line);
     if a.data().is_some() && a.host.connected() {
-        out.push(kit::item("system-users-symbolic", tr!("menu-roles"), crate::pages::roles::show));
-        out.push(kit::item("computer-symbolic", tr!("menu-agents"), crate::pages::agents::show));
-        out.push(kit::item("dialog-question-symbolic", tr!("menu-activity"), crate::pages::activity::show));
+        out.push(kit::item(
+            "system-users-symbolic",
+            tr!("menu-roles"),
+            crate::pages::roles::show,
+        ));
+        out.push(kit::item(
+            "computer-symbolic",
+            tr!("menu-agents"),
+            crate::pages::agents::show,
+        ));
+        out.push(kit::item(
+            "dialog-question-symbolic",
+            tr!("menu-activity"),
+            crate::pages::activity::show,
+        ));
     }
     if a.host.connected() {
-        let on = |name: &'static str, on: bool| move || app().send("setExtension", json!({ "name": name, "on": !on }));
-        out.push(Entry::More { text: tr!("menu-extensions"), items: vec![
-            kit::item(checked(a.strict()), tr!("menu-strict"), on("strict", a.strict())).with_tip(&tr!("menu-strict-tip")),
-            kit::item(checked(a.team()), tr!("menu-team"), on("team", a.team())).with_tip(&tr!("nav-team-tip")),
-        ] });
+        let on = |name: &'static str, on: bool| {
+            move || app().send("setExtension", json!({ "name": name, "on": !on }))
+        };
+        out.push(Entry::More {
+            text: tr!("menu-extensions"),
+            items: vec![
+                kit::item(
+                    checked(a.strict()),
+                    tr!("menu-strict"),
+                    on("strict", a.strict()),
+                )
+                .with_tip(&tr!("menu-strict-tip")),
+                kit::item(checked(a.team()), tr!("menu-team"), on("team", a.team()))
+                    .with_tip(&tr!("nav-team-tip")),
+            ],
+        });
     }
     out.push(Entry::Line);
     let c = a.choices.borrow().clone();
-    let theme = |v: &'static str, id: &str| kit::item(checked(c.theme == v), tr!(id), move || {
-        let a = app();
-        a.choices.borrow_mut().theme = v.into();
-        a.set_theme();
-        a.save_window();
+    let theme = |v: &'static str, id: &str| {
+        kit::item(checked(c.theme == v), tr!(id), move || {
+            let a = app();
+            a.choices.borrow_mut().theme = v.into();
+            a.set_theme();
+            a.save_window();
+        })
+    };
+    out.push(Entry::More {
+        text: tr!("menu-appearance"),
+        items: vec![
+            theme("", "menu-theme-system"),
+            theme("light", "menu-theme-light"),
+            theme("dark", "menu-theme-dark"),
+        ],
     });
-    out.push(Entry::More { text: tr!("menu-appearance"), items: vec![theme("", "menu-theme-system"), theme("light", "menu-theme-light"), theme("dark", "menu-theme-dark")] });
-    let motion = |v: &'static str, id: &str| kit::item(checked(c.motion == v), tr!(id), move || {
-        let a = app();
-        a.choices.borrow_mut().motion = v.into();
-        a.save_window();
-        a.refresh();
+    let motion = |v: &'static str, id: &str| {
+        kit::item(checked(c.motion == v), tr!(id), move || {
+            let a = app();
+            a.choices.borrow_mut().motion = v.into();
+            a.save_window();
+            a.refresh();
+        })
+    };
+    out.push(Entry::More {
+        text: tr!("menu-motion"),
+        items: vec![
+            motion("", "menu-motion-system"),
+            motion("on", "menu-motion-on"),
+            motion("reduced", "menu-motion-reduced"),
+        ],
     });
-    out.push(Entry::More { text: tr!("menu-motion"), items: vec![motion("", "menu-motion-system"), motion("on", "menu-motion-on"), motion("reduced", "menu-motion-reduced")] });
     let chosen = crate::tr::choice();
-    let mut languages = vec![kit::item(checked(chosen.is_empty()), tr!("menu-language-system"), || app().set_language(""))];
+    let mut languages = vec![kit::item(
+        checked(chosen.is_empty()),
+        tr!("menu-language-system"),
+        || app().set_language(""),
+    )];
     for (code, name) in crate::tr::LANGUAGES {
-        languages.push(kit::item(checked(chosen == code), name, move || app().set_language(code)));
+        languages.push(kit::item(checked(chosen == code), name, move || {
+            app().set_language(code)
+        }));
     }
-    out.push(Entry::More { text: tr!("menu-language"), items: languages });
-    out.push(kit::item("input-keyboard-symbolic", tr!("menu-keys"), crate::keys::show));
+    out.push(Entry::More {
+        text: tr!("menu-language"),
+        items: languages,
+    });
+    out.push(kit::item(
+        "input-keyboard-symbolic",
+        tr!("menu-keys"),
+        crate::keys::show,
+    ));
     out.push(Entry::Keys("F1"));
     out
 }

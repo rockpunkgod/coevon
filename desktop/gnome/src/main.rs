@@ -25,8 +25,14 @@ use gtk::{gdk, gio, glib};
 
 const ID: &str = "io.github.rockpunkgod.Coevon";
 const ICONS: [(&str, &[u8]); 2] = [
-    ("coevon-map-symbolic", include_bytes!("../data/coevon-map-symbolic.svg")),
-    ("coevon-pane-symbolic", include_bytes!("../data/coevon-pane-symbolic.svg")),
+    (
+        "coevon-map-symbolic",
+        include_bytes!("../data/coevon-map-symbolic.svg"),
+    ),
+    (
+        "coevon-pane-symbolic",
+        include_bytes!("../data/coevon-pane-symbolic.svg"),
+    ),
 ];
 
 /// The same words the Windows program takes: `--map`, `--repo`, `--view`, `--select`, `--trace`, `--agent`, or just a map.
@@ -72,36 +78,68 @@ fn icons(display: &gdk::Display) {
 fn colours() -> String {
     let dark = adw::StyleManager::default().is_dark();
     let p = paint::Palette::new(dark, paint::rgb(0), paint::rgb(0));
-    let mut out = format!("@define-color on_tone {};", if dark { "black" } else { "white" });
-    for tone in ["reading", "modified", "pending", "failed", "question", "green", "proposal"] {
-        out += &format!("@define-color tone_{tone} {};", pages::list::hex(p.tone(tone)));
+    let mut out = format!(
+        "@define-color on_tone {};",
+        if dark { "black" } else { "white" }
+    );
+    for tone in [
+        "reading", "modified", "pending", "failed", "question", "green", "proposal",
+    ] {
+        out += &format!(
+            "@define-color tone_{tone} {};",
+            pages::list::hex(p.tone(tone))
+        );
     }
     for lane in 0..6 {
-        out += &format!("@define-color lane_{lane} {};", pages::list::hex(p.lane(lane)));
+        out += &format!(
+            "@define-color lane_{lane} {};",
+            pages::list::hex(p.lane(lane))
+        );
     }
     out
 }
 
 fn main() -> glib::ExitCode {
-    tr::system(glib::language_names().iter().map(|n| n.to_string()).collect());
+    tr::system(
+        glib::language_names()
+            .iter()
+            .map(|n| n.to_string())
+            .collect(),
+    );
     tr::choose(&model::state::WindowState::load().language);
     glib::set_application_name("Coevon");
     // Pictures of the window are taken with several of them open at once.
     let alone = std::env::var_os("ARCHMAP_DESKTOP_STATE").is_some();
-    let flags = gio::ApplicationFlags::HANDLES_COMMAND_LINE | if alone { gio::ApplicationFlags::NON_UNIQUE } else { gio::ApplicationFlags::empty() };
+    let flags = gio::ApplicationFlags::HANDLES_COMMAND_LINE
+        | if alone {
+            gio::ApplicationFlags::NON_UNIQUE
+        } else {
+            gio::ApplicationFlags::empty()
+        };
     let gtk_app = adw::Application::new(Some(ID), flags);
     gtk_app.connect_startup(|a| {
-        let Some(display) = gdk::Display::default() else { return };
+        let Some(display) = gdk::Display::default() else {
+            return;
+        };
         // Words that can be copied are not picked out just because they are the first thing in a dialog.
         gtk::Settings::for_display(&display).set_gtk_label_select_on_focus(false);
         icons(&display);
         let named = gtk::CssProvider::new();
         named.load_from_string(&colours());
-        gtk::style_context_add_provider_for_display(&display, &named, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
-        adw::StyleManager::default().connect_dark_notify(move |_| named.load_from_string(&colours()));
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &named,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+        adw::StyleManager::default()
+            .connect_dark_notify(move |_| named.load_from_string(&colours()));
         let css = gtk::CssProvider::new();
         css.load_from_string(include_str!("style.css"));
-        gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
         let quit = gio::SimpleAction::new("quit", None);
         // The window asks first when that would stop work.
         quit.connect_activate(|_, _| app::app().window.close());
@@ -109,7 +147,11 @@ fn main() -> glib::ExitCode {
         a.set_accels_for_action("app.quit", &["<Control>q"]);
     });
     gtk_app.connect_command_line(|a, line| {
-        let args: Vec<String> = line.arguments().iter().map(|s| s.to_string_lossy().into_owned()).collect();
+        let args: Vec<String> = line
+            .arguments()
+            .iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect();
         app::start(a, read(&args));
         glib::ExitCode::SUCCESS
     });

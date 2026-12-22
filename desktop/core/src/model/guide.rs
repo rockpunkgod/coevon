@@ -36,7 +36,11 @@ records! {
 
 impl GuideRoute {
     pub fn label(&self) -> String {
-        if self.method.is_empty() { self.path.clone() } else { format!("{} {}", self.method, self.path) }
+        if self.method.is_empty() {
+            self.path.clone()
+        } else {
+            format!("{} {}", self.method, self.path)
+        }
     }
 }
 impl GuideCheck {
@@ -46,9 +50,22 @@ impl GuideCheck {
     pub fn matches(&self, query: &str) -> bool {
         let q = query.to_lowercase();
         let hit = |t: &str| t.to_lowercase().contains(&q);
-        q.is_empty() || hit(&self.subject) || self.caller.as_deref().is_some_and(hit) || hit(&self.at.file)
-            || [&self.receiver, &self.schema, &self.handler].into_iter().flatten().chain(&self.candidates).any(|s| hit(&s.file))
-            || self.missing.iter().chain(&self.extra).chain(&self.methods).any(|s| hit(s)) || self.types.iter().any(|t| hit(&t.field))
+        q.is_empty()
+            || hit(&self.subject)
+            || self.caller.as_deref().is_some_and(hit)
+            || hit(&self.at.file)
+            || [&self.receiver, &self.schema, &self.handler]
+                .into_iter()
+                .flatten()
+                .chain(&self.candidates)
+                .any(|s| hit(&s.file))
+            || self
+                .missing
+                .iter()
+                .chain(&self.extra)
+                .chain(&self.methods)
+                .any(|s| hit(s))
+            || self.types.iter().any(|t| hit(&t.field))
     }
 }
 impl GuideGroup {
@@ -56,7 +73,10 @@ impl GuideGroup {
         self.id.starts_with("file:")
     }
     pub fn page(&self) -> &str {
-        self.routes.iter().find(|r| r.kind == "page").map_or("", |r| &r.path)
+        self.routes
+            .iter()
+            .find(|r| r.kind == "page")
+            .map_or("", |r| &r.path)
     }
     pub fn is_api(&self) -> bool {
         self.routes.iter().any(|r| r.kind == "api")
@@ -65,18 +85,30 @@ impl GuideGroup {
         if self.id.starts_with("module:") {
             return self.name.clone();
         }
-        let topic = if self.topic.is_empty() { self.name.clone() } else { tr!(format!("guide-topic-{}", self.topic)) };
+        let topic = if self.topic.is_empty() {
+            self.name.clone()
+        } else {
+            tr!(format!("guide-topic-{}", self.topic))
+        };
         if self.automatic() && !self.page().is_empty() {
             return tr!("guide-page-name", name = topic);
         }
         if self.automatic() && self.is_api() {
             return tr!("guide-api-name", name = topic);
         }
-        if self.name.to_lowercase().contains(&topic.to_lowercase()) { self.name.clone() } else { topic }
+        if self.name.to_lowercase().contains(&topic.to_lowercase()) {
+            self.name.clone()
+        } else {
+            topic
+        }
     }
     /// Where looking inside starts.
     pub fn drill(&self) -> &str {
-        if self.id.starts_with("stage:") { &self.id } else { self.ids.first().map_or("", |s| s) }
+        if self.id.starts_with("stage:") {
+            &self.id
+        } else {
+            self.ids.first().map_or("", |s| s)
+        }
     }
 }
 
@@ -105,12 +137,21 @@ impl Guide {
         }
         // Keep page → action → request together, ahead of leaf elements. No ranking ever adds a link or changes which files
         // can be selected.
-        let asks: HashSet<usize> = doc.links.iter().filter(|e| matches!(e.kind.as_str(), "http" | "message" | "call")).map(|e| e.from).collect();
+        let asks: HashSet<usize> = doc
+            .links
+            .iter()
+            .filter(|e| matches!(e.kind.as_str(), "http" | "message" | "call"))
+            .map(|e| e.from)
+            .collect();
         let first = |e: &GuideLink| {
-            matches!(e.kind.as_str(), "http" | "message") || matches!(e.kind.as_str(), "component" | "call") && asks.contains(&e.to)
+            matches!(e.kind.as_str(), "http" | "message")
+                || matches!(e.kind.as_str(), "component" | "call") && asks.contains(&e.to)
         };
-        let (mut outgoing, mut incoming): (HashMap<usize, Vec<usize>>, HashMap<usize, Vec<usize>>) = Default::default();
-        let kept: Vec<usize> = (0..doc.links.len()).filter(|&i| doc.links[i].from != doc.links[i].to && doc.links[i].kind != "reexport").collect();
+        let (mut outgoing, mut incoming): (HashMap<usize, Vec<usize>>, HashMap<usize, Vec<usize>>) =
+            Default::default();
+        let kept: Vec<usize> = (0..doc.links.len())
+            .filter(|&i| doc.links[i].from != doc.links[i].to && doc.links[i].kind != "reexport")
+            .collect();
         for &i in &kept {
             incoming.entry(doc.links[i].to).or_default().push(i);
         }
@@ -119,11 +160,23 @@ impl Guide {
                 outgoing.entry(doc.links[i].from).or_default().push(i);
             }
         }
-        Guide { doc, outgoing, incoming, names: Default::default() }
+        Guide {
+            doc,
+            outgoing,
+            incoming,
+            names: Default::default(),
+        }
     }
 
-    fn links<'a>(&'a self, side: &'a HashMap<usize, Vec<usize>>, i: usize) -> impl Iterator<Item = &'a GuideLink> {
-        side.get(&i).into_iter().flatten().map(|&k| &self.doc.links[k])
+    fn links<'a>(
+        &'a self,
+        side: &'a HashMap<usize, Vec<usize>>,
+        i: usize,
+    ) -> impl Iterator<Item = &'a GuideLink> {
+        side.get(&i)
+            .into_iter()
+            .flatten()
+            .map(|&k| &self.doc.links[k])
     }
     pub fn next(&self, i: usize) -> Vec<usize> {
         let mut out = Vec::new();
@@ -140,7 +193,12 @@ impl Guide {
     pub fn diagram(&self, visible: &HashSet<usize>) -> Vec<usize> {
         let mut starts: Vec<usize> = visible.iter().copied().collect();
         starts.sort_by_key(|&i| {
-            (self.links(&self.incoming, i).any(|e| visible.contains(&e.from)), self.doc.groups[i].page().is_empty(), i)
+            (
+                self.links(&self.incoming, i)
+                    .any(|e| visible.contains(&e.from)),
+                self.doc.groups[i].page().is_empty(),
+                i,
+            )
         });
         let mut left = visible.clone();
         let mut out = Vec::with_capacity(left.len());
@@ -156,14 +214,32 @@ impl Guide {
 
     pub fn description(&self, i: usize, context: Option<&HashSet<usize>>) -> String {
         let seen = |j: &usize| context.is_none_or(|c| c.contains(j));
-        let act = self.links(&self.outgoing, i).find(|e| matches!(e.kind.as_str(), "component" | "http" | "message") && seen(&e.to));
+        let act = self
+            .links(&self.outgoing, i)
+            .find(|e| matches!(e.kind.as_str(), "component" | "http" | "message") && seen(&e.to));
         if let Some(e) = act {
-            return tr!(if e.kind == "component" { "guide-shows" } else { "guide-requests" }, names = self.name(e.to));
+            return tr!(
+                if e.kind == "component" {
+                    "guide-shows"
+                } else {
+                    "guide-requests"
+                },
+                names = self.name(e.to)
+            );
         }
-        if let Some(e) = self.links(&self.incoming, i).find(|e| matches!(e.kind.as_str(), "http" | "message") && seen(&e.from)) {
+        if let Some(e) = self
+            .links(&self.incoming, i)
+            .find(|e| matches!(e.kind.as_str(), "http" | "message") && seen(&e.from))
+        {
             return tr!("guide-handles", names = self.name(e.from));
         }
-        let others: Vec<String> = self.doc.groups[i].affected.iter().filter(|j| seen(j)).take(2).map(|&j| self.name(j)).collect();
+        let others: Vec<String> = self.doc.groups[i]
+            .affected
+            .iter()
+            .filter(|j| seen(j))
+            .take(2)
+            .map(|&j| self.name(j))
+            .collect();
         if !others.is_empty() {
             return tr!("guide-affects", names = crate::tr::joined(others));
         }
@@ -181,11 +257,16 @@ impl Guide {
         }
         let exclude: HashSet<&String> = locked_by.iter().flat_map(|&i| &groups[i].files).collect();
         let files: BTreeSet<&String> = chosen.iter().flat_map(|&i| &groups[i].files).collect();
-        let (shared, free): (Vec<&String>, Vec<&String>) = files.into_iter().partition(|f| exclude.contains(f));
+        let (shared, free): (Vec<&String>, Vec<&String>) =
+            files.into_iter().partition(|f| exclude.contains(f));
         Scope {
             files: free.into_iter().cloned().collect(),
             shared: shared.into_iter().cloned().collect(),
-            blocked: chosen.iter().copied().filter(|&i| groups[i].files.iter().all(|f| exclude.contains(f))).collect(),
+            blocked: chosen
+                .iter()
+                .copied()
+                .filter(|&i| groups[i].files.iter().all(|f| exclude.contains(f)))
+                .collect(),
             locked_by,
         }
     }
@@ -197,18 +278,30 @@ impl Guide {
             let mut names: Vec<String> = groups.iter().map(GuideGroup::title).collect();
             let twice = |names: &[String]| -> Vec<usize> {
                 let mut count: HashMap<String, usize> = HashMap::new();
-                names.iter().for_each(|n| *count.entry(n.to_lowercase()).or_default() += 1);
-                (0..names.len()).filter(|&i| count[&names[i].to_lowercase()] > 1).collect()
+                names
+                    .iter()
+                    .for_each(|n| *count.entry(n.to_lowercase()).or_default() += 1);
+                (0..names.len())
+                    .filter(|&i| count[&names[i].to_lowercase()] > 1)
+                    .collect()
             };
             for i in twice(&names) {
                 let g = &groups[i];
-                let label = g.routes.iter().find(|r| matches!(r.kind.as_str(), "page" | "api")).map(GuideRoute::label).unwrap_or_else(|| {
-                    if g.automatic() && g.name == names[i] {
-                        g.read_only_file.clone().or_else(|| g.files.first().cloned()).unwrap_or_default()
-                    } else {
-                        g.name.clone()
-                    }
-                });
+                let label = g
+                    .routes
+                    .iter()
+                    .find(|r| matches!(r.kind.as_str(), "page" | "api"))
+                    .map(GuideRoute::label)
+                    .unwrap_or_else(|| {
+                        if g.automatic() && g.name == names[i] {
+                            g.read_only_file
+                                .clone()
+                                .or_else(|| g.files.first().cloned())
+                                .unwrap_or_default()
+                        } else {
+                            g.name.clone()
+                        }
+                    });
                 if !label.is_empty() && label != names[i] {
                     names[i] += &format!(" · {label}");
                 }
@@ -222,7 +315,12 @@ impl Guide {
     }
 
     pub fn affected(&self, chosen: &BTreeSet<usize>) -> Vec<usize> {
-        let all: BTreeSet<usize> = chosen.iter().flat_map(|&i| &self.doc.groups[i].affected).copied().filter(|i| !chosen.contains(i)).collect();
+        let all: BTreeSet<usize> = chosen
+            .iter()
+            .flat_map(|&i| &self.doc.groups[i].affected)
+            .copied()
+            .filter(|i| !chosen.contains(i))
+            .collect();
         let mut out: Vec<usize> = all.into_iter().collect();
         out.sort_by_key(|&i| self.doc.groups[i].page().is_empty());
         out

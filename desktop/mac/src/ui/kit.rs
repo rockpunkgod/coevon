@@ -1,8 +1,10 @@
 //! The few pieces every page is made of, so spacing, tone and behaviour stay the same everywhere.
 
-pub use super::run::{Timer, after, go, later};
-pub use super::sheet::{CHECK, dialog_open, focus_first, Entry, Panel, Popover, Question, item, menu};
 use super::run::every;
+pub use super::run::{Timer, after, go, later};
+pub use super::sheet::{
+    CHECK, Entry, Panel, Popover, Question, dialog_open, focus_first, item, menu,
+};
 use super::view::{Align, Mods, Part, View};
 use super::widgets::*;
 use crate::tr;
@@ -236,8 +238,11 @@ pub fn role_icon(label: &str) -> &'static str {
     let has = |id: &str| low.contains(&tr!(id).to_lowercase());
     if label.contains("后端") || has("role-word-backend") {
         "server.rack"
-    } else if label.contains("前端") || label.contains("设计") || low == tr!("role-name-frontend").to_lowercase()
-        || low == tr!("role-name-design").to_lowercase() || has("role-word-design")
+    } else if label.contains("前端")
+        || label.contains("设计")
+        || low == tr!("role-name-frontend").to_lowercase()
+        || low == tr!("role-name-design").to_lowercase()
+        || has("role-word-design")
     {
         "paintbrush"
     } else if label.contains("用户") || label == tr!("tasks-you") || has("role-word-user") {
@@ -248,7 +253,8 @@ pub fn role_icon(label: &str) -> &'static str {
 }
 
 pub fn tip(part: &impl Part, words: &str) {
-    part.view().set_tooltip_text(if words.is_empty() { None } else { Some(words) });
+    part.view()
+        .set_tooltip_text(if words.is_empty() { None } else { Some(words) });
 }
 
 /// The name read out for something that shows no words, also said on hover.
@@ -438,7 +444,9 @@ pub fn scroll_code(content: &impl Part, most: i32) -> Scroller {
 pub fn into_view(part: &impl Part) {
     let v = part.view().clone();
     after(60, move || {
-        let (Some(s), true) = (v.around_me::<Scroller>(), v.in_window()) else { return };
+        let (Some(s), true) = (v.around_me::<Scroller>(), v.in_window()) else {
+            return;
+        };
         let Some(content) = s.child() else { return };
         let (at, (top, page, _)) = (v.place_in(&content), s.at());
         if at.y < top || at.y + at.h > top + page {
@@ -460,8 +468,18 @@ pub fn disclosure(words: &str, content: impl Fn() -> View + 'static) -> Expander
 }
 /// One empty state everywhere: the page's icon, a title, a sentence, and at most one thing to do.
 pub fn empty(icon: &str, words: &str, more: &str, action: Option<View>, compact: bool) -> Stack {
-    let heading = if compact { strong(words) } else { classed(words, "title-3") }.centered();
-    let body = if compact { hint(more) } else { classed(more, "dim-label") }.centered();
+    let heading = if compact {
+        strong(words)
+    } else {
+        classed(words, "title-3")
+    }
+    .centered();
+    let body = if compact {
+        hint(more)
+    } else {
+        classed(more, "dim-label")
+    }
+    .centered();
     if let Some(a) = &action {
         a.set_halign(Align::Center);
         a.set_margin_top(12);
@@ -500,7 +518,11 @@ pub fn on_click(w: &impl Part, act: impl Fn(Mods, i32) + 'static) {
 // ---------------------------------------------------------------- input
 
 /// A choice from a short list; `act` is told the value picked.
-pub fn choice(options: &[(String, String)], current: &str, act: impl Fn(String) + 'static) -> DropDown {
+pub fn choice(
+    options: &[(String, String)],
+    current: &str,
+    act: impl Fn(String) + 'static,
+) -> DropDown {
     let words: Vec<&str> = options.iter().map(|o| o.1.as_str()).collect();
     let d = DropDown::new(&words);
     d.set_selected(options.iter().position(|o| o.0 == current));
@@ -609,13 +631,21 @@ pub fn duty(doer: &str, reviewer_job: &str, checker: &str) -> String {
     let you = tr!("tasks-you");
     let mut parts = Vec::new();
     if !doer.is_empty() {
-        parts.push(if doer == you { tr!("kit-you-implement") } else { tr!("kit-implements", who = data(doer)) });
+        parts.push(if doer == you {
+            tr!("kit-you-implement")
+        } else {
+            tr!("kit-implements", who = data(doer))
+        });
     }
     if !checker.is_empty() {
         parts.push(if checker == you {
             tr!("kit-you-review")
         } else if !reviewer_job.is_empty() && reviewer_job != you {
-            tr!("kit-job-reviews", job = data(reviewer_job), checker = data(checker))
+            tr!(
+                "kit-job-reviews",
+                job = data(reviewer_job),
+                checker = data(checker)
+            )
         } else {
             tr!("kit-reviews", who = data(checker))
         });
@@ -665,6 +695,13 @@ pub fn page_body(content: &impl Part, width: i32) -> Scroller {
     scroll(&Clamp::new(content, width + 40))
 }
 /// A page whose side panel stands beside the rest, or below it when the page is narrower than `least`.
-pub fn beside(main: &impl Part, side: &impl Part, panel: i32, width: i32, gap: i32, least: f64) -> Scroller {
+pub fn beside(
+    main: &impl Part,
+    side: &impl Part,
+    panel: i32,
+    width: i32,
+    gap: i32,
+    least: f64,
+) -> Scroller {
     page_body(&Beside::new(main, side, panel, gap, least), width)
 }

@@ -6,15 +6,21 @@ use crate::model::guide::{Guide, GuideGroup};
 use crate::model::map::MapData;
 use crate::tr;
 use crate::tr::joined;
-use crate::ui::kit::self;
-use crate::{col, wrap};
+use crate::ui::kit;
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, wrap};
 use std::collections::HashSet;
 use std::rc::Rc;
 
 /// Nine parts a column: eight for the card and one for the arrow before the next.
-pub fn line(d: &Rc<MapData>, g: &Rc<Guide>, state: &[(usize, bool, bool)], across: usize, context: Option<&HashSet<usize>>) -> View {
+pub fn line(
+    d: &Rc<MapData>,
+    g: &Rc<Guide>,
+    state: &[(usize, bool, bool)],
+    across: usize,
+    context: Option<&HashSet<usize>>,
+) -> View {
     let grid = Grid::new();
     grid.set_column_homogeneous(true);
     // The cards push their buttons down to the end of the line, not of the page.
@@ -27,10 +33,19 @@ pub fn line(d: &Rc<MapData>, g: &Rc<Guide>, state: &[(usize, bool, bool)], acros
         } else if n > 0 {
             let arrow = kit::quiet_icon("chevron.right", 16);
             arrow.set_valign(Align::Center);
-            kit::tip(&arrow, &format!("{} → {}", g.name(state[n - 1].0), g.name(i)));
+            kit::tip(
+                &arrow,
+                &format!("{} → {}", g.name(state[n - 1].0), g.name(i)),
+            );
             grid.attach(&arrow, at - 1, 0, 1, 1);
         }
-        grid.attach(&card(d, g, i, on, blocked, state.get(n + 1).map(|s| s.0), context), at, 0, 8, 1);
+        grid.attach(
+            &card(d, g, i, on, blocked, state.get(n + 1).map(|s| s.0), context),
+            at,
+            0,
+            8,
+            1,
+        );
     }
     // The last line is as wide as the others.
     for n in state.len()..across {
@@ -62,7 +77,15 @@ fn two_lines(l: Label) -> Label {
     l
 }
 
-fn card(d: &Rc<MapData>, g: &Rc<Guide>, i: usize, on: bool, blocked: bool, neighbour: Option<usize>, context: Option<&HashSet<usize>>) -> View {
+fn card(
+    d: &Rc<MapData>,
+    g: &Rc<Guide>,
+    i: usize,
+    on: bool,
+    blocked: bool,
+    neighbour: Option<usize>,
+    context: Option<&HashSet<usize>>,
+) -> View {
     let x = &g.doc.groups[i];
     let read_only = x.files.is_empty();
     let (word, tone, does) = match (read_only, blocked, on) {
@@ -85,8 +108,22 @@ fn card(d: &Rc<MapData>, g: &Rc<Guide>, i: usize, on: bool, blocked: bool, neigh
     let icon = kit::quiet_icon(symbol(x), 20);
     icon.set_halign(Align::Start);
     let title = two_lines(kit::strong(&name));
-    kit::tip(&title, &if name == x.name { name.clone() } else { format!("{name}\n{}", x.name) });
-    let purpose = if x.automatic() { None } else { x.ids.iter().map(|id| d.title(id)).find(|s| !s.is_empty() && *s != x.name && *s != x.title()) };
+    kit::tip(
+        &title,
+        &if name == x.name {
+            name.clone()
+        } else {
+            format!("{name}\n{}", x.name)
+        },
+    );
+    let purpose = if x.automatic() {
+        None
+    } else {
+        x.ids
+            .iter()
+            .map(|id| d.title(id))
+            .find(|s| !s.is_empty() && *s != x.name && *s != x.title())
+    };
     let label = purpose.unwrap_or_else(|| g.description(i, context));
     let about = (!label.is_empty() && label != name).then(|| {
         let l = two_lines(kit::hint(&label));
@@ -95,7 +132,11 @@ fn card(d: &Rc<MapData>, g: &Rc<Guide>, i: usize, on: bool, blocked: bool, neigh
     });
     let low = label.to_lowercase();
     let mut more: Vec<String> = Vec::new();
-    for n in g.next(i).into_iter().filter(|n| Some(*n) != neighbour && context.is_none_or(|c| c.contains(n))) {
+    for n in g
+        .next(i)
+        .into_iter()
+        .filter(|n| Some(*n) != neighbour && context.is_none_or(|c| c.contains(n)))
+    {
         let n = g.name(n);
         if !low.contains(&n.to_lowercase()) && !more.contains(&n) && more.len() < 2 {
             more.push(n);

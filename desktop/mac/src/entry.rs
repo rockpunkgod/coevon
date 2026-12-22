@@ -6,9 +6,9 @@ use crate::model::host_types::*;
 use crate::model::{file_name, same_path};
 use crate::ui::keyed::{self, Item};
 use crate::ui::kit::{self, LabelExt, Panel, go};
-use crate::{col, row, tr, version, wrap};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, tr, version, wrap};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -37,7 +37,12 @@ impl Step {
     fn new(name: String) -> Self {
         let (sign, words) = (Bin::new(), kit::text(""));
         sign.set_size_request(16, 16);
-        let s = Step { root: row![12; &sign, &words], sign, words, name };
+        let s = Step {
+            root: row![12; &sign, &words],
+            sign,
+            words,
+            name,
+        };
         s.set("waiting");
         s
     }
@@ -61,15 +66,23 @@ impl Step {
             "stopped" => "entry-stopped-word",
             _ => "run-waiting-2",
         });
-        self.words.set_text(&tr!("entry-text-2", name = self.name.as_str(), word = word));
-        if state == "waiting" { self.words.add_class("dim-label") } else { self.words.remove_class("dim-label") }
+        self.words
+            .set_text(&tr!("entry-text-2", name = self.name.as_str(), word = word));
+        if state == "waiting" {
+            self.words.add_class("dim-label")
+        } else {
+            self.words.remove_class("dim-label")
+        }
     }
 }
 impl Making {
     fn set_aside(&self, aside: bool) {
         self.aside.set(aside);
         if self.asked.get() > 0 {
-            app().send("createMapAside", json!({ "asked": self.asked.get(), "aside": aside }));
+            app().send(
+                "createMapAside",
+                json!({ "asked": self.asked.get(), "aside": aside }),
+            );
         }
     }
     fn stop(&self) {
@@ -125,7 +138,9 @@ pub async fn create(folder: Option<String>, redraw: bool, retry: Option<i64>) {
     let Some(folder) = (match folder {
         Some(f) => Some(f),
         None => a.pick_folder(&tr!("menu-open-project")).await,
-    }) else { return };
+    }) else {
+        return;
+    };
     let mut retry = retry;
     while let Some(asked) = make(&folder, redraw, retry).await {
         retry = redraw.then_some(asked);
@@ -142,14 +157,24 @@ async fn beside(folder: Option<String>, redraw: bool) {
     let Some(repo) = (match folder {
         Some(f) => Some(f),
         None => a.pick_folder(&tr!("menu-open-project")).await,
-    }) else { return };
+    }) else {
+        return;
+    };
     if Path::new(&repo).join("docs/arch-map.json").is_file() {
         a.open_map(&repo, None, false).await;
         return;
     }
-    let Some(reply) = a.call("createMap", json!({ "repo": repo, "reuseOnly": true })).await else { return };
+    let Some(reply) = a
+        .call("createMap", json!({ "repo": repo, "reuseOnly": true }))
+        .await
+    else {
+        return;
+    };
     let checkout = reply["repo"].as_str().unwrap_or(&repo).to_owned();
-    if let Some(p) = a.project().filter(|p| reply["opened"] == true && same_path(&p.repo, &checkout)) {
+    if let Some(p) = a
+        .project()
+        .filter(|p| reply["opened"] == true && same_path(&p.repo, &checkout))
+    {
         a.open_map(&p.map, Some(&checkout), true).await;
         if a.is_open(&p.map) {
             a.message(&tr!("entry-repository-already-has-map"), false);
@@ -183,15 +208,30 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
     panel.button(&aside);
     let result = kit::hint("").selectable();
     let making = Rc::new(Making {
-        asked: Cell::new(0), aside: Cell::new(false), reading: Cell::new(true), stopping: Cell::new(false), name: name.clone(),
-        panel: panel.clone(), progress: kit::hint(""), stop,
-        steps: [Step::new(tr!("entry-read-code-draft-map")), Step::new(tr!("entry-open-map"))],
+        asked: Cell::new(0),
+        aside: Cell::new(false),
+        reading: Cell::new(true),
+        stopping: Cell::new(false),
+        name: name.clone(),
+        panel: panel.clone(),
+        progress: kit::hint(""),
+        stop,
+        steps: [
+            Step::new(tr!("entry-read-code-draft-map")),
+            Step::new(tr!("entry-open-map")),
+        ],
     });
-    let about = if name.is_empty() { tr!("menu-open-project-tip") } else { tr!("entry-repository-reads-code-only", repo = name.as_str()) };
+    let about = if name.is_empty() {
+        tr!("menu-open-project-tip")
+    } else {
+        tr!("entry-repository-reads-code-only", repo = name.as_str())
+    };
     for l in [kit::hint(&about), kit::hint(&tr!("entry-can-keep-working"))] {
         panel.body.append(&l);
     }
-    panel.body.append(&col![8; &making.steps[0].root, &making.steps[1].root]);
+    panel
+        .body
+        .append(&col![8; &making.steps[0].root, &making.steps[1].root]);
     panel.body.append(&making.progress);
     panel.body.append(&result);
     let own = Rc::downgrade(&making);
@@ -209,7 +249,10 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
     let made = read(&making, folder, redraw, retry).await;
     making.reading.set(false);
     making.progress.set_text("");
-    let state: Option<CreatingState> = a.host.get("creating").filter(|c: &CreatingState| c.asked == making.asked.get());
+    let state: Option<CreatingState> = a
+        .host
+        .get("creating")
+        .filter(|c: &CreatingState| c.asked == making.asked.get());
     making.steps[0].set(match &made {
         Made::Map(..) => "done",
         Made::Stopped => "stopped",
@@ -229,7 +272,10 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
             making.steps[1].set("doing");
             making.announce(&tr!("entry-text", names = tr!("entry-open-map")));
             panel.dialog.set_can_close(false);
-            let repo = a.project().map(|p| p.repo).unwrap_or_else(|| folder.to_owned());
+            let repo = a
+                .project()
+                .map(|p| p.repo)
+                .unwrap_or_else(|| folder.to_owned());
             a.open_map(&map, Some(&repo), true).await;
             panel.dialog.set_can_close(true);
             let opened = a.is_open(&map);
@@ -240,7 +286,10 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
                 Some(tr!("entry-map-was-made-but"))
             } else if had {
                 let words = tr!("entry-repository-already-has-map");
-                a.message(&problem.map_or(words.clone(), |p| format!("{words} {p}")), false);
+                a.message(
+                    &problem.map_or(words.clone(), |p| format!("{words} {p}")),
+                    false,
+                );
                 None
             } else if let Some(s) = summary {
                 say_summary(&s);
@@ -259,10 +308,14 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
         Made::Failed(why, retry) => {
             if retry {
                 let (own, d) = (again.clone(), panel.clone());
-                panel.button(&kit::primary("arrow.clockwise", &tr!("entry-read-again"), move || {
-                    own.set(true);
-                    d.close();
-                }));
+                panel.button(&kit::primary(
+                    "arrow.clockwise",
+                    &tr!("entry-read-again"),
+                    move || {
+                        own.set(true);
+                        d.close();
+                    },
+                ));
             }
             let mut all = a.entry.heard.borrow().clone();
             all.push(why);
@@ -278,7 +331,9 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
     result.set_text(&crate::words::error(&said));
     a.announce(&said);
     let d = panel.clone();
-    panel.button(&kit::secondary("", &tr!("library-close"), move || d.close()));
+    panel.button(&kit::secondary("", &tr!("library-close"), move || {
+        d.close()
+    }));
     let (tell, closed) = futures_channel::oneshot::channel::<()>();
     let tell = Cell::new(Some(tell));
     panel.dialog.connect_closed(move || {
@@ -301,16 +356,29 @@ async fn read(m: &Making, folder: &str, redraw: bool, retry: Option<i64>) -> Mad
         return failed("entry-background-service-isn-t");
     }
     let reply = if redraw {
-        a.host.call("draftFromCode", json!({ "aside": m.aside.get(), "retry": retry })).await
+        a.host
+            .call(
+                "draftFromCode",
+                json!({ "aside": m.aside.get(), "retry": retry }),
+            )
+            .await
     } else {
-        a.host.call("createMap", json!({ "repo": folder, "aside": m.aside.get() })).await
+        a.host
+            .call(
+                "createMap",
+                json!({ "repo": folder, "aside": m.aside.get() }),
+            )
+            .await
     };
     let reply = match reply {
         Ok(r) => r,
         Err(e) => return Made::Failed(e, false),
     };
     let repo = reply["repo"].as_str().unwrap_or(folder).to_owned();
-    let opened = |had: bool| match app().project().filter(|p| !p.map.is_empty() && same_path(&p.repo, &repo)) {
+    let opened = |had: bool| match app()
+        .project()
+        .filter(|p| !p.map.is_empty() && same_path(&p.repo, &repo))
+    {
         Some(p) => Made::Map(p.map, had),
         None => Made::Failed(tr!("entry-map-wasn-t-made-2"), false),
     };
@@ -323,23 +391,34 @@ async fn read(m: &Making, folder: &str, redraw: bool, retry: Option<i64>) -> Mad
     }
     m.asked.set(asked);
     if m.stopping.get() {
-        a.quietly("cancelCreateMap", json!({ "asked": asked })).await;
+        a.quietly("cancelCreateMap", json!({ "asked": asked }))
+            .await;
     }
     if m.aside.get() {
-        a.quietly("createMapAside", json!({ "asked": asked, "aside": true })).await;
+        a.quietly("createMapAside", json!({ "asked": asked, "aside": true }))
+            .await;
     }
     let started = crate::tr::now_ms();
     let mut announced = String::new();
     let state = loop {
-        let now: Option<CreatingState> = a.host.get("creating").filter(|c: &CreatingState| c.asked == asked);
+        let now: Option<CreatingState> = a
+            .host
+            .get("creating")
+            .filter(|c: &CreatingState| c.asked == asked);
         if !a.host.connected() {
             return failed("entry-background-service-disconnected-map");
         }
         match now {
             Some(c) if !matches!(c.state.as_str(), "reading" | "stopping") => break c,
-            Some(CreatingState { stage: Some(stage), .. }) if !m.stopping.get() => {
+            Some(CreatingState {
+                stage: Some(stage), ..
+            }) if !m.stopping.get() => {
                 let part = tr!(format!("entry-stage-{stage}"));
-                let mut words = tr!("entry-stage-now", stage = part.as_str(), time = kit::since(started));
+                let mut words = tr!(
+                    "entry-stage-now",
+                    stage = part.as_str(),
+                    time = kit::since(started)
+                );
                 if stage == "unreadable" {
                     words += &format!("\n{}", tr!("entry-stage-unreadable-why"));
                 }
@@ -355,7 +434,12 @@ async fn read(m: &Making, folder: &str, redraw: bool, retry: Option<i64>) -> Mad
     };
     match state.state.as_str() {
         "cancelled" => Made::Stopped,
-        "failed" if !state.opened => Made::Failed(state.problem.unwrap_or_else(|| tr!("entry-map-wasn-t-made")), state.retry),
+        "failed" if !state.opened => Made::Failed(
+            state
+                .problem
+                .unwrap_or_else(|| tr!("entry-map-wasn-t-made")),
+            state.retry,
+        ),
         "failed" => opened(true),
         _ if m.aside.get() => Made::Map(state.map.unwrap_or_default(), false),
         _ => opened(false),
@@ -367,7 +451,8 @@ async fn finish_aside(made: Made, state: Option<CreatingState>, folder: &str, re
     let host_map = a.project().map(|p| p.map).unwrap_or_default();
     match (made, state) {
         (Made::Map(map, true), _) => {
-            a.open_map(&map, a.project().map(|p| p.repo).as_deref(), true).await;
+            a.open_map(&map, a.project().map(|p| p.repo).as_deref(), true)
+                .await;
             if a.is_open(&map) {
                 a.message(&tr!("entry-repository-already-has-map"), false);
             }
@@ -377,7 +462,8 @@ async fn finish_aside(made: Made, state: Option<CreatingState>, folder: &str, re
             let map = state.map.clone().unwrap_or_default();
             let in_host = state.opened && same_path(&host_map, &map);
             if in_host && a.map().is_none_or(|m| same_path(&m, &map)) {
-                a.open_map(&map, Some(state.repo.as_deref().unwrap_or(folder)), true).await;
+                a.open_map(&map, Some(state.repo.as_deref().unwrap_or(folder)), true)
+                    .await;
                 match (&state.summary, &state.problem) {
                     _ if !a.is_open(&map) => a.message(&tr!("entry-map-was-made-but"), true),
                     (Some(s), _) => say_summary(s),
@@ -407,8 +493,21 @@ fn say_summary(s: &CreatingSummary) {
     let words = if s.overview {
         tr!("overview-choose-folder")
     } else {
-        let share = if s.files > 0 { tr!("entry-from-map-you-can", files = s.files, covered = s.covered) } else { String::new() };
-        tr!("entry-draft-made-was-worked", stages = s.stages, steps = s.steps, share = share)
+        let share = if s.files > 0 {
+            tr!(
+                "entry-from-map-you-can",
+                files = s.files,
+                covered = s.covered
+            )
+        } else {
+            String::new()
+        };
+        tr!(
+            "entry-draft-made-was-worked",
+            stages = s.stages,
+            steps = s.steps,
+            share = share
+        )
     };
     app().message(&words, false);
 }
@@ -416,7 +515,11 @@ fn say_summary(s: &CreatingSummary) {
 impl Entry {
     /// While a draft is being made in view, the service's remarks belong to it.
     pub fn overheard(&self, text: &str) -> bool {
-        let here = self.making.borrow().as_ref().is_some_and(|m| m.reading.get() && !m.aside.get());
+        let here = self
+            .making
+            .borrow()
+            .as_ref()
+            .is_some_and(|m| m.reading.get() && !m.aside.get());
         if here {
             self.heard.borrow_mut().push(text.into());
         }
@@ -427,22 +530,33 @@ impl Entry {
         self.dismissed.set(0);
     }
     pub fn drafting_aside(&self) -> Option<String> {
-        let making = self.making.borrow().as_ref().filter(|m| m.aside.get() && m.reading.get()).map(|m| m.name.clone());
+        let making = self
+            .making
+            .borrow()
+            .as_ref()
+            .filter(|m| m.aside.get() && m.reading.get())
+            .map(|m| m.name.clone());
         making.or_else(|| {
             let c: CreatingState = app().host.get("creating")?;
-            (c.aside && matches!(c.state.as_str(), "reading" | "stopping")).then(|| c.name.unwrap_or_default())
+            (c.aside && matches!(c.state.as_str(), "reading" | "stopping"))
+                .then(|| c.name.unwrap_or_default())
         })
     }
     /// The draft that belongs on the strip: one going on in the background, or one that ended there.
     pub fn shown_draft(&self) -> Option<CreatingState> {
         let a = app();
         let now: Option<CreatingState> = a.host.get("creating");
-        if let Some(c) = now.as_ref().filter(|c| c.aside && matches!(c.state.as_str(), "reading" | "stopping")) {
+        if let Some(c) = now
+            .as_ref()
+            .filter(|c| c.aside && matches!(c.state.as_str(), "reading" | "stopping"))
+        {
             return Some(c.clone());
         }
         let done = self.result.borrow().as_ref().map(|r| r.0.clone())?;
-        let current = now.is_some_and(|c| c.asked == done.asked) && done.asked != self.dismissed.get();
-        let open = done.map.as_ref().is_some_and(|m| a.is_open(m)) && matches!(done.state.as_str(), "done" | "empty");
+        let current =
+            now.is_some_and(|c| c.asked == done.asked) && done.asked != self.dismissed.get();
+        let open = done.map.as_ref().is_some_and(|m| a.is_open(m))
+            && matches!(done.state.as_str(), "done" | "empty");
         (current && !open).then_some(done)
     }
     pub fn expand(&self) {
@@ -472,8 +586,12 @@ impl Entry {
         }
     }
     pub async fn open_draft(&self) {
-        let Some((c, _)) = self.result.borrow().clone() else { return };
-        let (a, Some(map)) = (app(), c.map.clone()) else { return };
+        let Some((c, _)) = self.result.borrow().clone() else {
+            return;
+        };
+        let (a, Some(map)) = (app(), c.map.clone()) else {
+            return;
+        };
         a.open_map(&map, c.repo.as_deref(), false).await;
         if a.is_open(&map) {
             self.dismiss(c.asked);
@@ -510,13 +628,31 @@ pub fn open_folder(options: Vec<(String, String)>) {
         list.select_row(lines.first());
         if options.len() > 1 {
             let s = kit::scroll_down(&list, 320);
-            if !a.form(&tr!("overview-choose-folder"), "", Some(s.upcast_ref()), &tr!("entry-open-map"), true).await {
+            if !a
+                .form(
+                    &tr!("overview-choose-folder"),
+                    "",
+                    Some(s.upcast_ref()),
+                    &tr!("entry-open-map"),
+                    true,
+                )
+                .await
+            {
                 return;
             }
         }
-        let Some((id, folder)) = list.selected_row().and_then(|r| options.get(lines.iter().position(|l| *l == r)?)) else { return };
+        let Some((id, folder)) = list
+            .selected_row()
+            .and_then(|r| options.get(lines.iter().position(|l| *l == r)?))
+        else {
+            return;
+        };
         let asked = json!({ "revision": project.revision, "repo": project.repo, "id": id, "folder": folder });
-        if let Some(source) = a.call("overviewFolder", asked).await.and_then(|r| r["source"].as_str().map(str::to_owned)) {
+        if let Some(source) = a
+            .call("overviewFolder", asked)
+            .await
+            .and_then(|r| r["source"].as_str().map(str::to_owned))
+        {
             create(Some(source), false, None).await;
         }
     });
@@ -533,7 +669,10 @@ fn open_sample() {
                     a.message(&tr!("sample-sample-project-click-try"), false);
                 }
             }
-            Err(e) => a.message(&tr!("sample-sample-project-couldn-t", message = e.to_string()), true),
+            Err(e) => a.message(
+                &tr!("sample-sample-project-couldn-t", message = e.to_string()),
+                true,
+            ),
         }
     });
 }
@@ -565,12 +704,22 @@ pub fn empty_page() -> Option<Item> {
             None => keyed::item("start", version!(), || {
                 let open = kit::primary("folder", &tr!("menu-open-project"), || start(None));
                 kit::tip(&open, &tr!("main-pick-folder-with-code"));
-                let sample = kit::secondary("play.fill", &tr!("main-see-sample-project"), open_sample);
-                let file = kit::link(&tr!("main-open-map-file-kept"), crate::window::open_map_file);
+                let sample =
+                    kit::secondary("play.fill", &tr!("main-see-sample-project"), open_sample);
+                let file = kit::link(
+                    &tr!("main-open-map-file-kept"),
+                    crate::window::open_map_file,
+                );
                 let buttons = row![8; open, sample];
                 centered(&buttons);
                 centered(&file);
-                let b = kit::empty("point.3.connected.trianglepath.dotted", &tr!("main-start-from-project"), &tr!("main-pick-folder-with-code-2"), None, false);
+                let b = kit::empty(
+                    "point.3.connected.trianglepath.dotted",
+                    &tr!("main-start-from-project"),
+                    &tr!("main-pick-folder-with-code-2"),
+                    None,
+                    false,
+                );
                 buttons.set_margin_top(12);
                 b.append(&buttons);
                 b.append(&file);
@@ -580,15 +729,27 @@ pub fn empty_page() -> Option<Item> {
                 let map = a.map().unwrap_or_default();
                 let name = App::folder_name(&map, a.chosen_repo().as_deref());
                 keyed::item("problem", version!(why, map), move || {
-                    let b = kit::empty("xmark.octagon", &tr!("main-map-can-t-be"), &tr!("main-file-wasn-t-changed"), None, false);
+                    let b = kit::empty(
+                        "xmark.octagon",
+                        &tr!("main-map-can-t-be"),
+                        &tr!("main-file-wasn-t-changed"),
+                        None,
+                        false,
+                    );
                     let own = map.clone();
                     let which = row![4; kit::hint(&tr!("main-project", folderName = name)), kit::icon_button("doc.on.doc",
                         &tr!("main-copy-map-file-s"), move || app().copy_text(&own, &tr!("main-map-file-location-copied")))];
-                    let reason = kit::tone("danger", &tr!("main-reason", problem = why)).selectable().centered();
+                    let reason = kit::tone("danger", &tr!("main-reason", problem = why))
+                        .selectable()
+                        .centered();
                     reason.set_max_width_chars(70);
                     let buttons = row![8; kit::primary("folder", &tr!("main-open-another-project"), || start(None)),
                         kit::secondary("arrow.clockwise", &tr!("menu-reload"), || go(async { app().reload(false).await }))];
-                    for w in [which.upcast_ref(), reason.upcast_ref(), buttons.upcast_ref()] {
+                    for w in [
+                        which.upcast_ref(),
+                        reason.upcast_ref(),
+                        buttons.upcast_ref(),
+                    ] {
                         centered(w);
                         b.append(w);
                     }
@@ -601,50 +762,92 @@ pub fn empty_page() -> Option<Item> {
         return None;
     }
     let state = a.project().and_then(|p| p.map_state);
-    let drawing = state.as_ref().is_some_and(|s| s.pending.as_deref() == Some("draft"));
+    let drawing = state
+        .as_ref()
+        .is_some_and(|s| s.pending.as_deref() == Some("draft"));
     let queued = drawing && in_todo("draft");
     let from_code = state.is_some_and(|s| s.from_code) && (!drawing || queued);
     let away = host_away().filter(|_| !drawing || queued);
-    Some(keyed::item("no-steps", version!(drawing, queued, from_code, away), move || {
-        let review = || kit::primary("checklist", &tr!("todo-review"), review_map_work);
-        let draw = || kit::primary_slow("gearshape", &tr!("entry-have-agent-draw-map"), draft_by_agent);
-        let mut buttons = Vec::new();
-        let (title, text) = if from_code {
-            buttons.push(kit::primary("point.3.connected.trianglepath.dotted", &tr!("entry-draft-from-code"), || go(async {
-                if let Some(p) = app().project() {
-                    create(Some(p.repo), true, None).await;
-                }
-            })));
-            buttons.push(if queued {
-                kit::ghost("checklist", &tr!("todo-review"), review_map_work)
+    Some(keyed::item(
+        "no-steps",
+        version!(drawing, queued, from_code, away),
+        move || {
+            let review = || kit::primary("checklist", &tr!("todo-review"), review_map_work);
+            let draw = || {
+                kit::primary_slow(
+                    "gearshape",
+                    &tr!("entry-have-agent-draw-map"),
+                    draft_by_agent,
+                )
+            };
+            let mut buttons = Vec::new();
+            let (title, text) = if from_code {
+                buttons.push(kit::primary(
+                    "point.3.connected.trianglepath.dotted",
+                    &tr!("entry-draft-from-code"),
+                    || {
+                        go(async {
+                            if let Some(p) = app().project() {
+                                create(Some(p.repo), true, None).await;
+                            }
+                        })
+                    },
+                ));
+                buttons.push(if queued {
+                    kit::ghost("checklist", &tr!("todo-review"), review_map_work)
+                } else {
+                    kit::ghost_slow(
+                        "gearshape",
+                        &tr!("entry-have-agent-draw-map"),
+                        draft_by_agent,
+                    )
+                });
+                ("entry-map-has-no-steps", "entry-draft-from-code-or-agent")
+            } else if !drawing {
+                buttons.push(draw());
+                (
+                    "entry-map-has-no-steps",
+                    "entry-agent-reads-code-architecture",
+                )
+            } else if queued {
+                buttons.push(review());
+                (
+                    "entry-map-drawing-work-in",
+                    "entry-once-you-review-dispatch",
+                )
             } else {
-                kit::ghost_slow("gearshape", &tr!("entry-have-agent-draw-map"), draft_by_agent)
-            });
-            ("entry-map-has-no-steps", "entry-draft-from-code-or-agent")
-        } else if !drawing {
-            buttons.push(draw());
-            ("entry-map-has-no-steps", "entry-agent-reads-code-architecture")
-        } else if queued {
-            buttons.push(review());
-            ("entry-map-drawing-work-in", "entry-once-you-review-dispatch")
-        } else {
-            buttons.push(kit::primary("chevron.right", &tr!("entry-see-progress"), || go_to_map_work("draft")));
-            ("entry-map-being-drawn", "entry-once-agent-finishes-you")
-        };
-        let b = kit::empty("point.3.connected.trianglepath.dotted", &tr!(title), &tr!(text), None, false);
-        for button in buttons {
-            button.set_sensitive(away.is_none());
-            centered(&button);
-            b.append(&button);
-        }
-        if let Some(why) = &away {
-            b.append(&kit::hint(why).centered());
-        }
-        b.upcast()
-    }))
+                buttons.push(kit::primary(
+                    "chevron.right",
+                    &tr!("entry-see-progress"),
+                    || go_to_map_work("draft"),
+                ));
+                ("entry-map-being-drawn", "entry-once-agent-finishes-you")
+            };
+            let b = kit::empty(
+                "point.3.connected.trianglepath.dotted",
+                &tr!(title),
+                &tr!(text),
+                None,
+                false,
+            );
+            for button in buttons {
+                button.set_sensitive(away.is_none());
+                centered(&button);
+                b.append(&button);
+            }
+            if let Some(why) = &away {
+                b.append(&kit::hint(why).centered());
+            }
+            b.upcast()
+        },
+    ))
 }
 fn in_todo(kind: &str) -> bool {
-    app().host.get::<TodoState>("todos").is_some_and(|t| t.items.iter().any(|i| i.map.as_ref().is_some_and(|m| m.kind == kind)))
+    app().host.get::<TodoState>("todos").is_some_and(|t| {
+        t.items
+            .iter()
+            .any(|i| i.map.as_ref().is_some_and(|m| m.kind == kind))
+    })
 }
 fn go_to_map_work(kind: &str) {
     app().go_to(if in_todo(kind) { "todo" } else { "tasks" });
@@ -667,7 +870,12 @@ async fn draft_by_agent() -> bool {
 
 pub fn show_problems(on: &Button) {
     let a = app();
-    let Some(d) = a.data().filter(|d| !d.problems().is_empty() || d.doc.resolved.check_incomplete) else { return };
+    let Some(d) = a
+        .data()
+        .filter(|d| !d.problems().is_empty() || d.doc.resolved.check_incomplete)
+    else {
+        return;
+    };
     let holder: Rc<RefCell<Option<kit::Popover>>> = Default::default();
     let hide = {
         let holder = holder.clone();
@@ -679,17 +887,31 @@ pub fn show_problems(on: &Button) {
     };
     let list = |most: usize| {
         let all = d.problems();
-        let mut text = all.iter().take(most).cloned().collect::<Vec<_>>().join("\n");
+        let mut text = all
+            .iter()
+            .take(most)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n");
         if all.len() > most {
             text += &tr!("entry-more", shown = all.len() - most);
         }
         text
     };
     let mono = |text: String| move || kit::scroll_code(&kit::code(&text, true), 240).upcast();
-    let pending = a.project().and_then(|p| p.map_state?.pending).unwrap_or_default();
+    let pending = a
+        .project()
+        .and_then(|p| p.map_state?.pending)
+        .unwrap_or_default();
     let away = host_away();
     let content = if d.doc.resolved.check_incomplete {
-        let cause = d.doc.resolved.anchors.iter().find(|x| x.flags.iter().any(|f| f == "index_unavailable")).map(|x| x.reason.clone());
+        let cause = d
+            .doc
+            .resolved
+            .anchors
+            .iter()
+            .find(|x| x.flags.iter().any(|f| f == "index_unavailable"))
+            .map(|x| x.reason.clone());
         let hint = tr!(match cause.as_deref().and_then(|c| c.split(':').next()) {
             Some("SOURCE_CHANGED") => "check-source-changed",
             Some("ENGINE_UNAVAILABLE") => "code-facts-code-reading-component-installed",
@@ -699,42 +921,54 @@ pub fn show_problems(on: &Button) {
         });
         let hide = hide.clone();
         col![12; kit::strong(&tr!("check-incomplete")), kit::hint(&hint), kit::disclosure(&tr!("guide-details"), mono(list(40))),
-            kit::secondary("arrow.clockwise", &tr!("panels-check-again"), move || {
-                hide();
-                go(async {
-                    let a = app();
-                    a.quietly("refreshRepo", Value::Null).await;
-                    a.reload(false).await;
-                });
-            })]
+        kit::secondary("arrow.clockwise", &tr!("panels-check-again"), move || {
+            hide();
+            go(async {
+                let a = app();
+                a.quietly("refreshRepo", Value::Null).await;
+                a.reload(false).await;
+            });
+        })]
     } else if d.nodes().next().is_none() {
         let act = if pending == "draft" {
             let hide = hide.clone();
-            kit::secondary("chevron.right", &tr!("entry-map-drawing-work-already"), move || {
-                hide();
-                go_to_map_work("draft");
-            }).upcast()
+            kit::secondary(
+                "chevron.right",
+                &tr!("entry-map-drawing-work-already"),
+                move || {
+                    hide();
+                    go_to_map_work("draft");
+                },
+            )
+            .upcast()
         } else {
             let hide = hide.clone();
-            kit::blocked(kit::primary_slow("gearshape", &tr!("entry-have-agent-draw-map"), move || {
-                let hide = hide.clone();
-                async move {
-                    let ok = draft_by_agent().await;
-                    if ok {
-                        hide();
+            kit::blocked(
+                kit::primary_slow("gearshape", &tr!("entry-have-agent-draw-map"), move || {
+                    let hide = hide.clone();
+                    async move {
+                        let ok = draft_by_agent().await;
+                        if ok {
+                            hide();
+                        }
+                        ok
                     }
-                    ok
-                }
-            }), away.as_deref())
+                }),
+                away.as_deref(),
+            )
         };
         col![12; kit::strong(&tr!("entry-map-has-no-steps")), kit::hint(&tr!("entry-nothing-fix-yet-have")), act]
     } else {
         let act = if pending == "fix" {
             let hide = hide.clone();
-            kit::secondary("chevron.right", &tr!("entry-map-fixing-work-already"), move || {
-                hide();
-                go_to_map_work("fix");
-            })
+            kit::secondary(
+                "chevron.right",
+                &tr!("entry-map-fixing-work-already"),
+                move || {
+                    hide();
+                    go_to_map_work("fix");
+                },
+            )
         } else {
             let hide = hide.clone();
             kit::primary_slow("stethoscope", &tr!("entry-have-agent-fix-map"), move || {
@@ -778,59 +1012,128 @@ pub fn notes(view: &str, below: bool) -> Vec<Item> {
     let a = app();
     let mut out = Vec::new();
     let on = a.host.connected();
-    let map_state = a.project().and_then(|p| p.map_state).filter(|_| a.data().is_some());
+    let map_state = a
+        .project()
+        .and_then(|p| p.map_state)
+        .filter(|_| a.data().is_some());
     let update: Option<MapUpdateState> = a.host.get("mapUpdate").filter(|_| a.data().is_some());
     a.entry.show_updates(update.as_ref());
-    if let Some(draft) = map_state.and_then(|m| m.draft).filter(|_| (view == "flow" || view == "graph" && !below) && empty_page().is_none()) {
+    if let Some(draft) = map_state
+        .and_then(|m| m.draft)
+        .filter(|_| (view == "flow" || view == "graph" && !below) && empty_page().is_none())
+    {
         let c = draft.coverage.clone();
-        let mut reach = c.as_ref().filter(|c| c.files > 0)
-            .map(|c| tr!("draft-map-s-steps-reach", files = c.files, covered = c.covered, files2 = c.covered * 100 / c.files)).unwrap_or_default();
+        let mut reach = c
+            .as_ref()
+            .filter(|c| c.files > 0)
+            .map(|c| {
+                tr!(
+                    "draft-map-s-steps-reach",
+                    files = c.files,
+                    covered = c.covered,
+                    files2 = c.covered * 100 / c.files
+                )
+            })
+            .unwrap_or_default();
         if let Some(c) = c.as_ref().filter(|c| !c.unreadable.is_empty()) {
             let groups = places(&c.unreadable, false).into_iter().map(|(top, all)| {
-                tr!("draft-unreadable-in", top = top.unwrap_or_else(|| tr!("draft-unreadable-root")), count = all.len())
+                tr!(
+                    "draft-unreadable-in",
+                    top = top.unwrap_or_else(|| tr!("draft-unreadable-root")),
+                    count = all.len()
+                )
             });
             reach += &tr!("draft-unreadable", count = c.unreadable.len(), where = crate::tr::joined(groups));
         }
-        let left = if draft.unreviewed.is_empty() { String::new() } else { tr!("draft-not-reviewed-yet", count = draft.unreviewed.len()) };
+        let left = if draft.unreviewed.is_empty() {
+            String::new()
+        } else {
+            tr!("draft-not-reviewed-yet", count = draft.unreviewed.len())
+        };
         let words = col![2; kit::strong(&tr!("draft-draft-worked-out-from")), kit::hint(&tr!("draft-open-step-see-its", left = left, reach = reach))];
         let v = version!(draft, on);
         let outside = kit::ghost("info.circle", &tr!("draft-where-doesn-t-reach"), || {});
         kit::tip(&outside, &tr!("draft-see-which-code-map"));
         outside.connect_clicked(move |b| show_left_out(b, c.as_ref()));
-        let improve = kit::secondary_slow("pencil", &tr!("draft-have-agent-improve"), copy_improve_order);
+        let improve = kit::secondary_slow(
+            "pencil",
+            &tr!("draft-have-agent-improve"),
+            copy_improve_order,
+        );
         kit::tip(&improve, &tr!("draft-copy-order-for-your"));
-        let all = kit::secondary("checkmark", &tr!("draft-all-reviewed"), || go(async { review_draft(&[]).await }));
+        let all = kit::secondary("checkmark", &tr!("draft-all-reviewed"), || {
+            go(async { review_draft(&[]).await })
+        });
         kit::tip(&all, &tr!("draft-mark-whole-map-as"));
         improve.set_sensitive(on);
         all.set_sensitive(on);
-        out.push(note("draft", v, "exclamationmark.triangle", words, wrap![outside, improve, all]));
+        out.push(note(
+            "draft",
+            v,
+            "exclamationmark.triangle",
+            words,
+            wrap![outside, improve, all],
+        ));
     }
-    let Some(u) = update.filter(|u| (!u.items.is_empty() || u.problem.as_ref().is_some_and(|p| !p.is_empty())) && a.on_map()) else { return out };
+    let Some(u) = update.filter(|u| {
+        (!u.items.is_empty() || u.problem.as_ref().is_some_and(|p| !p.is_empty())) && a.on_map()
+    }) else {
+        return out;
+    };
     let v = version!(u, on);
     if let Some(problem) = u.problem.as_ref().filter(|p| !p.is_empty()) {
-        let drop = kit::ghost("xmark", &tr!("mapupdate-drop"), || app().send("leaveUpdate", json!({ "keys": [] })));
+        let drop = kit::ghost("xmark", &tr!("mapupdate-drop"), || {
+            app().send("leaveUpdate", json!({ "keys": [] }))
+        });
         kit::tip(&drop, &tr!("mapupdate-delete-map-update-map"));
         drop.set_sensitive(on);
-        out.push(note("update", v, "pencil", col![2; kit::strong(&tr!("mapupdate-map-update-agent-handed")), kit::hint(problem)], wrap![drop]));
+        out.push(note(
+            "update",
+            v,
+            "pencil",
+            col![2; kit::strong(&tr!("mapupdate-map-update-agent-handed")), kit::hint(problem)],
+            wrap![drop],
+        ));
         return out;
     }
-    let refused: Vec<&String> = u.items.iter().filter_map(|i| i.refused.as_ref()).filter(|r| !r.is_empty()).collect();
+    let refused: Vec<&String> = u
+        .items
+        .iter()
+        .filter_map(|i| i.refused.as_ref())
+        .filter(|r| !r.is_empty())
+        .collect();
     let words = col![2; kit::strong(&tr!("mapupdate-agent-handed-in-map", count = u.items.len())), kit::hint(&tr!("mapupdate-look-before-deciding-which")),
         refused.first().map(|r| kit::tone("warn", &tr!("mapupdate-be-accepted", count = refused.len(), refused = r.as_str())))];
-    let take = kit::secondary_slow("checkmark", &tr!("mapupdate-accept-all"), || decide("takeUpdate", Vec::new()));
+    let take = kit::secondary_slow("checkmark", &tr!("mapupdate-accept-all"), || {
+        decide("takeUpdate", Vec::new())
+    });
     kit::tip(&take, &tr!("mapupdate-accept-every-change"));
-    let leave = kit::ghost_slow("xmark", &tr!("mapupdate-drop-all"), || decide("leaveUpdate", Vec::new()));
+    let leave = kit::ghost_slow("xmark", &tr!("mapupdate-drop-all"), || {
+        decide("leaveUpdate", Vec::new())
+    });
     kit::tip(&leave, &tr!("mapupdate-keep-none-them-map"));
     take.set_sensitive(on);
     leave.set_sensitive(on);
-    let see = kit::primary("list.bullet", &tr!("mapupdate-go-through-them"), || app().entry.open_updates());
+    let see = kit::primary("list.bullet", &tr!("mapupdate-go-through-them"), || {
+        app().entry.open_updates()
+    });
     out.push(note("update", v, "pencil", words, wrap![see, take, leave]));
     out
 }
 pub async fn review_draft(stages: &[String]) {
     let a = app();
     if a.ask("reviewDraft", json!({ "stages": stages })).await {
-        a.message(&if stages.is_empty() { tr!("draft-whole-map-marked-as") } else { tr!("draft-stages-marked-as-reviewed", join = crate::tr::joined(stages)) }, false);
+        a.message(
+            &if stages.is_empty() {
+                tr!("draft-whole-map-marked-as")
+            } else {
+                tr!(
+                    "draft-stages-marked-as-reviewed",
+                    join = crate::tr::joined(stages)
+                )
+            },
+            false,
+        );
     }
 }
 pub async fn copy_improve_order() -> bool {
@@ -848,7 +1151,11 @@ pub async fn copy_improve_order() -> bool {
 fn places(paths: &[String], folders: bool) -> BTreeMap<Option<String>, Vec<(String, Vec<String>)>> {
     let mut out: BTreeMap<Option<String>, Vec<(String, Vec<String>)>> = BTreeMap::new();
     for path in paths {
-        let parts: Vec<String> = path.split('/').filter(|p| !p.is_empty()).map(Into::into).collect();
+        let parts: Vec<String> = path
+            .split('/')
+            .filter(|p| !p.is_empty())
+            .map(Into::into)
+            .collect();
         let (top, tail) = match parts.split_first() {
             None => (None, vec![]),
             Some(_) if path == "（仓库根目录）" => (None, vec![]),
@@ -869,7 +1176,11 @@ fn short_name(top: &Option<String>, tail: &[String], group: &[(String, Vec<Strin
     }
     let end = |t: &[String], n: usize| t[t.len().saturating_sub(n)..].to_vec();
     let mut n = 1;
-    while n < tail.len() && group.iter().any(|o| o.1 != tail && end(&o.1, n) == end(tail, n)) {
+    while n < tail.len()
+        && group
+            .iter()
+            .any(|o| o.1 != tail && end(&o.1, n) == end(tail, n))
+    {
         n += 1;
     }
     end(tail, n).join("/")
@@ -884,10 +1195,18 @@ fn show_left_out(on: &Button, c: Option<&DraftCoverage>) {
         list.append(&l);
     };
     say(kit::hint(&match c.indexed {
-        Some(n) => tr!("draft-inventory", indexed = n, anchored = c.anchored, via = c.via_calls),
+        Some(n) => tr!(
+            "draft-inventory",
+            indexed = n,
+            anchored = c.anchored,
+            via = c.via_calls
+        ),
         None => tr!("draft-reach-counts"),
     }));
-    for (label, paths) in [("draft-without-functions", &c.without_functions), ("draft-unreached-functions", &c.unreached)] {
+    for (label, paths) in [
+        ("draft-without-functions", &c.without_functions),
+        ("draft-unreached-functions", &c.unreached),
+    ] {
         if paths.is_empty() {
             continue;
         }
@@ -905,39 +1224,62 @@ fn show_left_out(on: &Button, c: Option<&DraftCoverage>) {
         for (top, group) in places(&dirs, true) {
             for (path, tail) in &group {
                 let name = short_name(&top, tail, &group);
-                let label = if tail.is_empty() { name } else {
-                    tr!("draft-place", top = top.clone().unwrap_or_else(|| tr!("draft-left-root")), name = name)
+                let label = if tail.is_empty() {
+                    name
+                } else {
+                    tr!(
+                        "draft-place",
+                        top = top.clone().unwrap_or_else(|| tr!("draft-left-root")),
+                        name = name
+                    )
                 };
-                let files = c.left.iter().find(|l| l.dir == *path).map_or(0, |l| l.files);
+                let files = c
+                    .left
+                    .iter()
+                    .find(|l| l.dir == *path)
+                    .map_or(0, |l| l.files);
                 say(kit::hint(&tr!("draft-text", dir = label, files = files)));
             }
         }
         let shown = c.left.len().min(8) as i32;
         if c.left_dirs > shown {
-            say(kit::hint(&tr!("draft-not-listed", count = c.left_dirs - shown)));
+            say(kit::hint(&tr!(
+                "draft-not-listed",
+                count = c.left_dirs - shown
+            )));
         }
     }
     if !c.aside.is_empty() {
         head(&tr!("draft-not-drawn-into-map"));
-        let kinds: Vec<String> = c.aside.iter().map(|x| {
-            let why = match x.why.as_str() {
-                "测试" => tr!("draft-aside-tests"),
-                "示例" => tr!("draft-aside-examples"),
-                "第三方" => tr!("draft-aside-others"),
-                "文档" => tr!("draft-aside-docs"),
-                "生成的" => tr!("draft-aside-generated"),
-                "构建脚本" => tr!("draft-aside-build"),
-                other => other.into(),
-            };
-            tr!("draft-text-2", why = why, files = x.files)
-        }).collect();
-        say(kit::hint(&(kinds.join(&tr!("kit-duty-sep")) + &tr!("group-drawn-end"))));
+        let kinds: Vec<String> = c
+            .aside
+            .iter()
+            .map(|x| {
+                let why = match x.why.as_str() {
+                    "测试" => tr!("draft-aside-tests"),
+                    "示例" => tr!("draft-aside-examples"),
+                    "第三方" => tr!("draft-aside-others"),
+                    "文档" => tr!("draft-aside-docs"),
+                    "生成的" => tr!("draft-aside-generated"),
+                    "构建脚本" => tr!("draft-aside-build"),
+                    other => other.into(),
+                };
+                tr!("draft-text-2", why = why, files = x.files)
+            })
+            .collect();
+        say(kit::hint(
+            &(kinds.join(&tr!("kit-duty-sep")) + &tr!("group-drawn-end")),
+        ));
     }
     if !c.unreadable.is_empty() {
         head(&tr!("draft-unreadable-title"));
         let mut room = 8;
         for (top, group) in places(&c.unreadable, false) {
-            let names: Vec<String> = group.iter().take(room).map(|e| short_name(&top, &e.1, &group)).collect();
+            let names: Vec<String> = group
+                .iter()
+                .take(room)
+                .map(|e| short_name(&top, &e.1, &group))
+                .collect();
             say(kit::strong(&top.unwrap_or_else(|| tr!("draft-left-root"))));
             say(kit::hint(&crate::tr::joined(&names)));
             room -= names.len();
@@ -990,7 +1332,9 @@ impl Entry {
         let list = keyed::Keyed::new(12);
         panel.body.append(&error);
         panel.body.append(&list.root);
-        let all = kit::primary_slow("checkmark", &tr!("mapupdate-accept-all"), || decide("takeUpdate", Vec::new()));
+        let all = kit::primary_slow("checkmark", &tr!("mapupdate-accept-all"), || {
+            decide("takeUpdate", Vec::new())
+        });
         panel.button(&all);
         panel.dialog.connect_closed(|| {
             kit::later(|| {
@@ -998,7 +1342,13 @@ impl Entry {
             });
         });
         app().present(&panel.dialog);
-        *self.updates.borrow_mut() = Some(Updates { panel, list, error, all, acted: Cell::new(false) });
+        *self.updates.borrow_mut() = Some(Updates {
+            panel,
+            list,
+            error,
+            all,
+            acted: Cell::new(false),
+        });
         app().refresh();
     }
     fn show_updates(&self, update: Option<&MapUpdateState>) {
@@ -1008,19 +1358,33 @@ impl Entry {
         let items = update.map(|u| u.items.clone()).unwrap_or_default();
         let on = a.host.connected();
         if items.is_empty() {
-            let problem = update.and_then(|u| u.problem.clone()).filter(|p| !p.is_empty());
+            let problem = update
+                .and_then(|u| u.problem.clone())
+                .filter(|p| !p.is_empty());
             let acted = u.acted.get();
             let panel = u.panel.clone();
             drop(open);
             kit::later(move || panel.close());
             match problem {
                 Some(p) => a.message(&p, true),
-                None => a.message(&tr!(if acted { "mapupdate-all-map-updates-are" } else { "mapupdate-agent-withdrew-map-update" }), false),
+                None => a.message(
+                    &tr!(if acted {
+                        "mapupdate-all-map-updates-are"
+                    } else {
+                        "mapupdate-agent-withdrew-map-update"
+                    }),
+                    false,
+                ),
             }
             return;
         }
         u.all.set_sensitive(on);
-        u.list.show(items.into_iter().map(|i| keyed::item(i.key.clone(), version!(i, on), move || update_card(&i, on))).collect());
+        u.list.show(
+            items
+                .into_iter()
+                .map(|i| keyed::item(i.key.clone(), version!(i, on), move || update_card(&i, on)))
+                .collect(),
+        );
     }
 }
 fn update_card(i: &MapUpdateItem, on: bool) -> View {
@@ -1029,20 +1393,30 @@ fn update_card(i: &MapUpdateItem, on: bool) -> View {
         if lines.is_empty() {
             b.append(&kit::hint(&tr!("mapupdate-none")));
         }
-        lines.iter().for_each(|l| b.append(&kit::text(l).selectable()));
+        lines
+            .iter()
+            .for_each(|l| b.append(&kit::text(l).selectable()));
         b.set_hexpand(true);
         b
     };
     let sides = row![16; side("mapupdate-before", &i.before), side("mapupdate-after", &i.after)];
     sides.set_homogeneous(true);
     let (k1, k2) = (i.key.clone(), i.key.clone());
-    let take = kit::secondary_slow("checkmark", &tr!("mapupdate-accept"), move || decide("takeUpdate", vec![k1.clone()]));
-    let leave = kit::ghost_slow("xmark", &tr!("mapupdate-drop-2"), move || decide("leaveUpdate", vec![k2.clone()]));
+    let take = kit::secondary_slow("checkmark", &tr!("mapupdate-accept"), move || {
+        decide("takeUpdate", vec![k1.clone()])
+    });
+    let leave = kit::ghost_slow("xmark", &tr!("mapupdate-drop-2"), move || {
+        decide("leaveUpdate", vec![k2.clone()])
+    });
     kit::tip(&take, &tr!("mapupdate-accept-2", title = i.title.as_str()));
     kit::tip(&leave, &tr!("mapupdate-drop-3", title = i.title.as_str()));
     take.set_sensitive(on);
     leave.set_sensitive(on);
-    let why = i.refused.as_ref().filter(|r| !r.is_empty()).map(|r| kit::tone("warn", r));
+    let why = i
+        .refused
+        .as_ref()
+        .filter(|r| !r.is_empty())
+        .map(|r| kit::tone("warn", r));
     kit::card(&col![8; kit::strong(&i.title), sides, why, wrap![take, leave]]).upcast()
 }
 
@@ -1055,5 +1429,15 @@ pub fn overview_folders(id: &str) -> Option<Vec<(String, String)>> {
         Some(s) => s.nodes.iter().map(|n| n.id.clone()).collect(),
         None => vec![id.into()],
     };
-    Some(ids.iter().flat_map(|i| folders.get(i).into_iter().flatten().map(|f| (i.clone(), f.clone()))).collect())
+    Some(
+        ids.iter()
+            .flat_map(|i| {
+                folders
+                    .get(i)
+                    .into_iter()
+                    .flatten()
+                    .map(|f| (i.clone(), f.clone()))
+            })
+            .collect(),
+    )
 }

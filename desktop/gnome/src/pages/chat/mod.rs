@@ -3,7 +3,9 @@
 mod turn;
 
 use crate::app::app;
-use crate::model::host_types::{ChatState, ContextPreview, ProjectState, RequirementView, RequirementsState};
+use crate::model::host_types::{
+    ChatState, ContextPreview, ProjectState, RequirementView, RequirementsState,
+};
 use crate::model::map::split_anchor;
 use crate::tr::{data, joined, size};
 use crate::ui::forms;
@@ -18,7 +20,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-const MODES: [(&str, &str); 3] = [("Ask", "chat-ask"), ("Plan", "chat-technical-plan"), ("Business", "chat-requirement")];
+const MODES: [(&str, &str); 3] = [
+    ("Ask", "chat-ask"),
+    ("Plan", "chat-technical-plan"),
+    ("Business", "chat-requirement"),
+];
 const PROVIDERS: [&str; 3] = ["codex", "claude", "gemini"];
 
 /// The conversation in view: its project, kind, whether every kind is shown, and the page.
@@ -72,18 +78,24 @@ impl Chat {
         let tabs = row![0];
         tabs.add_css_class("linked");
         let mut first: Option<gtk::ToggleButton> = None;
-        let modes: Vec<gtk::ToggleButton> = MODES.iter().map(|m| {
-            let b = gtk::ToggleButton::new();
-            b.set_group(first.as_ref());
-            first.get_or_insert_with(|| b.clone());
-            b.connect_toggled(move |b| {
-                if b.is_active() && !app().pages().chat.filling.get() && state().is_some_and(|c| c.mode != m.0) {
-                    app().send("setChat", json!({ "mode": m.0 }));
-                }
-            });
-            tabs.append(&b);
-            b
-        }).collect();
+        let modes: Vec<gtk::ToggleButton> = MODES
+            .iter()
+            .map(|m| {
+                let b = gtk::ToggleButton::new();
+                b.set_group(first.as_ref());
+                first.get_or_insert_with(|| b.clone());
+                b.connect_toggled(move |b| {
+                    if b.is_active()
+                        && !app().pages().chat.filling.get()
+                        && state().is_some_and(|c| c.mode != m.0)
+                    {
+                        app().send("setChat", json!({ "mode": m.0 }));
+                    }
+                });
+                tabs.append(&b);
+                b
+            })
+            .collect();
         let history = gtk::ToggleButton::new();
         history.set_icon_name("document-open-recent-symbolic");
         history.add_css_class("flat");
@@ -103,7 +115,11 @@ impl Chat {
         let scroll = kit::scroll(&turns.root);
         let bar = scroll.vadjustment();
         bar.connect_value_changed(|a| {
-            app().pages().chat.follow.set(a.upper() - a.page_size() - a.value() < 24.0);
+            app()
+                .pages()
+                .chat
+                .follow
+                .set(a.upper() - a.page_size() - a.value() < 24.0);
         });
         bar.connect_changed(move |_| kit::later(on(Chat::settle)));
         let empty = Keyed::new(0);
@@ -137,7 +153,10 @@ impl Chat {
                 go(async { app().pages().chat.submit().await });
                 return glib::Propagation::Stop;
             }
-            if !ctrl && matches!(key, gdk::Key::slash | gdk::Key::KP_Divide) && own.input.text().is_empty() {
+            if !ctrl
+                && matches!(key, gdk::Key::slash | gdk::Key::KP_Divide)
+                && own.input.text().is_empty()
+            {
                 own.show_commands();
                 return glib::Propagation::Stop;
             }
@@ -145,7 +164,11 @@ impl Chat {
         });
         input.view.add_controller(keys);
 
-        let (file, commands, scope) = (plain("mail-attachment-symbolic"), plain("utilities-terminal-symbolic"), plain("dialog-information-symbolic"));
+        let (file, commands, scope) = (
+            plain("mail-attachment-symbolic"),
+            plain("utilities-terminal-symbolic"),
+            plain("dialog-information-symbolic"),
+        );
         file.connect_clicked(move |_| on(Chat::show_files)());
         commands.connect_clicked(move |_| on(Chat::show_commands)());
         scope.connect_clicked(move |_| on(Chat::show_scope)());
@@ -159,15 +182,41 @@ impl Chat {
         send.connect_clicked(|_| go(async { app().pages().chat.submit().await }));
         stop.connect_clicked(|_| app().send("stopChat", Value::Null));
         let around = Keyed::new(4);
-        let composer = col![6; &around.root, &input, row![2; &file, &commands, &model, &scope, &stop, &send]];
+        let composer =
+            col![6; &around.root, &input, row![2; &file, &commands, &model, &scope, &stop, &send]];
         composer.add_css_class("composer");
         kit::margins(&composer, 4, 10, 10);
         let pager = Keyed::new(0);
         Chat {
-            root: col![0; head, over, &pager.root, composer].upcast(), modes, history, fresh, turns, scroll, empty, pager, around, input, file, commands,
-            model, scope, send, stop, draft, settings: Default::default(), strips: Default::default(), live: Default::default(), said: Default::default(),
-            saved: Default::default(), project: Default::default(), shown: Default::default(), was_live: Default::default(), filling: Default::default(),
-            follow: Cell::new(true), jump: Cell::new(false), sending: Cell::new(false),
+            root: col![0; head, over, &pager.root, composer].upcast(),
+            modes,
+            history,
+            fresh,
+            turns,
+            scroll,
+            empty,
+            pager,
+            around,
+            input,
+            file,
+            commands,
+            model,
+            scope,
+            send,
+            stop,
+            draft,
+            settings: Default::default(),
+            strips: Default::default(),
+            live: Default::default(),
+            said: Default::default(),
+            saved: Default::default(),
+            project: Default::default(),
+            shown: Default::default(),
+            was_live: Default::default(),
+            filling: Default::default(),
+            follow: Cell::new(true),
+            jump: Cell::new(false),
+            sending: Cell::new(false),
         }
     }
 
@@ -225,26 +274,58 @@ impl Chat {
         }
         kit::name(&self.history, &tr!("chat-show-every-conversation-in"));
         kit::tip(&self.history, &tr!("chat-show-every-conversation-in"));
-        for (b, id) in [(&self.fresh, "chat-new-conversation"), (&self.file, "chat-add-project-file-or"), (&self.commands, "chat-open-commands-or-type")] {
+        for (b, id) in [
+            (&self.fresh, "chat-new-conversation"),
+            (&self.file, "chat-add-project-file-or"),
+            (&self.commands, "chat-open-commands-or-type"),
+        ] {
             kit::name(b, &tr!(id));
             kit::tip(b, &tr!(id));
         }
-        self.input.view.update_property(&[gtk::accessible::Property::Label(&tr!("chat-message-draft"))]);
-        self.scroll.update_property(&[gtk::accessible::Property::Label(&tr!("chat-conversation"))]);
+        self.input
+            .view
+            .update_property(&[gtk::accessible::Property::Label(&tr!("chat-message-draft"))]);
+        self.scroll
+            .update_property(&[gtk::accessible::Property::Label(&tr!("chat-conversation"))]);
         kit::say(&self.send, "mail-send-symbolic", &tr!("chat-send"));
         kit::tip(&self.send, &tr!("chat-send-read-only-ctrl"));
     }
     fn say_model(&self, c: &ChatState) {
-        let effort = if c.effort.is_empty() { tr!("chat-default-reasoning-effort") } else {
-            tr!("model-effort-phrase", name = kit::effort_name(&c.effort).to_lowercase())
-        };
-        let model = if c.model.is_empty() { tr!("chat-choose-model-2") } else { c.model.clone() };
-        let full = tr!("chat-text", providerName = c.provider_name.as_str(), c = model, effortName = effort);
-        let words = if c.model.is_empty() {
-            tr!("chat-choose-model", providerName = data(&c.provider_name), effortName = kit::effort_name(&c.effort))
+        let effort = if c.effort.is_empty() {
+            tr!("chat-default-reasoning-effort")
         } else {
-            let named = c.model.to_lowercase().starts_with(&format!("{}-", c.provider_name.to_lowercase()));
-            let model = if named { c.model.clone() } else { format!("{} {}", c.provider_name, c.model) };
+            tr!(
+                "model-effort-phrase",
+                name = kit::effort_name(&c.effort).to_lowercase()
+            )
+        };
+        let model = if c.model.is_empty() {
+            tr!("chat-choose-model-2")
+        } else {
+            c.model.clone()
+        };
+        let full = tr!(
+            "chat-text",
+            providerName = c.provider_name.as_str(),
+            c = model,
+            effortName = effort
+        );
+        let words = if c.model.is_empty() {
+            tr!(
+                "chat-choose-model",
+                providerName = data(&c.provider_name),
+                effortName = kit::effort_name(&c.effort)
+            )
+        } else {
+            let named = c
+                .model
+                .to_lowercase()
+                .starts_with(&format!("{}-", c.provider_name.to_lowercase()));
+            let model = if named {
+                c.model.clone()
+            } else {
+                format!("{} {}", c.provider_name, c.model)
+            };
             format!("{} · {}", data(&model), kit::effort_name(&c.effort))
         };
         if let Some(l) = self.model.child().and_downcast::<gtk::Label>() {
@@ -252,8 +333,16 @@ impl Chat {
         }
         kit::name(&self.model, &tr!("chat-model-settings", full = full));
         kit::tip(&self.model, &tr!("chat-choose-read-only-agent"));
-        let what = c.context.as_ref().map_or_else(|| tr!("chat-what-agent-gets-time"),
-            |p| tr!("chat-what-agent-gets-time-2", count = p.items.len(), size = size(p.total)));
+        let what = c.context.as_ref().map_or_else(
+            || tr!("chat-what-agent-gets-time"),
+            |p| {
+                tr!(
+                    "chat-what-agent-gets-time-2",
+                    count = p.items.len(),
+                    size = size(p.total)
+                )
+            },
+        );
         kit::name(&self.scope, &what);
         kit::tip(&self.scope, &what);
     }
@@ -272,7 +361,11 @@ impl Chat {
     pub fn save_draft(&self) {
         self.draft.stop();
         let text = self.input.text();
-        if state().is_none() || text == *self.saved.borrow() || !app().host.connected() || self.sending.get() {
+        if state().is_none()
+            || text == *self.saved.borrow()
+            || !app().host.connected()
+            || self.sending.get()
+        {
             return;
         }
         *self.saved.borrow_mut() = text.clone();
@@ -293,18 +386,39 @@ impl Chat {
     fn show_send(&self) {
         let c = state();
         let live = c.as_ref().and_then(|c| c.live.clone());
-        let clear = c.and_then(|c| c.context).and_then(|c| c.problem).is_none_or(|p| p.is_empty());
-        let ready = live.is_none() && !self.sending.get() && !self.input.text().trim().is_empty() && app().host.connected() && clear;
+        let clear = c
+            .and_then(|c| c.context)
+            .and_then(|c| c.problem)
+            .is_none_or(|p| p.is_empty());
+        let ready = live.is_none()
+            && !self.sending.get()
+            && !self.input.text().trim().is_empty()
+            && app().host.connected()
+            && clear;
         self.send.set_visible(live.is_none());
         self.send.set_sensitive(ready);
-        if ready { self.send.add_css_class("suggested-action") } else { self.send.remove_css_class("suggested-action") }
+        if ready {
+            self.send.add_css_class("suggested-action")
+        } else {
+            self.send.remove_css_class("suggested-action")
+        }
         self.stop.set_visible(live.is_some());
         let stopping = live.is_some_and(|l| l.stopping);
         self.stop.set_sensitive(!stopping);
-        kit::say(&self.stop, "media-playback-stop-symbolic", &tr!(if stopping { "tasks-stopping" } else { "chat-stop" }));
+        kit::say(
+            &self.stop,
+            "media-playback-stop-symbolic",
+            &tr!(if stopping {
+                "tasks-stopping"
+            } else {
+                "chat-stop"
+            }),
+        );
     }
     async fn submit(&self) {
-        let Some(c) = state().filter(|c| c.live.is_none()) else { return };
+        let Some(c) = state().filter(|c| c.live.is_none()) else {
+            return;
+        };
         let text = self.input.text();
         if self.sending.get() || text.trim().is_empty() {
             return;
@@ -342,7 +456,14 @@ impl Chat {
         }
         let mut request = json!({ "mode": mode, "text": text });
         if !secrets.is_empty() {
-            if !a.confirm(&tr!("chat-attachment-looks-like-holds"), &tr!("chat-has-what-looks-like", join = joined(&secrets)), &tr!("chat-send-anyway")).await {
+            if !a
+                .confirm(
+                    &tr!("chat-attachment-looks-like-holds"),
+                    &tr!("chat-has-what-looks-like", join = joined(&secrets)),
+                    &tr!("chat-send-anyway"),
+                )
+                .await
+            {
                 return false;
             }
             request["allowSecrets"] = true.into();
@@ -352,7 +473,15 @@ impl Chat {
     async fn start_new(&self) {
         let a = app();
         let live = state().is_some_and(|c| c.live.is_some());
-        if live && !a.confirm(&tr!("chat-start-new-conversation"), &tr!("chat-reply-being-written-will"), &tr!("chat-stop-start")).await {
+        if live
+            && !a
+                .confirm(
+                    &tr!("chat-start-new-conversation"),
+                    &tr!("chat-reply-being-written-will"),
+                    &tr!("chat-stop-start"),
+                )
+                .await
+        {
             return;
         }
         a.ask("newChat", Value::Null).await;
@@ -370,22 +499,39 @@ impl Chat {
         kit::popover(&self.scope, &s);
     }
     fn show_files(&self) {
-        let mut known: Vec<String> = app().data().map(|d| {
-            let ids = d.nodes().map(|n| &n.id).chain(d.modules().iter().map(|m| &m.id));
-            ids.flat_map(|i| d.code_of(i)).map(|c| split_anchor(c).0).collect::<HashSet<_>>().into_iter().collect()
-        }).unwrap_or_default();
+        let mut known: Vec<String> = app()
+            .data()
+            .map(|d| {
+                let ids = d
+                    .nodes()
+                    .map(|n| &n.id)
+                    .chain(d.modules().iter().map(|m| &m.id));
+                ids.flat_map(|i| d.code_of(i))
+                    .map(|c| split_anchor(c).0)
+                    .collect::<HashSet<_>>()
+                    .into_iter()
+                    .collect()
+            })
+            .unwrap_or_default();
         known.sort();
         let e = kit::entry("", &tr!("chat-path-within-project"));
         e.update_property(&[gtk::accessible::Property::Label(&tr!("chat-project-file"))]);
         let list = col![0];
-        let p = kit::popover(&self.file, &col![8; kit::hint(&tr!("chat-pick-file-map-knows")), &e, &list]);
+        let p = kit::popover(
+            &self.file,
+            &col![8; kit::hint(&tr!("chat-pick-file-map-knows")), &e, &list],
+        );
         list.set_size_request(320, -1);
         let add = {
             let p = p.downgrade();
             Rc::new(move |file: String| {
                 let p = p.clone();
                 go(async move {
-                    if !file.trim().is_empty() && app().ask("chatContext", json!({ "addFile": file.trim() })).await {
+                    if !file.trim().is_empty()
+                        && app()
+                            .ask("chatContext", json!({ "addFile": file.trim() }))
+                            .await
+                    {
                         if let Some(p) = p.upgrade() {
                             p.popdown();
                         }
@@ -399,7 +545,11 @@ impl Chat {
             move |words: &str| {
                 let words = words.trim().to_lowercase();
                 kit::clear(&list);
-                for f in known.iter().filter(|f| f.to_lowercase().contains(&words)).take(12) {
+                for f in known
+                    .iter()
+                    .filter(|f| f.to_lowercase().contains(&words))
+                    .take(12)
+                {
                     let (add, file) = (add.clone(), f.clone());
                     let b = gtk::Button::new();
                     let l = kit::text(f).one_line();
@@ -419,13 +569,28 @@ impl Chat {
     }
     fn show_commands(&self) {
         let to = |mode: &'static str| move || app().send("setChat", json!({ "mode": mode }));
-        let mut all = vec![kit::item("chat-message-new-symbolic", tr!("chat-ask"), to("Ask")), kit::item("view-list-symbolic", tr!("chat-technical-plan"), to("Plan"))];
+        let mut all = vec![
+            kit::item("chat-message-new-symbolic", tr!("chat-ask"), to("Ask")),
+            kit::item("view-list-symbolic", tr!("chat-technical-plan"), to("Plan")),
+        ];
         if app().strict() {
-            all.push(kit::item("text-x-generic-symbolic", tr!("chat-requirement"), to("Business")));
+            all.push(kit::item(
+                "text-x-generic-symbolic",
+                tr!("chat-requirement"),
+                to("Business"),
+            ));
         }
         all.push(kit::Entry::Line);
-        all.push(kit::item("document-edit-symbolic", tr!("chat-new-conversation"), || go(async { app().pages().chat.start_new().await })));
-        all.push(kit::item("system-users-symbolic", tr!("menu-roles"), crate::pages::roles::show));
+        all.push(kit::item(
+            "document-edit-symbolic",
+            tr!("chat-new-conversation"),
+            || go(async { app().pages().chat.start_new().await }),
+        ));
+        all.push(kit::item(
+            "system-users-symbolic",
+            tr!("menu-roles"),
+            crate::pages::roles::show,
+        ));
         let p = kit::menu(&self.commands, None, all);
         p.connect_closed(|_| app().pages().chat.focus_input());
     }
@@ -445,16 +610,33 @@ impl Chat {
 
     fn show_turns(&self, c: &ChatState) {
         let a = app();
-        let wanted = a.host.get::<RequirementsState>("requirements").unwrap_or_default().items;
+        let wanted = a
+            .host
+            .get::<RequirementsState>("requirements")
+            .unwrap_or_default()
+            .items;
         let progress = |t: &crate::model::host_types::ChatTurn| -> Option<RequirementView> {
             let id = t.requirement.as_ref().filter(|_| t.proposal && t.current)?;
-            wanted.iter().find(|r| &r.id == id && !r.tasks.is_empty()).cloned()
+            wanted
+                .iter()
+                .find(|r| &r.id == id && !r.tasks.is_empty())
+                .cloned()
         };
-        self.strips.borrow_mut().retain(|i, _| c.turns.iter().any(|t| t.index == *i));
-        let mut rows: Vec<Item> = c.turns.iter().map(|t| {
-            let (t, p, history) = (t.clone(), progress(t), c.history);
-            item(format!("turn {}", t.index), version!(t, p, history), move || turn::view(t, p, history))
-        }).collect();
+        self.strips
+            .borrow_mut()
+            .retain(|i, _| c.turns.iter().any(|t| t.index == *i));
+        let mut rows: Vec<Item> = c
+            .turns
+            .iter()
+            .map(|t| {
+                let (t, p, history) = (t.clone(), progress(t), c.history);
+                item(
+                    format!("turn {}", t.index),
+                    version!(t, p, history),
+                    move || turn::view(t, p, history),
+                )
+            })
+            .collect();
         if let Some(live) = c.live.clone() {
             rows.push(item("live", version!(live.started_at), move || {
                 let (l, view) = turn::Live::new(&live);
@@ -464,11 +646,19 @@ impl Chat {
         } else {
             self.live.borrow_mut().take();
         }
-        let shown: Shown = (self.project.borrow().clone(), c.mode.clone(), c.history, c.page);
+        let shown: Shown = (
+            self.project.borrow().clone(),
+            c.mode.clone(),
+            c.history,
+            c.page,
+        );
         let same = self.shown.borrow().as_ref() == Some(&shown);
         *self.shown.borrow_mut() = Some(shown);
         // A reply that ends in view stays in view, now that it is drawn as a whole.
-        let ended = same && self.was_live.replace(c.live.is_some()) && c.live.is_none() && self.follow.get();
+        let ended = same
+            && self.was_live.replace(c.live.is_some())
+            && c.live.is_none()
+            && self.follow.get();
         if !same {
             self.jump.set(true);
         }
@@ -476,19 +666,37 @@ impl Chat {
         self.turns.show(rows);
         self.changed();
         if ended {
-            glib::timeout_add_local_once(std::time::Duration::from_millis(60), || app().pages().chat.to_end());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(60), || {
+                app().pages().chat.to_end()
+            });
         }
         kit::later(|| app().pages().chat.settle());
 
         let mode = c.mode.clone();
-        self.empty.show(if none { vec![item("empty", version!(mode), move || {
-            let (icon, title, more) = match mode.as_str() {
-                "Ask" => ("chat-message-new-symbolic", "chat-ask-about-project", "chat-answers-look-only-at"),
-                "Plan" => ("view-list-symbolic", "chat-see-plan-first-then", "chat-pick-steps-add-them"),
-                _ => ("text-x-generic-symbolic", "chat-start-from-business-goal", "chat-you-ll-see-goal"),
-            };
-            kit::empty(icon, &tr!(title), &tr!(more), None, true).upcast()
-        })] } else { Vec::new() });
+        self.empty.show(if none {
+            vec![item("empty", version!(mode), move || {
+                let (icon, title, more) = match mode.as_str() {
+                    "Ask" => (
+                        "chat-message-new-symbolic",
+                        "chat-ask-about-project",
+                        "chat-answers-look-only-at",
+                    ),
+                    "Plan" => (
+                        "view-list-symbolic",
+                        "chat-see-plan-first-then",
+                        "chat-pick-steps-add-them",
+                    ),
+                    _ => (
+                        "text-x-generic-symbolic",
+                        "chat-start-from-business-goal",
+                        "chat-you-ll-see-goal",
+                    ),
+                };
+                kit::empty(icon, &tr!(title), &tr!(more), None, true).upcast()
+            })]
+        } else {
+            Vec::new()
+        });
         let (page, pages) = (c.page, c.pages);
         self.pager.show(if pages > 1 { vec![item("pager", version!(page, pages), move || {
             let to = |icon, words: &str, page: i32, on: bool| {
@@ -513,9 +721,13 @@ impl Chat {
             return;
         }
         if self.jump.get() {
-            let Some(last) = self.turns.root.last_child().filter(|w| w.height() > 0) else { return };
+            let Some(last) = self.turns.root.last_child().filter(|w| w.height() > 0) else {
+                return;
+            };
             self.jump.set(false);
-            if let Some(at) = last.compute_point(&self.turns.root, &gtk::graphene::Point::new(0.0, 0.0)) {
+            if let Some(at) =
+                last.compute_point(&self.turns.root, &gtk::graphene::Point::new(0.0, 0.0))
+            {
                 a.set_value((f64::from(at.y())).clamp(0.0, (a.upper() - a.page_size()).max(0.0)));
             }
         } else if self.follow.get() && self.live.borrow().is_some() {
@@ -532,12 +744,25 @@ fn around(c: &ChatState) -> Vec<Item> {
     let mut out = Vec::new();
     if c.feedback_to.is_some() {
         out.push(item("feedback", version!(), || {
-            let cancel = kit::ghost("", &tr!("chat-cancel-feedback"), || app().send("chatFeedback", json!({ "index": null })));
-            kit::split(&kit::tone("accent", &tr!("chat-revising-current-plan-write")), &cancel).upcast()
+            let cancel = kit::ghost("", &tr!("chat-cancel-feedback"), || {
+                app().send("chatFeedback", json!({ "index": null }))
+            });
+            kit::split(
+                &kit::tone("accent", &tr!("chat-revising-current-plan-write")),
+                &cancel,
+            )
+            .upcast()
         }));
     }
-    let more: Vec<String> = a.sel().into_iter().filter(|i| !c.steps.contains(i)).collect();
-    let label = a.data().filter(|_| !more.is_empty()).map(|d| d.label(&more));
+    let more: Vec<String> = a
+        .sel()
+        .into_iter()
+        .filter(|i| !c.steps.contains(i))
+        .collect();
+    let label = a
+        .data()
+        .filter(|_| !more.is_empty())
+        .map(|d| d.label(&more));
     if !c.steps.is_empty() || !c.files.is_empty() || label.is_some() {
         let (steps, files) = (c.steps.clone(), c.files.clone());
         out.push(item("chips", version!(steps, files, more), move || {
@@ -555,29 +780,51 @@ fn around(c: &ChatState) -> Vec<Item> {
             let mut all: Vec<gtk::Button> = Vec::new();
             for s in steps {
                 let name = tr!("chat-remove-from-context", step = s.as_str());
-                all.push(chip("window-close-symbolic", &s.clone(), name, Box::new(move || app().send("chatContext", json!({ "removeStep": s })))));
+                all.push(chip(
+                    "window-close-symbolic",
+                    &s.clone(),
+                    name,
+                    Box::new(move || app().send("chatContext", json!({ "removeStep": s }))),
+                ));
             }
             for f in files {
                 let name = tr!("chat-remove-file", file = f.as_str());
-                all.push(chip("window-close-symbolic", &f.clone(), name, Box::new(move || app().send("chatContext", json!({ "removeFile": f })))));
+                all.push(chip(
+                    "window-close-symbolic",
+                    &f.clone(),
+                    name,
+                    Box::new(move || app().send("chatContext", json!({ "removeFile": f }))),
+                ));
             }
             if let Some(label) = label {
-                all.push(chip("list-add-symbolic", &label, tr!("chat-add-selected-steps-context"), Box::new(move || {
-                    let more = more.clone();
-                    go(async move {
-                        for id in more {
-                            if !app().ask("chatContext", json!({ "addStep": id })).await {
-                                return;
+                all.push(chip(
+                    "list-add-symbolic",
+                    &label,
+                    tr!("chat-add-selected-steps-context"),
+                    Box::new(move || {
+                        let more = more.clone();
+                        go(async move {
+                            for id in more {
+                                if !app().ask("chatContext", json!({ "addStep": id })).await {
+                                    return;
+                                }
                             }
-                        }
-                    });
-                })));
+                        });
+                    }),
+                ));
             }
             wrap![all].upcast()
         }));
     }
-    if let Some(p) = c.context.as_ref().and_then(|x| x.problem.clone()).filter(|p| !p.is_empty()) {
-        out.push(item("problem", version!(p), move || kit::tone("danger", &p).selectable().upcast()));
+    if let Some(p) = c
+        .context
+        .as_ref()
+        .and_then(|x| x.problem.clone())
+        .filter(|p| !p.is_empty())
+    {
+        out.push(item("problem", version!(p), move || {
+            kit::tone("danger", &p).selectable().upcast()
+        }));
     }
     out
 }
@@ -594,22 +841,52 @@ fn kind_label(kind: &str) -> String {
 }
 /// Everything the agent will get with the next message.
 fn scope_of(c: &ChatState) -> gtk::Box {
-    let provider = if c.provider.is_empty() { "codex" } else { &c.provider };
-    let access = c.context.as_ref().map_or(if provider == "codex" { "repo" } else { "material" }, |p| p.access.as_str());
+    let provider = if c.provider.is_empty() {
+        "codex"
+    } else {
+        &c.provider
+    };
+    let access = c.context.as_ref().map_or(
+        if provider == "codex" {
+            "repo"
+        } else {
+            "material"
+        },
+        |p| p.access.as_str(),
+    );
     let who = kit::provider(provider);
     let b = col![8; kit::strong(&tr!("chat-what-agent-gets-time")),
         if access == "repo" { kit::tone("warn", &tr!("chat-gets-what-s-listed", who = who)) } else { kit::hint(&tr!("chat-gets-only-what-s", who = who)) }];
     match &c.context {
         None => b.append(&kit::hint(&tr!("chat-once-you-pick-steps"))),
-        Some(ContextPreview { items, total, limit, problem, .. }) => {
+        Some(ContextPreview {
+            items,
+            total,
+            limit,
+            problem,
+            ..
+        }) => {
             for i in items {
-                let secret = i.secret.then(|| kit::pill("danger", &tr!("chat-looks-like-secret")));
-                b.append(&kit::split(&wrap![secret, kit::hint(&kind_label(&i.kind)).one_line(), kit::text(&i.label)], &kit::hint(&size(i.bytes)).one_line()));
+                let secret = i
+                    .secret
+                    .then(|| kit::pill("danger", &tr!("chat-looks-like-secret")));
+                b.append(&kit::split(
+                    &wrap![
+                        secret,
+                        kit::hint(&kind_label(&i.kind)).one_line(),
+                        kit::text(&i.label)
+                    ],
+                    &kit::hint(&size(i.bytes)).one_line(),
+                ));
             }
             if items.is_empty() {
                 b.append(&kit::hint(&tr!("chat-no-steps-or-files")));
             }
-            b.append(&kit::hint(&tr!("chat-in-all-limit-over", size = size(*total), size2 = size(*limit))));
+            b.append(&kit::hint(&tr!(
+                "chat-in-all-limit-over",
+                size = size(*total),
+                size2 = size(*limit)
+            )));
             if let Some(p) = problem.as_ref().filter(|p| !p.is_empty()) {
                 b.append(&kit::tone("danger", p).selectable());
             }
@@ -621,22 +898,66 @@ fn scope_of(c: &ChatState) -> gtk::Box {
 
 fn settings_of(c: &ChatState) -> Vec<Item> {
     let c = c.clone();
-    vec![item("settings", version!(c.provider, c.model, c.models, c.effort, c.efforts, c.catalog, c.catalog_busy), move || {
-        let providers = PROVIDERS.map(|p| (p.to_owned(), kit::provider(p))).to_vec();
-        let provider = forms::pick(&tr!("chat-read-only-agent"), providers, &c.provider, |v| app().send("setChat", json!({ "provider": v })));
-        let known = c.model.clone();
-        let model = forms::model(&tr!("chat-model"), &c.model, c.models.clone(), move |v| {
-            let same = v == known;
-            Box::pin(async move { !v.is_empty() && (same || app().ask("setChat", json!({ "model": v })).await) })
-        });
-        let mut efforts: Vec<(String, String)> = c.efforts.iter()
-            .map(|e| (e.clone(), if e.is_empty() { tr!("tasks-model-default") } else { kit::effort_name(e) })).collect();
-        if efforts.iter().all(|e| e.0 != c.effort) {
-            efforts.insert(0, (c.effort.clone(), if c.effort.is_empty() { tr!("tasks-model-default") } else { kit::effort_name(&c.effort) }));
-        }
-        let effort = forms::pick(&tr!("tasks-reasoning-effort"), efforts, &c.effort, |v| app().send("setChat", json!({ "effort": v })));
-        let reload = kit::ghost_slow("view-refresh-symbolic", &tr!("chat-refresh-models"), || async { app().ask("refreshModels", Value::Null).await });
-        reload.set_sensitive(!c.catalog_busy);
-        col![12; provider, model, effort, kit::split(&kit::hint(&c.catalog), &reload)].upcast()
-    })]
+    vec![item(
+        "settings",
+        version!(
+            c.provider,
+            c.model,
+            c.models,
+            c.effort,
+            c.efforts,
+            c.catalog,
+            c.catalog_busy
+        ),
+        move || {
+            let providers = PROVIDERS.map(|p| (p.to_owned(), kit::provider(p))).to_vec();
+            let provider = forms::pick(&tr!("chat-read-only-agent"), providers, &c.provider, |v| {
+                app().send("setChat", json!({ "provider": v }))
+            });
+            let known = c.model.clone();
+            let model = forms::model(&tr!("chat-model"), &c.model, c.models.clone(), move |v| {
+                let same = v == known;
+                Box::pin(async move {
+                    !v.is_empty() && (same || app().ask("setChat", json!({ "model": v })).await)
+                })
+            });
+            let mut efforts: Vec<(String, String)> = c
+                .efforts
+                .iter()
+                .map(|e| {
+                    (
+                        e.clone(),
+                        if e.is_empty() {
+                            tr!("tasks-model-default")
+                        } else {
+                            kit::effort_name(e)
+                        },
+                    )
+                })
+                .collect();
+            if efforts.iter().all(|e| e.0 != c.effort) {
+                efforts.insert(
+                    0,
+                    (
+                        c.effort.clone(),
+                        if c.effort.is_empty() {
+                            tr!("tasks-model-default")
+                        } else {
+                            kit::effort_name(&c.effort)
+                        },
+                    ),
+                );
+            }
+            let effort = forms::pick(&tr!("tasks-reasoning-effort"), efforts, &c.effort, |v| {
+                app().send("setChat", json!({ "effort": v }))
+            });
+            let reload = kit::ghost_slow(
+                "view-refresh-symbolic",
+                &tr!("chat-refresh-models"),
+                || async { app().ask("refreshModels", Value::Null).await },
+            );
+            reload.set_sensitive(!c.catalog_busy);
+            col![12; provider, model, effort, kit::split(&kit::hint(&c.catalog), &reload)].upcast()
+        },
+    )]
 }

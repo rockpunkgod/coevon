@@ -18,10 +18,16 @@ pub fn wire(_: &Rc<App>) {
     thread_local!(static LISTENS: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) });
     let heard = RcBlock::new(|e: NonNull<NSEvent>| -> *mut NSEvent {
         // SAFETY: the event is there for as long as this is asked about it.
-        if pressed(unsafe { e.as_ref() }) { std::ptr::null_mut() } else { e.as_ptr() }
+        if pressed(unsafe { e.as_ref() }) {
+            std::ptr::null_mut()
+        } else {
+            e.as_ptr()
+        }
     });
     // SAFETY: called on the main thread, with the event it returns or nothing.
-    let own = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &heard) };
+    let own = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &heard)
+    };
     LISTENS.with(|l| *l.borrow_mut() = own);
     group::take_drops();
 }
@@ -214,9 +220,19 @@ fn cycle(step: isize) {
     let chrome = a.chrome();
     let at = a.window.firstResponder();
     let within = at.as_ref().and_then(|r| r.downcast_ref::<NSView>());
-    let now = if chrome.searching() { Some(0) } else { within.and_then(|w| [chrome.in_page(w), chrome.in_pane(w)].iter().position(|x| *x).map(|i| i + 1)) };
+    let now = if chrome.searching() {
+        Some(0)
+    } else {
+        within.and_then(|w| {
+            [chrome.in_page(w), chrome.in_pane(w)]
+                .iter()
+                .position(|x| *x)
+                .map(|i| i + 1)
+        })
+    };
     let zones = if chrome.pane_open() { 3 } else { 2 };
-    let next = (now.map_or(if step > 0 { 0 } else { zones - 1 }, |n| n as isize + step)).rem_euclid(zones);
+    let next =
+        (now.map_or(if step > 0 { 0 } else { zones - 1 }, |n| n as isize + step)).rem_euclid(zones);
     match next {
         0 => chrome.start_search(),
         1 => a.pages().focus(a.view.get()),

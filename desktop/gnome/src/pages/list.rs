@@ -39,11 +39,17 @@ impl Rows {
         list.add_css_class("rows");
         kit::margins(&list, 0, 12, 96);
         let own = Rc::new(Rows {
-            root: kit::scroll(&list), list, rows: Default::default(), order: Default::default(), layout: Default::default(),
+            root: kit::scroll(&list),
+            list,
+            rows: Default::default(),
+            order: Default::default(),
+            layout: Default::default(),
             heads: Default::default(),
         });
         let heads = own.heads.clone();
-        own.list.set_header_func(move |r, _| r.set_header(heads.borrow().get(r.widget_name().as_str())));
+        own.list.set_header_func(move |r, _| {
+            r.set_header(heads.borrow().get(r.widget_name().as_str()))
+        });
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(&own);
@@ -56,13 +62,25 @@ impl Rows {
     }
 
     fn focused(&self) -> Option<usize> {
-        let at = self.list.focus_child()?.downcast::<gtk::ListBoxRow>().ok()?;
-        self.order.borrow().iter().position(|i| *i == at.widget_name())
+        let at = self
+            .list
+            .focus_child()?
+            .downcast::<gtk::ListBoxRow>()
+            .ok()?;
+        self.order
+            .borrow()
+            .iter()
+            .position(|i| *i == at.widget_name())
     }
     /// The arrows move and pick; with Ctrl they only move, and the space bar then adds one at a time.
     fn key(&self, key: gdk::Key, state: gdk::ModifierType) -> bool {
-        let Some(at) = self.focused() else { return false };
-        let (shift, ctrl) = (state.contains(gdk::ModifierType::SHIFT_MASK), state.contains(gdk::ModifierType::CONTROL_MASK));
+        let Some(at) = self.focused() else {
+            return false;
+        };
+        let (shift, ctrl) = (
+            state.contains(gdk::ModifierType::SHIFT_MASK),
+            state.contains(gdk::ModifierType::CONTROL_MASK),
+        );
         if state.contains(gdk::ModifierType::ALT_MASK) {
             return false;
         }
@@ -107,7 +125,15 @@ impl Rows {
     }
 
     pub fn show(&self, items: Vec<Row>) {
-        let layout = format!("{:?}{}{}", items.iter().map(|i| (&i.id, i.head.is_some())).collect::<Vec<_>>(), crate::tr::current(), dark());
+        let layout = format!(
+            "{:?}{}{}",
+            items
+                .iter()
+                .map(|i| (&i.id, i.head.is_some()))
+                .collect::<Vec<_>>(),
+            crate::tr::current(),
+            dark()
+        );
         if *self.layout.borrow() != layout {
             // Another map, or other groups: headings belong to a place in the list, so the list is made again.
             *self.layout.borrow_mut() = layout;
@@ -115,13 +141,18 @@ impl Rows {
             self.list.remove_all();
             self.rows.borrow_mut().clear();
             *self.order.borrow_mut() = items.iter().map(|i| i.id.clone()).collect();
-            *self.heads.borrow_mut() = items.iter().filter_map(|i| Some((i.id.clone(), i.head.clone()?))).collect();
+            *self.heads.borrow_mut() = items
+                .iter()
+                .filter_map(|i| Some((i.id.clone(), i.head.clone()?)))
+                .collect();
             for i in &items {
                 let r = gtk::ListBoxRow::new();
                 r.set_widget_name(&i.id);
                 self.wire(&r, &i.id);
                 self.list.append(&r);
-                self.rows.borrow_mut().insert(i.id.clone(), (String::new(), r));
+                self.rows
+                    .borrow_mut()
+                    .insert(i.id.clone(), (String::new(), r));
             }
             if let Some(r) = held.and_then(|h| self.rows.borrow().get(&h).map(|r| r.1.clone())) {
                 kit::later(move || {
@@ -134,14 +165,21 @@ impl Rows {
         let bright = looking.preview.as_ref().or(picked.highlight.as_ref());
         for i in items {
             let mut rows = self.rows.borrow_mut();
-            let Some((version, r)) = rows.get_mut(&i.id) else { continue };
+            let Some((version, r)) = rows.get_mut(&i.id) else {
+                continue;
+            };
             if *version != i.version {
                 r.set_child(Some(&(i.build)()));
                 *version = i.version;
             }
             let own = picked.set.contains(&i.id);
-            if own { r.add_css_class("picked") } else { r.remove_css_class("picked") }
-            let shown = bright.is_none_or(|b| b.contains(&i.id)) || looking.preview.is_none() && own;
+            if own {
+                r.add_css_class("picked")
+            } else {
+                r.remove_css_class("picked")
+            }
+            let shown =
+                bright.is_none_or(|b| b.contains(&i.id)) || looking.preview.is_none() && own;
             r.set_opacity(if shown { 1.0 } else { 0.38 });
             r.update_property(&[gtk::accessible::Property::Label(&i.name)]);
             r.update_state(&[gtk::accessible::State::Selected(Some(own))]);
@@ -161,7 +199,11 @@ impl Rows {
                 if n == 2 {
                     app().reveal(&own, Some("graph"));
                 } else if n == 1 {
-                    pick(&own, s.contains(gdk::ModifierType::SHIFT_MASK), s.contains(gdk::ModifierType::CONTROL_MASK));
+                    pick(
+                        &own,
+                        s.contains(gdk::ModifierType::SHIFT_MASK),
+                        s.contains(gdk::ModifierType::CONTROL_MASK),
+                    );
                 }
             }
         });
@@ -169,7 +211,9 @@ impl Rows {
     }
     /// Scrolls to a row, once the list has its place.
     pub fn reveal(&self, id: &str) {
-        let Some(r) = self.rows.borrow().get(id).map(|r| r.1.clone()) else { return };
+        let Some(r) = self.rows.borrow().get(id).map(|r| r.1.clone()) else {
+            return;
+        };
         glib::timeout_add_local_once(Duration::from_millis(40), move || {
             r.grab_focus();
             kit::into_view(&r);
@@ -177,8 +221,15 @@ impl Rows {
     }
     pub fn focus(&self) {
         let a = app();
-        let id = a.picked.borrow().focus.clone().or_else(|| self.order.borrow().first().cloned());
-        let r = id.and_then(|i| self.rows.borrow().get(&i).map(|r| r.1.clone())).or_else(|| self.list.row_at_index(0));
+        let id = a
+            .picked
+            .borrow()
+            .focus
+            .clone()
+            .or_else(|| self.order.borrow().first().cloned());
+        let r = id
+            .and_then(|i| self.rows.borrow().get(&i).map(|r| r.1.clone()))
+            .or_else(|| self.list.row_at_index(0));
         if let Some(r) = r {
             r.grab_focus();
         }
@@ -194,7 +245,11 @@ fn pick(id: &str, shift: bool, ctrl: bool) {
         return;
     }
     let step = d.is_step(id);
-    let mut ids: Vec<String> = a.sel().into_iter().filter(|i| d.is_step(i) != step).collect();
+    let mut ids: Vec<String> = a
+        .sel()
+        .into_iter()
+        .filter(|i| d.is_step(i) != step)
+        .collect();
     ids.push(id.into());
     a.select(ids, Some(id));
 }
@@ -205,7 +260,12 @@ pub fn dark() -> bool {
 pub fn palette() -> Palette {
     let color = |name: &str| {
         let (c, part) = (app().color(name), |v: f32| (v * 255.0).round() as u8);
-        Color { r: part(c.red()), g: part(c.green()), b: part(c.blue()), a: 255 }
+        Color {
+            r: part(c.red()),
+            g: part(c.green()),
+            b: part(c.blue()),
+            a: 255,
+        }
     };
     Palette::new(dark(), color("accent_bg_color"), color("accent_color"))
 }
@@ -216,7 +276,11 @@ pub fn hex(c: Color) -> String {
 pub fn colored(words: &str, c: Color, bold: bool) -> gtk::Label {
     let l = gtk::Label::new(None);
     let weight = if bold { " weight=\"bold\"" } else { "" };
-    l.set_markup(&format!("<span foreground=\"{}\"{weight}>{}</span>", hex(c), glib::markup_escape_text(words)));
+    l.set_markup(&format!(
+        "<span foreground=\"{}\"{weight}>{}</span>",
+        hex(c),
+        glib::markup_escape_text(words)
+    ));
     l
 }
 /// A short state with its picture, in the colour that state has on the map.
@@ -228,7 +292,10 @@ pub fn badge(tone: &str, icon: Option<Icon>, words: &str, tip: &str) -> gtk::Box
         i
     }), &l];
     b.add_css_class("badge");
-    b.add_css_class(&format!("tone-{}", if tone.is_empty() { "none" } else { tone }));
+    b.add_css_class(&format!(
+        "tone-{}",
+        if tone.is_empty() { "none" } else { tone }
+    ));
     b.set_valign(gtk::Align::Start);
     kit::tip(&b, tip);
     b
@@ -237,14 +304,25 @@ pub fn badge(tone: &str, icon: Option<Icon>, words: &str, tip: &str) -> gtk::Box
 pub fn hops(id: &str) -> Option<String> {
     let a = app();
     let p = a.picked.borrow();
-    p.traced.get(id).map(|n| format!("{}{n}", if p.trace == "up" { "↑" } else { "↓" }))
+    p.traced
+        .get(id)
+        .map(|n| format!("{}{n}", if p.trace == "up" { "↑" } else { "↓" }))
 }
 pub fn preview_badge(id: &str) -> Option<gtk::Box> {
     let v = activity::view();
     v.preview.as_ref().filter(|p| p.contains(id))?;
     let mark = v.marks.as_ref().and_then(|m| m.get(id).copied());
     let words = mark.map_or_else(|| tr!("graph-preview-reach"), activity::mark_label);
-    Some(badge(if mark == Some(activity::EXTRA) { "stale" } else { "accent" }, None, &words, ""))
+    Some(badge(
+        if mark == Some(activity::EXTRA) {
+            "stale"
+        } else {
+            "accent"
+        },
+        None,
+        &words,
+        "",
+    ))
 }
 pub fn failed_count(run: &StepRun) -> usize {
     let mut last: HashMap<&str, &str> = HashMap::new();

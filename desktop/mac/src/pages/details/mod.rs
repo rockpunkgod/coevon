@@ -17,9 +17,9 @@ use crate::ui::forms;
 use crate::ui::keyed::{Item, Keyed, item};
 use crate::ui::kit::{self, LabelExt, go};
 use crate::ui::sections::Sections;
-use crate::{col, row, tr, version, wrap};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, tr, version, wrap};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -67,7 +67,11 @@ fn header(chip: &str, class: &str, name: &str, sub: &str) -> View {
     let mark = Label::new(chip);
     mark.add_class("item-chip");
     mark.add_class(class);
-    mark.add_class(if chip.chars().count() > 4 { "caption-heading" } else { "heading" });
+    mark.add_class(if chip.chars().count() > 4 {
+        "caption-heading"
+    } else {
+        "heading"
+    });
     mark.set_valign(Align::Start);
     let words = col![2; kit::title(name).selectable(), kit::hint(sub)];
     words.set_hexpand(true);
@@ -80,8 +84,16 @@ impl Details {
         let list = Keyed::new(0);
         kit::margins(&list.root, 12, 16, 24);
         Details {
-            root: kit::scroll(&list.root).upcast(), list, sections: Sections::new(&[]), composer: Default::default(), asks: Default::default(),
-            results: Default::default(), evidence: Default::default(), takes: Default::default(), kept: Default::default(), shown: Default::default(),
+            root: kit::scroll(&list.root).upcast(),
+            list,
+            sections: Sections::new(&[]),
+            composer: Default::default(),
+            asks: Default::default(),
+            results: Default::default(),
+            evidence: Default::default(),
+            takes: Default::default(),
+            kept: Default::default(),
+            shown: Default::default(),
         }
     }
     pub fn refresh(&self) {
@@ -90,17 +102,28 @@ impl Details {
             self.list.show(Vec::new());
             return;
         };
-        if let Some(layer) = a.pages().graph.drill.layer().filter(|l| l.get("kind").map(word).as_deref() == Some("function")) {
+        if let Some(layer) = a
+            .pages()
+            .graph
+            .drill
+            .layer()
+            .filter(|l| l.get("kind").map(word).as_deref() == Some("function"))
+        {
             self.sections.clear();
             let key = version!(d.serial, layer.to_string());
-            self.list.show(vec![item("function", key, move || function::view(&d, layer))]);
+            self.list.show(vec![item("function", key, move || {
+                function::view(&d, layer)
+            })]);
             return;
         }
         let sel = a.sel();
         let mut items = match sel.as_slice() {
             [] => {
                 self.sections.clear();
-                self.list.show(vec![item("nothing", version!(d.serial), move || nothing(&d))]);
+                self.list
+                    .show(vec![item("nothing", version!(d.serial), move || {
+                        nothing(&d)
+                    })]);
                 return;
             }
             [one] => self.single(&d, one),
@@ -109,7 +132,9 @@ impl Details {
                 self.multiple(&d, &sel)
             }
         };
-        items.push(item("composer", version!(), || app().pages().details.composer.view()));
+        items.push(item("composer", version!(), || {
+            app().pages().details.composer.view()
+        }));
         self.list.show(items);
         self.composer.refresh();
     }
@@ -118,7 +143,10 @@ impl Details {
     pub fn tell(&self, title: &'static str, ids: &[String], words: &str) {
         let Some(d) = app().data() else { return };
         for id in ids {
-            self.kept.borrow_mut().notices.insert((place(&d, id), title), words.into());
+            self.kept
+                .borrow_mut()
+                .notices
+                .insert((place(&d, id), title), words.into());
         }
         app().refresh();
     }
@@ -131,7 +159,9 @@ impl Details {
         kit::after(60, move || sections.open(&id));
     }
     pub fn toggle(&self, index: usize) -> bool {
-        app().chrome().pane_open() && self.sections.root.parent().is_some() && self.sections.toggle(index)
+        app().chrome().pane_open()
+            && self.sections.root.parent().is_some()
+            && self.sections.toggle(index)
     }
     pub fn focus_first(&self) {
         kit::focus_first(&self.list.root);
@@ -148,30 +178,61 @@ impl Details {
         let project = a.project();
         let state = project.and_then(|p| p.map_state);
         let signals = d.signals.borrow().clone();
-        let owners: Vec<String> = d.team().owners.get(id).into_iter().flatten().map(|r| d.display_role(r)).collect();
-        out.push(item("head", version!(d.serial, id, owners, signals.as_ref().map(Rc::as_ptr)), {
-            let (d, id) = (d.clone(), id.to_owned());
-            move || parts::head(&d, &id, owners, signals.as_deref())
-        }));
+        let owners: Vec<String> = d
+            .team()
+            .owners
+            .get(id)
+            .into_iter()
+            .flatten()
+            .map(|r| d.display_role(r))
+            .collect();
+        out.push(item(
+            "head",
+            version!(d.serial, id, owners, signals.as_ref().map(Rc::as_ptr)),
+            {
+                let (d, id) = (d.clone(), id.to_owned());
+                move || parts::head(&d, &id, owners, signals.as_deref())
+            },
+        ));
 
-        let overview = state.as_ref().and_then(|s| s.overview.as_ref()).map(|o| o.get(id).is_some_and(|f| !f.is_empty()));
+        let overview = state
+            .as_ref()
+            .and_then(|s| s.overview.as_ref())
+            .map(|o| o.get(id).is_some_and(|f| !f.is_empty()));
         let here = a.pages().graph.drill.is_at(id);
         if overview.is_some() || !here {
             let (id, step) = (id.to_owned(), d.is_step(id));
-            out.push(item("enter", version!(id, overview), move || enter(id, step, overview)));
+            out.push(item("enter", version!(id, overview), move || {
+                enter(id, step, overview)
+            }));
         }
-        let draft = state.and_then(|s| s.draft).map(|d| d.unreviewed).unwrap_or_default();
-        out.extend(d.stage_of(id).filter(|s| draft.contains(&s.id)).map(|s| unreviewed(&s.id, &s.name)));
+        let draft = state
+            .and_then(|s| s.draft)
+            .map(|d| d.unreviewed)
+            .unwrap_or_default();
+        out.extend(
+            d.stage_of(id)
+                .filter(|s| draft.contains(&s.id))
+                .map(|s| unreviewed(&s.id, &s.name)),
+        );
 
         for title in ["details-answer-sent", "details-proposal-handled"] {
-            let words = self.kept.borrow().notices.get(&(key.clone(), title)).cloned();
+            let words = self
+                .kept
+                .borrow()
+                .notices
+                .get(&(key.clone(), title))
+                .cloned();
             out.extend(words.map(|words| {
                 let key = key.clone();
-                item(title, version!(key, words), move || notice(key, title, &words))
+                item(title, version!(key, words), move || {
+                    notice(key, title, &words)
+                })
             }));
         }
 
-        self.sections.show(&key, self.tags(d, id, run.as_ref()), None, false);
+        self.sections
+            .show(&key, self.tags(d, id, run.as_ref()), None, false);
         self.fill();
         let root = self.sections.root.clone();
         out.push(item("sections", "", move || {
@@ -180,7 +241,9 @@ impl Details {
         }));
         if d.is_step(id) {
             let (d, id) = (d.clone(), id.to_owned());
-            out.push(item("beside", version!(d.serial, id), move || neighbours(&d, &id)));
+            out.push(item("beside", version!(d.serial, id), move || {
+                neighbours(&d, &id)
+            }));
         }
         out
     }
@@ -191,16 +254,34 @@ impl Details {
             let (d, sel) = (d.clone(), sel.to_vec());
             move || many(&d, &sel)
         })];
-        let draft = a.project().and_then(|p| p.map_state).and_then(|s| s.draft).map(|d| d.unreviewed).unwrap_or_default();
+        let draft = a
+            .project()
+            .and_then(|p| p.map_state)
+            .and_then(|s| s.draft)
+            .map(|d| d.unreviewed)
+            .unwrap_or_default();
         let mut stages: Vec<&crate::model::map::Stage> = Vec::new();
-        for s in sel.iter().filter_map(|i| d.stage_of(i)).filter(|s| draft.contains(&s.id)) {
+        for s in sel
+            .iter()
+            .filter_map(|i| d.stage_of(i))
+            .filter(|s| draft.contains(&s.id))
+        {
             if stages.iter().all(|x| x.id != s.id) {
                 stages.push(s);
             }
         }
         out.extend(stages.into_iter().map(|s| unreviewed(&s.id, &s.name)));
-        let groups: Vec<String> = d.code_groups(sel).iter()
-            .map(|(file, names)| if names.is_empty() { file.clone() } else { format!("{file}:{}", joined(names)) }).collect();
+        let groups: Vec<String> = d
+            .code_groups(sel)
+            .iter()
+            .map(|(file, names)| {
+                if names.is_empty() {
+                    file.clone()
+                } else {
+                    format!("{file}:{}", joined(names))
+                }
+            })
+            .collect();
         if !groups.is_empty() {
             out.push(item("code", version!(d.serial, groups), {
                 let d = d.clone();
@@ -224,8 +305,12 @@ impl Details {
     fn fill(&self) {
         let a = app();
         let sel = a.sel();
-        let (Some(d), [id]) = (a.data(), sel.as_slice()) else { return };
-        let on = |place: &RefCell<Option<Rc<Keyed>>>| place.borrow().clone().filter(|k| k.root.parent().is_some());
+        let (Some(d), [id]) = (a.data(), sel.as_slice()) else {
+            return;
+        };
+        let on = |place: &RefCell<Option<Rc<Keyed>>>| {
+            place.borrow().clone().filter(|k| k.root.parent().is_some())
+        };
         let run: StepRun = activity::steps(&d).remove(id).unwrap_or_default();
         if let Some(k) = on(&self.asks) {
             k.show(parts::asks(&d, id, &run));
@@ -235,8 +320,13 @@ impl Details {
         }
         if let Some(k) = on(&self.evidence) {
             let rows = activity::evidence(&d, id);
-            let ids: Vec<_> = rows.iter().map(|(e, t)| (e.id.clone(), t.as_ref().map(|t| t.id.clone()))).collect();
-            k.show(vec![item("rows", version!(ids), move || crate::ui::runs::evidence(&rows))]);
+            let ids: Vec<_> = rows
+                .iter()
+                .map(|(e, t)| (e.id.clone(), t.as_ref().map(|t| t.id.clone())))
+                .collect();
+            k.show(vec![item("rows", version!(ids), move || {
+                crate::ui::runs::evidence(&rows)
+            })]);
         }
     }
     /// A new part of that kind, filled once it has its place.
@@ -258,18 +348,30 @@ impl Details {
         }
     }
     fn noted(&self, place: &str, form: &'static str) -> Option<(String, bool)> {
-        self.kept.borrow().said.get(&(place.to_owned(), form)).cloned()
+        self.kept
+            .borrow()
+            .said
+            .get(&(place.to_owned(), form))
+            .cloned()
     }
 }
 
 fn nothing(d: &MapData) -> View {
-    let lanes: Vec<View> = d.lanes.iter().map(|l| {
-        let note = if l.note.is_empty() { String::new() } else { tr!("details-text", note = l.note.as_str()) };
-        let dot = Label::new("●");
-        dot.add_class(&format!("lane-{}", d.slot(&l.id) % 6));
-        dot.set_valign(Align::Start);
-        row![6; dot, kit::hint(&(d.lane_name(l) + &note)).grow()].upcast()
-    }).collect();
+    let lanes: Vec<View> = d
+        .lanes
+        .iter()
+        .map(|l| {
+            let note = if l.note.is_empty() {
+                String::new()
+            } else {
+                tr!("details-text", note = l.note.as_str())
+            };
+            let dot = Label::new("●");
+            dot.add_class(&format!("lane-{}", d.slot(&l.id) % 6));
+            dot.set_valign(Align::Start);
+            row![6; dot, kit::hint(&(d.lane_name(l) + &note)).grow()].upcast()
+        })
+        .collect();
     let summary = (!d.doc.summary.is_empty()).then(|| kit::hint(&d.doc.summary));
     col![12; kit::title(&tr!("details-properties")), kit::hint(&tr!("details-click-step-or-interface")),
         kit::explain(&tr!("details-how-do-i-select"), &tr!("details-shift-click-select-run")),
@@ -284,12 +386,24 @@ fn enter(id: String, step: bool, overview: Option<bool>) -> View {
     }
     let (icon, words, tip) = match (overview.is_some(), step) {
         (true, _) => ("folder", "entry-open-map", "overview-choose-folder"),
-        (_, true) => ("arrow.down", "details-enter-step", "details-see-functions-in-step"),
-        _ => ("arrow.down", "details-enter-interface", "details-see-functions-use-or"),
+        (_, true) => (
+            "arrow.down",
+            "details-enter-step",
+            "details-see-functions-in-step",
+        ),
+        _ => (
+            "arrow.down",
+            "details-enter-interface",
+            "details-see-functions-use-or",
+        ),
     };
     let b = kit::secondary(icon, &tr!(words), move || {
         let a = app();
-        if a.view.get() != "graph" && a.project().and_then(|p| p.map_state).is_none_or(|m| m.overview.is_none()) {
+        if a.view.get() != "graph"
+            && a.project()
+                .and_then(|p| p.map_state)
+                .is_none_or(|m| m.overview.is_none())
+        {
             a.go_to("graph");
         }
         a.pages().graph.drill.enter(&id);
@@ -305,13 +419,18 @@ fn unreviewed(id: &str, name: &str) -> Item {
     let (id, name) = (id.to_owned(), name.to_owned());
     item(format!("draft {id}"), version!(name), move || {
         let stage = id.clone();
-        let looked = kit::ghost("checkmark", &tr!("details-stage-reviewed", id = id.as_str()), move || {
-            let stage = stage.clone();
-            go(async move { crate::entry::review_draft(&[stage]).await });
-        });
+        let looked = kit::ghost(
+            "checkmark",
+            &tr!("details-stage-reviewed", id = id.as_str()),
+            move || {
+                let stage = stage.clone();
+                go(async move { crate::entry::review_draft(&[stage]).await });
+            },
+        );
         looked.set_halign(Align::Start);
         kit::tip(&looked, &tr!("details-you-ve-looked-at"));
-        let b = col![4; kit::hint(&tr!("details-draft-worked-out-from", id = id, name = name)), looked];
+        let b =
+            col![4; kit::hint(&tr!("details-draft-worked-out-from", id = id, name = name)), looked];
         spaced(&b, 12);
         b.upcast()
     })
@@ -319,7 +438,13 @@ fn unreviewed(id: &str, name: &str) -> Item {
 
 fn notice(place: String, title: &'static str, words: &str) -> View {
     let close = kit::icon_button("xmark", &tr!("tags-close"), move || {
-        app().pages().details.kept.borrow_mut().notices.remove(&(place.clone(), title));
+        app()
+            .pages()
+            .details
+            .kept
+            .borrow_mut()
+            .notices
+            .remove(&(place.clone(), title));
         app().refresh();
     });
     close.set_valign(Align::Start);
@@ -335,14 +460,21 @@ fn notice(place: String, title: &'static str, words: &str) -> View {
 fn neighbours(d: &MapData, id: &str) -> View {
     let (before, after) = d.around(&[id.to_owned()]);
     let side = |s: Option<&crate::model::map::Step>, label: &str, none: &str| {
-        let name = s.map_or(tr!("neighbour-none"), |s| format!("{} {}", data(&s.id), data(&s.title)));
+        let name = s.map_or(tr!("neighbour-none"), |s| {
+            format!("{} {}", data(&s.id), data(&s.title))
+        });
         let label = tr!(label);
         let b = Button::new();
-        b.set_child(Some(&col![2; kit::hint(&label), kit::text(&name).one_line()]));
+        b.set_child(Some(
+            &col![2; kit::hint(&label), kit::text(&name).one_line()],
+        ));
         b.add_class("row-button");
         b.set_hexpand(true);
         b.set_sensitive(s.is_some());
-        kit::name(&b, &s.map_or_else(|| tr!(none), |s| format!("{label} {} {}", s.id, s.title)));
+        kit::name(
+            &b,
+            &s.map_or_else(|| tr!(none), |s| format!("{label} {} {}", s.id, s.title)),
+        );
         if let Some(id) = s.map(|s| s.id.clone()) {
             b.connect_clicked(move |_| show(&id));
         }
@@ -357,18 +489,34 @@ fn neighbours(d: &MapData, id: &str) -> View {
 fn many(d: &Rc<MapData>, sel: &[String]) -> View {
     let mut places: Vec<String> = Vec::new();
     for i in sel {
-        let p = d.stage_of(i).map_or_else(|| tr!("nav-modules"), |s| format!("{} {}", s.id, s.name));
+        let p = d
+            .stage_of(i)
+            .map_or_else(|| tr!("nav-modules"), |s| format!("{} {}", s.id, s.name));
         if !places.contains(&p) {
             places.push(p);
         }
     }
-    let run = if d.contiguous(sel) { tr!("details-one-continuous-run") } else { String::new() };
-    let head = header(&sel.len().to_string(), "chosen", &d.label(sel), &(tr!("details-count-4", count = sel.len(), join = joined(&places)) + &run));
-    let links: Vec<Button> = sel.iter().take(30).map(|i| {
-        let id = i.clone();
-        kit::link(&format!("{i}  {}", d.title(i)), move || show(&id))
-    }).collect();
-    let more = (sel.len() > 30).then(|| kit::hint(&tr!("details-anchors", anchors = sel.len() - 30)));
+    let run = if d.contiguous(sel) {
+        tr!("details-one-continuous-run")
+    } else {
+        String::new()
+    };
+    let head = header(
+        &sel.len().to_string(),
+        "chosen",
+        &d.label(sel),
+        &(tr!("details-count-4", count = sel.len(), join = joined(&places)) + &run),
+    );
+    let links: Vec<Button> = sel
+        .iter()
+        .take(30)
+        .map(|i| {
+            let id = i.clone();
+            kit::link(&format!("{i}  {}", d.title(i)), move || show(&id))
+        })
+        .collect();
+    let more =
+        (sel.len() > 30).then(|| kit::hint(&tr!("details-anchors", anchors = sel.len() - 30)));
     let list = col![2; links, more];
     spaced(&list, 16);
     col![0; head, list].upcast()
@@ -376,15 +524,18 @@ fn many(d: &Rc<MapData>, sel: &[String]) -> View {
 
 /// Small buttons that each lead to another item.
 fn chips(rows: impl IntoIterator<Item = (String, String, Option<String>)>) -> Flow {
-    let all: Vec<Button> = rows.into_iter().map(|(id, words, tip)| {
-        let b = Button::new();
-        b.set_child(Some(&kit::text(&words).one_line()));
-        b.add_class("pill-tag");
-        if let Some(tip) = tip {
-            kit::tip(&b, &tip);
-        }
-        b.connect_clicked(move |_| show(&id));
-        b
-    }).collect();
+    let all: Vec<Button> = rows
+        .into_iter()
+        .map(|(id, words, tip)| {
+            let b = Button::new();
+            b.set_child(Some(&kit::text(&words).one_line()));
+            b.add_class("pill-tag");
+            if let Some(tip) = tip {
+                kit::tip(&b, &tip);
+            }
+            b.connect_clicked(move |_| show(&id));
+            b
+        })
+        .collect();
     wrap![all]
 }

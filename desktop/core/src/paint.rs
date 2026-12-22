@@ -17,7 +17,12 @@ pub struct Rect {
     pub h: f64,
 }
 pub fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
-    Rect { x, y, w: w.max(0.0), h: h.max(0.0) }
+    Rect {
+        x,
+        y,
+        w: w.max(0.0),
+        h: h.max(0.0),
+    }
 }
 impl Rect {
     pub fn right(&self) -> f64 {
@@ -33,7 +38,12 @@ impl Rect {
         p.x >= self.x && p.x <= self.right() && p.y >= self.y && p.y <= self.bottom()
     }
     pub fn grow(&self, by: f64) -> Rect {
-        rect(self.x - by, self.y - by, self.w + by * 2.0, self.h + by * 2.0)
+        rect(
+            self.x - by,
+            self.y - by,
+            self.w + by * 2.0,
+            self.h + by * 2.0,
+        )
     }
 }
 
@@ -45,19 +55,32 @@ pub struct Color {
     pub a: u8,
 }
 pub const fn rgb(hex: u32) -> Color {
-    Color { r: (hex >> 16) as u8, g: (hex >> 8) as u8, b: hex as u8, a: 255 }
+    Color {
+        r: (hex >> 16) as u8,
+        g: (hex >> 8) as u8,
+        b: hex as u8,
+        a: 255,
+    }
 }
 impl Color {
     pub const fn alpha(self, a: u8) -> Color {
         Color { a, ..self }
     }
     pub fn fade(self, k: f64) -> Color {
-        Color { a: (self.a as f64 * k).clamp(0.0, 255.0) as u8, ..self }
+        Color {
+            a: (self.a as f64 * k).clamp(0.0, 255.0) as u8,
+            ..self
+        }
     }
     pub fn mix(self, to: Color, t: f64) -> Color {
         let t = t.clamp(0.0, 1.0);
         let m = |a: u8, b: u8| (a as f64 + (b as f64 - a as f64) * t) as u8;
-        Color { r: m(self.r, to.r), g: m(self.g, to.g), b: m(self.b, to.b), a: m(self.a, to.a) }
+        Color {
+            r: m(self.r, to.r),
+            g: m(self.g, to.g),
+            b: m(self.b, to.b),
+            a: m(self.a, to.a),
+        }
     }
 }
 
@@ -69,14 +92,22 @@ pub struct Font {
     pub wrap: bool,
 }
 pub fn font(size: f64) -> Font {
-    Font { size: (size * 2.0).round() / 2.0, weight: 400, center: false, wrap: false }
+    Font {
+        size: (size * 2.0).round() / 2.0,
+        weight: 400,
+        center: false,
+        wrap: false,
+    }
 }
 impl Font {
     pub fn weight(self, weight: i32) -> Font {
         Font { weight, ..self }
     }
     pub fn center(self) -> Font {
-        Font { center: true, ..self }
+        Font {
+            center: true,
+            ..self
+        }
     }
     pub fn wrap(self, wrap: bool) -> Font {
         Font { wrap, ..self }
@@ -166,20 +197,54 @@ impl Palette {
         let ink = rgb(if dark { 0xFFFFFF } else { 0 });
         if dark {
             Palette {
-                dark, text1: ink, text2: ink.alpha(0xC5), text3: ink.alpha(0x87), on_accent: rgb(0), card: rgb(0x36363A),
-                card_raised: rgb(0x3C3C41).alpha(0xF5), card_stroke: ink.alpha(0x14), divider: ink.alpha(0x15), subtle: ink.alpha(6),
-                subtle_hover: ink.alpha(0x0F), accent, accent_text, accent_soft: accent.alpha(0x40), accent_faint: accent.alpha(0x1C),
-                line: ink.alpha(0x4A), line_strong: ink.alpha(0x9A), loop_: rgb(0xF7A85C), link: rgb(0xB99CF8), exit: rgb(0xFF99A4),
-                ok: rgb(0x6CCB5F), focus: ink,
+                dark,
+                text1: ink,
+                text2: ink.alpha(0xC5),
+                text3: ink.alpha(0x87),
+                on_accent: rgb(0),
+                card: rgb(0x36363A),
+                card_raised: rgb(0x3C3C41).alpha(0xF5),
+                card_stroke: ink.alpha(0x14),
+                divider: ink.alpha(0x15),
+                subtle: ink.alpha(6),
+                subtle_hover: ink.alpha(0x0F),
+                accent,
+                accent_text,
+                accent_soft: accent.alpha(0x40),
+                accent_faint: accent.alpha(0x1C),
+                line: ink.alpha(0x4A),
+                line_strong: ink.alpha(0x9A),
+                loop_: rgb(0xF7A85C),
+                link: rgb(0xB99CF8),
+                exit: rgb(0xFF99A4),
+                ok: rgb(0x6CCB5F),
+                focus: ink,
                 lanes: [0x60CDFF, 0xB99CF8, 0x5ED6B4, 0xF7A85C, 0xF28CB5, 0xA9D96C].map(rgb),
             }
         } else {
             Palette {
-                dark, text1: ink.alpha(0xE4), text2: ink.alpha(0x9E), text3: ink.alpha(0x72), on_accent: rgb(0xFFFFFF),
-                card: rgb(0xFFFFFF), card_raised: rgb(0xFFFFFF), card_stroke: ink.alpha(0x14), divider: ink.alpha(0x0F),
-                subtle: ink.alpha(4), subtle_hover: ink.alpha(9), accent, accent_text, accent_soft: accent.alpha(0x30),
-                accent_faint: accent.alpha(0x14), line: ink.alpha(0x40), line_strong: ink.alpha(0x90), loop_: rgb(0xC25E00),
-                link: rgb(0x6B45C9), exit: rgb(0xC42B1C), ok: rgb(0x0F7B0F), focus: ink,
+                dark,
+                text1: ink.alpha(0xE4),
+                text2: ink.alpha(0x9E),
+                text3: ink.alpha(0x72),
+                on_accent: rgb(0xFFFFFF),
+                card: rgb(0xFFFFFF),
+                card_raised: rgb(0xFFFFFF),
+                card_stroke: ink.alpha(0x14),
+                divider: ink.alpha(0x0F),
+                subtle: ink.alpha(4),
+                subtle_hover: ink.alpha(9),
+                accent,
+                accent_text,
+                accent_soft: accent.alpha(0x30),
+                accent_faint: accent.alpha(0x14),
+                line: ink.alpha(0x40),
+                line_strong: ink.alpha(0x90),
+                loop_: rgb(0xC25E00),
+                link: rgb(0x6B45C9),
+                exit: rgb(0xC42B1C),
+                ok: rgb(0x0F7B0F),
+                focus: ink,
                 lanes: [0x0067C0, 0x7A4FD1, 0x0B7A63, 0xBC5A00, 0xB4236A, 0x4A7C1C].map(rgb),
             }
         }

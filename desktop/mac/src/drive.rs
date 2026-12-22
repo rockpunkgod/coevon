@@ -17,12 +17,20 @@ use objc2_foundation::*;
 use std::path::PathBuf;
 
 pub fn start() {
-    let Some(steps) = std::env::var_os("ARCHMAP_DRIVE").and_then(|p| std::fs::read_to_string(p).ok()) else { return };
+    let Some(steps) =
+        std::env::var_os("ARCHMAP_DRIVE").and_then(|p| std::fs::read_to_string(p).ok())
+    else {
+        return;
+    };
     let out = PathBuf::from(std::env::var_os("ARCHMAP_DRIVE_OUT").unwrap_or_else(|| ".".into()));
     go(async move {
         wait(2500).await;
         let mut wrong = 0;
-        for line in steps.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        for line in steps
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        {
             let (what, rest) = line.split_once(' ').unwrap_or((line, ""));
             let ok = step(what, rest.trim(), &out).await;
             println!("{} {line}", if ok { "ok  " } else { "FAIL" });
@@ -37,17 +45,28 @@ pub fn start() {
 }
 
 async fn step(what: &str, rest: &str, out: &std::path::Path) -> bool {
-    let words = rest.strip_prefix('@').map_or(rest.to_owned(), |k| crate::tr!(k));
-    let numbers: Vec<f64> = rest.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+    let words = rest
+        .strip_prefix('@')
+        .map_or(rest.to_owned(), |k| crate::tr!(k));
+    let numbers: Vec<f64> = rest
+        .split_whitespace()
+        .filter_map(|n| n.parse().ok())
+        .collect();
     match what {
         "wait" => wait(numbers[0] as u64).await,
         "click" | "twice" | "menu" => {
-            let Some((w, at)) = found_soon(&words).await else { return false };
+            let Some((w, at)) = found_soon(&words).await else {
+                return false;
+            };
             mouse(&w, at, what);
             wait(500).await;
         }
         "at" => {
-            mouse(&app().window, NSPoint::new(numbers[0], height(&app().window) - numbers[1]), "click");
+            mouse(
+                &app().window,
+                NSPoint::new(numbers[0], height(&app().window) - numbers[1]),
+                "click",
+            );
             wait(500).await;
         }
         "see" => return found_soon(&words).await.is_some(),
@@ -57,19 +76,30 @@ async fn step(what: &str, rest: &str, out: &std::path::Path) -> bool {
             wait(500).await;
         }
         "type" => {
-            let Some(r) = front().firstResponder() else { return false };
+            let Some(r) = front().firstResponder() else {
+                return false;
+            };
             // SAFETY: whatever has the keyboard takes words, or passes them on.
             let _: () = unsafe { msg_send![&*r, insertText: &*ns(&words)] };
             wait(300).await;
         }
         "size" => {
-            app().window.setContentSize(NSSize::new(numbers[0], numbers[1]));
+            app()
+                .window
+                .setContentSize(NSSize::new(numbers[0], numbers[1]));
             wait(500).await;
         }
         "dark" | "light" => {
             // SAFETY: the two names are constants of AppKit.
-            let name = unsafe { if what == "dark" { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua } };
-            NSApplication::sharedApplication(mtm()).setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+            let name = unsafe {
+                if what == "dark" {
+                    NSAppearanceNameDarkAqua
+                } else {
+                    NSAppearanceNameAqua
+                }
+            };
+            NSApplication::sharedApplication(mtm())
+                .setAppearance(NSAppearance::appearanceNamed(name).as_deref());
             wait(700).await;
         }
         "shot" => return shot(out.join(format!("{rest}.png"))).await,
@@ -84,7 +114,9 @@ fn height(w: &NSWindow) -> f64 {
 }
 /// The sheet, panel or window that is in front.
 fn front() -> Retained<NSWindow> {
-    NSApplication::sharedApplication(mtm()).keyWindow().unwrap_or_else(crate::ui::sheet::top_window)
+    NSApplication::sharedApplication(mtm())
+        .keyWindow()
+        .unwrap_or_else(crate::ui::sheet::top_window)
 }
 
 async fn found_soon(words: &str) -> Option<(Retained<NSWindow>, NSPoint)> {
@@ -99,11 +131,16 @@ async fn found_soon(words: &str) -> Option<(Retained<NSWindow>, NSPoint)> {
 /// What has that name, or else what contains it, in the window in front first.
 fn find(words: &str) -> Option<(Retained<NSWindow>, NSPoint)> {
     let all = everything();
-    let hit = all.iter().find(|a| a.0 == words).or_else(|| all.iter().find(|a| a.0.contains(words)))?;
+    let hit = all
+        .iter()
+        .find(|a| a.0 == words)
+        .or_else(|| all.iter().find(|a| a.0.contains(words)))?;
     Some((hit.1.clone(), hit.2))
 }
 fn everything() -> Vec<(String, Retained<NSWindow>, NSPoint)> {
-    let mut windows: Vec<Retained<NSWindow>> = NSApplication::sharedApplication(mtm()).orderedWindows().to_vec();
+    let mut windows: Vec<Retained<NSWindow>> = NSApplication::sharedApplication(mtm())
+        .orderedWindows()
+        .to_vec();
     windows.retain(|w| w.isVisible());
     let main = app().window.clone();
     windows.sort_by_key(|w| *w == main);
@@ -119,13 +156,25 @@ fn everything() -> Vec<(String, Retained<NSWindow>, NSPoint)> {
     }
     all
 }
-fn gather(v: &NSView, w: &Retained<NSWindow>, all: &mut Vec<(String, Retained<NSWindow>, NSPoint)>) {
+fn gather(
+    v: &NSView,
+    w: &Retained<NSWindow>,
+    all: &mut Vec<(String, Retained<NSWindow>, NSPoint)>,
+) {
     if v.isHidden() {
         return;
     }
     let seen = v.visibleRect();
     if seen.size.width > 0.5 && seen.size.height > 0.5 {
-        let middle = |r: NSRect| v.convertPoint_toView(NSPoint::new(r.origin.x + r.size.width / 2.0, r.origin.y + r.size.height / 2.0), None);
+        let middle = |r: NSRect| {
+            v.convertPoint_toView(
+                NSPoint::new(
+                    r.origin.x + r.size.width / 2.0,
+                    r.origin.y + r.size.height / 2.0,
+                ),
+                None,
+            )
+        };
         let mut add = |words: String, r: NSRect| {
             if !words.is_empty() {
                 all.push((words, w.clone(), middle(r)));
@@ -135,21 +184,54 @@ fn gather(v: &NSView, w: &Retained<NSWindow>, all: &mut Vec<(String, Retained<NS
             let n = s.segmentCount();
             let part = v.bounds().size.width / n.max(1) as f64;
             for i in 0..n {
-                let r = NSRect::new(NSPoint::new(part * i as f64, 0.0), NSSize::new(part, v.bounds().size.height));
-                add(s.labelForSegment(i).map(|l| l.to_string()).unwrap_or_default(), r);
+                let r = NSRect::new(
+                    NSPoint::new(part * i as f64, 0.0),
+                    NSSize::new(part, v.bounds().size.height),
+                );
+                add(
+                    s.labelForSegment(i)
+                        .map(|l| l.to_string())
+                        .unwrap_or_default(),
+                    r,
+                );
             }
         } else if let Some(t) = v.downcast_ref::<NSTextField>() {
-            add(NSAccessibility::accessibilityLabel(t).map(|l| l.to_string()).unwrap_or_default(), seen);
+            add(
+                NSAccessibility::accessibilityLabel(t)
+                    .map(|l| l.to_string())
+                    .unwrap_or_default(),
+                seen,
+            );
             add(t.stringValue().to_string(), seen);
-            add(t.placeholderString().map(|l| l.to_string()).unwrap_or_default(), seen);
+            add(
+                t.placeholderString()
+                    .map(|l| l.to_string())
+                    .unwrap_or_default(),
+                seen,
+            );
         } else if let Some(t) = v.downcast_ref::<NSTextView>() {
-            add(NSAccessibility::accessibilityLabel(t).map(|l| l.to_string()).unwrap_or_default(), seen);
+            add(
+                NSAccessibility::accessibilityLabel(t)
+                    .map(|l| l.to_string())
+                    .unwrap_or_default(),
+                seen,
+            );
             add(t.string().to_string(), seen);
         } else if let Some(b) = v.downcast_ref::<NSButton>() {
             add(b.title().to_string(), seen);
-            add(NSAccessibility::accessibilityLabel(b).map(|l| l.to_string()).unwrap_or_default(), seen);
+            add(
+                NSAccessibility::accessibilityLabel(b)
+                    .map(|l| l.to_string())
+                    .unwrap_or_default(),
+                seen,
+            );
         } else if v.downcast_ref::<Host>().is_some() || v.downcast_ref::<NSControl>().is_some() {
-            add(NSAccessibility::accessibilityLabel(v).map(|l| l.to_string()).unwrap_or_default(), seen);
+            add(
+                NSAccessibility::accessibilityLabel(v)
+                    .map(|l| l.to_string())
+                    .unwrap_or_default(),
+                seen,
+            );
         }
     }
     for s in v.subviews().iter() {
@@ -158,12 +240,26 @@ fn gather(v: &NSView, w: &Retained<NSWindow>, all: &mut Vec<(String, Retained<NS
 }
 fn names() {
     for (words, w, at) in everything() {
-        println!("     [{}] {:.0},{:.0} {}", w.windowNumber(), at.x, at.y, words.replace('\n', " / ").chars().take(90).collect::<String>());
+        println!(
+            "     [{}] {:.0},{:.0} {}",
+            w.windowNumber(),
+            at.x,
+            at.y,
+            words
+                .replace('\n', " / ")
+                .chars()
+                .take(90)
+                .collect::<String>()
+        );
     }
 }
 
 fn mouse(w: &NSWindow, at: NSPoint, how: &str) {
-    let kinds = if how == "menu" { [NSEventType::RightMouseDown, NSEventType::RightMouseUp] } else { [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp] };
+    let kinds = if how == "menu" {
+        [NSEventType::RightMouseDown, NSEventType::RightMouseUp]
+    } else {
+        [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp]
+    };
     let program = NSApplication::sharedApplication(mtm());
     for n in 1..=if how == "twice" { 2 } else { 1 } {
         for kind in kinds {
@@ -197,7 +293,18 @@ fn press(keys: &str) {
         "down" => ("\u{f701}", 125),
         "left" => ("\u{f702}", 123),
         "right" => ("\u{f703}", 124),
-        other => (other, other.parse::<usize>().ok().and_then(|n| [18, 19, 20, 21, 23, 22, 26, 28, 25].get(n.wrapping_sub(1)).copied()).unwrap_or(0)),
+        other => (
+            other,
+            other
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| {
+                    [18, 19, 20, 21, 23, 22, 26, 28, 25]
+                        .get(n.wrapping_sub(1))
+                        .copied()
+                })
+                .unwrap_or(0),
+        ),
     };
     let words = ns(words);
     for kind in [NSEventType::KeyDown, NSEventType::KeyUp] {
@@ -213,21 +320,42 @@ fn press(keys: &str) {
 async fn shot(to: PathBuf) -> bool {
     wait(400).await;
     let path = to.clone();
-    let taken = aside(move || std::process::Command::new("/usr/sbin/screencapture").arg("-x").arg(&path).status().is_ok_and(|s| s.success()) && path.exists()).await;
+    let taken = aside(move || {
+        std::process::Command::new("/usr/sbin/screencapture")
+            .arg("-x")
+            .arg(&path)
+            .status()
+            .is_ok_and(|s| s.success())
+            && path.exists()
+    })
+    .await;
     if taken == Some(true) {
         return true;
     }
     println!("     the screen can't be captured, so the window draws itself");
     let mut all = true;
     let main = app().window.clone();
-    for (n, w) in NSApplication::sharedApplication(mtm()).orderedWindows().iter().filter(|w| w.isVisible()).enumerate() {
+    for (n, w) in NSApplication::sharedApplication(mtm())
+        .orderedWindows()
+        .iter()
+        .filter(|w| w.isVisible())
+        .enumerate()
+    {
         let Some(v) = w.contentView() else { continue };
         let v = unsafe { v.superview() }.unwrap_or(v).retain();
-        let Some(b) = v.bitmapImageRepForCachingDisplayInRect(v.bounds()) else { continue };
+        let Some(b) = v.bitmapImageRepForCachingDisplayInRect(v.bounds()) else {
+            continue;
+        };
         v.cacheDisplayInRect_toBitmapImageRep(v.bounds(), &b);
         // SAFETY: no properties are given.
-        let data = unsafe { b.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new()) };
-        let name = if *w == *main { to.clone() } else { to.with_extension(format!("{n}.png")) };
+        let data = unsafe {
+            b.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+        };
+        let name = if *w == *main {
+            to.clone()
+        } else {
+            to.with_extension(format!("{n}.png"))
+        };
         all &= data.is_some_and(|d| std::fs::write(name, d.to_vec()).is_ok());
     }
     all

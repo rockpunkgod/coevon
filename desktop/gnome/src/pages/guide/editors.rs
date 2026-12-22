@@ -5,9 +5,9 @@ use crate::app::app;
 use crate::engine;
 use crate::json::Take;
 use crate::model::map::MapData;
+use crate::tr::joined;
 use crate::ui::kit::{self, LabelExt, Question};
 use crate::{args, col, records, tr};
-use crate::tr::joined;
 use adw::prelude::*;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -40,23 +40,45 @@ async fn offer(d: &Rc<MapData>) -> Result<bool, String> {
     if !here(d) {
         return Ok(false);
     }
-    let available: Rc<Vec<Editor>> = Rc::new(read.clients.iter().filter(|e| e.detected).cloned().collect());
+    let available: Rc<Vec<Editor>> = Rc::new(
+        read.clients
+            .iter()
+            .filter(|e| e.detected)
+            .cloned()
+            .collect(),
+    );
     let capable: Vec<Editor> = available.iter().filter(|e| e.hook).cloned().collect();
     let saved = read.scope;
     let guide = a.guide();
     let chosen: BTreeSet<usize> = page.chosen.borrow().clone();
     // What may be protected: the files of the chosen parts, when nothing else owns them too.
-    let files: Option<Vec<String>> = guide.as_ref().map(|g| g.scope(&chosen)).filter(|s| s.blocked.is_empty() && !s.files.is_empty()).map(|s| s.files);
+    let files: Option<Vec<String>> = guide
+        .as_ref()
+        .map(|g| g.scope(&chosen))
+        .filter(|s| s.blocked.is_empty() && !s.files.is_empty())
+        .map(|s| s.files);
     let files = files.filter(|_| !capable.is_empty());
 
     let tools = joined(available.iter().map(|e| e.name.clone()));
     let summary = col![6; kit::strong(&if tools.is_empty() { tr!("guide-agent-fallback") } else { tools }), kit::hint(&tr!("guide-agent-intro"))];
     if let Some(s) = &saved {
-        let names = joined(s.clients.iter().map(|k| read.clients.iter().find(|e| e.key == *k).map_or(k.clone(), |e| e.name.clone())));
+        let names = joined(s.clients.iter().map(|k| {
+            read.clients
+                .iter()
+                .find(|e| e.key == *k)
+                .map_or(k.clone(), |e| e.name.clone())
+        }));
         summary.append(&if s.stale {
             kit::tone("warn", &tr!("guide-agent-stale"))
         } else {
-            kit::tone("", &tr!("guide-agent-saved-scope", tools = names, count = s.files.len()))
+            kit::tone(
+                "",
+                &tr!(
+                    "guide-agent-saved-scope",
+                    tools = names,
+                    count = s.files.len()
+                ),
+            )
         });
     }
     let protect = gtk::CheckButton::with_label(&tr!("guide-agent-protect"));
@@ -65,24 +87,50 @@ async fn offer(d: &Rc<MapData>) -> Result<bool, String> {
         summary.append(&protect);
         if let (Some(g), Some(files)) = (&guide, &files) {
             let more = if chosen.len() > 3 { "…" } else { "" };
-            summary.append(&kit::tone("accent", &tr!("guide-picked", names = joined(chosen.iter().take(3).map(|&i| g.name(i))) + more)));
+            summary.append(&kit::tone(
+                "accent",
+                &tr!(
+                    "guide-picked",
+                    names = joined(chosen.iter().take(3).map(|&i| g.name(i))) + more
+                ),
+            ));
             let tools = joined(capable.iter().map(|e| e.name.clone()));
-            summary.append(&kit::hint(&tr!("guide-agent-limit", tools = tools, count = files.len())));
+            summary.append(&kit::hint(&tr!(
+                "guide-agent-limit",
+                tools = tools,
+                count = files.len()
+            )));
         } else {
             summary.append(&kit::hint(&tr!("guide-agent-select")));
         }
     }
 
     let mcp = gtk::CheckButton::with_label(&tr!("guide-agent-mcp"));
-    let options: Vec<(String, String)> = available.iter().map(|e| (e.key.clone(), e.name.clone())).collect();
-    let pick = kit::choice(&options, available.first().map_or("", |e| e.key.as_str()), |_| {});
+    let options: Vec<(String, String)> = available
+        .iter()
+        .map(|e| (e.key.clone(), e.name.clone()))
+        .collect();
+    let pick = kit::choice(
+        &options,
+        available.first().map_or("", |e| e.key.as_str()),
+        |_| {},
+    );
     let note = kit::hint("");
     let describe = {
-        let (mcp, pick, note, available) = (mcp.clone(), pick.clone(), note.clone(), available.clone());
+        let (mcp, pick, note, available) =
+            (mcp.clone(), pick.clone(), note.clone(), available.clone());
         move || {
             pick.set_sensitive(mcp.is_active());
-            let to = available.get(pick.selected() as usize).filter(|_| mcp.is_active());
-            note.set_text(&to.map_or(String::new(), |e| tr!(if e.key == "windsurf" { "guide-global" } else { "guide-agent-project-mcp" })));
+            let to = available
+                .get(pick.selected() as usize)
+                .filter(|_| mcp.is_active());
+            note.set_text(&to.map_or(String::new(), |e| {
+                tr!(if e.key == "windsurf" {
+                    "guide-global"
+                } else {
+                    "guide-agent-project-mcp"
+                })
+            }));
             note.set_visible(to.is_some());
         }
     };
@@ -102,10 +150,23 @@ async fn offer(d: &Rc<MapData>) -> Result<bool, String> {
             rules.push("AGENTS.md".into());
         }
         let written = format!("{}\n.coevon/local/cli.json", rules.join(" · "));
-        let settings: Vec<&str> = capable.iter().map(|e| if e.key == "codex" { ".codex/hooks.json" } else { ".claude/settings.local.json" }).collect();
+        let settings: Vec<&str> = capable
+            .iter()
+            .map(|e| {
+                if e.key == "codex" {
+                    ".codex/hooks.json"
+                } else {
+                    ".claude/settings.local.json"
+                }
+            })
+            .collect();
         let (settings, repo, files) = (settings.join("\n"), d.repo().to_owned(), files.clone());
-        let current = saved.as_ref().map(|s| s.files.join("\n")).filter(|s| !s.is_empty());
-        let mcp = (!available.is_empty()).then(|| col![8; &mcp, kit::field(&tr!("guide-editor-pick"), &pick), &note]);
+        let current = saved
+            .as_ref()
+            .map(|s| s.files.join("\n"))
+            .filter(|s| !s.is_empty());
+        let mcp = (!available.is_empty())
+            .then(|| col![8; &mcp, kit::field(&tr!("guide-editor-pick"), &pick), &note]);
         kit::disclosure(&tr!("guide-details"), move || {
             let shown = |words: &str| kit::code(words, true).selectable();
             let b = col![8; shown(&repo), shown(&written), shown("coevon entry\ncoevon blast <ID>\ncoevon slice <file>:15-35")];
@@ -113,7 +174,9 @@ async fn offer(d: &Rc<MapData>) -> Result<bool, String> {
                 b.append(&col![4; kit::strong(&tr!("guide-agent-current")), shown(current)]);
             }
             if let Some(files) = &files {
-                b.append(&col![4; kit::strong(&tr!("guide-agent-protect")), shown(&files.join("\n"))]);
+                b.append(
+                    &col![4; kit::strong(&tr!("guide-agent-protect")), shown(&files.join("\n"))],
+                );
                 b.append(&col![4; kit::hint(&tr!("guide-agent-local-paths")), shown(&settings)]);
             }
             if let Some(mcp) = &mcp {
@@ -123,20 +186,42 @@ async fn offer(d: &Rc<MapData>) -> Result<bool, String> {
         })
     };
     let mut ask = Question::new(&tr!("guide-connect"), "", &col![14; summary, extra]);
-    let less = if saved.is_some() { Some("guide-agent-off") } else { read.installed.then_some("guide-agent-remove") };
+    let less = if saved.is_some() {
+        Some("guide-agent-off")
+    } else {
+        read.installed.then_some("guide-agent-remove")
+    };
     if let Some(less) = less {
         ask = ask.answer("less", &tr!(less), false);
     }
-    let answer = ask.answer("yes", &tr!("guide-agent-apply"), true).ask().await;
+    let answer = ask
+        .answer("yes", &tr!("guide-agent-apply"), true)
+        .ask()
+        .await;
     if !matches!(answer.as_str(), "yes" | "less") || !here(d) {
         return Ok(false);
     }
 
-    let mut args = args!["--repo", d.repo(), "init", "--agents", "--expected", d.doc.revision.as_str()];
+    let mut args = args![
+        "--repo",
+        d.repo(),
+        "init",
+        "--agents",
+        "--expected",
+        d.doc.revision.as_str()
+    ];
     if answer == "less" {
         let remove = saved.is_none();
-        let label = tr!(if remove { "guide-agent-remove" } else { "guide-agent-off" });
-        let why = tr!(if remove { "guide-agent-remove-note" } else { "guide-agent-off-note" });
+        let label = tr!(if remove {
+            "guide-agent-remove"
+        } else {
+            "guide-agent-off"
+        });
+        let why = tr!(if remove {
+            "guide-agent-remove-note"
+        } else {
+            "guide-agent-off-note"
+        });
         if !a.confirm(&label, &why, &label).await || !here(d) {
             return Ok(false);
         }
@@ -147,25 +232,63 @@ async fn offer(d: &Rc<MapData>) -> Result<bool, String> {
     }
     args.extend(available.iter().map(|e| format!("--client={}", e.key)));
     if protect.is_active() {
-        let same = matches!((&guide, a.guide()), (Some(x), Some(y)) if Rc::ptr_eq(x, &y)) && *page.chosen.borrow() == chosen;
-        let Some(g) = guide.filter(|_| same && files.is_some()) else { return Err(tr!("guide-agent-stale")) };
-        args.extend(chosen.iter().map(|&i| format!("--allow={}", g.doc.groups[i].id)));
+        let same = matches!((&guide, a.guide()), (Some(x), Some(y)) if Rc::ptr_eq(x, &y))
+            && *page.chosen.borrow() == chosen;
+        let Some(g) = guide.filter(|_| same && files.is_some()) else {
+            return Err(tr!("guide-agent-stale"));
+        };
+        args.extend(
+            chosen
+                .iter()
+                .map(|&i| format!("--allow={}", g.doc.groups[i].id)),
+        );
     }
-    let server = available.get(pick.selected() as usize).filter(|_| mcp.is_active());
+    let server = available
+        .get(pick.selected() as usize)
+        .filter(|_| mcp.is_active());
     // Windsurf keeps one list for every project, so writing to it is asked about by itself.
     let global = server.filter(|e| e.key == "windsurf");
     if let Some(e) = global {
-        let where_to = format!("{}\n{}", tr!("guide-global"), e.config.as_deref().unwrap_or_default());
-        if !a.confirm(&tr!("guide-editor-save"), &where_to, &tr!("guide-editor-save")).await || !here(d) {
+        let where_to = format!(
+            "{}\n{}",
+            tr!("guide-global"),
+            e.config.as_deref().unwrap_or_default()
+        );
+        if !a
+            .confirm(
+                &tr!("guide-editor-save"),
+                &where_to,
+                &tr!("guide-editor-save"),
+            )
+            .await
+            || !here(d)
+        {
             return Ok(false);
         }
     } else if let Some(e) = server {
         args.push(format!("--mcp={}", e.key));
     }
     let setup = Setup::take(engine::query(&d.path, &args).await?);
-    let mut said = tr!(if setup.changed { "guide-agent-ready" } else { "guide-editor-same" });
+    let mut said = tr!(if setup.changed {
+        "guide-agent-ready"
+    } else {
+        "guide-editor-same"
+    });
     if let Some(e) = global.filter(|_| here(d)) {
-        let access = Setup::take(engine::query(&d.path, &args!["--repo", d.repo(), "connect", "--client", e.key.as_str(), "--apply"]).await?);
+        let access = Setup::take(
+            engine::query(
+                &d.path,
+                &args![
+                    "--repo",
+                    d.repo(),
+                    "connect",
+                    "--client",
+                    e.key.as_str(),
+                    "--apply"
+                ],
+            )
+            .await?,
+        );
         if access.changed {
             said = tr!("guide-editor-saved");
         }

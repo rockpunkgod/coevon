@@ -22,18 +22,23 @@ impl Words {
         if kept.len() > 6000 {
             kept.clear();
         }
-        kept.entry((words.into(), (font.size * 2.0) as i32, font.weight)).or_insert_with(|| {
-            let layout = widget.create_pango_layout(Some(words));
-            let mut face = widget.pango_context().font_description().unwrap_or_default();
-            face.set_absolute_size(font.size * pango::SCALE as f64);
-            face.set_weight(match font.weight {
-                700.. => pango::Weight::Bold,
-                600.. => pango::Weight::Semibold,
-                _ => pango::Weight::Normal,
-            });
-            layout.set_font_description(Some(&face));
-            layout
-        }).clone()
+        kept.entry((words.into(), (font.size * 2.0) as i32, font.weight))
+            .or_insert_with(|| {
+                let layout = widget.create_pango_layout(Some(words));
+                let mut face = widget
+                    .pango_context()
+                    .font_description()
+                    .unwrap_or_default();
+                face.set_absolute_size(font.size * pango::SCALE as f64);
+                face.set_weight(match font.weight {
+                    700.. => pango::Weight::Bold,
+                    600.. => pango::Weight::Semibold,
+                    _ => pango::Weight::Normal,
+                });
+                layout.set_font_description(Some(&face));
+                layout
+            })
+            .clone()
     }
 }
 
@@ -44,17 +49,30 @@ pub struct Brush<'a> {
 }
 
 fn rgba(c: Color) -> gdk::RGBA {
-    gdk::RGBA::new(c.r as f32 / 255.0, c.g as f32 / 255.0, c.b as f32 / 255.0, c.a as f32 / 255.0)
+    gdk::RGBA::new(
+        c.r as f32 / 255.0,
+        c.g as f32 / 255.0,
+        c.b as f32 / 255.0,
+        c.a as f32 / 255.0,
+    )
 }
 fn area(r: Rect) -> graphene::Rect {
-    graphene::Rect::new(r.x as f32, r.y as f32, r.w.max(0.0) as f32, r.h.max(0.0) as f32)
+    graphene::Rect::new(
+        r.x as f32,
+        r.y as f32,
+        r.w.max(0.0) as f32,
+        r.h.max(0.0) as f32,
+    )
 }
 fn at(x: f64, y: f64) -> graphene::Point {
     graphene::Point::new(x as f32, y as f32)
 }
 fn round(r: Rect, radius: f64) -> gsk::Path {
     let b = gsk::PathBuilder::new();
-    b.add_rounded_rect(&gsk::RoundedRect::from_rect(area(r), radius.min(r.w / 2.0).min(r.h / 2.0).max(0.0) as f32));
+    b.add_rounded_rect(&gsk::RoundedRect::from_rect(
+        area(r),
+        radius.min(r.w / 2.0).min(r.h / 2.0).max(0.0) as f32,
+    ));
     b.to_path()
 }
 fn circle(c: Pt, radius: f64) -> gsk::Path {
@@ -104,7 +122,8 @@ impl Brush<'_> {
         self.snapshot.append_stroke(path, &stroke, &rgba(c));
     }
     fn fill(&self, path: &gsk::Path, c: Color) {
-        self.snapshot.append_fill(path, gsk::FillRule::Winding, &rgba(c));
+        self.snapshot
+            .append_fill(path, gsk::FillRule::Winding, &rgba(c));
     }
 }
 
@@ -114,7 +133,10 @@ impl Painter for Brush<'_> {
             self.snapshot.append_color(&rgba(c), &area(r));
             return;
         }
-        let shape = gsk::RoundedRect::from_rect(area(r), radius.min(r.w / 2.0).min(r.h / 2.0).max(0.0) as f32);
+        let shape = gsk::RoundedRect::from_rect(
+            area(r),
+            radius.min(r.w / 2.0).min(r.h / 2.0).max(0.0) as f32,
+        );
         self.snapshot.push_rounded_clip(&shape);
         self.snapshot.append_color(&rgba(c), &area(r));
         self.snapshot.pop();
@@ -126,11 +148,27 @@ impl Painter for Brush<'_> {
         }
         // A border lies inside its box; the line asked for runs along the box's edge.
         let outer = r.grow(width / 2.0);
-        let shape = gsk::RoundedRect::from_rect(area(outer), (radius + width / 2.0).min(outer.w / 2.0).min(outer.h / 2.0).max(0.0) as f32);
-        self.snapshot.append_border(&shape, &[width as f32; 4], &[rgba(c); 4]);
+        let shape = gsk::RoundedRect::from_rect(
+            area(outer),
+            (radius + width / 2.0)
+                .min(outer.w / 2.0)
+                .min(outer.h / 2.0)
+                .max(0.0) as f32,
+        );
+        self.snapshot
+            .append_border(&shape, &[width as f32; 4], &[rgba(c); 4]);
     }
     fn fill_circle(&mut self, c: Pt, radius: f64, color: Color) {
-        self.fill_round(Rect { x: c.x - radius, y: c.y - radius, w: 2.0 * radius, h: 2.0 * radius }, radius, color);
+        self.fill_round(
+            Rect {
+                x: c.x - radius,
+                y: c.y - radius,
+                w: 2.0 * radius,
+                h: 2.0 * radius,
+            },
+            radius,
+            color,
+        );
     }
     fn stroke_circle(&mut self, c: Pt, radius: f64, color: Color, width: f64) {
         self.line(&circle(c, radius), color, width, false);
@@ -143,8 +181,15 @@ impl Painter for Brush<'_> {
             let (before, corner, after) = (p[0], p[1], p[2]);
             let toward = |to: Pt| {
                 let len = (to.x - corner.x).hypot(to.y - corner.y);
-                let k = if len > 0.0 { radius.min(len / 2.0) / len } else { 0.0 };
-                (corner.x + (to.x - corner.x) * k, corner.y + (to.y - corner.y) * k)
+                let k = if len > 0.0 {
+                    radius.min(len / 2.0) / len
+                } else {
+                    0.0
+                };
+                (
+                    corner.x + (to.x - corner.x) * k,
+                    corner.y + (to.y - corner.y) * k,
+                )
             };
             let (a, z) = (toward(before), toward(after));
             b.line_to(a.0 as f32, a.1 as f32);
@@ -154,7 +199,9 @@ impl Painter for Brush<'_> {
         self.line(&b.to_path(), c, width, dash);
     }
     fn polygon(&mut self, points: &[Pt], c: Color) {
-        let Some((first, rest)) = points.split_first() else { return };
+        let Some((first, rest)) = points.split_first() else {
+            return;
+        };
         let b = gsk::PathBuilder::new();
         b.move_to(first.x as f32, first.y as f32);
         rest.iter().for_each(|p| b.line_to(p.x as f32, p.y as f32));
@@ -169,20 +216,37 @@ impl Painter for Brush<'_> {
         layout.set_wrap(pango::WrapMode::WordChar);
         layout.set_ellipsize(pango::EllipsizeMode::End);
         // A height below zero counts lines.
-        layout.set_height(if font.wrap { (r.h * pango::SCALE as f64) as i32 } else { -1 });
-        layout.set_alignment(if font.center { pango::Alignment::Center } else { pango::Alignment::Left });
+        layout.set_height(if font.wrap {
+            (r.h * pango::SCALE as f64) as i32
+        } else {
+            -1
+        });
+        layout.set_alignment(if font.center {
+            pango::Alignment::Center
+        } else {
+            pango::Alignment::Left
+        });
         layout.set_width((r.w.ceil() * pango::SCALE as f64) as i32);
         let height = layout.pixel_size().1 as f64;
         self.snapshot.save();
-        self.snapshot.translate(&at(r.x, r.y + (r.h - height) / 2.0));
+        self.snapshot
+            .translate(&at(r.x, r.y + (r.h - height) / 2.0));
         self.snapshot.append_layout(&layout, &rgba(c));
         self.snapshot.restore();
     }
     fn icon(&mut self, icon: Icon, r: Rect, size: f64, c: Color) {
         let theme = gtk::IconTheme::for_display(&self.widget.display());
-        let found = theme.lookup_icon(icon_name(icon), &[], 16, self.widget.scale_factor(), gtk::TextDirection::Ltr, gtk::IconLookupFlags::empty());
+        let found = theme.lookup_icon(
+            icon_name(icon),
+            &[],
+            16,
+            self.widget.scale_factor(),
+            gtk::TextDirection::Ltr,
+            gtk::IconLookupFlags::empty(),
+        );
         self.snapshot.save();
-        self.snapshot.translate(&at(r.x + (r.w - size) / 2.0, r.y + (r.h - size) / 2.0));
+        self.snapshot
+            .translate(&at(r.x + (r.w - size) / 2.0, r.y + (r.h - size) / 2.0));
         found.snapshot_symbolic(self.snapshot, size, size, &[rgba(c); 4]);
         self.snapshot.restore();
     }
@@ -198,12 +262,27 @@ impl Painter for Brush<'_> {
         layout.set_height(-1);
         layout.set_width((width.ceil() * pango::SCALE as f64) as i32);
         let (w, h) = layout.size();
-        (w as f64 / pango::SCALE as f64, h as f64 / pango::SCALE as f64)
+        (
+            w as f64 / pango::SCALE as f64,
+            h as f64 / pango::SCALE as f64,
+        )
     }
     fn dots(&mut self, r: Rect, from: Pt, step: f64, radius: f64, c: Color) {
-        let one = graphene::Rect::new((from.x + r.x) as f32, (from.y + r.y) as f32, step as f32, step as f32);
+        let one = graphene::Rect::new(
+            (from.x + r.x) as f32,
+            (from.y + r.y) as f32,
+            step as f32,
+            step as f32,
+        );
         self.snapshot.push_repeat(&area(r), Some(&one));
-        self.fill_circle(Pt { x: from.x + r.x + radius, y: from.y + r.y + radius }, radius, c);
+        self.fill_circle(
+            Pt {
+                x: from.x + r.x + radius,
+                y: from.y + r.y + radius,
+            },
+            radius,
+            c,
+        );
         self.snapshot.pop();
     }
 }
@@ -275,17 +354,27 @@ impl Halo {
         let own = rings.clone();
         let root = Canvas::new(move |snapshot, widget| {
             let k = match widget.frame_clock().filter(|_| super::kit::motion()) {
-                Some(c) => 0.6 - 0.35 * (c.frame_time() as f64 / 1e6 / 2.6 * std::f64::consts::TAU).cos(),
+                Some(c) => {
+                    0.6 - 0.35 * (c.frame_time() as f64 / 1e6 / 2.6 * std::f64::consts::TAU).cos()
+                }
                 None => 0.9,
             };
             let mut c = crate::app::app().color("accent_color");
             c.set_alpha(k as f32);
             for r in own.borrow().iter() {
-                snapshot.append_border(&gsk::RoundedRect::from_rect(area(r.grow(5.0)), 9.0), &[2.5; 4], &[c; 4]);
+                snapshot.append_border(
+                    &gsk::RoundedRect::from_rect(area(r.grow(5.0)), 9.0),
+                    &[2.5; 4],
+                    &[c; 4],
+                );
             }
         });
         root.set_can_target(false);
-        let halo = Rc::new(Halo { root, rings, ticking: Cell::new(false) });
+        let halo = Rc::new(Halo {
+            root,
+            rings,
+            ticking: Cell::new(false),
+        });
         let own = Rc::downgrade(&halo);
         halo.root.connect_map(move |_| {
             if let Some(own) = own.upgrade() {
@@ -311,7 +400,9 @@ impl Halo {
         let own = Rc::downgrade(self);
         let last = Cell::new(0);
         self.root.add_tick_callback(move |w, clock| {
-            let Some(own) = own.upgrade() else { return glib::ControlFlow::Break };
+            let Some(own) = own.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
             // Thirty steps a second look smooth over a breath this slow.
             if clock.frame_time() - last.get() > 32_000 {
                 last.set(clock.frame_time());

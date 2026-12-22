@@ -4,8 +4,8 @@ use crate::app::app;
 use crate::model::host_types::DecisionItem;
 use crate::tr::data;
 use crate::ui::kit::{self, LabelExt};
-use crate::{col, row, tr};
 use crate::ui::widgets::*;
+use crate::{col, row, tr};
 
 pub fn kind_label(kind: &str) -> String {
     tr!(match kind {
@@ -26,7 +26,11 @@ pub fn steps_line(item: &DecisionItem) -> String {
         Some(d) if d.has(id) => data(&format!("{id} {}", d.title(id))),
         _ => data(id),
     });
-    let more = if item.steps.len() > 4 { tr!("decisions-more", count = item.steps.len()) } else { String::new() };
+    let more = if item.steps.len() > 4 {
+        tr!("decisions-more", count = item.steps.len())
+    } else {
+        String::new()
+    };
     tr!("decisions-involves") + &crate::tr::joined(names) + &more
 }
 pub fn list(items: &[DecisionItem], opened: impl Fn() + Clone + 'static) -> Stack {

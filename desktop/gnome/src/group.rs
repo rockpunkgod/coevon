@@ -82,12 +82,21 @@ fn status(r: &RepoItem) -> String {
     if !r.here {
         return tr!("group-not-here");
     }
-    let mut bits: Vec<String> = r.problem.clone().filter(|p| !p.is_empty()).into_iter().collect();
+    let mut bits: Vec<String> = r
+        .problem
+        .clone()
+        .filter(|p| !p.is_empty())
+        .into_iter()
+        .collect();
     if r.dirty {
         bits.push(tr!("group-dirty"));
     }
     if r.behind > 0 {
-        bits.push(if r.ahead > 0 { tr!("group-diverged") } else { tr!("group-behind", count = r.behind) });
+        bits.push(if r.ahead > 0 {
+            tr!("group-diverged")
+        } else {
+            tr!("group-behind", count = r.behind)
+        });
     }
     if r.pulled.is_some() {
         bits.push(tr!("group-pulled"));
@@ -95,7 +104,11 @@ fn status(r: &RepoItem) -> String {
     if r.map.is_none() {
         bits.push(tr!("group-no-map"));
     }
-    if bits.is_empty() { tr!("group-latest") } else { bits.join(" · ") }
+    if bits.is_empty() {
+        tr!("group-latest")
+    } else {
+        bits.join(" · ")
+    }
 }
 fn dot(color: &str) -> gtk::Label {
     let l = gtk::Label::new(Some("●"));
@@ -108,14 +121,28 @@ fn dot(color: &str) -> gtk::Label {
 
 // ---------------------------------------------------------------- the menu
 
-const KEYS: [&str; 9] = ["Ctrl+Shift+1", "Ctrl+Shift+2", "Ctrl+Shift+3", "Ctrl+Shift+4", "Ctrl+Shift+5", "Ctrl+Shift+6", "Ctrl+Shift+7",
-    "Ctrl+Shift+8", "Ctrl+Shift+9"];
+const KEYS: [&str; 9] = [
+    "Ctrl+Shift+1",
+    "Ctrl+Shift+2",
+    "Ctrl+Shift+3",
+    "Ctrl+Shift+4",
+    "Ctrl+Shift+5",
+    "Ctrl+Shift+6",
+    "Ctrl+Shift+7",
+    "Ctrl+Shift+8",
+    "Ctrl+Shift+9",
+];
 
 /// What the project menu says about the group, and about a project put together from others.
 pub fn menu() -> Vec<Entry> {
     let mut out = Vec::new();
     if is_assembly() {
-        out.push(kit::item("edit-copy-symbolic", tr!("assembly-copy"), || go(copy_order())).with_tip(&tr!("assembly-copy-tip")));
+        out.push(
+            kit::item("edit-copy-symbolic", tr!("assembly-copy"), || {
+                go(copy_order())
+            })
+            .with_tip(&tr!("assembly-copy-tip")),
+        );
         out.push(Entry::Line);
     }
     let repos = group().repos;
@@ -131,20 +158,42 @@ pub fn menu() -> Vec<Entry> {
                 }
             })
         };
-        out.push(kit::item("network-workgroup-symbolic", tr!("group-system"), open).with_tip(&tr!("group-system-tip")));
+        out.push(
+            kit::item("network-workgroup-symbolic", tr!("group-system"), open)
+                .with_tip(&tr!("group-system-tip")),
+        );
     }
     for (i, r) in repos.iter().enumerate() {
-        let words = if r.current { tr!("group-current", name = r.name.as_str()) } else { r.name.clone() };
+        let words = if r.current {
+            tr!("group-current", name = r.name.as_str())
+        } else {
+            r.name.clone()
+        };
         let own = r.clone();
-        let icon = if r.current { "object-select-symbolic" } else { "folder-symbolic" };
+        let icon = if r.current {
+            "object-select-symbolic"
+        } else {
+            "folder-symbolic"
+        };
         out.push(kit::item(icon, words, move || open(&own)).with_tip(&status(r)));
         out.extend(KEYS.get(i).map(|k| Entry::Keys(k)));
     }
     if !repos.is_empty() {
-        out.push(kit::item("system-search-symbolic", tr!("group-find"), show_library).with_tip(&tr!("group-find-tip")));
+        out.push(
+            kit::item("system-search-symbolic", tr!("group-find"), show_library)
+                .with_tip(&tr!("group-find-tip")),
+        );
         out.push(Entry::Keys("Ctrl+Shift+F"));
     }
-    out.push(kit::item("folder-documents-symbolic", tr!(if repos.is_empty() { "group-start" } else { "group-manage" }), show));
+    out.push(kit::item(
+        "folder-documents-symbolic",
+        tr!(if repos.is_empty() {
+            "group-start"
+        } else {
+            "group-manage"
+        }),
+        show,
+    ));
     out.push(Entry::Line);
     out
 }
@@ -167,16 +216,23 @@ pub fn open_nth(index: usize) -> bool {
 pub fn walk(by: isize) -> bool {
     let a = app();
     let next = a.trail.borrow_mut().walk(by);
-    next.map(|(map, repo)| go(async move { a.open_map(&map, repo.as_deref(), false).await })).is_some()
+    next.map(|(map, repo)| go(async move { a.open_map(&map, repo.as_deref(), false).await }))
+        .is_some()
 }
 
 // ---------------------------------------------------------------- the group's own panel
 
 async fn add_folders(folders: Vec<String>) {
     let a = app();
-    let Some(reply) = a.call("addRepos", json!({ "folders": folders })).await else { return };
+    let Some(reply) = a.call("addRepos", json!({ "folders": folders })).await else {
+        return;
+    };
     let (added, none) = (strings(&reply, "added"), strings(&reply, "none"));
-    let without = if none.is_empty() { String::new() } else { tr!("group-no-git", names = joined(&none)) };
+    let without = if none.is_empty() {
+        String::new()
+    } else {
+        tr!("group-no-git", names = joined(&none))
+    };
     let said = match (added.is_empty(), none.is_empty()) {
         (false, _) => tr!("group-added", names = joined(&added)) + &without,
         (true, false) => without,
@@ -186,15 +242,25 @@ async fn add_folders(folders: Vec<String>) {
 }
 /// Folders dropped anywhere on the window join the group.
 pub fn take_drops(window: &impl IsA<gtk::Widget>) {
-    let target = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY | gdk::DragAction::LINK);
+    let target = gtk::DropTarget::new(
+        gdk::FileList::static_type(),
+        gdk::DragAction::COPY | gdk::DragAction::LINK,
+    );
     target.connect_enter(|_, _, _| {
         app().announce(&tr!("group-drop"));
         gdk::DragAction::COPY
     });
     target.connect_drop(|_, value, _, _| {
-        let Ok(files) = value.get::<gdk::FileList>() else { return false };
-        let folders: Vec<String> = files.files().iter().filter_map(|f| f.path()).filter(|p| p.is_dir())
-            .map(|p| p.to_string_lossy().into_owned()).collect();
+        let Ok(files) = value.get::<gdk::FileList>() else {
+            return false;
+        };
+        let folders: Vec<String> = files
+            .files()
+            .iter()
+            .filter_map(|f| f.path())
+            .filter(|p| p.is_dir())
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
         let any = !folders.is_empty();
         if any {
             go(add_folders(folders));
@@ -216,9 +282,15 @@ pub fn show() {
         }
         true
     });
-    let clone = kit::secondary("folder-download-symbolic", &tr!("group-clone"), || go(clone_repo()));
-    let check = kit::secondary("view-refresh-symbolic", &tr!("group-check"), || app().send("checkUpdates", Value::Null));
-    let pull = kit::secondary("folder-download-symbolic", &tr!("group-pull-all"), || app().send("pullRepos", json!({ "names": [] })));
+    let clone = kit::secondary("folder-download-symbolic", &tr!("group-clone"), || {
+        go(clone_repo())
+    });
+    let check = kit::secondary("view-refresh-symbolic", &tr!("group-check"), || {
+        app().send("checkUpdates", Value::Null)
+    });
+    let pull = kit::secondary("folder-download-symbolic", &tr!("group-pull-all"), || {
+        app().send("pullRepos", json!({ "names": [] }))
+    });
     let hourly = gtk::CheckButton::with_label(&tr!("group-hourly"));
     hourly.set_active(group().check_hourly);
     kit::tip(&hourly, &tr!("group-hourly-tip"));
@@ -227,7 +299,10 @@ pub fn show() {
         go(async {
             let a = app();
             let name = format!("{}.json", tr!("group-file-name"));
-            if let Some(path) = a.pick_file(&tr!("group-save"), &["json"], Some(&name)).await {
+            if let Some(path) = a
+                .pick_file(&tr!("group-save"), &["json"], Some(&name))
+                .await
+            {
                 if a.ask("exportGroup", json!({ "path": path })).await {
                     a.message(&tr!("group-saved"), false);
                 }
@@ -237,50 +312,102 @@ pub fn show() {
     let load = kit::ghost("document-open-symbolic", &tr!("group-load"), || {
         go(async {
             let a = app();
-            let Some(path) = a.pick_file(&tr!("group-load"), &["json"], None).await else { return };
-            let Some(reply) = a.call("importGroup", json!({ "path": path })).await else { return };
+            let Some(path) = a.pick_file(&tr!("group-load"), &["json"], None).await else {
+                return;
+            };
+            let Some(reply) = a.call("importGroup", json!({ "path": path })).await else {
+                return;
+            };
             let missing = listed(&reply, "missing");
-            a.message(&if missing.is_empty() { tr!("group-all-here") } else { tr!("group-still-missing", names = missing) }, false);
+            a.message(
+                &if missing.is_empty() {
+                    tr!("group-all-here")
+                } else {
+                    tr!("group-still-missing", names = missing)
+                },
+                false,
+            );
         })
     });
     let rows = Rc::new(Keyed::new(8));
     here(|h| h.rows = Some(rows.clone()));
     fill_rows();
     kit::Kid::put(kit::hint(&tr!("group-said")), &panel.body);
-    kit::Kid::put(wrap![tipped(add, "group-add-folder-tip"), tipped(clone, "group-clone-tip"), tipped(check, "group-check-tip"),
-        tipped(pull, "group-pull-all-tip"), hourly], &panel.body);
+    kit::Kid::put(
+        wrap![
+            tipped(add, "group-add-folder-tip"),
+            tipped(clone, "group-clone-tip"),
+            tipped(check, "group-check-tip"),
+            tipped(pull, "group-pull-all-tip"),
+            hourly
+        ],
+        &panel.body,
+    );
     panel.body.append(&rows.root);
-    kit::Kid::put(wrap![tipped(save, "group-save-tip"), tipped(load, "group-load-tip")], &panel.body);
-    panel.dialog.connect_closed(move |_| here(|h| {
-        h.rows.take_if(|r| Rc::ptr_eq(r, &rows));
-    }));
+    kit::Kid::put(
+        wrap![
+            tipped(save, "group-save-tip"),
+            tipped(load, "group-load-tip")
+        ],
+        &panel.body,
+    );
+    panel.dialog.connect_closed(move |_| {
+        here(|h| {
+            h.rows.take_if(|r| Rc::ptr_eq(r, &rows));
+        })
+    });
     app().present(&panel.dialog);
 }
 fn fill_rows() {
-    let Some(rows) = here(|h| h.rows.clone()) else { return };
+    let Some(rows) = here(|h| h.rows.clone()) else {
+        return;
+    };
     let repos = group().repos;
     if repos.is_empty() {
-        rows.show(vec![item("", version!(), || kit::hint(&tr!("group-empty")).upcast())]);
+        rows.show(vec![item("", version!(), || {
+            kit::hint(&tr!("group-empty")).upcast()
+        })]);
         return;
     }
-    rows.show(repos.into_iter().map(|r| item(r.name.clone(), version!(r), move || repo_row(r).upcast())).collect());
+    rows.show(
+        repos
+            .into_iter()
+            .map(|r| item(r.name.clone(), version!(r), move || repo_row(r).upcast()))
+            .collect(),
+    );
 }
 fn repo_row(r: RepoItem) -> gtk::Box {
     let named = |b: gtk::Button, name: &str, tip: &str| {
-        b.update_property(&[gtk::accessible::Property::Label(&tr!(name, name = r.name.as_str()))]);
+        b.update_property(&[gtk::accessible::Property::Label(&tr!(
+            name,
+            name = r.name.as_str()
+        ))]);
         kit::tip(&b, &tr!(tip));
         b
     };
-    let title = kit::strong(&tr!(if r.current { "group-row-current" } else { "group-row" }, name = r.name.as_str(), short = r.short.as_str()));
+    let title = kit::strong(&tr!(
+        if r.current {
+            "group-row-current"
+        } else {
+            "group-row"
+        },
+        name = r.name.as_str(),
+        short = r.short.as_str()
+    ));
     let words = row![8; dot(&r.color), col![2; title, kit::hint(&status(&r))]];
     let mut acts: Vec<gtk::Widget> = Vec::new();
     if r.here {
         let only = gtk::CheckButton::with_label(&tr!("group-map-only"));
         only.set_active(r.map_only);
-        only.update_property(&[gtk::accessible::Property::Label(&tr!("group-map-only-name", name = r.name.as_str()))]);
+        only.update_property(&[gtk::accessible::Property::Label(&tr!(
+            "group-map-only-name",
+            name = r.name.as_str()
+        ))]);
         kit::tip(&only, &tr!("group-map-only-tip"));
         let name = r.name.clone();
-        only.connect_toggled(move |c| app().send("setMapOnly", json!({ "name": name, "on": c.is_active() })));
+        only.connect_toggled(move |c| {
+            app().send("setMapOnly", json!({ "name": name, "on": c.is_active() }))
+        });
         acts.push(only.upcast());
     } else if r.url.is_some() && r.busy.is_none() {
         let name = r.name.clone();
@@ -289,7 +416,8 @@ fn repo_row(r: RepoItem) -> gtk::Box {
             go(async move {
                 let a = app();
                 if let Some(folder) = a.pick_folder(&tr!("group-fetch")).await {
-                    a.ask("cloneMissing", json!({ "name": name, "folder": folder })).await;
+                    a.ask("cloneMissing", json!({ "name": name, "folder": folder }))
+                        .await;
                 }
             })
         });
@@ -305,14 +433,22 @@ fn repo_row(r: RepoItem) -> gtk::Box {
         open(&own)
     });
     let name = r.name.clone();
-    let pull = kit::ghost("", &tr!("group-pull"), move || app().send("pullRepos", json!({ "names": [name] })));
+    let pull = kit::ghost("", &tr!("group-pull"), move || {
+        app().send("pullRepos", json!({ "names": [name] }))
+    });
     pull.set_sensitive(r.here && r.busy.is_none() && r.behind > 0);
     let name = r.name.clone();
     let remove = kit::ghost("", &tr!("group-remove"), move || {
         let name = name.clone();
         go(async move {
             let a = app();
-            if a.confirm(&tr!("group-remove-ask", name = name.as_str()), &tr!("group-remove-said"), &tr!("group-remove")).await {
+            if a.confirm(
+                &tr!("group-remove-ask", name = name.as_str()),
+                &tr!("group-remove-said"),
+                &tr!("group-remove"),
+            )
+            .await
+            {
                 a.ask("removeRepo", json!({ "name": name })).await;
             }
         })
@@ -324,17 +460,40 @@ fn repo_row(r: RepoItem) -> gtk::Box {
 }
 async fn clone_repo() {
     let a = app();
-    let (url, branch) = (kit::entry("", &tr!("group-url-placeholder")), kit::entry("", &tr!("group-branch-placeholder")));
-    let fields = col![8; kit::field(&tr!("group-url"), &url), kit::field(&tr!("group-branch"), &branch)];
-    let asked = a.form(&tr!("group-clone-title"), &tr!("group-clone-said"), Some(fields.upcast_ref()), &tr!("group-clone-where"), true).await;
+    let (url, branch) = (
+        kit::entry("", &tr!("group-url-placeholder")),
+        kit::entry("", &tr!("group-branch-placeholder")),
+    );
+    let fields =
+        col![8; kit::field(&tr!("group-url"), &url), kit::field(&tr!("group-branch"), &branch)];
+    let asked = a
+        .form(
+            &tr!("group-clone-title"),
+            &tr!("group-clone-said"),
+            Some(fields.upcast_ref()),
+            &tr!("group-clone-where"),
+            true,
+        )
+        .await;
     let url = url.text().trim().to_owned();
     if !asked || url.is_empty() {
         return;
     }
-    let Some(folder) = a.pick_folder(&tr!("group-clone-where")).await else { return };
+    let Some(folder) = a.pick_folder(&tr!("group-clone-where")).await else {
+        return;
+    };
     let branch = Some(branch.text().trim().to_owned()).filter(|b| !b.is_empty());
-    if let Some(reply) = a.call("cloneRepo", json!({ "url": url, "folder": folder, "branch": branch })).await {
-        a.message(&tr!("group-cloning-said", name = text(&reply, "name")), false);
+    if let Some(reply) = a
+        .call(
+            "cloneRepo",
+            json!({ "url": url, "folder": folder, "branch": branch }),
+        )
+        .await
+    {
+        a.message(
+            &tr!("group-cloning-said", name = text(&reply, "name")),
+            false,
+        );
     }
 }
 
@@ -351,8 +510,18 @@ impl App {
             }
             "systemMap" => self.system_map_drawn(),
             "takePreview" => {
-                let Some(v) = self.host.get::<TakePreviewState>("takePreview").filter(|v| v.state != "reading") else { return };
-                let told = here(|h| h.waiting.extract_if(.., |w| w.0 == v.key).collect::<Vec<_>>());
+                let Some(v) = self
+                    .host
+                    .get::<TakePreviewState>("takePreview")
+                    .filter(|v| v.state != "reading")
+                else {
+                    return;
+                };
+                let told = here(|h| {
+                    h.waiting
+                        .extract_if(.., |w| w.0 == v.key)
+                        .collect::<Vec<_>>()
+                });
                 told.into_iter().for_each(|(_, tell)| {
                     let _ = tell.try_send(v.clone());
                 });
@@ -361,12 +530,21 @@ impl App {
         }
     }
     fn system_map_drawn(self: &Rc<Self>) {
-        let Some(made) = self.host.get::<SystemMapState>("systemMap").filter(|m| m.state != "building") else { return };
+        let Some(made) = self
+            .host
+            .get::<SystemMapState>("systemMap")
+            .filter(|m| m.state != "building")
+        else {
+            return;
+        };
         if !here(|h| std::mem::take(&mut h.system_asked)) {
             return;
         }
         let Some(map) = made.map.filter(|_| made.state == "ready") else {
-            self.message(&made.problem.unwrap_or_else(|| tr!("group-not-drawn")), true);
+            self.message(
+                &made.problem.unwrap_or_else(|| tr!("group-not-drawn")),
+                true,
+            );
             return;
         };
         let own = self.clone();
@@ -385,15 +563,31 @@ impl App {
     }
     fn assembly_changed(self: &Rc<Self>) {
         read_tray();
-        let Some(made) = self.host.get::<AssemblyState>("assembly") else { return };
-        let said = made.sources_changed.iter().map(|c| {
-            let files = joined(c.files.iter().take(3));
-            if c.files.len() > 3 {
-                tr!("assembly-source-more", name = c.name.as_str(), files = files, count = c.files.len())
-            } else {
-                tr!("assembly-source-files", name = c.name.as_str(), files = files)
-            }
-        }).collect::<Vec<_>>().join(&tr!("assembly-warning-sep"));
+        let Some(made) = self.host.get::<AssemblyState>("assembly") else {
+            return;
+        };
+        let said = made
+            .sources_changed
+            .iter()
+            .map(|c| {
+                let files = joined(c.files.iter().take(3));
+                if c.files.len() > 3 {
+                    tr!(
+                        "assembly-source-more",
+                        name = c.name.as_str(),
+                        files = files,
+                        count = c.files.len()
+                    )
+                } else {
+                    tr!(
+                        "assembly-source-files",
+                        name = c.name.as_str(),
+                        files = files
+                    )
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(&tr!("assembly-warning-sep"));
         let before = here(|h| std::mem::replace(&mut h.sources_said, said.clone()));
         if said != before && !said.is_empty() {
             self.message(&tr!("assembly-source-changed", said = said), true);
@@ -406,17 +600,31 @@ impl App {
                 self.copy_text(&text, &tr!("assembly-copied"));
                 if !made.files.is_empty() {
                     let own = self.clone();
-                    go(async move { own.quietly("orderScope", json!({ "files": made.files, "label": tr!("assembly-order-label") })).await });
+                    go(async move {
+                        own.quietly(
+                            "orderScope",
+                            json!({ "files": made.files, "label": tr!("assembly-order-label") }),
+                        )
+                        .await
+                    });
                 }
             }
-            None => self.message(&made.problem.unwrap_or_else(|| tr!("assembly-not-written")), true),
+            None => self.message(
+                &made.problem.unwrap_or_else(|| tr!("assembly-not-written")),
+                true,
+            ),
         }
     }
 }
 
 // ---------------------------------------------------------------- a search over all of them
 
-fn found_row(r: Value, picked: Rc<RefCell<Vec<Value>>>, changed: Rc<dyn Fn()>, dialog: &adw::Dialog) -> gtk::Widget {
+fn found_row(
+    r: Value,
+    picked: Rc<RefCell<Vec<Value>>>,
+    changed: Rc<dyn Fn()>,
+    dialog: &adw::Dialog,
+) -> gtk::Widget {
     let own = |k: &str| text(&r, k).to_owned();
     let (kind, repo, title, id) = (own("kind"), own("repo"), own("title"), own("id"));
     let step = kind == "步骤";
@@ -426,11 +634,23 @@ fn found_row(r: Value, picked: Rc<RefCell<Vec<Value>>>, changed: Rc<dyn Fn()>, d
         "接口" => tr!("library-kind-module"),
         other => other.into(),
     };
-    let place = [said, repo.clone(), own("place")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-    let what = Some(own("what")).filter(|w| !w.is_empty()).map(|w| kit::hint(&w));
-    let heading = kit::strong(&if step { format!("{id} {title}") } else { title.clone() }).one_line();
+    let place = [said, repo.clone(), own("place")]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let what = Some(own("what"))
+        .filter(|w| !w.is_empty())
+        .map(|w| kit::hint(&w));
+    let heading = kit::strong(&if step {
+        format!("{id} {title}")
+    } else {
+        title.clone()
+    })
+    .one_line();
     let b = kit::ghost("", "", {
-        let (map, repo_path, id, dialog) = (own("map"), own("repoPath"), id.clone(), dialog.downgrade());
+        let (map, repo_path, id, dialog) =
+            (own("map"), own("repoPath"), id.clone(), dialog.downgrade());
         let stage = kind == "段";
         move || {
             if map.is_empty() {
@@ -439,13 +659,21 @@ fn found_row(r: Value, picked: Rc<RefCell<Vec<Value>>>, changed: Rc<dyn Fn()>, d
             if let Some(d) = dialog.upgrade() {
                 d.force_close();
             }
-            open_at(map.clone(), repo_path.clone(), Some(id.clone()).filter(|_| !stage));
+            open_at(
+                map.clone(),
+                repo_path.clone(),
+                Some(id.clone()).filter(|_| !stage),
+            );
         }
     });
-    b.set_child(Some(&row![8; dot(text(&r, "color")), col![2; heading, kit::hint(&place).one_line(), what]]));
+    b.set_child(Some(
+        &row![8; dot(text(&r, "color")), col![2; heading, kit::hint(&place).one_line(), what]],
+    ));
     b.set_halign(Align::Fill);
     b.set_hexpand(true);
-    b.update_property(&[gtk::accessible::Property::Label(&tr!("library-row-name", title = title.as_str(), where = place))]);
+    b.update_property(&[gtk::accessible::Property::Label(
+        &tr!("library-row-name", title = title.as_str(), where = place),
+    )]);
     if !step {
         return b.upcast();
     }
@@ -453,7 +681,15 @@ fn found_row(r: Value, picked: Rc<RefCell<Vec<Value>>>, changed: Rc<dyn Fn()>, d
     let tick = gtk::CheckButton::new();
     tick.set_valign(Align::Center);
     tick.set_active(picked.borrow().iter().any(&same));
-    kit::name(&tick, &tr!("library-tick", repo = text(&r, "repo"), id = text(&r, "id"), title = title));
+    kit::name(
+        &tick,
+        &tr!(
+            "library-tick",
+            repo = text(&r, "repo"),
+            id = text(&r, "id"),
+            title = title
+        ),
+    );
     let r = r.clone();
     tick.connect_toggled(move |t| {
         picked.borrow_mut().retain(|e| !same(e));
@@ -467,7 +703,8 @@ fn found_row(r: Value, picked: Rc<RefCell<Vec<Value>>>, changed: Rc<dyn Fn()>, d
 fn open_at(map: String, repo: String, id: Option<String>) {
     go(async move {
         let a = app();
-        a.open_map(&map, Some(repo.as_str()).filter(|r| !r.is_empty()), false).await;
+        a.open_map(&map, Some(repo.as_str()).filter(|r| !r.is_empty()), false)
+            .await;
         if let Some(id) = id.filter(|i| a.data().is_some_and(|d| d.has(i))) {
             a.select(vec![id.clone()], None);
             a.reveal(&id, None);
@@ -506,7 +743,13 @@ pub fn show_library() {
             let n = picked.borrow().len();
             compare.set_sensitive((2..=4).contains(&n));
             if n > 0 {
-                let more = if n > 4 { tr!("library-picked-max") } else if n < 2 { tr!("library-picked-more") } else { String::new() };
+                let more = if n > 4 {
+                    tr!("library-picked-max")
+                } else if n < 2 {
+                    tr!("library-picked-more")
+                } else {
+                    String::new()
+                };
                 status.set_text(&(tr!("library-picked", count = n) + &more));
             }
         }
@@ -523,19 +766,36 @@ pub fn show_library() {
                 status.set_text("");
                 return;
             }
-            let (rows, status, dialog, picked, changed, asked) =
-                (rows.clone(), status.clone(), dialog.clone(), picked.clone(), changed.clone(), asked.clone());
+            let (rows, status, dialog, picked, changed, asked) = (
+                rows.clone(),
+                status.clone(),
+                dialog.clone(),
+                picked.clone(),
+                changed.clone(),
+                asked.clone(),
+            );
             go(async move {
-                let reply = app().host.call("searchLibrary", json!({ "query": query })).await;
-                let Some(dialog) = dialog.upgrade().filter(|_| asked.get() == mine) else { return };
+                let reply = app()
+                    .host
+                    .call("searchLibrary", json!({ "query": query }))
+                    .await;
+                let Some(dialog) = dialog.upgrade().filter(|_| asked.get() == mine) else {
+                    return;
+                };
                 match reply {
                     Err(e) => status.set_text(&e),
                     Ok(reply) => {
                         kit::clear(&rows);
                         let results = Vec::<Value>::take(reply["results"].clone());
-                        status.set_text(&if results.is_empty() { tr!("library-none") } else { tr!("library-found", count = results.len()) });
+                        status.set_text(&if results.is_empty() {
+                            tr!("library-none")
+                        } else {
+                            tr!("library-found", count = results.len())
+                        });
                         app().announce(&status.text());
-                        results.into_iter().for_each(|r| rows.append(&found_row(r, picked.clone(), changed.clone(), &dialog)));
+                        results.into_iter().for_each(|r| {
+                            rows.append(&found_row(r, picked.clone(), changed.clone(), &dialog))
+                        });
                     }
                 }
             });
@@ -550,11 +810,18 @@ pub fn show_library() {
 
 async fn compare_steps(picked: Vec<Value>) {
     let a = app();
-    let items: Vec<Value> = picked.iter().map(|p| json!({ "repo": text(p, "repo"), "step": text(p, "id") })).collect();
-    let Some(reply) = a.call("compareSteps", json!({ "items": items })).await else { return };
+    let items: Vec<Value> = picked
+        .iter()
+        .map(|p| json!({ "repo": text(p, "repo"), "step": text(p, "id") }))
+        .collect();
+    let Some(reply) = a.call("compareSteps", json!({ "items": items })).await else {
+        return;
+    };
     let items = Vec::<Value>::take(reply["items"].clone());
     fn count(e: &Value, k: &str) -> i64 {
-        e[k].as_i64().or_else(|| e[k].as_array().map(|l| l.len() as i64)).unwrap_or(0)
+        e[k].as_i64()
+            .or_else(|| e[k].as_array().map(|l| l.len() as i64))
+            .unwrap_or(0)
     }
     let dash = |s: String| if s.is_empty() { "—".to_owned() } else { s };
     let license = |e: &Value| {
@@ -562,19 +829,38 @@ async fn compare_steps(picked: Vec<Value>) {
         match text(l, "id") {
             _ if !l.is_object() => tr!("compare-no-license"),
             "" => tr!("compare-unknown-license"),
-            id => id.to_owned() + &if l["shareAlike"] == true { tr!("compare-share-alike") } else { String::new() },
+            id => {
+                id.to_owned()
+                    + &if l["shareAlike"] == true {
+                        tr!("compare-share-alike")
+                    } else {
+                        String::new()
+                    }
+            }
         }
     };
     let tests = |e: &Value| match count(e, "tests") {
         0 => tr!("compare-no-tests"),
         n => tr!("compare-tests-said", count = n),
     };
-    let size = |e: &Value| tr!("compare-size-said", files = count(e, "files"), functions = count(e, "functions"), lines = count(e, "lines"));
+    let size = |e: &Value| {
+        tr!(
+            "compare-size-said",
+            files = count(e, "files"),
+            functions = count(e, "functions"),
+            lines = count(e, "lines")
+        )
+    };
     let said: [(&str, &dyn Fn(&Value) -> String); 7] = [
-        ("compare-size", &size), ("compare-interfaces", &|e| dash(listed(e, "interfaces"))),
-        ("compare-takes-from", &|e| dash(listed(e, "dependsOn"))), ("compare-tests", &tests),
-        ("compare-callers", &|e| tr!("compare-callers-said", count = count(e, "callers"))),
-        ("compare-changed", &|e| dash(text(e, "changed").into())), ("compare-license", &license),
+        ("compare-size", &size),
+        ("compare-interfaces", &|e| dash(listed(e, "interfaces"))),
+        ("compare-takes-from", &|e| dash(listed(e, "dependsOn"))),
+        ("compare-tests", &tests),
+        ("compare-callers", &|e| {
+            tr!("compare-callers-said", count = count(e, "callers"))
+        }),
+        ("compare-changed", &|e| dash(text(e, "changed").into())),
+        ("compare-license", &license),
     ];
     let panel = Panel::new(&tr!("compare-title"), 240 + 190 * items.len() as i32);
     let table = gtk::Grid::new();
@@ -598,18 +884,32 @@ async fn compare_steps(picked: Vec<Value>) {
             l.set_valign(Align::Start);
             table.attach(&l, c, i as i32 + 1, 1, 1);
         }
-        let Some(source) = picked.iter().find(|p| text(p, "repo") == text(e, "repo") && text(p, "id") == text(e, "step")).cloned() else { continue };
+        let Some(source) = picked
+            .iter()
+            .find(|p| text(p, "repo") == text(e, "repo") && text(p, "id") == text(e, "step"))
+            .cloned()
+        else {
+            continue;
+        };
         let dialog = panel.dialog.downgrade();
         let open = kit::ghost("", &tr!("compare-open"), move || {
             if let Some(d) = dialog.upgrade() {
                 d.force_close();
             }
             if !text(&source, "map").is_empty() {
-                open_at(text(&source, "map").into(), text(&source, "repoPath").into(), Some(text(&source, "id").into()));
+                open_at(
+                    text(&source, "map").into(),
+                    text(&source, "repoPath").into(),
+                    Some(text(&source, "id").into()),
+                );
             }
         });
         kit::tip(&open, &tr!("compare-open-tip"));
-        open.update_property(&[gtk::accessible::Property::Label(&tr!("compare-open-name", repo = text(e, "repo"), id = text(e, "step")))]);
+        open.update_property(&[gtk::accessible::Property::Label(&tr!(
+            "compare-open-name",
+            repo = text(e, "repo"),
+            id = text(e, "step")
+        ))]);
         table.attach(&open, c, said.len() as i32 + 1, 1, 1);
     }
     panel.body.append(&kit::scroll_code(&table, 0));
@@ -620,10 +920,17 @@ async fn compare_steps(picked: Vec<Value>) {
 // ---------------------------------------------------------------- a new project from steps of others
 
 fn is_assembly() -> bool {
-    app().data().is_some_and(|d| d.doc.sources.as_ref().is_some_and(|s| !s.is_empty()))
+    app()
+        .data()
+        .is_some_and(|d| d.doc.sources.as_ref().is_some_and(|s| !s.is_empty()))
 }
 fn target() -> Option<String> {
-    app().choices.borrow().assembly.clone().filter(|t| Path::new(t).is_file())
+    app()
+        .choices
+        .borrow()
+        .assembly
+        .clone()
+        .filter(|t| Path::new(t).is_file())
 }
 /// Whether it makes sense to say what a step would take along to another project.
 pub fn shows_take_along() -> bool {
@@ -644,7 +951,10 @@ pub async fn add_to_project(ids: Vec<String>) {
     let last = target();
     let to_new = gtk::CheckButton::with_label(&tr!("assembly-to-new"));
     let to_last = last.as_ref().map(|t| {
-        let c = gtk::CheckButton::with_label(&tr!("assembly-to-last", name = App::folder_name(t, None)));
+        let c = gtk::CheckButton::with_label(&tr!(
+            "assembly-to-last",
+            name = App::folder_name(t, None)
+        ));
         c.set_group(Some(&to_new));
         c
     });
@@ -652,27 +962,65 @@ pub async fn add_to_project(ids: Vec<String>) {
     let name = kit::entry("", &tr!("assembly-name-placeholder"));
     let fields = col![10; to_last.clone(), &to_new, kit::field(&tr!("assembly-name"), &name)];
     let title = tr!("assembly-add-title", steps = d.label(&steps));
-    if !a.form(&title, &tr!("assembly-add-said"), Some(fields.upcast_ref()), &tr!("assembly-add-do"), true).await {
+    if !a
+        .form(
+            &title,
+            &tr!("assembly-add-said"),
+            Some(fields.upcast_ref()),
+            &tr!("assembly-add-do"),
+            true,
+        )
+        .await
+    {
         return;
     }
     let map = match last.filter(|_| to_last.is_some_and(|c| c.is_active())) {
         Some(t) => t,
         None => {
-            let Some(folder) = a.pick_folder(&tr!("assembly-to-new")).await else { return };
-            let made = a.call("newProject", json!({ "folder": folder, "name": name.text().trim() })).await;
-            let Some(map) = made.map(|m| text(&m, "map").to_owned()).filter(|m| !m.is_empty()) else { return };
+            let Some(folder) = a.pick_folder(&tr!("assembly-to-new")).await else {
+                return;
+            };
+            let made = a
+                .call(
+                    "newProject",
+                    json!({ "folder": folder, "name": name.text().trim() }),
+                )
+                .await;
+            let Some(map) = made
+                .map(|m| text(&m, "map").to_owned())
+                .filter(|m| !m.is_empty())
+            else {
+                return;
+            };
             map
         }
     };
     let (mut added, mut warnings) = (Vec::new(), Vec::new());
     for step in &steps {
-        let Some(reply) = a.call("addToProject", json!({ "map": map, "repo": current.name, "step": step })).await else { return };
+        let Some(reply) = a
+            .call(
+                "addToProject",
+                json!({ "map": map, "repo": current.name, "step": step }),
+            )
+            .await
+        else {
+            return;
+        };
         let id = text(&reply, "id").to_owned();
         for c in reply["conflicts"].as_array().into_iter().flatten() {
-            warnings.push(tr!("assembly-same-file", id = id.as_str(), with = text(c, "with"), file = text(c, "file")));
+            warnings.push(tr!(
+                "assembly-same-file",
+                id = id.as_str(),
+                with = text(c, "with"),
+                file = text(c, "file")
+            ));
         }
         if !text(&reply, "language").is_empty() {
-            warnings.push(tr!("assembly-step-warning", id = id.as_str(), said = text(&reply, "language")));
+            warnings.push(tr!(
+                "assembly-step-warning",
+                id = id.as_str(),
+                said = text(&reply, "language")
+            ));
         }
         added.push(id);
     }
@@ -681,46 +1029,85 @@ pub async fn add_to_project(ids: Vec<String>) {
     read_tray();
     let project = App::folder_name(&map, None);
     if warnings.is_empty() {
-        a.message(&tr!("assembly-added", project = project, steps = joined(&added)), false);
+        a.message(
+            &tr!("assembly-added", project = project, steps = joined(&added)),
+            false,
+        );
     } else {
         let warnings = warnings.join(&tr!("assembly-warning-sep"));
-        a.message(&tr!("assembly-added-warn", project = project, steps = joined(&added), warnings = warnings), true);
+        a.message(
+            &tr!(
+                "assembly-added-warn",
+                project = project,
+                steps = joined(&added),
+                warnings = warnings
+            ),
+            true,
+        );
     }
 }
 
 /// What a step needs with it, read from its repository.
 pub async fn take_along(repo: Option<&str>, step: &str) -> Option<TakePreviewState> {
     let a = app();
-    let now = TakePreviewState::take(a.host.call("takePreview", json!({ "repo": repo, "step": step })).await.ok()?);
+    let now = TakePreviewState::take(
+        a.host
+            .call("takePreview", json!({ "repo": repo, "step": step }))
+            .await
+            .ok()?,
+    );
     if now.state != "reading" || repo.is_none() {
         return Some(now);
     }
     let (tell, told) = async_channel::bounded(1);
-    here(|h| h.waiting.push((format!("{}|{step}", repo.unwrap_or("")), tell)));
-    glib::future_with_timeout(Duration::from_secs(120), told.recv()).await.ok()?.ok()
+    here(|h| {
+        h.waiting
+            .push((format!("{}|{step}", repo.unwrap_or("")), tell))
+    });
+    glib::future_with_timeout(Duration::from_secs(120), told.recv())
+        .await
+        .ok()?
+        .ok()
 }
 
 /// How a step taken from another project is to be used in this one.
 pub async fn edit_plan(id: String) {
     let a = app();
-    let (Some(d), Some(map)) = (a.data(), a.map()) else { return };
+    let (Some(d), Some(map)) = (a.data(), a.map()) else {
+        return;
+    };
     let Some(step) = d.step(&id) else { return };
-    let Some(from) = step.from.clone() else { return };
+    let Some(from) = step.from.clone() else {
+        return;
+    };
     let plan = step.plan.clone().unwrap_or_default();
-    let how = Rc::new(RefCell::new(if plan.how.is_empty() { "as_is".to_owned() } else { plan.how.clone() }));
-    let hows = [("as_is", "how-as-is"), ("rework", "how-rework"), ("reference", "how-reference")].map(|(k, v)| (k.to_owned(), tr!(v)));
+    let how = Rc::new(RefCell::new(if plan.how.is_empty() {
+        "as_is".to_owned()
+    } else {
+        plan.how.clone()
+    }));
+    let hows = [
+        ("as_is", "how-as-is"),
+        ("rework", "how-rework"),
+        ("reference", "how-reference"),
+    ]
+    .map(|(k, v)| (k.to_owned(), tr!(v)));
     let pick = kit::choice(&hows, &how.borrow(), {
         let how = how.clone();
         move |v| *how.borrow_mut() = v
     });
-    let (add, remove) = (kit::Area::new(&plan.add, "", 64, 160), kit::Area::new(&plan.remove, "", 64, 160));
+    let (add, remove) = (
+        kit::Area::new(&plan.add, "", 64, 160),
+        kit::Area::new(&plan.remove, "", 64, 160),
+    );
     let dropped: HashSet<String> = plan.drop.unwrap_or_default().into_iter().collect();
     let functions = gtk::Box::new(gtk::Orientation::Vertical, 2);
     let said = kit::hint(&tr!("assembly-reading"));
     let ticks: Rc<RefCell<Vec<(String, gtk::CheckButton)>>> = Default::default();
     let commit: String = from.commit.chars().take(10).collect();
     let labelled = |id: &str, area: &kit::Area| {
-        area.view.update_property(&[gtk::accessible::Property::Label(&tr!(id))]);
+        area.view
+            .update_property(&[gtk::accessible::Property::Label(&tr!(id))]);
         col![4; kit::hint(&tr!(id)), area]
     };
     let fields = col![10; kit::field(&tr!("assembly-how"), &pick), labelled("assembly-add", &add), labelled("assembly-remove", &remove),
@@ -733,13 +1120,23 @@ pub async fn edit_plan(id: String) {
         async move {
             let took = take_along(Some(&from.source), &from.step).await;
             let Some(took) = took.clone().filter(|t| t.state == "ready") else {
-                said.set_text(&took.and_then(|t| t.problem).unwrap_or_else(|| tr!("assembly-cannot")));
+                said.set_text(
+                    &took
+                        .and_then(|t| t.problem)
+                        .unwrap_or_else(|| tr!("assembly-cannot")),
+                );
                 return;
             };
             said.set_text(&took_words(&took));
             for f in took.functions {
                 let key = format!("{}:{}", f.file, f.name);
-                let words = tr!("assembly-function", file = f.file, name = f.name.as_str(), from = f.line, to = f.end_line);
+                let words = tr!(
+                    "assembly-function",
+                    file = f.file,
+                    name = f.name.as_str(),
+                    from = f.line,
+                    to = f.end_line
+                );
                 let c = gtk::CheckButton::with_label(&words);
                 c.set_active(!dropped.contains(&key));
                 kit::tip(&c, &tr!("assembly-keep", name = f.name));
@@ -748,23 +1145,52 @@ pub async fn edit_plan(id: String) {
             }
         }
     });
-    let title = tr!("assembly-plan-title", id = id.as_str(), title = step.title.as_str());
-    let origin = tr!("assembly-from", source = from.source, step = from.step, commit = commit);
-    if !a.form(&title, &origin, Some(s.upcast_ref()), &tr!("assembly-save"), true).await {
+    let title = tr!(
+        "assembly-plan-title",
+        id = id.as_str(),
+        title = step.title.as_str()
+    );
+    let origin = tr!(
+        "assembly-from",
+        source = from.source,
+        step = from.step,
+        commit = commit
+    );
+    if !a
+        .form(
+            &title,
+            &origin,
+            Some(s.upcast_ref()),
+            &tr!("assembly-save"),
+            true,
+        )
+        .await
+    {
         return;
     }
     let drop: Vec<String> = if ticks.borrow().is_empty() {
         dropped.into_iter().collect()
     } else {
-        ticks.borrow().iter().filter(|t| !t.1.is_active()).map(|t| t.0.clone()).collect()
+        ticks
+            .borrow()
+            .iter()
+            .filter(|t| !t.1.is_active())
+            .map(|t| t.0.clone())
+            .collect()
     };
     let how = how.borrow().clone();
     a.ask("setPlan", json!({ "map": map, "step": id, "how": how, "add": add.text(), "remove": remove.text(), "drop": drop })).await;
     read_tray();
 }
 pub fn took_words(took: &TakePreviewState) -> String {
-    let needs = if took.needs.is_empty() { String::new() } else { tr!("assembly-took-needs", steps = joined(&took.needs)) };
-    tr!("assembly-took", files = took.files, lines = took.lines) + &needs + &tr!("assembly-took-end")
+    let needs = if took.needs.is_empty() {
+        String::new()
+    } else {
+        tr!("assembly-took-needs", steps = joined(&took.needs))
+    };
+    tr!("assembly-took", files = took.files, lines = took.lines)
+        + &needs
+        + &tr!("assembly-took-end")
 }
 async fn copy_order() {
     let a = app();
@@ -791,10 +1217,15 @@ pub fn read_tray() {
             h.asked
         });
         let now = match target() {
-            Some(map) if a.host.connected() => a.host.call("assemblyProgress", json!({ "map": map })).await.ok(),
+            Some(map) if a.host.connected() => a
+                .host
+                .call("assemblyProgress", json!({ "map": map }))
+                .await
+                .ok(),
             _ => None,
         };
-        let changed = here(|h| h.asked == mine && std::mem::replace(&mut h.tray, now.clone()) != now);
+        let changed =
+            here(|h| h.asked == mine && std::mem::replace(&mut h.tray, now.clone()) != now);
         if changed {
             a.refresh();
         }
@@ -803,9 +1234,21 @@ pub fn read_tray() {
 pub fn undo_tray(undo: bool) {
     go(async move {
         let a = app();
-        if let Some(r) = a.call(if undo { "assemblyUndo" } else { "assemblyRedo" }, Value::Null).await {
+        if let Some(r) = a
+            .call(
+                if undo { "assemblyUndo" } else { "assemblyRedo" },
+                Value::Null,
+            )
+            .await
+        {
             let what = text(&r, if undo { "undone" } else { "redone" }).to_owned();
-            a.message(&tr!(if undo { "tray-undone" } else { "tray-redone" }, what = what), false);
+            a.message(
+                &tr!(
+                    if undo { "tray-undone" } else { "tray-redone" },
+                    what = what
+                ),
+                false,
+            );
         }
         read_tray();
     });
@@ -813,7 +1256,12 @@ pub fn undo_tray(undo: bool) {
 pub fn show_tray(place: &adw::Bin) {
     let a = app();
     let map = a.choices.borrow().assembly.clone();
-    let reading = format!("{map:?} {:?} {:?} {}", a.map(), a.data().map(|d| d.serial), a.host.connected());
+    let reading = format!(
+        "{map:?} {:?} {:?} {}",
+        a.map(),
+        a.data().map(|d| d.serial),
+        a.host.connected()
+    );
     if here(|h| h.tray_for != reading) {
         here(|h| h.tray_for = reading);
         read_tray();
@@ -824,48 +1272,82 @@ pub fn show_tray(place: &adw::Bin) {
         return;
     };
     let is_here = a.map().is_some_and(|m| same_path(&m, &map));
-    let next = Some(text(&p, "next").to_owned()).filter(|n| is_here && a.data().is_some_and(|d| d.has(n)));
+    let next =
+        Some(text(&p, "next").to_owned()).filter(|n| is_here && a.data().is_some_and(|d| d.has(n)));
     let key = version!(p, map, is_here, next);
     if place.widget_name() == key && place.child().is_some() {
         return;
     }
     place.set_widget_name(&key);
-    let project = Some(text(&p, "project").to_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| App::folder_name(&map, None));
+    let project = Some(text(&p, "project").to_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| App::folder_name(&map, None));
     let steps = p["steps"].as_i64().unwrap_or(0);
-    let said = kit::hint(&if steps == 0 { tr!("tray-empty") } else { tr!("tray-count", steps = steps, landed = p["landed"].as_i64().unwrap_or(0)) });
+    let said = kit::hint(&if steps == 0 {
+        tr!("tray-empty")
+    } else {
+        tr!(
+            "tray-count",
+            steps = steps,
+            landed = p["landed"].as_i64().unwrap_or(0)
+        )
+    });
     let go_on = if !is_here {
         let map = map.clone();
-        Some(tipped(kit::ghost("document-open-symbolic", &tr!("tray-open"), move || {
-            let map = map.clone();
-            go(async move { app().open_map(&map, None, false).await })
-        }), "tray-open-tip"))
+        Some(tipped(
+            kit::ghost("document-open-symbolic", &tr!("tray-open"), move || {
+                let map = map.clone();
+                go(async move { app().open_map(&map, None, false).await })
+            }),
+            "tray-open-tip",
+        ))
     } else {
         next.map(|id| {
             let words = tr!("tray-next", id = id.as_str());
-            tipped(kit::ghost("go-next-symbolic", &words, move || {
-                let a = app();
-                a.select(vec![id.clone()], None);
-                a.reveal(&id, None);
-            }), "tray-next-tip")
+            tipped(
+                kit::ghost("go-next-symbolic", &words, move || {
+                    let a = app();
+                    a.select(vec![id.clone()], None);
+                    a.reveal(&id, None);
+                }),
+                "tray-next-tip",
+            )
         })
     };
-    let undo = tipped(kit::ghost("edit-undo-symbolic", &tr!("tray-undo"), || undo_tray(true)), "tray-undo-tip");
+    let undo = tipped(
+        kit::ghost("edit-undo-symbolic", &tr!("tray-undo"), || undo_tray(true)),
+        "tray-undo-tip",
+    );
     undo.set_sensitive(p["canUndo"] == true);
-    let redo = tipped(kit::ghost("edit-redo-symbolic", &tr!("tray-redo"), || undo_tray(false)), "tray-redo-tip");
+    let redo = tipped(
+        kit::ghost("edit-redo-symbolic", &tr!("tray-redo"), || undo_tray(false)),
+        "tray-redo-tip",
+    );
     redo.set_sensitive(p["canRedo"] == true);
-    let copy = tipped(kit::secondary_slow("edit-copy-symbolic", &tr!("tray-copy"), move || {
-        let map = map.clone();
-        async move {
-            let a = app();
-            if !is_here {
-                a.open_map(&map, None, false).await;
+    let copy = tipped(
+        kit::secondary_slow("edit-copy-symbolic", &tr!("tray-copy"), move || {
+            let map = map.clone();
+            async move {
+                let a = app();
+                if !is_here {
+                    a.open_map(&map, None, false).await;
+                }
+                copy_order().await;
+                true
             }
-            copy_order().await;
-            true
-        }
-    }), "tray-copy-tip");
+        }),
+        "tray-copy-tip",
+    );
     copy.set_sensitive(steps > 0);
-    let bar = wrap![kit::icon("package-x-generic-symbolic"), kit::strong(&tr!("tray-project", name = project)), said, go_on, undo, redo, copy];
+    let bar = wrap![
+        kit::icon("package-x-generic-symbolic"),
+        kit::strong(&tr!("tray-project", name = project)),
+        said,
+        go_on,
+        undo,
+        redo,
+        copy
+    ];
     let card = kit::card(&bar);
     kit::margins(&card, 4, 8, 8);
     card.update_property(&[gtk::accessible::Property::Label(&tr!("tray-name"))]);

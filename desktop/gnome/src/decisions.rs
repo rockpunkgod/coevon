@@ -26,7 +26,11 @@ pub fn steps_line(item: &DecisionItem) -> String {
         Some(d) if d.has(id) => data(&format!("{id} {}", d.title(id))),
         _ => data(id),
     });
-    let more = if item.steps.len() > 4 { tr!("decisions-more", count = item.steps.len()) } else { String::new() };
+    let more = if item.steps.len() > 4 {
+        tr!("decisions-more", count = item.steps.len())
+    } else {
+        String::new()
+    };
     tr!("decisions-involves") + &crate::tr::joined(names) + &more
 }
 pub fn list(items: &[DecisionItem], opened: impl Fn() + Clone + 'static) -> gtk::Box {

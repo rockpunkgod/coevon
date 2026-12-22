@@ -31,7 +31,12 @@ pub struct GraphPage {
 fn color(name: &str) -> Color {
     let c = app().color(name);
     let part = |v: f32| (v * 255.0).round() as u8;
-    Color { r: part(c.red()), g: part(c.green()), b: part(c.blue()), a: 255 }
+    Color {
+        r: part(c.red()),
+        g: part(c.green()),
+        b: part(c.blue()),
+        a: 255,
+    }
 }
 fn page() -> impl std::ops::Deref<Target = GraphPage> {
     struct Page(Rc<crate::app::App>);
@@ -46,9 +51,22 @@ fn page() -> impl std::ops::Deref<Target = GraphPage> {
 /// What an agent's proposal or question opens, beside its mark.
 pub fn questions(on: &impl IsA<gtk::Widget>, at: (f64, f64), id: &str) {
     let Some(d) = app().data() else { return };
-    let Some(run) = activity::steps(&d).remove(id).filter(|r| !r.questions.is_empty()) else { return };
-    let title = kit::strong(&tr!("graph-open-questions", id = crate::tr::data(id), title = crate::tr::data(&d.title(id))));
-    let all: Vec<gtk::Widget> = run.questions.iter().map(|(q, t)| runs::question(q, t.as_ref())).collect();
+    let Some(run) = activity::steps(&d)
+        .remove(id)
+        .filter(|r| !r.questions.is_empty())
+    else {
+        return;
+    };
+    let title = kit::strong(&tr!(
+        "graph-open-questions",
+        id = crate::tr::data(id),
+        title = crate::tr::data(&d.title(id))
+    ));
+    let all: Vec<gtk::Widget> = run
+        .questions
+        .iter()
+        .map(|(q, t)| runs::question(q, t.as_ref()))
+        .collect();
     pop(on, at, &col![24; title, all]);
 }
 fn pop(on: &impl IsA<gtk::Widget>, at: (f64, f64), content: &impl IsA<gtk::Widget>) {
@@ -56,7 +74,12 @@ fn pop(on: &impl IsA<gtk::Widget>, at: (f64, f64), content: &impl IsA<gtk::Widge
     s.set_propagate_natural_height(true);
     s.set_max_content_height(540);
     s.set_size_request(380, -1);
-    kit::popover(on, &s).set_pointing_to(Some(&gdk::Rectangle::new(at.0 as i32, at.1 as i32, 1, 1)));
+    kit::popover(on, &s).set_pointing_to(Some(&gdk::Rectangle::new(
+        at.0 as i32,
+        at.1 as i32,
+        1,
+        1,
+    )));
 }
 
 impl GraphPage {
@@ -66,7 +89,13 @@ impl GraphPage {
         let halo = Halo::new();
         let map = Canvas::new({
             let (graph, words) = (graph.clone(), words.clone());
-            move |snapshot, widget| graph.borrow_mut().draw(&mut Brush { snapshot, widget, words: &words })
+            move |snapshot, widget| {
+                graph.borrow_mut().draw(&mut Brush {
+                    snapshot,
+                    widget,
+                    words: &words,
+                })
+            }
         });
         map.on_size({
             let graph = graph.clone();
@@ -83,14 +112,27 @@ impl GraphPage {
         root.add_named(&over, Some("map"));
         root.add_named(&drill.root, Some("drill"));
         let hint = kit::Timer::new(500, || page().map.trigger_tooltip_query());
-        let p = GraphPage { root, drill, map, halo, graph, words, ticking: Default::default(), hint };
+        let p = GraphPage {
+            root,
+            drill,
+            map,
+            halo,
+            graph,
+            words,
+            ticking: Default::default(),
+            hint,
+        };
         p.wire();
         p
     }
 
     fn wire(&self) {
         self.map.connect_query_tooltip(|_, _, _, keyboard, tip| {
-            let words = if keyboard { Some(page().graph.borrow().spoken()) } else { page().graph.borrow().hint() };
+            let words = if keyboard {
+                Some(page().graph.borrow().spoken())
+            } else {
+                page().graph.borrow().hint()
+            };
             tip.set_text(words.as_deref());
             words.is_some()
         });
@@ -132,12 +174,18 @@ impl GraphPage {
                 p.moved();
                 p.act(act);
             } else {
-                p.graph.borrow_mut().pressed(pt(x, y), state(g).contains(gdk::ModifierType::SHIFT_MASK));
+                p.graph
+                    .borrow_mut()
+                    .pressed(pt(x, y), state(g).contains(gdk::ModifierType::SHIFT_MASK));
             }
         });
         press.connect_released(move |g, _, x, y| {
             let s = state(g);
-            let act = page().graph.borrow_mut().released(pt(x, y), s.contains(gdk::ModifierType::SHIFT_MASK), s.contains(gdk::ModifierType::CONTROL_MASK));
+            let act = page().graph.borrow_mut().released(
+                pt(x, y),
+                s.contains(gdk::ModifierType::SHIFT_MASK),
+                s.contains(gdk::ModifierType::CONTROL_MASK),
+            );
             page().moved();
             page().act(act);
         });
@@ -171,15 +219,30 @@ impl GraphPage {
             let p = page();
             let s = c.current_event_state();
             // A wheel says notches, a touchpad pixels.
-            let unit = if c.unit() == gdk::ScrollUnit::Wheel { 96.0 } else { 1.0 };
+            let unit = if c.unit() == gdk::ScrollUnit::Wheel {
+                96.0
+            } else {
+                1.0
+            };
             if s.contains(gdk::ModifierType::CONTROL_MASK) {
-                let at = c.current_event().and_then(|e| e.position()).and_then(|(x, y)| {
-                    let root = p.map.root()?;
-                    let (ox, oy) = p.map.native().map_or((0.0, 0.0), |n| n.surface_transform());
-                    root.compute_point(&p.map, &gtk::graphene::Point::new((x - ox) as f32, (y - oy) as f32))
-                });
-                let at = at.map_or(pt(p.map.width() as f64 / 2.0, p.map.height() as f64 / 2.0), |a| pt(a.x() as f64, a.y() as f64));
-                p.graph.borrow_mut().zoom_at((-dy * unit / 96.0 * 0.15).exp(), at, p.now(), 0.12);
+                let at = c
+                    .current_event()
+                    .and_then(|e| e.position())
+                    .and_then(|(x, y)| {
+                        let root = p.map.root()?;
+                        let (ox, oy) = p.map.native().map_or((0.0, 0.0), |n| n.surface_transform());
+                        root.compute_point(
+                            &p.map,
+                            &gtk::graphene::Point::new((x - ox) as f32, (y - oy) as f32),
+                        )
+                    });
+                let at = at.map_or(
+                    pt(p.map.width() as f64 / 2.0, p.map.height() as f64 / 2.0),
+                    |a| pt(a.x() as f64, a.y() as f64),
+                );
+                p.graph
+                    .borrow_mut()
+                    .zoom_at((-dy * unit / 96.0 * 0.15).exp(), at, p.now(), 0.12);
             } else if s.contains(gdk::ModifierType::SHIFT_MASK) && dx == 0.0 {
                 p.graph.borrow_mut().scrolled(dy * unit, 0.0);
             } else {
@@ -197,7 +260,10 @@ impl GraphPage {
         });
         zoom.connect_scale_changed(move |g, scale| {
             if let Some((x, y)) = g.bounding_box_center() {
-                page().graph.borrow_mut().pinched(scale / last.replace(scale), pt(x, y));
+                page()
+                    .graph
+                    .borrow_mut()
+                    .pinched(scale / last.replace(scale), pt(x, y));
                 page().moved();
             }
         });
@@ -221,7 +287,11 @@ impl GraphPage {
             Some(Act::Proposal(id, at)) => {
                 let found = self.graph.borrow().proposal(&id);
                 if let Some((p, task)) = found {
-                    pop(&self.map, (at.x, at.y), &runs::proposal(&p, task.as_ref(), None));
+                    pop(
+                        &self.map,
+                        (at.x, at.y),
+                        &runs::proposal(&p, task.as_ref(), None),
+                    );
                 }
             }
             Some(Act::Changes(step)) => a.show_changes(Some(&step)),
@@ -254,7 +324,14 @@ impl GraphPage {
         true
     }
     pub fn menu_in_middle(&self, id: &str) {
-        crate::menu::open(id, &self.map, (self.map.width() as f64 / 2.0, self.map.height() as f64 / 2.0));
+        crate::menu::open(
+            id,
+            &self.map,
+            (
+                self.map.width() as f64 / 2.0,
+                self.map.height() as f64 / 2.0,
+            ),
+        );
     }
 
     // ------------------------------------------------------------ drawing
@@ -275,13 +352,18 @@ impl GraphPage {
             page().halo.show(graph.borrow().working());
             app().chrome().show_zoom();
             ticking.set(busy);
-            if busy { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+            if busy {
+                glib::ControlFlow::Continue
+            } else {
+                glib::ControlFlow::Break
+            }
         });
     }
     pub fn refresh(&self) {
         let a = app();
         self.drill.refresh();
-        self.root.set_visible_child_name(if self.drill.inside() { "drill" } else { "map" });
+        self.root
+            .set_visible_child_name(if self.drill.inside() { "drill" } else { "map" });
         if a.data().is_none() {
             return;
         }
@@ -297,18 +379,37 @@ impl GraphPage {
             look.matches = p.matches.clone();
             look.highlight = p.highlight.clone();
             let draft = project.and_then(|p| p.map_state?.draft);
-            look.unreviewed = draft.map(|d| d.unreviewed.into_iter().collect()).unwrap_or_default();
+            look.unreviewed = draft
+                .map(|d| d.unreviewed.into_iter().collect())
+                .unwrap_or_default();
             look.requirements = a.host.get::<RequirementsState>("requirements");
             look.show_requirements = a.choices.borrow().requirements;
-            look.running = a.host.get::<RunningState>("running").unwrap_or_default().steps.into_iter().collect();
-            look.changed = a.host.get::<WorkspaceState>("workspace").unwrap_or_default().steps.into_keys().collect();
+            look.running = a
+                .host
+                .get::<RunningState>("running")
+                .unwrap_or_default()
+                .steps
+                .into_iter()
+                .collect();
+            look.changed = a
+                .host
+                .get::<WorkspaceState>("workspace")
+                .unwrap_or_default()
+                .steps
+                .into_keys()
+                .collect();
             look.all_edges = a.state.borrow().all_edges;
             look.motion = kit::motion();
-            look.palette = Palette::new(adw::StyleManager::default().is_dark(), color("accent_bg_color"), color("accent_color"));
+            look.palette = Palette::new(
+                adw::StyleManager::default().is_dark(),
+                color("accent_bg_color"),
+                color("accent_color"),
+            );
             g.sync();
         }
         let said = self.graph.borrow().spoken();
-        self.map.update_property(&[gtk::accessible::Property::Label(&said)]);
+        self.map
+            .update_property(&[gtk::accessible::Property::Label(&said)]);
         self.moved();
     }
     pub fn set_data(&self, d: &Rc<MapData>, keep: bool) {

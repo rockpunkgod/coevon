@@ -2,9 +2,9 @@
 
 use crate::app::App;
 use crate::ui::kit::{self, LabelExt, Timer};
-use crate::{col, tr};
 use crate::ui::sheet::Popover;
 use crate::ui::view::*;
+use crate::{col, tr};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -23,7 +23,8 @@ pub fn after_refresh(a: &Rc<App>) {
 fn due(a: &App) -> Option<&'static str> {
     let d = a.data()?;
     let seen = |key: &str| a.choices.borrow().tips.iter().any(|t| t == key);
-    let key = if a.on_map() && a.has_sel() && !seen("selection") && !a.pages().graph.drill.inside() {
+    let key = if a.on_map() && a.has_sel() && !seen("selection") && !a.pages().graph.drill.inside()
+    {
         "selection"
     } else if a.view.get() == "graph" && d.nodes().next().is_some() && !seen("map") {
         "map"
@@ -43,8 +44,16 @@ fn look(a: &Rc<App>) {
         return;
     }
     let (target, title, text) = match key {
-        "map" => (a.chrome().page_title(), "tips-click-step-try", "tips-right-pane-says-what"),
-        _ => (a.chrome().selection_bar(), "tips-once-selected", "tips-you-can-ask-what"),
+        "map" => (
+            a.chrome().page_title(),
+            "tips-click-step-try",
+            "tips-right-pane-says-what",
+        ),
+        _ => (
+            a.chrome().selection_bar(),
+            "tips-once-selected",
+            "tips-you-can-ask-what",
+        ),
     };
     if !target.is_mapped() || target.width_now() == 0.0 {
         return;

@@ -11,7 +11,11 @@ use std::path::{Component, Path, PathBuf};
 /// The path without `.` and `..`, made absolute, whether or not anything is there.
 pub fn full(path: &str) -> PathBuf {
     let path = Path::new(path);
-    let path = if path.is_absolute() { path.to_owned() } else { std::env::current_dir().unwrap_or_default().join(path) };
+    let path = if path.is_absolute() {
+        path.to_owned()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(path)
+    };
     let mut out = PathBuf::new();
     for part in path.components() {
         match part {
@@ -36,5 +40,8 @@ pub fn same_path(a: &str, b: &str) -> bool {
 
 pub fn file_name(path: &str) -> String {
     let path = path.trim_end_matches('/');
-    Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_owned())
+    Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_owned())
 }

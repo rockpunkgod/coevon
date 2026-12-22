@@ -23,9 +23,16 @@ thread_local! {
 /// Has the window's thread do this at its next turn. Unlike the main dispatch queue, a run loop also does it while a menu or a
 /// question is open.
 fn post(act: impl Fn() + 'static) {
-    let Some(main) = CFRunLoop::main() else { return };
+    let Some(main) = CFRunLoop::main() else {
+        return;
+    };
     // SAFETY: the block is run once, on the main thread, by the run loop that keeps it until then.
-    unsafe { main.perform_block(kCFRunLoopCommonModes.map(|m| m.as_ref()), Some(&RcBlock::new(act))) };
+    unsafe {
+        main.perform_block(
+            kCFRunLoopCommonModes.map(|m| m.as_ref()),
+            Some(&RcBlock::new(act)),
+        )
+    };
     main.wake_up();
 }
 
@@ -38,7 +45,9 @@ impl Wake for Task {
 }
 fn step(id: u64) {
     // Taken out while it runs, since it may start or finish others.
-    let Some(mut work) = TASKS.with(|t| t.borrow_mut().remove(&id)) else { return };
+    let Some(mut work) = TASKS.with(|t| t.borrow_mut().remove(&id)) else {
+        return;
+    };
     let waker = Waker::from(Arc::new(Task(id)));
     // A task that wakes itself is stepped again only after it has been put back.
     if work.as_mut().poll(&mut Context::from_waker(&waker)) == Poll::Pending {
@@ -104,7 +113,8 @@ pub async fn within<T>(ms: u64, work: impl Future<Output = T>) -> Option<T> {
     std::future::poll_fn(|c| match work.as_mut().poll(c) {
         Poll::Ready(v) => Poll::Ready(Some(v)),
         Poll::Pending => end.as_mut().poll(c).map(|()| None),
-    }).await
+    })
+    .await
 }
 /// Runs something slow on a thread of its own.
 pub async fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
@@ -123,7 +133,11 @@ pub struct Timer {
 }
 impl Timer {
     pub fn new(ms: u64, act: impl Fn() + 'static) -> Self {
-        Timer { ms, act: Rc::new(act), due: Default::default() }
+        Timer {
+            ms,
+            act: Rc::new(act),
+            due: Default::default(),
+        }
     }
     pub fn restart(&self) {
         self.stop();

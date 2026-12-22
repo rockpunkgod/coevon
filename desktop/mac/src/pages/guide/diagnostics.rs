@@ -9,9 +9,9 @@ use crate::tr;
 use crate::tr::joined;
 use crate::ui::kit::{self, LabelExt, Panel};
 use crate::ui::sheet::WeakDialog;
-use crate::{col, row, wrap};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, wrap};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::Path;
@@ -34,7 +34,9 @@ struct Checks {
 
 pub fn show() {
     let a = app();
-    let (Some(map), Some(guide)) = (a.data(), a.guide()) else { return };
+    let (Some(map), Some(guide)) = (a.data(), a.guide()) else {
+        return;
+    };
     if guide.doc.diagnostics.is_none() {
         return;
     }
@@ -72,8 +74,17 @@ pub fn show() {
         }
     });
     let own = Rc::new(Checks {
-        map, guide: RefCell::new(guide), all: Default::default(), header: col![4], list: col![8], search, filters: wrap![&unseen, &draft, &locate].upcast(), unseen, draft,
-        dialog: panel.dialog.downgrade(), closed: Cell::new(false),
+        map,
+        guide: RefCell::new(guide),
+        all: Default::default(),
+        header: col![4],
+        list: col![8],
+        search,
+        filters: wrap![&unseen, &draft, &locate].upcast(),
+        unseen,
+        draft,
+        dialog: panel.dialog.downgrade(),
+        closed: Cell::new(false),
     });
     let refresh = kit::ghost_slow("arrow.clockwise", &tr!("guide-diag-refresh"), {
         let own = Rc::downgrade(&own);
@@ -103,7 +114,10 @@ pub fn show() {
             }
         });
     }
-    pages.add_named(&col![12; &own.header, row![6; &own.search, refresh], &own.list], Some("checks"));
+    pages.add_named(
+        &col![12; &own.header, row![6; &own.search, refresh], &own.list],
+        Some("checks"),
+    );
     panel.body.append(&pages);
     own.show();
     // The dialog keeps the checks for as long as it is open.
@@ -119,17 +133,31 @@ impl Checks {
         let header = &self.header;
         kit::clear(header);
         if r.errors + r.review > 0 {
-            header.append(&kit::tone(if r.errors > 0 { "danger" } else { "warn" }, &tr!("guide-diag-issues", errors = r.errors, review = r.review)));
+            header.append(&kit::tone(
+                if r.errors > 0 { "danger" } else { "warn" },
+                &tr!("guide-diag-issues", errors = r.errors, review = r.review),
+            ));
         }
         if r.passed + r.matched_http > 0 || r.translation_files == 0 {
-            header.append(&kit::strong(&tr!("guide-diag-count", messages = r.passed, web = r.matched_http)));
+            header.append(&kit::strong(&tr!(
+                "guide-diag-count",
+                messages = r.passed,
+                web = r.matched_http
+            )));
         }
         if r.translation_files > 0 {
-            header.append(&kit::strong(&tr!("guide-diag-translationcount", files = r.translation_files, count = r.translation_messages)));
+            header.append(&kit::strong(&tr!(
+                "guide-diag-translationcount",
+                files = r.translation_files,
+                count = r.translation_messages
+            )));
         }
         header.append(&kit::hint(&tr!("guide-diag-note")));
         let unseen = r.receiver_methods - r.observed_methods;
-        for (b, label, count) in [(&self.unseen, "guide-diag-unobserved", unseen), (&self.draft, "guide-diag-draft", r.draft_gap_count)] {
+        for (b, label, count) in [
+            (&self.unseen, "guide-diag-unobserved", unseen),
+            (&self.draft, "guide-diag-draft", r.draft_gap_count),
+        ] {
             b.set_visible(count > 0);
             if count <= 0 {
                 b.set_active(false);
@@ -137,7 +165,10 @@ impl Checks {
             b.set_label(&tr!(label, count = count));
         }
         header.append(&self.filters);
-        if r.truncated || unseen > r.unobserved.len() as i32 || r.draft_gap_count > r.draft_gaps.len() as i32 || g.doc.coverage.limited
+        if r.truncated
+            || unseen > r.unobserved.len() as i32
+            || r.draft_gap_count > r.draft_gaps.len() as i32
+            || g.doc.coverage.limited
             || g.doc.groups.iter().any(|x| x.affected_limited)
         {
             header.append(&kit::tone("warn", &tr!("guide-diag-limited")));
@@ -146,9 +177,16 @@ impl Checks {
         let mut seen = HashSet::new();
         for l in g.doc.links.iter().filter(|l| l.kind == "http") {
             if seen.insert((&l.file, l.line, &l.label)) {
-                let site = |file: &String, line: i32| GuideSite { file: file.clone(), line };
+                let site = |file: &String, line: i32| GuideSite {
+                    file: file.clone(),
+                    line,
+                };
                 all.push(GuideCheck {
-                    code: "matched".into(), subject: l.label.clone(), at: site(&l.file, l.line), handler: Some(site(&l.target_file, l.target_line)), ..Default::default()
+                    code: "matched".into(),
+                    subject: l.label.clone(),
+                    at: site(&l.file, l.line),
+                    handler: Some(site(&l.target_file, l.target_line)),
+                    ..Default::default()
                 });
             }
         }
@@ -170,10 +208,20 @@ impl Checks {
         };
         let found: Vec<usize> = (0..all.len()).filter(|&n| all[n].matches(&query)).collect();
         if found.is_empty() && (!query.is_empty() || r.translation_files <= 0) {
-            self.list.append(&kit::hint(&tr!(if self.all.borrow().is_empty() { "guide-diag-none" } else { "guide-diag-empty" })));
+            self.list
+                .append(&kit::hint(&tr!(if self.all.borrow().is_empty() {
+                    "guide-diag-none"
+                } else {
+                    "guide-diag-empty"
+                })));
         }
         let over = self.dialog.clone();
-        evidence::pages(&self.list, found, 10, Rc::new(move |n| line(&all, n, &over)));
+        evidence::pages(
+            &self.list,
+            found,
+            10,
+            Rc::new(move |n| line(&all, n, &over)),
+        );
     }
     /// Reads the code again. What was chosen is let go when the parts are no longer the same.
     async fn again(&self) -> bool {
@@ -199,7 +247,8 @@ impl Checks {
                 *self.all.borrow_mut() = Default::default();
                 kit::clear(&self.list);
                 kit::clear(&self.header);
-                self.header.append(&kit::tone("warn", &tr!("guide-unavailable")));
+                self.header
+                    .append(&kit::tone("warn", &tr!("guide-unavailable")));
                 self.header.append(&kit::code(&why, true));
                 return false;
             }
@@ -212,7 +261,13 @@ impl Checks {
             a.refresh();
             return false;
         }
-        let parts = |g: &Guide| g.doc.groups.iter().map(|x| (x.id.clone(), x.files.clone())).collect::<Vec<_>>();
+        let parts = |g: &Guide| {
+            g.doc
+                .groups
+                .iter()
+                .map(|x| (x.id.clone(), x.files.clone()))
+                .collect::<Vec<_>>()
+        };
         let same = parts(&next) == parts(&before);
         if !same && !page.chosen.borrow().is_empty() {
             page.chosen.borrow_mut().clear();
@@ -225,7 +280,8 @@ impl Checks {
         a.refresh();
         self.show();
         if !same {
-            self.header.append(&kit::tone("warn", &tr!("guide-diag-changed")));
+            self.header
+                .append(&kit::tone("warn", &tr!("guide-diag-changed")));
         }
         true
     }
@@ -234,12 +290,19 @@ impl Checks {
 fn line(all: &Rc<Vec<GuideCheck>>, n: usize, over: &WeakDialog) -> View {
     let e = &all[n];
     let file = Path::new(&e.at.file);
-    let last = |p: Option<&std::ffi::OsStr>| p.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let last = |p: Option<&std::ffi::OsStr>| {
+        p.map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
     let own = last(file.file_name());
     let mut name = e.subject.clone();
     if name.is_empty() {
         let folder = last(file.parent().and_then(Path::file_name));
-        name = if folder.is_empty() { own.clone() } else { format!("{folder}/{own}") };
+        name = if folder.is_empty() {
+            own.clone()
+        } else {
+            format!("{folder}/{own}")
+        };
     }
     if let Some(caller) = &e.caller {
         name += &format!(" · {caller}");
@@ -253,7 +316,12 @@ fn line(all: &Rc<Vec<GuideCheck>>, n: usize, over: &WeakDialog) -> View {
     let tone = match e.code.as_str() {
         "matched" => "success",
         "noDesktopCall" | "withoutFunctions" | "unreached" | "notIndexed" => "neutral",
-        "unknownMethod" | "missingFields" | "rejectedFields" | "typeMismatch" | "invalidTranslation" | "duplicateTranslation" => "danger",
+        "unknownMethod"
+        | "missingFields"
+        | "rejectedFields"
+        | "typeMismatch"
+        | "invalidTranslation"
+        | "duplicateTranslation" => "danger",
         _ => "warn",
     };
     let reason = if e.methods.is_empty() {
@@ -268,12 +336,28 @@ fn line(all: &Rc<Vec<GuideCheck>>, n: usize, over: &WeakDialog) -> View {
     words.set_hexpand(true);
     for t in &e.types {
         let kind = |k: &str| tr!(format!("guide-type-{k}"));
-        words.append(&kit::hint(&tr!("guide-diag-types", field = t.field.as_str(), expected = kind(&t.expected), actual = kind(&t.actual))));
+        words.append(&kit::hint(&tr!(
+            "guide-diag-types",
+            field = t.field.as_str(),
+            expected = kind(&t.expected),
+            actual = kind(&t.actual)
+        )));
     }
     let keys = |of: &[String], words_for: &str, vars: &str| {
-        (!of.is_empty()).then(|| kit::hint(&tr!(if e.is_translation() { vars } else { words_for }, keys = joined(of))))
+        (!of.is_empty()).then(|| {
+            kit::hint(&tr!(
+                if e.is_translation() { vars } else { words_for },
+                keys = joined(of)
+            ))
+        })
     };
-    for l in [keys(&e.missing, "guide-diag-missing", "guide-diag-varmissing"), keys(&e.extra, "guide-diag-extra", "guide-diag-varextra")].into_iter().flatten() {
+    for l in [
+        keys(&e.missing, "guide-diag-missing", "guide-diag-varmissing"),
+        keys(&e.extra, "guide-diag-extra", "guide-diag-varextra"),
+    ]
+    .into_iter()
+    .flatten()
+    {
         words.append(&l);
     }
     let (rows, over) = (all.clone(), over.clone());
@@ -290,15 +374,40 @@ fn places(e: &GuideCheck, over: &WeakDialog) -> View {
             return;
         }
         let what = tr!(key) + &method.map_or(String::new(), |m| format!(" · {m}"));
-        let open = evidence::place(&format!("{} · {}", site.file, site.line), &site.file, site.line, over);
+        let open = evidence::place(
+            &format!("{} · {}", site.file, site.line),
+            &site.file,
+            site.line,
+            over,
+        );
         open.set_halign(Align::Start);
         b.append(&col![2; kit::hint(&what), open]);
     };
     let words = e.is_translation();
     let silent = matches!(e.code.as_str(), "noDesktopCall" | "noSender");
-    place(if words { "guide-diag-translation" } else if silent { "guide-diag-receiver" } else { "guide-diag-source" }, &e.at, None);
-    let receiver = if words { "guide-diag-reference" } else if e.code == "replyId" { "guide-diag-reply" } else { "guide-diag-receiver" };
-    for (key, site) in [(receiver, &e.receiver), ("guide-diag-schema", &e.schema), ("guide-diag-handler", &e.handler)] {
+    place(
+        if words {
+            "guide-diag-translation"
+        } else if silent {
+            "guide-diag-receiver"
+        } else {
+            "guide-diag-source"
+        },
+        &e.at,
+        None,
+    );
+    let receiver = if words {
+        "guide-diag-reference"
+    } else if e.code == "replyId" {
+        "guide-diag-reply"
+    } else {
+        "guide-diag-receiver"
+    };
+    for (key, site) in [
+        (receiver, &e.receiver),
+        ("guide-diag-schema", &e.schema),
+        ("guide-diag-handler", &e.handler),
+    ] {
         if let Some(site) = site {
             place(key, site, None);
         }

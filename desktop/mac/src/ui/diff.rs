@@ -2,10 +2,10 @@
 
 use super::kit::{self, LabelExt};
 use crate::text::diff::{PAGE, Row, rows};
-use crate::{col, row, tr};
 use crate::ui::style::{Hue, Ink};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, tr};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -15,21 +15,36 @@ fn caption(runs: Vec<Run>) -> Label {
     l
 }
 fn mono(words: &str, bold: bool) -> Run {
-    Run { words: words.into(), mono: true, bold, ..Default::default() }
+    Run {
+        words: words.into(),
+        mono: true,
+        bold,
+        ..Default::default()
+    }
 }
 /// Lines of code, those added and removed told apart by colour as well as by their first sign.
 fn code(lines: &[Row]) -> View {
     let last = lines.len().saturating_sub(1);
-    let runs = lines.iter().enumerate().map(|(i, l)| {
-        let (words, hue) = match l {
-            Row::Added(t) => (t.as_str(), Some(Hue::Success)),
-            Row::Removed(t) => (t.as_str(), Some(Hue::Danger)),
-            Row::Plain(t) => (t.as_str(), None),
-            _ => ("", None),
-        };
-        let end = if i < last { "\n" } else { "" };
-        Run { words: format!("{words}{end}"), mono: true, ink: hue.map(|h| Ink(h, 1.0)), back: hue.map(|h| Ink(h, 0.08)), ..Default::default() }
-    }).collect();
+    let runs = lines
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let (words, hue) = match l {
+                Row::Added(t) => (t.as_str(), Some(Hue::Success)),
+                Row::Removed(t) => (t.as_str(), Some(Hue::Danger)),
+                Row::Plain(t) => (t.as_str(), None),
+                _ => ("", None),
+            };
+            let end = if i < last { "\n" } else { "" };
+            Run {
+                words: format!("{words}{end}"),
+                mono: true,
+                ink: hue.map(|h| Ink(h, 1.0)),
+                back: hue.map(|h| Ink(h, 0.08)),
+                ..Default::default()
+            }
+        })
+        .collect();
     let l = kit::code("", false);
     l.set_runs(runs);
     kit::scroll_code(&l, 0).upcast()
@@ -44,7 +59,14 @@ pub fn view(diff: &str, truncated: bool) -> Stack {
     let previous = kit::icon_button("chevron.left", &tr!("diff-previous-page-changes"), || {});
     let next = kit::icon_button("chevron.right", &tr!("diff-next-page-changes"), || {});
     let draw: Rc<dyn Fn()> = Rc::new({
-        let (rows, page, body, place, previous, next) = (rows, page.clone(), body.clone(), place.clone(), previous.clone(), next.clone());
+        let (rows, page, body, place, previous, next) = (
+            rows,
+            page.clone(),
+            body.clone(),
+            place.clone(),
+            previous.clone(),
+            next.clone(),
+        );
         move || {
             let now = page.get();
             previous.set_sensitive(now > 0);
@@ -56,8 +78,15 @@ pub fn view(diff: &str, truncated: bool) -> Stack {
             for run in shown.chunk_by(|a, b| is_code(a) && is_code(b)) {
                 match &run[0] {
                     Row::File { path, note, was } => {
-                        let was = was.as_ref().map(|w| tr!("diff-was", line = w.as_str())).unwrap_or_default();
-                        body.append(&caption(vec![mono(path, true), Run::plain(note.as_str()), Run::plain(was)]));
+                        let was = was
+                            .as_ref()
+                            .map(|w| tr!("diff-was", line = w.as_str()))
+                            .unwrap_or_default();
+                        body.append(&caption(vec![
+                            mono(path, true),
+                            Run::plain(note.as_str()),
+                            Run::plain(was),
+                        ]));
                     }
                     Row::Caption(words, note) => {
                         let mut all = vec![Run::plain(words.as_str())];

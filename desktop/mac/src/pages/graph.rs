@@ -32,7 +32,6 @@ pub struct GraphPage {
     hint: kit::Timer,
 }
 
-
 fn page() -> impl std::ops::Deref<Target = GraphPage> {
     struct Page(Rc<crate::app::App>);
     impl std::ops::Deref for Page {
@@ -46,9 +45,22 @@ fn page() -> impl std::ops::Deref<Target = GraphPage> {
 /// What an agent's proposal or question opens, beside its mark.
 pub fn questions(on: &impl Part, at: (f64, f64), id: &str) {
     let Some(d) = app().data() else { return };
-    let Some(run) = activity::steps(&d).remove(id).filter(|r| !r.questions.is_empty()) else { return };
-    let title = kit::strong(&tr!("graph-open-questions", id = crate::tr::data(id), title = crate::tr::data(&d.title(id))));
-    let all: Vec<View> = run.questions.iter().map(|(q, t)| runs::question(q, t.as_ref())).collect();
+    let Some(run) = activity::steps(&d)
+        .remove(id)
+        .filter(|r| !r.questions.is_empty())
+    else {
+        return;
+    };
+    let title = kit::strong(&tr!(
+        "graph-open-questions",
+        id = crate::tr::data(id),
+        title = crate::tr::data(&d.title(id))
+    ));
+    let all: Vec<View> = run
+        .questions
+        .iter()
+        .map(|(q, t)| runs::question(q, t.as_ref()))
+        .collect();
     pop(on, at, &col![24; title, all]);
 }
 fn pop(on: &impl Part, at: (f64, f64), content: &impl Part) {
@@ -85,7 +97,17 @@ impl GraphPage {
             let words = page().graph.borrow().hint();
             page().map.set_tooltip_text(words.as_deref());
         });
-        let p = GraphPage { root, drill, map, halo, graph, words, ticking: Default::default(), began: Instant::now(), hint };
+        let p = GraphPage {
+            root,
+            drill,
+            map,
+            halo,
+            graph,
+            words,
+            ticking: Default::default(),
+            began: Instant::now(),
+            hint,
+        };
         p.wire();
         p
     }
@@ -120,7 +142,9 @@ impl GraphPage {
             let at = pt(x, y);
             let act = match stage {
                 Stage::Down => {
-                    let twice = NSApplication::sharedApplication(mtm()).currentEvent().is_some_and(|e| e.clickCount() == 2);
+                    let twice = NSApplication::sharedApplication(mtm())
+                        .currentEvent()
+                        .is_some_and(|e| e.clickCount() == 2);
                     if twice {
                         let act = p.graph.borrow_mut().double_clicked(at, p.now());
                         p.graph.borrow_mut().cancelled();
@@ -152,7 +176,12 @@ impl GraphPage {
             let p = page();
             let unit = if fine { 1.0 } else { 16.0 };
             if m.command {
-                p.graph.borrow_mut().zoom_at((dy * unit / 96.0 * 0.15 * if fine { 4.0 } else { 6.0 }).exp(), pt(x, y), p.now(), 0.0);
+                p.graph.borrow_mut().zoom_at(
+                    (dy * unit / 96.0 * 0.15 * if fine { 4.0 } else { 6.0 }).exp(),
+                    pt(x, y),
+                    p.now(),
+                    0.0,
+                );
             } else {
                 p.graph.borrow_mut().scrolled(-dx * unit, -dy * unit);
             }
@@ -170,7 +199,8 @@ impl GraphPage {
             Pointer::Hand => NSCursor::pointingHandCursor(),
             Pointer::Move => NSCursor::closedHandCursor(),
             Pointer::Cross => NSCursor::crosshairCursor(),
-        }.set();
+        }
+        .set();
     }
 
     fn act(&self, act: Option<Act>) {
@@ -190,7 +220,11 @@ impl GraphPage {
             Some(Act::Proposal(id, at)) => {
                 let found = self.graph.borrow().proposal(&id);
                 if let Some((p, task)) = found {
-                    pop(&self.map, (at.x, at.y), &runs::proposal(&p, task.as_ref(), None));
+                    pop(
+                        &self.map,
+                        (at.x, at.y),
+                        &runs::proposal(&p, task.as_ref(), None),
+                    );
                 }
             }
             Some(Act::Changes(step)) => a.show_changes(Some(&step)),
@@ -223,7 +257,11 @@ impl GraphPage {
         true
     }
     pub fn menu_in_middle(&self, id: &str) {
-        crate::menu::open(id, &self.map, (self.map.width_now() / 2.0, self.map.height_now() / 2.0));
+        crate::menu::open(
+            id,
+            &self.map,
+            (self.map.width_now() / 2.0, self.map.height_now() / 2.0),
+        );
     }
 
     // ------------------------------------------------------------ drawing
@@ -257,7 +295,8 @@ impl GraphPage {
     pub fn refresh(&self) {
         let a = app();
         self.drill.refresh();
-        self.root.set_visible_child_name(if self.drill.inside() { "drill" } else { "map" });
+        self.root
+            .set_visible_child_name(if self.drill.inside() { "drill" } else { "map" });
         if a.data().is_none() {
             return;
         }
@@ -273,11 +312,25 @@ impl GraphPage {
             look.matches = p.matches.clone();
             look.highlight = p.highlight.clone();
             let draft = project.and_then(|p| p.map_state?.draft);
-            look.unreviewed = draft.map(|d| d.unreviewed.into_iter().collect()).unwrap_or_default();
+            look.unreviewed = draft
+                .map(|d| d.unreviewed.into_iter().collect())
+                .unwrap_or_default();
             look.requirements = a.host.get::<RequirementsState>("requirements");
             look.show_requirements = a.choices.borrow().requirements;
-            look.running = a.host.get::<RunningState>("running").unwrap_or_default().steps.into_iter().collect();
-            look.changed = a.host.get::<WorkspaceState>("workspace").unwrap_or_default().steps.into_keys().collect();
+            look.running = a
+                .host
+                .get::<RunningState>("running")
+                .unwrap_or_default()
+                .steps
+                .into_iter()
+                .collect();
+            look.changed = a
+                .host
+                .get::<WorkspaceState>("workspace")
+                .unwrap_or_default()
+                .steps
+                .into_keys()
+                .collect();
             look.all_edges = a.state.borrow().all_edges;
             look.motion = kit::motion();
             look.palette = style::palette();

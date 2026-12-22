@@ -6,9 +6,9 @@ use crate::command::{self, Command};
 use crate::model::host_types::{StageView, TestView};
 use crate::model::state::SavedTest;
 use crate::ui::kit::{self, LabelExt, go};
-use crate::{col, tr, version, wrap};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, tr, version, wrap};
 use serde_json::json;
 use std::path::Path;
 
@@ -27,7 +27,10 @@ impl Asked {
 }
 async fn read(t: TaskState, stage: String, asked: String, redraw: bool) -> bool {
     with(|p| {
-        *p.tests.borrow_mut() = Asked { of: Some(asked.clone()), ..Default::default() };
+        *p.tests.borrow_mut() = Asked {
+            of: Some(asked.clone()),
+            ..Default::default()
+        };
         if redraw {
             p.redraw(&t);
         }
@@ -65,16 +68,20 @@ pub fn view(t: &TaskState, s: &StageView) -> View {
         if new {
             // Asked once this row has been put together, since asking draws it again.
             let (t, stage, asked) = (t.clone(), s.id.clone(), asked.clone());
-            kit::later(move || go(async move {
-                if with(|p| p.tests.borrow().of.as_ref() != Some(&asked)) {
-                    read(t, stage, asked, false).await;
-                }
-            }));
+            kit::later(move || {
+                go(async move {
+                    if with(|p| p.tests.borrow().of.as_ref() != Some(&asked)) {
+                        read(t, stage, asked, false).await;
+                    }
+                })
+            });
         }
         if over {
             all.append(&kit::hint(&tr!("tasks-couldn-t-read-test")));
             let (t, stage) = (t.clone(), s.id.clone());
-            let again = kit::secondary_slow("arrow.clockwise", &tr!("menu-reload"), move || read(t.clone(), stage.clone(), asked.clone(), true));
+            let again = kit::secondary_slow("arrow.clockwise", &tr!("menu-reload"), move || {
+                read(t.clone(), stage.clone(), asked.clone(), true)
+            });
             again.set_halign(Align::Start);
             all.append(&again);
         } else {
@@ -90,7 +97,10 @@ pub fn view(t: &TaskState, s: &StageView) -> View {
         let one = col![8; wrap![kit::strong(&x.name), kit::pill(&x.tone, &x.status), x.exit_code.filter(|c| *c != 0).map(|c| kit::hint(&tr!("tasks-exit-code", code = c)))],
             (!x.detail.is_empty()).then(|| kit::hint(&x.detail).selectable())];
         if let Some(r) = &x.report {
-            let l = kit::hint(&tr!("tasks-report", getFileName = super::parts::file_name(r)));
+            let l = kit::hint(&tr!(
+                "tasks-report",
+                getFileName = super::parts::file_name(r)
+            ));
             kit::tip(&l, r);
             one.append(&l);
         }
@@ -129,19 +139,34 @@ fn known(x: &TestView) -> Command {
         return Command::new("", &[], 120);
     }
     let a = app();
-    let kept = a.state.borrow().tests.get(&x.name).map(|s| Command { program: s.program.clone(), args: s.args.clone(), timeout: s.timeout });
-    x.command.as_deref().and_then(Command::read).or(kept).unwrap_or_else(|| Command::suggested(&x.name, a.data().as_ref().map_or("", |d| d.repo())))
+    let kept = a.state.borrow().tests.get(&x.name).map(|s| Command {
+        program: s.program.clone(),
+        args: s.args.clone(),
+        timeout: s.timeout,
+    });
+    x.command
+        .as_deref()
+        .and_then(Command::read)
+        .or(kept)
+        .unwrap_or_else(|| Command::suggested(&x.name, a.data().as_ref().map_or("", |d| d.repo())))
 }
 fn form(t: &TaskState, s: &StageView, x: &TestView) -> View {
     let now = known(x);
-    let program = kit::entry(&command::program_name(&now.program), &tr!("tasks-for-example-python"));
+    let program = kit::entry(
+        &command::program_name(&now.program),
+        &tr!("tasks-for-example-python"),
+    );
     let args = kit::entry(&now.args_line(), &tr!("tasks-for-example-m-pytest"));
     let time = SpinButton::new(1.0, 86400.0, 30.0);
     time.set_value(now.timeout as f64);
     program.set_width_chars(14);
     args.set_width_chars(28);
     // Each field says which test it belongs to.
-    let fields = wrap![kit::field(&tr!("tasks-program"), &program), kit::field(&tr!("tasks-arguments"), &args), kit::field(&tr!("tasks-time-limit-in-seconds"), &time)];
+    let fields = wrap![
+        kit::field(&tr!("tasks-program"), &program),
+        kit::field(&tr!("tasks-arguments"), &args),
+        kit::field(&tr!("tasks-time-limit-in-seconds"), &time)
+    ];
     let name = |id: &str| tr!(id, name = x.name.as_str());
     program.set_name(&name("tasks-program-2"));
     args.set_name(&name("tasks-arguments-2"));
@@ -151,7 +176,12 @@ fn form(t: &TaskState, s: &StageView, x: &TestView) -> View {
     }
     let (own, stage, name) = (t.clone(), s.id.clone(), x.name.clone());
     let save = kit::secondary_slow("play.fill", &tr!("tasks-save-run"), move || {
-        let command = read_form(&now, &program.text(), &args.text(), time.value_as_int() as i64);
+        let command = read_form(
+            &now,
+            &program.text(),
+            &args.text(),
+            time.value_as_int() as i64,
+        );
         let (own, stage, name) = (own.clone(), stage.clone(), name.clone());
         async move {
             let command = match command {
@@ -166,13 +196,25 @@ fn form(t: &TaskState, s: &StageView, x: &TestView) -> View {
                 return false;
             }
             // Kept for the next task unless it carries something that must not be written down.
-            remember(&name, (!command.secret()).then(|| SavedTest { program: command.program.clone(), args: command.args.clone(), timeout: command.timeout }));
+            remember(
+                &name,
+                (!command.secret()).then(|| SavedTest {
+                    program: command.program.clone(),
+                    args: command.args.clone(),
+                    timeout: command.timeout,
+                }),
+            );
             true
         }
     });
     let again = x.has_command.then(|| {
         let (own, stage, name) = (t.clone(), s.id.clone(), x.name.clone());
-        kit::secondary_slow("arrow.clockwise", &tr!("tasks-run-again"), move || run(&own, json!({ "action": "runTest", "stage": stage, "name": name })))
+        kit::secondary_slow("arrow.clockwise", &tr!("tasks-run-again"), move || {
+            run(
+                &own,
+                json!({ "action": "runTest", "stage": stage, "name": name }),
+            )
+        })
     });
     col![8; fields, wrap![save, again]].upcast()
 }
@@ -182,11 +224,21 @@ fn read_form(now: &Command, program: &str, args: &str, timeout: i64) -> Result<C
         return Err(tr!("tasks-enter-program-s-name"));
     }
     // A program left as it was keeps the file it was found at, while that file is still there.
-    let kept = name == command::program_name(&now.program) && Path::new(&now.program).is_absolute() && Path::new(&now.program).is_file();
-    let program = if kept { now.program.clone() } else { command::find(name, app().data().as_ref().map_or("", |d| d.repo()))? };
+    let kept = name == command::program_name(&now.program)
+        && Path::new(&now.program).is_absolute()
+        && Path::new(&now.program).is_file();
+    let program = if kept {
+        now.program.clone()
+    } else {
+        command::find(name, app().data().as_ref().map_or("", |d| d.repo()))?
+    };
     let args = command::split(args).ok_or_else(|| tr!("tasks-arguments-have-unmatched-quote"))?;
     if args.len() > 512 || args.iter().any(|a| a.len() > 32767 || a.contains('\0')) {
         return Err(tr!("tasks-at-most-512-arguments"));
     }
-    Ok(Command { program, args, timeout: timeout.clamp(1, 86400) })
+    Ok(Command {
+        program,
+        args,
+        timeout: timeout.clamp(1, 86400),
+    })
 }

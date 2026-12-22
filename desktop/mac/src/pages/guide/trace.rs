@@ -6,11 +6,11 @@ use crate::engine;
 use crate::json::Take;
 use crate::model::map::MapData;
 use crate::tr::joined;
-use crate::ui::kit::self;
-use crate::{args, col, records, tr, wrap};
+use crate::ui::kit;
 use crate::ui::sheet::WeakDialog;
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{args, col, records, tr, wrap};
 use std::rc::Rc;
 
 /// What the engine reads at once.
@@ -26,15 +26,19 @@ pub fn view(d: &Rc<MapData>, over: &WeakDialog, back: impl Fn() + 'static) -> Vi
     input.view.set_name(&tr!("guide-trace-paste"));
     let results = col![8];
     let find = kit::primary_slow("magnifyingglass", &tr!("guide-trace-find"), {
-        let (d, over, input, results) = (d.clone(), over.clone(), input.clone(), results.downgrade());
+        let (d, over, input, results) =
+            (d.clone(), over.clone(), input.clone(), results.downgrade());
         move || {
-            let (d, over, input, results) = (d.clone(), over.clone(), input.clone(), results.clone());
+            let (d, over, input, results) =
+                (d.clone(), over.clone(), input.clone(), results.clone());
             async move {
                 let words = input.text();
                 input.view.set_editable(false);
                 let read = look(&d, words).await;
                 input.view.set_editable(true);
-                let Some(results) = results.upgrade().filter(|_| over.upgrade().is_some()) else { return false };
+                let Some(results) = results.upgrade().filter(|_| over.upgrade().is_some()) else {
+                    return false;
+                };
                 match read {
                     Ok(found) => {
                         input.set_text("");
@@ -62,14 +66,24 @@ pub fn view(d: &Rc<MapData>, over: &WeakDialog, back: impl Fn() + 'static) -> Vi
         }
     });
     col![10; kit::strong(&tr!("guide-trace-open")), kit::hint(&tr!("guide-trace-local")), &input,
-        wrap![find, kit::ghost("chevron.left", &tr!("guide-trace-back"), back)], results].upcast()
+        wrap![find, kit::ghost("chevron.left", &tr!("guide-trace-back"), back)], results]
+    .upcast()
 }
 async fn look(d: &Rc<MapData>, words: String) -> Result<TraceResult, Label> {
     if words.len() > MOST {
         return Err(kit::tone("warn", &tr!("guide-trace-long")));
     }
-    let raw = engine::run(&d.path, &args!["--repo", d.repo(), "locate-error"], Some(words)).await;
-    let read = raw.ok().and_then(|t| serde_json::from_str(&t).ok()).map(TraceResult::take).ok_or_else(|| kit::tone("warn", &tr!("guide-unavailable")))?;
+    let raw = engine::run(
+        &d.path,
+        &args!["--repo", d.repo(), "locate-error"],
+        Some(words),
+    )
+    .await;
+    let read = raw
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .map(TraceResult::take)
+        .ok_or_else(|| kit::tone("warn", &tr!("guide-unavailable")))?;
     if read.revision != d.doc.revision || app().data().is_none_or(|x| !Rc::ptr_eq(&x, d)) {
         return Err(kit::tone("warn", &tr!("guide-stale")));
     }
@@ -80,9 +94,21 @@ async fn look(d: &Rc<MapData>, words: String) -> Result<TraceResult, Label> {
 }
 fn fill(b: &Stack, d: &Rc<MapData>, found: TraceResult, over: &WeakDialog) {
     b.append(&kit::hint(&tr!("guide-trace-note")));
-    let frames = found.locations.iter().map(|x| format!("File \"{}\", line {}", x.file, x.line)).collect::<Vec<_>>().join("\n");
-    let words = format!("{} · {} {}", tr!("signals-title"), tr!("signals-noise"), found.external);
-    let to = kit::ghost("chevron.right", &words, move || crate::pages::signals::find(frames.clone()));
+    let frames = found
+        .locations
+        .iter()
+        .map(|x| format!("File \"{}\", line {}", x.file, x.line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let words = format!(
+        "{} · {} {}",
+        tr!("signals-title"),
+        tr!("signals-noise"),
+        found.external
+    );
+    let to = kit::ghost("chevron.right", &words, move || {
+        crate::pages::signals::find(frames.clone())
+    });
     to.set_halign(Align::Start);
     b.append(&to);
     if found.truncated {
@@ -91,7 +117,11 @@ fn fill(b: &Stack, d: &Rc<MapData>, found: TraceResult, over: &WeakDialog) {
     for at in &found.locations {
         let path = format!("{} · {}", at.file, at.line);
         if at.state != "found" {
-            let why = tr!(if at.state == "outOfRange" { "guide-trace-range" } else { "guide-trace-unavailable" });
+            let why = tr!(if at.state == "outOfRange" {
+                "guide-trace-range"
+            } else {
+                "guide-trace-unavailable"
+            });
             b.append(&col![2; kit::strong(&path), kit::tone("warn", &why)]);
             continue;
         }
@@ -100,9 +130,18 @@ fn fill(b: &Stack, d: &Rc<MapData>, found: TraceResult, over: &WeakDialog) {
         let related = (!at.steps.is_empty()).then(|| {
             let names = at.steps.iter().map(|id| {
                 let title = d.title(id);
-                if title == *id { title } else { format!("{title} ({id})") }
+                if title == *id {
+                    title
+                } else {
+                    format!("{title} ({id})")
+                }
             });
-            let words = format!("{} · {}{}", tr!("guide-trace-steps"), joined(names), if at.more_steps { "…" } else { "" });
+            let words = format!(
+                "{} · {}{}",
+                tr!("guide-trace-steps"),
+                joined(names),
+                if at.more_steps { "…" } else { "" }
+            );
             let l = kit::hint(&words);
             l.set_lines(2);
             l.set_cut(true);

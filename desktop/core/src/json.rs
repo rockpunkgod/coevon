@@ -39,7 +39,10 @@ impl Take for bool {
 }
 impl Take for f64 {
     fn take(value: Value) -> Self {
-        value.as_f64().or_else(|| value.as_str()?.parse().ok()).unwrap_or(0.0)
+        value
+            .as_f64()
+            .or_else(|| value.as_str()?.parse().ok())
+            .unwrap_or(0.0)
     }
 }
 macro_rules! whole {
@@ -56,7 +59,11 @@ whole!(i32, i64, u64, usize);
 
 impl<T: Take> Take for Option<T> {
     fn take(value: Value) -> Self {
-        if value.is_null() { None } else { Some(T::take(value)) }
+        if value.is_null() {
+            None
+        } else {
+            Some(T::take(value))
+        }
     }
 }
 impl<T: Take> Take for Vec<T> {
@@ -98,7 +105,10 @@ pub fn field(fields: &mut serde_json::Map<String, Value>, name: &str) -> Value {
             camel.push(c);
         }
     }
-    fields.get_mut(&camel).map(Value::take).unwrap_or(Value::Null)
+    fields
+        .get_mut(&camel)
+        .map(Value::take)
+        .unwrap_or(Value::Null)
 }
 
 /// Structs read from JSON. A field ending in `_` is named without it there, for Rust's own words.

@@ -20,7 +20,9 @@ use std::rc::Rc;
 
 pub fn summary(g: &Rc<Guide>, chosen: &BTreeSet<usize>, scope: Scope) -> Vec<Item> {
     let (g, chosen) = (g.clone(), chosen.clone());
-    vec![item("plan", version!(Rc::as_ptr(&g), chosen), move || view(&g, &chosen, &scope))]
+    vec![item("plan", version!(Rc::as_ptr(&g), chosen), move || {
+        view(&g, &chosen, &scope)
+    })]
 }
 fn files(words: &str, all: &[String]) -> gtk::Expander {
     let all = all.join("\n");
@@ -34,24 +36,44 @@ fn view(g: &Guide, chosen: &BTreeSet<usize>, scope: &Scope) -> gtk::Widget {
         b.append(&kit::hint(&tr!("guide-locked")));
     } else {
         let words = if chosen.len() <= 3 {
-            tr!(if held { "guide-picked" } else { "guide-allowed" }, names = names(&mut chosen.iter().copied()))
+            tr!(
+                if held {
+                    "guide-picked"
+                } else {
+                    "guide-allowed"
+                },
+                names = names(&mut chosen.iter().copied())
+            )
         } else {
             tr!("guide-allowed-count", count = chosen.len())
         };
         b.append(&kit::tone(if held { "warn" } else { "success" }, &words));
         if !scope.shared.is_empty() {
-            b.append(&kit::tone("warn", &tr!("guide-stays-locked", names = names(&mut scope.locked_by.iter().copied()))));
+            b.append(&kit::tone(
+                "warn",
+                &tr!(
+                    "guide-stays-locked",
+                    names = names(&mut scope.locked_by.iter().copied())
+                ),
+            ));
             b.append(&files(&tr!("guide-locked-files"), &scope.shared));
         }
         let affected = g.affected(chosen);
         let partial = chosen.iter().any(|&i| g.doc.groups[i].affected_limited);
         if !affected.is_empty() {
-            b.append(&kit::hint(&tr!("guide-check", names = names(&mut affected.iter().copied().take(3)))));
+            b.append(&kit::hint(&tr!(
+                "guide-check",
+                names = names(&mut affected.iter().copied().take(3))
+            )));
         } else if !partial {
             b.append(&kit::hint(&tr!("guide-no-links")));
         }
         if affected.len() > 3 {
-            let all = kit::ghost("view-reveal-symbolic", &tr!("guide-affected-all", count = affected.len()), || app().pages().guide.choose(Show::Impact));
+            let all = kit::ghost(
+                "view-reveal-symbolic",
+                &tr!("guide-affected-all", count = affected.len()),
+                || app().pages().guide.choose(Show::Impact),
+            );
             all.set_halign(Align::Start);
             b.append(&all);
         }
@@ -59,15 +81,26 @@ fn view(g: &Guide, chosen: &BTreeSet<usize>, scope: &Scope) -> gtk::Widget {
             b.append(&kit::tone("warn", &tr!("guide-impact-limited")));
         }
         let mut pairs: Vec<(usize, usize)> = Vec::new();
-        for e in g.doc.links.iter().filter(|e| e.from != e.to && !matches!(e.kind.as_str(), "mount" | "reexport")) {
-            if (chosen.contains(&e.from) || chosen.contains(&e.to)) && !pairs.contains(&(e.from, e.to)) && pairs.len() < 2 {
+        for e in g
+            .doc
+            .links
+            .iter()
+            .filter(|e| e.from != e.to && !matches!(e.kind.as_str(), "mount" | "reexport"))
+        {
+            if (chosen.contains(&e.from) || chosen.contains(&e.to))
+                && !pairs.contains(&(e.from, e.to))
+                && pairs.len() < 2
+            {
                 pairs.push((e.from, e.to));
             }
         }
         for (from, to) in pairs {
             b.append(&kit::hint(&format!("{}  →  {}", g.name(from), g.name(to))));
         }
-        b.append(&files(&tr!("guide-file-count", count = scope.files.len()), &scope.files));
+        b.append(&files(
+            &tr!("guide-file-count", count = scope.files.len()),
+            &scope.files,
+        ));
         if held {
             b.append(&kit::tone("danger", &tr!("guide-shared-only")));
         }
@@ -79,12 +112,23 @@ fn view(g: &Guide, chosen: &BTreeSet<usize>, scope: &Scope) -> gtk::Widget {
         clear.set_halign(Align::Start);
         b.append(&clear);
     }
-    let (errors, review) = g.doc.diagnostics.as_ref().map_or((0, 0), |r| (r.errors, r.review));
+    let (errors, review) = g
+        .doc
+        .diagnostics
+        .as_ref()
+        .map_or((0, 0), |r| (r.errors, r.review));
     let c = &g.doc.coverage;
     if errors + review > 0 {
-        b.append(&kit::tone(if errors > 0 { "danger" } else { "warn" }, &tr!("guide-diag-issues", errors = errors, review = review)));
+        b.append(&kit::tone(
+            if errors > 0 { "danger" } else { "warn" },
+            &tr!("guide-diag-issues", errors = errors, review = review),
+        ));
     } else if c.skipped > 0 || c.unmatched > 0 {
-        b.append(&kit::hint(&tr!("guide-incomplete", skipped = c.skipped, unmatched = c.unmatched)));
+        b.append(&kit::hint(&tr!(
+            "guide-incomplete",
+            skipped = c.skipped,
+            unmatched = c.unmatched
+        )));
     }
     if c.limited {
         b.append(&kit::hint(&tr!("guide-limited")));
@@ -98,16 +142,27 @@ async fn enable_trial(d: &Rc<MapData>) -> bool {
     if a.strict() {
         return true;
     }
-    if !a.confirm(&tr!("guide-enable"), &tr!("guide-enable-note"), &tr!("guide-enable")).await {
+    if !a
+        .confirm(
+            &tr!("guide-enable"),
+            &tr!("guide-enable-note"),
+            &tr!("guide-enable"),
+        )
+        .await
+    {
         return false;
     }
     let same = a.data().is_some_and(|x| Rc::ptr_eq(&x, d)) && bound(d).is_some();
-    same && a.ask("setExtension", json!({ "name": "strict", "on": true })).await
+    same && a
+        .ask("setExtension", json!({ "name": "strict", "on": true }))
+        .await
 }
 pub async fn start_trial() -> bool {
     let a = app();
     let page: &GuidePage = &a.pages().guide;
-    let (Some(d), Some(g)) = (a.data(), a.guide()) else { return false };
+    let (Some(d), Some(g)) = (a.data(), a.guide()) else {
+        return false;
+    };
     let chosen = page.chosen.borrow().clone();
     if bound(&d).is_none() || chosen.is_empty() {
         return false;
@@ -122,7 +177,10 @@ pub async fn start_trial() -> bool {
     if !scope.blocked.is_empty() || note.is_empty() {
         return false;
     }
-    let groups: Vec<&str> = chosen.iter().map(|&i| g.doc.groups[i].id.as_str()).collect();
+    let groups: Vec<&str> = chosen
+        .iter()
+        .map(|&i| g.doc.groups[i].id.as_str())
+        .collect();
     if !enable_trial(&d).await || !still(&d, &g) {
         return false;
     }
@@ -139,18 +197,32 @@ pub async fn start_trial() -> bool {
 
 pub async fn undo() -> bool {
     let a = app();
-    let Some(d) = a.data().filter(|d| bound(d).is_some()) else { return false };
+    let Some(d) = a.data().filter(|d| bound(d).is_some()) else {
+        return false;
+    };
     let all = undoable();
     if all.is_empty() || !enable_trial(&d).await {
         return false;
     }
     let target = if all.len() > 1 {
-        let options: Vec<(String, String)> = all.iter().map(|t| (t.id.clone(), format!("{} · {}", task_name(&t.id), t.id))).collect();
+        let options: Vec<(String, String)> = all
+            .iter()
+            .map(|t| (t.id.clone(), format!("{} · {}", task_name(&t.id), t.id)))
+            .collect();
         let pick = Rc::new(RefCell::new(all[0].id.clone()));
         let own = pick.clone();
         let choice = kit::choice(&options, &all[0].id, move |v| *own.borrow_mut() = v);
         let fields = col![10; choice, kit::hint(&tr!("guide-undo-tip"))];
-        if !a.form(&tr!("guide-undo-pick"), "", Some(fields.upcast_ref()), &tr!("guide-undo-preview"), false).await {
+        if !a
+            .form(
+                &tr!("guide-undo-pick"),
+                "",
+                Some(fields.upcast_ref()),
+                &tr!("guide-undo-preview"),
+                false,
+            )
+            .await
+        {
             return false;
         }
         let id = pick.borrow().clone();
@@ -160,7 +232,12 @@ pub async fn undo() -> bool {
     };
     let Some(t) = target else { return false };
     let here = || a.data().is_some_and(|x| Rc::ptr_eq(&x, &d));
-    if !here() || bound(&d).is_none() || !undoable().iter().any(|c| c.id == t.id && c.attempt == t.attempt) {
+    if !here()
+        || bound(&d).is_none()
+        || !undoable()
+            .iter()
+            .any(|c| c.id == t.id && c.attempt == t.attempt)
+    {
         return false;
     }
     if !a.ask("openTask", json!({ "id": t.id })).await || !here() {
@@ -174,47 +251,99 @@ pub async fn undo() -> bool {
 pub async fn explain(requested: Vec<usize>) -> bool {
     let a = app();
     let page: &GuidePage = &a.pages().guide;
-    let (Some(d), Some(g)) = (a.data(), a.guide()) else { return false };
+    let (Some(d), Some(g)) = (a.data(), a.guide()) else {
+        return false;
+    };
     if bound(&d).is_none() {
         return false;
     }
-    let mut topics = if requested.is_empty() { page.chosen.borrow().iter().copied().collect() } else { requested };
+    let mut topics = if requested.is_empty() {
+        page.chosen.borrow().iter().copied().collect()
+    } else {
+        requested
+    };
     if topics.is_empty() {
-        let options: Vec<(String, String)> = (0..g.doc.groups.len()).filter(|&i| !g.doc.groups[i].ids.is_empty()).map(|i| (i.to_string(), g.name(i))).collect();
-        let Some(first) = options.first().map(|o| o.0.clone()) else { return false };
+        let options: Vec<(String, String)> = (0..g.doc.groups.len())
+            .filter(|&i| !g.doc.groups[i].ids.is_empty())
+            .map(|i| (i.to_string(), g.name(i)))
+            .collect();
+        let Some(first) = options.first().map(|o| o.0.clone()) else {
+            return false;
+        };
         let pick = Rc::new(RefCell::new(first.clone()));
         let own = pick.clone();
         let choice = kit::choice(&options, &first, move |v| *own.borrow_mut() = v);
         let fields = col![12; kit::field(&tr!("guide-explain-which"), &choice), kit::hint(&tr!("guide-explain-tip"))];
-        if !a.form(&tr!("guide-explain"), "", Some(fields.upcast_ref()), &tr!("guide-draft"), true).await || !still(&d, &g) || bound(&d).is_none() {
+        if !a
+            .form(
+                &tr!("guide-explain"),
+                "",
+                Some(fields.upcast_ref()),
+                &tr!("guide-draft"),
+                true,
+            )
+            .await
+            || !still(&d, &g)
+            || bound(&d).is_none()
+        {
             return false;
         }
         topics.extend(pick.borrow().parse::<usize>());
     }
     let chat = a.host.get::<ChatState>("chat");
-    let busy = chat.is_none_or(|c| c.live.is_some() || c.feedback_to.is_some() || !c.files.is_empty() || !c.draft.is_empty());
+    let busy = chat.is_none_or(|c| {
+        c.live.is_some() || c.feedback_to.is_some() || !c.files.is_empty() || !c.draft.is_empty()
+    });
     if busy || a.pages().chat.has_draft() {
         a.open_chat(None);
         a.message(&tr!("guide-keep-draft"), false);
         return false;
     }
-    let ids: HashSet<String> = topics.iter().flat_map(|&i| g.doc.groups[i].ids.iter().cloned()).collect();
+    let ids: HashSet<String> = topics
+        .iter()
+        .flat_map(|&i| g.doc.groups[i].ids.iter().cloned())
+        .collect();
     if ids.is_empty() {
         return false;
     }
     a.select(d.sort_ids(&ids), None);
     a.ask_about("Ask").await;
     let ready = a.host.get::<ChatState>("chat").is_some_and(|c| {
-        c.mode == "Ask" && c.live.is_none() && c.draft.is_empty() && c.files.is_empty() && c.steps.iter().cloned().collect::<HashSet<_>>() == ids
+        c.mode == "Ask"
+            && c.live.is_none()
+            && c.draft.is_empty()
+            && c.files.is_empty()
+            && c.steps.iter().cloned().collect::<HashSet<_>>() == ids
     });
     if !ready || !still(&d, &g) || a.pages().chat.has_draft() {
         return false;
     }
-    let mut lines = vec![tr!("guide-prompt", names = joined(topics.iter().map(|&i| g.name(i))))];
-    lines.extend(topics.iter().flat_map(|&i| &g.doc.groups[i].routes).take(8).map(|r| format!("{}:{}  {}", r.file, r.line, r.label())));
-    lines.extend(g.doc.links.iter().filter(|l| topics.contains(&l.from) || topics.contains(&l.to)).take(12).map(|l| {
-        let at = if l.line > 0 { format!(" ({}:{})", l.file, l.line) } else { String::new() };
-        format!("{} → {} {}{at}", g.name(l.from), g.name(l.to), l.label)
-    }));
-    a.ask("chatDraft", json!({ "text": lines.join("\n") })).await
+    let mut lines = vec![tr!(
+        "guide-prompt",
+        names = joined(topics.iter().map(|&i| g.name(i)))
+    )];
+    lines.extend(
+        topics
+            .iter()
+            .flat_map(|&i| &g.doc.groups[i].routes)
+            .take(8)
+            .map(|r| format!("{}:{}  {}", r.file, r.line, r.label())),
+    );
+    lines.extend(
+        g.doc
+            .links
+            .iter()
+            .filter(|l| topics.contains(&l.from) || topics.contains(&l.to))
+            .take(12)
+            .map(|l| {
+                let at = if l.line > 0 {
+                    format!(" ({}:{})", l.file, l.line)
+                } else {
+                    String::new()
+                };
+                format!("{} → {} {}{at}", g.name(l.from), g.name(l.to), l.label)
+            }),
+    );
+    a.ask("chatDraft", json!({ "text": lines.join("\n") }))
+        .await
 }

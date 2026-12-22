@@ -16,9 +16,9 @@ use crate::model::map::MapData;
 use crate::model::same_path;
 use crate::ui::keyed::{Item, Keyed, item};
 use crate::ui::kit::{self, LabelExt, go};
-use crate::{col, row, tr, version, wrap};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, tr, version, wrap};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
@@ -68,7 +68,12 @@ pub struct GuidePage {
 /// The project the background service has open, when it is this very map.
 fn bound(d: &MapData) -> Option<ProjectState> {
     let a = app();
-    a.project().filter(|p| a.host.connected() && same_path(&d.path, &p.map) && same_path(d.repo(), &p.repo) && d.doc.revision == p.revision)
+    a.project().filter(|p| {
+        a.host.connected()
+            && same_path(&d.path, &p.map)
+            && same_path(d.repo(), &p.repo)
+            && d.doc.revision == p.revision
+    })
 }
 /// Still the map and the guide a question was asked about.
 fn still(d: &Rc<MapData>, g: &Rc<Guide>) -> bool {
@@ -77,13 +82,20 @@ fn still(d: &Rc<MapData>, g: &Rc<Guide>) -> bool {
 }
 fn undoable() -> Vec<TaskCard> {
     let tasks = app().host.get::<TasksState>("tasks").unwrap_or_default();
-    tasks.cards.into_iter().filter(|t| t.can_undo && t.attempt.is_some()).collect()
+    tasks
+        .cards
+        .into_iter()
+        .filter(|t| t.can_undo && t.attempt.is_some())
+        .collect()
 }
 fn review_open() -> bool {
     app().host.get::<ReviewState>("review").is_some()
 }
 fn preparing() -> bool {
-    app().host.get::<TodoState>("todos").is_some_and(|t| t.preparing)
+    app()
+        .host
+        .get::<TodoState>("todos")
+        .is_some_and(|t| t.preparing)
 }
 
 impl GuidePage {
@@ -103,7 +115,9 @@ impl GuidePage {
         goal.on_change(move |_| own(GuidePage::show_actions)());
         let (goal_label, note) = (kit::hint(""), kit::hint(""));
         let summary = Keyed::new(12);
-        let side = kit::card(&col![14; &summary.root, col![4; &goal_label, &goal], wrap![&try_it, &undo], &note, &explain]);
+        let side = kit::card(
+            &col![14; &summary.root, col![4; &goal_label, &goal], wrap![&try_it, &undo], &note, &explain],
+        );
 
         let cards = Keyed::new(12);
         // As wide as the cards, and told when that changes.
@@ -124,9 +138,29 @@ impl GuidePage {
         status.root.set_halign(Align::Center);
         status.root.set_vexpand(true);
         GuidePage {
-            root: col![0; &head.root, &status.root, body.clone()].upcast(), head, cards, status, summary, both: body.upcast(), scroll, goal, goal_label, try_it, undo,
-            explain, note, chosen: Default::default(), show: Default::default(), query: Default::default(), shown: Cell::new(SOME), columns: Cell::new(1),
-            added: Default::default(), seen: Cell::new(std::ptr::null()), reading: Default::default(), failed: Default::default(), diagnose: Default::default(),
+            root: col![0; &head.root, &status.root, body.clone()].upcast(),
+            head,
+            cards,
+            status,
+            summary,
+            both: body.upcast(),
+            scroll,
+            goal,
+            goal_label,
+            try_it,
+            undo,
+            explain,
+            note,
+            chosen: Default::default(),
+            show: Default::default(),
+            query: Default::default(),
+            shown: Cell::new(SOME),
+            columns: Cell::new(1),
+            added: Default::default(),
+            seen: Cell::new(std::ptr::null()),
+            reading: Default::default(),
+            failed: Default::default(),
+            diagnose: Default::default(),
         }
     }
 
@@ -162,13 +196,23 @@ impl GuidePage {
     pub fn opened(&self) {
         let a = app();
         let Some(d) = a.data() else { return };
-        let tried = self.failed.borrow().as_ref().is_some_and(|f| f.0 == d.serial);
+        let tried = self
+            .failed
+            .borrow()
+            .as_ref()
+            .is_some_and(|f| f.0 == d.serial);
         if d.features.borrow().is_some() || self.reading.get() == d.serial || tried {
             return;
         }
         self.reading.set(d.serial);
         go(async move {
-            let read = engine::guide(&d).await.and_then(|g| if g.doc.revision == d.doc.revision { Ok(g) } else { Err(tr!("guide-stale")) });
+            let read = engine::guide(&d).await.and_then(|g| {
+                if g.doc.revision == d.doc.revision {
+                    Ok(g)
+                } else {
+                    Err(tr!("guide-stale"))
+                }
+            });
             let a = app();
             let own = &a.pages().guide;
             if own.reading.get() == d.serial {
@@ -223,8 +267,16 @@ impl GuidePage {
             self.both.set_visible(false);
             self.head.clear();
             self.status.root.set_visible(true);
-            let failed = self.failed.borrow().as_ref().filter(|f| f.0 == d.serial).map(|f| f.1.clone());
-            self.status.show(vec![item("status", version!(failed), move || reading(failed))]);
+            let failed = self
+                .failed
+                .borrow()
+                .as_ref()
+                .filter(|f| f.0 == d.serial)
+                .map(|f| f.1.clone());
+            self.status
+                .show(vec![item("status", version!(failed), move || {
+                    reading(failed)
+                })]);
             return;
         };
         self.status.root.set_visible(false);
@@ -232,7 +284,11 @@ impl GuidePage {
         let chosen = self.chosen.borrow().clone();
         let scope = g.scope(&chosen);
         let order = self.order(&d, &g, &chosen, &query);
-        self.head.show(vec![self.top(&g, order.len(), !chosen.is_empty() || !query.is_empty())]);
+        self.head.show(vec![self.top(
+            &g,
+            order.len(),
+            !chosen.is_empty() || !query.is_empty(),
+        )]);
         self.show_cards(&d, &g, &chosen, &scope, order);
         self.summary.show(plan::summary(&g, &chosen, scope));
         self.show_actions();
@@ -242,45 +298,95 @@ impl GuidePage {
         let (d, g) = (a.data(), a.guide());
         let ready = d.is_some_and(|d| bound(&d).is_some());
         let chosen = self.chosen.borrow();
-        self.explain.set_sensitive(ready && g.as_ref().is_some_and(|g| g.doc.groups.iter().any(|x| !x.ids.is_empty())));
+        self.explain.set_sensitive(
+            ready
+                && g.as_ref()
+                    .is_some_and(|g| g.doc.groups.iter().any(|x| !x.ids.is_empty())),
+        );
         let free = g.is_some_and(|g| !chosen.is_empty() && g.scope(&chosen).blocked.is_empty());
-        self.try_it.set_sensitive(ready && free && !self.goal.text().trim().is_empty() && !preparing());
+        self.try_it
+            .set_sensitive(ready && free && !self.goal.text().trim().is_empty() && !preparing());
         let can = ready && !undoable().is_empty();
         self.undo.set_sensitive(can);
-        kit::tip(&self.undo, &tr!(if can { "guide-undo-tip" } else { "guide-nothing" }));
+        kit::tip(
+            &self.undo,
+            &tr!(if can {
+                "guide-undo-tip"
+            } else {
+                "guide-nothing"
+            }),
+        );
     }
 
     /// How much there is, what can be done with all of it, and which parts are shown.
     fn top(&self, g: &Rc<Guide>, count: usize, busy: bool) -> Item {
         let issues = g.doc.diagnostics.as_ref().map(|r| r.errors + r.review);
         let many = g.doc.groups.len() > SOME;
-        let (pages, api) = (many && g.doc.groups.iter().any(|x| !x.page().is_empty()), many && g.doc.groups.iter().any(|x| x.is_api()));
+        let (pages, api) = (
+            many && g.doc.groups.iter().any(|x| !x.page().is_empty()),
+            many && g.doc.groups.iter().any(|x| x.is_api()),
+        );
         let (show, some) = (self.show.get(), !self.chosen.borrow().is_empty());
-        item("head", version!(issues, many, pages, api, show, some, count, busy), move || {
-            let l = kit::hint(&tr!("guide-count", count = count));
-            l.set_valign(Align::Center);
-            let check = issues.map(|n| {
-                let more = if n > 0 { format!(" · {n}") } else { String::new() };
-                kit::secondary("checkmark.seal", &(tr!("guide-diagnose") + &more), diagnostics::show)
-            });
-            let find = kit::ghost("magnifyingglass", &tr!("signals-title"), || crate::pages::signals::show(false));
-            let editors = kit::secondary_slow("point.3.filled.connected.trianglepath.dotted", &tr!("guide-connect"), editors::open);
-            let map = kit::ghost("point.3.connected.trianglepath.dotted", &tr!("guide-inspect-map"), || app().go_to("graph"));
-            let filters = (many || busy).then(|| {
-                let all = [(true, Show::All, "guide-filter-all"), (pages, Show::Pages, "guide-filter-pages"), (api, Show::Api, "guide-filter-api"),
-                    (true, Show::Selected, "guide-filter-selected"), (true, Show::Impact, "guide-filter-impact")];
-                let all: Vec<ToggleButton> = all.into_iter().filter(|o| o.0).map(|(_, to, words)| {
-                    let b = ToggleButton::with_label(&tr!(words));
-                    b.add_class("pill-tag");
-                    b.set_active(to == show);
-                    b.set_sensitive(some || !matches!(to, Show::Selected | Show::Impact));
-                    b.connect_clicked(move |_| app().pages().guide.choose(to));
-                    b
-                }).collect();
-                wrap![all]
-            });
-            kit::page_head(WIDTH, &col![10; kit::hint(&tr!("guide-intro")), wrap![check, find, editors, map, l], filters], None)
-        })
+        item(
+            "head",
+            version!(issues, many, pages, api, show, some, count, busy),
+            move || {
+                let l = kit::hint(&tr!("guide-count", count = count));
+                l.set_valign(Align::Center);
+                let check = issues.map(|n| {
+                    let more = if n > 0 {
+                        format!(" · {n}")
+                    } else {
+                        String::new()
+                    };
+                    kit::secondary(
+                        "checkmark.seal",
+                        &(tr!("guide-diagnose") + &more),
+                        diagnostics::show,
+                    )
+                });
+                let find = kit::ghost("magnifyingglass", &tr!("signals-title"), || {
+                    crate::pages::signals::show(false)
+                });
+                let editors = kit::secondary_slow(
+                    "point.3.filled.connected.trianglepath.dotted",
+                    &tr!("guide-connect"),
+                    editors::open,
+                );
+                let map = kit::ghost(
+                    "point.3.connected.trianglepath.dotted",
+                    &tr!("guide-inspect-map"),
+                    || app().go_to("graph"),
+                );
+                let filters = (many || busy).then(|| {
+                    let all = [
+                        (true, Show::All, "guide-filter-all"),
+                        (pages, Show::Pages, "guide-filter-pages"),
+                        (api, Show::Api, "guide-filter-api"),
+                        (true, Show::Selected, "guide-filter-selected"),
+                        (true, Show::Impact, "guide-filter-impact"),
+                    ];
+                    let all: Vec<ToggleButton> = all
+                        .into_iter()
+                        .filter(|o| o.0)
+                        .map(|(_, to, words)| {
+                            let b = ToggleButton::with_label(&tr!(words));
+                            b.add_class("pill-tag");
+                            b.set_active(to == show);
+                            b.set_sensitive(some || !matches!(to, Show::Selected | Show::Impact));
+                            b.connect_clicked(move |_| app().pages().guide.choose(to));
+                            b
+                        })
+                        .collect();
+                    wrap![all]
+                });
+                kit::page_head(
+                    WIDTH,
+                    &col![10; kit::hint(&tr!("guide-intro")), wrap![check, find, editors, map, l], filters],
+                    None,
+                )
+            },
+        )
     }
     fn choose(&self, to: Show) {
         self.show.set(to);
@@ -296,7 +402,11 @@ impl GuidePage {
     fn toggle(&self, i: usize, on: bool) {
         let none = {
             let mut c = self.chosen.borrow_mut();
-            if on { c.insert(i) } else { c.remove(&i) };
+            if on {
+                c.insert(i)
+            } else {
+                c.remove(&i)
+            };
             c.is_empty()
         };
         if none && matches!(self.show.get(), Show::Selected | Show::Impact) {
@@ -312,36 +422,79 @@ impl GuidePage {
         let hit = |s: &str| s.to_lowercase().contains(&q);
         let subset: Vec<usize> = match self.show.get() {
             Show::All => (0..groups.len()).collect(),
-            Show::Pages => (0..groups.len()).filter(|&i| !groups[i].page().is_empty()).collect(),
+            Show::Pages => (0..groups.len())
+                .filter(|&i| !groups[i].page().is_empty())
+                .collect(),
             Show::Api => (0..groups.len()).filter(|&i| groups[i].is_api()).collect(),
             Show::Selected => chosen.iter().copied().collect(),
             Show::Impact => chosen.iter().copied().chain(g.affected(chosen)).collect(),
         };
-        let visible: HashSet<usize> = subset.into_iter().filter(|&i| {
-            let x = &groups[i];
-            q.is_empty() || hit(&x.name) || hit(&g.name(i)) || x.routes.iter().any(|r| hit(&r.label())) || x.read_only_file.as_deref().is_some_and(hit)
-                || x.files.iter().any(|f| hit(f)) || x.ids.iter().any(|id| hit(id) || hit(&d.title(id)))
-        }).collect();
+        let visible: HashSet<usize> = subset
+            .into_iter()
+            .filter(|&i| {
+                let x = &groups[i];
+                q.is_empty()
+                    || hit(&x.name)
+                    || hit(&g.name(i))
+                    || x.routes.iter().any(|r| hit(&r.label()))
+                    || x.read_only_file.as_deref().is_some_and(hit)
+                    || x.files.iter().any(|f| hit(f))
+                    || x.ids.iter().any(|id| hit(id) || hit(&d.title(id)))
+            })
+            .collect();
         let mut order = g.diagram(&visible);
-        if let Some(at) = self.added.borrow().as_ref().and_then(|f| order.iter().position(|&i| groups[i].files.contains(f))) {
+        if let Some(at) = self
+            .added
+            .borrow()
+            .as_ref()
+            .and_then(|f| order.iter().position(|&i| groups[i].files.contains(f)))
+        {
             let first = order.remove(at);
             order.insert(0, first);
         }
         order
     }
-    fn show_cards(&self, d: &Rc<MapData>, g: &Rc<Guide>, chosen: &BTreeSet<usize>, scope: &Scope, order: Vec<usize>) {
+    fn show_cards(
+        &self,
+        d: &Rc<MapData>,
+        g: &Rc<Guide>,
+        chosen: &BTreeSet<usize>,
+        scope: &Scope,
+        order: Vec<usize>,
+    ) {
         let across = self.columns.get();
-        let context: Option<Rc<HashSet<usize>>> = (self.show.get() == Show::Impact).then(|| Rc::new(order.iter().copied().collect()));
+        let context: Option<Rc<HashSet<usize>>> =
+            (self.show.get() == Show::Impact).then(|| Rc::new(order.iter().copied().collect()));
         let shown = self.shown.get().next_multiple_of(across);
-        let mut out: Vec<Item> = order.iter().take(shown).copied().collect::<Vec<_>>().chunks(across).enumerate().map(|(n, ids)| {
-            let state: Vec<(usize, bool, bool)> = ids.iter().map(|i| (*i, chosen.contains(i), scope.blocked.contains(i))).collect();
-            let (d, g, context) = (d.clone(), g.clone(), context.clone());
-            let seen = version!(Rc::as_ptr(&g), state, across, context.as_ref().map(|c| c.len()));
-            item(format!("row {n}"), seen, move || cards::line(&d, &g, &state, across, context.as_deref()))
-        }).collect();
+        let mut out: Vec<Item> = order
+            .iter()
+            .take(shown)
+            .copied()
+            .collect::<Vec<_>>()
+            .chunks(across)
+            .enumerate()
+            .map(|(n, ids)| {
+                let state: Vec<(usize, bool, bool)> = ids
+                    .iter()
+                    .map(|i| (*i, chosen.contains(i), scope.blocked.contains(i)))
+                    .collect();
+                let (d, g, context) = (d.clone(), g.clone(), context.clone());
+                let seen = version!(
+                    Rc::as_ptr(&g),
+                    state,
+                    across,
+                    context.as_ref().map(|c| c.len())
+                );
+                item(format!("row {n}"), seen, move || {
+                    cards::line(&d, &g, &state, across, context.as_deref())
+                })
+            })
+            .collect();
         let more = order.len().saturating_sub(shown);
         if order.is_empty() {
-            out.push(item("none", version!(), || kit::hint(&tr!("guide-empty")).upcast()));
+            out.push(item("none", version!(), || {
+                kit::hint(&tr!("guide-empty")).upcast()
+            }));
         } else if more > 0 {
             out.push(item("more", version!(more), move || {
                 let b = kit::ghost("chevron.down", &tr!("guide-more", count = more), || {
@@ -366,8 +519,12 @@ fn reading(failed: Option<String>) -> View {
             row![10; s, kit::hint(&tr!("guide-reading"))].upcast()
         }
         Some(why) => {
-            let more = kit::disclosure(&tr!("guide-details"), move || kit::mono(&why).selectable().upcast());
-            let again = kit::secondary("arrow.clockwise", &tr!("guide-retry"), || app().pages().guide.again());
+            let more = kit::disclosure(&tr!("guide-details"), move || {
+                kit::mono(&why).selectable().upcast()
+            });
+            let again = kit::secondary("arrow.clockwise", &tr!("guide-retry"), || {
+                app().pages().guide.again()
+            });
             again.set_halign(Align::Start);
             col![10; kit::hint(&tr!("guide-unavailable")), more, again].upcast()
         }

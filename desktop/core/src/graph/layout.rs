@@ -114,13 +114,20 @@ fn col_left(c: usize) -> f64 {
     MARGIN + c as f64 * (CARD_W + GAP)
 }
 fn stage_key(d: &MapData, id: &str) -> String {
-    if d.stage(id).is_some() { id.into() } else { d.stage_of(id).map_or(id.into(), |s| s.id.clone()) }
+    if d.stage(id).is_some() {
+        id.into()
+    } else {
+        d.stage_of(id).map_or(id.into(), |s| s.id.clone())
+    }
 }
 /// Corners only: points that repeat the one before are left out.
 fn ortho(points: &[Pt]) -> Vec<Pt> {
     let mut out: Vec<Pt> = Vec::new();
     for &p in points {
-        if out.last().is_none_or(|l| (l.x - p.x).abs() > 0.1 || (l.y - p.y).abs() > 0.1) {
+        if out
+            .last()
+            .is_none_or(|l| (l.x - p.x).abs() > 0.1 || (l.y - p.y).abs() > 0.1)
+        {
             out.push(p);
         }
     }
@@ -135,12 +142,17 @@ pub fn short_name(m: &Module) -> String {
         }
     }
     let parts: Vec<&str> = name.split_whitespace().collect();
-    let Some(&first) = parts.first() else { return m.id.clone() };
+    let Some(&first) = parts.first() else {
+        return m.id.clone();
+    };
     let latin = |p: &&&str| p.is_ascii() && p.chars().any(|c| c.is_ascii_alphanumeric());
     if latin(&&first) {
         return first.into();
     }
-    let found = parts.iter().find(|p| latin(p) && p.chars().any(|c| c.is_ascii_digit())).or_else(|| parts.iter().find(latin));
+    let found = parts
+        .iter()
+        .find(|p| latin(p) && p.chars().any(|c| c.is_ascii_digit()))
+        .or_else(|| parts.iter().find(latin));
     if let Some(l) = found.filter(|l| l.len() >= 2) {
         return (*l).into();
     }
@@ -151,7 +163,11 @@ pub fn short_name(m: &Module) -> String {
             break;
         }
     }
-    if word.chars().count() > 5 { word.chars().take(4).collect::<String>() + "…" } else { word.into() }
+    if word.chars().count() > 5 {
+        word.chars().take(4).collect::<String>() + "…"
+    } else {
+        word.into()
+    }
 }
 
 impl Layout {
@@ -168,24 +184,49 @@ impl Layout {
         self.stages.iter().flat_map(|s| &s.rows)
     }
     pub fn rect_of(&self, id: &str) -> Option<Rect> {
-        self.row(id).map(|r| r.r).or_else(|| self.module(id).map(|m| m.r))
+        self.row(id)
+            .map(|r| r.r)
+            .or_else(|| self.module(id).map(|m| m.r))
     }
 
     pub fn build(d: &MapData) -> Self {
         let mut g = Layout::default();
-        let (mut main, mut other): (Vec<&Stage>, Vec<&Stage>) = d.stages().iter().partition(|s| s.main);
+        let (mut main, mut other): (Vec<&Stage>, Vec<&Stage>) =
+            d.stages().iter().partition(|s| s.main);
         if main.is_empty() {
             main = std::mem::take(&mut other);
         }
         g.cols = main.len().max(other.len()).max(1);
-        g.main_index = main.iter().enumerate().map(|(i, s)| (s.id.clone(), i)).collect();
+        g.main_index = main
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.id.clone(), i))
+            .collect();
         // Only a line going back, or skipping ahead, uses the channel above the main row; one to the next stage runs
         // forward between the columns, so it never looks like a loop.
-        let all = || d.doc.loops.iter().map(|l| (l, Kind::Loop)).chain(d.doc.links.iter().map(|l| (l, Kind::Link)));
-        let jumps: Vec<(&FlowRef, Kind)> = all().filter(|x| stage_key(d, &x.0.from) != stage_key(d, &x.0.to)).collect();
+        let all = || {
+            d.doc
+                .loops
+                .iter()
+                .map(|l| (l, Kind::Loop))
+                .chain(d.doc.links.iter().map(|l| (l, Kind::Link)))
+        };
+        let jumps: Vec<(&FlowRef, Kind)> = all()
+            .filter(|x| stage_key(d, &x.0.from) != stage_key(d, &x.0.to))
+            .collect();
         let channel = jumps.iter().filter(|x| !g.next_stage(d, x.0)).count();
-        g.bands.push(Band { title: tr!("layout-main-path"), at: pt(MARGIN, MARGIN), modules: false });
-        let main_top = MARGIN + BAND_TITLE_H + if channel > 0 { 22.0 + channel as f64 * 16.0 } else { 0.0 };
+        g.bands.push(Band {
+            title: tr!("layout-main-path"),
+            at: pt(MARGIN, MARGIN),
+            modules: false,
+        });
+        let main_top = MARGIN
+            + BAND_TITLE_H
+            + if channel > 0 {
+                22.0 + channel as f64 * 16.0
+            } else {
+                0.0
+            };
         let mut bottom = main_top;
         for (c, s) in main.iter().enumerate() {
             bottom = bottom.max(g.place_stage(d, s, c, 0, main_top));
@@ -194,17 +235,34 @@ impl Layout {
         // a part of the main path above it.
         if !other.is_empty() {
             let top = bottom + 64.0;
-            g.bands.push(Band { title: tr!("layout-off-main-path"), at: pt(col_left(0), top), modules: false });
+            g.bands.push(Band {
+                title: tr!("layout-off-main-path"),
+                at: pt(col_left(0), top),
+                modules: false,
+            });
             for (c, s) in other.iter().enumerate() {
                 bottom = bottom.max(g.place_stage(d, s, c, 1, top + BAND_TITLE_H));
             }
         }
-        let mod_bottom = if d.modules().is_empty() { bottom } else { g.place_modules(d, bottom + 86.0) };
+        let mod_bottom = if d.modules().is_empty() {
+            bottom
+        } else {
+            g.place_modules(d, bottom + 86.0)
+        };
         g.route_flow(d, all().collect(), &jumps, main_top);
         g.route_uses(d);
         g.route_via(mod_bottom);
-        let right = g.mods.iter().map(|m| m.r.right()).fold(col_left(g.cols - 1) + CARD_W, f64::max);
-        g.bounds = rect(0.0, 0.0, right + MARGIN, mod_bottom.max(bottom) + MARGIN + 30.0);
+        let right = g
+            .mods
+            .iter()
+            .map(|m| m.r.right())
+            .fold(col_left(g.cols - 1) + CARD_W, f64::max);
+        g.bounds = rect(
+            0.0,
+            0.0,
+            right + MARGIN,
+            mod_bottom.max(bottom) + MARGIN + 30.0,
+        );
         g
     }
 
@@ -225,13 +283,26 @@ impl Layout {
             }
             group = &n.group;
             self.row_at.insert(n.id.clone(), (at, i));
-            rows.push(RowBox { id: n.id.clone(), stage: at, r: rect(x, y, CARD_W, ROW_H), index: i });
+            rows.push(RowBox {
+                id: n.id.clone(),
+                stage: at,
+                r: rect(x, y, CARD_W, ROW_H),
+                index: i,
+            });
             y += ROW_H;
         }
         let r = rect(x, top, CARD_W, y - top + PAD_B);
         self.stage_at.insert(s.id.clone(), at);
         self.stages.push(StageBox {
-            id: s.id.clone(), r, header: rect(x, top, CARD_W, HEAD_H), col, band, slot: d.slot(&s.lane), parallel: s.parallel, rows, groups,
+            id: s.id.clone(),
+            r,
+            header: rect(x, top, CARD_W, HEAD_H),
+            col,
+            band,
+            slot: d.slot(&s.lane),
+            parallel: s.parallel,
+            rows,
+            groups,
         });
         r.bottom()
     }
@@ -240,7 +311,12 @@ impl Layout {
         let users = |m: &Module| d.users_of(&m.id);
         let steps = d.nodes().count().max(1) as f64;
         let many = (steps * 0.3).max(6.0);
-        self.hubs = d.modules().iter().filter(|m| users(m).len() as f64 >= many).map(|m| m.id.clone()).collect();
+        self.hubs = d
+            .modules()
+            .iter()
+            .filter(|m| users(m).len() as f64 >= many)
+            .map(|m| m.id.clone())
+            .collect();
         // A module docks under the column whose steps use it. Data counts more than configuration, the main path more than
         // the stages off it, and a bus is pulled towards its devices and they towards it.
         let mut own: HashMap<&str, Vec<f64>> = HashMap::new();
@@ -249,7 +325,8 @@ impl Layout {
             for (step, info) in users(m) {
                 if let Some(r) = self.row(step) {
                     let s = &self.stages[r.stage];
-                    w[s.col] += if info.how == "配置" { 0.2 } else { 1.0 } * if s.band == 0 { 1.0 } else { 0.25 };
+                    w[s.col] += if info.how == "配置" { 0.2 } else { 1.0 }
+                        * if s.band == 0 { 1.0 } else { 0.25 };
                 }
             }
             own.insert(&m.id, w);
@@ -259,7 +336,10 @@ impl Layout {
         for m in d.modules() {
             let mut w = own[m.id.as_str()].clone();
             for dev in d.modules().iter().filter(|x| x.via.contains(&m.id)) {
-                own[dev.id.as_str()].iter().enumerate().for_each(|(c, v)| w[c] += v);
+                own[dev.id.as_str()]
+                    .iter()
+                    .enumerate()
+                    .for_each(|(c, v)| w[c] += v);
             }
             for bus in m.via.iter().filter_map(|b| own.get(b.as_str())) {
                 bus.iter().enumerate().for_each(|(c, v)| w[c] += 0.4 * v);
@@ -274,30 +354,60 @@ impl Layout {
         }
         // A device with no steps of its own sits with its bus, and the other way round.
         unlinked.retain(|m| {
-            let partner = m.via.iter().find(|v| dock.contains_key(v.as_str())).map(String::as_str)
-                .or_else(|| d.modules().iter().find(|x| x.via.contains(&m.id) && dock.contains_key(x.id.as_str())).map(|x| x.id.as_str()));
+            let partner = m
+                .via
+                .iter()
+                .find(|v| dock.contains_key(v.as_str()))
+                .map(String::as_str)
+                .or_else(|| {
+                    d.modules()
+                        .iter()
+                        .find(|x| x.via.contains(&m.id) && dock.contains_key(x.id.as_str()))
+                        .map(|x| x.id.as_str())
+                });
             let at = partner.map(|p| dock[p]);
             if let Some(c) = at {
                 dock.insert(&m.id, c);
             }
             at.is_none()
         });
-        self.bands.push(Band { title: tr!("layout-interface-modules"), at: pt(MARGIN, top), modules: true });
+        self.bands.push(Band {
+            title: tr!("layout-interface-modules"),
+            at: pt(MARGIN, top),
+            modules: true,
+        });
         let y0 = top + BAND_TITLE_H + CHANNEL_H;
         let mut bottom = y0;
         for c in 0..self.cols {
-            let mine: Vec<&Module> = d.modules().iter().filter(|m| dock.get(m.id.as_str()) == Some(&c)).collect();
+            let mine: Vec<&Module> = d
+                .modules()
+                .iter()
+                .filter(|m| dock.get(m.id.as_str()) == Some(&c))
+                .collect();
             if mine.is_empty() {
                 continue;
             }
             // A bus on the left with its devices down the right; plain modules two to a row.
-            let mut heads: Vec<&Module> = mine.iter().copied().filter(|m| !m.via.iter().any(|v| mine.iter().any(|x| x.id == *v))).collect();
-            heads.sort_by_key(|m| (!mine.iter().any(|x| x.via.contains(&m.id)), std::cmp::Reverse(users(m).len()), d.rank_of(&m.id)));
+            let mut heads: Vec<&Module> = mine
+                .iter()
+                .copied()
+                .filter(|m| !m.via.iter().any(|v| mine.iter().any(|x| x.id == *v)))
+                .collect();
+            heads.sort_by_key(|m| {
+                (
+                    !mine.iter().any(|x| x.via.contains(&m.id)),
+                    std::cmp::Reverse(users(m).len()),
+                    d.rank_of(&m.id),
+                )
+            });
             let mut slots: Vec<(&Module, usize, usize)> = Vec::new();
             let (mut row, mut free) = (0, false);
             for h in heads {
-                let devs: Vec<&Module> =
-                    mine.iter().copied().filter(|m| m.via.contains(&h.id) && !slots.iter().any(|s| s.0.id == m.id)).collect();
+                let devs: Vec<&Module> = mine
+                    .iter()
+                    .copied()
+                    .filter(|m| m.via.contains(&h.id) && !slots.iter().any(|s| s.0.id == m.id))
+                    .collect();
                 if devs.is_empty() && free {
                     slots.push((h, row - 1, 1));
                     free = false;
@@ -323,34 +433,74 @@ impl Layout {
             let x = col_left(c);
             let rows = slots.iter().map(|s| s.1).max().unwrap_or(0) + 1;
             for (m, r, k) in slots {
-                let at = rect(x + k as f64 * (MOD_W + MOD_GAP), y0 + r as f64 * (MOD_H + MOD_GAP), MOD_W, MOD_H);
+                let at = rect(
+                    x + k as f64 * (MOD_W + MOD_GAP),
+                    y0 + r as f64 * (MOD_H + MOD_GAP),
+                    MOD_W,
+                    MOD_H,
+                );
                 bottom = bottom.max(at.bottom());
                 self.add_module(m, at, c);
             }
-            self.docks.push((c, rect(x - 10.0, y0 - 10.0, CARD_W + 20.0, rows as f64 * (MOD_H + MOD_GAP) - MOD_GAP + 20.0)));
+            self.docks.push((
+                c,
+                rect(
+                    x - 10.0,
+                    y0 - 10.0,
+                    CARD_W + 20.0,
+                    rows as f64 * (MOD_H + MOD_GAP) - MOD_GAP + 20.0,
+                ),
+            ));
         }
         if !unlinked.is_empty() {
             let (top, x0) = (bottom + 64.0, col_left(0));
-            let per_row = (((col_left(self.cols - 1) + CARD_W - x0 + MOD_GAP) / (MOD_W + MOD_GAP)) as usize).max(2);
+            let per_row = (((col_left(self.cols - 1) + CARD_W - x0 + MOD_GAP) / (MOD_W + MOD_GAP))
+                as usize)
+                .max(2);
             for (i, m) in unlinked.iter().enumerate() {
-                let at = rect(x0 + (i % per_row) as f64 * (MOD_W + MOD_GAP), top + (i / per_row) as f64 * (MOD_H + MOD_GAP), MOD_W, MOD_H);
+                let at = rect(
+                    x0 + (i % per_row) as f64 * (MOD_W + MOD_GAP),
+                    top + (i / per_row) as f64 * (MOD_H + MOD_GAP),
+                    MOD_W,
+                    MOD_H,
+                );
                 bottom = bottom.max(at.bottom());
                 self.add_module(m, at, UNLINKED);
             }
             let n = per_row.min(unlinked.len()) as f64;
             let rows = unlinked.len().div_ceil(per_row) as f64;
-            self.docks.push((UNLINKED, rect(x0 - 10.0, top - 10.0, n * (MOD_W + MOD_GAP) - MOD_GAP + 20.0, rows * (MOD_H + MOD_GAP) - MOD_GAP + 20.0)));
+            self.docks.push((
+                UNLINKED,
+                rect(
+                    x0 - 10.0,
+                    top - 10.0,
+                    n * (MOD_W + MOD_GAP) - MOD_GAP + 20.0,
+                    rows * (MOD_H + MOD_GAP) - MOD_GAP + 20.0,
+                ),
+            ));
         }
         bottom
     }
     fn add_module(&mut self, m: &Module, r: Rect, dock: usize) {
         self.mod_at.insert(m.id.clone(), self.mods.len());
         self.mods.push(ModBox {
-            id: m.id.clone(), r, dock, device: !m.via.is_empty(), short: short_name(m), hub: self.hubs.contains(&m.id), via: m.via.clone(),
+            id: m.id.clone(),
+            r,
+            dock,
+            device: !m.via.is_empty(),
+            short: short_name(m),
+            hub: self.hubs.contains(&m.id),
+            via: m.via.clone(),
         });
     }
 
-    fn route_flow(&mut self, d: &MapData, all: Vec<(&FlowRef, Kind)>, jumps: &[(&FlowRef, Kind)], main_top: f64) {
+    fn route_flow(
+        &mut self,
+        d: &MapData,
+        all: Vec<(&FlowRef, Kind)>,
+        jumps: &[(&FlowRef, Kind)],
+        main_top: f64,
+    ) {
         let mut flow: Vec<Route> = Vec::new();
         let mut mains: Vec<&StageBox> = self.stages.iter().filter(|s| s.band == 0).collect();
         mains.sort_by_key(|s| s.col);
@@ -358,10 +508,17 @@ impl Layout {
             let (a, b) = (w[0], w[1]);
             let y = a.header.y + 24.0;
             flow.push(Route {
-                kind: Kind::Handoff, source: a.id.clone(), target: b.id.clone(),
-                label: d.stage(&a.id).map(|s| s.handoff.clone()).unwrap_or_default(),
-                pts: ortho(&[pt(a.r.right(), y), pt(b.r.x, y)]), label_at: pt((a.r.right() + b.r.x) / 2.0, y + 10.0),
-                arrow_end: true, ..Default::default()
+                kind: Kind::Handoff,
+                source: a.id.clone(),
+                target: b.id.clone(),
+                label: d
+                    .stage(&a.id)
+                    .map(|s| s.handoff.clone())
+                    .unwrap_or_default(),
+                pts: ortho(&[pt(a.r.right(), y), pt(b.r.x, y)]),
+                label_at: pt((a.r.right() + b.r.x) / 2.0, y + 10.0),
+                arrow_end: true,
+                ..Default::default()
             });
         }
         // Inside one stage: an arc down the left edge of the card.
@@ -370,69 +527,129 @@ impl Layout {
             if key != stage_key(d, &l.to) {
                 continue;
             }
-            let Some(s) = self.stage(&key).filter(|s| !s.rows.is_empty()) else { continue };
+            let Some(s) = self.stage(&key).filter(|s| !s.rows.is_empty()) else {
+                continue;
+            };
             let from = self.row(&l.from).unwrap_or(&s.rows[s.rows.len() - 1]);
             let to = self.row(&l.to).unwrap_or(&s.rows[0]);
             let x = s.r.x - 16.0;
             flow.push(Route {
-                kind, source: from.id.clone(), target: to.id.clone(), label: l.label.clone(), dashed: true, arrow_end: true,
-                pts: ortho(&[pt(s.r.x, from.cy()), pt(x, from.cy()), pt(x, to.cy()), pt(s.r.x, to.cy())]),
+                kind,
+                source: from.id.clone(),
+                target: to.id.clone(),
+                label: l.label.clone(),
+                dashed: true,
+                arrow_end: true,
+                pts: ortho(&[
+                    pt(s.r.x, from.cy()),
+                    pt(x, from.cy()),
+                    pt(x, to.cy()),
+                    pt(s.r.x, to.cy()),
+                ]),
                 label_at: pt(x - 6.0, (from.cy() + to.cy()) / 2.0),
-                beside: Some(if s.col == 0 { MARGIN } else { GAP } - 24.0), ..Default::default()
+                beside: Some(if s.col == 0 { MARGIN } else { GAP } - 24.0),
+                ..Default::default()
             });
         }
         // Into the next stage: from the end of one to the start of the next is the handoff itself, so it only names it;
         // any other pair gets a line between the columns.
         let mut forward = 0;
         for (l, kind) in jumps.iter().filter(|x| self.next_stage(d, x.0)) {
-            let (Some(a), Some(b)) = (self.stage(&stage_key(d, &l.from)), self.stage(&stage_key(d, &l.to))) else { continue };
+            let (Some(a), Some(b)) = (
+                self.stage(&stage_key(d, &l.from)),
+                self.stage(&stage_key(d, &l.to)),
+            ) else {
+                continue;
+            };
             let (from, to) = (self.row(&l.from), self.row(&l.to));
             let ends = from.is_none_or(|f| a.parallel || f.index + 1 == a.rows.len());
             let starts = to.is_none_or(|t| b.parallel || t.index == 0);
-            let handoff = flow.iter_mut().find(|r| r.kind == Kind::Handoff && r.source == a.id && r.target == b.id);
+            let handoff = flow
+                .iter_mut()
+                .find(|r| r.kind == Kind::Handoff && r.source == a.id && r.target == b.id);
             if let Some(h) = handoff.filter(|_| ends && starts) {
                 if !l.label.is_empty() && h.label != l.label {
-                    h.label = if h.label.is_empty() { l.label.clone() } else { format!("{} · {}", h.label, l.label) };
+                    h.label = if h.label.is_empty() {
+                        l.label.clone()
+                    } else {
+                        format!("{} · {}", h.label, l.label)
+                    };
                 }
                 continue;
             }
-            let (sy, ty) = (from.map_or(a.header.y + 24.0, RowBox::cy), to.map_or(b.header.y + 24.0, RowBox::cy));
+            let (sy, ty) = (
+                from.map_or(a.header.y + 24.0, RowBox::cy),
+                to.map_or(b.header.y + 24.0, RowBox::cy),
+            );
             let gx = a.r.right() + GAP * 0.62 + (forward % 3) as f64 * 8.0;
             forward += 1;
             let target = to.or(b.rows.first()).map_or(&b.id, |r| &r.id);
             flow.push(Route {
-                kind: *kind, source: from.map_or(&a.id, |r| &r.id).clone(), target: target.clone(), label: l.label.clone(), dashed: true,
-                pts: ortho(&[pt(a.r.right(), sy), pt(gx, sy), pt(gx, ty), pt(b.r.x, ty)]), arrow_end: true, gutter: true,
-                label_at: pt((a.r.right() + b.r.x) / 2.0, (sy + ty) / 2.0), ..Default::default()
+                kind: *kind,
+                source: from.map_or(&a.id, |r| &r.id).clone(),
+                target: target.clone(),
+                label: l.label.clone(),
+                dashed: true,
+                pts: ortho(&[pt(a.r.right(), sy), pt(gx, sy), pt(gx, ty), pt(b.r.x, ty)]),
+                arrow_end: true,
+                gutter: true,
+                label_at: pt((a.r.right() + b.r.x) / 2.0, (sy + ty) / 2.0),
+                ..Default::default()
             });
         }
         // Back, ahead of the next stage, or across the bands: up beside the source, along above the main row, down into
         // the target.
         let back = jumps.iter().filter(|x| !self.next_stage(d, x.0));
         for (track, (l, kind)) in back.enumerate() {
-            let (Some(a), Some(b)) = (self.stage(&stage_key(d, &l.from)), self.stage(&stage_key(d, &l.to))) else { continue };
+            let (Some(a), Some(b)) = (
+                self.stage(&stage_key(d, &l.from)),
+                self.stage(&stage_key(d, &l.to)),
+            ) else {
+                continue;
+            };
             let (from, to) = (self.row(&l.from).or(a.rows.last()), self.row(&l.to));
             let sy = from.map_or(a.header.y + 24.0, RowBox::cy);
             let cy = main_top - 14.0 - track as f64 * 16.0;
             let sx = a.r.right() + 6.0;
             let tx = to.map_or(b.r.x, |t| t.r.x) + 30.0;
-            let ty = to.filter(|t| t.index > 0 && b.band != 1).map_or(b.r.y, |t| t.r.y);
+            let ty = to
+                .filter(|t| t.index > 0 && b.band != 1)
+                .map_or(b.r.y, |t| t.r.y);
             let target = to.or(b.rows.first()).map_or(&b.id, |r| &r.id);
             flow.push(Route {
-                kind: *kind, source: from.map_or(&a.id, |r| &r.id).clone(), target: target.clone(), label: l.label.clone(), dashed: true,
-                pts: ortho(&[pt(a.r.right(), sy), pt(sx, sy), pt(sx, cy), pt(tx, cy), pt(tx, ty)]), arrow_end: true,
-                label_at: pt((sx + tx) / 2.0, cy), ..Default::default()
+                kind: *kind,
+                source: from.map_or(&a.id, |r| &r.id).clone(),
+                target: target.clone(),
+                label: l.label.clone(),
+                dashed: true,
+                pts: ortho(&[
+                    pt(a.r.right(), sy),
+                    pt(sx, sy),
+                    pt(sx, cy),
+                    pt(tx, cy),
+                    pt(tx, ty),
+                ]),
+                arrow_end: true,
+                label_at: pt((sx + tx) / 2.0, cy),
+                ..Default::default()
             });
         }
         // Ways out: a short stub below the stage.
         let mut k = 0;
         for e in &d.doc.exits {
-            let Some(s) = self.stage(&stage_key(d, &e.from)) else { continue };
+            let Some(s) = self.stage(&stage_key(d, &e.from)) else {
+                continue;
+            };
             let x = s.r.right() - 46.0 - (k % 2) as f64 * 70.0;
             k += 1;
             flow.push(Route {
-                kind: Kind::Exit, source: self.row(&e.from).map_or(&s.id, |r| &r.id).clone(), label: e.label.clone(), how: e.note.clone(),
-                pts: ortho(&[pt(x, s.r.bottom()), pt(x, s.r.bottom() + 26.0)]), label_at: pt(x, s.r.bottom() + 38.0), arrow_end: true,
+                kind: Kind::Exit,
+                source: self.row(&e.from).map_or(&s.id, |r| &r.id).clone(),
+                label: e.label.clone(),
+                how: e.note.clone(),
+                pts: ortho(&[pt(x, s.r.bottom()), pt(x, s.r.bottom() + 26.0)]),
+                label_at: pt(x, s.r.bottom() + 38.0),
+                arrow_end: true,
                 ..Default::default()
             });
         }
@@ -443,8 +660,16 @@ impl Layout {
         let docks_top = self.mods.iter().map(|m| m.r.y).fold(f64::MAX, f64::min);
         // One lane per module beside each column, and one above the docks.
         let mut order: Vec<&ModBox> = self.mods.iter().collect();
-        order.sort_by(|a, b| (a.dock, a.r.x, a.r.y).partial_cmp(&(b.dock, b.r.x, b.r.y)).unwrap_or(std::cmp::Ordering::Equal));
-        let channel: HashMap<&str, usize> = order.iter().enumerate().map(|(i, m)| (m.id.as_str(), i % 7)).collect();
+        order.sort_by(|a, b| {
+            (a.dock, a.r.x, a.r.y)
+                .partial_cmp(&(b.dock, b.r.x, b.r.y))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let channel: HashMap<&str, usize> = order
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m.id.as_str(), i % 7))
+            .collect();
         let mut trunks: HashMap<(usize, usize, &str), usize> = HashMap::new();
         let mut arrivals: HashMap<&str, i32> = HashMap::new();
         let mut uses = Vec::new();
@@ -479,8 +704,16 @@ impl Layout {
                 }
                 let into = inbound(&info.how);
                 uses.push(Route {
-                    kind: Kind::Uses, source: step.clone(), target: id.clone(), how: info.how.clone(), label: how_shown(&info.how),
-                    pts: ortho(&pts), label_at: pt(down, cy), arrow_end: !into, arrow_start: into, ..Default::default()
+                    kind: Kind::Uses,
+                    source: step.clone(),
+                    target: id.clone(),
+                    how: info.how.clone(),
+                    label: how_shown(&info.how),
+                    pts: ortho(&pts),
+                    label_at: pt(down, cy),
+                    arrow_end: !into,
+                    arrow_start: into,
+                    ..Default::default()
                 });
             }
         }
@@ -495,18 +728,41 @@ impl Layout {
                 let Some(b) = self.module(bus) else { continue };
                 let y = m.r.y + MOD_H / 2.0;
                 let (pts, label_at) = if m.dock == b.dock && (m.r.y - b.r.y).abs() < 1.0 {
-                    let (from, to) = if m.r.x > b.r.x { (m.r.x, b.r.right()) } else { (m.r.right(), b.r.x) };
+                    let (from, to) = if m.r.x > b.r.x {
+                        (m.r.x, b.r.right())
+                    } else {
+                        (m.r.right(), b.r.x)
+                    };
                     (vec![pt(from, y), pt(to, y)], pt((from + to) / 2.0, y))
                 } else if m.dock == b.dock && m.r.y > b.r.y {
-                    (vec![pt(m.r.x, y), pt(b.cx(), y), pt(b.cx(), b.r.bottom())], pt(b.cx(), y))
+                    (
+                        vec![pt(m.r.x, y), pt(b.cx(), y), pt(b.cx(), b.r.bottom())],
+                        pt(b.cx(), y),
+                    )
                 } else {
                     let y = mod_bottom + 16.0 + (lane % 4) as f64 * 7.0;
                     lane += 1;
-                    (vec![pt(m.cx(), m.r.bottom()), pt(m.cx(), y), pt(b.cx(), y), pt(b.cx(), b.r.bottom())], pt((m.cx() + b.cx()) / 2.0, y))
+                    (
+                        vec![
+                            pt(m.cx(), m.r.bottom()),
+                            pt(m.cx(), y),
+                            pt(b.cx(), y),
+                            pt(b.cx(), b.r.bottom()),
+                        ],
+                        pt((m.cx() + b.cx()) / 2.0, y),
+                    )
                 };
                 found.push(Route {
-                    kind: Kind::Via, source: m.id.clone(), target: bus.clone(), label: tr!("details-via"), pts: ortho(&pts), label_at,
-                    dashed: true, arrow_end: true, far: m.dock != b.dock, ..Default::default()
+                    kind: Kind::Via,
+                    source: m.id.clone(),
+                    target: bus.clone(),
+                    label: tr!("details-via"),
+                    pts: ortho(&pts),
+                    label_at,
+                    dashed: true,
+                    arrow_end: true,
+                    far: m.dock != b.dock,
+                    ..Default::default()
                 });
             }
         }

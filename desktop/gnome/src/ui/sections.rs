@@ -30,7 +30,6 @@ impl Row {
     }
 }
 
-
 pub struct Sections {
     pub root: gtk::Box,
     rows: RefCell<HashMap<&'static str, Rc<Row>>>,
@@ -46,11 +45,23 @@ impl Sections {
     /// `first` are open when a new subject is shown.
     pub fn new(first: &'static [&'static str]) -> Rc<Self> {
         Rc::new(Sections {
-            root: col![6], rows: Default::default(), headings: Default::default(), open: Default::default(), shown: Default::default(), first,
-            items: Default::default(), subject: Default::default(),
+            root: col![6],
+            rows: Default::default(),
+            headings: Default::default(),
+            open: Default::default(),
+            shown: Default::default(),
+            first,
+            items: Default::default(),
+            subject: Default::default(),
         })
     }
-    pub fn show(self: &Rc<Self>, subject: &str, next: Vec<Tag>, first: Option<&'static str>, collapsed: bool) {
+    pub fn show(
+        self: &Rc<Self>,
+        subject: &str,
+        next: Vec<Tag>,
+        first: Option<&'static str>,
+        collapsed: bool,
+    ) {
         let fresh = self.subject.borrow().as_deref() != Some(subject);
         {
             let (mut open, mut shown) = (self.open.borrow_mut(), self.shown.borrow_mut());
@@ -78,7 +89,15 @@ impl Sections {
         self.draw(!fresh);
     }
     pub fn open(self: &Rc<Self>, id: &str) {
-        let Some(id) = self.items.borrow().iter().find(|t| t.id == id).map(|t| t.id) else { return };
+        let Some(id) = self
+            .items
+            .borrow()
+            .iter()
+            .find(|t| t.id == id)
+            .map(|t| t.id)
+        else {
+            return;
+        };
         let new = self.open.borrow_mut().insert(id);
         if new {
             self.draw(true);
@@ -89,7 +108,9 @@ impl Sections {
         }
     }
     pub fn toggle(self: &Rc<Self>, index: usize) -> bool {
-        let Some(id) = self.items.borrow().get(index).map(|t| t.id) else { return false };
+        let Some(id) = self.items.borrow().get(index).map(|t| t.id) else {
+            return false;
+        };
         self.press(id);
         true
     }
@@ -138,7 +159,17 @@ impl Sections {
         });
         let card = col![0; &head, &fold];
         card.add_css_class("card");
-        let r = Rc::new(Row { card, head, icon, arrow, name, summary, fold, said: Default::default(), built: Default::default() });
+        let r = Rc::new(Row {
+            card,
+            head,
+            icon,
+            arrow,
+            name,
+            summary,
+            fold,
+            said: Default::default(),
+            built: Default::default(),
+        });
         self.rows.borrow_mut().insert(id, r.clone());
         r
     }
@@ -149,7 +180,12 @@ impl Sections {
         for (i, t) in items.iter().enumerate() {
             if !t.group.is_empty() && t.group != group {
                 group = &t.group;
-                let heading = self.headings.borrow_mut().entry(t.group.clone()).or_insert_with(|| kit::strong(group)).clone();
+                let heading = self
+                    .headings
+                    .borrow_mut()
+                    .entry(t.group.clone())
+                    .or_insert_with(|| kit::strong(group))
+                    .clone();
                 kit::margins(&heading, if wanted.is_empty() { 0 } else { 18 }, 4, 2);
                 wanted.push(heading.upcast());
             }
@@ -183,27 +219,63 @@ impl Sections {
         let open = self.open.borrow().contains(t.id);
         r.icon.set_icon_name(Some(t.icon));
         r.name.set_text(&t.name);
-        r.arrow.set_icon_name(Some(if open { "pan-up-symbolic" } else { "pan-down-symbolic" }));
+        r.arrow.set_icon_name(Some(if open {
+            "pan-up-symbolic"
+        } else {
+            "pan-down-symbolic"
+        }));
         let said = format!("{}|{}", t.tone, t.count);
         if r.said.replace(said.clone()) != said {
             let words = (!t.count.is_empty()).then(|| {
-                let l = if matches!(t.tone, "neutral" | "") { kit::hint(&t.count) } else { kit::tone(t.tone, &t.count) }.one_line();
+                let l = if matches!(t.tone, "neutral" | "") {
+                    kit::hint(&t.count)
+                } else {
+                    kit::tone(t.tone, &t.count)
+                }
+                .one_line();
                 l.set_xalign(1.0);
                 l
             });
             r.summary.set_child(words.as_ref());
         }
-        let name = if t.count.is_empty() { t.name.clone() } else { format!("{} {}", t.name, t.count) };
-        r.head.update_property(&[gtk::accessible::Property::Label(&name)]);
-        r.head.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
-        let said = if t.count.is_empty() { t.name.clone() } else { tr!("section-summary", name = t.name.as_str(), summary = t.count.as_str()) };
-        let does = tr!(if open { "section-collapse" } else { "section-expand" });
-        kit::tip(&r.head, &if index < 6 {
-            tr!("section-tip-shortcut", summary = said, action = does, number = index + 1)
+        let name = if t.count.is_empty() {
+            t.name.clone()
         } else {
-            tr!("section-tip", summary = said, action = does)
+            format!("{} {}", t.name, t.count)
+        };
+        r.head
+            .update_property(&[gtk::accessible::Property::Label(&name)]);
+        r.head
+            .update_state(&[gtk::accessible::State::Expanded(Some(open))]);
+        let said = if t.count.is_empty() {
+            t.name.clone()
+        } else {
+            tr!(
+                "section-summary",
+                name = t.name.as_str(),
+                summary = t.count.as_str()
+            )
+        };
+        let does = tr!(if open {
+            "section-collapse"
+        } else {
+            "section-expand"
         });
-        r.fold.set_transition_duration(if animate && kit::motion() { 200 } else { 0 });
+        kit::tip(
+            &r.head,
+            &if index < 6 {
+                tr!(
+                    "section-tip-shortcut",
+                    summary = said,
+                    action = does,
+                    number = index + 1
+                )
+            } else {
+                tr!("section-tip", summary = said, action = does)
+            },
+        );
+        r.fold
+            .set_transition_duration(if animate && kit::motion() { 200 } else { 0 });
         if !open {
             r.built.borrow_mut().take();
             r.fold.set_reveal_child(false);

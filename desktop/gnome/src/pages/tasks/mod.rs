@@ -9,7 +9,8 @@ mod tests;
 use crate::app::app;
 use crate::model::activity;
 use crate::model::host_types::{
-    DecisionItem, DecisionsState, MergeView, ProjectState, RevertView, StageView, StepsCompare, TaskCard, TaskRequirement, TaskState, TasksState, UsageView,
+    DecisionItem, DecisionsState, MergeView, ProjectState, RevertView, StageView, StepsCompare,
+    TaskCard, TaskRequirement, TaskState, TasksState, UsageView,
 };
 use crate::tr::{data, joined};
 use crate::ui::forms::banner;
@@ -69,26 +70,49 @@ fn who(id: &str) -> String {
         "" => String::new(),
         "human" | "manual" | "user" => tr!("tasks-you"),
         "codex" | "claude" | "gemini" => kit::provider(id),
-        _ => app().host.get::<ProjectState>("project").map_or(id.into(), |p| p.role_name(id)),
+        _ => app()
+            .host
+            .get::<ProjectState>("project")
+            .map_or(id.into(), |p| p.role_name(id)),
     }
 }
 fn some(s: &Option<String>) -> Option<&str> {
     s.as_deref().filter(|s| !s.is_empty())
 }
 fn marks(c: &StepsCompare) -> HashMap<String, &'static str> {
-    let planned = c.planned.iter().map(|id| (id.clone(), if c.touched.contains(id) { activity::DONE } else { activity::PLANNED }));
-    planned.chain(c.extra.iter().map(|id| (id.clone(), activity::EXTRA))).collect()
+    let planned = c.planned.iter().map(|id| {
+        (
+            id.clone(),
+            if c.touched.contains(id) {
+                activity::DONE
+            } else {
+                activity::PLANNED
+            },
+        )
+    });
+    planned
+        .chain(c.extra.iter().map(|id| (id.clone(), activity::EXTRA)))
+        .collect()
 }
 
 impl Tasks {
     pub fn new() -> Self {
-        let (head, cards, none, top, stages) = (Keyed::new(0), Keyed::new(4), Keyed::new(0), Keyed::new(12), Keyed::with(row![8]));
+        let (head, cards, none, top, stages) = (
+            Keyed::new(0),
+            Keyed::new(4),
+            Keyed::new(0),
+            Keyed::new(12),
+            Keyed::with(row![8]),
+        );
         let tags = Sections::new(&["changes"]);
         kit::margins(&cards.root, 4, 10, 16);
         let scroll = kit::scroll(&cards.root);
         scroll.set_vexpand(true);
         let list = col![0; &head.root, scroll];
-        let detail = kit::page_body(&col![20; &top.root, kit::scroll_code(&stages.root, 0), &tags.root], 1200);
+        let detail = kit::page_body(
+            &col![20; &top.root, kit::scroll_code(&stages.root, 0), &tags.root],
+            1200,
+        );
         none.root.set_valign(gtk::Align::Center);
         let body = gtk::Stack::new();
         body.add_named(&detail, Some("task"));
@@ -102,25 +126,56 @@ impl Tasks {
         let page = adw::BreakpointBin::new();
         page.set_size_request(320, 200);
         page.set_child(Some(&split));
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, 780.0, adw::LengthUnit::Px));
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            780.0,
+            adw::LengthUnit::Px,
+        ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
         page.add_breakpoint(narrow);
         split.connect_collapsed_notify(|_| kit::later(|| with(Tasks::refresh)));
         Tasks {
-            root: page.upcast(), split, head, cards, body, none, top, stages, tags, log: parts::Log::new(), picked: Default::default(),
-            wanted: Default::default(), subject: Default::default(), reasons: Default::default(), verdicts: Default::default(),
-            marked: Default::default(), diff_asked: Default::default(), tests: Default::default(), seen: Default::default(),
+            root: page.upcast(),
+            split,
+            head,
+            cards,
+            body,
+            none,
+            top,
+            stages,
+            tags,
+            log: parts::Log::new(),
+            picked: Default::default(),
+            wanted: Default::default(),
+            subject: Default::default(),
+            reasons: Default::default(),
+            verdicts: Default::default(),
+            marked: Default::default(),
+            diff_asked: Default::default(),
+            tests: Default::default(),
+            seen: Default::default(),
         }
     }
     /// Reads the tasks again, and opens the one under way when none is open.
     pub fn opened(&self) {
         go(async {
             let a = app();
-            let same = a.project().zip(a.data()).is_some_and(|(p, d)| crate::model::same_path(&p.map, &d.path) && crate::model::same_path(&p.repo, d.repo()));
-            if !same || !a.ask("refreshTasks", Value::Null).await || with(|t| t.split.is_collapsed()) || now().is_some() {
+            let same = a.project().zip(a.data()).is_some_and(|(p, d)| {
+                crate::model::same_path(&p.map, &d.path)
+                    && crate::model::same_path(&p.repo, d.repo())
+            });
+            if !same
+                || !a.ask("refreshTasks", Value::Null).await
+                || with(|t| t.split.is_collapsed())
+                || now().is_some()
+            {
                 return;
             }
-            let first = a.host.get::<TasksState>("tasks").and_then(|t| t.cards.into_iter().find(|c| matches!(c.group.as_str(), "running" | "waiting")));
+            let first = a.host.get::<TasksState>("tasks").and_then(|t| {
+                t.cards
+                    .into_iter()
+                    .find(|c| matches!(c.group.as_str(), "running" | "waiting"))
+            });
             if let Some(c) = first {
                 a.ask("openTask", json!({ "id": c.id })).await;
             }
@@ -132,7 +187,11 @@ impl Tasks {
     pub fn pick_stage(&self, task: &str, stage: &str) {
         self.split.set_show_content(true);
         match now() {
-            Some(t) if t.id == task && *self.subject.borrow() == subject(&t) && t.stages.iter().any(|s| s.id == stage) => {
+            Some(t)
+                if t.id == task
+                    && *self.subject.borrow() == subject(&t)
+                    && t.stages.iter().any(|s| s.id == stage) =>
+            {
                 self.wanted.borrow_mut().take();
                 *self.picked.borrow_mut() = Some(stage.into());
                 self.refresh();
@@ -142,7 +201,9 @@ impl Tasks {
     }
     fn stage<'a>(&self, t: &'a TaskState) -> Option<&'a StageView> {
         let find = |id: Option<&str>| t.stages.iter().find(|s| Some(s.id.as_str()) == id);
-        find(self.picked.borrow().as_deref()).or_else(|| find(t.suggested.as_deref())).or(t.stages.first())
+        find(self.picked.borrow().as_deref())
+            .or_else(|| find(t.suggested.as_deref()))
+            .or(t.stages.first())
     }
 
     pub fn refresh(&self) {
@@ -155,8 +216,17 @@ impl Tasks {
             self.body.set_visible_child_name("none");
             let has = !all.cards.is_empty();
             return self.none.show(vec![item("none", version!(has), move || {
-                let (title, more) = if has { ("tasks-pick-task", "tasks-task-s-progress-its") } else { ("tasks-no-tasks-yet", "tasks-in-do-list-tick") };
-                let go = (!has).then(|| kit::secondary("view-list-symbolic", &tr!("tasks-open-do-list"), || app().go_to("todo")).upcast());
+                let (title, more) = if has {
+                    ("tasks-pick-task", "tasks-task-s-progress-its")
+                } else {
+                    ("tasks-no-tasks-yet", "tasks-in-do-list-tick")
+                };
+                let go = (!has).then(|| {
+                    kit::secondary("view-list-symbolic", &tr!("tasks-open-do-list"), || {
+                        app().go_to("todo")
+                    })
+                    .upcast()
+                });
                 kit::empty("emblem-system-symbolic", &tr!(title), &tr!(more), go, false).upcast()
             })]);
         };
@@ -173,13 +243,25 @@ impl Tasks {
             None => tr!("tasks-text", count = state.cards.len()),
         };
         self.head.show(vec![item("head", version!(said), move || {
-            let again = kit::icon_button("view-refresh-symbolic", &tr!("tasks-read-tasks-again"), || app().send("refreshTasks", Value::Null));
+            let again = kit::icon_button(
+                "view-refresh-symbolic",
+                &tr!("tasks-read-tasks-again"),
+                || app().send("refreshTasks", Value::Null),
+            );
             let head = kit::split(&kit::hint(&said), &again);
             kit::margins(&head, 8, 14, 0);
             head.upcast()
         })]);
-        let waiting = app().host.get::<DecisionsState>("decisions").map_or(vec![], |d| d.items);
-        let card_of = |i: &DecisionItem| i.target.task.as_ref().and_then(|t| state.cards.iter().find(|c| c.id == *t));
+        let waiting = app()
+            .host
+            .get::<DecisionsState>("decisions")
+            .map_or(vec![], |d| d.items);
+        let card_of = |i: &DecisionItem| {
+            i.target
+                .task
+                .as_ref()
+                .and_then(|t| state.cards.iter().find(|c| c.id == *t))
+        };
         let mut rows: Vec<Item> = Vec::new();
         let mut decided: Vec<&str> = Vec::new();
         for w in &waiting {
@@ -198,18 +280,30 @@ impl Tasks {
             match card {
                 Some(c) => {
                     decided.push(&c.id);
-                    let more = waiting.iter().filter(|o| o.target.task.as_ref() == Some(&c.id)).count() - 1;
+                    let more = waiting
+                        .iter()
+                        .filter(|o| o.target.task.as_ref() == Some(&c.id))
+                        .count()
+                        - 1;
                     rows.push(self.card(c, open, Some((w.clone(), more))));
                 }
                 None => {
                     let own = w.clone();
                     let d = app().data().map(|d| super::list::serial(&d));
-                    rows.push(item(format!("decision:{}", w.key), version!(w, d), move || crate::decisions::list(&[own], || {}).upcast()));
+                    rows.push(item(
+                        format!("decision:{}", w.key),
+                        version!(w, d),
+                        move || crate::decisions::list(&[own], || {}).upcast(),
+                    ));
                 }
             }
         }
         let mut group = "";
-        for c in state.cards.iter().filter(|c| !decided.contains(&c.id.as_str())) {
+        for c in state
+            .cards
+            .iter()
+            .filter(|c| !decided.contains(&c.id.as_str()))
+        {
             if c.group != group {
                 group = &c.group;
                 let name = tr!(match group {
@@ -228,7 +322,9 @@ impl Tasks {
         }
         for w in &state.warnings {
             let own = w.clone();
-            rows.push(item(format!("warning:{w}"), "", move || kit::tone("warn", &own).selectable().upcast()));
+            rows.push(item(format!("warning:{w}"), "", move || {
+                kit::tone("warn", &own).selectable().upcast()
+            }));
         }
         self.cards.show(rows);
     }
@@ -237,10 +333,15 @@ impl Tasks {
         let news = {
             let said = format!("{:?}{:?}", c.phase, c.attempt);
             let key = format!("{:?}|{}", app().map(), c.id);
-            self.seen.borrow_mut().insert(key, said.clone()).is_some_and(|before| before != said)
+            self.seen
+                .borrow_mut()
+                .insert(key, said.clone())
+                .is_some_and(|before| before != said)
         };
         let own = c.clone();
-        item(c.id.clone(), version!(c, on, waits), move || task_card(&own, on, news, waits))
+        item(c.id.clone(), version!(c, on, waits), move || {
+            task_card(&own, on, news, waits)
+        })
     }
 
     // ------------------------------------------------------------ the open task
@@ -255,7 +356,9 @@ impl Tasks {
         if *self.subject.borrow() != subject {
             *self.subject.borrow_mut() = subject.clone();
             let wanted = self.wanted.borrow_mut().take();
-            *self.picked.borrow_mut() = wanted.filter(|w| w.0 == t.id && t.stages.iter().any(|s| s.id == w.1)).map(|w| w.1);
+            *self.picked.borrow_mut() = wanted
+                .filter(|w| w.0 == t.id && t.stages.iter().any(|s| s.id == w.1))
+                .map(|w| w.1);
             self.diff_asked.borrow_mut().take();
             self.log.clear();
             *self.tests.borrow_mut() = Default::default();
@@ -282,36 +385,90 @@ impl Tasks {
         let mut rows: Vec<Item> = Vec::new();
         let own = one.clone();
         let running = t.running.as_ref().map(|r| &r.id);
-        rows.push(item("head", version!(narrow, t.id, t.title, t.attempt, t.phase, t.tone, t.path, t.legacy, t.merged, t.receipt, running), move || head(&own.0, narrow)));
+        rows.push(item(
+            "head",
+            version!(
+                narrow, t.id, t.title, t.attempt, t.phase, t.tone, t.path, t.legacy, t.merged,
+                t.receipt, running
+            ),
+            move || head(&own.0, narrow),
+        ));
         if let Some(r) = &t.revert {
             let (own, r) = (one.clone(), r.clone());
-            rows.push(item("revert", version!(subject, r), move || revert(&own.0, &r)));
+            rows.push(item("revert", version!(subject, r), move || {
+                revert(&own.0, &r)
+            }));
         }
         if report {
             let own = one.clone();
-            let notes: Vec<_> = t.stages.iter().map(|s| s.delivery.as_ref().map(|d| &d.note)).collect();
+            let notes: Vec<_> = t
+                .stages
+                .iter()
+                .map(|s| s.delivery.as_ref().map(|d| &d.note))
+                .collect();
             let revision = app().guide().map(|g| g.doc.revision.clone());
-            let version = version!(subject, t.stamp, t.merged, running, t.redlines, t.changes.as_ref().map(|c| &c.files), t.trial_goal, notes, revision);
+            let version = version!(
+                subject,
+                t.stamp,
+                t.merged,
+                running,
+                t.redlines,
+                t.changes.as_ref().map(|c| &c.files),
+                t.trial_goal,
+                notes,
+                revision
+            );
             rows.push(item("acceptance", version, move || report::report(&own.0)));
         } else if let Some(goal) = some(&t.trial_goal).map(str::to_owned) {
             let own = one.clone();
-            rows.push(item("goal", version!(subject, goal, t.path, t.base), move || report::start(&own.0, &goal)));
+            rows.push(item(
+                "goal",
+                version!(subject, goal, t.path, t.base),
+                move || report::start(&own.0, &goal),
+            ));
         }
         if !t.requirements.is_empty() {
             let origins = t.requirements.clone();
-            rows.push(item("origin", version!(t.id, origins), move || origin(&origins)));
+            rows.push(item("origin", version!(t.id, origins), move || {
+                origin(&origins)
+            }));
         }
         let own = one.clone();
-        let version = version!(subject, t.next, t.running, t.outcome, t.merge.is_some(), t.receipt, t.merged, t.accept_blocked, t.review_blocked,
-            stage.map(|s| (&s.id, &s.guidance, &s.start_blocked, &s.expected, &s.review_provider, &s.provider, &s.model, &s.reviewer)),
-            t.legacy, t.revert.is_some(), t.can_prepare_revert, t.phase, outside);
+        let version = version!(
+            subject,
+            t.next,
+            t.running,
+            t.outcome,
+            t.merge.is_some(),
+            t.receipt,
+            t.merged,
+            t.accept_blocked,
+            t.review_blocked,
+            stage.map(|s| (
+                &s.id,
+                &s.guidance,
+                &s.start_blocked,
+                &s.expected,
+                &s.review_provider,
+                &s.provider,
+                &s.model,
+                &s.reviewer
+            )),
+            t.legacy,
+            t.revert.is_some(),
+            t.can_prepare_revert,
+            t.phase,
+            outside
+        );
         rows.push(item("now", version, move || stands(&own.0, own.1.as_ref())));
         if let Some(u) = t.usage.clone().filter(|u| !u.text.is_empty()) {
             rows.push(item("usage", version!(u), move || usage(&u)));
         }
         if let Some(m) = &t.merge {
             let (own, m) = (one.clone(), m.clone());
-            rows.push(item("merge", version!(subject, m), move || merge(&own.0, &m)));
+            rows.push(item("merge", version!(subject, m), move || {
+                merge(&own.0, &m)
+            }));
         }
         self.top.show(rows);
         self.show_stages(t, stage);
@@ -320,14 +477,27 @@ impl Tasks {
             None => vec![parts::legacy(t)],
             Some(s) => parts::tags(self, t, s),
         };
-        self.tags.show(&subject, tags, t.running.is_some().then_some("log"), t.trial_goal.is_some());
+        self.tags.show(
+            &subject,
+            tags,
+            t.running.is_some().then_some("log"),
+            t.trial_goal.is_some(),
+        );
         self.ask_for_diff(t);
     }
     /// The changes are read once a run ends, and again after something new is recorded.
     fn ask_for_diff(&self, t: &TaskState) {
         let a = app();
-        let key = format!("{}|{:?}", self.subject.borrow(), t.log.as_ref().and_then(|l| l.rows.first()).map(|r| r.seq));
-        if t.changes.is_some() || t.running.is_some() || !a.host.connected() || self.diff_asked.borrow().as_ref() == Some(&key) {
+        let key = format!(
+            "{}|{:?}",
+            self.subject.borrow(),
+            t.log.as_ref().and_then(|l| l.rows.first()).map(|r| r.seq)
+        );
+        if t.changes.is_some()
+            || t.running.is_some()
+            || !a.host.connected()
+            || self.diff_asked.borrow().as_ref() == Some(&key)
+        {
             return;
         }
         *self.diff_asked.borrow_mut() = Some(key);
@@ -338,12 +508,28 @@ impl Tasks {
         let mut rows = Vec::new();
         for (i, s) in t.stages.iter().enumerate() {
             if i > 0 {
-                rows.push(item(format!("arrow{i}"), "", || kit::quiet_icon("go-next-symbolic", 12).upcast()));
+                rows.push(item(format!("arrow{i}"), "", || {
+                    kit::quiet_icon("go-next-symbolic", 12).upcast()
+                }));
             }
             let on = selected.is_some_and(|x| x.id == s.id);
             let own = s.clone();
-            let version = version!(i, on, s.role, s.state, s.tone, s.provider, s.model, s.reviewer, s.review_provider, s.review_model, s.usage);
-            rows.push(item(s.id.clone(), version, move || stage_button(i, &own, on)));
+            let version = version!(
+                i,
+                on,
+                s.role,
+                s.state,
+                s.tone,
+                s.provider,
+                s.model,
+                s.reviewer,
+                s.review_provider,
+                s.review_model,
+                s.usage
+            );
+            rows.push(item(s.id.clone(), version, move || {
+                stage_button(i, &own, on)
+            }));
         }
         self.stages.root.set_visible(!rows.is_empty());
         self.stages.show(rows);
@@ -365,7 +551,12 @@ fn subject(t: &TaskState) -> String {
     format!("{}|{}", t.id, t.attempt)
 }
 
-fn task_card(c: &TaskCard, on: bool, news: bool, waits: Option<(DecisionItem, usize)>) -> gtk::Widget {
+fn task_card(
+    c: &TaskCard,
+    on: bool,
+    news: bool,
+    waits: Option<(DecisionItem, usize)>,
+) -> gtk::Widget {
     let state = match &c.phase {
         Some(p) => kit::status_pill(c.tone.as_deref().unwrap_or(""), p),
         None => kit::pill("neutral", &tr!("tasks-record-only")),
@@ -373,12 +564,23 @@ fn task_card(c: &TaskCard, on: bool, news: bool, waits: Option<(DecisionItem, us
     let name = match some(&c.title) {
         Some(t) => kit::strong(t),
         None => kit::mono(&c.id),
-    }.one_line();
+    }
+    .one_line();
     let origin = c.requirements.first().map(|r| {
-        let more = if c.requirements.len() > 1 { tr!("tasks-text-19", count = c.requirements.len()) } else { String::new() };
+        let more = if c.requirements.len() > 1 {
+            tr!("tasks-text-19", count = c.requirements.len())
+        } else {
+            String::new()
+        };
         tr!("tasks-requirement", goal = r.goal.as_str(), wanted = more)
     });
-    let waiting = waits.as_ref().map(|(w, more)| if *more > 0 { tr!("tasks-text-2", title = w.title.as_str(), more = *more) } else { w.title.clone() });
+    let waiting = waits.as_ref().map(|(w, more)| {
+        if *more > 0 {
+            tr!("tasks-text-2", title = w.title.as_str(), more = *more)
+        } else {
+            w.title.clone()
+        }
+    });
     let content = col![4; name, origin.as_ref().map(|o| kit::hint(o).one_line()),
         wrap![state, c.attempt.map(|n| kit::hint(&tr!("tasks-round", n = n)))],
         waits.as_ref().zip(waiting.as_ref()).map(|((w, _), said)| kit::tone(&w.tone, said))];
@@ -391,7 +593,12 @@ fn task_card(c: &TaskCard, on: bool, news: bool, waits: Option<(DecisionItem, us
     }
     let phase = c.phase.clone().unwrap_or_else(|| tr!("tasks-older-task"));
     let own = origin.map_or(String::new(), |o| format!(" {o}"));
-    let mut said = tr!("tasks-text-3", id = some(&c.title).unwrap_or(&c.id), card = phase, origin = own);
+    let mut said = tr!(
+        "tasks-text-3",
+        id = some(&c.title).unwrap_or(&c.id),
+        card = phase,
+        origin = own
+    );
     if let Some((w, more)) = &waits {
         said += &tr!("tasks-waiting-for-you-3", title = w.title.as_str());
         if *more > 0 {
@@ -416,22 +623,38 @@ fn task_card(c: &TaskCard, on: bool, news: bool, waits: Option<(DecisionItem, us
 }
 
 fn head(t: &TaskState, narrow: bool) -> gtk::Widget {
-    let back = narrow.then(|| kit::icon_button("go-previous-symbolic", &tr!("tasks-back-task-list"), || with(|t| t.split.set_show_content(false))));
+    let back = narrow.then(|| {
+        kit::icon_button("go-previous-symbolic", &tr!("tasks-back-task-list"), || {
+            with(|t| t.split.set_show_content(false))
+        })
+    });
     let words = wrap![
         kit::title(some(&t.title).unwrap_or(&t.id)),
-        kit::status_pill(t.tone.as_deref().unwrap_or(""), &t.phase.clone().unwrap_or_else(|| tr!("tasks-older-task"))),
-        (t.attempt > 0).then(|| kit::hint(&tr!("tasks-round-2", attempt = t.attempt)))];
+        kit::status_pill(
+            t.tone.as_deref().unwrap_or(""),
+            &t.phase.clone().unwrap_or_else(|| tr!("tasks-older-task"))
+        ),
+        (t.attempt > 0).then(|| kit::hint(&tr!("tasks-round-2", attempt = t.attempt)))
+    ];
     words.set_hexpand(true);
     words.set_valign(gtk::Align::Center);
-    let editor = kit::icon_button("text-editor-symbolic", &tr!("tasks-open-task-worktree-in"), || app().send("openEditor", Value::Null));
+    let editor = kit::icon_button(
+        "text-editor-symbolic",
+        &tr!("tasks-open-task-worktree-in"),
+        || app().send("openEditor", Value::Null),
+    );
     let path = t.path.clone();
-    let folder = kit::icon_button("folder-open-symbolic", &tr!("tasks-open-in-file-explorer"), move || {
-        if Path::new(&path).is_dir() {
-            app().launch_uri(&gtk::gio::File::for_path(&path).uri());
-        } else {
-            app().message(&tr!("tasks-worktree-folder-no-longer"), true);
-        }
-    });
+    let folder = kit::icon_button(
+        "folder-open-symbolic",
+        &tr!("tasks-open-in-file-explorer"),
+        move || {
+            if Path::new(&path).is_dir() {
+                app().launch_uri(&gtk::gio::File::for_path(&path).uri());
+            } else {
+                app().message(&tr!("tasks-worktree-folder-no-longer"), true);
+            }
+        },
+    );
     let more = kit::icon_button("view-more-symbolic", &tr!("tasks-more-task-actions"), || {});
     let own = t.clone();
     more.connect_clicked(move |b| {
@@ -439,24 +662,58 @@ fn head(t: &TaskState, narrow: bool) -> gtk::Widget {
         let idle = t.running.is_none();
         let path = t.path.clone();
         let mut all = vec![
-            kit::item("edit-copy-symbolic", tr!("tasks-copy-worktree-path"), move || app().copy_text(&path, &tr!("tasks-worktree-path-copied"))),
-            kit::item("dialog-question-symbolic", tr!("tasks-task-questions-map-proposals"), || super::activity::show_task()),
+            kit::item(
+                "edit-copy-symbolic",
+                tr!("tasks-copy-worktree-path"),
+                move || app().copy_text(&path, &tr!("tasks-worktree-path-copied")),
+            ),
+            kit::item(
+                "dialog-question-symbolic",
+                tr!("tasks-task-questions-map-proposals"),
+                || super::activity::show_task(),
+            ),
         ];
         if t.legacy {
-            all.push(kit::item("document-open-recent-symbolic", tr!("tasks-past-task-records"), || go(parts::info(None))));
+            all.push(kit::item(
+                "document-open-recent-symbolic",
+                tr!("tasks-past-task-records"),
+                || go(parts::info(None)),
+            ));
         } else {
             let on = |act: fn(TaskState)| {
                 let t = t.clone();
                 move || act((*t).clone())
             };
             all.extend([
-                kit::item("mail-forward-symbolic", tr!("tasks-hand-over-phase"), on(|t| go(asks::handoff(t)))).when(idle && !t.receipt && !t.merged),
-                kit::item("edit-undo-symbolic", tr!("tasks-send-back-start-new"), on(|t| go(asks::retry(t)))).when(idle && !t.merged),
+                kit::item(
+                    "mail-forward-symbolic",
+                    tr!("tasks-hand-over-phase"),
+                    on(|t| go(asks::handoff(t))),
+                )
+                .when(idle && !t.receipt && !t.merged),
+                kit::item(
+                    "edit-undo-symbolic",
+                    tr!("tasks-send-back-start-new"),
+                    on(|t| go(asks::retry(t))),
+                )
+                .when(idle && !t.merged),
                 Entry::Line,
-                kit::item("edit-copy-symbolic", tr!("tasks-copy-task-summary"), on(|t| go(async move {
-                    run(&t, json!({ "action": "export" })).await;
-                }))).when(idle),
-                kit::item("insert-link-symbolic", tr!("tasks-external-tracker-reference"), on(|t| go(asks::board(t)))).when(idle),
+                kit::item(
+                    "edit-copy-symbolic",
+                    tr!("tasks-copy-task-summary"),
+                    on(|t| {
+                        go(async move {
+                            run(&t, json!({ "action": "export" })).await;
+                        })
+                    }),
+                )
+                .when(idle),
+                kit::item(
+                    "insert-link-symbolic",
+                    tr!("tasks-external-tracker-reference"),
+                    on(|t| go(asks::board(t))),
+                )
+                .when(idle),
             ]);
         }
         kit::menu(b, None, all);
@@ -468,21 +725,41 @@ fn origin(list: &[TaskRequirement]) -> gtk::Widget {
         kit::hint(&tr!("tasks-from-requirement-version", version = o.version)),
         kit::inset(&kit::hint(&o.goal).selectable()),
         (!o.items.is_empty()).then(|| kit::hint(&(tr!("tasks-task-does") + &joined(&o.items))))
-    ]).collect::<Vec<_>>()].upcast()
+    ]).collect::<Vec<_>>()]
+    .upcast()
 }
 
 fn stands(t: &TaskState, s: Option<&StageView>) -> gtk::Widget {
     let (mut tone, mut title, mut hint) = match s {
-        Some(s) => (s.guidance.tone.clone(), s.guidance.title.clone(), s.guidance.hint.clone()),
-        None => ("neutral".into(), tr!("tasks-older-task-2"), tr!("tasks-you-can-see-its")),
+        Some(s) => (
+            s.guidance.tone.clone(),
+            s.guidance.title.clone(),
+            s.guidance.hint.clone(),
+        ),
+        None => (
+            "neutral".into(),
+            tr!("tasks-older-task-2"),
+            tr!("tasks-you-can-see-its"),
+        ),
     };
     let next = t.next.as_deref().unwrap_or("");
     if report::outside(t) && matches!(next, "review" | "accept" | "merge") {
-        (tone, title, hint) = ("danger".into(), tr!("guide-resolve"), tr!("guide-scope-error"));
+        (tone, title, hint) = (
+            "danger".into(),
+            tr!("guide-resolve"),
+            tr!("guide-scope-error"),
+        );
     }
-    let words = col![4; wrap![kit::pill(&tone, &tr!("tasks-now")), kit::strong(&title)], kit::hint(&hint)];
+    let words =
+        col![4; wrap![kit::pill(&tone, &tr!("tasks-now")), kit::strong(&title)], kit::hint(&hint)];
     if let Some(r) = &t.running {
-        let said = r.current.clone().unwrap_or_else(|| tr!(if r.stoppable { "tasks-no-new-action-yet" } else { "tasks-step-quick-runs-end" }));
+        let said = r.current.clone().unwrap_or_else(|| {
+            tr!(if r.stoppable {
+                "tasks-no-new-action-yet"
+            } else {
+                "tasks-step-quick-runs-end"
+            })
+        });
         words.append(&kit::hint(&said));
     }
     if let Some(o) = &t.outcome {
@@ -513,16 +790,26 @@ fn doing(icon: &str, words: &str, t: &TaskState, what: Value) -> gtk::Button {
     kit::primary_slow(icon, words, move || run(&t, what.clone()))
 }
 fn actions(t: &TaskState, s: Option<&StageView>) -> Vec<gtk::Widget> {
-    let Some(s) = s.filter(|_| t.merge.is_none()) else { return vec![] };
+    let Some(s) = s.filter(|_| t.merge.is_none()) else {
+        return vec![];
+    };
     if let Some(r) = &t.running {
         if !r.stoppable {
             return vec![];
         }
         let id = t.id.clone();
-        let stop = kit::secondary_slow("media-playback-stop-symbolic", &tr!(if r.stopping { "tasks-stopping" } else { "tasks-stop-keep-worktree" }), move || {
-            let id = id.clone();
-            async move { app().ask("stopTask", json!({ "task": id })).await }
-        });
+        let stop = kit::secondary_slow(
+            "media-playback-stop-symbolic",
+            &tr!(if r.stopping {
+                "tasks-stopping"
+            } else {
+                "tasks-stop-keep-worktree"
+            }),
+            move || {
+                let id = id.clone();
+                async move { app().ask("stopTask", json!({ "task": id })).await }
+            },
+        );
         stop.set_sensitive(!r.stopping);
         return vec![stop.upcast()];
     }
@@ -532,53 +819,122 @@ fn actions(t: &TaskState, s: Option<&StageView>) -> Vec<gtk::Widget> {
     };
     let again = |words: &str| -> gtk::Widget {
         let t = t.clone();
-        kit::primary("edit-undo-symbolic", &tr!(words), move || go(asks::retry(t.clone()))).upcast()
+        kit::primary("edit-undo-symbolic", &tr!(words), move || {
+            go(asks::retry(t.clone()))
+        })
+        .upcast()
     };
     let what = tr!("tasks-review-what-will-be");
     let reviewing = s.expected.as_deref() == Some("review");
     match t.next.as_deref().unwrap_or("") {
-        "review" | "accept" | "merge" if report::outside(t) =>
-            vec![open("text-x-generic-symbolic", "tasks-see-phase-s-changes", "changes", false), again("tasks-send-back-start-new")],
-        "recover" => vec![doing("view-refresh-symbolic", &tr!("tasks-check-unfinished-runs"), t, json!({ "action": "recover" })).upcast()],
+        "review" | "accept" | "merge" if report::outside(t) => vec![
+            open(
+                "text-x-generic-symbolic",
+                "tasks-see-phase-s-changes",
+                "changes",
+                false,
+            ),
+            again("tasks-send-back-start-new"),
+        ],
+        "recover" => vec![
+            doing(
+                "view-refresh-symbolic",
+                &tr!("tasks-check-unfinished-runs"),
+                t,
+                json!({ "action": "recover" }),
+            )
+            .upcast(),
+        ],
         "rework" => vec![again("tasks-start-new-round")],
         "accept" => {
             let own = t.clone();
-            let b = kit::primary_slow("text-x-generic-symbolic", &what, move || asks::accept(own.clone()));
+            let b = kit::primary_slow("text-x-generic-symbolic", &what, move || {
+                asks::accept(own.clone())
+            });
             vec![kit::blocked(b, t.accept_blocked.as_deref())]
         }
-        "merge" | "resolve" => vec![doing("text-x-generic-symbolic", &what, t, json!({ "action": "prepareMerge" })).upcast()],
+        "merge" | "resolve" => vec![
+            doing(
+                "text-x-generic-symbolic",
+                &what,
+                t,
+                json!({ "action": "prepareMerge" }),
+            )
+            .upcast(),
+        ],
         "done" => {
             let undo = (t.can_prepare_revert && t.revert.is_none()).then(|| {
                 let own = t.clone();
-                let b = kit::secondary_slow("edit-undo-symbolic", &tr!("guide-undo"), move || run(&own, json!({ "action": "prepareRevert" })));
+                let b = kit::secondary_slow("edit-undo-symbolic", &tr!("guide-undo"), move || {
+                    run(&own, json!({ "action": "prepareRevert" }))
+                });
                 kit::tip(&b, &tr!("tasks-first-prepares-revert-commit"));
                 b.upcast()
             });
-            let todo = kit::secondary("view-list-symbolic", &tr!("tasks-open-do-list"), || app().go_to("todo")).upcast();
+            let todo = kit::secondary("view-list-symbolic", &tr!("tasks-open-do-list"), || {
+                app().go_to("todo")
+            })
+            .upcast();
             undo.into_iter().chain([todo]).collect()
         }
-        "start" | "review" if s.expected.is_none() && s.start_blocked.is_some() => match t.suggested.as_ref().filter(|n| **n != s.id) {
-            Some(next) => {
-                let name = t.stages.iter().find(|x| x.id == *next).map_or(next.clone(), |x| x.role.clone());
-                let next = next.clone();
-                vec![kit::secondary("go-next-symbolic", &tr!("tasks-go", next = name), move || with(|t| t.pick(&next))).upcast()]
+        "start" | "review" if s.expected.is_none() && s.start_blocked.is_some() => {
+            match t.suggested.as_ref().filter(|n| **n != s.id) {
+                Some(next) => {
+                    let name = t
+                        .stages
+                        .iter()
+                        .find(|x| x.id == *next)
+                        .map_or(next.clone(), |x| x.role.clone());
+                    let next = next.clone();
+                    vec![
+                        kit::secondary(
+                            "go-next-symbolic",
+                            &tr!("tasks-go", next = name),
+                            move || with(|t| t.pick(&next)),
+                        )
+                        .upcast(),
+                    ]
+                }
+                None => vec![kit::hint(s.start_blocked.as_deref().unwrap_or("")).upcast()],
             }
-            None => vec![kit::hint(s.start_blocked.as_deref().unwrap_or("")).upcast()],
-        },
+        }
         "start" | "review" if !reviewing && s.start_blocked.is_none() => {
-            let b = doing("media-playback-start-symbolic", &tr!("tasks-start", provider = kit::provider(&s.provider)), t, json!({ "action": "implement", "stage": s.id }));
-            kit::tip(&b, &format!("{} · {} / {}", s.role, kit::provider(&s.provider), s.model));
+            let b = doing(
+                "media-playback-start-symbolic",
+                &tr!("tasks-start", provider = kit::provider(&s.provider)),
+                t,
+                json!({ "action": "implement", "stage": s.id }),
+            );
+            kit::tip(
+                &b,
+                &format!("{} · {} / {}", s.role, kit::provider(&s.provider), s.model),
+            );
             vec![b.upcast()]
         }
         "review" if reviewing => {
             let by = s.review_provider.as_deref();
             let auto = (by != Some("manual")).then(|| {
-                let b = doing("security-high-symbolic", &tr!("tasks-start-independent-review"), t, json!({ "action": "review", "stage": s.id }));
+                let b = doing(
+                    "security-high-symbolic",
+                    &tr!("tasks-start-independent-review"),
+                    t,
+                    json!({ "action": "review", "stage": s.id }),
+                );
                 kit::blocked(b, t.review_blocked.as_deref())
             });
             let own = match by {
-                None => Some(open("avatar-default-symbolic", "tasks-review-by-hand", "review", false)),
-                Some("manual") => Some(open("avatar-default-symbolic", "tasks-review-by-hand-2", "review", true)),
+                None => Some(open(
+                    "avatar-default-symbolic",
+                    "tasks-review-by-hand",
+                    "review",
+                    false,
+                )),
+                Some("manual") => Some(open(
+                    "avatar-default-symbolic",
+                    "tasks-review-by-hand-2",
+                    "review",
+                    true,
+                )),
                 _ => None,
             };
             auto.into_iter().chain(own).collect()
@@ -589,14 +945,21 @@ fn actions(t: &TaskState, s: Option<&StageView>) -> Vec<gtk::Widget> {
 
 fn stage_button(i: usize, s: &StageView, on: bool) -> gtk::Widget {
     let doer = kit::agent_model(&s.provider, &s.model);
-    let checker = kit::agent_model(s.review_provider.as_deref().unwrap_or(""), s.review_model.as_deref().unwrap_or(""));
+    let checker = kit::agent_model(
+        s.review_provider.as_deref().unwrap_or(""),
+        s.review_model.as_deref().unwrap_or(""),
+    );
     let (job, you) = (who(&s.reviewer), tr!("tasks-you"));
     let accepts = if checker.is_empty() {
         None
     } else if checker == you {
         Some(tr!("tasks-review-you"))
     } else if !job.is_empty() && job != you {
-        Some(tr!("tasks-review", job = data(&job), checker = data(&checker)))
+        Some(tr!(
+            "tasks-review",
+            job = data(&job),
+            checker = data(&checker)
+        ))
     } else {
         Some(tr!("tasks-review-2", checker = data(&checker)))
     };
@@ -614,9 +977,21 @@ fn stage_button(i: usize, s: &StageView, on: bool) -> gtk::Widget {
     b.set_width_request(168);
     kit::margins(&b, 1, 0, 6);
     let duty = kit::duty(&doer, &job, &checker);
-    let used = s.usage.as_ref().filter(|u| !u.text.is_empty()).map(|u| tr!("tasks-phase-s-usage", text = u.text.as_str()));
-    kit::tip(&b, &used.unwrap_or_else(|| tr!("tasks-text-5", role = s.role.as_str(), duty = duty.as_str())));
-    b.update_property(&[gtk::accessible::Property::Label(&tr!("tasks-phase", role = s.role.as_str(), state = s.state.as_str(), duty = duty.as_str()))]);
+    let used = s
+        .usage
+        .as_ref()
+        .filter(|u| !u.text.is_empty())
+        .map(|u| tr!("tasks-phase-s-usage", text = u.text.as_str()));
+    kit::tip(
+        &b,
+        &used.unwrap_or_else(|| tr!("tasks-text-5", role = s.role.as_str(), duty = duty.as_str())),
+    );
+    b.update_property(&[gtk::accessible::Property::Label(&tr!(
+        "tasks-phase",
+        role = s.role.as_str(),
+        state = s.state.as_str(),
+        duty = duty.as_str()
+    ))]);
     let id = s.id.clone();
     b.connect_clicked(move |_| with(|t| t.pick(&id)));
     b.upcast()
@@ -651,19 +1026,35 @@ fn merge(t: &TaskState, m: &MergeView) -> gtk::Widget {
     let note = Area::new(t.title.as_deref().unwrap_or(""), "", 64, 200);
     let (title, verb) = match (&m.external, m.files.is_empty()) {
         (Some(_), true) => ("tasks-apply-map-update", "tasks-apply-confirmed-map-update"),
-        (Some(_), false) => ("tasks-commit-merge-update-external", "tasks-commit-merge-update-external"),
-        _ => ("tasks-commit-fast-forward-merge", "tasks-confirm-commit-fast-forward"),
+        (Some(_), false) => (
+            "tasks-commit-merge-update-external",
+            "tasks-commit-merge-update-external",
+        ),
+        _ => (
+            "tasks-commit-fast-forward-merge",
+            "tasks-confirm-commit-fast-forward",
+        ),
     };
     let (own, m2, said) = (t.clone(), m.clone(), note.clone());
     let confirm = kit::primary_slow("object-select-symbolic", &tr!(verb), move || {
-        run(&own, json!({ "action": "merge", "snapshot": m2.snapshot, "message": said.text().trim(), "external": m2.external.is_some() }))
+        run(
+            &own,
+            json!({ "action": "merge", "snapshot": m2.snapshot, "message": said.text().trim(), "external": m2.external.is_some() }),
+        )
     });
     let why = needs(&note, &confirm, "tasks-fill-in-message-first");
     let round = kit::hint(&tr!("tasks-round-2", attempt = m.attempt));
     let where_to = if map_only {
         wrap![round, kit::hint(&tr!("tasks-applies-only-confirmed-map"))]
     } else {
-        wrap![kit::pill("accent", &tr!("tasks-target-branch", target = m.target.as_str())), round, kit::hint(&tr!("tasks-merges-only-what-was"))]
+        wrap![
+            kit::pill(
+                "accent",
+                &tr!("tasks-target-branch", target = m.target.as_str())
+            ),
+            round,
+            kit::hint(&tr!("tasks-merges-only-what-was"))
+        ]
     };
     let external = m.external.as_ref().map(|e| {
         let own = e.clone();
@@ -671,7 +1062,15 @@ fn merge(t: &TaskState, m: &MergeView) -> gtk::Widget {
             kit::hint(&tr!("tasks-original-backed-up-task")),
             kit::disclosure(&tr!("tasks-see-map-changes"), move || crate::ui::diff::view(&own.diff, own.truncated).upcast())])
     });
-    let cancel = kit::secondary_slow("", &tr!(if map_only { "group-cancel" } else { "tasks-cancel-merge" }), || async { app().ask("cancelMerge", Value::Null).await });
+    let cancel = kit::secondary_slow(
+        "",
+        &tr!(if map_only {
+            "group-cancel"
+        } else {
+            "tasks-cancel-merge"
+        }),
+        || async { app().ask("cancelMerge", Value::Null).await },
+    );
     kit::card(&col![12; kit::strong(&tr!(title)), where_to,
         (!m.files.is_empty()).then(|| listed(tr!("tasks-text-17", count = m.files.len()), &m.files)), external,
         kit::area_field(&tr!(if map_only { "tasks-update-note" } else { "tasks-commit-message" }), &note), wrap![confirm, cancel, why]]).upcast()
@@ -680,7 +1079,9 @@ fn revert(t: &TaskState, r: &RevertView) -> gtk::Widget {
     let own = t.clone();
     let cancel = move |words: &str| {
         let t = own.clone();
-        kit::secondary_slow("", &tr!(words), move || run(&t, json!({ "action": "cancelRevert" })))
+        kit::secondary_slow("", &tr!(words), move || {
+            run(&t, json!({ "action": "cancelRevert" }))
+        })
     };
     if !r.ready {
         let all = col![12; kit::strong(&tr!("tasks-revert-merge-2")), banner("danger", &tr!("tasks-can-t-revert-now"), &r.why, None)];
@@ -697,16 +1098,23 @@ fn revert(t: &TaskState, r: &RevertView) -> gtk::Widget {
     }
     let note = Area::new("", &tr!("tasks-for-example-after-release"), 48, 160);
     let (own, form, said) = (t.clone(), r.form.clone(), note.clone());
-    let confirm = kit::primary_slow("edit-undo-symbolic", &tr!("tasks-confirm-reverting-merge"), move || {
-        let work = run(&own, json!({ "action": "revert", "form": form, "message": said.text().trim() }));
-        async move {
-            let ok = work.await;
-            if ok {
-                app().announce(&tr!("tasks-merge-was-reverted"));
+    let confirm = kit::primary_slow(
+        "edit-undo-symbolic",
+        &tr!("tasks-confirm-reverting-merge"),
+        move || {
+            let work = run(
+                &own,
+                json!({ "action": "revert", "form": form, "message": said.text().trim() }),
+            );
+            async move {
+                let ok = work.await;
+                if ok {
+                    app().announce(&tr!("tasks-merge-was-reverted"));
+                }
+                ok
             }
-            ok
-        }
-    });
+        },
+    );
     let why = needs(&note, &confirm, "tasks-write-why-you-re");
     kit::card(&col![12; kit::strong(&tr!("tasks-revert-merge-2")),
         wrap![kit::pill("warn", &tr!("tasks-changes-target-branch")), kit::hint(&tr!("tasks-target-branch", target = r.target.as_str()))],

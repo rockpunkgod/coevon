@@ -7,9 +7,9 @@ use crate::paint::{Color, Icon, Palette};
 use crate::ui::canvas::icon_name;
 use crate::ui::kit;
 use crate::ui::style::{self, Hue, Ink};
-use crate::{row, tr};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{row, tr};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -35,19 +35,30 @@ impl Rows {
     pub fn new() -> Rc<Self> {
         let list = Stack::down(2);
         kit::margins(&list, 0, 12, 96);
-        Rc::new(Rows { root: kit::scroll(&list), list, rows: Default::default(), order: Default::default(), layout: Default::default() })
+        Rc::new(Rows {
+            root: kit::scroll(&list),
+            list,
+            rows: Default::default(),
+            order: Default::default(),
+            layout: Default::default(),
+        })
     }
 
     fn row(&self, id: &str) -> Option<Bin> {
         self.rows.borrow().get(id).map(|r| r.1.clone())
     }
     fn focused(&self) -> Option<usize> {
-        self.order.borrow().iter().position(|i| self.row(i).is_some_and(|r| r.has_focus()))
+        self.order
+            .borrow()
+            .iter()
+            .position(|i| self.row(i).is_some_and(|r| r.has_focus()))
     }
     /// The arrows move and pick; with the command key they only move, and the space bar then adds one at a time.
     fn key(&self, id: &str, key: Key, m: Mods) -> bool {
         let order = self.order.borrow().clone();
-        let Some(at) = order.iter().position(|i| i == id) else { return false };
+        let Some(at) = order.iter().position(|i| i == id) else {
+            return false;
+        };
         let to = match key {
             Key::Return if m.control => {
                 self.menu(id);
@@ -85,7 +96,15 @@ impl Rows {
     }
 
     pub fn show(self: &Rc<Self>, items: Vec<Row>) {
-        let layout = format!("{:?}{}{}", items.iter().map(|i| (&i.id, i.head.is_some())).collect::<Vec<_>>(), crate::tr::current(), dark());
+        let layout = format!(
+            "{:?}{}{}",
+            items
+                .iter()
+                .map(|i| (&i.id, i.head.is_some()))
+                .collect::<Vec<_>>(),
+            crate::tr::current(),
+            dark()
+        );
         if *self.layout.borrow() != layout {
             // Another map, or other groups: headings belong to a place in the list, so the list is made again.
             *self.layout.borrow_mut() = layout;
@@ -102,7 +121,9 @@ impl Rows {
                 r.add_class("row-button");
                 self.wire(&r, &i.id);
                 self.list.append(&r);
-                self.rows.borrow_mut().insert(i.id.clone(), (String::new(), r));
+                self.rows
+                    .borrow_mut()
+                    .insert(i.id.clone(), (String::new(), r));
             }
             if let Some(r) = held.and_then(|h| self.row(&h)) {
                 kit::later(move || {
@@ -115,14 +136,17 @@ impl Rows {
         let bright = looking.preview.as_ref().or(picked.highlight.as_ref());
         for i in items {
             let mut rows = self.rows.borrow_mut();
-            let Some((version, r)) = rows.get_mut(&i.id) else { continue };
+            let Some((version, r)) = rows.get_mut(&i.id) else {
+                continue;
+            };
             if *version != i.version {
                 r.set_child(Some(&(i.build)()));
                 *version = i.version;
             }
             let own = picked.set.contains(&i.id);
             r.set_class("picked", own);
-            let shown = bright.is_none_or(|b| b.contains(&i.id)) || looking.preview.is_none() && own;
+            let shown =
+                bright.is_none_or(|b| b.contains(&i.id)) || looking.preview.is_none() && own;
             r.set_opacity(if shown { 1.0 } else { 0.38 });
             r.set_name(&i.name);
             objc2_app_kit::NSAccessibility::setAccessibilitySelected(r.ns(), own);
@@ -160,7 +184,13 @@ impl Rows {
         });
     }
     pub fn focus(&self) {
-        let id = app().picked.borrow().focus.clone().filter(|i| self.row(i).is_some()).or_else(|| self.order.borrow().first().cloned());
+        let id = app()
+            .picked
+            .borrow()
+            .focus
+            .clone()
+            .filter(|i| self.row(i).is_some())
+            .or_else(|| self.order.borrow().first().cloned());
         if let Some(r) = id.and_then(|i| self.row(&i)) {
             r.grab_focus();
         }
@@ -176,7 +206,11 @@ fn pick(id: &str, shift: bool, ctrl: bool) {
         return;
     }
     let step = d.is_step(id);
-    let mut ids: Vec<String> = a.sel().into_iter().filter(|i| d.is_step(i) != step).collect();
+    let mut ids: Vec<String> = a
+        .sel()
+        .into_iter()
+        .filter(|i| d.is_step(i) != step)
+        .collect();
     ids.push(id.into());
     a.select(ids, Some(id));
 }
@@ -191,7 +225,12 @@ pub fn palette() -> Palette {
 pub fn colored(words: &str, c: Color, bold: bool) -> Label {
     let l = Label::new("");
     let hex = u32::from_be_bytes([0, c.r, c.g, c.b]);
-    l.set_runs(vec![Run { words: words.into(), bold, ink: Some(Ink(Hue::Rgb(hex), 1.0)), ..Default::default() }]);
+    l.set_runs(vec![Run {
+        words: words.into(),
+        bold,
+        ink: Some(Ink(Hue::Rgb(hex), 1.0)),
+        ..Default::default()
+    }]);
     l
 }
 /// A short state with its picture, in the colour that state has on the map.
@@ -203,7 +242,10 @@ pub fn badge(tone: &str, icon: Option<Icon>, words: &str, tip: &str) -> Stack {
         i
     }), &l];
     b.add_class("badge");
-    b.add_class(&format!("tone-{}", if tone.is_empty() { "none" } else { tone }));
+    b.add_class(&format!(
+        "tone-{}",
+        if tone.is_empty() { "none" } else { tone }
+    ));
     b.set_valign(Align::Start);
     kit::tip(&b, tip);
     b
@@ -212,14 +254,25 @@ pub fn badge(tone: &str, icon: Option<Icon>, words: &str, tip: &str) -> Stack {
 pub fn hops(id: &str) -> Option<String> {
     let a = app();
     let p = a.picked.borrow();
-    p.traced.get(id).map(|n| format!("{}{n}", if p.trace == "up" { "↑" } else { "↓" }))
+    p.traced
+        .get(id)
+        .map(|n| format!("{}{n}", if p.trace == "up" { "↑" } else { "↓" }))
 }
 pub fn preview_badge(id: &str) -> Option<Stack> {
     let v = activity::view();
     v.preview.as_ref().filter(|p| p.contains(id))?;
     let mark = v.marks.as_ref().and_then(|m| m.get(id).copied());
     let words = mark.map_or_else(|| tr!("graph-preview-reach"), activity::mark_label);
-    Some(badge(if mark == Some(activity::EXTRA) { "stale" } else { "accent" }, None, &words, ""))
+    Some(badge(
+        if mark == Some(activity::EXTRA) {
+            "stale"
+        } else {
+            "accent"
+        },
+        None,
+        &words,
+        "",
+    ))
 }
 pub fn failed_count(run: &StepRun) -> usize {
     let mut last: HashMap<&str, &str> = HashMap::new();

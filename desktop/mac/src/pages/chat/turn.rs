@@ -6,9 +6,9 @@ use crate::tr::joined;
 use crate::ui::kit::{self, LabelExt};
 use crate::ui::markdown;
 use crate::ui::tags::{Tag, Tags};
-use crate::{col, row, tr, wrap};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, row, tr, wrap};
 use serde_json::json;
 
 fn bubble(words: &str) -> Stack {
@@ -25,11 +25,15 @@ fn reply(body: &Stack) -> Stack {
     b
 }
 fn numbered(title: &str, rows: &[String]) -> Stack {
-    let rows: Vec<Stack> = rows.iter().enumerate().map(|(i, words)| {
-        let n = kit::hint(&format!("{}.", i + 1));
-        n.set_valign(Align::Start);
-        row![8; n, kit::text(words).selectable().grow()]
-    }).collect();
+    let rows: Vec<Stack> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, words)| {
+            let n = kit::hint(&format!("{}.", i + 1));
+            n.set_valign(Align::Start);
+            row![8; n, kit::text(words).selectable().grow()]
+        })
+        .collect();
     col![4; (!title.is_empty()).then(|| kit::hint(title)), rows]
 }
 
@@ -50,9 +54,18 @@ impl Live {
                 c.set_text(&kit::since(started));
             }
         });
-        let model = if l.actual.is_empty() { tr!("chat-asked-for", requested = l.requested.as_str()) } else { l.actual.clone() };
-        let badge = wrap![kit::strong(&l.provider), kit::pill("accent", &tr!("tasks-running")), kit::pill("", &model)];
-        let view = col![8; bubble(&l.user), reply(&col![8; kit::split(&badge, &clock), &now, &text])];
+        let model = if l.actual.is_empty() {
+            tr!("chat-asked-for", requested = l.requested.as_str())
+        } else {
+            l.actual.clone()
+        };
+        let badge = wrap![
+            kit::strong(&l.provider),
+            kit::pill("accent", &tr!("tasks-running")),
+            kit::pill("", &model)
+        ];
+        let view =
+            col![8; bubble(&l.user), reply(&col![8; kit::split(&badge, &clock), &now, &text])];
         let live = Live { text, now };
         live.show(l);
         (live, view.upcast())
@@ -62,7 +75,13 @@ impl Live {
             self.text.set_text(&l.response);
         }
         self.text.set_visible(!l.response.is_empty());
-        let now = if l.stopping { tr!("tasks-stopping") } else if l.now.is_empty() { tr!("chat-waiting-for-reply") } else { l.now.clone() };
+        let now = if l.stopping {
+            tr!("tasks-stopping")
+        } else if l.now.is_empty() {
+            tr!("chat-waiting-for-reply")
+        } else {
+            l.now.clone()
+        };
         if self.now.text() != now {
             self.now.set_text(&now);
         }
@@ -71,24 +90,45 @@ impl Live {
 
 pub fn view(t: ChatTurn, progress: Option<RequirementView>, history: bool) -> View {
     let model = if t.actual.is_empty() {
-        kit::pill_tip("", &tr!("chat-chose", requested = t.requested.as_str()), &tr!("chat-model-service-didn-t"))
+        kit::pill_tip(
+            "",
+            &tr!("chat-chose", requested = t.requested.as_str()),
+            &tr!("chat-model-service-didn-t"),
+        )
     } else {
         kit::pill_tip("", &t.actual, &tr!("chat-model-service-says-round"))
     };
     let kind = if t.proposal {
-        let which = tr!(if t.current { "chat-current-plan" } else { "chat-past-plan" });
-        Some(kit::pill(if t.current { "success" } else { "" }, &tr!("chat-version", t = which, version = t.version)))
+        let which = tr!(if t.current {
+            "chat-current-plan"
+        } else {
+            "chat-past-plan"
+        });
+        Some(kit::pill(
+            if t.current { "success" } else { "" },
+            &tr!("chat-version", t = which, version = t.version),
+        ))
     } else {
         history.then(|| kit::pill("", &t.mode_name))
     };
-    let badge = wrap![kit::strong(&t.provider), model, t.failed.then(|| kit::pill("danger", &tr!("chat-not-finished"))), kind];
+    let badge = wrap![
+        kit::strong(&t.provider),
+        model,
+        t.failed
+            .then(|| kit::pill("danger", &tr!("chat-not-finished"))),
+        kind
+    ];
     let words = t.response.clone();
-    let copy = kit::icon_button("doc.on.doc", &tr!("chat-copy-original-text"), move || app().copy_text(&words, &tr!("chat-original-text-copied")));
+    let copy = kit::icon_button("doc.on.doc", &tr!("chat-copy-original-text"), move || {
+        app().copy_text(&words, &tr!("chat-original-text-copied"))
+    });
     copy.set_valign(Align::Start);
     let body = col![12; kit::split(&badge, &copy)];
     match &t.plan {
         Some(p) => {
-            body.append(&col![4; kit::hint(&tr!("chat-business-goal")), kit::strong(&p.goal).selectable()]);
+            body.append(
+                &col![4; kit::hint(&tr!("chat-business-goal")), kit::strong(&p.goal).selectable()],
+            );
             body.append(&numbered(&tr!("chat-how-people-will-use"), &p.journey));
             body.append(&numbered(&tr!("chat-what-counts-as-done"), &p.acceptance));
         }
@@ -111,7 +151,12 @@ pub fn view(t: ChatTurn, progress: Option<RequirementView>, history: bool) -> Vi
         let block = under_way(p);
         body.append(&block);
         let now = format!("{:?}{:?}", p.status, p.tasks);
-        if own.said.borrow_mut().insert(t.index, now.clone()).is_some_and(|was| was != now) {
+        if own
+            .said
+            .borrow_mut()
+            .insert(t.index, now.clone())
+            .is_some_and(|was| was != now)
+        {
             crate::ui::widgets::light(&block);
         }
     }
@@ -133,23 +178,37 @@ pub fn view(t: ChatTurn, progress: Option<RequirementView>, history: bool) -> Vi
 fn next(t: ChatTurn, sent: bool) -> Flow {
     let index = t.index;
     let review = move || async move {
-        let ok = app().ask("prepareReview", json!({ "proposal": index })).await;
+        let ok = app()
+            .ask("prepareReview", json!({ "proposal": index }))
+            .await;
         if ok {
             app().go_to("todo");
         }
         ok
     };
     let words = tr!("todo-review");
-    let review = if sent { kit::secondary_slow("list.bullet", &words, review) } else { kit::primary_slow("list.bullet", &words, review) };
-    let feedback = kit::secondary_slow("bubble.left", &tr!("chat-give-feedback"), move || async move {
-        let ok = app().ask("chatFeedback", json!({ "index": index })).await;
-        if ok {
-            app().pages().chat.focus_input();
-        }
-        ok
-    });
+    let review = if sent {
+        kit::secondary_slow("list.bullet", &words, review)
+    } else {
+        kit::primary_slow("list.bullet", &words, review)
+    };
+    let feedback = kit::secondary_slow(
+        "bubble.left",
+        &tr!("chat-give-feedback"),
+        move || async move {
+            let ok = app().ask("chatFeedback", json!({ "index": index })).await;
+            if ok {
+                app().pages().chat.focus_input();
+            }
+            ok
+        },
+    );
     let todo = kit::secondary_slow("plus", &tr!("chat-move-do"), move || {
-        let work = t.plan.as_ref().filter(|_| t.mode == "Business").map(|p| p.work.len());
+        let work = t
+            .plan
+            .as_ref()
+            .filter(|_| t.mode == "Business")
+            .map(|p| p.work.len());
         async move {
             let a = app();
             match work {
@@ -160,7 +219,10 @@ fn next(t: ChatTurn, sent: bool) -> Flow {
                 }
                 Some(n) => {
                     for item in 0..n {
-                        if !a.ask("importWork", json!({ "index": index, "item": item })).await {
+                        if !a
+                            .ask("importWork", json!({ "index": index, "item": item }))
+                            .await
+                        {
                             return false;
                         }
                     }
@@ -178,7 +240,11 @@ fn under_way(r: &RequirementView) -> Stack {
     if let Some(s) = &r.status {
         head.append(&kit::status_pill(&s.tone, &s.text));
         if let Some(passed) = s.passed.filter(|_| s.total > 0) {
-            head.append(&kit::hint(&tr!("details-item-by-item-review", passed = passed, total = s.total)));
+            head.append(&kit::hint(&tr!(
+                "details-item-by-item-review",
+                passed = passed,
+                total = s.total
+            )));
         }
     }
     let rows: Vec<Button> = r.tasks.iter().map(|t| {
@@ -202,36 +268,92 @@ fn under_way(r: &RequirementView) -> Stack {
 fn tags(t: &ChatTurn) -> Vec<Tag> {
     let mut out = Vec::new();
     let mut add = |id, icon, name: String, count: usize, build: Box<dyn Fn() -> View>| {
-        let count = if count > 0 { count.to_string() } else { String::new() };
+        let count = if count > 0 {
+            count.to_string()
+        } else {
+            String::new()
+        };
         out.push(Tag::new(id, icon, name, String::new(), build).count("neutral", count));
     };
     if let Some(p) = t.plan.as_ref().filter(|p| !p.work.is_empty()) {
         let (plan, index, current) = (p.clone(), t.index, t.current);
-        add("work", "list.bullet", tr!("chat-technical-breakdown"), p.work.len(), Box::new(move || work(&plan, index, current)));
+        add(
+            "work",
+            "list.bullet",
+            tr!("chat-technical-breakdown"),
+            p.work.len(),
+            Box::new(move || work(&plan, index, current)),
+        );
         if !p.alternatives.is_empty() {
             let rows = p.alternatives.clone();
-            add("other", "arrow.left.arrow.right", tr!("chat-alternatives"), rows.len(), Box::new(move || numbered("", &rows).upcast()));
+            add(
+                "other",
+                "arrow.left.arrow.right",
+                tr!("chat-alternatives"),
+                rows.len(),
+                Box::new(move || numbered("", &rows).upcast()),
+            );
         }
     }
     if let Some(diff) = t.diff.clone() {
-        add("diff", "pencil", tr!("chat-differences-between-versions"), diff.len(), Box::new(move || difference(&diff)));
+        add(
+            "diff",
+            "pencil",
+            tr!("chat-differences-between-versions"),
+            diff.len(),
+            Box::new(move || difference(&diff)),
+        );
     }
     let sent = t.steps.len() + t.files.len();
     if sent > 0 || t.proposal {
         let t = t.clone();
-        add("sent", "paperplane.fill", tr!("chat-what-was-sent"), sent, Box::new(move || {
-            let effort = if t.effort.is_empty() { tr!("tasks-default-effort") } else { t.effort.clone() };
-            let listed = |rows: &[String]| if rows.is_empty() { tr!("details-none") } else { joined(rows) };
-            col![8; kit::hint(&tr!("chat-requested-model", requested = t.requested.as_str(), t = effort)),
+        add(
+            "sent",
+            "paperplane.fill",
+            tr!("chat-what-was-sent"),
+            sent,
+            Box::new(move || {
+                let effort = if t.effort.is_empty() {
+                    tr!("tasks-default-effort")
+                } else {
+                    t.effort.clone()
+                };
+                let listed = |rows: &[String]| {
+                    if rows.is_empty() {
+                        tr!("details-none")
+                    } else {
+                        joined(rows)
+                    }
+                };
+                col![8; kit::hint(&tr!("chat-requested-model", requested = t.requested.as_str(), t = effort)),
                 kit::hint(&(tr!("chat-selected-steps") + &listed(&t.steps))), kit::hint(&(tr!("chat-attachments") + &listed(&t.files)))].upcast()
-        }));
+            }),
+        );
     }
     if !t.evidence.is_empty() {
         let rows = t.evidence.clone();
-        let name = tr!(if t.proposal { "chat-run-evidence" } else { "chat-records-looked-at" });
-        add("evidence", "magnifyingglass", name, rows.len(), Box::new(move || kit::code(&rows.join("\n"), true).selectable().upcast()));
+        let name = tr!(if t.proposal {
+            "chat-run-evidence"
+        } else {
+            "chat-records-looked-at"
+        });
+        add(
+            "evidence",
+            "magnifyingglass",
+            name,
+            rows.len(),
+            Box::new(move || kit::code(&rows.join("\n"), true).selectable().upcast()),
+        );
     }
-    out.into_iter().map(|t| if t.id == "work" { t.pin_tip(tr!("pin-breakdown")) } else { t }).collect()
+    out.into_iter()
+        .map(|t| {
+            if t.id == "work" {
+                t.pin_tip(tr!("pin-breakdown"))
+            } else {
+                t
+            }
+        })
+        .collect()
 }
 fn work(plan: &PlanView, index: i32, current: bool) -> View {
     let d = app().data();
@@ -264,9 +386,16 @@ fn difference(diff: &[DiffLine]) -> View {
     if diff.is_empty() {
         return kit::hint(&tr!("chat-version-same")).upcast();
     }
-    let rows: Vec<Label> = diff.iter().map(|l| {
-        let (tone, mark) = if l.added { ("success", "＋") } else { ("danger", "－") };
-        kit::tone(tone, &format!("{mark} {}", l.text)).selectable()
-    }).collect();
+    let rows: Vec<Label> = diff
+        .iter()
+        .map(|l| {
+            let (tone, mark) = if l.added {
+                ("success", "＋")
+            } else {
+                ("danger", "－")
+            };
+            kit::tone(tone, &format!("{mark} {}", l.text)).selectable()
+        })
+        .collect();
     col![0; rows].upcast()
 }

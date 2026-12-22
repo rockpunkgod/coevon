@@ -51,12 +51,26 @@ define_class!(
 thread_local!(static KEEPER: RefCell<Option<Retained<Keeper>>> = const { RefCell::new(None) });
 
 pub fn make(choices: &WindowState) -> Retained<NSWindow> {
-    let style = NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Miniaturizable | NSWindowStyleMask::Resizable
+    let style = NSWindowStyleMask::Titled
+        | NSWindowStyleMask::Closable
+        | NSWindowStyleMask::Miniaturizable
+        | NSWindowStyleMask::Resizable
         | NSWindowStyleMask::FullSizeContentView;
-    let size = area(0.0, 0.0, choices.width.max(760) as f64, choices.height.max(500) as f64);
+    let size = area(
+        0.0,
+        0.0,
+        choices.width.max(760) as f64,
+        choices.height.max(500) as f64,
+    );
     // SAFETY: the window is kept by the app and never releases itself.
     let w = unsafe {
-        let w = NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(mtm()), frame(size), style, NSBackingStoreType::Buffered, false);
+        let w = NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm()),
+            frame(size),
+            style,
+            NSBackingStoreType::Buffered,
+            false,
+        );
         w.setReleasedWhenClosed(false);
         w
     };
@@ -106,7 +120,11 @@ define_class!(
                 let i = NSTrackingSeparatorToolbarItem::trackingSeparatorToolbarItemWithIdentifier_splitView_dividerIndex(id, &self.ivars().split, 1);
                 Some(Retained::into_super(i))
             } else {
-                self.ivars().items.iter().find(|i| i.0 == id_said).map(|i| i.1.clone())
+                self.ivars()
+                    .items
+                    .iter()
+                    .find(|i| i.0 == id_said)
+                    .map(|i| i.1.clone())
             }
         }
         #[unsafe(method_id(toolbarDefaultItemIdentifiers:))]
@@ -121,11 +139,33 @@ define_class!(
 );
 fn order() -> Retained<NSArray<NSString>> {
     // SAFETY: names AppKit declares.
-    let (side, edge, space) = unsafe { (NSToolbarToggleSidebarItemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier, NSToolbarFlexibleSpaceItemIdentifier) };
-    NSArray::from_retained_slice(&[side.retain(), edge.retain(), space.retain(), ns(BUSINESS), ns(BELL), ns(SEARCH), ns(EDGE), space.retain(), ns(PANE)])
+    let (side, edge, space) = unsafe {
+        (
+            NSToolbarToggleSidebarItemIdentifier,
+            NSToolbarSidebarTrackingSeparatorItemIdentifier,
+            NSToolbarFlexibleSpaceItemIdentifier,
+        )
+    };
+    NSArray::from_retained_slice(&[
+        side.retain(),
+        edge.retain(),
+        space.retain(),
+        ns(BUSINESS),
+        ns(BELL),
+        ns(SEARCH),
+        ns(EDGE),
+        space.retain(),
+        ns(PANE),
+    ])
 }
 /// A button for the toolbar, and what it does.
-fn tool(id: &str, icon: &str, words: &str, tip: &str, act: impl Fn() + 'static) -> (Retained<NSToolbarItem>, Retained<NSButton>) {
+fn tool(
+    id: &str,
+    icon: &str,
+    words: &str,
+    tip: &str,
+    act: impl Fn() + 'static,
+) -> (Retained<NSToolbarItem>, Retained<NSButton>) {
     let act: Rc<dyn Fn()> = Rc::new(act);
     let to: Retained<Order> = unsafe { msg_send![super(Order::alloc(mtm()).set_ivars(act)), init] };
     let b = NSButton::new(mtm());
@@ -152,7 +192,11 @@ fn tool(id: &str, icon: &str, words: &str, tip: &str, act: impl Fn() + 'static) 
 thread_local!(static TARGETS: RefCell<Vec<Retained<Order>>> = const { RefCell::new(Vec::new()) });
 fn count_on(b: &NSButton, n: usize) {
     b.setTitle(&ns(&if n > 0 { n.to_string() } else { String::new() }));
-    b.setImagePosition(if n > 0 { NSCellImagePosition::ImageLeading } else { NSCellImagePosition::ImageOnly });
+    b.setImagePosition(if n > 0 {
+        NSCellImagePosition::ImageLeading
+    } else {
+        NSCellImagePosition::ImageOnly
+    });
     b.sizeToFit();
 }
 
@@ -167,9 +211,12 @@ fn pinned(root: &View) -> Retained<NSViewController> {
     let safe = outer.safeAreaLayoutGuide();
     NSLayoutConstraint::activateConstraints(&NSArray::from_retained_slice(&[
         v.topAnchor().constraintEqualToAnchor(&safe.topAnchor()),
-        v.bottomAnchor().constraintEqualToAnchor(&outer.bottomAnchor()),
-        v.leadingAnchor().constraintEqualToAnchor(&outer.leadingAnchor()),
-        v.trailingAnchor().constraintEqualToAnchor(&outer.trailingAnchor()),
+        v.bottomAnchor()
+            .constraintEqualToAnchor(&outer.bottomAnchor()),
+        v.leadingAnchor()
+            .constraintEqualToAnchor(&outer.leadingAnchor()),
+        v.trailingAnchor()
+            .constraintEqualToAnchor(&outer.trailingAnchor()),
     ]));
     let c = NSViewController::new(mtm());
     c.setView(&outer);
@@ -290,7 +337,12 @@ impl Chrome {
             badges.push((v, r, badge));
         }
         nav.on_open(|r| {
-            let page = app().chrome().badges.iter().find(|b| b.1 == *r).map(|b| b.0);
+            let page = app()
+                .chrome()
+                .badges
+                .iter()
+                .find(|b| b.1 == *r)
+                .map(|b| b.0);
             if let Some(p) = page {
                 app().go_to(p);
             }
@@ -301,13 +353,30 @@ impl Chrome {
         // ---- above the page
         let commands = Flow::new(4, 4);
         kit::margins(&commands, 6, 12, 2);
-        let signals = kit::ghost("stethoscope", &tr!("signals-title"), || crate::pages::signals::show(false));
+        let signals = kit::ghost("stethoscope", &tr!("signals-title"), || {
+            crate::pages::signals::show(false)
+        });
         kit::tip(&signals, &tr!("signals-input"));
-        let all_edges = bare_toggle("point.3.filled.connected.trianglepath.dotted", &tr!("header-all-edges"), &tr!("header-all-edges-tip"));
-        let marks = bare_toggle("doc.text", &tr!("header-requirements"), &tr!("header-requirements-tip"));
-        let module = kit::ghost("plus", &tr!("header-add-module"), || crate::pages::modules::add_dialog());
+        let all_edges = bare_toggle(
+            "point.3.filled.connected.trianglepath.dotted",
+            &tr!("header-all-edges"),
+            &tr!("header-all-edges-tip"),
+        );
+        let marks = bare_toggle(
+            "doc.text",
+            &tr!("header-requirements"),
+            &tr!("header-requirements-tip"),
+        );
+        let module = kit::ghost("plus", &tr!("header-add-module"), || {
+            crate::pages::modules::add_dialog()
+        });
         kit::tip(&module, &tr!("header-add-module-name"));
-        for w in [signals.view(), all_edges.view(), marks.view(), module.view()] {
+        for w in [
+            signals.view(),
+            all_edges.view(),
+            marks.view(),
+            module.view(),
+        ] {
             commands.append(w);
         }
         let graph_only = vec![all_edges.view().clone(), module.upcast()];
@@ -349,12 +418,20 @@ impl Chrome {
             kit::icon_button("plus.magnifyingglass", "+", || app().pages().graph.zoom_by(1.25))];
         let status = row![8; &repo, &problems, &trace, kit::space(), &map_version, &zoom];
         status.add_class("status");
-        for w in [repo.view(), problems.view(), trace.view(), map_version.view(), zoom.view()] {
+        for w in [
+            repo.view(),
+            problems.view(),
+            trace.view(),
+            map_version.view(),
+            zoom.view(),
+        ] {
             w.set_valign(Align::Center);
         }
 
         let strip = strip::Strip::new();
-        let main = surface(&col![0; &strip.root, &commands, &notes.root, &over_page, &tray, kit::separator(), &status]);
+        let main = surface(
+            &col![0; &strip.root, &commands, &notes.root, &over_page, &tray, kit::separator(), &status],
+        );
 
         // ---- the pane
         let tabs = Pages::new();
@@ -382,30 +459,62 @@ impl Chrome {
             split.addSplitViewItem(i);
         }
         pane_item.setCollapsed(true);
-        let way = if right_to_left() { NSUserInterfaceLayoutDirection::RightToLeft } else { NSUserInterfaceLayoutDirection::LeftToRight };
+        let way = if right_to_left() {
+            NSUserInterfaceLayoutDirection::RightToLeft
+        } else {
+            NSUserInterfaceLayoutDirection::LeftToRight
+        };
         split.splitView().setUserInterfaceLayoutDirection(way);
 
         // ---- the toolbar
         let search = SearchEntry::new();
         search.call(&tr!("main-search"));
-        let search_item = NSSearchToolbarItem::initWithItemIdentifier(NSSearchToolbarItem::alloc(mtm()), &ns(SEARCH));
+        let search_item = NSSearchToolbarItem::initWithItemIdentifier(
+            NSSearchToolbarItem::alloc(mtm()),
+            &ns(SEARCH),
+        );
         if let Ok(f) = search.control().downcast::<NSSearchField>() {
             search_item.setSearchField(&f);
         }
         search_item.setPreferredWidthForSearchField(220.0);
         search_item.setLabel(&ns(&tr!("main-search")));
-        let (business_item, business) = tool(BUSINESS, "square.and.pencil", &tr!("title-business"), &tr!("title-business-tip"), || app().open_chat(Some("Business")));
-        let (bell_item, bell) = tool(BELL, "bell", &tr!("mac-menu-decisions"), &tr!("title-decisions-tip"), || app().chrome().toggle_decisions());
-        let (pane_tool, pane_button) = tool(PANE, "sidebar.trailing", &tr!("main-show-or-hide-right"), &tr!("pane-toggle-tip"), || app().chrome().toggle_pane());
+        let (business_item, business) = tool(
+            BUSINESS,
+            "square.and.pencil",
+            &tr!("title-business"),
+            &tr!("title-business-tip"),
+            || app().open_chat(Some("Business")),
+        );
+        let (bell_item, bell) = tool(
+            BELL,
+            "bell",
+            &tr!("mac-menu-decisions"),
+            &tr!("title-decisions-tip"),
+            || app().chrome().toggle_decisions(),
+        );
+        let (pane_tool, pane_button) = tool(
+            PANE,
+            "sidebar.trailing",
+            &tr!("main-show-or-hide-right"),
+            &tr!("pane-toggle-tip"),
+            || app().chrome().toggle_pane(),
+        );
         let tools = Tools {
             split: split.splitView(),
-            items: vec![(SEARCH, search_item.clone().into_super()), (BUSINESS, business_item), (BELL, bell_item.clone()), (PANE, pane_tool)],
+            items: vec![
+                (SEARCH, search_item.clone().into_super()),
+                (BUSINESS, business_item),
+                (BELL, bell_item.clone()),
+                (PANE, pane_tool),
+            ],
         };
-        let keeper: Retained<Toolkeeper> = unsafe { msg_send![super(Toolkeeper::alloc(mtm()).set_ivars(tools)), init] };
+        let keeper: Retained<Toolkeeper> =
+            unsafe { msg_send![super(Toolkeeper::alloc(mtm()).set_ivars(tools)), init] };
         // Another name each time, since AppKit shares what it knows of a toolbar by its name.
         thread_local!(static MADE: Cell<i32> = const { Cell::new(0) });
         let made = MADE.with(|m| m.replace(m.get() + 1));
-        let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm()), &ns(&format!("main{made}")));
+        let toolbar =
+            NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm()), &ns(&format!("main{made}")));
         toolbar.setDelegate(Some(ProtocolObject::from_ref(&*keeper)));
         toolbar.setDisplayMode(NSToolbarDisplayMode::IconOnly);
         toolbar.setAllowsUserCustomization(false);
@@ -419,10 +528,45 @@ impl Chrome {
         let waiting = Popover::new();
         waiting.set_width_request(400);
         let c = Rc::new(Chrome {
-            split, pane_item, _toolbar: (toolbar, keeper), roots: [side, main, pane], project, nav, badges, search_item, search,
-            hints: Hints::new(), hinted: Default::default(), bell, bell_item, waiting, business, pane_button, strip, notes, tray, commands,
-            all_edges, marks, graph_only, body, empty, selection, status, repo, problems, trace, map_version, zoom, zoom_text, tabs, switch,
-            toasts, filling: Cell::new(false), on_work: Cell::new(false), decisions: Default::default(),
+            split,
+            pane_item,
+            _toolbar: (toolbar, keeper),
+            roots: [side, main, pane],
+            project,
+            nav,
+            badges,
+            search_item,
+            search,
+            hints: Hints::new(),
+            hinted: Default::default(),
+            bell,
+            bell_item,
+            waiting,
+            business,
+            pane_button,
+            strip,
+            notes,
+            tray,
+            commands,
+            all_edges,
+            marks,
+            graph_only,
+            body,
+            empty,
+            selection,
+            status,
+            repo,
+            problems,
+            trace,
+            map_version,
+            zoom,
+            zoom_text,
+            tabs,
+            switch,
+            toasts,
+            filling: Cell::new(false),
+            on_work: Cell::new(false),
+            decisions: Default::default(),
         });
         c.wire();
         c
@@ -481,19 +625,21 @@ impl Chrome {
         });
         self.search.connect_search_changed(move |_| act());
         let c = Rc::downgrade(self);
-        self.search.on_order(move |what| c.upgrade().is_some_and(|c| {
-            let shown = c.hints.is_shown();
-            if what == sel!(insertNewline:) {
-                c.found(None);
-            } else if what == sel!(moveDown:) && shown {
-                c.hint_at(1);
-            } else if what == sel!(moveUp:) && shown {
-                c.hint_at(-1);
-            } else {
-                return false;
-            }
-            true
-        }));
+        self.search.on_order(move |what| {
+            c.upgrade().is_some_and(|c| {
+                let shown = c.hints.is_shown();
+                if what == sel!(insertNewline:) {
+                    c.found(None);
+                } else if what == sel!(moveDown:) && shown {
+                    c.hint_at(1);
+                } else if what == sel!(moveUp:) && shown {
+                    c.hint_at(-1);
+                } else {
+                    return false;
+                }
+                true
+            })
+        });
         let c = Rc::downgrade(self);
         self.search.on_leave(move || {
             let c = c.clone();
@@ -556,16 +702,20 @@ impl Chrome {
     fn show_hints(&self) {
         let Some(d) = app().data() else { return };
         let (ids, at) = self.hinted.borrow().clone();
-        let lines = ids.into_iter().enumerate().map(|(i, id)| {
-            let l = kit::text(&format!("{id}  {}", d.title(&id))).one_line();
-            kit::margins(&l, 4, 8, 4);
-            let b = Bin::new();
-            b.set_child(Some(&l));
-            b.add_class("line");
-            b.set_class("now", i == at);
-            b.on_click(move |_, _| app().chrome().found(Some(&id)));
-            b.upcast()
-        }).collect();
+        let lines = ids
+            .into_iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let l = kit::text(&format!("{id}  {}", d.title(&id))).one_line();
+                kit::margins(&l, 4, 8, 4);
+                let b = Bin::new();
+                b.set_child(Some(&l));
+                b.add_class("line");
+                b.set_class("now", i == at);
+                b.on_click(move |_, _| app().chrome().found(Some(&id)));
+                b.upcast()
+            })
+            .collect();
         self.hints.show(&self.search.control(), lines, 320.0);
     }
     fn found(&self, id: Option<&str>) {
@@ -573,7 +723,10 @@ impl Chrome {
         let picked = self.hinted.borrow().clone();
         let shown = self.hints.is_shown();
         self.hints.hide();
-        let id = id.map(str::to_owned).or_else(|| picked.0.get(picked.1).cloned().filter(|_| shown)).or_else(|| a.found().first().cloned());
+        let id = id
+            .map(str::to_owned)
+            .or_else(|| picked.0.get(picked.1).cloned().filter(|_| shown))
+            .or_else(|| a.found().first().cloned());
         if let Some(id) = id {
             a.select(vec![id.clone()], None);
             a.reveal(&id, None);
@@ -616,7 +769,12 @@ impl Chrome {
     }
     fn place_pane(&self) {
         let a = app();
-        let open = a.data().is_some() && if a.on_map() { a.state.borrow().details } else { self.on_work.get() };
+        let open = a.data().is_some()
+            && if a.on_map() {
+                a.state.borrow().details
+            } else {
+                self.on_work.get()
+            };
         self.pane_button.setEnabled(a.data().is_some());
         if self.pane_open() == open {
             return;
@@ -627,7 +785,8 @@ impl Chrome {
             let split = self.split.splitView();
             split.layoutSubtreeIfNeeded();
             let (all, width) = (split.bounds().size.width, a.state.borrow().pane_width);
-            split.setPosition_ofDividerAtIndex(if right_to_left() { width } else { all - width }, 1);
+            split
+                .setPosition_ofDividerAtIndex(if right_to_left() { width } else { all - width }, 1);
         }
         self.filling.set(was);
     }
@@ -648,11 +807,17 @@ impl Chrome {
     pub fn toast(self: &Rc<Self>, words: &str, problem: bool) {
         let l = kit::text(words).selectable();
         l.set_max_width_chars(70);
-        let i = kit::icon(if problem { "exclamationmark.triangle.fill" } else { "checkmark.circle.fill" });
+        let i = kit::icon(if problem {
+            "exclamationmark.triangle.fill"
+        } else {
+            "checkmark.circle.fill"
+        });
         i.add_class(if problem { "warning" } else { "success" });
         i.set_valign(Align::Center);
         l.set_valign(Align::Center);
-        let close = kit::icon_button("xmark", &tr!("library-close"), || app().chrome().end_toast());
+        let close = kit::icon_button("xmark", &tr!("library-close"), || {
+            app().chrome().end_toast()
+        });
         let b = row![10; i, l.grow(), close];
         b.add_class("floating");
         self.toasts.set_child(Some(&b));
@@ -660,7 +825,9 @@ impl Chrome {
         app().announce(words);
         TOAST.with(|t| {
             let t = &mut *t.borrow_mut();
-            *t = Some(Timer::new(if problem { 9000 } else { 3000 }, || app().chrome().end_toast()));
+            *t = Some(Timer::new(if problem { 9000 } else { 3000 }, || {
+                app().chrome().end_toast()
+            }));
             if let Some(t) = t {
                 t.restart();
             }
@@ -683,13 +850,30 @@ impl Chrome {
             (Some(d), _) => Some(d.project.clone()),
             (None, Some(map)) => Some(App::folder_name(&map, a.chosen_repo().as_deref())),
             _ => None,
-        }.filter(|n| !n.trim().is_empty());
-        self.project.say("chevron.up.chevron.down", &name.clone().unwrap_or_else(|| tr!("title-open-project")));
-        kit::tip(&self.project, &name.map_or(tr!("title-open-project-tip"), |n| tr!("title-project-tip", name = n)));
+        }
+        .filter(|n| !n.trim().is_empty());
+        self.project.say(
+            "chevron.up.chevron.down",
+            &name.clone().unwrap_or_else(|| tr!("title-open-project")),
+        );
+        kit::tip(
+            &self.project,
+            &name.map_or(tr!("title-open-project-tip"), |n| {
+                tr!("title-project-tip", name = n)
+            }),
+        );
 
-        let files = a.host.get::<WorkspaceState>("workspace").map_or(0, |w| w.files.max(0) as usize);
-        let todos = a.host.get::<TodoState>("todos").map_or(0, |t| t.items.len());
-        let waiting = a.host.get::<TasksState>("tasks").map_or(0, |t| t.cards.iter().filter(|c| c.group == "waiting").count());
+        let files = a
+            .host
+            .get::<WorkspaceState>("workspace")
+            .map_or(0, |w| w.files.max(0) as usize);
+        let todos = a
+            .host
+            .get::<TodoState>("todos")
+            .map_or(0, |t| t.items.len());
+        let waiting = a.host.get::<TasksState>("tasks").map_or(0, |t| {
+            t.cards.iter().filter(|c| c.group == "waiting").count()
+        });
         for (v, r, badge) in &self.badges {
             r.set_visible(match *v {
                 "tasks" => strict,
@@ -697,79 +881,150 @@ impl Chrome {
                 _ => true,
             });
             r.set_sensitive(d.is_some());
-            set_count(badge, match *v {
-                "todo" => todos,
-                "changes" => files,
-                "tasks" => waiting,
-                _ => 0,
-            });
+            set_count(
+                badge,
+                match *v {
+                    "todo" => todos,
+                    "changes" => files,
+                    "tasks" => waiting,
+                    _ => 0,
+                },
+            );
             if *v == view && self.nav.selected_row().as_ref() != Some(r) {
                 self.nav.select_row(Some(r));
             }
         }
         self.business.setHidden(!(d.is_some() && strict));
-        self.search.set_placeholder_text(Some(&tr!(if view == "guide" { "guide-search" } else { "title-search" })));
+        self.search
+            .set_placeholder_text(Some(&tr!(if view == "guide" {
+                "guide-search"
+            } else {
+                "title-search"
+            })));
 
         // ---- the page, or why there is none
         let empty = crate::entry::empty_page();
         let shows_page = empty.is_none();
         self.empty.show(empty.into_iter().collect());
-        self.body.set_visible_child_name(if shows_page { view } else { "empty" });
+        self.body
+            .set_visible_child_name(if shows_page { view } else { "empty" });
         let drill = &a.pages().graph.drill;
         let below = drill.inside() && view == "graph";
         let (title, sub) = match &d {
             Some(_) if below => (drill.title(), drill.summary()),
-            Some(d) => (tr!(format!("nav-{view}")), match view {
-                "flow" | "graph" => tr!("header-stages-steps", stages = d.stages().len(), steps = d.nodes().count()),
-                "modules" if !d.modules().is_empty() => {
-                    tr!("header-modules", modules = d.modules().len(), links = d.doc.resolved.links.values().map(|l| l.len()).sum::<usize>())
-                }
-                _ => String::new(),
-            }),
+            Some(d) => (
+                tr!(format!("nav-{view}")),
+                match view {
+                    "flow" | "graph" => tr!(
+                        "header-stages-steps",
+                        stages = d.stages().len(),
+                        steps = d.nodes().count()
+                    ),
+                    "modules" if !d.modules().is_empty() => {
+                        tr!(
+                            "header-modules",
+                            modules = d.modules().len(),
+                            links = d
+                                .doc
+                                .resolved
+                                .links
+                                .values()
+                                .map(|l| l.len())
+                                .sum::<usize>()
+                        )
+                    }
+                    _ => String::new(),
+                },
+            ),
             None => (tr!("app-name"), String::new()),
         };
         a.window.setTitle(&ns(&title));
         a.window.setSubtitle(&ns(&sub));
-        self.commands.set_visible(shows_page && d.is_some() && matches!(view, "graph" | "flow") && !below);
-        self.graph_only.iter().for_each(|w| w.set_visible(view == "graph"));
+        self.commands
+            .set_visible(shows_page && d.is_some() && matches!(view, "graph" | "flow") && !below);
+        self.graph_only
+            .iter()
+            .for_each(|w| w.set_visible(view == "graph"));
         self.all_edges.set_active(a.state.borrow().all_edges);
         self.marks.set_active(a.choices.borrow().requirements);
-        self.notes.show(if shows_page || d.is_some() { crate::entry::notes(view, below) } else { Vec::new() });
-        self.notes.root.set_visible(self.notes.root.first_child().is_some());
+        self.notes.show(if shows_page || d.is_some() {
+            crate::entry::notes(view, below)
+        } else {
+            Vec::new()
+        });
+        self.notes
+            .root
+            .set_visible(self.notes.root.first_child().is_some());
         self.strip.refresh();
         crate::group::show_tray(&self.tray);
-        self.selection.refresh(shows_page && a.on_map() && !below && d.is_some());
-        let raised = if view == "graph" { a.pages().graph.legend_height() as i32 + 6 } else { 12 };
+        self.selection
+            .refresh(shows_page && a.on_map() && !below && d.is_some());
+        let raised = if view == "graph" {
+            a.pages().graph.legend_height() as i32 + 6
+        } else {
+            12
+        };
         self.selection.root.set_margin_bottom(raised);
 
         // ---- below
         self.status.set_visible(d.is_some());
         if let Some(d) = &d {
-            self.zoom.set_visible(view == "graph" && !below && shows_page);
+            self.zoom
+                .set_visible(view == "graph" && !below && shows_page);
             self.show_zoom();
             let p = a.picked.borrow().clone();
             self.trace.set_visible(a.on_map());
-            self.trace.set_text(&if !p.trace.is_empty() && !p.sel.is_empty() {
-                if p.traced.is_empty() {
-                    tr!("main-no", traceName = a.trace_name())
+            self.trace
+                .set_text(&if !p.trace.is_empty() && !p.sel.is_empty() {
+                    if p.traced.is_empty() {
+                        tr!("main-no", traceName = a.trace_name())
+                    } else {
+                        tr!(
+                            "main-text",
+                            traceName = a.trace_name(),
+                            count = p.traced.len()
+                        )
+                    }
                 } else {
-                    tr!("main-text", traceName = a.trace_name(), count = p.traced.len())
-                }
-            } else {
-                p.matches.map_or(String::new(), |m| tr!("main-text-2", count = m.len()))
-            });
+                    p.matches
+                        .map_or(String::new(), |m| tr!("main-text-2", count = m.len()))
+                });
             let version = &d.doc.version;
-            let day = version.get(..10).filter(|v| v.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }));
+            let day = version.get(..10).filter(|v| {
+                v.bytes().enumerate().all(|(i, b)| {
+                    if i == 4 || i == 7 {
+                        b == b'-'
+                    } else {
+                        b.is_ascii_digit()
+                    }
+                })
+            });
             self.map_version.set_text(&match day {
                 _ if version.is_empty() => String::new(),
                 Some(day) => tr!("main-map-updated", version = day),
                 None => tr!("main-map-version", version = version.as_str()),
             });
             let incomplete = d.doc.resolved.check_incomplete;
-            self.problems.set_visible(incomplete || !d.problems().is_empty());
-            let words = if incomplete { tr!("check-incomplete") } else { tr!("main-match-code", count = d.problems().len()) };
-            self.problems.say("exclamationmark.triangle", words.trim_start_matches(['⚠', ' ']));
-            kit::tip(&self.problems, &d.problems().iter().take(15).cloned().collect::<Vec<_>>().join("\n"));
+            self.problems
+                .set_visible(incomplete || !d.problems().is_empty());
+            let words = if incomplete {
+                tr!("check-incomplete")
+            } else {
+                tr!("main-match-code", count = d.problems().len())
+            };
+            self.problems.say(
+                "exclamationmark.triangle",
+                words.trim_start_matches(['⚠', ' ']),
+            );
+            kit::tip(
+                &self.problems,
+                &d.problems()
+                    .iter()
+                    .take(15)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
         }
         let repo: Option<RepoState> = a.host.get("repo").filter(|_| a.map().is_some());
         self.repo.set_visible(repo.is_some());
@@ -780,10 +1035,22 @@ impl Chrome {
                 "danger" => "xmark.octagon",
                 _ => "info.circle",
             };
-            let when = r.checked_at.map_or(tr!("hostui-not-checked-yet"), |at| tr!("hostui-checked", fromUnixTimeMilliseconds = crate::tr::clock(at)));
+            let when = r.checked_at.map_or(tr!("hostui-not-checked-yet"), |at| {
+                tr!(
+                    "hostui-checked",
+                    fromUnixTimeMilliseconds = crate::tr::clock(at)
+                )
+            });
             self.repo.say(icon, &r.text);
             let again = tr!("hostui-click-check-again");
-            kit::tip(&self.repo, &[r.hint.as_str(), &when, &again].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n"));
+            kit::tip(
+                &self.repo,
+                &[r.hint.as_str(), &when, &again]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
         }
         self.bell.setHidden(a.project().is_none());
         self.fill_decisions(false);
@@ -794,7 +1061,10 @@ impl Chrome {
     pub fn show_zoom(&self) {
         let words = percent(app().pages().graph.zoom());
         self.zoom_text.set_label(&words);
-        kit::tip(&self.zoom_text, &tr!("main-zoom-fit-window-2", text = words));
+        kit::tip(
+            &self.zoom_text,
+            &tr!("main-zoom-fit-window-2", text = words),
+        );
     }
     pub fn strip(&self) -> &strip::Strip {
         &self.strip
@@ -817,7 +1087,11 @@ impl Chrome {
 
     fn fill_decisions(&self, shown: bool) {
         let a = app();
-        let items = a.host.get::<DecisionsState>("decisions").unwrap_or_default().items;
+        let items = a
+            .host
+            .get::<DecisionsState>("decisions")
+            .unwrap_or_default()
+            .items;
         count_on(&self.bell, items.len());
         crate::notify::badge(items.len());
         let said = tr!("title-decisions-count", count = items.len());
@@ -833,13 +1107,21 @@ impl Chrome {
         }
         let close = p.downgrade();
         let list = if items.is_empty() {
-            kit::empty("bell", &tr!("hostui-nothing-waiting-for-you"), &tr!("hostui-when-something-needs-your"), None, true).upcast()
+            kit::empty(
+                "bell",
+                &tr!("hostui-nothing-waiting-for-you"),
+                &tr!("hostui-when-something-needs-your"),
+                None,
+                true,
+            )
+            .upcast()
         } else {
             decisions::list(&items, move || {
                 if let Some(p) = close.upgrade() {
                     p.popdown();
                 }
-            }).upcast()
+            })
+            .upcast()
         };
         p.set_max_height((a.window.frame().size.height - 120.0).max(200.0));
         p.set_child(&list);
@@ -851,7 +1133,11 @@ impl Chrome {
         }
     }
     pub fn toggle_decisions(&self) {
-        if self.waiting.is_visible() { self.waiting.popdown() } else { self.show_decisions() }
+        if self.waiting.is_visible() {
+            self.waiting.popdown()
+        } else {
+            self.show_decisions()
+        }
     }
 }
 thread_local!(static TOAST: RefCell<Option<Timer>> = const { RefCell::new(None) });
@@ -871,17 +1157,26 @@ pub fn recent() -> Vec<Entry> {
     let a = app();
     let here = (a.map().unwrap_or_default(), a.chosen_repo());
     let rows = a.recent.borrow().clone();
-    rows.iter().filter(|r| !(crate::model::same_path(&r.map, &here.0) && r.repo == here.1)).take(10).map(|r| {
-        let (map, repo) = (r.map.clone(), r.repo.clone());
-        let tip = match &r.repo {
-            None => r.label.clone(),
-            Some(repo) => tr!("main-code-repository", label = r.label.as_str(), repo = repo.as_str()),
-        };
-        kit::item("", App::folder_name(&r.map, r.repo.as_deref()), move || {
-            let (map, repo) = (map.clone(), repo.clone());
-            go(async move { app().open_map(&map, repo.as_deref(), false).await });
-        }).with_tip(&tip)
-    }).collect()
+    rows.iter()
+        .filter(|r| !(crate::model::same_path(&r.map, &here.0) && r.repo == here.1))
+        .take(10)
+        .map(|r| {
+            let (map, repo) = (r.map.clone(), r.repo.clone());
+            let tip = match &r.repo {
+                None => r.label.clone(),
+                Some(repo) => tr!(
+                    "main-code-repository",
+                    label = r.label.as_str(),
+                    repo = repo.as_str()
+                ),
+            };
+            kit::item("", App::folder_name(&r.map, r.repo.as_deref()), move || {
+                let (map, repo) = (map.clone(), repo.clone());
+                go(async move { app().open_map(&map, repo.as_deref(), false).await });
+            })
+            .with_tip(&tip)
+        })
+        .collect()
 }
 fn project_menu() -> Vec<Entry> {
     let mut out = crate::group::menu();

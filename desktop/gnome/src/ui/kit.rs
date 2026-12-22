@@ -26,10 +26,41 @@ macro_rules! kids {
         }
     )*};
 }
-kids!(gtk::Widget, gtk::Box, gtk::Label, gtk::Button, gtk::Image, gtk::Expander, gtk::Entry, gtk::DropDown, gtk::Overlay, gtk::ScrolledWindow,
-    gtk::CheckButton, gtk::ToggleButton, gtk::MenuButton, gtk::Separator, gtk::Grid, gtk::TextView, gtk::Spinner, gtk::Revealer, gtk::Switch,
-    gtk::SearchEntry, gtk::DrawingArea, gtk::ListBox, gtk::SpinButton, gtk::Paned, gtk::Stack, gtk::Frame, gtk::PasswordEntry,
-    gtk::ProgressBar, adw::Bin, adw::ComboRow, adw::PreferencesGroup, adw::Clamp, adw::ToolbarView);
+kids!(
+    gtk::Widget,
+    gtk::Box,
+    gtk::Label,
+    gtk::Button,
+    gtk::Image,
+    gtk::Expander,
+    gtk::Entry,
+    gtk::DropDown,
+    gtk::Overlay,
+    gtk::ScrolledWindow,
+    gtk::CheckButton,
+    gtk::ToggleButton,
+    gtk::MenuButton,
+    gtk::Separator,
+    gtk::Grid,
+    gtk::TextView,
+    gtk::Spinner,
+    gtk::Revealer,
+    gtk::Switch,
+    gtk::SearchEntry,
+    gtk::DrawingArea,
+    gtk::ListBox,
+    gtk::SpinButton,
+    gtk::Paned,
+    gtk::Stack,
+    gtk::Frame,
+    gtk::PasswordEntry,
+    gtk::ProgressBar,
+    adw::Bin,
+    adw::ComboRow,
+    adw::PreferencesGroup,
+    adw::Clamp,
+    adw::ToolbarView
+);
 impl<T: Kid> Kid for Option<T> {
     fn put(self, to: &gtk::Box) {
         if let Some(kid) = self {
@@ -89,7 +120,11 @@ pub struct Timer {
 }
 impl Timer {
     pub fn new(ms: u64, act: impl Fn() + 'static) -> Self {
-        Timer { wait: Cell::new(Duration::from_millis(ms)), act: Rc::new(act), due: Default::default() }
+        Timer {
+            wait: Cell::new(Duration::from_millis(ms)),
+            act: Rc::new(act),
+            due: Default::default(),
+        }
     }
     pub fn restart(&self) {
         self.stop();
@@ -271,8 +306,11 @@ pub fn role_icon(label: &str) -> &'static str {
     let has = |id: &str| low.contains(&tr!(id).to_lowercase());
     if label.contains("后端") || has("role-word-backend") {
         "network-server-symbolic"
-    } else if label.contains("前端") || label.contains("设计") || low == tr!("role-name-frontend").to_lowercase()
-        || low == tr!("role-name-design").to_lowercase() || has("role-word-design")
+    } else if label.contains("前端")
+        || label.contains("设计")
+        || low == tr!("role-name-frontend").to_lowercase()
+        || low == tr!("role-name-design").to_lowercase()
+        || has("role-word-design")
     {
         "applications-graphics-symbolic"
     } else if label.contains("用户") || label == tr!("tasks-you") || has("role-word-user") {
@@ -388,14 +426,18 @@ pub async fn working(b: gtk::Button, work: impl Future<Output = bool>) {
     }
     if !ok && motion() {
         b.add_css_class("shake");
-        glib::timeout_add_local_once(Duration::from_millis(320), move || b.remove_css_class("shake"));
+        glib::timeout_add_local_once(Duration::from_millis(320), move || {
+            b.remove_css_class("shake")
+        });
     }
 }
 fn words_of(w: &gtk::Widget) -> String {
     if let Some(l) = w.downcast_ref::<gtk::Label>() {
         return l.text().into();
     }
-    w.downcast_ref::<adw::ButtonContent>().map(|c| c.label().into()).unwrap_or_default()
+    w.downcast_ref::<adw::ButtonContent>()
+        .map(|c| c.label().into())
+        .unwrap_or_default()
 }
 
 /// A button that cannot be used yet, and why, said beside it rather than only on hover.
@@ -418,7 +460,9 @@ pub fn explain(question: &str, answer: &str) -> gtk::Button {
     let holder: Rc<RefCell<Option<gtk::Button>>> = Default::default();
     let own = holder.clone();
     let b = link(question, move || {
-        let Some(b) = own.borrow().clone() else { return };
+        let Some(b) = own.borrow().clone() else {
+            return;
+        };
         popover(&b, &{
             let t = text(&answer).selectable();
             t.set_max_width_chars(44);
@@ -488,7 +532,14 @@ pub fn scroll(content: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
 /// Scrolls sideways for long lines and stays as tall as its content, up to `most`.
 pub fn scroll_code(content: &impl IsA<gtk::Widget>, most: i32) -> gtk::ScrolledWindow {
     let s = gtk::ScrolledWindow::new();
-    s.set_policy(gtk::PolicyType::Automatic, if most > 0 { gtk::PolicyType::Automatic } else { gtk::PolicyType::Never });
+    s.set_policy(
+        gtk::PolicyType::Automatic,
+        if most > 0 {
+            gtk::PolicyType::Automatic
+        } else {
+            gtk::PolicyType::Never
+        },
+    );
     s.set_propagate_natural_height(true);
     if most > 0 {
         s.set_max_content_height(most);
@@ -500,9 +551,18 @@ pub fn scroll_code(content: &impl IsA<gtk::Widget>, most: i32) -> gtk::ScrolledW
 pub fn into_view(widget: &impl IsA<gtk::Widget>) {
     let widget = widget.clone().upcast::<gtk::Widget>();
     glib::timeout_add_local_once(Duration::from_millis(60), move || {
-        let Some(s) = widget.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() else { return };
-        let Some(content) = s.child().and_then(|v| v.first_child()) else { return };
-        let Some(at) = widget.compute_bounds(&content) else { return };
+        let Some(s) = widget
+            .ancestor(gtk::ScrolledWindow::static_type())
+            .and_downcast::<gtk::ScrolledWindow>()
+        else {
+            return;
+        };
+        let Some(content) = s.child().and_then(|v| v.first_child()) else {
+            return;
+        };
+        let Some(at) = widget.compute_bounds(&content) else {
+            return;
+        };
         let a = s.vadjustment();
         let (top, bottom) = (at.y() as f64, (at.y() + at.height()) as f64);
         if top < a.value() || bottom > a.value() + a.page_size() {
@@ -523,9 +583,25 @@ pub fn disclosure(words: &str, content: impl Fn() -> gtk::Widget + 'static) -> g
     e
 }
 /// One empty state everywhere: the page's icon, a title, a sentence, and at most one thing to do.
-pub fn empty(icon_name: &str, words: &str, more: &str, action: Option<gtk::Widget>, compact: bool) -> gtk::Box {
-    let heading = if compact { strong(words) } else { classed(words, "title-3") }.centered();
-    let body = if compact { hint(more) } else { classed(more, "dim-label") }.centered();
+pub fn empty(
+    icon_name: &str,
+    words: &str,
+    more: &str,
+    action: Option<gtk::Widget>,
+    compact: bool,
+) -> gtk::Box {
+    let heading = if compact {
+        strong(words)
+    } else {
+        classed(words, "title-3")
+    }
+    .centered();
+    let body = if compact {
+        hint(more)
+    } else {
+        classed(more, "dim-label")
+    }
+    .centered();
     if let Some(a) = &action {
         a.set_halign(Align::Center);
         a.set_margin_top(12);
@@ -534,8 +610,17 @@ pub fn empty(icon_name: &str, words: &str, more: &str, action: Option<gtk::Widge
     b.set_halign(Align::Center);
     b.set_valign(Align::Center);
     b.set_vexpand(!compact);
-    for l in [b.first_child().and_then(|c| c.next_sibling()), b.first_child().and_then(|c| c.next_sibling()?.next_sibling())].into_iter().flatten() {
-        l.downcast_ref::<gtk::Label>().expect("a label").set_max_width_chars(46);
+    for l in [
+        b.first_child().and_then(|c| c.next_sibling()),
+        b.first_child()
+            .and_then(|c| c.next_sibling()?.next_sibling()),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        l.downcast_ref::<gtk::Label>()
+            .expect("a label")
+            .set_max_width_chars(46);
     }
     let m = if compact { 12 } else { 24 };
     margins(&b, m, m, m);
@@ -594,7 +679,11 @@ impl Panel {
         dialog.set_title(title);
         dialog.set_content_width(width);
         dialog.set_child(Some(&view));
-        Panel { dialog, body, buttons }
+        Panel {
+            dialog,
+            body,
+            buttons,
+        }
     }
     pub fn button(&self, b: &impl IsA<gtk::Widget>) {
         self.buttons.append(b);
@@ -608,10 +697,19 @@ impl Panel {
 // ---------------------------------------------------------------- input
 
 /// A choice from a short list; `act` is told the value picked.
-pub fn choice(options: &[(String, String)], current: &str, act: impl Fn(String) + 'static) -> gtk::DropDown {
+pub fn choice(
+    options: &[(String, String)],
+    current: &str,
+    act: impl Fn(String) + 'static,
+) -> gtk::DropDown {
     let words: Vec<&str> = options.iter().map(|o| o.1.as_str()).collect();
     let d = gtk::DropDown::from_strings(&words);
-    d.set_selected(options.iter().position(|o| o.0 == current).map_or(gtk::INVALID_LIST_POSITION, |i| i as u32));
+    d.set_selected(
+        options
+            .iter()
+            .position(|o| o.0 == current)
+            .map_or(gtk::INVALID_LIST_POSITION, |i| i as u32),
+    );
     d.set_valign(Align::Center);
     let values: Vec<String> = options.iter().map(|o| o.0.clone()).collect();
     d.connect_selected_notify(move |d| {
@@ -650,7 +748,12 @@ impl Area {
         let view = gtk::TextView::new();
         view.set_wrap_mode(gtk::WrapMode::WordChar);
         view.set_accepts_tab(false);
-        for set in [gtk::TextView::set_top_margin, gtk::TextView::set_bottom_margin, gtk::TextView::set_left_margin, gtk::TextView::set_right_margin] {
+        for set in [
+            gtk::TextView::set_top_margin,
+            gtk::TextView::set_bottom_margin,
+            gtk::TextView::set_left_margin,
+            gtk::TextView::set_right_margin,
+        ] {
             set(&view, 8);
         }
         view.buffer().set_text(value);
@@ -684,7 +787,8 @@ impl Area {
     pub fn set_placeholder(&self, words: &str) {
         if self.ghost.text() != words {
             self.ghost.set_text(words);
-            self.view.update_property(&[gtk::accessible::Property::Placeholder(words)]);
+            self.view
+                .update_property(&[gtk::accessible::Property::Placeholder(words)]);
         }
     }
     pub fn text(&self) -> String {
@@ -697,14 +801,18 @@ impl Area {
         }
     }
     pub fn on_change(&self, act: impl Fn(String) + 'static) {
-        self.view.buffer().connect_changed(move |b| act(b.text(&b.start_iter(), &b.end_iter(), false).into()));
+        self.view
+            .buffer()
+            .connect_changed(move |b| act(b.text(&b.start_iter(), &b.end_iter(), false).into()));
     }
 }
 /// A labelled field of several lines.
 pub fn area_field(label: &str, input: &Area) -> gtk::Box {
     let l = hint(label);
     l.set_mnemonic_widget(Some(&input.view));
-    input.view.update_property(&[gtk::accessible::Property::Label(label)]);
+    input
+        .view
+        .update_property(&[gtk::accessible::Property::Label(label)]);
     col![4; l, input]
 }
 impl Kid for &Area {
@@ -730,7 +838,8 @@ impl Question {
     pub fn answer(self, id: &str, words: &str, main: bool) -> Self {
         self.0.add_response(id, words);
         if main {
-            self.0.set_response_appearance(id, adw::ResponseAppearance::Suggested);
+            self.0
+                .set_response_appearance(id, adw::ResponseAppearance::Suggested);
         }
         self
     }
@@ -739,39 +848,85 @@ impl Question {
     }
     /// The answer picked, or "no".
     pub async fn ask(&self) -> gtk::glib::GString {
-        self.0.clone().choose_future(Some(&crate::app::app().window)).await
+        self.0
+            .clone()
+            .choose_future(Some(&crate::app::app().window))
+            .await
     }
 }
 
 // ---------------------------------------------------------------- menus
 
 pub enum Entry {
-    Item { icon: &'static str, text: String, tip: String, on: bool, act: Rc<dyn Fn()> },
+    Item {
+        icon: &'static str,
+        text: String,
+        tip: String,
+        on: bool,
+        act: Rc<dyn Fn()>,
+    },
     /// The keys that do the same, shown at the end of the line above.
     Keys(&'static str),
     Line,
-    More { text: String, items: Vec<Entry> },
+    More {
+        text: String,
+        items: Vec<Entry>,
+    },
 }
 impl Entry {
     pub fn with_tip(self, words: &str) -> Entry {
         match self {
-            Entry::Item { icon, text, on, act, .. } => Entry::Item { icon, text, tip: words.into(), on, act },
+            Entry::Item {
+                icon,
+                text,
+                on,
+                act,
+                ..
+            } => Entry::Item {
+                icon,
+                text,
+                tip: words.into(),
+                on,
+                act,
+            },
             other => other,
         }
     }
     /// Shown, but only for use while it can be.
     pub fn when(self, can: bool) -> Entry {
         match self {
-            Entry::Item { icon, text, tip, act, .. } => Entry::Item { icon, text, tip, on: can, act },
+            Entry::Item {
+                icon,
+                text,
+                tip,
+                act,
+                ..
+            } => Entry::Item {
+                icon,
+                text,
+                tip,
+                on: can,
+                act,
+            },
             other => other,
         }
     }
 }
 pub fn item(icon: &'static str, words: impl Into<String>, act: impl Fn() + 'static) -> Entry {
-    Entry::Item { icon, text: words.into(), tip: String::new(), on: true, act: Rc::new(act) }
+    Entry::Item {
+        icon,
+        text: words.into(),
+        tip: String::new(),
+        on: true,
+        act: Rc::new(act),
+    }
 }
 /// A menu at a place in a widget. GTK's own menus draw no icons and no hints, so this one is a list of flat buttons.
-pub fn menu(on: &impl IsA<gtk::Widget>, at: Option<(f64, f64)>, entries: Vec<Entry>) -> gtk::Popover {
+pub fn menu(
+    on: &impl IsA<gtk::Widget>,
+    at: Option<(f64, f64)>,
+    entries: Vec<Entry>,
+) -> gtk::Popover {
     let p = gtk::Popover::new();
     p.add_css_class("menu");
     p.set_has_arrow(false);
@@ -800,13 +955,23 @@ pub fn menu_list(entries: Vec<Entry>, close: &gtk::Popover) -> gtk::Box {
     let mut last: Option<gtk::Box> = None;
     for e in entries {
         match e {
-            Entry::Item { icon: i, text: words, tip: more, on, act } => {
+            Entry::Item {
+                icon: i,
+                text: words,
+                tip: more,
+                on,
+                act,
+            } => {
                 let l = gtk::Label::new(Some(&words));
                 l.set_xalign(0.0);
                 l.set_hexpand(true);
                 l.set_ellipsize(pango::EllipsizeMode::End);
                 l.set_max_width_chars(48);
-                let pic = icon(if i.is_empty() { "object-select-symbolic" } else { i });
+                let pic = icon(if i.is_empty() {
+                    "object-select-symbolic"
+                } else {
+                    i
+                });
                 pic.set_opacity(if i.is_empty() { 0.0 } else { 1.0 });
                 let line = row![8; pic, l];
                 let button = gtk::Button::new();
@@ -878,13 +1043,21 @@ pub fn duty(doer: &str, reviewer_job: &str, checker: &str) -> String {
     let you = tr!("tasks-you");
     let mut parts = Vec::new();
     if !doer.is_empty() {
-        parts.push(if doer == you { tr!("kit-you-implement") } else { tr!("kit-implements", who = data(doer)) });
+        parts.push(if doer == you {
+            tr!("kit-you-implement")
+        } else {
+            tr!("kit-implements", who = data(doer))
+        });
     }
     if !checker.is_empty() {
         parts.push(if checker == you {
             tr!("kit-you-review")
         } else if !reviewer_job.is_empty() && reviewer_job != you {
-            tr!("kit-job-reviews", job = data(reviewer_job), checker = data(checker))
+            tr!(
+                "kit-job-reviews",
+                job = data(reviewer_job),
+                checker = data(checker)
+            )
         } else {
             tr!("kit-reviews", who = data(checker))
         });
@@ -921,7 +1094,11 @@ pub fn glyph(name: &str) -> &'static str {
 
 /// The top of a page, in line with its cards: how much there is and what can be done with all of it. The window's own title
 /// already says which page it is.
-pub fn page_head(width: i32, left: &impl IsA<gtk::Widget>, side: Option<gtk::Widget>) -> gtk::Widget {
+pub fn page_head(
+    width: i32,
+    left: &impl IsA<gtk::Widget>,
+    side: Option<gtk::Widget>,
+) -> gtk::Widget {
     left.set_hexpand(true);
     left.set_valign(Align::Center);
     let head = row![12; left.upcast_ref::<gtk::Widget>(), side];
@@ -943,7 +1120,14 @@ pub fn page_body(content: &impl IsA<gtk::Widget>, width: i32) -> gtk::ScrolledWi
     s
 }
 /// A page whose side panel stands beside the rest, or below it when the page is narrower than `least`.
-pub fn beside(all: &impl IsA<gtk::Widget>, both: &gtk::Box, side: &impl IsA<gtk::Widget>, panel: i32, width: i32, least: f64) -> adw::BreakpointBin {
+pub fn beside(
+    all: &impl IsA<gtk::Widget>,
+    both: &gtk::Box,
+    side: &impl IsA<gtk::Widget>,
+    panel: i32,
+    width: i32,
+    least: f64,
+) -> adw::BreakpointBin {
     let held = adw::Clamp::new();
     held.set_maximum_size(panel);
     held.set_tightening_threshold(panel);
@@ -955,7 +1139,11 @@ pub fn beside(all: &impl IsA<gtk::Widget>, both: &gtk::Box, side: &impl IsA<gtk:
     let bin = adw::BreakpointBin::new();
     bin.set_size_request(320, 200);
     bin.set_child(Some(&page_body(all, width)));
-    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, least, adw::LengthUnit::Px));
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        least,
+        adw::LengthUnit::Px,
+    ));
     narrow.add_setter(both, "orientation", Some(&Orientation::Vertical.to_value()));
     narrow.add_setter(&held, "maximum-size", Some(&4000i32.to_value()));
     bin.add_breakpoint(narrow);

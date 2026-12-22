@@ -5,13 +5,15 @@ use super::keyed::{Keyed, item};
 use super::kit::{self, LabelExt, go, working};
 use crate::app::app;
 use crate::json::Take;
-use crate::model::activity::{self, ActivityEvent, ProposalItem, StepJudgment, TaskActivity, strings, text};
+use crate::model::activity::{
+    self, ActivityEvent, ProposalItem, StepJudgment, TaskActivity, strings, text,
+};
 use crate::model::host_types::task_name;
 use crate::model::map::{Basket, MapData};
 use crate::tr::{data, joined};
-use crate::{col, engine, row, tr, version, wrap};
 use crate::ui::view::*;
 use crate::ui::widgets::*;
+use crate::{col, engine, row, tr, version, wrap};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
@@ -22,7 +24,11 @@ use std::rc::Rc;
 pub fn say(note: &Label, words: &str, problem: bool) {
     note.set_text(words);
     for (class, on) in [("error", problem), ("dim-label", !problem)] {
-        if on { note.add_class(class) } else { note.remove_class(class) }
+        if on {
+            note.add_class(class)
+        } else {
+            note.remove_class(class)
+        }
     }
     note.set_visible(!words.is_empty());
     if !words.is_empty() {
@@ -44,7 +50,9 @@ fn who(e: &ActivityEvent) -> String {
     }
 }
 fn of_task(task: Option<&TaskActivity>) -> String {
-    task.map_or(String::new(), |t| tr!("panels-task", of = data(&task_name(&t.id))))
+    task.map_or(String::new(), |t| {
+        tr!("panels-task", of = data(&task_name(&t.id)))
+    })
 }
 pub fn when(at: &str) -> String {
     crate::tr::moment(at).map_or(at.into(), crate::tr::when)
@@ -64,16 +72,33 @@ async fn map_of(task: Option<&TaskActivity>) -> Result<Rc<MapData>, String> {
 
 pub fn question(q: &ActivityEvent, task: Option<&TaskActivity>) -> View {
     let steps = strings(&q.data, "steps");
-    let head = tr!("panels-asked", who = data(&who(q)), join = listed(&q.data, "steps")) + &of_task(task) + &format!(" · {}", when(&q.at));
+    let head = tr!(
+        "panels-asked",
+        who = data(&who(q)),
+        join = listed(&q.data, "steps")
+    ) + &of_task(task)
+        + &format!(" · {}", when(&q.at));
     let options = strings(&q.data, "options");
     let first = CheckButton::new();
-    let choices: Vec<CheckButton> = options.iter().map(|o| {
-        let c = CheckButton::new();
-        c.set_child(Some(&kit::text(o)));
-        c.set_group(Some(&first));
-        c
-    }).collect();
-    let own = kit::Area::new("", &tr!(if options.is_empty() { "panels-write-answer" } else { "panels-or-write-your-own" }), 56, 160);
+    let choices: Vec<CheckButton> = options
+        .iter()
+        .map(|o| {
+            let c = CheckButton::new();
+            c.set_child(Some(&kit::text(o)));
+            c.set_group(Some(&first));
+            c
+        })
+        .collect();
+    let own = kit::Area::new(
+        "",
+        &tr!(if options.is_empty() {
+            "panels-write-answer"
+        } else {
+            "panels-or-write-your-own"
+        }),
+        56,
+        160,
+    );
     let note = note();
     let submit = Button::with_label(&tr!("panels-answer-write-into-map"));
     submit.set_halign(Align::Start);
@@ -84,12 +109,21 @@ pub fn question(q: &ActivityEvent, task: Option<&TaskActivity>) -> View {
     };
     // An answer in the person's own words wins over an option picked before it.
     let check: Rc<dyn Fn()> = Rc::new({
-        let (own, submit, picked, note) = (own.clone(), submit.clone(), picked.clone(), note.clone());
+        let (own, submit, picked, note) =
+            (own.clone(), submit.clone(), picked.clone(), note.clone());
         move || {
             let written = !own.text().trim().is_empty();
             submit.set_sensitive(written || picked().is_some());
             let both = written && picked().is_some();
-            say(&note, &if both { tr!("panels-you-picked-option-also") } else { String::new() }, false);
+            say(
+                &note,
+                &if both {
+                    tr!("panels-you-picked-option-also")
+                } else {
+                    String::new()
+                },
+                false,
+            );
         }
     });
     own.on_change({
@@ -162,7 +196,11 @@ pub fn question(q: &ActivityEvent, task: Option<&TaskActivity>) -> View {
 // ---------------------------------------------------------------- a proposal
 
 fn lines(text: &str) -> Vec<String> {
-    text.lines().map(str::trim).filter(|l| !l.is_empty()).map(Into::into).collect()
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(Into::into)
+        .collect()
 }
 struct Form {
     root: Stack,
@@ -184,14 +222,32 @@ impl Input {
 /// lines, "[" a list, one entry on each line), and whether it may be left out.
 fn fields_of(op: &str) -> &'static [(&'static str, &'static str, &'static str, bool)] {
     match op {
-        "add_step" => &[("stage", "panels-stage-stage", "", false), ("id", "panels-step-id-id", "", false), ("title", "panels-title-title", "", false),
-            ("what", "panels-what-does-what", "~", false), ("code", "panels-code-locations-one-per", "[", false),
-            ("modules", "panels-modules-involved-optional-one", "[", true)],
-        "add_module" => &[("id", "panels-module-id-id", "", false), ("name", "panels-name-name", "", false), ("kind", "panels-kind-optional-kind", "", true),
-            ("group", "panels-group-optional-group", "", true), ("what", "panels-what-does-optional-what", "~", true),
-            ("code", "panels-code-locations-optional-one", "[", true), ("via", "panels-via-modules-optional-one", "[", true)],
-        "retire" => &[("id", "panels-step-id-retire-id", "", false), ("destination", "panels-moved-destination", "", false)],
-        _ => &[("from", "panels-from-from", "", false), ("to", "panels-text", "", false), ("label", "panels-label-label", "", true)],
+        "add_step" => &[
+            ("stage", "panels-stage-stage", "", false),
+            ("id", "panels-step-id-id", "", false),
+            ("title", "panels-title-title", "", false),
+            ("what", "panels-what-does-what", "~", false),
+            ("code", "panels-code-locations-one-per", "[", false),
+            ("modules", "panels-modules-involved-optional-one", "[", true),
+        ],
+        "add_module" => &[
+            ("id", "panels-module-id-id", "", false),
+            ("name", "panels-name-name", "", false),
+            ("kind", "panels-kind-optional-kind", "", true),
+            ("group", "panels-group-optional-group", "", true),
+            ("what", "panels-what-does-optional-what", "~", true),
+            ("code", "panels-code-locations-optional-one", "[", true),
+            ("via", "panels-via-modules-optional-one", "[", true),
+        ],
+        "retire" => &[
+            ("id", "panels-step-id-retire-id", "", false),
+            ("destination", "panels-moved-destination", "", false),
+        ],
+        _ => &[
+            ("from", "panels-from-from", "", false),
+            ("to", "panels-text", "", false),
+            ("label", "panels-label-label", "", true),
+        ],
     }
 }
 fn form(of: &ProposalItem) -> Form {
@@ -200,7 +256,11 @@ fn form(of: &ProposalItem) -> Form {
     let key = kit::entry(&of.key, "");
     root.append(&kit::field(&tr!("panels-difference-key-key"), &key));
     let flow = !matches!(op.as_str(), "add_step" | "add_module" | "retire");
-    let group = Rc::new(RefCell::new(Some(of.field("group").unwrap_or("links").to_owned()).filter(|g| g != "").unwrap_or("links".into())));
+    let group = Rc::new(RefCell::new(
+        Some(of.field("group").unwrap_or("links").to_owned())
+            .filter(|g| g != "")
+            .unwrap_or("links".into()),
+    ));
     let area = |label: &str, value: &str, mono: bool| {
         let a = kit::Area::new(value, "", 52, 140);
         if mono {
@@ -276,7 +336,14 @@ fn form(of: &ProposalItem) -> Form {
                 "to" if handoff => {}
                 _ if *optional && value.is_empty() && !(handoff && *name == "label") => {}
                 _ => {
-                    next.fields.insert((*name).into(), if *shape == "[" { json!(lines(&value)) } else { json!(value) });
+                    next.fields.insert(
+                        (*name).into(),
+                        if *shape == "[" {
+                            json!(lines(&value))
+                        } else {
+                            json!(value)
+                        },
+                    );
                 }
             }
         }
@@ -289,17 +356,28 @@ fn form(of: &ProposalItem) -> Form {
         }
         next
     };
-    Form { root, read: Box::new(read) }
+    Form {
+        root,
+        read: Box::new(read),
+    }
 }
 fn pretty(i: &ProposalItem) -> String {
     serde_json::to_string_pretty(&i.json()).unwrap_or_default()
 }
 fn parse(words: &str) -> Result<ProposalItem, String> {
     let v: Value = serde_json::from_str(words).map_err(|e| e.to_string())?;
-    if v.is_object() { Ok(ProposalItem::take(v)) } else { Err(tr!("panels-entry-empty")) }
+    if v.is_object() {
+        Ok(ProposalItem::take(v))
+    } else {
+        Err(tr!("panels-entry-empty"))
+    }
 }
 /// One entry, as a form or as it stands in the map's file.
-fn editor(of: &ProposalItem, apply: impl Fn(ProposalItem) + 'static, fail: impl Fn(String) + Clone + 'static) -> Stack {
+fn editor(
+    of: &ProposalItem,
+    apply: impl Fn(ProposalItem) + 'static,
+    fail: impl Fn(String) + Clone + 'static,
+) -> Stack {
     let as_json = Rc::new(Cell::new(of.needs_json()));
     let shown = Rc::new(RefCell::new((!as_json.get()).then(|| form(of))));
     let place = Stack::down(0);
@@ -309,24 +387,37 @@ fn editor(of: &ProposalItem, apply: impl Fn(ProposalItem) + 'static, fail: impl 
     words.view.call(&tr!("panels-edit-json"));
     let mode = Button::new();
     let sync = {
-        let (as_json, shown, place, words, mode) = (as_json.clone(), shown.clone(), place.clone(), words.clone(), mode.clone());
+        let (as_json, shown, place, words, mode) = (
+            as_json.clone(),
+            shown.clone(),
+            place.clone(),
+            words.clone(),
+            mode.clone(),
+        );
         move || {
             kit::clear(&place);
             match shown.borrow().as_ref().filter(|_| !as_json.get()) {
                 Some(f) => place.append(&f.root),
                 None => place.append(&words.root),
             }
-            mode.set_label(&tr!(if as_json.get() { "panels-edit-as-form" } else { "panels-edit-json" }));
+            mode.set_label(&tr!(if as_json.get() {
+                "panels-edit-as-form"
+            } else {
+                "panels-edit-json"
+            }));
         }
     };
     sync();
     mode.connect_clicked({
-        let (as_json, shown, words, fail) = (as_json.clone(), shown.clone(), words.clone(), fail.clone());
+        let (as_json, shown, words, fail) =
+            (as_json.clone(), shown.clone(), words.clone(), fail.clone());
         move |_| {
             if as_json.get() {
                 match parse(&words.text()) {
                     Err(e) => return fail(tr!("panels-json-can-t-be", message = e)),
-                    Ok(i) if i.needs_json() => return fail(tr!("panels-entry-has-undefined-operation")),
+                    Ok(i) if i.needs_json() => {
+                        return fail(tr!("panels-entry-has-undefined-operation"));
+                    }
                     Ok(i) => *shown.borrow_mut() = Some(form(&i)),
                 }
             } else if let Some(f) = &*shown.borrow() {
@@ -337,7 +428,11 @@ fn editor(of: &ProposalItem, apply: impl Fn(ProposalItem) + 'static, fail: impl 
         }
     });
     let use_it = kit::primary("", &tr!("panels-use-entry"), move || {
-        let read = shown.borrow().as_ref().filter(|_| !as_json.get()).map(|f| (f.read)());
+        let read = shown
+            .borrow()
+            .as_ref()
+            .filter(|_| !as_json.get())
+            .map(|f| (f.read)());
         match read.map_or_else(|| parse(&words.text()), Ok) {
             Ok(i) => apply(i),
             Err(e) => fail(tr!("panels-entry-can-t-be", message = e)),
@@ -373,15 +468,26 @@ impl Proposal {
     fn check(&self) {
         let issues = match &*self.target.borrow() {
             Some(d) => activity::validate(d, &self.items()),
-            None => vec![self.failed.borrow().clone().unwrap_or_else(|| tr!("panels-reading-map-proposal-s"))],
+            None => vec![
+                self.failed
+                    .borrow()
+                    .clone()
+                    .unwrap_or_else(|| tr!("panels-reading-map-proposal-s")),
+            ],
         };
         let free = !self.done.get() && !self.busy.get();
-        let why = if issues.is_empty() { String::new() } else { tr!("panels-can-t-approve") + &issues.join(&tr!("assembly-warning-sep")) };
+        let why = if issues.is_empty() {
+            String::new()
+        } else {
+            tr!("panels-can-t-approve") + &issues.join(&tr!("assembly-warning-sep"))
+        };
         self.problems.set_text(&why);
-        self.problems.set_visible(!issues.is_empty() && !self.done.get());
+        self.problems
+            .set_visible(!issues.is_empty() && !self.done.get());
         self.approve.set_sensitive(free && issues.is_empty());
         self.reject.set_sensitive(free);
-        self.reset.set_visible(!self.done.get() && activity::view().drafts.contains_key(&self.p.id));
+        self.reset
+            .set_visible(!self.done.get() && activity::view().drafts.contains_key(&self.p.id));
         self.reset.set_sensitive(free);
     }
     fn change(self: &Rc<Self>, items: Option<Vec<ProposalItem>>, said: &str) {
@@ -394,20 +500,37 @@ impl Proposal {
     fn render(self: &Rc<Self>) {
         let items = self.items();
         if items.is_empty() {
-            self.list.show(vec![item("", version!(), || kit::hint(&tr!("panels-every-difference-has-been")).upcast())]);
+            self.list.show(vec![item("", version!(), || {
+                kit::hint(&tr!("panels-every-difference-has-been")).upcast()
+            })]);
         } else {
             let (done, editing, edits) = (self.done.get(), self.editing.get(), self.edits.get());
-            self.list.show(items.into_iter().enumerate().map(|(n, i)| {
-                let open = editing == Some(n);
-                let own = self.clone();
-                item(n.to_string(), version!(i, done, open, edits), move || own.entry(n, i, open, done).upcast())
-            }).collect());
+            self.list.show(
+                items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(n, i)| {
+                        let open = editing == Some(n);
+                        let own = self.clone();
+                        item(n.to_string(), version!(i, done, open, edits), move || {
+                            own.entry(n, i, open, done).upcast()
+                        })
+                    })
+                    .collect(),
+            );
         }
         self.check();
     }
     fn entry(self: &Rc<Self>, n: usize, i: ProposalItem, open: bool, done: bool) -> Stack {
-        let words = kit::text(&tr!("panels-text-2", key = i.key.as_str(), describe = i.describe())).selectable();
-        let detail = Some(i.detail()).filter(|d| !d.is_empty()).map(|d| kit::hint(&d).selectable());
+        let words = kit::text(&tr!(
+            "panels-text-2",
+            key = i.key.as_str(),
+            describe = i.describe()
+        ))
+        .selectable();
+        let detail = Some(i.detail())
+            .filter(|d| !d.is_empty())
+            .map(|d| kit::hint(&d).selectable());
         let own = self.clone();
         let edit = kit::ghost("", &tr!("panels-edit"), move || {
             own.editing.set((!open).then_some(n));
@@ -427,25 +550,48 @@ impl Proposal {
         drop.set_sensitive(!done);
         let editor = open.then(|| {
             let (own, note) = (self.clone(), self.note.clone());
-            editor(&i, move |next| {
-                let mut items = own.items();
-                if n < items.len() {
-                    items[n] = next;
-                    own.change(Some(items), &tr!("panels-entry-edited-dashed-lines", index = n + 1));
-                }
-            }, move |e| say(&note, &tr!("panels-entry", index = n + 1, err = e), true))
+            editor(
+                &i,
+                move |next| {
+                    let mut items = own.items();
+                    if n < items.len() {
+                        items[n] = next;
+                        own.change(
+                            Some(items),
+                            &tr!("panels-entry-edited-dashed-lines", index = n + 1),
+                        );
+                    }
+                },
+                move |e| say(&note, &tr!("panels-entry", index = n + 1, err = e), true),
+            )
         });
         col![4; kit::split(&col![4; words, detail], &row![0; edit, drop]), editor]
     }
     async fn review(self: Rc<Self>, yes: bool) -> bool {
         self.busy.set(true);
         self.check();
-        say(&self.note, &tr!(if yes { "panels-approving" } else { "panels-rejecting" }), false);
+        say(
+            &self.note,
+            &tr!(if yes {
+                "panels-approving"
+            } else {
+                "panels-rejecting"
+            }),
+            false,
+        );
         let items = self.items();
         let ok = match &self.submit {
             Some(submit) => {
                 let sent = submit(yes, items).await;
-                say(&self.note, &tr!(if sent { "panels-sent-waiting-for-result" } else { "panels-not-sent-what-you" }), !sent);
+                say(
+                    &self.note,
+                    &tr!(if sent {
+                        "panels-sent-waiting-for-result"
+                    } else {
+                        "panels-not-sent-what-you"
+                    }),
+                    !sent,
+                );
                 sent
             }
             None => {
@@ -456,10 +602,19 @@ impl Proposal {
                         None => map_of(self.task.as_ref()).await?,
                     };
                     engine::review_proposal(&map, &self.p, yes, &items).await
-                }.await;
+                }
+                .await;
                 match done {
                     Err(e) => {
-                        say(&self.note, &(tr!(if yes { "panels-not-approved" } else { "panels-not-rejected" }) + &e), true);
+                        say(
+                            &self.note,
+                            &(tr!(if yes {
+                                "panels-not-approved"
+                            } else {
+                                "panels-not-rejected"
+                            }) + &e),
+                            true,
+                        );
                         false
                     }
                     Ok(baskets) => {
@@ -480,7 +635,13 @@ impl Proposal {
             a.add_baskets(baskets).await;
         }
         let name = text(&self.p.data, "proposal");
-        let said = if yes { tr!("panels-approved-proposal-added-do", name = name, count = baskets.len()) } else {
+        let said = if yes {
+            tr!(
+                "panels-approved-proposal-added-do",
+                name = name,
+                count = baskets.len()
+            )
+        } else {
             tr!("panels-rejected-proposal-version-won", name = name)
         };
         // The panel may be gone from the map by the time the person looks.
@@ -488,7 +649,9 @@ impl Proposal {
         activity::set_draft(&self.p.id, None);
         say(&self.note, &said, false);
         a.message(&said, false);
-        a.pages().details.tell("details-proposal-handled", &self.p.related(items), &said);
+        a.pages()
+            .details
+            .tell("details-proposal-handled", &self.p.related(items), &said);
         a.activity_soon();
     }
 }
@@ -496,14 +659,36 @@ impl Proposal {
 pub fn proposal(p: &ActivityEvent, task: Option<&TaskActivity>, submit: Option<Submit>) -> View {
     let named = |id: &str| Button::with_label(&tr!(id));
     let own = Rc::new(Proposal {
-        p: p.clone(), task: task.cloned(), submit, target: RefCell::new(if task.is_none() { app().data() } else { None }),
-        failed: Default::default(), list: Keyed::new(8), problems: kit::tone("danger", ""), note: note(), approve: named("panels-approve"),
-        reject: named("panels-reject"), reset: named("panels-restore-original-proposal"), done: Cell::new(false), busy: Cell::new(false),
-        editing: Cell::new(None), edits: Cell::new(0),
+        p: p.clone(),
+        task: task.cloned(),
+        submit,
+        target: RefCell::new(if task.is_none() { app().data() } else { None }),
+        failed: Default::default(),
+        list: Keyed::new(8),
+        problems: kit::tone("danger", ""),
+        note: note(),
+        approve: named("panels-approve"),
+        reject: named("panels-reject"),
+        reset: named("panels-restore-original-proposal"),
+        done: Cell::new(false),
+        busy: Cell::new(false),
+        editing: Cell::new(None),
+        edits: Cell::new(0),
     });
-    let title = tr!("panels-map-difference-proposal", name = data(text(&p.data, "proposal")))
-        + &if p.version() > 0 { tr!("panels-version", version = p.version()) } else { String::new() };
-    let head = tr!("panels-submitted-on", who = data(&who(p)), join = listed(&p.data, "steps")) + &of_task(task) + &format!(" · {}", when(&p.at));
+    let title = tr!(
+        "panels-map-difference-proposal",
+        name = data(text(&p.data, "proposal"))
+    ) + &if p.version() > 0 {
+        tr!("panels-version", version = p.version())
+    } else {
+        String::new()
+    };
+    let head = tr!(
+        "panels-submitted-on",
+        who = data(&who(p)),
+        join = listed(&p.data, "steps")
+    ) + &of_task(task)
+        + &format!(" · {}", when(&p.at));
     for (b, yes) in [(&own.approve, true), (&own.reject, false)] {
         let own = Rc::downgrade(&own);
         b.connect_clicked(move |b| {
@@ -543,10 +728,17 @@ pub fn proposal(p: &ActivityEvent, task: Option<&TaskActivity>, submit: Option<S
 
 // ---------------------------------------------------------------- evidence
 
-pub const FORMATS: [(&str, &str); 4] =
-    [("log", "panels-log"), ("trace", "panels-call-trace"), ("serial", "panels-serial"), ("can", "panels-can-capture")];
+pub const FORMATS: [(&str, &str); 4] = [
+    ("log", "panels-log"),
+    ("trace", "panels-call-trace"),
+    ("serial", "panels-serial"),
+    ("can", "panels-can-capture"),
+];
 pub fn format_label(key: &str) -> String {
-    FORMATS.iter().find(|f| f.0.eq_ignore_ascii_case(key)).map_or(key.into(), |f| tr!(f.1))
+    FORMATS
+        .iter()
+        .find(|f| f.0.eq_ignore_ascii_case(key))
+        .map_or(key.into(), |f| tr!(f.1))
 }
 /// A file as the engine names it: inside the repository, from its top.
 pub fn relative(map: &MapData, input: &str) -> Result<String, String> {
@@ -556,15 +748,24 @@ pub fn relative(map: &MapData, input: &str) -> Result<String, String> {
     }
     let path = Path::new(words);
     let inside = if path.is_absolute() {
-        path.strip_prefix(map.repo()).map_err(|_| tr!("panels-file-must-be-in", repo = map.repo()))?
+        path.strip_prefix(map.repo())
+            .map_err(|_| tr!("panels-file-must-be-in", repo = map.repo()))?
     } else {
         path
     };
     if inside.components().any(|c| c == Component::ParentDir) {
         return Err(tr!("panels-path-can-t-contain"));
     }
-    let parts: Vec<_> = inside.components().filter(|c| *c != Component::CurDir).map(|c| c.as_os_str().to_string_lossy()).collect();
-    if parts.is_empty() { Err(tr!("panels-write-file-path-first")) } else { Ok(parts.join("/")) }
+    let parts: Vec<_> = inside
+        .components()
+        .filter(|c| *c != Component::CurDir)
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect();
+    if parts.is_empty() {
+        Err(tr!("panels-write-file-path-first"))
+    } else {
+        Ok(parts.join("/"))
+    }
 }
 pub fn evidence(rows: &[(ActivityEvent, Option<TaskActivity>)]) -> View {
     if rows.is_empty() {
@@ -572,13 +773,22 @@ pub fn evidence(rows: &[(ActivityEvent, Option<TaskActivity>)]) -> View {
     }
     let list = col![8];
     for (e, task) in rows {
-        let name = kit::text(&format!("{} · {}", format_label(text(&e.data, "format")), text(&e.data, "file"))).one_line();
-        let mut said = tr!("panels-from", who = who(e)) + &of_task(task.as_ref()) + &format!(" · {}", when(&e.at));
+        let name = kit::text(&format!(
+            "{} · {}",
+            format_label(text(&e.data, "format")),
+            text(&e.data, "file")
+        ))
+        .one_line();
+        let mut said = tr!("panels-from", who = who(e))
+            + &of_task(task.as_ref())
+            + &format!(" · {}", when(&e.at));
         if text(&e.data, "commit").is_empty() {
             said += &tr!("panels-not-known-which-commit");
         }
         let words = text(&e.data, "text").to_owned();
-        let x = kit::disclosure("", move || kit::scroll_code(&kit::code(&words, false), 320).upcast());
+        let x = kit::disclosure("", move || {
+            kit::scroll_code(&kit::code(&words, false), 320).upcast()
+        });
         x.set_label_widget(&col![4; name, kit::hint(&said)]);
         list.append(&x);
     }
@@ -593,7 +803,12 @@ pub fn attach_evidence(module: &str) -> View {
     let note = note();
     let (said, input, module) = (note.clone(), path.clone(), module.to_owned());
     let attach = kit::secondary_slow("", &tr!("panels-attach"), move || {
-        let (note, path, module, kind) = (said.clone(), input.clone(), module.clone(), kind.borrow().clone());
+        let (note, path, module, kind) = (
+            said.clone(),
+            input.clone(),
+            module.clone(),
+            kind.borrow().clone(),
+        );
         async move {
             let a = app();
             let Some(map) = a.data() else {
@@ -601,7 +816,11 @@ pub fn attach_evidence(module: &str) -> View {
                 return false;
             };
             if !map.is_mod(&module) {
-                say(&note, &tr!("panels-map-no-longer-has", module = module), true);
+                say(
+                    &note,
+                    &tr!("panels-map-no-longer-has", module = module),
+                    true,
+                );
                 return false;
             }
             let file = match relative(&map, &path.text()) {
@@ -612,11 +831,25 @@ pub fn attach_evidence(module: &str) -> View {
                 }
             };
             say(&note, &tr!("panels-attaching"), false);
-            let args = crate::args!["--repo", map.repo(), "attach-evidence", "--module", module.as_str(), "--format", kind, "--file", file];
+            let args = crate::args![
+                "--repo",
+                map.repo(),
+                "attach-evidence",
+                "--module",
+                module.as_str(),
+                "--format",
+                kind,
+                "--file",
+                file
+            ];
             match engine::query(&map.path, &args).await {
                 Ok(_) => {
                     path.set_text("");
-                    say(&note, &tr!("panels-attached-refreshing-evidence-list", module = module), false);
+                    say(
+                        &note,
+                        &tr!("panels-attached-refreshing-evidence-list", module = module),
+                        false,
+                    );
                     a.activity_soon();
                     true
                 }
@@ -634,11 +867,14 @@ pub fn attach_evidence(module: &str) -> View {
 // ---------------------------------------------------------------- how a review went
 
 pub fn verdict(result: &str) -> Label {
-    kit::pill(match result {
-        "通过" => "success",
-        "不通过" => "danger",
-        _ => "warn",
-    }, &activity::result_label(result))
+    kit::pill(
+        match result {
+            "通过" => "success",
+            "不通过" => "danger",
+            _ => "warn",
+        },
+        &activity::result_label(result),
+    )
 }
 pub fn checks(all: &[StepJudgment], title: Option<&str>) -> View {
     let failed: Vec<&StepJudgment> = all.iter().filter(|c| c.result != "通过").collect();
@@ -646,8 +882,18 @@ pub fn checks(all: &[StepJudgment], title: Option<&str>) -> View {
         kit::hint(&tr!("panels-text-3", count = all.len()))
     } else {
         let steps = failed.iter().any(|c| !c.key.starts_with("diff/"));
-        kit::tone("danger", &(tr!("panels-items-didn-t-pass", count = all.len(), failed = failed.len())
-            + &tr!(if steps { "panels-steps-didn-t-pass" } else { "group-drawn-end" })))
+        kit::tone(
+            "danger",
+            &(tr!(
+                "panels-items-didn-t-pass",
+                count = all.len(),
+                failed = failed.len()
+            ) + &tr!(if steps {
+                "panels-steps-didn-t-pass"
+            } else {
+                "group-drawn-end"
+            })),
+        )
     };
     let mut sorted: Vec<&StepJudgment> = all.iter().collect();
     sorted.sort_by_key(|c| match c.result.as_str() {

@@ -11,8 +11,16 @@ pub struct Item {
     pub version: String,
     pub build: Box<dyn FnOnce() -> View>,
 }
-pub fn item(key: impl Into<String>, version: impl Into<String>, build: impl FnOnce() -> View + 'static) -> Item {
-    Item { key: key.into(), version: version.into(), build: Box::new(build) }
+pub fn item(
+    key: impl Into<String>,
+    version: impl Into<String>,
+    build: impl FnOnce() -> View + 'static,
+) -> Item {
+    Item {
+        key: key.into(),
+        version: version.into(),
+        build: Box::new(build),
+    }
 }
 
 pub struct Keyed {
@@ -25,7 +33,10 @@ impl Keyed {
         Self::with(Stack::down(spacing))
     }
     pub fn with(root: impl Part) -> Self {
-        Keyed { root: root.upcast(), rows: Default::default() }
+        Keyed {
+            root: root.upcast(),
+            rows: Default::default(),
+        }
     }
     pub fn show(&self, items: Vec<Item>) {
         let mut rows = self.rows.borrow_mut();
@@ -39,7 +50,10 @@ impl Keyed {
         });
         let mut before: Option<View> = None;
         for i in items {
-            let same = rows.get(&i.key).filter(|r| r.0 == i.version).map(|r| r.1.clone());
+            let same = rows
+                .get(&i.key)
+                .filter(|r| r.0 == i.version)
+                .map(|r| r.1.clone());
             let widget = same.unwrap_or_else(|| {
                 let new = (i.build)();
                 if let Some((_, old)) = rows.insert(i.key.clone(), (i.version, new.clone())) {
@@ -50,7 +64,10 @@ impl Keyed {
             if widget.parent().is_none() || widget.prev_sibling() != before {
                 // Taken out first when it is moved, so its new place is counted without it.
                 widget.unparent();
-                let at = before.as_ref().and_then(|b| self.root.kids().iter().position(|k| k == b)).map_or(0, |i| i + 1);
+                let at = before
+                    .as_ref()
+                    .and_then(|b| self.root.kids().iter().position(|k| k == b))
+                    .map_or(0, |i| i + 1);
                 self.root.insert(&widget, at, self.root.ns());
             }
             before = Some(widget);
