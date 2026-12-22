@@ -177,7 +177,7 @@ records! {
     ChatTurn {
         index: i32, mode: String, mode_name: String, user: String, response: String, provider: String, requested: String,
         actual: String, effort: String, failed: bool, proposal: bool, current: bool, version: i32, steps: Vec<String>,
-        files: Vec<String>, evidence: Vec<String>, diff: Vec<DiffLine>, plan: Option<PlanView>, requirement: Option<String>,
+        files: Vec<String>, evidence: Vec<String>, diff: Option<Vec<DiffLine>>, plan: Option<PlanView>, requirement: Option<String>,
         usage: Option<UsageView>,
     }
     LiveTurn {

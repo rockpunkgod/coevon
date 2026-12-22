@@ -116,3 +116,7 @@ expander-widget.menu-more > box > title:hover { background: alpha(currentColor, 
 .lane-3 { color: @lane_3; }
 .lane-4 { color: @lane_4; }
 .lane-5 { color: @lane_5; }
+.composer { padding: 8px; border-radius: 12px; background: @card_bg_color; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.16); }
+.composer:focus-within { box-shadow: inset 0 0 0 2px alpha(@accent_color, 0.7); }
+.composer .area { background: none; outline: none; }
+.said { padding: 8px 12px; border-radius: 12px; background: alpha(@accent_bg_color, 0.16); }

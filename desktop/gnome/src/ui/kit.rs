@@ -644,6 +644,7 @@ pub fn field(label: &str, input: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>)
 pub struct Area {
     pub root: gtk::Overlay,
     pub view: gtk::TextView,
+    ghost: gtk::Label,
 }
 impl Area {
     pub fn new(value: &str, placeholder: &str, least: i32, most: i32) -> Self {
@@ -679,7 +680,13 @@ impl Area {
         root.add_overlay(&ghost);
         root.set_measure_overlay(&ghost, false);
         view.update_property(&[gtk::accessible::Property::Placeholder(placeholder)]);
-        Area { root, view }
+        Area { root, view, ghost }
+    }
+    pub fn set_placeholder(&self, words: &str) {
+        if self.ghost.text() != words {
+            self.ghost.set_text(words);
+            self.view.update_property(&[gtk::accessible::Property::Placeholder(words)]);
+        }
     }
     pub fn text(&self) -> String {
         let b = self.view.buffer();

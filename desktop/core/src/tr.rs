@@ -189,3 +189,16 @@ pub fn span(seconds: i64) -> String {
 pub fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
+
+/// How large something is. Chinese stays in KB, as the Windows app does.
+pub fn size(bytes: i64) -> String {
+    let (by, unit) = match bytes {
+        b if b >= 1024 * 1024 && current() != "zh-CN" => (1024 * 1024, "unit-mb"),
+        b if b >= 1024 => (1024, "unit-kb"),
+        _ => (1, "unit-byte"),
+    };
+    let n = format!("{:.1}", bytes as f64 / by as f64);
+    let n = n.strip_suffix(".0").unwrap_or(&n);
+    let n = if matches!(current(), "fr" | "es" | "ru") { n.replace('.', ",") } else { n.to_owned() };
+    format!("{n} {}", tr!(unit))
+}
