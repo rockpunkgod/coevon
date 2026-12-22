@@ -1,0 +1,19 @@
+# scene: review
+pick @menu-strict
+wait 1500
+pick @nav-tasks
+wait 2500
+shot 01-page
+click @tasks-review-by-hand-2
+wait 1500
+shot 02-by-hand
+press esc
+wait 500
+pick @mac-menu-decisions
+wait 1000
+shot 03-decisions
+press esc
+pick @menu-activity
+wait 1500
+shot 04-questions
+press esc
