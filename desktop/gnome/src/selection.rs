@@ -102,7 +102,7 @@ impl Bar {
         let row = row![2; &label, &count, &down, &up, &boundary, &ask, &require, &add,
             kit::icon_button("edit-copy-symbolic", &tr!("selection-copy-change-order-ctrl"), || app().copy_brief()),
             kit::icon_button("window-close-symbolic", &tr!("selection-clear-selection"), || app().clear_selection())];
-        row.add_css_class("floating");
+        row.add_css_class("hover-bar");
         row.update_property(&[gtk::accessible::Property::Label(&tr!(
             "selection-actions-on-selection"
         ))]);

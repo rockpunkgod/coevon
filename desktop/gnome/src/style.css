@@ -61,7 +61,7 @@ button.row-button { padding: 8px 12px; border-radius: 9px; font-weight: normal; 
 .status button { padding: 2px 8px; min-height: 24px; font-weight: normal; font-size: 0.9em; }
 .grip { min-width: 5px; }
 .grip:hover { background: alpha(@accent_bg_color, 0.4); }
-.floating { padding: 6px 10px; border-radius: 12px; background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.24), 0 0 0 1px alpha(currentColor, 0.1); }
+.hover-bar { padding: 6px 10px; border-radius: 12px; background: @popover_bg_color; box-shadow: 0 2px 10px alpha(black, 0.24), 0 0 0 1px alpha(currentColor, 0.1); }
 
 popover.menu > contents { padding: 6px; }
 button.menu-item { padding: 5px 10px; border-radius: 6px; font-weight: normal; min-height: 26px; }

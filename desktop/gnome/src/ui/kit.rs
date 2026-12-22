@@ -848,11 +848,29 @@ impl Question {
     }
     /// The answer picked, or "no".
     pub async fn ask(&self) -> gtk::glib::GString {
+        // What has to be written is where the keyboard goes, not a button.
+        if let Some(field) = self.0.extra_child().and_then(|c| first_field(&c)) {
+            self.0.set_focus(Some(&field));
+        }
         self.0
             .clone()
             .choose_future(Some(&crate::app::app().window))
             .await
     }
+}
+
+fn first_field(w: &gtk::Widget) -> Option<gtk::Widget> {
+    if w.is::<gtk::Text>() || w.is::<gtk::TextView>() {
+        return Some(w.clone());
+    }
+    let mut kid = w.first_child();
+    while let Some(k) = kid {
+        if let Some(f) = first_field(&k) {
+            return Some(f);
+        }
+        kid = k.next_sibling();
+    }
+    None
 }
 
 // ---------------------------------------------------------------- menus
