@@ -2,7 +2,7 @@
 //! says the same thing; when anything changes, whatever is on screen is told once to look again.
 
 use crate::host::{Event, Host};
-use crate::json::{Take, word};
+use crate::json::Take;
 use crate::model::activity::{self, ActivitySnapshot};
 use crate::model::guide::Guide;
 use crate::model::host_types::*;
@@ -1010,7 +1010,10 @@ impl App {
         }
     }
     pub fn announce(&self, words: &str) {
-        self.window.announce(words, gtk::AccessibleAnnouncementPriority::Medium);
+        // GTK itself fails here when the desktop has no screen reader service to talk to.
+        if self.window.at_context().type_().name() == "GtkAtSpiContext" {
+            self.window.announce(words, gtk::AccessibleAnnouncementPriority::Medium);
+        }
     }
     pub async fn confirm(&self, title: &str, text: &str, action: &str) -> bool {
         self.form(title, text, None, action, false).await

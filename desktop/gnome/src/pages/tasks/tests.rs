@@ -116,7 +116,7 @@ fn remember(name: &str, saved: Option<SavedTest>) {
             state.tests.insert(name.into(), s);
             true
         }
-        None => state.tests.remove(name).is_some(),
+        None => state.tests.shift_remove(name).is_some(),
     };
     drop(state);
     if changed {

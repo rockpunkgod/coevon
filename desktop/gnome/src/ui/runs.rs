@@ -19,7 +19,7 @@ use std::path::{Component, Path};
 use std::pin::Pin;
 use std::rc::Rc;
 
-fn say(note: &gtk::Label, words: &str, problem: bool) {
+pub fn say(note: &gtk::Label, words: &str, problem: bool) {
     note.set_text(words);
     for (class, on) in [("error", problem), ("dim-label", !problem)] {
         if on { note.add_css_class(class) } else { note.remove_css_class(class) }
@@ -145,6 +145,7 @@ pub fn question(q: &ActivityEvent, task: Option<&TaskActivity>) -> gtk::Widget {
                         say(&note, &said, false);
                         let a = app();
                         a.message(&said, false);
+                        a.pages().details.tell("details-answer-sent", &steps, &said);
                         if task.is_none() {
                             a.reload(false).await;
                         }
@@ -462,7 +463,7 @@ impl Proposal {
                         false
                     }
                     Ok(baskets) => {
-                        self.approved(yes, &baskets).await;
+                        self.approved(yes, &baskets, &items).await;
                         true
                     }
                 }
@@ -473,7 +474,7 @@ impl Proposal {
         self.render();
         ok
     }
-    async fn approved(&self, yes: bool, baskets: &[Basket]) {
+    async fn approved(&self, yes: bool, baskets: &[Basket], items: &[ProposalItem]) {
         let a = app();
         if yes && !baskets.is_empty() {
             a.add_baskets(baskets).await;
@@ -487,6 +488,7 @@ impl Proposal {
         activity::set_draft(&self.p.id, None);
         say(&self.note, &said, false);
         a.message(&said, false);
+        a.pages().details.tell("details-proposal-handled", &self.p.related(items), &said);
         a.activity_soon();
     }
 }
@@ -666,7 +668,7 @@ pub fn checks(all: &[StepJudgment], title: Option<&str>) -> gtk::Widget {
 
 // ---------------------------------------------------------------- how a task changed the map
 
-fn anchor_status(status: &str) -> String {
+pub fn anchor_status(status: &str) -> String {
     match status {
         "changed" => tr!("panels-content-changed"),
         "relocated" => tr!("panels-moved"),
