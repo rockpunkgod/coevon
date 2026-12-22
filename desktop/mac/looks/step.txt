@@ -21,7 +21,7 @@ press cmd+4
 wait 1000
 shot 06-todo
 press cmd+1
-twice 创建订单
+click @details-enter-step
 wait 1500
 shot 07-functions
 press esc

@@ -592,7 +592,7 @@ pub fn add_dialog() {
     };
     count();
     p.body.append(&heading);
-    let steps = col![2];
+    let steps = col![6];
     for n in d.nodes() {
         let title = if n.title.is_empty() { &n.id } else { &n.title };
         let stage = d
@@ -616,6 +616,7 @@ pub fn add_dialog() {
     if steps.first_child().is_none() {
         p.body.append(&kit::hint(&tr!("modules-map-has-no-steps")));
     } else {
+        kit::margins(&steps, 8, 10, 8);
         let s = kit::scroll_down(&steps, 220);
         s.add_class("area");
         p.body.append(&s);

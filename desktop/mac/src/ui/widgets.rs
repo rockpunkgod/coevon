@@ -533,10 +533,16 @@ struct ButtonBody {
     toggled: RefCell<Vec<Act>>,
     wheel: RefCell<Option<Retained<NSProgressIndicator>>>,
 }
+/// The room for the box to tick, in front of what a check button holds.
+const TICK: f64 = 22.0;
+fn tick_room(v: &View) -> f64 {
+    if v.is::<CheckButton>() { TICK } else { 0.0 }
+}
 impl Layout for ButtonBody {
-    fn width(&self, _: &View) -> (f64, f64) {
+    fn width(&self, v: &View) -> (f64, f64) {
         if let Some(c) = &*self.child.borrow() {
-            return c.widths();
+            let (min, nat) = c.widths();
+            return (min + tick_room(v), nat + tick_room(v));
         }
         let w = self.own.intrinsicContentSize().width.ceil();
         (
@@ -548,15 +554,35 @@ impl Layout for ButtonBody {
             w,
         )
     }
-    fn height(&self, _: &View, width: f64) -> f64 {
+    fn height(&self, v: &View, width: f64) -> f64 {
         match &*self.child.borrow() {
-            Some(c) => c.height_at(width),
+            Some(c) => c
+                .height_at(width - tick_room(v))
+                .max(if tick_room(v) > 0.0 { 18.0 } else { 0.0 }),
             None => self.own.intrinsicContentSize().height.ceil().max(20.0),
         }
     }
-    fn place(&self, _: &View, at: Area) {
+    fn place(&self, v: &View, at: Area) {
         if let Some(c) = &*self.child.borrow() {
-            return c.allocate(at);
+            let room = tick_room(v);
+            if room == 0.0 {
+                return c.allocate(at);
+            }
+            let (tick, rest) = if right_to_left() {
+                (at.x + at.w - 16.0, at.x)
+            } else {
+                (at.x, at.x + room)
+            };
+            // Beside the first line of what is to be ticked.
+            let high = at.h.min(18.0);
+            self.own.setFrame(frame(area(tick, at.y, 16.0, high)));
+            let tall = c.height_at(at.w - room);
+            return c.allocate(area(
+                rest,
+                at.y + (high - tall).max(0.0) / 2.0,
+                at.w - room,
+                tall.max(at.h - high),
+            ));
         }
         self.own.setFrame(self.own.frameForAlignmentRect(frame(at)));
         if let Some(w) = &*self.wheel.borrow() {
@@ -629,12 +655,20 @@ fn button(kind: &'static str, sort: Sort, toggles: bool) -> View {
 fn dress_button(v: &View) {
     let b: &ButtonBody = v.how();
     let drawn = b.child.borrow().is_some();
-    b.own.setHidden(drawn);
+    let check = v.is::<CheckButton>();
+    b.own.setHidden(drawn && !check);
     v.set_focusable(drawn);
     if drawn {
+        if check {
+            // One thing to the keyboard and to VoiceOver: the box together with what stands beside it.
+            b.own.setTitle(&ns(""));
+            b.own.setImagePosition(NSCellImagePosition::ImageOnly);
+            b.own.setRefusesFirstResponder(true);
+            b.own.setAccessibilityElement(false);
+            say_ticked(v, b.on.get());
+        }
         return;
     }
-    let check = v.is::<CheckButton>();
     let (words, icon) = (b.words.borrow().clone(), b.icon.borrow().clone());
     b.own.setTitle(&ns(&words));
     if !check {
@@ -681,6 +715,13 @@ fn dress_button(v: &View) {
         NSControlStateValueOff
     });
 }
+fn say_ticked(v: &View, on: bool) {
+    // SAFETY: a check box has a number as its value.
+    unsafe {
+        v.ns()
+            .setAccessibilityValue(Some(&NSNumber::new_isize(on as isize)));
+    }
+}
 fn turn(v: &View, on: bool) {
     let b: &ButtonBody = v.how();
     let was = b.on.replace(on);
@@ -705,7 +746,11 @@ fn turn(v: &View, on: bool) {
         }
     }
     if b.child.borrow().is_some() {
-        v.set_class("picked", on);
+        if v.is::<CheckButton>() {
+            say_ticked(v, on);
+        } else {
+            v.set_class("picked", on);
+        }
     }
     tell(&b.toggled);
 }
@@ -764,7 +809,10 @@ macro_rules! button_like {
                 }
                 if let Some(c) = child {
                     self.add(c);
-                    self.set_role(unsafe { NSAccessibilityButtonRole });
+                    // SAFETY: names AppKit declares.
+                    self.set_role(unsafe {
+                        if self.is::<CheckButton>() { NSAccessibilityCheckBoxRole } else { NSAccessibilityButtonRole }
+                    });
                 }
                 dress_button(self);
                 self.resize();
@@ -983,15 +1031,16 @@ pub fn mirror() {
     MIRRORED.with(|m| m.set(true));
     let yes = NSNumber::new_bool(true);
     let yes: &objc2::runtime::AnyObject = &yes;
-    let all = NSDictionary::from_slices(
-        &[
-            &*ns("AppleTextDirection"),
-            &*ns("NSForceRightToLeftWritingDirection"),
-        ],
-        &[yes, yes],
-    );
+    // Beside what the program was started with, which goes before anything the system or the person has set.
+    let all = NSMutableDictionary::<NSString, objc2::runtime::AnyObject>::new();
+    let own = NSUserDefaults::standardUserDefaults();
     // SAFETY: names of the system's own settings, each with the kind of value it has.
-    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&all) };
+    unsafe {
+        all.addEntriesFromDictionary(&own.volatileDomainForName(NSArgumentDomain));
+        all.insert(&*ns("AppleTextDirection"), yes);
+        all.insert(&*ns("NSForceRightToLeftWritingDirection"), yes);
+        own.setVolatileDomain_forName(&all, NSArgumentDomain);
+    }
 }
 pub fn right_to_left() -> bool {
     MIRRORED.with(Cell::get)

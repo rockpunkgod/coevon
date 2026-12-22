@@ -13,9 +13,11 @@ shot 01-unlocked
 click @guide-trial
 wait 4000
 shot 02-trial
-click @guide-confirm-copy
-wait 6000
-shot 03-task
+# No Codex on this Mac, so no copy may be made of the project.
+see @guide-preflight-failed
+click @guide-role-details
+wait 700
+shot 03-tools
 pick @nav-todo
 wait 700
 shot 04-todo
