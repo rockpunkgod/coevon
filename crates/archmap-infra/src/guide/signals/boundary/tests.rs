@@ -220,6 +220,7 @@ fn installed_tools_find_the_same_boundary_faults_in_every_language() {
         ("m.js", "function ratio(a, b) { if (b === 0) throw new RangeError('zero'); return a / b }\nmodule.exports = { ratio }\n"),
         ("m.c", "static int ratio(int a, int b) { return a / b; }\n"),
         ("wide.c", "static long wide(long a) { return a + 1; }\n"),
+        ("sign.c", "static int sign(unsigned a) { return a; }\n"),
         ("m.cpp", "namespace shop { int ratio(int a, int b) { if (b == 7) throw 1; return a / b; } }\n"),
         ("m.rs", "fn ratio(a: i32, b: i32) -> i32 {\n    a / b\n}\n"),
     ];
@@ -247,7 +248,14 @@ fn installed_tools_find_the_same_boundary_faults_in_every_language() {
     };
     let targets: Vec<_> = files
         .iter()
-        .map(|(file, _)| target(file, if *file == "wide.c" { "wide" } else { "ratio" }, 1))
+        .map(|(file, _)| {
+            let name = match *file {
+                "wide.c" => "wide",
+                "sign.c" => "sign",
+                _ => "ratio",
+            };
+            target(file, name, 1)
+        })
         .collect();
     let head = isolated::head(&ws).unwrap();
     let report = run(&ws, &json!({"head":head,"targets":targets}).to_string()).unwrap();
@@ -266,13 +274,19 @@ fn installed_tools_find_the_same_boundary_faults_in_every_language() {
         (1, &["RangeError", "value"]),
         (2, &["DivisionByZero", "IntegerOverflow", "value"]),
         (3, &["IntegerOverflow", "value"]),
-        (4, &["DivisionByZero", "IntegerOverflow", "value"]),
+        (4, &["value"]),
         (5, &["DivisionByZero", "IntegerOverflow", "value"]),
+        (6, &["DivisionByZero", "IntegerOverflow", "value"]),
     ] {
         for fault in faults {
             assert!(seen(index, fault), "{} {fault}: {report:#}", files[index].0);
         }
     }
+    let changed = |c: &Value| c["target"] == 4 && c["issue"] == "conversion";
+    assert!(
+        report["cases"].as_array().unwrap().iter().any(changed),
+        "{report:#}"
+    );
     assert_eq!(git::text(&repo, &["status", "--porcelain"]).unwrap(), "");
     assert_eq!(
         git::text(&repo, &["worktree", "list"])

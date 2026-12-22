@@ -68,6 +68,8 @@ impl Compilers {
     }
 }
 
+const SIGN_CHANGE: &str = "-fsanitize=implicit-integer-sign-change";
+
 fn flags(lang: Language) -> Vec<String> {
     let mut args =
         match lang {
@@ -89,8 +91,7 @@ fn flags(lang: Language) -> Vec<String> {
             "-fno-color-diagnostics",
             concat!(
                 "-fsanitize=integer-divide-by-zero,signed-integer-overflow,",
-                "unsigned-integer-overflow,shift,null,implicit-integer-sign-change,",
-                "implicit-integer-truncation",
+                "unsigned-integer-overflow,shift,null,implicit-integer-truncation",
             ),
             "-fno-sanitize-recover=integer-divide-by-zero,signed-integer-overflow,shift,null",
             "-fno-sanitize-link-runtime",
@@ -211,7 +212,21 @@ fn run(
         };
         args.push(library.into());
     }
-    let (success, diagnostics) = isolated::execute(root, compiler, &args)?;
+    let mut signs_at_compile = false;
+    let (success, diagnostics) = if unit.language == Language::Rust {
+        isolated::execute(root, compiler, &args)?
+    } else {
+        let mut checked = args.clone();
+        checked.push(SIGN_CHANGE.into());
+        let first = isolated::execute(root, compiler, &checked)?;
+        if !first.0 && first.1.contains("unsupported option") && first.1.contains(SIGN_CHANGE) {
+            args.push("-DCOEVON_STATIC_SIGNS".into());
+            signs_at_compile = true;
+            isolated::execute(root, compiler, &args)?
+        } else {
+            first
+        }
+    };
     let blocked = |results: &mut [Value], code: &str| {
         for call in &unit.calls {
             results[call.id] = json!({"error":code});
@@ -229,6 +244,14 @@ fn run(
     let (success, log) = isolated::execute(root, &exe, &[])?;
     if success {
         collect(unit, marker, &log, results);
+        // The compiler cannot say which call it concerns, so none of them counts as free of it.
+        if signs_at_compile && diagnostics.contains("[-Wsign-conversion]") {
+            for call in &unit.calls {
+                if results[call.id].get("value").is_some() {
+                    results[call.id]["warning"] = json!("conversion");
+                }
+            }
+        }
     } else {
         blocked(results, "process");
     }

@@ -197,6 +197,7 @@ impl Unit<'_> {
             "#define COEVON_MARK \"{marker}\"\n{}\n",
             include_str!("checked.h")
         );
+        out.push_str(include_str!("signs.h"));
         if self.driver {
             out.push_str(include_str!("iio.h"));
             for sig in &self.definitions {
@@ -215,6 +216,7 @@ impl Unit<'_> {
             )
             .unwrap();
         }
+        out.push_str("#ifdef COEVON_STATIC_SIGNS\n#pragma clang diagnostic pop\n#endif\n");
         let mut calls = String::new();
         for c in &self.calls {
             c_call(&mut calls, c);
