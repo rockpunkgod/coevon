@@ -1105,6 +1105,10 @@ fn main() {
     interrupt::install();
     let args = Args::parse().parsed().unwrap_or_else(|e| e.exit());
     let hook = matches!(args.command, Command::Guard(_));
+    if hook && std::env::var_os("ARCHMAP_LANGUAGE").is_none() {
+        // A blocked edit is shown to the person in their coding tool, so it is said in their language.
+        archmap_infra::i18n::set(archmap_infra::i18n::system_language(None));
+    }
     let result = run(args);
     #[cfg(unix)]
     if archmap_infra::cancel::requested() {
@@ -1114,7 +1118,8 @@ fn main() {
     if let Err(e) = result {
         if hook {
             eprintln!(
-                "已拦截，未授权此次编辑\n{}",
+                "{}\n{}",
+                archmap_infra::i18n::say("guard-blocked", &[]),
                 quick::clip(&quick::clean(&e), 300)
             );
             std::process::exit(2);
