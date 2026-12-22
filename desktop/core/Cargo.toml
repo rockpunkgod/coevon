@@ -1,0 +1,18 @@
+[package]
+name = "coevon-view"
+version = "1.2.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "What Coevon's Linux and macOS windows have in common: the map as they read it, the words, and how the graph is drawn"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+indexmap = "2"
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+sha1 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# Kept out of the engine's workspace with the windows that use it.
+[workspace]

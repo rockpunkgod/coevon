@@ -4186,3 +4186,13 @@ guide-agent-commit-taken = 这个项目已有自己的提交检查（{ $path }�
     { $line }
 finish-in = 都在允许范围内。
 finish-out = 有 { $count } 个文件不在允许范围内：
+
+## 各系统自己的说法 · What each system calls things
+
+menu-reveal-files = 在文件夹中显示
+menu-reveal-finder = 在访达中显示
+tasks-open-in-files = 在文件管理器中打开
+tasks-open-in-finder = 在访达中打开
+tasks-tests-can-only-run-unix = 测试直接运行一个程序，不经过命令行外壳。带管道或 && 的命令，请写成一个脚本文件，再在这里填它。
+engine-installation-incomplete-unix = 安装不完整，缺少 coevon 程序。请重新安装。
+host-installation-incomplete-unix = 安装不完整，缺少 coevon-host 程序。请重新安装。

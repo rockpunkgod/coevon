@@ -4787,3 +4787,13 @@ finish-out = { $count ->
     [one] { $count } archivo está fuera del límite:
    *[other] { $count } archivos están fuera del límite:
 }
+
+## 各系统自己的说法 · What each system calls things
+
+menu-reveal-files = Mostrar en la carpeta
+menu-reveal-finder = Mostrar en el Finder
+tasks-open-in-files = Abrir en el gestor de archivos
+tasks-open-in-finder = Abrir en el Finder
+tasks-tests-can-only-run-unix = Las pruebas ejecutan un solo programa directamente, sin intérprete de comandos. Para un comando con tuberías o &&, ponlo en un archivo de script e indícalo aquí.
+engine-installation-incomplete-unix = La instalación está incompleta: falta el programa coevon. Vuelve a instalar.
+host-installation-incomplete-unix = La instalación está incompleta: falta el programa coevon-host. Vuelve a instalar.

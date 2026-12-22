@@ -5540,3 +5540,13 @@ finish-out = { $count ->
     [few] { $count } ملفات خارج الملفات المسموح بها:
    *[other] { $count } ملفًا خارج الملفات المسموح بها:
 }
+
+## 各系统自己的说法 · What each system calls things
+
+menu-reveal-files = إظهار في المجلد
+menu-reveal-finder = إظهار في Finder
+tasks-open-in-files = فتح في مدير الملفات
+tasks-open-in-finder = فتح في Finder
+tasks-tests-can-only-run-unix = تشغّل الاختبارات برنامجًا واحدًا مباشرةً من دون صدفة أوامر. إذا كان الأمر يتضمن أنابيب أو &&، فضعه في ملف سكربت واكتبه هنا.
+engine-installation-incomplete-unix = التثبيت ناقص: برنامج coevon غير موجود. أعد التثبيت.
+host-installation-incomplete-unix = التثبيت ناقص: برنامج coevon-host غير موجود. أعد التثبيت.

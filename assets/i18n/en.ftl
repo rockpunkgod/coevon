@@ -4779,3 +4779,13 @@ finish-out = { $count ->
     [one] { $count } file is outside the allowed ones:
    *[other] { $count } files are outside the allowed ones:
 }
+
+## 各系统自己的说法 · What each system calls things
+
+menu-reveal-files = Show in Folder
+menu-reveal-finder = Show in Finder
+tasks-open-in-files = Open in Files
+tasks-open-in-finder = Open in Finder
+tasks-tests-can-only-run-unix = Tests run one program directly, without a shell. For a command with pipes or &&, put it in a script file and enter that here.
+engine-installation-incomplete-unix = The installation is incomplete: the coevon program is missing. Please reinstall.
+host-installation-incomplete-unix = The installation is incomplete: the coevon-host program is missing. Please reinstall.

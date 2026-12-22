@@ -5129,3 +5129,13 @@ finish-out = { $count ->
     [few] { $count } файла вне разрешённых:
    *[other] { $count } файлов вне разрешённых:
 }
+
+## 各系统自己的说法 · What each system calls things
+
+menu-reveal-files = Показать в папке
+menu-reveal-finder = Показать в Finder
+tasks-open-in-files = Открыть в файловом менеджере
+tasks-open-in-finder = Открыть в Finder
+tasks-tests-can-only-run-unix = Тесты запускают одну программу напрямую, без командной оболочки. Команду с конвейерами или && поместите в файл скрипта и укажите его здесь.
+engine-installation-incomplete-unix = Установка неполная: нет программы coevon. Переустановите.
+host-installation-incomplete-unix = Установка неполная: нет программы coevon-host. Переустановите.
