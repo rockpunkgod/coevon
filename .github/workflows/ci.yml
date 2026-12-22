@@ -4,11 +4,6 @@ on:
   push:
     branches:
       - main
-      # temporary: CI for the macOS/Linux branch; remove before merging
-      - "claude/coevon-macos-linux-*"
-      - "codex/coevon-unix-integration-*"
-      - "codex/coevon-native-desktop-20261217"
-      - "codex/coevon-native-max-20261218"
   pull_request:
     branches: [main]
   workflow_dispatch:
