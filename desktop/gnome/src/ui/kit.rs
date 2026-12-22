@@ -527,6 +527,10 @@ pub fn scroll(content: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     s.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
     s.set_vexpand(true);
     s.set_child(Some(content));
+    // A list or a diff inside gets the height it would like, not the least it can do with.
+    if let Some(v) = s.child().and_downcast::<gtk::Viewport>() {
+        v.set_vscroll_policy(gtk::ScrollablePolicy::Natural);
+    }
     s
 }
 /// Scrolls sideways for long lines and stays as tall as its content, up to `most`.
