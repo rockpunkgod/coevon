@@ -610,7 +610,6 @@ public static class Moves
         fade.Duration = TimeSpan.FromMilliseconds(Math.Min(milliseconds, 167));
         visual.StartAnimation("Translation", slide);
         visual.StartAnimation("Opacity", fade);
-        Os.Settle(element, visual, milliseconds);
     }
 
     /// <summary>A short sideways shake: the action did not go through.</summary>

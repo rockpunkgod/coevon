@@ -62,9 +62,6 @@ public static class Os
         else Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 
-    /// <summary>Windows always finishes an entrance, also of an element that was not on screen yet when it began.</summary>
-    public static void Settle(UIElement element, Microsoft.UI.Composition.Visual visual, int milliseconds) { }
-
     static string? FindOnPath(string exe) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
             .Select(dir => { try { return Path.Combine(dir.Trim(), exe); } catch { return ""; } })

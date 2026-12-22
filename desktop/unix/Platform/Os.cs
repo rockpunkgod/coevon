@@ -62,26 +62,6 @@ public static partial class Os
         else Run(Mac ? "open" : "xdg-open", path);
     }
 
-    /// <summary>
-    /// An entrance that begins before its element is on screen never runs here and would leave it invisible. Once its time is
-    /// over the element is simply there.
-    /// </summary>
-    public static void Settle(UIElement element, Microsoft.UI.Composition.Visual visual, int milliseconds)
-    {
-        var timer = element.DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(milliseconds + 50);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
-        {
-            if (visual.Opacity >= 1) return;
-            visual.StopAnimation("Opacity");
-            visual.StopAnimation("Translation");
-            visual.Opacity = 1;
-            visual.Properties.InsertVector3("Translation", default);
-        };
-        timer.Start();
-    }
-
     static string? FindOnPath(string program) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
             .Where(Path.IsPathRooted).Select(dir => Path.Combine(dir, program)).FirstOrDefault(IsProgram);
