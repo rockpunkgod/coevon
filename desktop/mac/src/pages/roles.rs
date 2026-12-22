@@ -47,10 +47,7 @@ pub fn show() {
                 .collect(),
         );
         let own = p.clone();
-        p.button(&kit::secondary("", &tr!("group-cancel"), {
-            let p = p.clone();
-            move || p.close()
-        }));
+        p.cancels();
         p.button(&kit::primary_slow("", &tr!("assembly-save"), move || {
             let values: serde_json::Map<String, Value> = roles
                 .iter()

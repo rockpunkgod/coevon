@@ -19,7 +19,7 @@ for p in sorted(folder.glob("*.png")):
     pieces = [words[i:i + 60000] for i in range(0, len(words), 60000)]
     for i, piece in enumerate(pieces):
         notes.append({"path": p.name, "start_line": i + 1, "end_line": i + 1, "annotation_level": "notice", "title": f"{i + 1}/{len(pieces)}", "message": piece})
-log = "".join(f"## {p.stem}\n```\n{p.read_text(errors='replace')[-14000:]}\n```\n" for p in sorted(folder.glob("*.log")))[:60000]
+log = "".join(f"## {p.stem}\n```\n{p.read_text(errors='replace')[-9000:]}\n```\n" for p in sorted(folder.glob("*.log"))).encode()[-60000:].decode(errors="ignore")
 run = ask("POST", base, {"name": name, "head_sha": os.environ["HEAD"], "status": "in_progress"})
 for i in range(0, max(len(notes), 1), 10):
     ask("PATCH", f"{base}/{run['id']}", {"output": {"title": f"{len(notes)} pieces", "summary": "Pictures of the window on a real Mac, for looking over.", "text": log, "annotations": notes[i:i + 10]}})

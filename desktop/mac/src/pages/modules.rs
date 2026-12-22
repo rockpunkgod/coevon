@@ -639,12 +639,7 @@ pub fn add_dialog() {
     };
 
     let busy = Rc::new(Cell::new(false));
-    p.button(&kit::ghost("", &tr!("group-cancel"), {
-        let p = p.clone();
-        move || {
-            p.dialog.close();
-        }
-    }));
+    p.cancels();
     let add = kit::primary("", &tr!("modules-add"), || {});
     p.button(&add);
     add.be_default();

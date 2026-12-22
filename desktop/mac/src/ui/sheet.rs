@@ -231,6 +231,7 @@ pub struct Panel {
     pub dialog: Dialog,
     pub body: Stack,
     pub buttons: super::widgets::Flow,
+    done: super::widgets::Button,
 }
 impl Panel {
     pub fn new(title: &str, width: i32) -> Self {
@@ -258,7 +259,12 @@ impl Panel {
             dialog,
             body,
             buttons,
+            done,
         }
+    }
+    /// Its way out is called Cancel, where something is filled in.
+    pub fn cancels(&self) {
+        self.done.set_label(&tr!("group-cancel"));
     }
     pub fn button(&self, b: &impl Part) {
         self.buttons.append(b);

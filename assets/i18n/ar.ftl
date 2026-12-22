@@ -5577,6 +5577,7 @@ mac-menu-delete = حذف
 mac-menu-select = تحديد الكل
 mac-menu-minimize = تصغير
 mac-menu-zoom = تكبير/تصغير
+mac-language-again = أعد فتح Coevon لينعكس تخطيط النافذة أيضًا
 mac-menu-front = إحضار الكل إلى الأمام
 mac-menu-sidebar = إظهار الشريط الجانبي أو إخفاؤه
 mac-menu-decisions = ما ينتظر قرارك

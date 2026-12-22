@@ -1,0 +1,10 @@
+# From right to left, from the start.
+# language: ar
+shot 01-guide
+press cmd+1
+wait 900
+shot 02-map
+press cmd+2
+click 创建订单
+wait 900
+shot 03-list

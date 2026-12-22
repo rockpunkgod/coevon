@@ -4824,6 +4824,7 @@ mac-menu-delete = Supprimer
 mac-menu-select = Tout sélectionner
 mac-menu-minimize = Placer dans le Dock
 mac-menu-zoom = Réduire/agrandir
+mac-language-again = Rouvrez Coevon pour inverser aussi la disposition de la fenêtre
 mac-menu-front = Tout ramener au premier plan
 mac-menu-sidebar = Afficher ou masquer la barre latérale
 mac-menu-decisions = Ce qui vous attend

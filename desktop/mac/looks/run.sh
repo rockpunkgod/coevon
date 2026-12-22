@@ -11,11 +11,12 @@ wrong=0
 [ $# -gt 0 ] || set -- $(cd "$here" && ls ./*.txt | sed 's/^..//; s/.txt$//')
 for name in "$@"; do
   own=$(mktemp -d)
+  language=$(sed -n "s/^# language: //p" "$here/$name.txt")
   cp -R "$root/tests/fixtures/shop" "$own/shop"
   (cd "$own/shop" && git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm sample)
   export ARCHMAP_ACTIVITY_ROOT="$own/activity" ARCHMAP_DESKTOP_STATE="$own/state/state.json" ARCHMAP_DRIVE="$here/$name.txt" ARCHMAP_DRIVE_OUT="$own/out"
   mkdir -p "$own/activity" "$own/state/window" "$own/out"
-  echo "{\"language\":\"${LOOKS_LANGUAGE:-zh-CN}\"}" >"$own/state/window/window.json"
+  echo "{\"language\":\"${language:-zh-CN}\"}" >"$own/state/window/window.json"
   "$root/desktop/mac/target/debug/coevon-desktop" --map "$own/shop/docs/arch-map.json" >"$out/$name.log" 2>&1 &
   id=$!
   # A window that hangs is ended after a while.

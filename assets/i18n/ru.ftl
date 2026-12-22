@@ -5166,6 +5166,7 @@ mac-menu-delete = Удалить
 mac-menu-select = Выбрать все
 mac-menu-minimize = Свернуть
 mac-menu-zoom = Изменить масштаб
+mac-language-again = Откройте Coevon снова, чтобы отразить и расположение окна
 mac-menu-front = Все окна — на передний план
 mac-menu-sidebar = Показать или скрыть боковую панель
 mac-menu-decisions = Что ждёт вашего решения

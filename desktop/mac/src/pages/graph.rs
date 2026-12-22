@@ -70,6 +70,15 @@ fn pop(on: &impl Part, at: (f64, f64), content: &impl Part) {
     p.popup_in(on, at);
 }
 
+/// Draws the map, and says so when its legend came out at another height.
+fn drawn(graph: &RefCell<Graph>, brush: &mut Brush) {
+    let before = graph.borrow().legend_height;
+    graph.borrow_mut().draw(brush);
+    if graph.borrow().legend_height != before {
+        kit::later(|| app().chrome().raise_selection());
+    }
+}
+
 impl GraphPage {
     pub fn new() -> Self {
         let graph = Rc::new(RefCell::new(Graph::new()));
@@ -77,7 +86,7 @@ impl GraphPage {
         let halo = Halo::new();
         let map = Canvas::new({
             let (graph, words) = (graph.clone(), words.clone());
-            move |_, _, _| graph.borrow_mut().draw(&mut Brush { words: &words })
+            move |_, _, _| drawn(&graph, &mut Brush { words: &words })
         });
         map.on_size({
             let graph = graph.clone();

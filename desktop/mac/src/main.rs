@@ -121,6 +121,9 @@ define_class!(
 fn main() {
     tr::system(ui::style::languages());
     tr::choose(&model::state::WindowState::load().language);
+    if tr::current().starts_with("ar") {
+        ui::widgets::mirror();
+    }
     let program = NSApplication::sharedApplication(mtm());
     program.setActivationPolicy(NSApplicationActivationPolicy::Regular);
     let own: Retained<Program> = unsafe { msg_send![Program::alloc(mtm()), init] };

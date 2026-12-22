@@ -967,8 +967,25 @@ impl Layout for Line {
         }
     }
 }
+thread_local!(static MIRRORED: Cell<bool> = const { Cell::new(false) });
+/// The program starts in Arabic: the system lays its own parts of the window out from right to left as well. It reads this once,
+/// so a change to or from Arabic turns the window round when Coevon is opened again.
+pub fn mirror() {
+    MIRRORED.with(|m| m.set(true));
+    let yes = NSNumber::new_bool(true);
+    let yes: &objc2::runtime::AnyObject = &yes;
+    let all = NSDictionary::from_slices(
+        &[
+            &*ns("AppleTextDirection"),
+            &*ns("NSForceRightToLeftWritingDirection"),
+        ],
+        &[yes, yes],
+    );
+    // SAFETY: names of the system's own settings, each with the kind of value it has.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&all) };
+}
 pub fn right_to_left() -> bool {
-    crate::tr::current().starts_with("ar")
+    MIRRORED.with(Cell::get)
 }
 impl Stack {
     fn make(down: bool, gap: i32) -> Self {
@@ -2694,6 +2711,8 @@ impl Rows {
             true
         });
         r.set_role(unsafe { NSAccessibilityListRole });
+        // The line that is picked shows where the keyboard is, as in the system's own lists.
+        r.ns().setFocusRingType(NSFocusRingType::None);
         r
     }
     /// A line that can be picked.

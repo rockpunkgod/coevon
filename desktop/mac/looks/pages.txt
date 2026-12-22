@@ -10,9 +10,9 @@ press cmd+4
 wait 800
 shot 04-todo
 press cmd+5
-wait 800
+wait 12000
 shot 05-changes
-click @nav-guide
+pick @nav-guide
 wait 6000
 shot 06-guide
 dark

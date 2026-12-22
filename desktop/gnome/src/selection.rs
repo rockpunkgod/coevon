@@ -125,7 +125,7 @@ impl Bar {
         }
     }
     /// Its words go first when there is little room, then the selection's name.
-    fn fit(&self) {
+    pub fn fit(&self) {
         let room = self.root.parent().map_or(0, |p| p.width()) - 24;
         if room <= 0 {
             return;

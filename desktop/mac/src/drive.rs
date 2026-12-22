@@ -162,16 +162,20 @@ async fn found_soon(words: &str) -> Option<(Retained<NSWindow>, NSPoint)> {
     }
     None
 }
+/// A name on the screen, its window, its middle, and whether it is only there to be read.
+type Named = (String, Retained<NSWindow>, NSPoint, bool);
+
 /// What has that name, or else what contains it, in the window in front first.
 fn find(words: &str) -> Option<(Retained<NSWindow>, NSPoint)> {
     let all = everything();
+    // What can be used goes before words that only read the same, and what says the fewest words besides before the list around it.
     let hit = all
         .iter()
-        .find(|a| a.0 == words)
-        .or_else(|| all.iter().find(|a| a.0.contains(words)))?;
+        .filter(|a| a.0.contains(words))
+        .min_by_key(|a| (a.0 != words, a.3, a.0.len()))?;
     Some((hit.1.clone(), hit.2))
 }
-fn everything() -> Vec<(String, Retained<NSWindow>, NSPoint)> {
+fn everything() -> Vec<Named> {
     let mut windows: Vec<Retained<NSWindow>> = NSApplication::sharedApplication(mtm())
         .orderedWindows()
         .to_vec();
@@ -190,11 +194,7 @@ fn everything() -> Vec<(String, Retained<NSWindow>, NSPoint)> {
     }
     all
 }
-fn gather(
-    v: &NSView,
-    w: &Retained<NSWindow>,
-    all: &mut Vec<(String, Retained<NSWindow>, NSPoint)>,
-) {
+fn gather(v: &NSView, w: &Retained<NSWindow>, all: &mut Vec<Named>) {
     if v.isHidden() {
         return;
     }
@@ -209,9 +209,12 @@ fn gather(
                 None,
             )
         };
+        let only_reads = v
+            .downcast_ref::<NSTextField>()
+            .is_some_and(|t| !t.isEditable());
         let mut add = |words: String, r: NSRect| {
             if !words.is_empty() {
-                all.push((words, w.clone(), middle(r)));
+                all.push((words, w.clone(), middle(r), only_reads));
             }
         };
         if let Some(s) = v.downcast_ref::<NSSegmentedControl>() {
@@ -273,7 +276,7 @@ fn gather(
     }
 }
 fn names() {
-    for (words, w, at) in everything() {
+    for (words, w, at, _) in everything() {
         println!(
             "     [{}] {:.0},{:.0} {}",
             w.windowNumber(),
@@ -295,6 +298,21 @@ fn mouse(w: &NSWindow, at: NSPoint, how: &str) {
         [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp]
     };
     let program = NSApplication::sharedApplication(mtm());
+    if how == "click" {
+        // AppKit's own buttons follow the real pointer while it is down, which stays where it was.
+        let mut hit = w
+            .contentView()
+            .and_then(|v| unsafe { v.superview() })
+            .and_then(|v| v.hitTest(at));
+        while let Some(v) = hit {
+            if let Some(b) = v.downcast_ref::<NSButton>() {
+                // SAFETY: nobody asks who sent it.
+                unsafe { b.performClick(None) };
+                return;
+            }
+            hit = unsafe { v.superview() };
+        }
+    }
     for n in 1..=if how == "twice" { 2 } else { 1 } {
         for kind in kinds {
             let e = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(

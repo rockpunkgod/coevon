@@ -223,6 +223,14 @@ impl<T: Part> WeakView<T> {
     }
 }
 
+/// Everything in there takes up its look again, as when light turns to dark.
+pub fn dress_under(v: &NSView) {
+    match v.downcast_ref::<Host>().and_then(Host::node) {
+        Some(n) => n.dress(),
+        None => v.subviews().iter().for_each(|s| dress_under(&s)),
+    }
+}
+
 /// Anything that is a part of the window: the plain view, or one of the kinds made from it.
 pub trait Part: Clone + 'static {
     const KIND: &'static str;

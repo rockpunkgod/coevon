@@ -4816,6 +4816,7 @@ mac-menu-delete = Delete
 mac-menu-select = Select All
 mac-menu-minimize = Minimize
 mac-menu-zoom = Zoom
+mac-language-again = Open Coevon again to turn the window's layout round too
 mac-menu-front = Bring All to Front
 mac-menu-sidebar = Show or Hide Sidebar
 mac-menu-decisions = What Waits for You

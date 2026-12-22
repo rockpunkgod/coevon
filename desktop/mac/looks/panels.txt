@@ -8,14 +8,14 @@ press cmd+shift+/
 wait 700
 shot 02-keys
 press esc
-click @mac-menu-decisions
+pick @mac-menu-decisions
 wait 700
 shot 03-decisions
 press esc
 press cmd+j
 wait 900
 shot 04-chat
-click @nav-guide
+pick @nav-guide
 wait 5000
 click @guide-diagnose
 wait 3000

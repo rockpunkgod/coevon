@@ -397,6 +397,7 @@ impl Chrome {
         let over_page = Overlay::new();
         over_page.set_child(&body);
         over_page.add_overlay(&selection.root);
+        over_page.on_size(|_, _| kit::later(|| app().chrome().selection.fit()));
         let toasts = Bin::new();
         toasts.set_halign(Align::Center);
         toasts.set_valign(Align::Start);
@@ -967,12 +968,7 @@ impl Chrome {
         crate::group::show_tray(&self.tray);
         self.selection
             .refresh(shows_page && a.on_map() && !below && d.is_some());
-        let raised = if view == "graph" {
-            a.pages().graph.legend_height() as i32 + 6
-        } else {
-            12
-        };
-        self.selection.root.set_margin_bottom(raised);
+        self.raise_selection();
 
         // ---- below
         self.status.set_visible(d.is_some());
@@ -1086,6 +1082,16 @@ impl Chrome {
     }
     pub fn in_pane(&self, at: &NSView) -> bool {
         at.isDescendantOf(self.tabs.ns())
+    }
+    /// Above the map's legend, whose height is known once it has been drawn.
+    pub fn raise_selection(&self) {
+        let a = app();
+        let raised = if a.view.get() == "graph" {
+            a.pages().graph.legend_height() as i32 + 6
+        } else {
+            12
+        };
+        self.selection.root.set_margin_bottom(raised);
     }
     pub fn selection_bar(&self) -> View {
         self.selection.root.view().clone()

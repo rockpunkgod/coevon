@@ -82,6 +82,15 @@ fn pop(on: &impl IsA<gtk::Widget>, at: (f64, f64), content: &impl IsA<gtk::Widge
     )));
 }
 
+/// Draws the map, and says so when its legend came out at another height.
+fn drawn(graph: &RefCell<Graph>, brush: &mut Brush) {
+    let before = graph.borrow().legend_height;
+    graph.borrow_mut().draw(brush);
+    if graph.borrow().legend_height != before {
+        kit::later(|| app().chrome().raise_selection());
+    }
+}
+
 impl GraphPage {
     pub fn new() -> Self {
         let graph = Rc::new(RefCell::new(Graph::new()));
@@ -90,11 +99,12 @@ impl GraphPage {
         let map = Canvas::new({
             let (graph, words) = (graph.clone(), words.clone());
             move |snapshot, widget| {
-                graph.borrow_mut().draw(&mut Brush {
+                let mut brush = Brush {
                     snapshot,
                     widget,
                     words: &words,
-                })
+                };
+                drawn(&graph, &mut brush);
             }
         });
         map.on_size({

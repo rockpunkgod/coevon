@@ -253,12 +253,16 @@ impl App {
         crate::tr::choose(choice);
         self.choices.borrow_mut().language = choice.into();
         self.save_window();
+        let turned = crate::ui::widgets::right_to_left() != crate::tr::current().starts_with("ar");
         let own = self.clone();
         let code = crate::tr::current();
         // Built after the menu that asked for it has closed.
         kit::later(move || {
             own.build();
             own.pages().graph.relayout();
+            if turned {
+                own.message(&tr!("mac-language-again"), false);
+            }
             go(async move { own.quietly("setLanguage", json!({ "code": code })).await });
         });
     }
@@ -315,6 +319,11 @@ impl App {
     }
     /// The system or the person changed between light and dark.
     pub fn looks_changed(self: &Rc<Self>) {
+        for w in NSApplication::sharedApplication(mtm()).windows().iter() {
+            if let Some(v) = w.contentView() {
+                crate::ui::view::dress_under(&v);
+            }
+        }
         self.refresh();
         self.pages().graph.redraw();
     }

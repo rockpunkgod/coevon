@@ -4223,6 +4223,7 @@ mac-menu-delete = 删除
 mac-menu-select = 全选
 mac-menu-minimize = 最小化
 mac-menu-zoom = 缩放
+mac-language-again = 重新打开 Coevon 后，窗口的左右布局也会跟着换过来
 mac-menu-front = 前置全部窗口
 mac-menu-sidebar = 显示或隐藏左栏
 mac-menu-decisions = 等你处理的事

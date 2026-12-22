@@ -4824,6 +4824,7 @@ mac-menu-delete = Eliminar
 mac-menu-select = Seleccionar todo
 mac-menu-minimize = Minimizar
 mac-menu-zoom = Zoom
+mac-language-again = Vuelva a abrir Coevon para invertir también la disposición de la ventana
 mac-menu-front = Traer todo al frente
 mac-menu-sidebar = Mostrar u ocultar la barra lateral
 mac-menu-decisions = Lo que te espera
