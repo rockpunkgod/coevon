@@ -3,7 +3,7 @@
 use crate::app::App;
 use crate::ui::kit::{self, LabelExt, Timer};
 use crate::{col, tr};
-use gtk::prelude::*;
+use adw::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 

@@ -3,7 +3,7 @@
 use super::kit::{self, LabelExt};
 use crate::text::diff::{PAGE, Row, rows};
 use crate::{col, row, tr};
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::glib;
 use std::cell::Cell;
 use std::rc::Rc;

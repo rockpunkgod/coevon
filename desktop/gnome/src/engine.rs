@@ -6,7 +6,6 @@ use crate::model::guide::{Guide, GuideDoc};
 use crate::model::map::{Basket, MapData, MapDoc};
 use crate::model::same_path;
 use crate::tr;
-use gtk::gio::prelude::*;
 use gtk::{gio, glib};
 use serde_json::{Value, json};
 use std::ffi::OsString;

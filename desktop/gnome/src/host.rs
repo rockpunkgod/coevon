@@ -103,11 +103,7 @@ impl Host {
         let source = child.clone();
         glib::spawn_future_local(async move {
             let mut ready = Some(ready);
-            while let Ok(line) = output.read_line_future(glib::Priority::DEFAULT).await {
-                // An empty read is the end; an empty line still holds its place in the buffer's length.
-                if line.is_empty() {
-                    break;
-                }
+            while let Ok(Some(line)) = output.read_line_future(glib::Priority::DEFAULT).await {
                 let Ok(message) = serde_json::from_slice::<Value>(&line) else { continue };
                 if message["event"] == "ready" {
                     let same = message["protocol"].as_i64() == Some(PROTOCOL);

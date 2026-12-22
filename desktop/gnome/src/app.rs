@@ -759,7 +759,8 @@ impl App {
 
     pub fn go_to(self: &Rc<Self>, page: &str) {
         let mut key = VIEWS.into_iter().find(|v| *v == page).unwrap_or("graph");
-        if key == "team" && !self.team() {
+        // Until the service has said which parts are on, the page asked for stands.
+        if key == "team" && self.host.get::<ExtensionsState>("extensions").is_some_and(|e| !e.team) {
             key = "changes";
         }
         let before = self.view.replace(key);
@@ -1021,7 +1022,7 @@ impl App {
         d.set_response_appearance("yes", adw::ResponseAppearance::Suggested);
         d.set_default_response(Some(if sure { "yes" } else { "no" }));
         d.set_close_response("no");
-        d.choose_future(&self.window).await == "yes"
+        d.choose_future(Some(&self.window)).await == "yes"
     }
     /// A panel over the window, in place of the one that was there.
     pub fn present(&self, dialog: &adw::Dialog) {
@@ -1167,9 +1168,6 @@ impl App {
     pub fn color(&self, name: &str) -> gdk::RGBA {
         #[allow(deprecated)]
         self.window.style_context().lookup_color(name).unwrap_or(gdk::RGBA::BLUE)
-    }
-    pub fn pulled_word(value: &Value, key: &str) -> String {
-        word(&value[key])
     }
     pub fn folder_name(map: &str, repo: Option<&str>) -> String {
         let mut folder = repo.map(PathBuf::from).unwrap_or_else(|| Path::new(map).parent().unwrap_or(Path::new(map)).to_owned());

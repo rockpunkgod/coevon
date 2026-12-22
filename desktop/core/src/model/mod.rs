@@ -4,6 +4,7 @@ pub mod host_types;
 pub mod map;
 pub mod signals;
 pub mod state;
+pub mod team;
 
 use std::path::{Component, Path, PathBuf};
 

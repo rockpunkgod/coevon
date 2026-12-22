@@ -3,7 +3,7 @@
 
 use super::kit;
 use gtk::glib;
-use gtk::prelude::*;
+use adw::prelude::*;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -92,6 +92,7 @@ pub fn light(widget: &gtk::Widget) {
 #[macro_export]
 macro_rules! version {
     ($($part:expr),* $(,)?) => {{
+        #[allow(unused_mut)]
         let mut v = String::from($crate::tr::current());
         $({ use std::fmt::Write; let _ = write!(v, "|{:?}", $part); })*
         v

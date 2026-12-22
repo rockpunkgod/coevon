@@ -4,7 +4,7 @@ use super::kit::{self, LabelExt};
 use crate::app::app;
 use crate::text::markdown::{Block, Spans, Style, blocks};
 use crate::{col, row, tr};
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{Align, glib};
 
 fn markup(spans: &Spans) -> String {

@@ -5,7 +5,7 @@ use crate::model::host_types::DecisionItem;
 use crate::tr::data;
 use crate::ui::kit::{self, LabelExt};
 use crate::{col, row, tr};
-use gtk::prelude::*;
+use adw::prelude::*;
 
 pub fn kind_label(kind: &str) -> String {
     tr!(match kind {

@@ -3,7 +3,7 @@
 use super::keyed::{Item, Keyed};
 use super::kit;
 use crate::{col, row, tr};
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -19,7 +19,30 @@ pub struct Tag {
     pub problem: bool,
     pub version: String,
     pub pin_tip: Option<String>,
+    /// The heading it stands under, in a list with headings.
+    pub group: String,
     pub build: Rc<dyn Fn() -> gtk::Widget>,
+}
+impl Tag {
+    pub fn new(id: &'static str, icon: &'static str, name: String, version: String, build: impl Fn() -> gtk::Widget + 'static) -> Self {
+        Tag { id, icon, name, version, count: String::new(), tone: "neutral", problem: false, pin_tip: None, group: String::new(), build: Rc::new(build) }
+    }
+    pub fn count(mut self, tone: &'static str, words: impl ToString) -> Self {
+        (self.tone, self.count) = (tone, words.to_string());
+        self
+    }
+    pub fn problem(mut self, yes: bool) -> Self {
+        self.problem = yes;
+        self
+    }
+    pub fn pin_tip(mut self, words: String) -> Self {
+        self.pin_tip = Some(words);
+        self
+    }
+    pub fn group(mut self, name: &str) -> Self {
+        self.group = name.into();
+        self
+    }
 }
 
 pub struct Tags {

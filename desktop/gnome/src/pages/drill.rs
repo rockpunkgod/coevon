@@ -9,8 +9,8 @@ use crate::paint::Rect;
 use crate::ui::canvas::{Canvas, Halo};
 use crate::ui::kit::{self, LabelExt, go};
 use crate::{col, tr, version};
-use gtk::prelude::*;
-use gtk::{Align, glib, graphene, gsk, pango};
+use adw::prelude::*;
+use gtk::{Align, glib, gsk, pango};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -124,15 +124,15 @@ impl Drill {
         let Some(d) = a.data() else { return };
         // Another folder of an overview opens as a project of its own.
         if a.project().is_some_and(|p| p.map_state.is_some_and(|m| m.overview.is_some())) {
-            crate::entry::open_folder(crate::entry::overview_folders(id));
+            crate::entry::open_folder(crate::entry::overview_folders(id).unwrap_or_default());
             return;
         }
         if let Some(target) = shared::target_of(&d, id) {
             self.path.borrow_mut().clear();
-            self.into(target);
+            self.open(target);
         }
     }
-    pub fn into(&self, target: Value) {
+    pub fn open(&self, target: Value) {
         let a = app();
         if a.data().is_none() {
             return;
@@ -170,7 +170,7 @@ impl Drill {
         let Some(d) = app().data().filter(|d| d.is_step(step)) else { return };
         self.path.borrow_mut().clear();
         self.path.borrow_mut().extend(shared::target_of(&d, step));
-        self.into(json!({ "kind": "function", "file": file, "name": name, "line": line }));
+        self.open(json!({ "kind": "function", "file": file, "name": name, "line": line }));
     }
     fn send(&self) {
         let a = app();
@@ -350,11 +350,11 @@ impl Drill {
                         return;
                     }
                     match &to {
-                        To::Into(t) => d.into(t.clone()),
+                        To::Into(t) => d.open(t.clone()),
                         To::Sibling(id) => d.sibling(id),
                         To::Module(id) => {
                             if let Some(t) = app().data().and_then(|m| shared::target_of(&m, id)) {
-                                d.into(t);
+                                d.open(t);
                             }
                         }
                         To::Nowhere => {}
@@ -406,7 +406,7 @@ impl Drill {
                     p.popdown();
                 }
                 if let Some(d) = own.upgrade() {
-                    d.into(target.clone());
+                    d.open(target.clone());
                 }
             });
             b.set_halign(Align::Fill);

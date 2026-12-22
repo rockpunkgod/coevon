@@ -156,7 +156,7 @@ fn open(r: &RepoItem) {
     };
     match r.map.clone() {
         Some(map) => go(async move { a.open_map(&map, Some(&repo), false).await }),
-        None => go(async move { crate::entry::start(Some(repo)).await }),
+        None => crate::entry::start(Some(repo)),
     }
 }
 /// Ctrl+Shift and a digit. Whether there is such a repository.
@@ -218,7 +218,7 @@ pub fn show() {
     });
     let clone = kit::secondary("folder-download-symbolic", &tr!("group-clone"), || go(clone_repo()));
     let check = kit::secondary("view-refresh-symbolic", &tr!("group-check"), || app().send("checkUpdates", Value::Null));
-    let pull = kit::secondary("emblem-downloads-symbolic", &tr!("group-pull-all"), || app().send("pullRepos", json!({ "names": [] })));
+    let pull = kit::secondary("folder-download-symbolic", &tr!("group-pull-all"), || app().send("pullRepos", json!({ "names": [] })));
     let hourly = gtk::CheckButton::with_label(&tr!("group-hourly"));
     hourly.set_active(group().check_hourly);
     kit::tip(&hourly, &tr!("group-hourly-tip"));

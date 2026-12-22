@@ -1,6 +1,6 @@
 //! Two ways to place children that GTK 4.14 and libadwaita 1.5 lack: flowing onto the next line, and even columns.
 
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{Orientation, SizeRequestMode, glib};
 use std::cell::Cell;

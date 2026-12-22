@@ -11,7 +11,7 @@ use crate::model::map::{Basket, MapData};
 use crate::tr::{data, joined};
 use crate::{col, engine, row, tr, version, wrap};
 use gtk::Align;
-use gtk::prelude::*;
+use adw::prelude::*;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
@@ -46,7 +46,7 @@ fn who(e: &ActivityEvent) -> String {
 fn of_task(task: Option<&TaskActivity>) -> String {
     task.map_or(String::new(), |t| tr!("panels-task", of = data(&task_name(&t.id))))
 }
-fn when(at: &str) -> String {
+pub fn when(at: &str) -> String {
     crate::tr::moment(at).map_or(at.into(), crate::tr::when)
 }
 fn listed(v: &Value, key: &str) -> String {
@@ -546,7 +546,7 @@ pub fn proposal(p: &ActivityEvent, task: Option<&TaskActivity>, submit: Option<S
 
 pub const FORMATS: [(&str, &str); 4] =
     [("log", "panels-log"), ("trace", "panels-call-trace"), ("serial", "panels-serial"), ("can", "panels-can-capture")];
-fn format_label(key: &str) -> String {
+pub fn format_label(key: &str) -> String {
     FORMATS.iter().find(|f| f.0.eq_ignore_ascii_case(key)).map_or(key.into(), |f| tr!(f.1))
 }
 /// A file as the engine names it: inside the repository, from its top.

@@ -4,7 +4,7 @@ use crate::app::app;
 use crate::model::map::split_anchor;
 use crate::ui::kit::{self, Entry, go};
 use crate::{group, tr};
-use gtk::prelude::*;
+use adw::prelude::*;
 
 pub fn open(id: &str, on: &impl IsA<gtk::Widget>, at: (f64, f64)) {
     let a = app();

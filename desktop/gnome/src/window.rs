@@ -3,7 +3,7 @@
 
 use crate::app::{App, app};
 use crate::model::host_types::*;
-use crate::ui::keyed::{Keyed, item};
+use crate::ui::keyed::Keyed;
 use crate::ui::kit::{self, Entry, LabelExt, go};
 use crate::{col, decisions, row, selection, strip, tr, version};
 use adw::prelude::*;
@@ -206,7 +206,7 @@ impl Chrome {
         // ---- the page
         let commands = crate::ui::layout::flow(4, 4);
         kit::margins(&commands, 4, 12, 4);
-        let signals = kit::ghost("utilities-system-monitor-symbolic", &tr!("signals-title"), || crate::pages::signals::show(false));
+        let signals = kit::ghost("applications-engineering-symbolic", &tr!("signals-title"), || crate::pages::signals::show(false));
         kit::tip(&signals, &tr!("signals-input"));
         let all_edges = bare_toggle("network-wired-symbolic", &tr!("header-all-edges"), &tr!("header-all-edges-tip"));
         let marks = bare_toggle("text-x-generic-symbolic", &tr!("header-requirements"), &tr!("header-requirements-tip"));
@@ -262,7 +262,7 @@ impl Chrome {
 
         // ---- the pane
         let tabs = adw::ViewStack::new();
-        tabs.add_titled_with_icon(&pages.details.root, Some("details"), &tr!("pane-details"), "view-list-symbolic");
+        tabs.add_titled_with_icon(&pages.details.root, Some("details"), &tr!("details-properties"), "view-list-symbolic");
         tabs.add_titled_with_icon(&pages.chat.root, Some("chat"), &tr!("pane-chat"), "chat-message-new-symbolic");
         let switch = adw::ViewSwitcher::new();
         switch.set_stack(Some(&tabs));
@@ -341,18 +341,20 @@ impl Chrome {
         self.inner.connect_collapsed_notify(move |_| act());
         let act = with(self, |c| c.refresh_pane());
         self.tabs.connect_visible_child_name_notify(move |_| act());
-        self.all_edges.connect_toggled(|b| {
+        let act = with(self, |c| {
             let a = app();
-            a.state.borrow_mut().all_edges = b.is_active();
+            a.state.borrow_mut().all_edges = c.all_edges.is_active();
             a.save_later();
             a.refresh();
         });
-        self.marks.connect_toggled(|b| {
+        self.all_edges.connect_toggled(move |_| act());
+        let act = with(self, |c| {
             let a = app();
-            a.choices.borrow_mut().requirements = b.is_active();
+            a.choices.borrow_mut().requirements = c.marks.is_active();
             a.save_window();
             a.refresh();
         });
+        self.marks.connect_toggled(move |_| act());
         self.bell.popover().expect("set above").connect_show({
             let c = Rc::downgrade(self);
             move |_| {
@@ -651,6 +653,19 @@ impl Chrome {
     }
     pub fn strip(&self) -> &strip::Strip {
         &self.strip
+    }
+    pub fn page_title(&self) -> gtk::Widget {
+        self.title.clone().upcast()
+    }
+    /// Whether the keyboard is in the page itself, where the map's own keys work.
+    pub fn in_page(&self, at: &gtk::Widget) -> bool {
+        at.is_ancestor(&self.body) || at == self.body.upcast_ref::<gtk::Widget>()
+    }
+    pub fn in_search(&self, at: &gtk::Widget) -> bool {
+        at.is_ancestor(&self.search_bar)
+    }
+    pub fn in_pane(&self, at: &gtk::Widget) -> bool {
+        at.is_ancestor(&self.tabs)
     }
     pub fn selection_bar(&self) -> gtk::Widget {
         self.selection.root.clone().upcast()

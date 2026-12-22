@@ -3,7 +3,7 @@
 
 use super::drill::Drill;
 use crate::app::app;
-use crate::graph::view::{Act, Graph, Key, Pointer};
+use crate::graph::{Act, Graph, Key, Pointer};
 use crate::model::activity;
 use crate::model::host_types::*;
 use crate::model::map::MapData;
@@ -11,7 +11,7 @@ use crate::paint::{Color, Palette, pt};
 use crate::ui::canvas::{Brush, Canvas, Halo, Words};
 use crate::ui::{kit, runs};
 use crate::{col, tr};
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

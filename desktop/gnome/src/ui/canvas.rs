@@ -1,7 +1,7 @@
 //! Draws on a GTK widget what the shared code asks for.
 
 use crate::paint::{Color, Font, Icon, Painter, Pt, Rect};
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::subclass::prelude::ObjectSubclassIsExt;
 use gtk::{gdk, glib, graphene, gsk, pango};
 use std::cell::{Cell, RefCell};

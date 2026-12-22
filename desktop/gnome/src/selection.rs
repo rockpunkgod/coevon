@@ -3,7 +3,7 @@
 use crate::app::app;
 use crate::ui::kit::{self, LabelExt, go};
 use crate::{row, tr};
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{Align, pango};
 use std::cell::Cell;
 
@@ -46,7 +46,7 @@ impl Bar {
         let count = kit::hint("").one_line();
         let down = trace("go-down-symbolic", &tr!("details-downstream"), "down", &tr!("details-what-changing-would-reach"));
         let up = trace("go-up-symbolic", &tr!("details-upstream"), "up", &tr!("details-what-depends-on-u"));
-        let boundary = button("utilities-system-monitor-symbolic", &tr!("boundary-title"), &tr!("boundary-select"), || crate::pages::signals::show(true));
+        let boundary = button("applications-engineering-symbolic", &tr!("boundary-title"), &tr!("boundary-select"), || crate::pages::signals::show(true));
         let ask = button("chat-message-new-symbolic", &tr!("selection-ask-button"), &tr!("selection-ask-about-selection-read"),
             || go(async { app().ask_about("Ask").await }));
         let require = button("document-new-symbolic", &tr!("selection-raise-requirement"), &tr!("selection-raise-requirement-about-selection"),

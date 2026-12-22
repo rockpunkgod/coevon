@@ -29,7 +29,7 @@ macro_rules! kids {
 kids!(gtk::Widget, gtk::Box, gtk::Label, gtk::Button, gtk::Image, gtk::Expander, gtk::Entry, gtk::DropDown, gtk::Overlay, gtk::ScrolledWindow,
     gtk::CheckButton, gtk::ToggleButton, gtk::MenuButton, gtk::Separator, gtk::Grid, gtk::TextView, gtk::Spinner, gtk::Revealer, gtk::Switch,
     gtk::SearchEntry, gtk::DrawingArea, gtk::ListBox, gtk::SpinButton, gtk::Paned, gtk::Stack, gtk::Frame, gtk::PasswordEntry,
-    gtk::ProgressBar, adw::Bin, adw::ComboRow, adw::PreferencesGroup, adw::Clamp);
+    gtk::ProgressBar, adw::Bin, adw::ComboRow, adw::PreferencesGroup, adw::Clamp, adw::ToolbarView);
 impl<T: Kid> Kid for Option<T> {
     fn put(self, to: &gtk::Box) {
         if let Some(kid) = self {
@@ -547,6 +547,11 @@ pub fn clear(b: &gtk::Box) {
         b.remove(&c);
     }
 }
+pub fn clear_fixed(f: &gtk::Fixed) {
+    while let Some(w) = f.first_child() {
+        f.remove(&w);
+    }
+}
 pub fn separator() -> gtk::Separator {
     gtk::Separator::new(Orientation::Horizontal)
 }
@@ -688,6 +693,13 @@ impl Area {
     pub fn on_change(&self, act: impl Fn(String) + 'static) {
         self.view.buffer().connect_changed(move |b| act(b.text(&b.start_iter(), &b.end_iter(), false).into()));
     }
+}
+/// A labelled field of several lines.
+pub fn area_field(label: &str, input: &Area) -> gtk::Box {
+    let l = hint(label);
+    l.set_mnemonic_widget(Some(&input.view));
+    input.view.update_property(&[gtk::accessible::Property::Label(label)]);
+    col![4; l, input]
 }
 impl Kid for &Area {
     fn put(self, to: &gtk::Box) {
@@ -884,4 +896,47 @@ pub fn glyph(name: &str) -> &'static str {
         "user" => "avatar-default-symbolic",
         _ => "media-record-symbolic",
     }
+}
+
+/// The top of a page, in line with its cards: how much there is and what can be done with all of it. The window's own title
+/// already says which page it is.
+pub fn page_head(width: i32, left: &impl IsA<gtk::Widget>, side: Option<gtk::Widget>) -> gtk::Widget {
+    left.set_hexpand(true);
+    left.set_valign(Align::Center);
+    let head = row![12; left.upcast_ref::<gtk::Widget>(), side];
+    margins(&head, 12, 24, 4);
+    clamped(&head, width).upcast()
+}
+fn clamped(content: &impl IsA<gtk::Widget>, width: i32) -> adw::Clamp {
+    let clamp = adw::Clamp::new();
+    clamp.set_maximum_size(width + 48);
+    clamp.set_tightening_threshold(width);
+    clamp.set_child(Some(content));
+    clamp
+}
+/// Cards in one column of a readable width, in the middle of the page.
+pub fn page_body(content: &impl IsA<gtk::Widget>, width: i32) -> gtk::ScrolledWindow {
+    margins(content, 8, 24, 24);
+    let s = scroll(&clamped(content, width));
+    s.set_vexpand(true);
+    s
+}
+/// A page whose side panel stands beside the rest, or below it when the page is narrower than `least`.
+pub fn beside(all: &impl IsA<gtk::Widget>, both: &gtk::Box, side: &impl IsA<gtk::Widget>, panel: i32, width: i32, least: f64) -> adw::BreakpointBin {
+    let held = adw::Clamp::new();
+    held.set_maximum_size(panel);
+    held.set_tightening_threshold(panel);
+    held.set_child(Some(side));
+    held.set_valign(Align::Start);
+    held.set_hexpand(false);
+    side.set_size_request(panel, -1);
+    both.append(&held);
+    let bin = adw::BreakpointBin::new();
+    bin.set_size_request(320, 200);
+    bin.set_child(Some(&page_body(all, width)));
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MaxWidth, least, adw::LengthUnit::Px));
+    narrow.add_setter(both, "orientation", Some(&Orientation::Vertical.to_value()));
+    narrow.add_setter(&held, "maximum-size", Some(&4000i32.to_value()));
+    bin.add_breakpoint(narrow);
+    bin
 }

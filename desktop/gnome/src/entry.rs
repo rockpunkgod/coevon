@@ -7,7 +7,7 @@ use crate::model::{file_name, same_path};
 use crate::ui::keyed::{self, Item};
 use crate::ui::kit::{self, LabelExt, Panel, go};
 use crate::{col, row, tr, version, wrap};
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{Align, glib};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};

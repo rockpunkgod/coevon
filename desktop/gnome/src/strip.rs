@@ -5,7 +5,7 @@ use crate::model::host_types::*;
 use crate::tr::data;
 use crate::ui::kit::{self, Entry, LabelExt, go};
 use crate::{row, tr, version};
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::Align;
 use serde_json::json;
 use std::cell::RefCell;
