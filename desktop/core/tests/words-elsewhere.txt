@@ -1,0 +1,31 @@
+# Words the Windows window has that the ones for Linux and macOS do not say, by the reason. parity.rs keeps this list true.
+
+# Made from parts in Rust, `effort-` with the level after it.
+effort-high effort-low effort-max effort-medium effort-minimal effort-xhigh
+
+# A second name for the same thing: a page's own title where the title bar has it, or the name read out for a control that
+# shows another word of its own.
+assembly-cancel changes-title draft-about-draft graph-link group-close hostui-check-again kit-working menu-language-tip
+modules-code-locations-optional-one modules-module-description-optional modules-module-group-optional
+modules-module-id-required modules-module-kind-optional modules-module-name-required modules-related-steps-pick-any nav-guide
+nav-tasks notify-waiting-for-you notify-waiting-for-you-nothing pane-close pane-close-tip pane-toggle-name
+review-reviewing-role search-short splitter-resize-right-pane strip-task-activity tags-closed tags-open tags-pinned
+tasks-phases tasks-why-you-re-reverting-2 title-decisions title-switch-project todo-copy-selected todo-copy-selected-tip
+todo-title
+
+# What went wrong or is under way, said there in the engine's words or another sentence.
+activity-can-t-read-task activity-reading-map-proposal app-something-went-wrong-in collab-issue-invalid
+drill-lines-are-calls-worked drillin-file-can-t-be engine-unknown-map-edit entry-another-dialog-still-open
+entry-not-made-reason-in entry-something-unexpected-happened-didn host-background-service-disconnected-so mapdata-map-empty
+
+# In the Windows sources and never shown there: RunPanels.MapDiff, RunOverlay.PhaseText and the plain title of RunPanels.Checks.
+panels-added-s-in-task panels-adding panels-calls-changed panels-changed-code-locations panels-checking-task-worktree
+panels-code-locations-all-still panels-couldn-t-read-map panels-implementation-changed panels-into-step panels-map-changes
+panels-mark-as-not-part panels-marked-as-not-part panels-marking-as-not-part panels-moved-2 panels-new-functions-off-map
+panels-no-new-functions-off panels-not-part-flow panels-not-written-task-s panels-out-scope-these-files
+panels-signature-changed panels-step-by-step-review panels-steps-modules-changed panels-task-s-map-compared panels-text-4
+panels-work-out-again-from panels-write-function-into-chosen run-created
+
+# macOS has its own way: the title in the title bar is the system's and has no tip, a drop is marked at the pointer, the menu bar
+# stands in for the menu of more, and Mac keyboards have no menu key (Control and Return opens the menu).
+group-drop header-flow-tip header-graph-tip main-shift-f10-menu-key menu-more

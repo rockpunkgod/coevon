@@ -1,4 +1,5 @@
-//! Two hints for the first time: what the map is for, and what to do once something is picked. Each is said once.
+//! Hints for the first time: what the map is for, what to do once something is picked, and where a task says whose turn it is.
+//! Each is said once.
 
 use crate::app::App;
 use crate::ui::kit::{self, LabelExt, Timer};
@@ -28,10 +29,21 @@ fn due(a: &App) -> Option<&'static str> {
         "selection"
     } else if a.view.get() == "graph" && d.nodes().next().is_some() && !seen("map") {
         "map"
+    } else if a.view.get() == "tasks" && !seen("task") && heading(a).is_some() {
+        "task"
     } else {
         return None;
     };
     (!a.dialog_open()).then_some(key)
+}
+/// What to do now, in the task that is open.
+fn heading(a: &App) -> Option<View> {
+    a.pages()
+        .tasks
+        .now
+        .borrow()
+        .upgrade()
+        .filter(|h| h.is_mapped())
 }
 fn look(a: &Rc<App>) {
     let Some(key) = due(a) else { return };
@@ -49,6 +61,10 @@ fn look(a: &Rc<App>) {
             "tips-click-step-try",
             "tips-right-pane-says-what",
         ),
+        "task" => {
+            let Some(h) = heading(a) else { return };
+            (h, "tasks-what-do-now", "tasks-who-s-next-which")
+        }
         _ => (
             a.chrome().selection_bar(),
             "tips-once-selected",

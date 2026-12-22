@@ -274,8 +274,16 @@ impl Chrome {
         let zoom_text = gtk::Button::new();
         zoom_text.add_css_class("flat");
         zoom_text.connect_clicked(|_| app().pages().graph.fit());
-        let zoom = row![0; kit::icon_button("zoom-out-symbolic", "−", || app().pages().graph.zoom_by(0.8)), &zoom_text,
-            kit::icon_button("zoom-in-symbolic", "+", || app().pages().graph.zoom_by(1.25))];
+        let zoom_out = kit::icon_button("zoom-out-symbolic", &tr!("zoom-out"), || {
+            app().pages().graph.zoom_by(0.8)
+        });
+        let zoom_in = kit::icon_button("zoom-in-symbolic", &tr!("zoom-in"), || {
+            app().pages().graph.zoom_by(1.25)
+        });
+        kit::tip(&zoom_out, &tr!("zoom-out-tip"));
+        kit::tip(&zoom_text, &tr!("zoom-fit-tip"));
+        kit::tip(&zoom_in, &tr!("zoom-in-tip"));
+        let zoom = row![0; &zoom_out, &zoom_text, &zoom_in];
         let status = row![8; &repo, &problems, &trace, kit::space(), &map_version, &zoom];
         status.add_css_class("status");
 

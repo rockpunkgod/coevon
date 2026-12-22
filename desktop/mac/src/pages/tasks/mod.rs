@@ -52,6 +52,8 @@ pub struct Tasks {
     diff_asked: RefCell<Option<String>>,
     tests: RefCell<tests::Asked>,
     seen: RefCell<HashMap<String, String>>,
+    /// Where it says what to do now, for a task whose card a first hint can point at.
+    pub now: RefCell<WeakView<View>>,
 }
 
 fn with<R>(act: impl FnOnce(&Tasks) -> R) -> R {
@@ -140,6 +142,7 @@ impl Tasks {
             diff_asked: Default::default(),
             tests: Default::default(),
             seen: Default::default(),
+            now: Default::default(),
         }
     }
     /// Reads the tasks again, and opens the one under way when none is open.
@@ -723,8 +726,15 @@ fn stands(t: &TaskState, s: Option<&StageView>) -> View {
             tr!("guide-scope-error"),
         );
     }
-    let words =
-        col![4; wrap![kit::pill(&tone, &tr!("tasks-now")), kit::strong(&title)], kit::hint(&hint)];
+    let heading = wrap![kit::pill(&tone, &tr!("tasks-now")), kit::strong(&title)];
+    heading.set_halign(Align::Start);
+    let plain = t.trial_goal.is_none() && t.revert.is_none() && !report::has(t);
+    *app().pages().tasks.now.borrow_mut() = if plain {
+        heading.view().downgrade()
+    } else {
+        Default::default()
+    };
+    let words = col![4; &heading, kit::hint(&hint)];
     if let Some(r) = &t.running {
         let said = r.current.clone().unwrap_or_else(|| {
             tr!(if r.stoppable {

@@ -414,8 +414,16 @@ impl Chrome {
         let trace = kit::hint("").one_line();
         let map_version = kit::hint("").one_line();
         let zoom_text = kit::ghost("", "", || app().pages().graph.fit());
-        let zoom = row![0; kit::icon_button("minus.magnifyingglass", "−", || app().pages().graph.zoom_by(0.8)), &zoom_text,
-            kit::icon_button("plus.magnifyingglass", "+", || app().pages().graph.zoom_by(1.25))];
+        let zoom_out = kit::icon_button("minus.magnifyingglass", &tr!("zoom-out"), || {
+            app().pages().graph.zoom_by(0.8)
+        });
+        let zoom_in = kit::icon_button("plus.magnifyingglass", &tr!("zoom-in"), || {
+            app().pages().graph.zoom_by(1.25)
+        });
+        kit::tip(&zoom_out, &tr!("zoom-out-tip"));
+        kit::tip(&zoom_text, &tr!("zoom-fit-tip"));
+        kit::tip(&zoom_in, &tr!("zoom-in-tip"));
+        let zoom = row![0; &zoom_out, &zoom_text, &zoom_in];
         let status = row![8; &repo, &problems, &trace, kit::space(), &map_version, &zoom];
         status.add_class("status");
         for w in [
