@@ -8,11 +8,44 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
 
 pub(in crate::guide::signals::boundary) struct Compilers {
     pub clang: Option<PathBuf>,
     pub rustc: Option<PathBuf>,
+    /// The macOS SDK, where the system headers are.
+    sdk: Option<String>,
+}
+
+/// `/usr/bin/clang` on a Mac only looks up the real compiler and its SDK, and that lookup does not work in the sandbox.
+/// It is done here instead. Without the developer tools that program would ask to install them, so it is not used.
+fn apple(clang: Option<PathBuf>) -> (Option<PathBuf>, Option<String>) {
+    let ask = |program: &str, arg: &[&str]| {
+        let out = Command::new(program)
+            .args(arg)
+            .stdin(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())?;
+        let line = String::from_utf8(out.stdout).ok()?.trim().to_owned();
+        (!line.is_empty()).then_some(line)
+    };
+    let tools = ask("/usr/bin/xcode-select", &["-p"]).is_some();
+    let sdk = tools
+        .then(|| ask("/usr/bin/xcrun", &["--sdk", "macosx", "--show-sdk-path"]))
+        .flatten();
+    let clang = clang.and_then(|path| {
+        if !path.starts_with("/usr/bin") {
+            return Some(path);
+        }
+        let name = path.file_name()?.to_str()?;
+        tools
+            .then(|| ask("/usr/bin/xcrun", &["--find", name]))
+            .flatten()
+            .map(PathBuf::from)
+    });
+    (clang, sdk)
 }
 
 impl Compilers {
@@ -21,9 +54,16 @@ impl Compilers {
         clang: Option<&Path>,
         rustc: Option<&Path>,
     ) -> Self {
+        let clang = Tool::Clang.find(repo, clang);
+        let (clang, sdk) = if cfg!(target_os = "macos") {
+            apple(clang)
+        } else {
+            (clang, None)
+        };
         Self {
-            clang: Tool::Clang.find(repo, clang),
+            clang,
             rustc: Tool::Rustc.find(repo, rustc),
+            sdk,
         }
     }
 }
@@ -128,7 +168,13 @@ fn collect(unit: &Unit, marker: &str, log: &str, results: &mut [Value]) {
     }
 }
 
-fn run(root: &Path, unit: &Unit, compiler: &Path, results: &mut [Value]) -> Result<(), String> {
+fn run(
+    root: &Path,
+    unit: &Unit,
+    compiler: &Path,
+    sdk: Option<&str>,
+    results: &mut [Value],
+) -> Result<(), String> {
     let scratch = tempfile::Builder::new()
         .prefix("coevon_native_")
         .tempdir_in(root)
@@ -153,6 +199,9 @@ fn run(root: &Path, unit: &Unit, compiler: &Path, results: &mut [Value]) -> Resu
         "-o".into(),
         format!("{marker}/suite.exe"),
     ]);
+    if let Some(sdk) = sdk.filter(|_| unit.language != Language::Rust) {
+        args.extend(["-isysroot".into(), sdk.into()]);
+    }
     // `clang` compiles C++ but, unlike `clang++`, does not link the library that exceptions need.
     if unit.language == Language::Cpp && !cfg!(windows) {
         let library = if cfg!(target_os = "macos") {
@@ -172,6 +221,8 @@ fn run(root: &Path, unit: &Unit, compiler: &Path, results: &mut [Value]) -> Resu
         let link = diagnostics.contains("lld-link: error:")
             || diagnostics.contains("linking with")
             || diagnostics.contains("linker command failed");
+        #[cfg(test)]
+        eprintln!("{}: {diagnostics}", compiler.display());
         blocked(results, if link { "link" } else { "compile" });
         return Ok(());
     }
@@ -228,7 +279,7 @@ pub(in crate::guide::signals::boundary) fn execute(
             &compilers.clang
         };
         if let Some(compiler) = compiler {
-            if let Err(e) = run(root, &unit, compiler, results) {
+            if let Err(e) = run(root, &unit, compiler, compilers.sdk.as_deref(), results) {
                 if e != "Required test timed out" {
                     return Err(e);
                 }
