@@ -21,9 +21,9 @@
 
 ---
 
-<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-zh.mp4"><img src="docs/demo/video/coevon-v1.2-zh.webp" alt="观看 v1.2 演示视频（高清）" width="100%"/></a>
+<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-zh.mp4"><img src="docs/demo/video/coevon-v1.2-zh.webp" alt="观看 Coevon v1.2 宣传片（96 秒，请开声音）" width="100%"/></a>
 
-<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-zh.mp4">▶ 观看 v1.2 演示视频（高清）</a></p>
+<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-zh.mp4">▶ 观看 Coevon v1.2 宣传片（96 秒，请开声音）</a></p>
 
 > **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 Windows x64 v1.2.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 

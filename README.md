@@ -21,9 +21,9 @@
 
 ---
 
-<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Watch the v1.2 demo with full quality" width="100%"/></a>
+<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Watch the Coevon v1.2 film (96 s, sound on)" width="100%"/></a>
 
-<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Watch the v1.2 demo with full quality</a></p>
+<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Watch the Coevon v1.2 film (96 s, sound on)</a></p>
 
 > **Try it in 60 seconds:** [One-line install (macOS / Linux / Windows)](#one-line-install-macos-linux-windows) · [Download Windows x64 v1.2.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0) · [Live Demo: Coevon](https://rockpunkgod.github.io/coevon/) · [Live Demo: Full Linux Kernel (96k files)](https://rockpunkgod.github.io/coevon/linux/) · [Live Demo: Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
