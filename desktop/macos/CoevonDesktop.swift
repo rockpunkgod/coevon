@@ -263,6 +263,188 @@ private struct LaunchOptions {
     }
 }
 
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+// Compiled only in a separate disposable diagnostic build. This probe never
+// alters, consumes, or repeats a key, and never affects the alert response.
+@MainActor
+private final class FirstMapSheetProbe {
+    static let toggle = "COEVON_MAC_FIRST_MAP_SHEET_PROBE"
+    private let sink: FileHandle
+    private let tmpdirRelation: String
+    private weak var parent, sheet: NSWindow?
+    private weak var cancel, create: NSButton?
+    private var monitor: Any?
+    private var started = false, presented = false, sawReturn = false, completed = false
+
+    init?(parent: NSWindow, sheet: NSWindow, cancel: NSButton, create: NSButton) {
+        guard let output = Self.openFixtureSink() else { return nil }
+        self.sink = output.handle
+        self.tmpdirRelation = output.tmpdirRelation
+        self.parent = parent
+        self.sheet = sheet
+        self.cancel = cancel
+        self.create = create
+    }
+
+    private static func canonicalPath(_ path: String) -> String? {
+        guard path.hasPrefix("/"), let real = path.withCString({ Darwin.realpath($0, nil) }) else { return nil }
+        defer { Darwin.free(real) }
+        return String(cString: real)
+    }
+
+    private static func openFixtureSink() -> (handle: FileHandle, tmpdirRelation: String)? {
+        let env = ProcessInfo.processInfo.environment
+        let homeSuffix = "/coevon"
+        guard env[toggle] == "1", let home = env["COEVON_HOME"], home.hasSuffix(homeSuffix),
+              canonicalPath(home) == home else { return nil }
+        // The app-specific fixture home is a trusted *shape*, not a leaf path
+        // from an environment variable. Never fall back to process TMPDIR.
+        let fixture = String(home.dropLast(homeSuffix.count))
+        let tmp = fixture + "/tmp"
+        func ownedDirectory(_ path: String, privateRoot: Bool = false) -> Bool {
+            var entry = stat()
+            return path.withCString({ Darwin.lstat($0, &entry) }) == 0
+                && (entry.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) && entry.st_uid == geteuid()
+                && (!privateRoot || (entry.st_mode & 0o777) == 0o700)
+        }
+        guard fixture.split(separator: "/").last?.hasPrefix("coevon-first-map-") == true,
+              ownedDirectory(fixture, privateRoot: true), ownedDirectory(home),
+              canonicalPath(tmp) == tmp, ownedDirectory(tmp) else { return nil }
+        // Only the fixture creates this fixed empty file. The writer never
+        // creates, truncates, or follows a symlink, even in diagnostic builds.
+        let leaf = tmp + "/coevon-first-map-sheet-probe.jsonl"
+        let fd = leaf.withCString { Darwin.open($0, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK) }
+        guard fd >= 0 else { return nil }
+        var file = stat()
+        guard Darwin.fstat(fd, &file) == 0, (file.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              (file.st_mode & 0o777) == 0o600, file.st_uid == geteuid(),
+              file.st_nlink == 1, file.st_size == 0 else {
+            _ = Darwin.close(fd)
+            return nil
+        }
+        let relation: String
+        if let supplied = env["TMPDIR"] {
+            if let actual = canonicalPath(supplied) {
+                relation = actual == tmp ? (supplied == actual ? "same-canonical" : "same-noncanonical") : "different"
+            } else {
+                relation = "unresolved"
+            }
+        } else {
+            relation = "missing"
+        }
+        return (FileHandle(fileDescriptor: fd, closeOnDealloc: true), relation)
+    }
+
+    func start() {
+        guard !completed, !started else { return }
+        started = true
+        // One app-local event for this visible sheet, only before dispatch.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.observeReturn(event)
+            return event
+        }
+        emit("armed", ["monitor_armed": monitor != nil, "tmpdir_relation": tmpdirRelation])
+        pollForPresentation(remaining: 40)
+        // Keep the owner alive to guarantee token removal even if the sheet
+        // is never completed. The local monitor records no event contents.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self.stopMonitor() }
+    }
+
+    func finish(_ response: NSApplication.ModalResponse) {
+        guard !completed else { return }
+        completed = true
+        stopMonitor()
+        let outcome = response == .alertFirstButtonReturn ? "cancel"
+            : response == .alertSecondButtonReturn ? "create" : "other"
+        emit("completion", ["outcome": outcome, "presented": presented, "return_observed": sawReturn])
+        try? sink.close()
+    }
+
+    private func pollForPresentation(remaining: Int) {
+        guard !completed, !presented, remaining > 0 else { return }
+        if snapshotIfPresented() != nil { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.pollForPresentation(remaining: remaining - 1)
+        }
+    }
+
+    private func observeReturn(_ event: NSEvent) {
+        guard !completed, !sawReturn, !event.isARepeat, event.charactersIgnoringModifiers == "\r",
+              event.modifierFlags.intersection([.command, .control, .option, .shift, .function]).isEmpty,
+              var snapshot = snapshotIfPresented() else { return }
+        sawReturn = true
+        snapshot["event_window"] = windowKind(event.window)
+        emit("return-observed", snapshot)
+        DispatchQueue.main.async { [weak self] in self?.stopMonitor() }
+    }
+
+    private func snapshotIfPresented() -> Object? {
+        guard let parent, let sheet, let cancel, let create,
+              parent.attachedSheet === sheet, sheet.isVisible else { return nil }
+        let key = NSApp.keyWindow
+        let cell = sheet.defaultButtonCell
+        let defaultButton = cell == nil ? "none"
+            : cell === cancel.cell ? "cancel" : cell === create.cell ? "create" : "other"
+        let snapshot: Object = [
+            "key_window": windowKind(key),
+            "sheet_first_responder": responderKind(sheet.firstResponder),
+            "key_first_responder": responderKind(key?.firstResponder),
+            "default_button": defaultButton,
+            "cancel_key": keyKind(cancel.keyEquivalent), "create_key": keyKind(create.keyEquivalent),
+            "cancel_plain": cancel.keyEquivalentModifierMask.isEmpty,
+            "create_plain": create.keyEquivalentModifierMask.isEmpty,
+            "app_active": NSApp.isActive,
+        ]
+        if !presented {
+            presented = true
+            var record = snapshot
+            record["monitor_armed"] = monitor != nil
+            emit("presented", record)
+        }
+        return snapshot
+    }
+
+    private func windowKind(_ candidate: NSWindow?) -> String {
+        guard let candidate else { return "none" }
+        return candidate === sheet ? "sheet" : candidate === parent ? "parent" : "other"
+    }
+
+    private func responderKind(_ candidate: NSResponder?) -> String {
+        guard let candidate else { return "none" }
+        if candidate === cancel { return "cancel" }
+        if candidate === create { return "create" }
+        if candidate is NSWindow { return "window" }
+        if candidate is NSTextView || candidate is NSTextField { return "text" }
+        return "other"
+    }
+
+    private func keyKind(_ key: String) -> String {
+        switch key {
+        case "\r": return "return"
+        case "\u{1b}": return "escape"
+        case "": return "none"
+        default: return "other"
+        }
+    }
+
+    private func emit(_ phase: String, _ values: Object) {
+        var record = values
+        record["version"] = 1
+        record["dialog"] = 1
+        record["phase"] = phase
+        guard var data = try? JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]),
+              data.count <= 768 else { return }
+        data.append(0x0a)
+        try? sink.write(contentsOf: data)
+    }
+
+    private func stopMonitor() {
+        guard let token = monitor else { return }
+        monitor = nil
+        NSEvent.removeMonitor(token)
+    }
+}
+#endif
 private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableViewDelegate, NSTableViewDataSource, NSSearchFieldDelegate {
     enum Panel { case plan, evidence, code, explain, review, tasks }
 
@@ -281,7 +463,14 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
     private var environment: [String: String]
     private var target: (repo: String, map: String)?
-    private var project: ProjectBinding?
+    private var firstMap: FirstMapIntake?, firstMapBindingTimer = false
+    private var firstMapNotice: (ProjectBinding, String)?
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+    private var observedFirstMapSheet = false
+#endif
+    private var project: ProjectBinding?, hasBoundProject = false
+    private var projectMapEmpty: Bool?, firstMapReadOnly: ProjectBinding?
+    private var projectButtons: [NSButton] = []
     private var map: FeatureMap?, names: [String] = [], visible: [Int] = []
     private var load: GuideRead?, loadID = 0
     private var chosen: Set<String> = []
@@ -289,6 +478,70 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     private var focus: Int? { focusedID.flatMap { id in map?.groups.firstIndex { $0.id == id } } }
     private var panel: Panel = .plan
     private var review: Object?, tasks: [Object] = [], task: Object?, drill: Object?
+    // A task title is not its identity. A retry can reuse a worktree and task ID.
+    private struct ReportRound: Equatable {
+        let id: String, attempt: UInt64? // nil is the explicitly legacy, roundless card
+        static func unsigned(_ raw: Any?) -> UInt64? {
+            guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  ["c", "C", "s", "S", "i", "I", "l", "L", "q", "Q"].contains(String(cString: number.objCType))
+            else { return nil }
+            return UInt64(number.stringValue)
+        }
+
+        init?(_ card: Object) {
+            guard let id = card["id"] as? String, !id.isEmpty else { return nil }
+            self.id = id
+            if let n = Self.unsigned(card["attempt"]), n > 0 { attempt = n }
+            else if card["group"] as? String == "legacy", card["attempt"] is NSNull { attempt = nil }
+            else { return nil }
+        }
+
+        func matches(_ detail: Object?) -> Bool {
+            guard let detail, detail["id"] as? String == id,
+                  let legacy = detail["legacy"] as? NSNumber, CFGetTypeID(legacy) == CFBooleanGetTypeID()
+            else { return false }
+            if let attempt { return !legacy.boolValue && Self.unsigned(detail["attempt"]) == attempt }
+            return legacy.boolValue && Self.unsigned(detail["attempt"]) == 0
+        }
+
+        var label: String { attempt.map { "round \($0)" } ?? "legacy" }
+    }
+    private struct ReportDiffBinding: Equatable {
+        let project: ProjectBinding
+        let round: ReportRound
+        let generation: Int
+        let worktree, base: String
+    }
+
+    private struct ReportDiffPreview: Equatable {
+        let files: [String]
+        let text: String
+        let truncated: Bool
+        let stamp: String?
+
+        init?(_ task: Object) {
+            guard let changes = task["changes"] as? Object,
+                  let files = changes["files"] as? [String], let text = changes["diff"] as? String,
+                  let cut = changes["truncated"] as? NSNumber, CFGetTypeID(cut) == CFBooleanGetTypeID()
+            else { return nil }
+            if let stamp = task["stamp"] as? String, !stamp.isEmpty { self.stamp = stamp }
+            else if task["stamp"] is NSNull { self.stamp = nil }
+            else { return nil }
+            self.files = files
+            self.text = text
+            truncated = cut.boolValue
+        }
+    }
+
+    private struct ReportDiffRead: Equatable {
+        let id = UUID()
+        let binding: ReportDiffBinding
+    }
+
+    private var selectedReport: ReportRound?, openedReport: ReportRound?
+    private var reportGeneration = 0
+    private var reportDiffRead: ReportDiffRead?
+    private var reportDiff: (binding: ReportDiffBinding, preview: ReportDiffPreview)?
     private struct TrialRequest {
         let project: ProjectBinding
         let groups, files: [String]
@@ -307,6 +560,9 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         let sidecars = try Sidecars()
         self.sidecars = sidecars
         var env = ProcessInfo.processInfo.environment
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+        env[FirstMapSheetProbe.toggle] = nil
+#endif
         env["ARCHMAP_CLI"] = sidecars.cli.path
         if options.smoke {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("coevon-mac-smoke-\(UUID().uuidString)")
@@ -332,10 +588,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         host.onReady = { [weak self] in
             guard let self = self else { return }
             if let repo = self.options.repo, let map = self.options.map { self.open(repo: repo, map: map) }
-            else { self.setStatus("Open a repository and its existing map to begin. Nothing starts unlocked.") }
+            else { self.render(); self.setStatus("Open a source folder or choose an existing map. Nothing starts unlocked.") }
         }
         host.onLost = { [weak self] message in
             guard let self = self else { return }
+            self.firstMap = nil
+            self.firstMapBindingTimer = false
             self.loadID += 1
             self.load?.cancel()
             self.load = nil
@@ -348,6 +606,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         }
         host.onMessage = { [weak self] tone, text in
             guard let self = self else { return }
+            if tone == "danger", self.selectedReport != nil {
+                // openTask may retain an old detail and report a read error as a
+                // danger event before an otherwise successful RPC acknowledgement.
+                self.selectReport(self.selectedReport)
+                if self.panel == .tasks { self.render() }
+            }
             self.setStatus(text)
             if self.options.smoke && self.map == nil && tone == "danger" { self.endSmoke(error: text) }
         }
@@ -391,10 +655,12 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         let open = ActionButton("Open Project…", id: "GuideOpen") { [weak self] in self?.pickProject() }
         let refresh = ActionButton("Reload", id: "GuideReload") { [weak self] in self?.reloadCurrent() }
         let taskButton = ActionButton("Change Reports", id: "GuideReports") { [weak self] in
-            self?.panel = .tasks
-            self?.render()
-            self?.request("refreshTasks")
+            guard let self = self, self.firstMap == nil else { return }
+            self.panel = .tasks
+            self.render()
+            self.request("refreshTasks")
         }
+        projectButtons = [open, refresh, taskButton]
         let toolbar = NSStackView(views: [heading, spacer, taskButton, refresh, open])
         toolbar.spacing = 8
         main.addArrangedSubview(toolbar)
@@ -500,20 +766,48 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func resetMap(clearGoal: Bool) {
+        selectReport(nil)
         chosen.removeAll()
         map = nil
         names = []
+        clearInspection()
+        if clearGoal { goal.stringValue = ""; search.stringValue = ""; pinned = nil }
+        refreshTable()
+    }
+
+    private func clearInspection() {
         focusedID = nil
         drillID += 1
         sourcePreview = nil
         drillPending = false
         drillPath = []
         drill = nil
-        if clearGoal { goal.stringValue = ""; search.stringValue = ""; pinned = nil }
-        refreshTable()
+    }
+
+    private func hostMapEmpty(_ payload: Object?) -> Bool? {
+        guard let mapState = payload?["mapState"] as? Object, let empty = mapState["empty"] as? NSNumber,
+              CFGetTypeID(empty) == CFBooleanGetTypeID() else { return nil }
+        return empty.boolValue
+    }
+
+    private var mayEditMap: Bool {
+        guard let binding = project else { return false }
+        return FirstMapIntake.Disposition.permitsChanges(hostEmpty: projectMapEmpty, explicitlyReadOnly: firstMapReadOnly == binding)
     }
 
     private func state(_ scope: String, _ value: Any) {
+        if let intake = firstMap, scope == "project" || scope == "creating" {
+            if scope == "project" {
+                let data = value as? Object
+                intake.project = data.flatMap { try? decode(ProjectBinding.self, $0) }
+                intake.name = data?["name"] as? String
+                intake.hostEmpty = hostMapEmpty(data)
+            } else if let object = value as? Object, let frame = try? decode(FirstMapIntake.Frame.self, object) {
+                intake.observe(frame)
+            }
+            reconcileFirstMap()
+            return
+        }
         switch scope {
         case "project":
             guard let target = target, let payload = value as? Object,
@@ -530,8 +824,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 }
                 return
             }
-            guard bound != project else { return }
+            let previousEmpty = projectMapEmpty
+            projectMapEmpty = hostMapEmpty(payload)
+            guard bound != project else {
+                if previousEmpty != projectMapEmpty {
+                    if !mayEditMap { chosen.removeAll() }
+                    refreshTable()
+                    render()
+                }
+                return
+            }
             project = bound
+            hasBoundProject = true
             let name = payload["name"] as? String ?? ""
             heading.stringValue = name.isEmpty ? "Feature Map" : "Feature Map · \(name)"
             heading.toolTip = name
@@ -550,9 +854,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             }
         case "tasks":
             tasks = (value as? Object)?["cards"] as? [Object] ?? []
+            if let selectedReport, listedRound(selectedReport.id) != selectedReport { selectReport(nil) }
         case "task":
             task = value as? Object
+            if let openedReport, !openedReport.matches(task) { self.openedReport = nil }
+            let binding = reportDiffBinding()
+            if let read = reportDiffRead, read.binding != binding { reportDiffRead = nil }
+            if let shown = reportDiff, shown.binding != binding
+                || task.flatMap(ReportDiffPreview.init) != shown.preview {
+                reportDiff = nil
+            }
         case "drill":
+            guard focusedID != nil, !drillPath.isEmpty else { return }
             drill = value as? Object
             if drillPending { return }
         default:
@@ -567,6 +880,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func request(_ method: String, _ params: Object = [:], then: ((Any) -> Void)? = nil) {
+        guard firstMap == nil else { return }
         host.call(method, params) { [weak self] result in
             guard let self = self else { return }
             switch result {
@@ -576,8 +890,157 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         }
     }
 
+    // Cold-start entry only. Switching an already-open project retains the external
+    // map picker and never silently starts a scan.
+    private func pickFirstMapSource() {
+        guard canStartFirstMap else { return }
+        let picker = NSOpenPanel()
+        picker.title = "Open a Source Folder"
+        picker.prompt = "Choose Source Folder"
+        picker.canChooseFiles = false
+        picker.canChooseDirectories = true
+        picker.allowsMultipleSelection = false
+        picker.beginSheetModal(for: window) { [weak self] response in
+            guard let self = self, self.canStartFirstMap, response == .OK, let url = picker.url else { return }
+            let source = url.resolvingSymlinksInPath().standardizedFileURL
+            let conventional = source.appendingPathComponent("docs/arch-map.json")
+            if FileManager.default.fileExists(atPath: conventional.path) {
+                self.open(repo: source.path, map: conventional.path)
+                return
+            }
+            let alert = NSAlert()
+            alert.messageText = "Open or draft the first map?"
+            alert.informativeText = "\(source.path)\n\nIf Coevon already keeps a map for this folder, it will reopen it. Otherwise the local service reads the source and saves a draft in Coevon’s data folder, not the checkout. No model starts. To use an existing JSON elsewhere, cancel and choose Open Project."
+            let cancel = alert.addButton(withTitle: "Cancel")
+            let create = alert.addButton(withTitle: "Create Offline Draft")
+            alert.layout()
+            let sheet = alert.window
+            // A button titled Cancel gets Escape instead of the first button's
+            // usual Return equivalent. Bind Return explicitly to Cancel, never
+            // to Create, instead of relying on the sheet's default button cell.
+            create.keyEquivalent = ""
+            cancel.keyEquivalent = "\r"
+            cancel.keyEquivalentModifierMask = []
+            // NSButton has one key equivalent. Preserve plain Escape only for
+            // this visible, active confirmation sheet and use its normal Cancel action.
+            let escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+                [weak parent = self.window, weak sheet, weak cancel] event in
+                guard let parent, let sheet, let cancel, cancel.isEnabled,
+                      NSApp.isActive, NSApp.keyWindow === sheet, event.window === sheet,
+                      parent.attachedSheet === sheet, sheet.isVisible, !event.isARepeat,
+                      event.charactersIgnoringModifiers == "\u{1b}",
+                      event.modifierFlags.intersection([.command, .control, .option, .shift, .function]).isEmpty
+                else { return event }
+                cancel.performClick(nil)
+                return nil
+            }
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+            let probe = self.observedFirstMapSheet ? nil
+                : FirstMapSheetProbe(parent: self.window, sheet: sheet, cancel: cancel, create: create)
+            if let probe {
+                self.observedFirstMapSheet = true
+                probe.start()
+            }
+#endif
+            alert.beginSheetModal(for: self.window) { [weak self] choice in
+                if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+#if COEVON_TEST_FIRST_MAP_SHEET_PROBE
+                probe?.finish(choice)
+#endif
+                guard let self = self, self.canStartFirstMap, choice == .alertSecondButtonReturn else { return }
+                self.beginFirstMap(source: source.path)
+            }
+        }
+    }
+
+    private var showsFirstMapEntry: Bool {
+        // target can be only an unbound JSON for Reload after a failed open.
+        // A previously bound session is not a new session, even if a switch failed.
+        !hasBoundProject && project == nil && !options.smoke
+    }
+
+    private var canStartFirstMap: Bool {
+        host.ready && showsFirstMapEntry && firstMap == nil && !opening && !actionPending && !preparing && review == nil
+    }
+
+    private func beginFirstMap(source: String) {
+        guard canStartFirstMap else { return }
+        let intake = FirstMapIntake(source: source)
+        firstMap = intake
+        firstMapBindingTimer = false
+        firstMapNotice = nil
+        panel = .plan
+        render()
+        setStatus("Requesting the local draft…")
+        watchFirstMap(intake, .scan, after: 120)
+        host.call("createMap", ["repo": source, "aside": false]) { [weak self] result in
+            guard let self = self, self.firstMap === intake else { return }
+            switch result {
+            case .success(let value):
+                guard let object = value as? Object, let reply = try? decode(FirstMapIntake.Reply.self, object) else {
+                    self.endFirstMap("The service did not identify the first map.")
+                    return
+                }
+                intake.reply = reply
+                self.reconcileFirstMap()
+            case .failure(let error):
+                self.endFirstMap(error.localizedDescription)
+            }
+        }
+    }
+
+    private func endFirstMap(_ message: String) {
+        firstMap = nil
+        firstMapBindingTimer = false
+        panel = .plan
+        render()
+        setStatus(message)
+    }
+
+    private func watchFirstMap(_ intake: FirstMapIntake, _ wait: FirstMapIntake.Wait, after seconds: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self, weak intake] in
+            guard let self = self, let intake = intake, self.firstMap === intake,
+                  intake.watchdogElapsed(wait) else { return }
+            self.render()
+        }
+    }
+
+    private func reconcileFirstMap() {
+        guard let intake = firstMap else { return }
+        switch intake.outcome {
+        case .closed(let message):
+            endFirstMap(message)
+        case .open(let bound, let notice, let disposition):
+            firstMap = nil
+            firstMapBindingTimer = false
+            firstMapNotice = (bound, notice)
+            if disposition != .available { firstMapReadOnly = bound }
+            target = (repo: bound.repo, map: bound.map)
+            // Feed the already verified snapshot through the ordinary binding gate.
+            // No second openProject, task, grant or review action is sent.
+            var payload = bound.wire
+            payload["name"] = intake.name
+            if let empty = intake.hostEmpty { payload["mapState"] = ["empty": empty] }
+            state("project", payload)
+        case .waiting:
+            if intake.stopRequested, !intake.stopSent, let id = intake.reply?.asked, id > 0,
+               intake.current?.state != "done" && intake.current?.state != "empty" && intake.current?.state != "failed" {
+                intake.stopSent = true
+                host.call("cancelCreateMap", ["asked": id]) { [weak self] result in
+                    guard let self = self, self.firstMap === intake else { return }
+                    if case .failure(let error) = result { self.setStatus(error.localizedDescription) }
+                }
+            }
+            if !firstMapBindingTimer && intake.awaitingProject {
+                firstMapBindingTimer = true
+                watchFirstMap(intake, .binding, after: 10)
+            }
+            render()
+        }
+    }
+
     private func pickProject() {
-        guard host.ready && !opening && !actionPending && !options.smoke else { return }
+        guard host.ready && !opening && !actionPending && firstMap == nil && !options.smoke else { return }
         let repoPicker = NSOpenPanel()
         repoPicker.title = "Choose the Git worktree"
         repoPicker.canChooseFiles = false
@@ -599,12 +1062,13 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func open(repo: String, map: String) {
-        guard !opening, !actionPending, !preparing, review == nil else {
+        guard firstMap == nil, !opening, !actionPending, !preparing, review == nil else {
             setStatus("Close the current trial review before opening another project.")
             return
         }
         guard host.ready else { return }
         opening = true
+        firstMapNotice = nil
         loadID += 1
         load?.cancel()
         load = nil
@@ -634,7 +1098,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func reloadCurrent() {
-        guard host.ready, !opening, !actionPending, !preparing, review == nil else { return }
+        guard host.ready, firstMap == nil, !opening, !actionPending, !preparing, review == nil else { return }
         guard let project = project else {
             if let target = target { open(repo: target.repo, map: target.map) }
             return
@@ -664,7 +1128,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                     self.pinned = nil
                     self.refreshTable()
                     self.render()
-                    self.setStatus("Feature map loaded. Only the files you explicitly allow can enter a trial.")
+                    let notice = self.firstMapNotice.flatMap { $0.0 == project ? $0.1 : nil }
+                    self.setStatus(notice ?? "Feature map loaded. Only the files you explicitly allow can enter a trial.")
                     if self.options.smoke && !self.ranSmoke {
                         DispatchQueue.main.async { [weak self] in self?.runSmoke() }
                     }
@@ -697,14 +1162,19 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         table.reloadData()
         if let focused = focus, let row = visible.firstIndex(of: focused) {
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        } else { table.deselectAll(nil) }
+        } else {
+            // Filtered-out cards no longer own an inspector or its actions.
+            // Permission is a separate explicit choice; never change it here.
+            if focusedID != nil { clearInspection() }
+            table.deselectAll(nil)
+        }
         renderingTable = false
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { visible.count }
 
     private func rowStatus(_ group: FeatureMap.Group) -> String {
-        !group.grantable ? "Read only" : chosen.contains(group.id) ? "Allowed" : "Locked"
+        !mayEditMap || !group.grantable ? "Read only" : chosen.contains(group.id) ? "Allowed" : "Locked"
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -727,8 +1197,8 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         }
         toggle.setContentCompressionResistancePriority(.required, for: .horizontal)
         toggle.setAccessibilityLabel("\(name): \(rowStatus(group))")
-        toggle.isEnabled = group.grantable && project != nil
-        toggle.contentTintColor = group.grantable ? (chosen.contains(group.id) ? .systemGreen : .systemRed) : .secondaryLabelColor
+        toggle.isEnabled = mayEditMap && group.grantable
+        toggle.contentTintColor = toggle.isEnabled ? (chosen.contains(group.id) ? .systemGreen : .systemRed) : .secondaryLabelColor
         let cell = NSTableCellView()
         let frame = NSStackView(views: [labels, toggle])
         frame.alignment = .centerY
@@ -744,14 +1214,18 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !renderingTable, visible.indices.contains(table.selectedRow), let map = map else { return }
+        guard !renderingTable, let map = map else { return }
+        guard visible.indices.contains(table.selectedRow) else {
+            if focusedID != nil { clearInspection(); render() }
+            return
+        }
         focusedID = map.groups[visible[table.selectedRow]].id
         if panel == .code { showDetails() }
         else { render() }
     }
 
     private func toggle(_ id: String) {
-        guard let map = map, let i = map.groups.firstIndex(where: { $0.id == id }),
+        guard mayEditMap, let map = map, let i = map.groups.firstIndex(where: { $0.id == id }),
               map.groups[i].grantable, project?.revision == map.revision, host.ready else { return }
         if !chosen.insert(id).inserted { chosen.remove(id) }
         focusedID = id
@@ -761,11 +1235,13 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func show(_ panel: Panel) {
+        guard firstMap == nil else { return }
         self.panel = panel
         render()
     }
 
     private func showDetails() {
+        guard firstMap == nil else { return }
         drill = nil
         drillPath = []
         panel = .code
@@ -834,27 +1310,71 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     private var goalText: String { goal.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func render() {
+        for button in projectButtons { button.isEnabled = firstMap == nil }
         for view in controls.arrangedSubviews { controls.removeArrangedSubview(view); view.removeFromSuperview() }
-        goal.isHidden = panel != .plan
+        goal.isHidden = panel != .plan || firstMap != nil || (map != nil && !mayEditMap)
         if let map = map {
             let c = map.coverage
             coverage.stringValue = "\(visible.count) of \(map.groups.count) features · \(c.parsed) read · \(c.skipped) skipped · \(c.unmatched) unmatched"
                 + (c.limited ? " · scan capped" : "")
         } else { coverage.stringValue = "Read-only relationships are hints, not permission to change another feature." }
+        if let intake = firstMap {
+            let stage = intake.current?.stage ?? "waiting for the local service"
+            let progress = intake.stopRequested ? "Waiting for the service to confirm the stop." :
+                "Reading \(intake.source)\n\(stage). Drafting starts no provider or task."
+            if let recovery = intake.recovery {
+                setReport("First Map", recovery.detail + " No map was opened here. A draft may already have been saved. Keep waiting, or close and reopen Coevon before trying again.")
+            } else {
+                setReport("First Map", progress)
+            }
+            addControl("Stop Draft", id: "GuideCancelFirstMap", enabled: !intake.stopRequested && !intake.awaitingProject) { [weak self] in
+                guard let self = self, self.firstMap === intake, !intake.stopRequested, !intake.awaitingProject else { return }
+                intake.stopRequested = true
+                self.watchFirstMap(intake, .stop, after: 15)
+                self.reconcileFirstMap()
+            }
+            if intake.recovery != nil {
+                // A timeout is not a stop receipt. Keep listening, and do not open a
+                // second project against this host while the outcome is unknown.
+                addControl("Close Window", id: "GuideCloseUnconfirmedFirstMap") { [weak self] in
+                    guard let self = self, self.firstMap === intake else { return }
+                    self.window.performClose(nil)
+                }
+            }
+            return
+        }
         if panel == .tasks { renderTasks(); return }
         if panel == .review { renderReview(); return }
         guard let map = map else {
-            setReport("Start with a map", "Open a project and an existing map JSON. This macOS preview does not draft the first map or start an AI provider.")
+            if showsFirstMapEntry {
+                setReport("Start with a map", "Choose a source folder to open its map or create an offline draft. Use Open Project for a map JSON stored elsewhere.")
+                addControl("Open Source Folder…", id: "GuideOpenSource", enabled: canStartFirstMap) { [weak self] in self?.pickFirstMapSource() }
+            } else {
+                setReport("Start with a map", "Use Open Project to choose an existing map JSON, or Reload to retry the current map.")
+            }
             return
         }
         if panel == .plan {
+            guard mayEditMap else {
+                setReport("Read-only Map", "An empty or retained draft is not ready for changes. You can inspect its details and evidence without selecting a scope or preparing a trial.")
+                return
+            }
             let scope = map.scope(for: chosen)
             var text = "All features are locked until you allow them. Affected features stay locked unless chosen explicitly."
             if !chosen.isEmpty {
                 let impact = map.affected(by: chosen)
                 let selected = map.groups.indices.filter { chosen.contains(map.groups[$0].id) }
                 text = "Allowed features\n" + selected.map { "  " + names[$0] }.joined(separator: "\n")
-                text += "\n\nPossible effects · no permission change\n" + (impact.isEmpty ? "  No effects were identified." : impact.map { "  " + names[$0] }.joined(separator: "\n"))
+                let partial = map.affectedIsLimited(by: chosen)
+                text += "\n\nPossible effects · no permission change"
+                if !impact.isEmpty {
+                    text += "\n" + impact.map { "  " + names[$0] }.joined(separator: "\n")
+                } else if !partial {
+                    text += "\n  No effects were identified."
+                }
+                if partial {
+                    text += "\n  This list is incomplete; other features may be affected."
+                }
                 text += "\n\nAllowed files (\(scope.files.count))\n" + (scope.files.isEmpty ? "  None." : scope.files.map { "  " + $0 }.joined(separator: "\n"))
                 if !scope.lockedFiles.isEmpty {
                     text += "\n\nShared files still locked\n" + scope.lockedFiles.map { "  " + $0 }.joined(separator: "\n")
@@ -875,7 +1395,11 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             return
         }
         guard let i = focus else {
-            setReport("Inspect a feature", "Choose a feature row to see its details and evidence. Viewing a feature never unlocks it.")
+            if visible.isEmpty && !search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                setReport("No matching features", "Change or clear the search, then choose a feature to inspect. Your allowed files have not changed.")
+            } else {
+                setReport("Inspect a feature", "Choose a feature row to see its details and evidence. Viewing a feature never unlocks it.")
+            }
             return
         }
         let group = map.groups[i]
@@ -885,7 +1409,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             let note = "Paths and positive line numbers are relative to the repository. Static discovery may miss dynamic paths or external systems."
             setReport("Evidence · \(names[i])", ([note] + (facts.isEmpty ? ["No relationship locations were recorded."] : facts) + group.files)
                 .joined(separator: "\n\n"))
-            if group.readOnlyFile != nil {
+            if mayEditMap && group.pinnableFile != nil {
                 addControl("Add to Map…", id: "GuidePin", enabled: !actionPending && review == nil && !preparing && !options.smoke) { [weak self] in
                     self?.addFeature(i)
                 }
@@ -979,7 +1503,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func prepareTrial() {
-        guard !options.smoke, let bound = project, let map = map, map.revision == bound.revision,
+        guard !options.smoke, mayEditMap, let bound = project, let map = map, map.revision == bound.revision,
               !actionPending, !opening, !preparing else { return }
         if review != nil { show(.review); return }
         let requested = chosen
@@ -987,7 +1511,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         let note = goalText
         guard allow.canReview, !note.isEmpty, note.unicodeScalars.count <= 2000 else { return }
         let buildReview: () -> Void = { [weak self] in
-            guard let self = self, self.project == bound, self.chosen == requested,
+            guard let self = self, self.mayEditMap, self.project == bound, self.chosen == requested,
                   self.goalText == note, self.review == nil, !self.preparing, self.strict else { return }
             var params = bound.wire
             params["groups"] = requested.sorted()
@@ -1017,7 +1541,7 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         alert.addButton(withTitle: "Enable and Review")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self = self, response == .alertSecondButtonReturn,
-                  self.project == bound, self.chosen == requested, self.goalText == note,
+                  self.mayEditMap, self.project == bound, self.chosen == requested, self.goalText == note,
                   !self.actionPending, self.review == nil, !self.preparing else { return }
             self.request("setExtension", ["name": "strict", "on": true]) { _ in buildReview() }
         }
@@ -1067,20 +1591,22 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
     }
 
     private func addFeature(_ i: Int) {
-        guard let bound = project, let map = map, map.revision == bound.revision, map.groups.indices.contains(i),
-              let file = map.groups[i].readOnlyFile, !actionPending, !preparing, review == nil else { return }
+        guard mayEditMap, let bound = project, let map = map, map.revision == bound.revision, map.groups.indices.contains(i),
+              let file = map.groups[i].pinnableFile, !actionPending, !preparing, review == nil else { return }
+        let card = map.groups[i]
         let alert = NSAlert()
         alert.messageText = "Add this file to the map?"
         alert.informativeText = "\(file)\n\nThis updates \(bound.map), resets selection, and does not make a Git commit or unlock the file."
-        let name = NSTextField(string: map.groups[i].name)
+        let name = NSTextField(string: card.name)
         name.frame = NSRect(x: 0, y: 0, width: 360, height: 26)
         alert.accessoryView = name
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Add to Map")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self = self, response == .alertSecondButtonReturn,
-                  self.project == bound, self.map?.groups.indices.contains(i) == true,
-                  self.map?.groups[i].readOnlyFile == file, !self.actionPending, !self.preparing, self.review == nil else { return }
+                  self.mayEditMap, self.project == bound, let current = self.map, current.revision == bound.revision,
+                  current.groups.indices.contains(i), current.groups[i].id == card.id,
+                  current.groups[i].pinnableFile == file, !self.actionPending, !self.preparing, self.review == nil else { return }
             let title = name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty, title.unicodeScalars.count <= 160 else {
                 self.setStatus("Enter a feature name from 1 to 160 characters.")
@@ -1114,25 +1640,156 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
         }
     }
 
-    private func renderTasks() {
-        let list = tasks.compactMap { row -> (String, String)? in
-            guard let id = row["id"] as? String else { return nil }
-            return (id, "\(row["title"] as? String ?? id) · \(row["phase"] as? String ?? "")")
+    private func currentCheckLines(_ task: Object) -> [String] {
+        // Redlines describe the current check or an explicitly archived review.
+        // task["tests"] is the separate test panel's cached command state.
+        let archived = BeginnerAcceptanceReport.isArchived(task)
+        let redlines = task["redlines"] as? Object
+        let running = task["running"].map { !($0 is NSNull) } ?? false
+        let state = running ? "waiting" : (redlines?["state"] as? String ?? "not recorded")
+        guard state == "ready", let rows = redlines?["rows"] as? [Object] else {
+            let heading = archived ? "Archived host checks" : "Current host checks"
+            var lines = ["\(heading): \(state). No verified project-test result."]
+            if state == "error", let error = redlines?["error"] as? String { lines.append(error) }
+            return lines
         }
-        if !list.isEmpty {
+        let scope = redlines?["scope"] as? String ?? "not recorded"
+        var lines = [archived ? "Archived scope: \(scope) (not a current worktree check)" : "Current scope: \(scope)"]
+        var recorded = false
+        for row in rows {
+            let label: String
+            let title: String? = (row["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let result = row["result"] as? String ?? "not recorded"
+            // Keep the host title: the same test name can appear in more than one stage.
+            // A built-in map check has no project test name.
+            if let name = row["test"] as? String, !name.isEmpty {
+                recorded = recorded || result == "passed" || result == "failed"
+                label = "Project test · " + (title ?? name)
+            } else {
+                label = title ?? "Host check"
+            }
+            lines.append("\(label): \(result)")
+            if let outside = row["outside"] as? [String], !outside.isEmpty {
+                lines.append("Outside scope: " + outside.joined(separator: ", "))
+            }
+        }
+        if !recorded { lines.append("No verified project-test result.") }
+        return lines
+    }
+
+    private func listedRound(_ id: String) -> ReportRound? {
+        let matches = tasks.filter { $0["id"] as? String == id }
+        guard matches.count == 1, let only = matches.first else { return nil }
+        return ReportRound(only)
+    }
+
+    private func selectReport(_ choice: ReportRound?) {
+        reportGeneration += 1
+        selectedReport = choice
+        openedReport = nil
+        reportDiffRead = nil
+        reportDiff = nil
+    }
+
+    @discardableResult private func acceptReportRead(_ selected: ReportRound, project bound: ProjectBinding, generation: Int) -> Bool {
+        guard host.ready, !opening, project == bound, reportGeneration == generation,
+              selectedReport == selected, listedRound(selected.id) == selected, selected.matches(task) else { return false }
+        // The host deduplicates identical frames. Show its recorded snapshot, not
+        // a claim that a new verdict, a new diff or any project test was produced.
+        openedReport = selected
+        return true
+    }
+
+    private func reportDiffBinding() -> ReportDiffBinding? {
+        guard panel == .tasks, host.ready, !opening, firstMap == nil, let bound = project,
+              let selected = selectedReport, openedReport == selected, listedRound(selected.id) == selected,
+              let task, selected.matches(task), task["running"] is NSNull,
+              let worktree = task["path"] as? String, !worktree.isEmpty,
+              let base = task["base"] as? String, !base.isEmpty else { return nil }
+        return ReportDiffBinding(project: bound, round: selected, generation: reportGeneration, worktree: worktree, base: base)
+    }
+
+    private func beginReportDiffRead(_ binding: ReportDiffBinding) -> ReportDiffRead? {
+        guard reportDiffRead == nil, reportDiffBinding() == binding else { return nil }
+        let read = ReportDiffRead(binding: binding)
+        reportDiffRead = read
+        reportDiff = nil
+        render()
+        return read
+    }
+
+    @discardableResult private func finishReportDiffRead(_ read: ReportDiffRead, _ result: Result<Any, Error>) -> Bool {
+        guard reportDiffRead == read else { return false }
+        reportDiffRead = nil
+        defer { render() }
+        guard reportDiffBinding() == read.binding else { return false }
+        switch result {
+        case .success(let reply):
+            // State precedes the reply; the host can omit an unchanged state frame.
+            guard reply is NSNull, let task, let preview = ReportDiffPreview(task) else {
+                setStatus("No readable diff was returned for the selected worktree.")
+                return false
+            }
+            reportDiff = (read.binding, preview)
+            return true
+        case .failure(let error):
+            setStatus(error.localizedDescription)
+            return false
+        }
+    }
+
+    private func readReportDiff(_ binding: ReportDiffBinding) {
+        guard let read = beginReportDiffRead(binding) else { return }
+        host.call("taskDiff") { [weak self] result in
+            _ = self?.finishReportDiffRead(read, result)
+        }
+    }
+
+    @objc private func changeReportSelection(_ picker: NSPopUpButton) {
+        guard panel == .tasks, controls.arrangedSubviews.contains(where: { $0 === picker }) else { return }
+        let id = picker.selectedItem?.representedObject as? String
+        selectReport(id.flatMap(listedRound))
+        render()
+    }
+
+    private func renderTasks() {
+        // The picker is rebuilt on every host event. Preserve the user's explicit
+        // choice, never the last globally opened task or the old positional index.
+        if !tasks.isEmpty {
             let picker = NSPopUpButton(frame: .zero, pullsDown: false)
             picker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             picker.setAccessibilityIdentifier("GuideTaskPicker")
-            picker.addItems(withTitles: list.map { $0.1 })
-            if let id = task?["id"] as? String, let i = list.firstIndex(where: { $0.0 == id }) { picker.selectItem(at: i) }
+            picker.autoenablesItems = false
+            picker.target = self
+            picker.action = #selector(changeReportSelection(_:))
+            picker.addItem(withTitle: "Choose a recorded task…")
+            for card in tasks {
+                guard let key = ReportRound(card), listedRound(key.id) == key else { continue }
+                let title = card["title"] as? String ?? key.id
+                let phase = card["phase"] as? String ?? ""
+                picker.addItem(withTitle: "\(key.id) · \(key.label) · \(title) · \(phase)")
+                guard let item = picker.item(at: picker.numberOfItems - 1) else { continue }
+                item.representedObject = key.id
+                if selectedReport == key { picker.select(item) }
+            }
             controls.addArrangedSubview(picker)
-            addControl("View Report") { [weak self] in
-                guard list.indices.contains(picker.indexOfSelectedItem) else { return }
-                self?.request("openTask", ["id": list[picker.indexOfSelectedItem].0])
+            addControl("View Report", enabled: selectedReport != nil && project != nil && host.ready && !opening
+                       && reportDiffRead == nil) { [weak self] in
+                guard let self, let selected = self.selectedReport, self.listedRound(selected.id) == selected,
+                      self.host.ready, let bound = self.project, !self.opening, self.panel == .tasks,
+                      self.reportDiffRead == nil else { return }
+                self.selectReport(selected)
+                let generation = self.reportGeneration
+                self.render()
+                self.request("openTask", ["id": selected.id]) { [weak self] _ in
+                    guard let self, self.acceptReportRead(selected, project: bound, generation: generation) else { return }
+                    self.render()
+                }
             }
         }
-        guard let task = task else {
-            setReport("Change Reports", list.isEmpty ? "This project has no recorded tasks." : "Choose a task to read its recorded delivery and checks.")
+        guard host.ready, !opening, project != nil, let selected = selectedReport, openedReport == selected,
+              listedRound(selected.id) == selected, let task, selected.matches(task) else {
+            setReport("Change Reports", tasks.isEmpty ? "This project has no recorded tasks." : "Choose a task and use View Report to read its current worktree and round.")
             return
         }
         var lines = ["Goal: \(task["trialGoal"] as? String ?? "No recorded trial goal")",
@@ -1144,27 +1801,24 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
                 }
             }
         }
-        if let redlines = task["redlines"] as? Object {
-            lines.append("Host scope checks: \(redlines["scope"] as? String ?? redlines["state"] as? String ?? "Not recorded")")
-            for row in redlines["rows"] as? [Object] ?? [] {
-                let outside = (row["outside"] as? [String] ?? []).joined(separator: ", ")
-                lines.append("\(row["title"] as? String ?? "Check") — \(row["result"] as? String ?? "Not recorded")"
-                    + (outside.isEmpty ? "" : "\nOutside scope: " + outside))
-            }
-        } else { lines.append("Host scope checks: not recorded.") }
-        if let tests = task["tests"] as? [String: [Object]], !tests.isEmpty {
-            for stage in tests.keys.sorted() {
-                for test in tests[stage] ?? [] {
-                    lines.append("Host test · \(test["name"] as? String ?? stage): \(test["status"] as? String ?? "Not recorded")")
-                }
-            }
-        } else { lines.append("No host test recorded. Verify the behavior in a test environment before accepting it.") }
-        if let changes = task["changes"] as? Object, let diff = changes["diff"] as? String, !diff.isEmpty {
-            lines.append("Recorded Git diff preview" + (changes["truncated"] as? Bool == true ? " (truncated)" : "") + "\n" + diff)
+        if reportDiffRead == nil {
+            lines.append(contentsOf: currentCheckLines(task))
+            lines.append(contentsOf: BeginnerAcceptanceReport.lines(for: task))
         } else {
-            addControl("Read Diff") { [weak self] in self?.request("taskDiff") }
+            lines.append("Reading the selected worktree diff. No verification is shown while it is being read.")
         }
-        setReport("Change Report · \(task["title"] as? String ?? task["id"] as? String ?? "")", lines.joined(separator: "\n\n"))
+        if let binding = reportDiffBinding() {
+            let preview = ReportDiffPreview(task)
+            if let shown = reportDiff, shown.binding == binding, shown.preview == preview {
+                lines.append("Recorded Git diff preview" + (shown.preview.truncated ? " (truncated)" : "") + "\n"
+                             + "The host checks above are separate records, not proof for this diff.\n" + shown.preview.text)
+            }
+            addControl(preview == nil ? "Read Diff" : "Refresh Diff", id: "GuideTaskRefreshDiff",
+                       enabled: reportDiffRead == nil) { [weak self] in
+                self?.readReportDiff(binding)
+            }
+        }
+        setReport("Recorded Change Report · \(task["title"] as? String ?? selected.id) · \(selected.id) · \(selected.label)", lines.joined(separator: "\n\n"))
     }
 
     private func runSmoke() {
@@ -1235,7 +1889,283 @@ private final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, 
             endSmoke(error: "source evidence missing or viewing it expanded permission")
             return
         }
+        // Use the real search delegate, table and inspector. Filtering must not
+        // authorize the visible match, revoke a hidden grant, or silently reselect it.
+        func filter(_ query: String) {
+            search.stringValue = query
+            controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: search))
+        }
+        filter("api/orders.py")
+        guard focusedID == "file:api/orders.py", table.selectedRow >= 0,
+              report.string.contains("src/api/orders.py:") else {
+            endSmoke(error: "a search that kept the card lost its inspection"); return
+        }
+        filter("app/help/page.tsx")
+        guard !visible.isEmpty, focusedID == nil, table.selectedRow == -1,
+              summaryTitle.stringValue == "Inspect a feature",
+              !report.string.contains("src/api/orders.py"), controls.arrangedSubviews.isEmpty,
+              chosen == ["file:api/orders.py"] else {
+            endSmoke(error: "a hidden card retained its inspector or changed permissions"); return
+        }
+        filter("__coevon_no_such_feature__")
+        guard visible.isEmpty, summaryTitle.stringValue == "No matching features",
+              controls.arrangedSubviews.isEmpty else {
+            endSmoke(error: "an empty search exposed a card action"); return
+        }
+        filter("")
+        guard focusedID == nil, table.selectedRow == -1,
+              summaryTitle.stringValue == "Inspect a feature", chosen == ["file:api/orders.py"] else {
+            endSmoke(error: "clearing search silently selected or granted a card"); return
+        }
+        // Synthetic read-only task states rendered in the actual report widget.
+        // No host request, worktree, or provider is involved.
+        let cached: Object = ["stage": [["name": "old-result", "status": "Passed"]]]
+        let builtIn: Object = ["title": "Internal map", "result": "passed", "test": NSNull()]
+        let first: Object = ["id": "report-fixture", "title": "Same title", "phase": "Review", "attempt": 1]
+        let second: Object = ["id": "another-report", "title": "Same title", "phase": "Review", "attempt": 1]
+        var fixture: Object = ["id": "report-fixture", "attempt": 1, "legacy": false, "running": NSNull(), "tests": cached,
+                               "path": "/synthetic/first/work", "base": "synthetic-base", "stamp": NSNull()]
+        let modern = ReportRound(first)
+        guard modern?.matches(fixture) == true,
+              ReportRound(["id": "report-fixture", "attempt": 0]) == nil,
+              ReportRound(["id": "report-fixture", "attempt": true]) == nil,
+              modern?.matches(["id": "report-fixture", "attempt": 1, "legacy": 0]) == false,
+              modern?.matches(["id": "report-fixture", "attempt": 1, "legacy": true]) == false else {
+            endSmoke(error: "worktree report accepted a malformed or legacy round")
+            return
+        }
+        tasks = [first, second]
+        selectReport(ReportRound(first))
+        openedReport = selectedReport
+        func shows(_ checks: Object, _ expected: String) -> Bool {
+            fixture["redlines"] = checks
+            task = fixture
+            show(.tasks)
+            return report.string.contains(expected) && !report.string.contains("old-result")
+                && !report.string.contains("Project test · Internal map")
+        }
+        let passed: Object = ["test": "checkout", "title": "Required test · Build · checkout", "result": "passed"]
+        let failed: Object = ["test": "checkout", "title": "Required test · Review · checkout", "result": "failed",
+                              "detail": "Unrendered fixture test detail"]
+        let ready: Object = ["state": "ready", "rows": [passed, failed, builtIn]]
+        let buildResult = "Project test · Required test · Build · checkout: passed"
+        let reviewResult = "Project test · Required test · Review · checkout: failed"
+        guard shows(["state": "checking", "rows": [failed]], "No verified project-test result"),
+              !report.string.contains(reviewResult),
+              shows(ready, reviewResult), report.string.contains(buildResult),
+              !report.string.contains("Unrendered fixture test detail"),
+              shows(["state": "ready", "rows": [["test": "checkout", "result": "passed"]]], "Project test · checkout: passed"),
+              shows(["state": "ready", "rows": [builtIn]], "No verified project-test result") else {
+            endSmoke(error: "the change report did not distinguish current project tests from cached or built-in checks")
+            return
+        }
+        // Render a current aggregate and an older stage annotation in the actual report widget.
+        // The obsolete stage verdict must never replace the host's current item status.
+        fixture["acceptance"] = ["applies": true, "rows": [
+            ["key": "1", "text": "One confirmation", "status": "open",
+             "stages": [["role": "Reviewer", "verdict": "failed", "reason": "obsolete stage reason"]]],
+            ["key": "2", "text": "Inspect on screen", "status": "waived"]
+        ]] as Object
+        guard shows(ready, "1. One confirmation — Open · no current verdict"),
+              report.string.contains("2. Inspect on screen — Waived · not a pass"),
+              !report.string.contains("obsolete stage reason"),
+              shows(["state": "checking", "rows": []], "1. One confirmation — Not verified"),
+              !report.string.contains("2. Inspect on screen — Waived") else {
+            endSmoke(error: "the itemized acceptance report treated a stale or waived verdict as current")
+            return
+        }
+        guard shows(ready, "Current scope: not recorded"),
+              report.string.contains("Acceptance criteria · last host check (not a sign-off)") else {
+            endSmoke(error: "the live report lost its current check label")
+            return
+        }
+        let activeAcceptance = fixture["acceptance"] as? Object ?? [:]
+        var archivedAcceptance = activeAcceptance
+        archivedAcceptance["evidenceState"] = "archived"
+        fixture["acceptance"] = archivedAcceptance
+        guard shows(ready, "Archived scope: not recorded (not a current worktree check)"),
+              !report.string.contains("Current scope:"),
+              report.string.contains("Acceptance criteria · archived host check (not a sign-off)"),
+              report.string.contains("2. Inspect on screen — Waived · not a pass"),
+              shows(["state": "checking", "rows": []], "Archived host checks: checking"),
+              report.string.contains("Acceptance criteria · archived host results unavailable"),
+              !report.string.contains("2. Inspect on screen — Waived") else {
+            endSmoke(error: "the report mistook archived evidence for a current worktree check")
+            return
+        }
+        fixture["acceptance"] = activeAcceptance
+        fixture["running"] = ["role": "worker"]
+        guard shows(ready, "No verified project-test result"),
+              !report.string.contains(buildResult), !report.string.contains(reviewResult) else {
+            endSmoke(error: "a running task showed an acceptance result")
+            return
+        }
+        // Exercise the native diff button presentation and the same completion logic
+        // used by its action, with synthetic state/receipts, not a real task request.
+        func diffButton() -> ActionButton? {
+            controls.arrangedSubviews.compactMap { $0 as? ActionButton }
+                .first { $0.accessibilityIdentifier() == "GuideTaskRefreshDiff" }
+        }
+        fixture["running"] = NSNull()
+        fixture["stamp"] = "synthetic-old-stamp"
+        fixture["changes"] = ["files": ["src/a.py"], "diff": "old-fixture-diff", "truncated": false] as Object
+        self.state("task", fixture)
+        guard let binding = reportDiffBinding(), diffButton()?.title == "Refresh Diff",
+              diffButton()?.isEnabled == true, !report.string.contains("old-fixture-diff"),
+              let firstRead = beginReportDiffRead(binding), diffButton()?.isEnabled == false,
+              !report.string.contains("old-fixture-diff"),
+              finishReportDiffRead(firstRead, .success(NSNull())),
+              report.string.contains("old-fixture-diff"), diffButton()?.isEnabled == true,
+              let refresh = beginReportDiffRead(binding),
+              !report.string.contains("old-fixture-diff") else {
+            endSmoke(error: "the bound refresh button or deduplicated readback did not work")
+            return
+        }
+        fixture["stamp"] = "synthetic-new-stamp"
+        fixture["changes"] = ["files": ["src/a.py"], "diff": "new-fixture-diff", "truncated": true] as Object
+        self.state("task", fixture)
+        guard finishReportDiffRead(refresh, .success(NSNull())),
+              report.string.contains("Recorded Git diff preview (truncated)"),
+              report.string.contains("new-fixture-diff"), !report.string.contains("old-fixture-diff"),
+              let failed = beginReportDiffRead(binding),
+              !finishReportDiffRead(failed, .failure(DesktopError.message("Synthetic diff read failed."))),
+              !report.string.contains("new-fixture-diff"), diffButton()?.isEnabled == true,
+              let moved = beginReportDiffRead(binding) else {
+            endSmoke(error: "a refreshed or failed read displayed the wrong diff")
+            return
+        }
+        fixture["path"] = "/synthetic/moved/work"
+        self.state("task", fixture)
+        fixture["path"] = "/synthetic/first/work"
+        self.state("task", fixture)
+        guard let obsolete = beginReportDiffRead(binding),
+              !finishReportDiffRead(moved, .success(NSNull())), reportDiffRead == obsolete,
+              !report.string.contains("new-fixture-diff") else {
+            endSmoke(error: "a stale diff receipt survived a worktree identity change")
+            return
+        }
+        // Drive the real picker action. Selecting the other identically titled task
+        // immediately clears this report, its diff button, and any late receipt.
+        guard let picker = controls.arrangedSubviews.compactMap({ $0 as? NSPopUpButton }).first,
+              picker.numberOfItems == 3,
+              picker.item(at: 1)?.title != picker.item(at: 2)?.title else {
+            endSmoke(error: "worktree selector did not distinguish equal task titles")
+            return
+        }
+        picker.selectItem(at: 2)
+        guard picker.sendAction(picker.action, to: picker.target),
+              selectedReport == ReportRound(second), openedReport == nil,
+              !report.string.contains("No verified project-test result"), diffButton() == nil,
+              !finishReportDiffRead(obsolete, .success(NSNull())),
+              !report.string.contains("new-fixture-diff") else {
+            endSmoke(error: "the next worktree displayed the previous report or diff action")
+            return
+        }
+        self.state("tasks", ["cards": [second, first]])
+        guard selectedReport == ReportRound(second),
+              let refreshed = controls.arrangedSubviews.compactMap({ $0 as? NSPopUpButton }).first,
+              refreshed.selectedItem?.representedObject as? String == "another-report" else {
+            endSmoke(error: "card reordering changed the selected worktree")
+            return
+        }
+        guard let round = ReportRound(second), let bound = project else {
+            endSmoke(error: "the second synthetic task did not have a project and round")
+            return
+        }
+        let beforeError = reportGeneration
+        self.state("task", ["id": "another-report", "attempt": 1, "legacy": false])
+        guard acceptReportRead(round, project: bound, generation: beforeError) else {
+            endSmoke(error: "a matching recorded report could not be shown")
+            return
+        }
+        host.onMessage?("danger", "Synthetic read error retaining the previous snapshot.")
+        guard openedReport == nil, !acceptReportRead(round, project: bound, generation: beforeError) else {
+            endSmoke(error: "an old matching detail survived a failed report read")
+            return
+        }
+        var retry = second
+        retry["attempt"] = 2
+        self.state("tasks", ["cards": [retry, first]])
+        guard selectedReport == nil, openedReport == nil, !report.string.contains("No verified project-test result") else {
+            endSmoke(error: "the retry inherited another round's task selection")
+            return
+        }
+        do {
+            try reviewPresentationSmoke()
+        } catch {
+            endSmoke(error: error.localizedDescription)
+            return
+        }
+        print("feature-map-appkit-smoke: review presentation ok (synthetic)")
         endSmoke(error: nil)
+    }
+
+    // Exercise the real window with synthetic host state. Smoke mode still
+    // cannot prepare a trial; only Back to Map is clicked, never Close Review.
+    private func reviewPresentationSmoke() throws {
+        let groups = ["file:api/orders.py"]
+        let files = ["src/api/orders.py"]
+        guard options.smoke, let bound = project, let map = map, map.revision == bound.revision,
+              chosen == Set(groups), map.scope(for: chosen).files == files, review == nil,
+              requestedTrial == nil, ownReviewToken == nil else {
+            throw DesktopError.message("the review smoke is missing its one-file fixture selection")
+        }
+
+        func button(_ title: String) -> ActionButton? {
+            controls.arrangedSubviews.compactMap { $0 as? ActionButton }.first { $0.title == title }
+        }
+        let previousPanel = panel
+        defer {
+            state("review", NSNull())
+            show(previousPanel)
+        }
+        requestedTrial = TrialRequest(project: bound, groups: groups, files: files)
+        show(.review)
+
+        let matching: Object = [
+            "trial": true, "mapRevision": bound.revision, "revision": "smoke-owned-review",
+            "trialGroups": groups, "roles": [["files": files]], "branch": "fixture-trial", "base": "fixture-base",
+        ]
+        state("review", matching)
+        guard summaryTitle.stringValue == "Trial Review · Host Checked Scope",
+              report.string.hasPrefix("Review only."),
+              report.string.hasSuffix("Reviewed files (1)\nsrc/api/orders.py"),
+              button("Close Review")?.isEnabled == true else {
+            throw DesktopError.message("an owned review did not show its exact one-file scope and Close control")
+        }
+
+        let replacements: [(String, Object)] = [
+            ("different-files", ["roles": [["files": files + ["src/app/checkout/page.tsx"]]]]),
+            ("different-groups", ["trialGroups": ["file:app/checkout/page.tsx"]]),
+            ("stale-map", ["mapRevision": "smoke-stale-map"]),
+            ("not-a-trial", ["trial": false]),
+        ]
+        for (name, changes) in replacements {
+            var replacement = matching
+            replacement["revision"] = "smoke-replacement-\(name)"
+            replacement.merge(changes) { _, fresh in fresh }
+            state("review", replacement)
+            guard summaryTitle.stringValue == "Review Scope Changed",
+                  !report.string.contains("Reviewed files ("),
+                  button("Close Review")?.isEnabled != true else {
+                throw DesktopError.message("a replacement review was shown as owned: \(name)")
+            }
+        }
+        guard let back = button("Back to Map"), back.isEnabled else {
+            throw DesktopError.message("a replacement review hid the safe return to the map")
+        }
+        back.performClick(nil)
+        guard panel == .plan, chosen == Set(groups),
+              report.string.contains("Allowed files (1)\n  src/api/orders.py") else {
+            throw DesktopError.message("returning to the map changed the selected permission")
+        }
+
+        state("review", NSNull())
+        show(.review)
+        guard ownReviewToken == nil, requestedTrial == nil,
+              button("Close Review") == nil, report.string.contains("No host review is available.") else {
+            throw DesktopError.message("clearing the host review left ownership or stale scope in the window")
+        }
     }
 
     private func endSmoke(error: String?) {

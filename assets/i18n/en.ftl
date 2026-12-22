@@ -194,7 +194,7 @@ guide-editor-missing = Tool not found. Check its installation.
 guide-editor-home = Cannot locate the home folder.
 guide-editor-invalid = Settings left intact. Check the file path and JSON format.
 guide-editor-conflict = Another Coevon connection exists or the settings just changed. Nothing was overwritten.
-guide-editor-claude = Claude Code did not confirm setup. Check claude mcp list in this project.
+guide-editor-claude = Coevon does not launch Claude Code for setup. Use mcp-config to view the read-only configuration for this project and add it through your trusted setup.
 guide-agent-intro = Give AI a short project guide to find where to start, check impact and read just the relevant lines. Existing instructions stay in place.
 guide-agent-fallback = No tools detected. You can still add a shared AGENTS.md.
 guide-agent-protect = Limit direct edits to this selection
@@ -4673,3 +4673,108 @@ oneshot-page-drawing-note = This page turns into the map as soon as it is ready.
 oneshot-page-stopped = Drawing the map of { $project } was stopped
 oneshot-page-stopped-note = Run coevon map again to draw it.
 oneshot-page-failed = The map of { $project } couldn't be drawn
+
+## coevon trace, coevon report
+trace-need = Say what went wrong, in quotes: coevon trace "the error message or the URL". For a stack or a log, send it on standard input, such as: coevon trace - < error.log
+trace-brief-title = Problem in { $project }:
+trace-brief-ask = Read these places first instead of searching the whole project. They come from static analysis, so confirm the cause in the code before you change anything. Then make the smallest fix, and say what you changed and how to check it.
+viewer-found = Trace
+viewer-found-sub = From what went wrong to the code behind it
+viewer-found-start = Look here first
+viewer-found-next = Connected code
+viewer-found-links = How it connects
+viewer-found-none = Nothing in the code matches this.
+viewer-found-none-how = Try the exact error text, a URL path, or the lines of the stack that name your own files.
+viewer-found-mount = Matched after leaving out { $prefix }, which looks like the prefix the app is served under.
+viewer-found-template = Matched to a message whose variable parts are filled in when it runs.
+viewer-found-limited = Not every file or link was checked. There may be more.
+viewer-found-static = Found by reading the code. Nothing was run, so confirm the cause before you change anything.
+viewer-found-step = On the map: { $step }
+viewer-found-near = Same file as { $step }
+viewer-found-recent = { $count ->
+    [one] 1 recent commit
+   *[other] { $count } recent commits
+}
+viewer-found-uncommitted = Changed, not committed
+viewer-found-together = { $changed } was changed. { $missing } usually changes with it, but did not this time.
+viewer-found-calls = Calls
+viewer-found-copy = Copy for an AI tool
+viewer-found-copied = Copied. Paste it into your AI tool.
+viewer-found-show = Show on the map
+report-title = Change report for { $project }, compared with { $base }
+report-nothing = Nothing has changed since { $base }. To report on commits already made, name an earlier one, such as: coevon report --since HEAD~1
+report-no-git = A change report needs a Git repository: Git is how Coevon knows what changed.
+report-no-first-commit = This project has no commit yet, so there is nothing to compare with. Commit it once, and later changes can be reported.
+report-no-commit = There is no commit { $commit } here.
+report-allow-outside = { $path } is not inside the project. Give --allow a path from the project’s folder.
+report-testing = Running your test: { $command }
+report-test-not-started = The test could not be started. { $problem }
+viewer-report = Change report
+viewer-report-sub = What changed, what it may affect, and what was checked
+viewer-report-ok = Only allowed files were changed, and your test passed.
+viewer-report-look = Check it before you accept it. Some questions below are still open.
+viewer-report-stop = Don’t accept this yet. See what is marked below.
+viewer-report-what = What changed
+viewer-report-file-changed = Changed
+viewer-report-file-new = New
+viewer-report-file-deleted = Deleted
+viewer-report-affects = What it may affect
+viewer-report-uses = uses { $name }
+viewer-report-affects-none = No other function was found that calls what changed. Calls decided while the app runs can be missing.
+viewer-report-unread = The functions could not be read, so what it affects is unknown.
+viewer-report-scope = Did it keep to the allowed files?
+viewer-report-scope-in = { $count ->
+    [one] Yes. The 1 changed file is allowed.
+   *[other] Yes. All { $count } changed files are allowed.
+}
+viewer-report-scope-out = { $count ->
+    [one] No. 1 file outside the limit was changed:
+   *[other] No. { $count } files outside the limit were changed:
+}
+viewer-report-scope-none = No limit was set, so this can’t be judged. Add --allow with a file or folder to set one.
+viewer-report-scope-stale = The saved limit no longer matches the map, so this can’t be judged. Choose the allowed features again.
+viewer-report-test = Did the test pass?
+viewer-report-test-none = No test was run, so nothing here shows that it works. Add --test "your test command" to run one.
+viewer-report-test-ok = Passed: { $command } ({ $seconds } s)
+viewer-report-test-bad = Failed: { $command } (exit code { $code })
+viewer-report-try = Try it yourself
+viewer-report-try-routes = These addresses run code that changed. Open the page that uses them and repeat the action once:
+viewer-report-try-none = Open the app and repeat what you asked for once. Then refresh and check that it still holds.
+viewer-report-static = Written from Git and the code, without an AI model. It does not judge whether the change does what you wanted.
+viewer-report-copy = Copy the report
+viewer-report-copied = Report copied.
+viewer-report-scope-setup = Coevon’s own setup adds instructions, hooks and a map. If you have just set it up, commit those files and they will not be listed again.
+guard-blocked = Blocked. This edit is not allowed.
+guard-locked = Locked file: { $file }
+guard-allowed = Allowed only: { $scope }
+guard-protected = Rule files and the map file cannot be unlocked
+guard-unreadable = The allowed files could not be read
+guard-changed = The map or the project changed. Choose again what may be edited.
+guard-patch = Not every path in the patch could be checked
+guard-only-edit = Only the chosen files may be edited. Creating, deleting or moving files is not allowed.
+guard-event = The editing tool and the file could not be checked
+guard-outside = The path is outside this workspace
+guard-none = Nothing has been chosen to be editable yet
+commit-blocked = { $count ->
+    [one] This commit was stopped. { $count } file is outside the allowed ones:
+   *[other] This commit was stopped. { $count } files are outside the allowed ones:
+}
+commit-how = Ask the AI tool to put these files back, or choose again yourself what may change: coevon init --agents --allow
+commit-no-map = The Coevon map is gone, so this commit was not checked against the limit.
+finish-title = Coevon change report: { $verdict }
+finish-files = { $count ->
+    [one] { $count } file was changed.
+   *[other] { $count } files were changed.
+}
+finish-test = Your test: { $result }
+finish-no-test = No test was run.
+finish-page = Full report: { $path }
+finish-failed = Coevon could not write the change report: { $problem }
+finish-too-long = it took too long for this project. Run coevon report yourself.
+guide-agent-commit-taken = This project already has its own commit check ({ $path }). Coevon left it alone. To add this check as well, put the line below into it and run the command again without --commits:
+    { $line }
+finish-in = All of them are allowed.
+finish-out = { $count ->
+    [one] { $count } file is outside the allowed ones:
+   *[other] { $count } files are outside the allowed ones:
+}

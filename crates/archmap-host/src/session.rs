@@ -12,7 +12,7 @@ use crate::{
 use archmap_infra::i18n::say;
 use archmap_runtime::{
     integration::Confirmation,
-    run_host::{MapKind, RequiredTest, RevertPreparation},
+    run_host::{MapKind, RevertPreparation},
 };
 use serde_json::{Value, json};
 use std::{
@@ -38,7 +38,7 @@ pub struct Session {
     pub checks: checks::Checks,
     pub chat: chat::Panel,
     pub work: host_actions::Pool,
-    pub test_states: BTreeMap<String, Vec<RequiredTest>>,
+    pub test_states: BTreeMap<String, host_actions::TestReadback>,
     pub merge: Option<(String, Confirmation)>,
     pub revert: Option<(String, Arc<RevertPreparation>)>,
     pub activity: activity_work::Panel,
@@ -447,6 +447,13 @@ impl Session {
     }
 
     pub fn refresh_tasks(&mut self) {
+        // An explicit refresh can follow changes made directly in a Unix
+        // worktree, before any journal write. Do not restore a pending read
+        // from the state the user just asked us to refresh.
+        if !cfg!(windows) {
+            self.test_states.clear();
+            self.work.invalidate_test_readbacks();
+        }
         if let Some(p) = &self.project {
             self.tasks = task_view::list(&p.path, &p.repo);
             self.repo_status.refresh();
@@ -480,14 +487,26 @@ impl Session {
                         detail.newer = true;
                     }
                     // Still the same content, so the diff the user is reading stays open.
+                    if detail.attempt != previous.attempt {
+                        self.test_states.clear();
+                    }
                     detail.keep_changes(previous);
+                }
+                if !cfg!(windows) {
+                    self.test_states
+                        .retain(|_, tests| tests.revision == Some(detail.journal_revision()));
                 }
                 if let Ok(listing) = &mut self.tasks {
                     listing.update_task(&detail, overview);
                 }
                 self.opened = Some(detail);
             }
-            Err(e) => self.error = e,
+            Err(e) => {
+                if !cfg!(windows) {
+                    self.test_states.clear();
+                }
+                self.error = e;
+            }
         }
     }
 

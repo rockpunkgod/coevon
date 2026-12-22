@@ -194,7 +194,7 @@ guide-editor-missing = Outil introuvable. Vérifiez son installation.
 guide-editor-home = Dossier personnel introuvable.
 guide-editor-invalid = Réglages conservés. Vérifiez le chemin et le format JSON.
 guide-editor-conflict = Une autre connexion existe ou les réglages ont changé. Rien n’a été écrasé.
-guide-editor-claude = Claude Code n’a pas confirmé la configuration. Vérifiez avec claude mcp list dans le projet.
+guide-editor-claude = Coevon ne lance pas Claude Code pour la configuration. Utilisez mcp-config pour afficher la configuration en lecture seule de ce projet, puis ajoutez-la par votre méthode habituelle et sûre.
 guide-agent-intro = Ajoutez au projet un guide pour trouver le point de départ, vérifier les effets et lire les lignes utiles. Les consignes existantes sont conservées.
 guide-agent-fallback = Aucun outil détecté. Vous pouvez ajouter un fichier AGENTS.md commun.
 guide-agent-protect = Limiter les modifications directes à cette sélection
@@ -4678,3 +4678,111 @@ oneshot-page-drawing-note = Cette page se transforme en carte dès qu’elle est
 oneshot-page-stopped = Le dessin de la carte de { $project } a été arrêté
 oneshot-page-stopped-note = Relancez coevon map pour la dessiner.
 oneshot-page-failed = La carte de { $project } n’a pas pu être dessinée
+
+## coevon trace, coevon report
+trace-need = Indiquez le problème entre guillemets : coevon trace "le message d’erreur ou l’URL". Pour une pile ou un journal, passez-le sur l’entrée standard, par exemple : coevon trace - < error.log
+trace-brief-title = Problème dans { $project } :
+trace-brief-ask = Lisez d’abord ces endroits au lieu de parcourir tout le projet. Ils viennent d’une analyse statique : confirmez la cause dans le code avant toute modification. Faites ensuite la plus petite correction possible, puis dites ce que vous avez changé et comment le vérifier.
+viewer-found = Localiser
+viewer-found-sub = Du problème au code concerné
+viewer-found-start = À regarder en premier
+viewer-found-next = Code lié
+viewer-found-links = Comment tout est relié
+viewer-found-none = Rien dans le code ne correspond.
+viewer-found-none-how = Essayez le texte exact de l’erreur, un chemin d’URL ou les lignes de la pile qui citent vos fichiers.
+viewer-found-mount = Trouvé en ignorant { $prefix }, qui semble être le préfixe de l’application.
+viewer-found-template = Correspond à un message dont les parties variables sont remplies à l’exécution.
+viewer-found-limited = Tous les fichiers et liens n’ont pas été vérifiés. Il peut y en avoir d’autres.
+viewer-found-static = Trouvé en lisant le code. Rien n’a été exécuté : confirmez la cause avant de modifier quoi que ce soit.
+viewer-found-step = Sur la carte : { $step }
+viewer-found-near = Même fichier que { $step }
+viewer-found-recent = { $count ->
+    [one] { $count } commit récent
+    [many] { $count } commits récents
+   *[other] { $count } commits récents
+}
+viewer-found-uncommitted = Modifié, non commité
+viewer-found-together = { $changed } a été modifié. { $missing } change d’habitude avec lui, mais pas cette fois.
+viewer-found-calls = Appelle
+viewer-found-copy = Copier pour un outil d’IA
+viewer-found-copied = Copié. Collez-le dans votre outil d’IA.
+viewer-found-show = Voir sur la carte
+report-title = Rapport de modification de { $project }, par rapport à { $base }
+report-nothing = Rien n’a changé depuis { $base }. Pour des commits déjà faits, indiquez-en un plus ancien, par exemple : coevon report --since HEAD~1
+report-no-git = Un rapport de modification exige un dépôt Git : c’est Git qui indique ce qui a changé.
+report-no-first-commit = Ce projet n’a encore aucun commit, il n’y a donc rien à comparer. Faites un premier commit, et les modifications suivantes pourront être décrites.
+report-no-commit = Il n’y a pas de commit { $commit } ici.
+report-allow-outside = { $path } n’est pas dans le projet. Donnez à --allow un chemin depuis le dossier du projet.
+report-testing = Exécution de votre test : { $command }
+report-test-not-started = Le test n’a pas pu démarrer. { $problem }
+viewer-report = Rapport
+viewer-report-sub = Ce qui a changé, ce qui peut être touché et ce qui a été vérifié
+viewer-report-ok = Seuls des fichiers autorisés ont changé, et votre test a réussi.
+viewer-report-look = Vérifiez avant d’accepter. Des questions restent ouvertes ci-dessous.
+viewer-report-stop = N’acceptez pas encore. Voyez les points signalés ci-dessous.
+viewer-report-what = Ce qui a changé
+viewer-report-file-changed = Modifié
+viewer-report-file-new = Nouveau
+viewer-report-file-deleted = Supprimé
+viewer-report-affects = Ce qui peut être touché
+viewer-report-uses = utilise { $name }
+viewer-report-affects-none = Aucune autre fonction appelant ce code n’a été trouvée. Les appels décidés à l’exécution peuvent manquer.
+viewer-report-unread = Les fonctions n’ont pas pu être lues : l’effet est inconnu.
+viewer-report-scope = Les limites ont-elles été respectées ?
+viewer-report-scope-in = { $count ->
+    [one] Oui. Le fichier modifié est autorisé.
+    [many] Oui. Les { $count } fichiers modifiés sont autorisés.
+   *[other] Oui. Les { $count } fichiers modifiés sont autorisés.
+}
+viewer-report-scope-out = { $count ->
+    [one] Non. { $count } fichier hors limite a été modifié :
+    [many] Non. { $count } fichiers hors limite ont été modifiés :
+   *[other] Non. { $count } fichiers hors limite ont été modifiés :
+}
+viewer-report-scope-none = Aucune limite n’a été fixée : impossible d’en juger. Ajoutez --allow avec un fichier ou un dossier.
+viewer-report-scope-stale = La limite enregistrée ne correspond plus à la carte : impossible d’en juger. Choisissez à nouveau les fonctionnalités autorisées.
+viewer-report-test = Le test a-t-il réussi ?
+viewer-report-test-none = Aucun test n’a été exécuté : rien ne montre que cela fonctionne. Ajoutez --test "votre commande de test".
+viewer-report-test-ok = Réussi : { $command } ({ $seconds } s)
+viewer-report-test-bad = Échec : { $command } (code de sortie { $code })
+viewer-report-try = Essayez vous-même
+viewer-report-try-routes = Ces adresses exécutent du code modifié. Ouvrez la page qui les utilise et refaites l’action une fois :
+viewer-report-try-none = Ouvrez l’application et refaites une fois ce que vous avez demandé. Actualisez ensuite et vérifiez que le résultat tient.
+viewer-report-static = Établi à partir de Git et du code, sans modèle d’IA. Il ne juge pas si la modification fait ce que vous vouliez.
+viewer-report-copy = Copier le rapport
+viewer-report-copied = Rapport copié.
+viewer-report-scope-setup = La configuration de Coevon ajoute des instructions, des hooks et une carte. Si vous venez de la faire, commitez ces fichiers et ils ne seront plus signalés.
+guard-blocked = Bloqué. Cette modification n’est pas autorisée.
+guard-locked = Fichier verrouillé : { $file }
+guard-allowed = Autorisé uniquement : { $scope }
+guard-protected = Les fichiers de règles et la carte ne peuvent pas être déverrouillés
+guard-unreadable = Impossible de lire la liste des fichiers autorisés
+guard-changed = La carte ou le projet a changé. Choisissez à nouveau ce qui peut être modifié.
+guard-patch = Tous les chemins du correctif n’ont pas pu être vérifiés
+guard-only-edit = Seuls les fichiers choisis peuvent être modifiés. Créer, supprimer ou déplacer des fichiers n’est pas autorisé.
+guard-event = L’outil et le fichier n’ont pas pu être vérifiés
+guard-outside = Le chemin est en dehors de cet espace de travail
+guard-none = Rien n’a encore été choisi comme modifiable
+commit-blocked = { $count ->
+    [one] Ce commit a été arrêté. { $count } fichier est hors de la limite :
+   *[other] Ce commit a été arrêté. { $count } fichiers sont hors de la limite :
+}
+commit-how = Demandez à l’outil d’IA de rétablir ces fichiers, ou choisissez vous-même à nouveau ce qui peut changer : coevon init --agents --allow
+commit-no-map = La carte Coevon a disparu : ce commit n’a pas été vérifié.
+finish-title = Rapport Coevon : { $verdict }
+finish-files = { $count ->
+    [one] { $count } fichier modifié.
+   *[other] { $count } fichiers modifiés.
+}
+finish-test = Votre test : { $result }
+finish-no-test = Aucun test n’a été lancé.
+finish-page = Rapport complet : { $path }
+finish-failed = Coevon n’a pas pu écrire le rapport : { $problem }
+finish-too-long = c’était trop long pour ce projet. Lancez coevon report vous-même.
+guide-agent-commit-taken = Ce projet a déjà sa propre vérification des commits ({ $path }). Coevon n’y a pas touché. Pour ajouter celle-ci, placez-y la ligne ci-dessous et relancez la commande sans --commits :
+    { $line }
+finish-in = Tous sont autorisés.
+finish-out = { $count ->
+    [one] { $count } fichier est hors de la limite :
+   *[other] { $count } fichiers sont hors de la limite :
+}

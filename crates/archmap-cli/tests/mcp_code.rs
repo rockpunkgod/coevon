@@ -22,6 +22,66 @@ fn git(repo: &std::path::Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
+#[cfg(unix)]
+#[test]
+fn connect_detects_claude_without_launching_it_for_automatic_setup() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    let repo = tmp.path().join("repo");
+    let bin = home.join(".local/bin");
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q"]);
+    let marker = tmp.path().join("provider-started");
+    let fixture = bin.join("claude");
+    fs::write(&fixture, "#!/bin/sh\n: > \"$COEVON_TEST_CLAUDE_MARKER\"\n").unwrap();
+    fs::set_permissions(&fixture, fs::Permissions::from_mode(0o700)).unwrap();
+    let map = repo.join("arch-map.json");
+    fs::write(
+        &map,
+        r#"{"schema":2,"project":"fixture","root":".","stages":[]}"#,
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_coevon"))
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("ARCHMAP_LANGUAGE", "en")
+            .env("ARCHMAP_ACTIVITY_ROOT", tmp.path().join("activity"))
+            .env("COEVON_TEST_CLAUDE_MARKER", &marker)
+            .env_remove("ARCHMAP_TASK_REPO")
+            .arg("--repo")
+            .arg(&repo)
+            .arg("--map")
+            .arg(&map)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+
+    let detected = run(&["connect", "--client", "claude"]);
+    assert!(detected.status.success(), "{:?}", detected.stderr);
+    let detected: Value = serde_json::from_slice(&detected.stdout).unwrap();
+    assert_eq!(detected["clients"][0]["key"], "claude");
+    assert_eq!(detected["clients"][0]["detected"], true);
+    assert!(!marker.exists());
+
+    let apply = run(&["connect", "--client", "claude", "--apply"]);
+    assert!(!apply.status.success());
+    assert!(String::from_utf8_lossy(&apply.stderr).contains("mcp-config"));
+    assert!(!marker.exists());
+
+    let print = run(&["mcp-config", "--agent", "Claude Code", "--read-only"]);
+    assert!(print.status.success(), "{:?}", print.stderr);
+    let config: Value = serde_json::from_slice(&print.stdout).unwrap();
+    let args = config["mcpServers"]["coevon"]["args"].as_array().unwrap();
+    assert!(args.contains(&json!("--read-only")));
+    assert!(args.contains(&json!("Claude Code")));
+    assert!(!marker.exists());
+}
+
 #[test]
 fn agents_ask_the_map_about_the_code() {
     if common::reader().is_none() {

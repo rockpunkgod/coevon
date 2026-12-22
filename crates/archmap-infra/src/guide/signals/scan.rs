@@ -7,6 +7,8 @@ use tree_sitter::{Node, Parser};
 pub(super) struct File {
     pub blocks: Vec<Block>,
     pub incomplete: bool,
+    /// Constants whose text holds the query, by name. The code that uses one is where the message comes from.
+    pub carriers: BTreeSet<String>,
 }
 #[derive(Default)]
 pub(super) struct Block {
@@ -18,6 +20,9 @@ pub(super) struct Block {
     // A qualified self/this call must stay within the declaring type.
     pub calls: BTreeSet<(String, usize, bool)>,
     pub hits: BTreeSet<usize>,
+    /// Messages that would read like the query once their placeholders are filled in: how much of the text is fixed,
+    /// and the line. Only used when nothing holds the query as it is written.
+    pub near: BTreeSet<(usize, usize)>,
     pub test: bool,
     resources: BTreeMap<String, Resource>,
 }
@@ -126,6 +131,106 @@ static PARAM: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
+
+// `{name}`, `{}`, `${name}`, `#{name}`, `%s` and `%-5.2f`: what a message leaves open.
+static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"[$#]?\{[^{}]*\}|%\(\w+\)[a-z]|%[-+ #0]*\d*(?:\.\d+)?(?:l{0,2}|h|z)[a-zA-Z]")
+        .unwrap()
+});
+
+/// How many characters of a message's fixed text are in `query`, all of them and in order; `None` when it does not
+/// read like the message. A short message, or a single word, says too little to be recognised by.
+fn reads_like(raw: &str, query: &str) -> Option<usize> {
+    if raw.len() > 1024 {
+        return None;
+    }
+    let quote = raw.find(['"', '\'', '`'])?;
+    let text = raw[quote..]
+        .trim_matches(['"', '\'', '`', '#'])
+        .to_lowercase();
+    let mut rest = query;
+    let mut fixed = 0;
+    let mut words = 0;
+    for part in PLACEHOLDER.split(&text) {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let at = rest.find(part)?;
+        rest = &rest[at + part.len()..];
+        fixed += part.chars().filter(|c| c.is_alphanumeric()).count();
+        words += part
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.chars().count() > 1)
+            .count();
+    }
+    // Two CJK characters say about as much as a word.
+    let dense = text
+        .chars()
+        .any(|c| matches!(c, '\u{3040}'..='\u{9fff}' | '\u{ac00}'..='\u{d7af}'));
+    let enough = if dense {
+        fixed >= 4
+    } else {
+        fixed >= 9 && words >= 2
+    };
+    enough.then_some(fixed)
+}
+
+/// The constant a text is the value of: `const X: &str = "…"`, `X = "…"` at the top of a file or class, `#define X "…"`.
+fn carrier<'a>(n: Node, src: &'a str) -> Option<&'a str> {
+    for p in std::iter::successors(n.parent(), |p| p.parent()).take(8) {
+        let field = match p.kind() {
+            "const_item" | "static_item" | "variable_declarator" => "name",
+            "assignment" => "left",
+            "init_declarator" => "declarator",
+            // Text handed to a call is used where it stands, and a table of texts is used for any of them.
+            "call"
+            | "call_expression"
+            | "invocation_expression"
+            | "macro_invocation"
+            | "arrow_function"
+            | "function_expression"
+            | "block"
+            | "statement_block" => return None,
+            _ => continue,
+        };
+        let declared = p
+            .child_by_field_name(field)
+            .or_else(|| (p.kind() == "variable_declarator").then(|| p.named_child(0))?)?;
+        let name = src
+            .get(declared.byte_range())?
+            .trim_start_matches('*')
+            .split('[')
+            .next()?
+            .trim();
+        return (name.len() >= 3 && name.len() <= 128 && identifier(name)).then_some(name);
+    }
+    None
+}
+
+/// The lines of a file that use one of `names`, apart from where they are declared or imported.
+pub(super) fn uses(src: &str, ext: &str, names: &BTreeSet<String>) -> Option<Vec<usize>> {
+    if !names.iter().any(|name| src.contains(name.as_str())) {
+        return None;
+    }
+    let mut parser = Parser::new();
+    parser.set_language(&language(ext)?).ok()?;
+    let tree = parser.parse(src, None)?;
+    let mut lines = Vec::new();
+    let mut todo = vec![tree.root_node()];
+    let mut visited = 0;
+    while let Some(n) = todo.pop() {
+        visited += 1;
+        if visited > 150000 || lines.len() >= 64 {
+            break;
+        }
+        if n.kind().ends_with("identifier") && names.contains(&src[n.byte_range()]) {
+            lines.push(n.start_position().row + 1);
+        }
+        todo.extend(n.named_children(&mut n.walk()));
+    }
+    Some(lines)
+}
 
 impl Block {
     pub fn add(&mut self, kind: &'static str, key: &str, line: usize) {
@@ -365,6 +470,10 @@ impl Block {
                     })
                 {
                     self.hits.insert(line);
+                } else if !query.is_empty() && !query.starts_with('/') {
+                    if let Some(fixed) = reads_like(raw, query) {
+                        self.near.insert((fixed, line));
+                    }
                 }
                 if raw.len() <= 16384 && STATEMENT.is_match(raw) {
                     for c in SQL.captures_iter(raw).take(32) {
@@ -523,6 +632,7 @@ pub(super) fn parse(file: &str, src: &str, ext: &str, query: &str) -> Option<Fil
             ..Default::default()
         }],
         incomplete: root.has_error(),
+        ..Default::default()
     };
     let mut types = vec![BTreeMap::new()];
     let mut todo = vec![(root, 0)];
@@ -594,7 +704,26 @@ pub(super) fn parse(file: &str, src: &str, ext: &str, query: &str) -> Option<Fil
         {
             continue;
         }
+        let found = result.blocks[owner].hits.len();
         result.blocks[owner].inspect(n, src, query, &types[owner]);
+        // A macro's text is not parsed further.
+        if n.kind() == "preproc_def" && !query.is_empty() && !query.starts_with('/') {
+            let value = n
+                .child_by_field_name("value")
+                .map_or(0..0, |v| v.byte_range());
+            let name = n
+                .child_by_field_name("name")
+                .map_or(0..0, |v| v.byte_range());
+            if src[value].to_lowercase().contains(query) {
+                result.blocks[owner].hits.insert(n.start_position().row + 1);
+                result.carriers.insert(src[name].to_owned());
+            }
+        }
+        if owner == 0 && result.blocks[owner].hits.len() > found && !query.starts_with('/') {
+            if let Some(name) = carrier(n, src) {
+                result.carriers.insert(name.to_owned());
+            }
+        }
         let start = todo.len();
         todo.extend(n.named_children(&mut n.walk()).map(|c| (c, owner)));
         todo[start..].reverse();

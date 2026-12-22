@@ -25,7 +25,22 @@ impl Host {
     }
 
     fn start_with(root: &Path, extra: &[(&str, &Path)]) -> Self {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_coevon-host"));
+        // Preview CI runs this same contract against the release sidecar from the
+        // verified, unpacked archive. A bad explicit selection must not silently
+        // fall back to Cargo's debug host. This setting is test-only.
+        let binary = std::env::var_os("COEVON_TEST_PACKAGED_HOST").map_or_else(
+            || std::path::PathBuf::from(env!("CARGO_BIN_EXE_coevon-host")),
+            |path| {
+                let path = std::path::PathBuf::from(path);
+                assert!(
+                    path.is_absolute() && path.is_file(),
+                    "COEVON_TEST_PACKAGED_HOST must name an absolute file: {}",
+                    path.display()
+                );
+                path
+            },
+        );
+        let mut command = Command::new(binary);
         // Most of these tests drive the strict workflow, an extension; a test of the core turns it off.
         command
             .env("ARCHMAP_EXTENSIONS", "strict")
@@ -41,7 +56,11 @@ impl Host {
                 // A configured workstation must not mask a missing-reader test.
                 command.env_remove("COEVON_CBM");
             }
-            command.env(key, value);
+            if value.as_os_str().is_empty() {
+                command.env_remove(key); // The way an installed desktop starts it.
+            } else {
+                command.env(key, value);
+            }
         }
         let mut child = command
             .stdin(Stdio::piped())
@@ -138,6 +157,19 @@ fn git(repo: &Path, args: &[&str]) -> String {
     let error = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{error}");
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+/// Host::start_with explicitly sets ARCHMAP_DESKTOP_STATE in the child,
+/// so the fixture's maps live beside that settings file, not in the test
+/// process's own default platform map directory.
+fn fixture_kept_map(root: &Path, repo: &Path) -> std::path::PathBuf {
+    use sha2::{Digest, Sha256};
+    let repo = dunce(repo);
+    let name = repo.file_name().unwrap().to_str().unwrap();
+    let hash = format!("{:x}", Sha256::digest(repo.to_str().unwrap().as_bytes()));
+    root.join("state/maps")
+        .join(format!("{name}-{}", &hash[..8]))
+        .join("arch-map.json")
 }
 
 fn project(root: &Path) -> std::path::PathBuf {
@@ -500,8 +532,11 @@ fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
     // Freezing without a passed check is refused, as is confirming an outdated review.
     let revision = review["revision"].clone();
     assert!(review.get("limits").is_none());
-    host.call("setLimits", json!({"actions":40,"minutes":30}))
-        .unwrap();
+    host.call(
+        "setLimits",
+        json!({"actions":40,"minutes":30,"revision":revision}),
+    )
+    .unwrap();
     assert_eq!(
         host.state["review"]["limits"],
         json!({"actions":40,"minutes":30})
@@ -511,6 +546,14 @@ fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
             .unwrap_err()
             .contains("变化")
     );
+    let limited = host.state["review"].clone();
+    assert!(
+        host.call("setLimits", json!({"revision":revision}))
+            .unwrap_err()
+            .contains("变化"),
+        "a delayed clear must not replace the limits that are now displayed"
+    );
+    assert_eq!(host.state["review"], limited);
     assert!(host.call("setLimits", json!({"actions":0})).is_err());
     assert!(
         host.call("setLimits", json!({"minutes":-1}))
@@ -538,10 +581,54 @@ fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
         .unwrap_err();
     assert!(stale.contains("变化"), "{stale}");
 
+    // An editor cannot change role, scope, dependency or required tests from a stale review.
+    let before_edit = host.state["review"].clone();
+    let file = before_edit["roles"][0]["files"][0]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for (method, params) in [
+        (
+            "setRole",
+            json!({"role": role, "field":"provider", "value":"claude", "revision": revision}),
+        ),
+        (
+            "setScope",
+            json!({"role": role, "file":file, "on":false, "revision": revision}),
+        ),
+        (
+            "setDependency",
+            json!({"role": role, "stage":role, "on":true, "revision": revision}),
+        ),
+        (
+            "requireTest",
+            json!({"role": role, "name":"stale-test", "revision": revision}),
+        ),
+    ] {
+        let error = host.call(method, params).unwrap_err();
+        assert!(error.contains("变化"), "{method}: {error}");
+        assert_eq!(host.state["review"], before_edit);
+    }
+    let current = before_edit["revision"].clone();
+    host.call(
+        "setScope",
+        json!({"role": role,"file":file,"on":false,"revision":current}),
+    )
+    .unwrap();
+    assert!(
+        !host.state["review"]["roles"][0]["files"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(file))
+    );
+    assert_ne!(host.state["review"]["revision"], current);
+    assert_eq!(host.state["review"]["passed"], false);
+
     // Choosing an agent that cannot be contained here explains itself at once.
+    let current = host.state["review"]["revision"].clone();
     host.call(
         "setRole",
-        json!({"role": role, "field": "provider", "value": "claude"}),
+        json!({"role": role, "field": "provider", "value": "claude", "revision":current}),
     )
     .unwrap();
     assert!(
@@ -551,10 +638,11 @@ fn window_protocol_keeps_every_decision_bound_to_what_the_user_saw() {
             .iter()
             .any(|limit| limit["tone"] == "danger")
     );
+    let current = host.state["review"]["revision"].clone();
     assert!(
         host.call(
             "setScope",
-            json!({"role": role, "file": "../outside.py", "on": true})
+            json!({"role": role, "file": "../outside.py", "on": true, "revision":current})
         )
         .is_err()
     );
@@ -653,7 +741,7 @@ fn overview_opens_without_a_reader_and_only_resolves_listed_children() {
     git(&repo, &["init", "-q", "-b", "main"]);
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-qm", "tree"]);
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     host.call("createMap", json!({"repo": repo})).unwrap();
     host.until("overview completed", |h| {
         h.state
@@ -733,7 +821,7 @@ fn create_map_opens_an_external_draft_and_keeps_existing_files() {
     let root = dunce(tmp.path());
     let repo = root.join("仓库");
     fs::create_dir(&repo).unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     let params = json!({"repo":repo});
     assert!(
         host.call("createMap", json!({"repo":repo.join("missing")}))
@@ -870,10 +958,8 @@ fn git_subfolder_background_empty_draft_can_be_reopened_and_redrawn() {
     let repo = root.join("repo");
     let source = repo.join("net").join("ipv4");
     fs::create_dir_all(&source).unwrap();
-    let kept =
-        archmap_infra::repo_group::file::kept_map(&source, &root.join("state/workspace.json"))
-            .unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let kept = fixture_kept_map(&root, &source);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     host.call("openProject", json!({"map": first})).unwrap();
     let current = host.state["project"]["map"].clone();
     let reply = host
@@ -912,6 +998,50 @@ fn git_subfolder_background_empty_draft_can_be_reopened_and_redrawn() {
     assert_eq!(git(&repo, &["status", "--porcelain"]), "");
 }
 
+// An installed desktop does not name a settings file. Maps then go to the platform's maps folder, apart from the settings.
+#[cfg(unix)]
+#[test]
+fn a_first_map_is_kept_in_the_platform_folder_when_no_settings_file_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = dunce(tmp.path());
+    project(&root);
+    let repo = root.join("repo");
+    git(&repo, &["rm", "-q", "docs/arch-map.json"]);
+    git(&repo, &["commit", "-qm", "no map"]);
+    let home = root.join("home");
+    fs::create_dir(&home).unwrap();
+    let mut host = Host::start_with(
+        &root,
+        &[
+            ("ARCHMAP_DESKTOP_STATE", Path::new("")),
+            ("HOME", &home),
+            ("XDG_STATE_HOME", &home.join("state")),
+            ("XDG_DATA_HOME", &home.join("share")),
+            ("XDG_CACHE_HOME", &home.join("cache")),
+            ("COEVON_CBM", &root.join("missing-reader")),
+        ],
+    );
+    host.call("createMap", json!({"repo":repo, "aside":true}))
+        .unwrap();
+    host.until("empty draft saved", |h| {
+        h.state["creating"]["state"] == "empty"
+    });
+    let map = dunce(Path::new(host.state["creating"]["map"].as_str().unwrap()));
+    assert!(map.starts_with(&home) && map.is_file(), "{}", map.display());
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}
+
+// On Unix, present-but-not-executable is unavailable, not an integrity failure.
+// Keep the deliberately corrupt fixture executable so the real pin check rejects it.
+fn write_damaged_reader(path: &Path) {
+    fs::write(path, b"damaged component").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+}
+
 #[test]
 fn background_picked_empty_leaves_the_file_and_current_project_alone() {
     let tmp = tempfile::tempdir().unwrap();
@@ -919,12 +1049,11 @@ fn background_picked_empty_leaves_the_file_and_current_project_alone() {
     let first = project(&root);
     let repo = root.join("controller");
     fs::create_dir(&repo).unwrap();
-    let kept = archmap_infra::repo_group::file::kept_map(&repo, &root.join("state/workspace.json"))
-        .unwrap();
+    let kept = fixture_kept_map(&root, &repo);
     fs::create_dir_all(kept.parent().unwrap()).unwrap();
     let original = br#"{"schema":2, "project":"Controller", "stages":[]}"#;
     fs::write(&kept, original).unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     host.call("openProject", json!({"map": first})).unwrap();
     let current = host.state["project"]["map"].clone();
     host.call("createMap", json!({"repo":repo, "aside":true}))
@@ -944,8 +1073,8 @@ fn background_picked_empty_leaves_the_file_and_current_project_alone() {
     let original = br#"{"schema":2, "project":"Controller", "root":"src", "stages":[]}"#;
     fs::write(&custom, original).unwrap();
     let reader = root.join("broken-reader");
-    fs::write(&reader, b"damaged component").unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &reader)]);
+    write_damaged_reader(&reader);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &reader)]);
     host.call("openProject", json!({"map":custom,"repo":repo}))
         .unwrap();
     let request = host.call("draftFromCode", json!({"aside":true})).unwrap();
@@ -971,7 +1100,7 @@ fn setting_aside_after_completion_leaves_the_result_unchanged() {
     let root = dunce(tmp.path());
     let repo = root.join("controller");
     fs::create_dir(&repo).unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &root.join("missing-reader"))]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &root.join("missing-reader"))]);
     let request = host.call("createMap", json!({"repo":repo})).unwrap();
     host.until("foreground completion", |h| {
         h.state["creating"]["state"] == "empty"
@@ -988,16 +1117,15 @@ fn setting_aside_after_completion_leaves_the_result_unchanged() {
 
 #[test]
 fn picking_a_project_reuses_its_map_and_failed_reads_keep_the_current_project() {
-    use archmap_infra::repo_group::file::kept_map;
     let tmp = tempfile::tempdir().unwrap();
     let root = dunce(tmp.path());
     let first = project(&root);
     let repo = root.join("controller");
     fs::create_dir(&repo).unwrap();
-    let kept = kept_map(&repo, &root.join("state/workspace.json")).unwrap();
+    let kept = fixture_kept_map(&root, &repo);
     let reader = root.join("broken-reader");
-    fs::write(&reader, b"damaged component").unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &reader)]);
+    write_damaged_reader(&reader);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &reader)]);
     host.call("openProject", json!({"map":first})).unwrap();
     let original = host.state["project"]["map"].clone();
     let params = json!({"repo":repo});
@@ -1249,6 +1377,218 @@ fn usage_and_limit_decision_survive_log_paging_restart_and_retry() {
 }
 
 #[test]
+fn recover_and_rework_keep_other_worktrees_and_refuse_the_previous_round() {
+    use archmap_infra::{map_edit, worktree::Worktree};
+    use archmap_runtime::{
+        Delivery,
+        journal::{Event, Journal, Source},
+        run_host::TaskHost,
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let tasks = root.join("tasks");
+    let target = git(&repo, &["rev-parse", "HEAD"]);
+    let original_map = fs::read(&map).unwrap();
+    fs::create_dir(&tasks).unwrap();
+    let seed = |step: &str, symbol: &str, returned: bool| {
+        let file = format!("src/{symbol}.py");
+        let work = Worktree::create(&repo, &map, &tasks).unwrap();
+        let folder = work.repo.parent().unwrap();
+        let id = folder.file_name().unwrap().to_str().unwrap().to_owned();
+        let task = TaskHost::initialize(
+            work.clone(),
+            serde_json::from_value(json!({"task":id,"map_revision":map_edit::revision(&map,&original_map).unwrap(),
+                "base":work.base,"branch":work.target,"assignments":{"build":{"role":"backend","provider":"codex",
+                    "model":"offline-fixture","effort":"","steps":[step],"files":[file],"depends_on":[],
+                    "reviewer":"audit","required_tests":[]}}})).unwrap(),
+            serde_json::from_value(json!({"build":{"prompt":"Offline lifecycle fixture",
+                "reviewer":{"provider":"manual","model":"","effort":""}}})).unwrap(),
+        ).unwrap();
+        fs::write(
+            work.repo.join(&file),
+            format!("def {symbol}():\n    return 2\n"),
+        )
+        .unwrap();
+        let mut journal = Journal::open(&folder.join("v31.sqlite")).unwrap();
+        let (seq, mut state) = journal.load(&id).unwrap().unwrap();
+        state.start("build").unwrap();
+        if returned {
+            state
+                .deliver(
+                    "build",
+                    Delivery {
+                        diff: None,
+                        scope_hash: None,
+                        content: work.snapshot().unwrap(),
+                        files: [file].into_iter().collect(),
+                        note: "Synthetic delivery for independent review".into(),
+                    },
+                )
+                .unwrap();
+        }
+        journal
+            .save(
+                seq,
+                &state,
+                &Event {
+                    stage_id: "build".into(),
+                    role_id: "backend".into(),
+                    agent: "fixture".into(),
+                    steps: vec![step.into()],
+                    source: Source::Manual,
+                    kind: if returned {
+                        "fixture_delivered"
+                    } else {
+                        "fixture_started"
+                    }
+                    .into(),
+                    payload: Value::Null,
+                },
+            )
+            .unwrap();
+        drop(journal);
+        if returned {
+            task.manual_review(
+                "build",
+                &task.review_snapshot().unwrap(),
+                "Synthetic return",
+                false,
+                &[],
+            )
+            .unwrap();
+        }
+        (work, id)
+    };
+    let (returned, returned_id) = seed("A2", "b", true);
+    let (orphan, orphan_id) = seed("A1", "a", false);
+    let inspect = |work: &Worktree, id: &str| {
+        let journal = work.repo.parent().unwrap().join("v31.sqlite");
+        (
+            Journal::open_readonly(&journal)
+                .unwrap()
+                .load(id)
+                .unwrap()
+                .unwrap()
+                .0,
+            git(&work.repo, &["rev-parse", "HEAD"]),
+            work.snapshot().unwrap(),
+        )
+    };
+    let returned_before = inspect(&returned, &returned_id);
+    let orphan_before = inspect(&orphan, &orphan_id);
+    let action = |h: &mut Host, task: &str, attempt: u64, run: Value| {
+        h.call(
+            "runTask",
+            json!({"seen":{"task":task,"attempt":attempt},"run":run}),
+        )
+    };
+    let recover = json!({"action":"recover"});
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map":map})).unwrap();
+    host.call("openTask", json!({"id":orphan_id})).unwrap();
+    assert_eq!(host.state["task"]["next"], "recover");
+    assert!(host.state["task"]["running"].is_null());
+    assert!(action(&mut host, &returned_id, 1, recover.clone()).is_err());
+
+    // Simulate a different *live* process, without starting any provider. Its
+    // open descriptor owns the real writer lease until the test releases it.
+    let lease = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(orphan.repo.parent().unwrap().join("v31-writer.lock"))
+        .unwrap();
+    lease.try_lock().unwrap();
+    let notices = host.events.len();
+    action(&mut host, &orphan_id, 1, recover.clone()).unwrap();
+    host.until(
+        "recovery refused while another process owns the lease",
+        |h| {
+            h.events[notices..].iter().any(|event| {
+                event["event"] == "message"
+                    && event["text"]
+                        .as_str()
+                        .is_some_and(|text| text.contains("Task worktree is leased"))
+            })
+        },
+    );
+    assert_eq!(host.state["task"]["next"], "recover");
+    assert_eq!(inspect(&orphan, &orphan_id), orphan_before);
+    lease.unlock().unwrap();
+
+    action(&mut host, &orphan_id, 1, recover.clone()).unwrap();
+    host.until("orphan is stopped without advancing the round", |h| {
+        h.state["task"]["next"] == "rework" && h.state["task"]["running"].is_null()
+    });
+    assert_eq!(host.state["task"]["attempt"], 1);
+    let orphan_recovered = inspect(&orphan, &orphan_id);
+    assert!(
+        orphan_recovered.0 > orphan_before.0,
+        "recovery must be journaled"
+    );
+    assert_eq!(orphan_recovered.1, orphan_before.1);
+    assert_eq!(orphan_recovered.2, orphan_before.2);
+    assert_eq!(inspect(&returned, &returned_id), returned_before);
+
+    host.call("openTask", json!({"id":returned_id})).unwrap();
+    assert_eq!(host.state["task"]["next"], "rework");
+    host.call("taskDiff", json!({})).unwrap();
+    let old_stamp = host.state["task"]["stamp"].clone();
+    assert!(old_stamp.is_string());
+    #[cfg(not(windows))]
+    let old_proof = host.state["task"]["acceptance"]["proof"].clone();
+    let retry = json!({"action":"retry","reason":"Rework independently returned delivery"});
+    assert!(action(&mut host, &orphan_id, 1, retry.clone()).is_err());
+    assert!(action(&mut host, &returned_id, 2, retry.clone()).is_err());
+    action(&mut host, &returned_id, 1, retry).unwrap();
+    host.until("new round waiting for fresh delivery", |h| {
+        h.state["task"]["attempt"] == 2
+            && h.state["task"]["next"] == "start"
+            && h.state["task"]["running"].is_null()
+    });
+    assert!(action(&mut host, &returned_id, 1, json!({
+        "action":"manual","stage":"build","reason":"obsolete review","stamp":old_stamp,"passed":true
+    })).is_err());
+
+    // A reworked task can contain the exact same bytes; that is not permission
+    // to use evidence from the previous journal revision.
+    #[cfg(not(windows))]
+    {
+        host.call("taskDiff", json!({})).unwrap();
+        let current = &host.state["task"]["acceptance"]["proof"];
+        assert_eq!(current["snapshot"], old_proof["snapshot"]);
+        assert_ne!(current["revision"], old_proof["revision"]);
+        assert!(
+            action(
+                &mut host,
+                &returned_id,
+                2,
+                json!({
+                    "action":"accept","proof":old_proof,"prepare":true
+                })
+            )
+            .is_err()
+        );
+    }
+    let returned_state = TaskHost::open(returned.repo.parent().unwrap())
+        .unwrap()
+        .state()
+        .unwrap();
+    assert!(returned_state.reviews().is_empty() && returned_state.receipt().is_none());
+    assert!(host.state["task"]["merge"].is_null());
+    let returned_reworked = inspect(&returned, &returned_id);
+    assert_eq!(returned_reworked.1, returned_before.1);
+    assert_eq!(returned_reworked.2, returned_before.2);
+    assert_eq!(inspect(&orphan, &orphan_id), orphan_recovered);
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), target);
+    assert_eq!(fs::read(&map).unwrap(), original_map);
+}
+
+#[test]
 fn task_cards_and_step_rows_follow_the_open_project_and_incremental_updates() {
     use archmap_runtime::{
         Coordinator,
@@ -1390,6 +1730,182 @@ fn task_cards_and_step_rows_follow_the_open_project_and_incremental_updates() {
     assert_eq!(host.state["decisions"], json!({"items":[]}));
 }
 
+#[cfg(not(windows))]
+#[test]
+fn native_task_diff_rechecks_the_same_attempt_without_mixing_snapshots_or_revisions() {
+    use archmap_infra::{map_edit, worktree::Worktree};
+    use archmap_runtime::{
+        Delivery,
+        journal::{Event, Journal, Source},
+        run_host::TaskHost,
+    };
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let tasks = root.join("tasks");
+    fs::create_dir(&tasks).unwrap();
+    let work = Worktree::create(&repo, &map, &tasks).unwrap();
+    let folder = work.repo.parent().unwrap();
+    let id = folder.file_name().unwrap().to_str().unwrap();
+    let revision = map_edit::revision(&map, &fs::read(&map).unwrap()).unwrap();
+    let task = TaskHost::initialize(
+        work.clone(),
+        serde_json::from_value(json!({
+            "task": id, "map_revision": revision, "base": work.base, "branch": work.target,
+            "assignments": {"build": {"role": "backend", "reviewer": "design", "provider": "codex",
+                "model": "offline", "effort": "", "steps": ["A1"], "files": ["src/a.py"],
+                "depends_on": [], "required_tests": []}}
+        }))
+        .unwrap(),
+        serde_json::from_value(json!({
+            "build": {"prompt": "Offline fixture", "reviewer": {"provider": "manual", "model": "", "effort": ""},
+                "acceptance": [{"key": "1", "text": "The change is verified"}]}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let file = work.repo.join("src/a.py");
+    let original = fs::read(repo.join("src/a.py")).unwrap();
+    let reviewed_bytes = b"def a():\n    return 2\n";
+    let edited_bytes = b"def a():\n    return 3\n";
+    fs::write(&file, reviewed_bytes).unwrap();
+    let reviewed = task.review_snapshot().unwrap();
+    let journal_path = folder.join("v31.sqlite");
+    let mut journal = Journal::open(&journal_path).unwrap();
+    let (seq, mut state) = journal.load(id).unwrap().unwrap();
+    state.start("build").unwrap();
+    state
+        .deliver(
+            "build",
+            Delivery {
+                diff: None,
+                scope_hash: None,
+                content: reviewed.clone(),
+                files: ["src/a.py".into()].into(),
+                note: "Synthetic offline delivery".into(),
+            },
+        )
+        .unwrap();
+    journal
+        .save(
+            seq,
+            &state,
+            &Event {
+                stage_id: "build".into(),
+                role_id: "backend".into(),
+                agent: "fixture".into(),
+                steps: vec!["A1".into()],
+                source: Source::Runner,
+                kind: "delivered".into(),
+                payload: Value::Null,
+            },
+        )
+        .unwrap();
+    drop(journal);
+    let record = |verdict, passed| {
+        task.manual_review_items(
+            "build",
+            &reviewed,
+            "Offline fixture review",
+            passed,
+            &[],
+            &serde_json::from_value::<Vec<_>>(json!([
+                {"key": "1", "verdict": verdict, "reason": "Offline review evidence"}
+            ]))
+            .unwrap(),
+        )
+        .unwrap();
+    };
+    let state_revision = || {
+        let (seq, state) = Journal::open_readonly(&journal_path)
+            .unwrap()
+            .load(id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state.attempt(), 1);
+        assert!(state.receipt().is_none());
+        seq
+    };
+    record("passed", true);
+    let initial_revision = state_revision();
+    let target = git(&repo, &["rev-parse", "HEAD"]);
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map": map})).unwrap();
+    host.call("openTask", json!({"id": id})).unwrap();
+    let report = |host: &Host, status: &str| {
+        host.state["task"]["redlines"]["state"] == "ready"
+            && host.state["task"]["acceptance"]["evidenceState"] == "ready"
+            && host.state["task"]["acceptance"]["rows"][0]["status"] == status
+    };
+    let pending = |host: &Host, state: &str| {
+        let acceptance = &host.state["task"]["acceptance"];
+        assert_eq!(acceptance["evidenceState"], state);
+        assert_eq!(acceptance["rows"][0]["status"], "open");
+        assert_eq!(acceptance["rows"][0]["stages"], json!([]));
+    };
+    host.until("initial review matches the candidate", |h| {
+        report(h, "passed")
+    });
+    // The initial redline pass can predate this window's very first diff.
+    assert!(host.state["task"]["stamp"].is_null());
+
+    fs::write(&file, edited_bytes).unwrap();
+    let edited = task.review_snapshot().unwrap();
+    assert_ne!(edited, reviewed);
+    assert_eq!(host.call("taskDiff", json!({})).unwrap(), Value::Null);
+    assert_eq!(host.state["task"]["id"], id);
+    assert_eq!(host.state["task"]["attempt"], 1);
+    assert_eq!(host.state["task"]["stamp"], edited);
+    assert!(
+        host.state["task"]["changes"]["diff"]
+            .as_str()
+            .is_some_and(|diff| diff.contains("+    return 3"))
+    );
+    pending(&host, "checking");
+    assert_eq!(
+        host.state["task"]["acceptance"]["proof"]["snapshot"],
+        edited
+    );
+    host.until("same round, stale review", |h| report(h, "open"));
+    let redlines = host.state["task"]["redlines"]["rows"].as_array().unwrap();
+    assert!(redlines.iter().any(|row| row["result"] == "stale"));
+    assert_eq!(fs::read(&file).unwrap(), edited_bytes.as_slice());
+    assert_eq!(state_revision(), initial_revision);
+
+    fs::write(&file, reviewed_bytes).unwrap();
+    host.call("taskDiff", json!({})).unwrap();
+    host.until(
+        "review applies again after restoring the exact bytes",
+        |h| report(h, "passed"),
+    );
+    assert_eq!(host.state["task"]["stamp"], reviewed);
+    let proof = host.state["task"]["acceptance"]["proof"].clone();
+
+    // A second writer can record a different verdict without changing the bytes
+    // or the round. Do not combine the new checks with this window's old rows.
+    record("failed", false);
+    let new_revision = state_revision();
+    assert!(new_revision > initial_revision);
+    host.call("taskDiff", json!({})).unwrap();
+    pending(&host, "checking");
+    host.until("journal/version mismatch is not a ready report", |h| {
+        h.state["task"]["redlines"]["state"] == "error"
+    });
+    pending(&host, "error");
+    assert_eq!(host.state["task"]["acceptance"]["proof"], proof);
+    host.call("openTask", json!({"id": id})).unwrap();
+    host.until("same round with refreshed journal", |h| report(h, "failed"));
+    assert_eq!(host.state["task"]["attempt"], 1);
+    assert!(host.state["task"]["running"].is_null());
+    assert!(host.state["task"]["merge"].is_null());
+    assert_eq!(state_revision(), new_revision);
+    assert_eq!(fs::read(&file).unwrap(), reviewed_bytes.as_slice());
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), target);
+    assert_eq!(fs::read(repo.join("src/a.py")).unwrap(), original);
+}
+
 #[test]
 fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
     use archmap_infra::{map_edit, worktree::Worktree};
@@ -1492,6 +2008,31 @@ fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
     );
     host.call("taskDiff", json!({})).unwrap();
     let stamp = host.state["task"]["stamp"].clone();
+    let before_review = git(&repo, &["rev-parse", "HEAD"]);
+    let wrong_round = json!({"task":id,"attempt":2});
+    for (binding, snapshot) in [(&seen, json!("stale-stamp")), (&wrong_round, stamp.clone())] {
+        assert!(host.call("runTask", json!({"seen":binding,"run":{
+            "action":"manual","stage":"backend","reason":"Wrong review","passed":true,"stamp":snapshot,
+            "items":[{"key":"1","verdict":"passed","reason":"Wrong evidence"}]
+        }})).is_err());
+    }
+    assert!(
+        host.call(
+            "stopTask",
+            json!({"task":id,"seen":{
+                "attempt":2,"stage":"backend","startedAt":0
+            }})
+        )
+        .is_err()
+    );
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), before_review);
+    assert!(host.state["task"]["running"].is_null());
+    assert!(
+        host.state["task"]["acceptance"]["rows"][0]["stages"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     assert!(
         host.call("exportTaskDiff", json!({"seen":{"task":id,"attempt":2}}))
             .is_err()
@@ -1510,20 +2051,123 @@ fn window_compares_same_file_steps_and_signs_with_a_manual_reason() {
         json!([{"stage":"backend","role":"后端",
         "verdict":"unverifiable","reason":"需现场确认"}])
     );
+    let accept = |host: &mut Host, proof: Value| {
+        host.call(
+            "runTask",
+            json!({"seen":seen,"run":{"action":"accept","prepare":true,
+              "waivers":[{"key":"1","reason":"已现场复核"}],"proof":proof}}),
+        )
+    };
+    #[cfg(not(windows))]
+    let proof = {
+        // A final confirmation must have seen the current diff, not merely the
+        // same task and round. Use the real host-facing request both times.
+        assert!(accept(&mut host, Value::Null).is_err());
+        host.call("taskDiff", json!({})).unwrap();
+        let old = host.state["task"]["acceptance"]["proof"].clone();
+        assert!(old["revision"].is_string());
+        assert_eq!(old["snapshot"], host.state["task"]["stamp"]);
+        assert!(old["snapshot"].is_string());
+        assert!(
+            accept(
+                &mut host,
+                json!({"revision":old["revision"],"snapshot":"not-the-reviewed-tree"})
+            )
+            .is_err()
+        );
+
+        let refusal = |host: &mut Host| {
+            let events_before = host.events.len();
+            // The cached dialog still matches what this window last saw. The
+            // worker must refuse the obsolete proof after opening the task.
+            accept(host, old.clone()).unwrap();
+            host.until("obsolete acceptance proof refused", |h| {
+                h.events[events_before..].iter().any(|event| {
+                    event["event"] == "message"
+                        && event["text"].as_str().is_some_and(|s| s.contains("proof"))
+                })
+            });
+            assert_eq!(host.state["task"]["receipt"], false);
+            assert!(host.state["task"]["merge"].is_null());
+            assert_eq!(git(&repo, &["rev-parse", "HEAD"]), before_review);
+        };
+
+        // External Git change without a new journal entry.
+        fs::write(work.repo.join("src/a.py"), both(2, 3)).unwrap();
+        refusal(&mut host);
+        fs::write(work.repo.join("src/a.py"), both(2, 2)).unwrap();
+        host.call("taskDiff", json!({})).unwrap();
+        assert_eq!(host.state["task"]["acceptance"]["proof"], old);
+
+        // Independent host re-review, same attempt and byte-identical tree.
+        h.manual_review_items(
+            "backend",
+            old["snapshot"].as_str().unwrap(),
+            "从另一窗口重新核对",
+            true,
+            &[],
+            &serde_json::from_value::<Vec<_>>(json!([
+                {"key":"1","verdict":"unverifiable","reason":"另一窗口更新核对依据"}
+            ]))
+            .unwrap(),
+        )
+        .unwrap();
+        refusal(&mut host);
+        host.call("taskDiff", json!({})).unwrap();
+        let current = host.state["task"]["acceptance"]["proof"].clone();
+        assert_eq!(current["snapshot"], old["snapshot"]);
+        assert_ne!(current["revision"], old["revision"]);
+        current
+    };
+    #[cfg(windows)]
+    let proof = Value::Null;
     // One request verifies the receipt and prepares the merge form, so the second step never meets the first still running.
-    host.call("runTask",json!({"seen":seen,"run":{"action":"accept","prepare":true,"waivers":[{"key":"1","reason":"已现场复核"}]}})).unwrap();
+    accept(&mut host, proof).unwrap();
     host.until("waived, accepted and the merge form ready", |h| {
-        h.state["task"]["receipt"] == true && h.state["task"]["merge"].is_object()
+        h.state["task"]["receipt"] == true
+            && h.state["task"]["merge"].is_object()
+            && h.state["task"]["acceptance"]["rows"][0]["status"] == "waived"
     });
     assert_eq!(
         host.state["task"]["acceptance"]["rows"][0]["status"],
         "waived"
     );
-    // Closing the form and asking again prepares it on its own.
+    // Discarded, stale-snapshot, stale-round and empty-message requests cannot write.
+    let before = git(&repo, &["rev-parse", "HEAD"]);
+    let original_source = fs::read(repo.join("src/a.py")).unwrap();
+    let original_map = fs::read(&map).unwrap();
+    let discarded = host.state["task"]["merge"]["snapshot"].clone();
+    let refuse = |host: &mut Host, selected: &Value, snapshot: Value, message: &str| {
+        assert!(
+            host.call(
+                "runTask",
+                json!({"seen":selected,"run":{"action":"merge","snapshot":snapshot,
+                "message":message,"external":false}}),
+            )
+            .is_err()
+        );
+        assert_eq!(git(&repo, &["rev-parse", "HEAD"]), before);
+        assert_eq!(fs::read(repo.join("src/a.py")).unwrap(), original_source);
+        assert_eq!(fs::read(&map).unwrap(), original_map);
+    };
+    refuse(&mut host, &seen, discarded.clone(), "   ");
+    refuse(
+        &mut host,
+        &seen,
+        json!("not-the-reviewed-snapshot"),
+        "Reviewed",
+    );
+    refuse(
+        &mut host,
+        &json!({"task":id,"attempt":2}),
+        discarded.clone(),
+        "Wrong round",
+    );
     host.call("cancelMerge", json!({})).unwrap();
     host.until("merge form closed", |h| {
         h.state["task"].get("merge").is_none_or(|m| m.is_null())
     });
+    refuse(&mut host, &seen, discarded, "Discarded snapshot");
     host.call(
         "runTask",
         json!({"seen":seen,"run":{"action":"prepareMerge"}}),
@@ -1749,7 +2393,7 @@ fn going_below_the_map_names_the_path_and_says_plainly_when_code_cannot_be_read(
     let map = project(temp.path());
     // No code engine here, so reading the code fails; the path is still named and nothing else breaks.
     let missing = temp.path().join("no-engine.exe");
-    let mut host = Host::start_with(temp.path(), &[("ARCHMAP_CBM", &missing)]);
+    let mut host = Host::start_with(temp.path(), &[("COEVON_CBM", &missing)]);
     host.call("openProject", json!({"map": map})).unwrap();
     assert_eq!(host.state["drill"], Value::Null);
     // In light mode the changes page says so too, instead of waiting for code that cannot be read.
@@ -1786,8 +2430,9 @@ fn going_below_the_map_names_the_path_and_says_plainly_when_code_cannot_be_read(
 /// The code engine that ships with the program, when this machine has it: the one the build verified, or ARCHMAP_CBM.
 /// With `COEVON_REQUIRE_CBM=1` a missing engine fails the test instead of skipping it, so a broken lookup can't pass.
 fn engine() -> Option<std::path::PathBuf> {
-    let found = std::env::var_os("COEVON_CBM").filter(|p|!p.is_empty())
-        .or_else(|| std::env::var_os("ARCHMAP_CBM"))
+    let found = std::env::var_os("COEVON_CBM")
+        .filter(|p| !p.is_empty())
+        .or_else(|| std::env::var_os("ARCHMAP_CBM").filter(|p| !p.is_empty()))
         .map(Into::into)
         .or_else(|| {
             Some(
@@ -1817,7 +2462,7 @@ fn git_subfolder_first_map_reuses_the_scoped_index_and_keeps_its_own_map() {
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-qm", "network"]);
 
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     let reply = host.call("createMap", json!({"repo":source})).unwrap();
     assert_eq!(reply, json!({"asked":1, "repo":repo}));
     host.until("subfolder draft", |h| {
@@ -1872,7 +2517,7 @@ fn an_english_first_map_is_reviewed_in_its_original_language() {
     let repo = root.join("shop");
     fs::create_dir(&repo).unwrap();
     fs::write(repo.join("app.py"), "def main():\n    return 1\n").unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("setLanguage", json!({"code": "en"})).unwrap();
     host.call("createMap", json!({"repo": repo})).unwrap();
     host.call("setLanguage", json!({"code": "zh-CN"})).unwrap();
@@ -1950,7 +2595,7 @@ fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_ha
     git(&["init", "-q"]);
     git(&["add", "-A"]);
     git(&["commit", "-qm", "base"]);
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     // Stopping another reading than this one does nothing; stopping this one is confirmed once it has stopped, nothing
     // is saved or opened, and another map can be asked for then.
     host.call("createMap", json!({"repo": repo})).unwrap();
@@ -1987,9 +2632,7 @@ fn a_repository_gets_a_first_map_from_its_code_and_the_person_marks_what_they_ha
     let first = project(&root);
     let other = root.join("other");
     fs::create_dir(&other).unwrap();
-    let kept =
-        archmap_infra::repo_group::file::kept_map(&other, &root.join("state/workspace.json"))
-            .unwrap();
+    let kept = fixture_kept_map(&root, &other);
     fs::create_dir_all(kept.parent().unwrap()).unwrap();
     fs::copy(first, &kept).unwrap();
     let request = host.call("createMap", json!({"repo": repo})).unwrap();
@@ -2088,7 +2731,7 @@ fn background_redraw_clears_only_its_own_todo_and_preserves_draft_bytes() {
     let repo = root.join("board");
     fs::create_dir(&repo).unwrap();
     fs::write(repo.join("app.py"), "def main():\n    return 1\n").unwrap();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("createMap", json!({"repo": repo})).unwrap();
     host.until("foreground draft", |h| {
         h.state["creating"]["state"] != "reading"
@@ -2273,7 +2916,7 @@ fn code_that_changes_while_it_is_read_is_read_again() {
     let root = dunce(temp.path());
     let map = project(&root);
     let repo = root.join("repo");
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("openProject", json!({"map": map})).unwrap();
     // An agent adds a file and keeps changing it while the code is first being read. Reading notices and reads again
     // once it settles; the page never gives up on it.
@@ -2315,7 +2958,7 @@ fn the_core_puts_any_agents_changes_on_the_map_and_the_strict_workflow_is_an_ext
     let none = Path::new("");
     let mut host = Host::start_with(
         &root,
-        &[("ARCHMAP_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
+        &[("COEVON_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
     );
     host.call("openProject", json!({"map": map})).unwrap();
     // The strict workflow is an extension, off until the person turns it on; the code is read at once.
@@ -2388,7 +3031,7 @@ fn the_core_puts_any_agents_changes_on_the_map_and_the_strict_workflow_is_an_ext
     drop(host);
     let mut host = Host::start_with(
         &root,
-        &[("ARCHMAP_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
+        &[("COEVON_CBM", &engine), ("ARCHMAP_EXTENSIONS", none)],
     );
     host.call("openProject", json!({"map": map})).unwrap();
     assert_eq!(host.state["extensions"]["strict"], true);
@@ -2495,7 +3138,7 @@ fn what_a_pull_brought_is_marked_on_the_map_until_the_person_has_seen_it() {
     let root = dunce(temp.path());
     let origin_map = project(&root);
     let origin = origin_map.parent().unwrap().parent().unwrap().to_owned();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     let clones = root.join("clones");
     fs::create_dir_all(&clones).unwrap();
     let name = host
@@ -2646,7 +3289,7 @@ fn a_very_large_repository_can_show_its_map_without_its_code_being_read() {
     let root = dunce(temp.path());
     let map = project(&root);
     let repo = map.parent().unwrap().parent().unwrap().to_owned();
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("addRepos", json!({"folders": [repo]})).unwrap();
     host.call("setMapOnly", json!({"name": "repo", "on": true}))
         .unwrap();
@@ -2815,7 +3458,7 @@ fn a_new_project_takes_a_module_with_what_it_needs_and_lands_when_its_code_is_in
     git(&motor, &["init", "-q", "-b", "main"]);
     git(&motor, &["add", "-A"]);
     git(&motor, &["commit", "-qm", "base"]);
-    let mut host = Host::start_with(&root, &[("ARCHMAP_CBM", &engine)]);
+    let mut host = Host::start_with(&root, &[("COEVON_CBM", &engine)]);
     host.call("addRepos", json!({"folders": [motor]})).unwrap();
 
     // A new project, with the PID step reworked.
@@ -2959,4 +3602,187 @@ fn a_new_project_takes_a_module_with_what_it_needs_and_lands_when_its_code_is_in
     host.call("assemblyUndo", json!({})).unwrap();
     let progress = host.call("assemblyProgress", json!({"map": map})).unwrap();
     assert_eq!(progress["steps"], 1);
+}
+
+#[test]
+fn native_window_keeps_two_real_worktrees_bound_to_the_selected_task() {
+    use archmap_infra::{map_edit, worktree::Worktree};
+    use archmap_runtime::run_host::TaskHost;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = dunce(temp.path());
+    let map = project(&root);
+    let repo = root.join("repo");
+    let tasks = root.join("tasks");
+    fs::create_dir(&tasks).unwrap();
+    let create = |step: &str, path: &str| {
+        let work = Worktree::create(&repo, &map, &tasks).unwrap();
+        let task = work
+            .repo
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        TaskHost::initialize(
+            work.clone(),
+            serde_json::from_value(json!({
+                "task": task,
+                "map_revision": map_edit::revision(&map, &fs::read(&map).unwrap()).unwrap(),
+                "base": work.base, "branch": work.target,
+                "assignments": {"build": {
+                    "role": "backend", "provider": "codex", "model": "offline", "effort": "",
+                    "steps": [step], "files": [path], "depends_on": [],
+                    "reviewer": "audit", "required_tests": [format!("{step}-check")]
+                }}
+            }))
+            .unwrap(),
+            serde_json::from_value(json!({"build": {
+                "prompt": "Do not invoke a provider in this fixture",
+                "reviewer": {"provider": "manual", "model": "", "effort": ""}
+            }}))
+            .unwrap(),
+        )
+        .unwrap();
+        (task, work.repo)
+    };
+    let (first, left) = create("A1", "src/a.py");
+    let (second, right) = create("A2", "src/b.py");
+    assert_ne!(left, right);
+    assert_ne!(first, second);
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    let trees = git(&repo, &["worktree", "list", "--porcelain"]);
+    assert_eq!(
+        trees.lines().filter(|l| l.starts_with("worktree ")).count(),
+        3
+    );
+    // The original fixture is written directly, while Git can check a linked worktree
+    // out with CRLF. Compare each untouched path to its own on-disk bytes.
+    let source_file = repo.join("src/a.py");
+    let right_file = right.join("src/a.py");
+    let source_before = fs::read(&source_file).unwrap();
+    let right_before = fs::read(&right_file).unwrap();
+    let left_file = left.join("src/a.py");
+    let changed = b"def a():\n    return 17\n";
+    assert_ne!(fs::read(&left_file).unwrap(), changed.as_slice());
+    fs::write(&left_file, changed).unwrap();
+    assert_eq!(fs::read(&left_file).unwrap(), changed.as_slice());
+    assert_eq!(fs::read(&right_file).unwrap(), right_before);
+    assert_eq!(fs::read(&source_file).unwrap(), source_before);
+
+    let mut host = Host::start(&root);
+    host.call("openProject", json!({"map": map})).unwrap();
+    let cards = host.state["tasks"]["cards"].as_array().unwrap();
+    assert_eq!(cards.len(), 2);
+    assert!(cards.iter().any(|card| card["id"] == first));
+    assert!(cards.iter().any(|card| card["id"] == second));
+    host.call("openTask", json!({"id": first})).unwrap();
+    assert_eq!(
+        dunce(Path::new(host.state["task"]["path"].as_str().unwrap())),
+        left
+    );
+    host.call("openTask", json!({"id": second})).unwrap();
+    assert_eq!(
+        dunce(Path::new(host.state["task"]["path"].as_str().unwrap())),
+        right
+    );
+    let request = |host: &mut Host, round: u64, stage: &str, action: &str, expected: &str| {
+        host.call(
+            "runTask",
+            json!({"seen":{"task":second,"attempt":round},
+            "run":{"action":action,"stage":stage,"expected":expected}}),
+        )
+    };
+    for (round, stage, action, expected) in [
+        (2, "build", "implement", "start"),
+        (1, "unknown", "implement", "start"),
+        (1, "build", "review", "review"),
+        (1, "build", "implement", "review"),
+        (1, "unknown", "tests", ""),
+    ] {
+        let error = request(&mut host, round, stage, action, expected).unwrap_err();
+        assert_ne!(error, "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED");
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(
+            host.state["task"]["executionBlocked"],
+            "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
+        );
+        assert_eq!(
+            request(&mut host, 1, "build", "implement", "start").unwrap_err(),
+            "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
+        );
+        assert!(host.state["task"]["running"].is_null());
+        assert!(
+            !host.state["task"]["log"]
+                .to_string()
+                .contains("launch_requested")
+        );
+    }
+    request(&mut host, 1, "build", "tests", "").unwrap();
+    host.until("second worktree only", |h| {
+        h.state["task"]["tests"]["build"][0]["name"] == "A2-check"
+    });
+    assert_eq!(host.state["task"]["tests"]["build"][0]["hasCommand"], false);
+    #[cfg(not(windows))]
+    {
+        // An independent window can change a test's configuration without
+        // changing its task ID or attempt. Reopening that same worktree must
+        // not keep displaying the other window's superseded evidence.
+        let mut other = Host::start(&root);
+        other.call("openProject", json!({"map":map})).unwrap();
+        other.call("openTask", json!({"id":second})).unwrap();
+        other
+            .call(
+                "runTask",
+                json!({
+                    "seen":{"task":second,"attempt":1},
+                    "run":{"action":"configureTest","stage":"build","name":"A2-check",
+                           "command":{"program":std::env::current_exe().unwrap(),
+                                      "args":[],"timeout_seconds":60}}
+                }),
+            )
+            .unwrap();
+        other.until("saved test without execution", |h| {
+            h.state["task"]["tests"]["build"][0]["hasCommand"] == true
+        });
+        assert!(other.state["task"]["tests"]["build"][0]["exitCode"].is_null());
+        host.call("openTask", json!({"id":second})).unwrap();
+        assert_eq!(host.state["task"]["attempt"], 1);
+        assert_eq!(host.state["task"]["tests"], json!({}));
+        request(&mut host, 1, "build", "tests", "").unwrap();
+        host.until("same worktree current test configuration", |h| {
+            h.state["task"]["tests"]["build"][0]["hasCommand"] == true
+        });
+        assert!(host.state["task"]["tests"]["build"][0]["exitCode"].is_null());
+        // Git edits do not themselves advance the journal. A refresh must
+        // also discard the old readback in that case.
+        fs::write(right.join("src/b.py"), b"def b():\n    return 42\n").unwrap();
+        host.call("refreshTasks", json!({})).unwrap();
+        assert_eq!(host.state["task"]["tests"], json!({}));
+    }
+    host.call("openTask", json!({"id":first})).unwrap();
+    assert_eq!(host.state["task"]["tests"], json!({}));
+    host.call("openTask", json!({"id":second})).unwrap();
+    // A delayed confirmation from the previous task cannot act on this one.
+    assert!(
+        host.call(
+            "runTask",
+            json!({
+                "seen": {"task": first, "attempt": 1},
+                "run": {"action": "accept", "prepare": true}
+            })
+        )
+        .is_err()
+    );
+    assert_eq!(host.state["task"]["id"], second);
+    assert_eq!(host.state["task"]["receipt"], false);
+    assert_eq!(fs::read(&right_file).unwrap(), right_before);
+    assert_eq!(fs::read(&source_file).unwrap(), source_before);
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(&repo, &["worktree", "list", "--porcelain"]), trees);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
 }

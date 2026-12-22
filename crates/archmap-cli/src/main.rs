@@ -1,8 +1,10 @@
 mod across;
 mod browser;
 mod check;
+mod commits;
 mod connect;
 mod facts;
+mod finish;
 mod guard;
 #[cfg(unix)]
 mod interrupt;
@@ -162,8 +164,18 @@ enum Command {
     Index,
     /// Check structured edits against explicitly selected files (0 allow, 2 deny).
     Guard(guard::Options),
+    /// Refuse a commit that holds files outside the allowed ones. Run by the project's pre-commit hook.
+    #[command(hide = true)]
+    CommitCheck(commits::Options),
+    /// Report on what an AI tool changed. Run by Claude Code and Codex when they have finished.
+    #[command(hide = true)]
+    Finish(finish::Options),
     /// Map a folder and open it in the browser: its stages, steps, functions and calls, from the code (no model)
     Map(oneshot::Request),
+    /// Find where an error, a URL or a stack comes from, and open it on the map. Reads the code only
+    Trace(oneshot::trace::Request),
+    /// Report in plain words what an AI tool or a person changed: what it affects, whether it kept to the allowed files, whether your test passed
+    Report(oneshot::report::Request),
     Team(team::Request),
     #[command(alias = "task")]
     Worktask(task::Request),
@@ -491,6 +503,12 @@ fn run(mut args: Parsed) -> Result<(), String> {
     if let Command::Map(req) = args.command {
         return oneshot::run(req, args.repo.as_deref());
     }
+    if let Command::Trace(req) = args.command {
+        return oneshot::run_trace(req, args.repo.as_deref());
+    }
+    if let Command::Report(req) = args.command {
+        return oneshot::run_report(req, args.repo.as_deref(), args.map.as_deref());
+    }
     if let Command::Team(req) = args.command {
         return team::run(req, args.repo.as_deref().unwrap_or(Path::new(".")));
     }
@@ -503,6 +521,17 @@ fn run(mut args: Parsed) -> Result<(), String> {
             std::process::exit(1)
         }
         return Ok(());
+    }
+    if let Command::CommitCheck(_) = args.command {
+        let repo = args.repo.as_deref().unwrap_or(Path::new("."));
+        if !commits::concerns(repo) {
+            return Ok(());
+        }
+        // Without its map a limit can be neither read nor taken back, and no commit would go through again.
+        if args.map.as_ref().is_some_and(|map| !map.exists()) {
+            eprintln!("{}", archmap_infra::i18n::say("commit-no-map", &[]));
+            return Ok(());
+        }
     }
     if let Command::Init(options) = args.command {
         return setup::run(args.map, args.repo, options);
@@ -625,6 +654,8 @@ fn run(mut args: Parsed) -> Result<(), String> {
             | Command::Slice { .. }
             | Command::Index
             | Command::Guard(_)
+            | Command::CommitCheck(_)
+            | Command::Finish(_)
             | Command::Connect(_) => true,
             Command::McpConfig(request) => request.compact,
             Command::Mcp(server) => server.profile.compact,
@@ -674,6 +705,7 @@ fn run(mut args: Parsed) -> Result<(), String> {
         println!("{}", view.run(op, target, page)?);
         Ok::<(), String>(())
     };
+    let committing = matches!(args.command, Command::CommitCheck(_));
     let result = match args.command {
         Command::Entry { target, page } => {
             return quick(quick::Op::Entry, target.as_deref().unwrap_or(""), page)
@@ -701,7 +733,27 @@ fn run(mut args: Parsed) -> Result<(), String> {
                 options,
             );
         }
+        Command::CommitCheck(commits::Options { activity_root })
+        | Command::Finish(finish::Options { activity_root }) => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            let view = quick::View {
+                ws: &ws,
+                doc: &doc,
+                path: &full,
+                bytes: &bytes,
+                activity_root: activity_root.as_deref(),
+            };
+            if committing {
+                return commits::run(&view);
+            }
+            if let Some(said) = finish::run(&view)? {
+                println!("{}", finish::answer(&said));
+            }
+            return Ok(());
+        }
         Command::Map(_)
+        | Command::Trace(_)
+        | Command::Report(_)
         | Command::Team(_)
         | Command::Worktask(_)
         | Command::InstallApp(_)
@@ -1084,6 +1136,20 @@ fn run(mut args: Parsed) -> Result<(), String> {
     Ok(())
 }
 fn main() {
+    // Windows gives a program's first thread 1 MiB, which a debug build's larger commands outgrow; Linux and macOS
+    // give it 8. The same everywhere, so that what works in one place works in the others.
+    let work = std::thread::Builder::new()
+        .name("main".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(command_line)
+        .expect("a thread to work on");
+    if work.join().is_err() {
+        // The panic has been reported already.
+        std::process::exit(101);
+    }
+}
+
+fn command_line() {
     // The command line speaks Chinese, for agents and for people at a terminal. The window starts it with its own
     // language, so the problems it shows from `export` are in the person's language.
     if let Ok(code) = std::env::var("ARCHMAP_LANGUAGE") {
@@ -1093,6 +1159,13 @@ fn main() {
     interrupt::install();
     let args = Args::parse().parsed().unwrap_or_else(|e| e.exit());
     let hook = matches!(args.command, Command::Guard(_));
+    let finishing = matches!(args.command, Command::Finish(_));
+    if (hook || finishing || matches!(args.command, Command::CommitCheck(_)))
+        && std::env::var_os("ARCHMAP_LANGUAGE").is_none()
+    {
+        // Shown to the person in their coding tool or terminal, so it is said in their language.
+        archmap_infra::i18n::set(archmap_infra::i18n::system_language(None));
+    }
     let result = run(args);
     #[cfg(unix)]
     if archmap_infra::cancel::requested() {
@@ -1100,9 +1173,15 @@ fn main() {
         std::process::exit(interrupt::STOPPED);
     }
     if let Err(e) = result {
+        if finishing {
+            // The tool's work is done; a report that can't be made must not look like a failure of it.
+            eprintln!("{e}");
+            return;
+        }
         if hook {
             eprintln!(
-                "已拦截，未授权此次编辑\n{}",
+                "{}\n{}",
+                archmap_infra::i18n::say("guard-blocked", &[]),
                 quick::clip(&quick::clean(&e), 300)
             );
             std::process::exit(2);

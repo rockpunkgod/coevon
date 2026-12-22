@@ -34,7 +34,7 @@ pub fn kept(repo: &Path, settings: &Path) -> Option<PathBuf> {
 
 const SKILL: &str = include_str!("../../../../SKILL.md");
 
-use archmap_infra::repo_group::file::{data_dir, kept_map as kept_for};
+use archmap_infra::repo_group::file::{data_dir, kept_folder, kept_map as kept_for};
 
 /// Different source folders in one checkout have separate maps, all outside that checkout.
 pub fn place(
@@ -60,9 +60,13 @@ pub fn place(
     ws.source
         .to_str()
         .ok_or(say("pmaps-can-t-read-repository", &[]))?;
-    let target = match requested {
-        Some(path) => data.join(path),
-        None => kept_for(&ws.source, settings).ok_or(say("pmaps-can-t-find-archmap", &[]))?,
+    // A place someone names has to be in the data folder. Coevon's own choice is in its maps folder, which macOS and
+    // Linux keep apart from the settings.
+    let (target, allowed) = match requested {
+        Some(path) => (data.join(path), data.clone()),
+        None => kept_for(&ws.source, settings)
+            .zip(kept_folder(settings))
+            .ok_or(say("pmaps-can-t-find-archmap", &[]))?,
     };
     let exists = say("pmaps-there-s-already-file", &[]);
     if fs::symlink_metadata(&target).is_ok() {
@@ -74,7 +78,7 @@ pub fn place(
             .ok_or(say("pmaps-choose-where-map-file", &[]))?,
     )
     .map_err(|_| say("pmaps-can-t-find-map", &[]))?;
-    if !inside(&parent, &data) || inside(&parent, &ws.repo) {
+    if !inside(&parent, &allowed) || inside(&parent, &ws.repo) {
         return Err(say("pmaps-choose-place-in-archmap", &[]));
     }
     let target = parent.join(
@@ -347,7 +351,8 @@ mod tests {
         let source = repo.join("src");
         fs::create_dir(&source).unwrap();
         let settings = repo.join("data/workspace.json");
-        assert!(place(Workspace { repo, source }, None, &settings).is_err());
+        let inside_checkout = Some(Path::new("maps/arch-map.json"));
+        assert!(place(Workspace { repo, source }, inside_checkout, &settings).is_err());
         assert!(!settings.parent().unwrap().exists());
     }
 
@@ -361,7 +366,7 @@ mod tests {
         let results = std::thread::scope(|threads| {
             let create_one = || {
                 gate.wait();
-                create(&repo, None, &state)
+                create(&repo, Some(Path::new("maps/repo/arch-map.json")), &state)
             };
             let other = threads.spawn(create_one);
             [create_one(), other.join().unwrap()]

@@ -372,3 +372,145 @@ fn early_exits_distinguish_failed_acquisitions_and_finally_cleanup() {
         json!([{"kind":"earlyExit","key":"malloc/free","line":4}])
     );
 }
+
+#[test]
+fn a_url_finds_the_route_behind_the_prefix_it_is_served_under() {
+    let files = [
+        (
+            "items.py:read_item",
+            "@router.get('/items/{id}')\ndef read_item(id):\n    return id",
+        ),
+        (
+            "items2.py:latest",
+            "@router.get('/items/latest')\ndef latest():\n    return 1",
+        ),
+        (
+            "any.py:any_one",
+            "@router.get('/{name}')\ndef any_one(name):\n    return name",
+        ),
+        (
+            "send.py:send",
+            "@router.post('/items/{id}')\ndef send(id):\n    return id",
+        ),
+    ];
+    let found = |q: &str| {
+        let v = sample(&files, q);
+        let names: Vec<_> = v["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["symbol"].as_str().unwrap().to_owned())
+            .collect();
+        (names, v["assumed"].clone())
+    };
+    let (names, assumed) = found("GET /api/v1/items/42?token=PRIVATE HTTP/1.1 500");
+    assert_eq!(names, ["read_item"]);
+    assert_eq!(assumed, json!({"kind":"mount","prefix":"/api/v1"}));
+    // The fixed route is likelier than the open one, whatever the order they are declared in.
+    assert_eq!(found("GET /api/items/latest").0, ["latest"]);
+    // A route that matches as written leaves no prefix to assume.
+    assert_eq!(found("GET /items/42").1, Value::Null);
+    // More than the route holds is another address.
+    assert!(found("GET /api/v1/items/42/history").0.is_empty());
+}
+
+#[test]
+fn a_message_with_its_placeholders_filled_in_finds_the_code_that_says_it() {
+    for (file, src) in [
+        (
+            "a.py",
+            "def load(i):\n    raise ValueError(f'Item {i} was not found in {store}')",
+        ),
+        (
+            "a.ts",
+            "function load(i){ throw new Error(`Item ${i} was not found in ${store}`) }",
+        ),
+        (
+            "a.rs",
+            "fn load(i: u8) { panic!(\"Item {i} was not found in {}\", store) }",
+        ),
+        (
+            "a.c",
+            "void load(int i) { printf(\"Item %d was not found in %s\", i, store); }",
+        ),
+    ] {
+        let v = sample(
+            &[
+                (file, src),
+                ("b.py", "def other():\n    return 'was not found'"),
+            ],
+            "Error: Item 42 was not found in the cellar",
+        );
+        let nodes = v["nodes"].as_array().unwrap();
+        assert_eq!(nodes.len(), 1, "{file}: {v}");
+        assert_eq!(nodes[0]["symbol"], "load");
+        assert_eq!(v["assumed"]["kind"], "template");
+        assert!(!v.to_string().contains("cellar"));
+    }
+    // One word in common is not the same message.
+    let v = sample(
+        &[("a.py", "def load(i):\n    return f'{i} found'")],
+        "Error: Item 42 was not found",
+    );
+    assert!(v["nodes"].as_array().unwrap().is_empty(), "{v}");
+}
+
+#[test]
+fn a_message_kept_in_a_constant_leads_to_the_code_that_uses_it() {
+    for (file, declared, user, used) in [
+        (
+            "errors.rs",
+            "pub const NO_REACTOR: &str = \"there is no reactor running\";",
+            "park.rs",
+            "use crate::errors::NO_REACTOR;\nfn park() { panic!(\"{}\", NO_REACTOR) }",
+        ),
+        (
+            "errors.py",
+            "NO_REACTOR = 'there is no reactor running'",
+            "park.py",
+            "from errors import NO_REACTOR\ndef park():\n    raise RuntimeError(NO_REACTOR)",
+        ),
+        (
+            "errors.ts",
+            "export const NO_REACTOR = 'there is no reactor running'",
+            "park.ts",
+            "import {NO_REACTOR} from './errors'\nfunction park(){ throw new Error(NO_REACTOR) }",
+        ),
+        (
+            "errors.h",
+            "#define NO_REACTOR \"there is no reactor running\"\n",
+            "park.c",
+            "void park(void) { fail(NO_REACTOR); }",
+        ),
+    ] {
+        let v = sample(
+            &[(file, declared), (user, used)],
+            "there is no reactor running",
+        );
+        let nodes = v["nodes"].as_array().unwrap();
+        assert!(nodes.iter().any(|n| n["symbol"] == "park"), "{file}: {v}");
+        assert!(
+            !nodes
+                .iter()
+                .any(|n| n["file"].as_str().unwrap().ends_with(user) && n["symbol"] == ""),
+            "{v}"
+        );
+    }
+}
+
+#[test]
+fn a_headline_leaves_out_what_a_request_carried() {
+    assert_eq!(
+        headline("127.0.0.1 \"POST /orders?token=PRIVATE HTTP/1.1\" 500").as_deref(),
+        Some("POST /orders")
+    );
+    assert_eq!(
+        headline("https://shop.invalid/a/1?t=PRIVATE").as_deref(),
+        Some("/a/1")
+    );
+    assert_eq!(headline("Not Enough").as_deref(), Some("Not Enough"));
+    assert_eq!(
+        headline("  File \"a.py\", line 2, in b\nValueError: Order declined").as_deref(),
+        Some("ValueError: Order declined")
+    );
+}

@@ -1,5 +1,7 @@
 """Smoke-test the staged host and (on macOS) the staged AppKit window."""
 import argparse
+from contextlib import contextmanager
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,7 +14,9 @@ def fixture_environment(root):
     env = {
         "PATH": "/usr/bin:/bin",
         "LC_ALL": "en_US.UTF-8" if sys.platform == "darwin" else "C.UTF-8",
+        "GIT_ATTR_NOSYSTEM": "1",
         "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_OPTIONAL_LOCKS": "0",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_TERMINAL_PROMPT": "0",
         "ARCHMAP_LANGUAGE": "en",
@@ -38,6 +42,23 @@ def run(program, args, work, env, timeout):
         # This scratch-only fixture has no user data. Keep diagnostics bounded.
         raise ValueError(f"{program.name} exited {result.returncode}: {result.stderr[-1200:].strip()}")
     return result.stdout
+
+
+@contextmanager
+def unchanged_fixture(repo, map_path, env):
+    # Use the same project, Git and file-byte receipt as the portable smoke.
+    source = Path(__file__).resolve().parents[2] / "tests" / "feature_map_smoke.py"
+    spec = importlib.util.spec_from_file_location("coevon_feature_map_fixture", source)
+    if spec is None or spec.loader is None:
+        raise ValueError("cannot load the fixture snapshot helper")
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    before = helper.snapshot(repo, map_path, env)
+    try:
+        yield
+    finally:
+        if helper.snapshot(repo, map_path, env) != before:
+            raise ValueError("opening the packaged AppKit UI changed the fixture")
 
 
 def main():
@@ -68,17 +89,22 @@ def main():
                 if sys.platform != "darwin":
                     raise ValueError("AppKit smoke requires macOS")
                 fixture = args.appkit_fixture.resolve(strict=True)
+                repo, map_path = fixture / "shop project", fixture / "shop map.json"
                 desktop = sidecars / "coevon-desktop"
-                run(desktop, ["--feature-map-self-test"], work, env, 15)
-                output = run(desktop, [
-                    "--repo", str(fixture / "shop project"),
-                    "--map", str(fixture / "shop map.json"),
-                    "--feature-map-smoke",
-                ], work, env, 55)
-                if "feature-map-appkit-smoke: ok" not in output.splitlines():
+                with unchanged_fixture(repo, map_path, env):
+                    run(desktop, ["--feature-map-self-test"], work, env, 15)
+                    output = run(desktop, [
+                        "--repo", str(repo), "--map", str(map_path), "--feature-map-smoke",
+                    ], work, env, 55)
+                lines = output.splitlines()
+                if "feature-map-appkit-smoke: ok" not in lines:
                     raise ValueError("AppKit did not confirm the expected native interactions")
+                review_projection = "feature-map-appkit-smoke: review presentation ok (synthetic)"
+                if review_projection not in lines:
+                    raise ValueError("AppKit did not confirm the synthetic review projection")
                 print("feature-map-appkit-smoke: ok")
-    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+                print(review_projection)
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
         p.exit(1, f"Feature Map smoke failed: {exc}\n")
 
 

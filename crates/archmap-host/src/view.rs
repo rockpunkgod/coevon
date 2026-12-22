@@ -15,7 +15,10 @@ use crate::{
     tone::{Tone, display_path, phase_tone, relative},
 };
 use archmap_infra::i18n::say;
-use archmap_runtime::{TestResult, run_host::RedlineKind};
+use archmap_runtime::{
+    StageReview, TestResult,
+    run_host::{Redline, RedlineKind, StageInput},
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
@@ -615,6 +618,14 @@ pub fn stage_name(s: &Session, d: &Detail, stage: &str) -> String {
         .to_owned()
 }
 
+pub(crate) fn stage_execution_blocked() -> Option<&'static str> {
+    if cfg!(windows) {
+        None
+    } else {
+        Some("UNIX_EXECUTION_CONFINEMENT_UNVERIFIED")
+    }
+}
+
 fn task(s: &Session) -> Value {
     let Some(d) = &s.opened else {
         return Value::Null;
@@ -639,7 +650,7 @@ fn task(s: &Session) -> Value {
             "goal": display(&r.goal), "version": r.version,
             "items": r.items.iter().map(|item| display(item)).collect::<Vec<_>>()
         })).collect::<Vec<_>>(),
-        "acceptance": acceptance_view(s, d),
+        "acceptance": acceptance_view(s, d, running.is_some()),
     });
     let Some(plan) = &d.plan else {
         return view;
@@ -698,6 +709,7 @@ fn task(s: &Session) -> Value {
     }
     view["planBase"] = json!(plan.base);
     view["next"] = json!(next.name());
+    view["executionBlocked"] = json!(stage_execution_blocked());
     view["suggested"] = json!(suggested);
     view["stages"] = json!(stages);
     view["reviewBlocked"] = json!(reason(facts.can_review()));
@@ -717,7 +729,7 @@ fn task(s: &Session) -> Value {
         .test_states
         .iter()
         .map(|(stage, tests)| {
-            let rows = tests.iter().map(test_view).collect::<Vec<_>>();
+            let rows = tests.rows.iter().map(test_view).collect::<Vec<_>>();
             (stage.clone(), rows.into())
         })
         .collect::<serde_json::Map<_, _>>()
@@ -747,33 +759,87 @@ fn task(s: &Session) -> Value {
     view
 }
 
-fn acceptance_view(s: &Session, d: &Detail) -> Value {
-    let stale = d
-        .redlines
-        .as_ref()
+fn acceptance_evidence_state(
+    windows: bool,
+    archived: bool,
+    running: bool,
+    checks: Option<&Result<Vec<Redline>, String>>,
+) -> Option<&'static str> {
+    if windows {
+        return None;
+    }
+    Some(if archived {
+        "archived"
+    } else if running {
+        "waiting"
+    } else {
+        match checks {
+            Some(Ok(rows)) if !rows.is_empty() => "ready",
+            Some(Err(_)) => "error",
+            _ => "checking",
+        }
+    })
+}
+
+fn acceptance_projection(
+    inputs: &BTreeMap<String, StageInput>,
+    reviews: &BTreeMap<String, StageReview>,
+    signed: bool,
+    checks: Option<&Result<Vec<Redline>, String>>,
+    evidence: Option<&str>,
+    role: impl Fn(&str) -> String,
+) -> Value {
+    // Windows has no evidenceState and retains its existing projection. On
+    // Unix the cached journal can still contain old passed stage verdicts
+    // while a new display check is pending, or cannot be bound to this diff.
+    let show_verdicts = matches!(evidence, None | Some("ready" | "archived"));
+    let stale = checks
         .and_then(|result| result.as_ref().ok())
         .into_iter()
         .flatten()
         .filter(|r| r.kind == RedlineKind::ReadOnlyReview && r.result == TestResult::Stale)
         .filter_map(|r| r.stage.as_deref())
         .collect::<std::collections::BTreeSet<_>>();
-    let rows = archmap_runtime::acceptance::rows(&d.inputs, &d.reviews)
-    .into_iter()
-    .map(|row| {
-        let stages = row
-            .stages
-            .iter()
-            .filter_map(|(stage, verdict)| {
-                let item = verdict.as_ref()?;
-                Some(json!({"stage": stage, "role": stage_name(s,d,stage),
-                "verdict": item.verdict, "reason": display(&item.reason)}))
-            })
-            .collect::<Vec<_>>();
-        json!({"key":row.item.key,"text":display(&row.item.text),
-            "status":row.status_for(d.receipt.is_some(), |stage| !stale.contains(stage)), "stages":stages})
-    })
-    .collect::<Vec<_>>();
-    json!({"applies": !rows.is_empty(), "rows": rows})
+    let rows = archmap_runtime::acceptance::rows(inputs, reviews)
+        .into_iter()
+        .map(|row| {
+            let stages = row
+                .stages
+                .iter()
+                .filter(|_| show_verdicts)
+                .filter_map(|(stage, verdict)| {
+                    let item = verdict.as_ref()?;
+                    Some(json!({"stage": stage, "role": role(stage),
+                        "verdict": item.verdict, "reason": display(&item.reason)}))
+                })
+                .collect::<Vec<_>>();
+            json!({"key":row.item.key,"text":display(&row.item.text),
+                "status":row.status_for(signed, |stage| show_verdicts && !stale.contains(stage)),
+                "stages":stages})
+        })
+        .collect::<Vec<_>>();
+    let mut projection = json!({"applies": !rows.is_empty(), "rows": rows});
+    if let Some(state) = evidence {
+        projection["evidenceState"] = json!(state);
+    }
+    projection
+}
+
+fn acceptance_view(s: &Session, d: &Detail, running: bool) -> Value {
+    let checks = d.redlines.as_ref();
+    let evidence = acceptance_evidence_state(cfg!(windows), d.terminal.is_some(), running, checks);
+    let mut view = acceptance_projection(
+        &d.inputs,
+        &d.reviews,
+        d.receipt.is_some(),
+        checks,
+        evidence,
+        |stage| stage_name(s, d, stage),
+    );
+    if !cfg!(windows) {
+        view["proof"] = json!(d.acceptance_proof());
+    }
+    view
 }
 
 fn stage_view(
@@ -1092,6 +1158,89 @@ fn team(s: &Session) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn acceptance_projection_preserves_ready_and_windows_and_labels_archival() {
+        let inputs = serde_json::from_value(json!({
+            "build": {
+                "prompt": "Report only",
+                "reviewer": {"provider": "manual", "model": "", "effort": ""},
+                "acceptance": [{"key": "1", "text": "Exact result confirmed"}]
+            }
+        }))
+        .unwrap();
+        let reviews = BTreeMap::from([(
+            "build".into(),
+            StageReview {
+                stage: "build".into(),
+                reviewer: "audit".into(),
+                attempt: 1,
+                before: "snapshot".into(),
+                after: "snapshot".into(),
+                tests: BTreeMap::new(),
+                evidence: "Synthetic record".into(),
+                passed: true,
+                items: serde_json::from_value(json!([
+                    {"key": "1", "verdict": "passed", "reason": "Checked against the fixture"}
+                ]))
+                .unwrap(),
+            },
+        )]);
+        let checked = |result| {
+            Ok(vec![Redline {
+                kind: RedlineKind::ReadOnlyReview,
+                stage: Some("build".into()),
+                test: None,
+                result,
+                detail: "Synthetic readback".into(),
+                outside: vec![],
+            }])
+        };
+        let ready = checked(TestResult::Passed);
+        let stale = checked(TestResult::Stale);
+        let error = Err("Readback is older than the diff".into());
+        let empty = Ok(vec![]);
+        let project = |windows, archived, running, checks| {
+            let evidence = acceptance_evidence_state(windows, archived, running, checks);
+            acceptance_projection(&inputs, &reviews, false, checks, evidence, |_| {
+                "Build".into()
+            })
+        };
+        let rows = json!([{
+            "key": "1", "text": "Exact result confirmed", "status": "passed",
+            "stages": [{"stage": "build", "role": "Build", "verdict": "passed",
+                "reason": "Checked against the fixture"}]
+        }]);
+        assert_eq!(
+            project(true, false, true, Some(&error)),
+            json!({"applies": true, "rows": rows})
+        );
+        assert_eq!(
+            project(false, false, false, Some(&ready)),
+            json!({"applies": true, "rows": rows, "evidenceState": "ready"})
+        );
+        assert_eq!(
+            project(false, true, false, None),
+            json!({"applies": true, "rows": rows, "evidenceState": "archived"})
+        );
+        assert_eq!(
+            project(false, false, false, Some(&stale))["rows"][0]["status"],
+            "open"
+        );
+        for (running, results, state) in [
+            (false, None, "checking"),
+            (false, Some(&empty), "checking"),
+            (false, Some(&error), "error"),
+            (true, Some(&ready), "waiting"),
+        ] {
+            assert_eq!(
+                project(false, false, running, results),
+                json!({"applies": true, "evidenceState": state, "rows": [{
+                    "key": "1", "text": "Exact result confirmed", "status": "open", "stages": []
+                }]})
+            );
+        }
+    }
 
     #[test]
     fn a_message_names_a_task_by_its_title() {

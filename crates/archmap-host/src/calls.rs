@@ -6,7 +6,7 @@ use crate::{
     host_actions::Operation,
     project::{self, Todo, legacy::Basket},
     roles, source_links,
-    task_view::LogPage,
+    task_view::{AcceptanceProof, LogPage},
     view,
 };
 use archmap_infra::i18n::say;
@@ -42,6 +42,14 @@ pub struct Seen {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeenRun {
+    attempt: u64,
+    stage: String,
+    started_at: u64,
+}
+
+#[derive(Deserialize)]
 #[serde(
     tag = "action",
     rename_all = "camelCase",
@@ -50,9 +58,11 @@ pub struct Seen {
 pub enum TaskAction {
     Implement {
         stage: String,
+        expected: Option<String>,
     },
     Review {
         stage: String,
+        expected: Option<String>,
     },
     Manual {
         stage: String,
@@ -69,6 +79,9 @@ pub enum TaskAction {
         /// second request does not meet the verification still in progress.
         #[serde(default)]
         prepare: bool,
+        /// Required by the Unix window after it renders the current changes.
+        /// Kept optional on the wire for existing WinUI clients.
+        proof: Option<AcceptanceProof>,
     },
     Retry {
         reason: String,
@@ -390,25 +403,33 @@ pub enum Call {
     },
     PrepareTrial(crate::dispatch::Trial),
     CloseReview {},
-    SetLimits(RunLimits),
+    SetLimits {
+        #[serde(flatten)]
+        limits: RunLimits,
+        revision: Option<String>,
+    },
     SetRole {
         role: String,
         field: Field,
         value: String,
+        revision: Option<String>,
     },
     SetScope {
         role: String,
         file: String,
         on: bool,
+        revision: Option<String>,
     },
     SetDependency {
         role: String,
         stage: String,
         on: bool,
+        revision: Option<String>,
     },
     RequireTest {
         role: String,
         name: String,
+        revision: Option<String>,
     },
     CheckReview {},
     /// `revision` names the review the user confirmed, including later edits to it.
@@ -447,6 +468,8 @@ pub enum Call {
     },
     StopTask {
         task: String,
+        // Older desktop clients only name the task; native confirmations name the run.
+        seen: Option<SeenRun>,
     },
     CancelMerge {},
     // Conversation
@@ -554,6 +577,19 @@ fn todo<'a>(todos: &'a mut [Todo], key: &str) -> Result<(usize, &'a mut Todo), S
         .position(|known| known == key)
         .ok_or(say("calls-do-item-has-changed", &[]))?;
     Ok((index, &mut todos[index]))
+}
+
+// Existing WinUI requests may omit the revision; native editors always pass it.
+fn ensure_current_review(
+    review: Option<&crate::dispatch::Review>,
+    revision: Option<&str>,
+) -> Result<(), String> {
+    if let Some(revision) = revision
+        && review.is_none_or(|review| view::review_revision(review) != revision)
+    {
+        return Err(say("calls-review-sheet-changed-before", &[]));
+    }
+    Ok(())
 }
 
 impl crate::Session {
@@ -1118,7 +1154,8 @@ impl crate::Session {
                 self.review = None;
                 self.checks = Default::default();
             }
-            Call::SetLimits(limits) => {
+            Call::SetLimits { limits, revision } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let review = self
                     .review
                     .as_mut()
@@ -1126,7 +1163,13 @@ impl crate::Session {
                 limits.validate()?;
                 review.limits = limits;
             }
-            Call::SetRole { role, field, value } => {
+            Call::SetRole {
+                role,
+                field,
+                value,
+                revision,
+            } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let review = self
                     .review
                     .as_mut()
@@ -1159,14 +1202,26 @@ impl crate::Session {
                     self.persist();
                 }
             }
-            Call::SetScope { role, file, on } => {
+            Call::SetScope {
+                role,
+                file,
+                on,
+                revision,
+            } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let review = self
                     .review
                     .as_mut()
                     .ok_or(say("calls-dispatch-review-sheet-has", &[]))?;
                 review.set_scope(&role, file, on)?;
             }
-            Call::SetDependency { role, stage, on } => {
+            Call::SetDependency {
+                role,
+                stage,
+                on,
+                revision,
+            } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let review = self
                     .review
                     .as_mut()
@@ -1184,7 +1239,12 @@ impl crate::Session {
                     assignment.depends_on.remove(&stage);
                 }
             }
-            Call::RequireTest { role, name } => {
+            Call::RequireTest {
+                role,
+                name,
+                revision,
+            } => {
+                ensure_current_review(self.review.as_ref(), revision.as_deref())?;
                 let name = name.trim();
                 if name.is_empty() {
                     return Err(say("calls-enter-test-name", &[]));
@@ -1251,7 +1311,20 @@ impl crate::Session {
             Call::CloseTaskInfo {} => self.task_info = Default::default(),
             Call::RunTask { seen, run } => self.run_task(&seen, run)?,
             // Stopping is always safe, so it does not depend on which page is open.
-            Call::StopTask { task } => self.work.stop(&task)?,
+            Call::StopTask { task, seen } => {
+                if let Some(seen) = seen {
+                    let current_round = self.opened.as_ref().is_some_and(|detail| {
+                        detail.card.id == task && detail.attempt == seen.attempt
+                    });
+                    let current_run = self.work.get(&task).is_some_and(|run| {
+                        run.stage == Some(seen.stage.as_str()) && run.started_at == seen.started_at
+                    });
+                    if !(current_round && current_run) {
+                        return Err(say("calls-task-or-round-has", &[]));
+                    }
+                }
+                self.work.stop(&task)?;
+            }
             Call::CancelMerge {} => self.merge = None,
 
             Call::SetChat {
@@ -1361,6 +1434,40 @@ impl crate::Session {
             .ok_or_else(|| say("calls-choose-task-first", &[]))
     }
 
+    fn check_native_stage(
+        &self,
+        detail: &crate::task_view::Detail,
+        stage: &str,
+        expected: Option<&str>,
+        review: bool,
+    ) -> Result<(), String> {
+        if let Some(expected) = expected {
+            let next = detail
+                .plan
+                .as_ref()
+                .map(|plan| detail.facts(plan, self.work.active(&detail.card.id)).next());
+            let action = if review {
+                crate::next::Next::Review(stage.into())
+            } else {
+                crate::next::Next::Start(stage.into())
+            };
+            if expected != action.name()
+                || next.as_ref() != Some(&action)
+                || (review
+                    && detail
+                        .inputs
+                        .get(stage)
+                        .is_none_or(|input| input.reviewer.provider == "manual"))
+            {
+                return Err(say("calls-task-or-round-has", &[]));
+            }
+        }
+        if let Some(reason) = view::stage_execution_blocked() {
+            return Err(reason.into());
+        }
+        Ok(())
+    }
+
     fn run_task(&mut self, seen: &Seen, run: TaskAction) -> Result<(), String> {
         let detail = self
             .opened
@@ -1368,8 +1475,14 @@ impl crate::Session {
             .filter(|d| d.card.id == seen.task && d.attempt == seen.attempt)
             .ok_or(say("calls-task-or-round-has", &[]))?;
         let operation = match run {
-            TaskAction::Implement { stage } => Operation::Implement(stage),
-            TaskAction::Review { stage } => Operation::Review(stage),
+            TaskAction::Implement { stage, expected } => {
+                self.check_native_stage(detail, &stage, expected.as_deref(), false)?;
+                Operation::Implement(stage)
+            }
+            TaskAction::Review { stage, expected } => {
+                self.check_native_stage(detail, &stage, expected.as_deref(), true)?;
+                Operation::Review(stage)
+            }
             TaskAction::Manual {
                 stage,
                 reason,
@@ -1380,9 +1493,28 @@ impl crate::Session {
                 if reason.trim().is_empty() {
                     return Err(say("calls-enter-review-reason", &[]));
                 }
+                if detail.stamp.as_deref() != Some(stamp.as_str()) {
+                    return Err(say("calls-task-or-round-has", &[]));
+                }
                 Operation::Manual(stage, reason, passed, stamp, items)
             }
-            TaskAction::Accept { waivers, prepare } => Operation::Accept(waivers, prepare),
+            TaskAction::Accept {
+                waivers,
+                prepare,
+                proof,
+            } => {
+                let proof = if let Some(proof) = proof {
+                    if detail.acceptance_proof().as_ref() != Some(&proof) {
+                        return Err(say("mod-content-differs-from-proof", &[]));
+                    }
+                    Some((detail.journal_revision(), proof.snapshot))
+                } else if cfg!(windows) {
+                    None
+                } else {
+                    return Err("Load current changes before confirming acceptance.".into());
+                };
+                Operation::Accept(waivers, prepare, proof)
+            }
             TaskAction::Retry { reason, limits } => {
                 if let Some(limits) = limits {
                     limits.validate()?;
@@ -1428,7 +1560,16 @@ impl crate::Session {
                 confirmed.confirm_external = external;
                 Operation::Integrate(confirmed)
             }
-            TaskAction::Tests { stage } => Operation::Tests(stage),
+            TaskAction::Tests { stage } => {
+                if !detail
+                    .plan
+                    .as_ref()
+                    .is_some_and(|p| p.assignments.contains_key(&stage))
+                {
+                    return Err(say("calls-role-can-t-be", &[]));
+                }
+                Operation::Tests(stage)
+            }
             TaskAction::ConfigureTest {
                 stage,
                 name,

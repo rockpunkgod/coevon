@@ -1,6 +1,12 @@
 # 用功能地图试改一个项目
 
-Windows 开发预览。首次打开项目会显示**功能地图**，已有的项目保留上次停留的页面。随时可以从左侧切回功能地图。没有地图的仓库先用桌面端起草第一张地图。
+Windows 桌面版 v1.2 起提供。首次打开项目会显示**功能地图**，已有的项目保留上次停留的页面。随时可以从左侧切回功能地图。没有地图的仓库先用桌面端起草第一张地图。
+
+## macOS 和 Linux 原生预览
+
+macOS 使用 AppKit，Linux 使用 GTK 3。[从源码构建功能地图预览](../packaging/unix/BEGINNER.md)。两个桌面都由本地宿主负责范围和审批；浏览、搜索和影响提示不授予文件权限。导入地图或从本地源码起草后，可以显式选择可改功能、核对试改范围并检查宿主回读的证据。详细的入口与平台验收见[原生桌面行为约定](feature-map-native-contract.md)。
+
+下文的项目自检、排障和编辑器设置以 Windows 预览为准，不代表 Unix 预览已经实现全部同等功能。Unix 预览不提供自动实施或自动验收，也不能作为执行隔离通过的证据。
 
 ## 例子：下单后只显示一次确认提示
 
@@ -54,7 +60,7 @@ win/Views/GuideView.Diagnostics.cs:219
 
 - 看到灰色**仅查看**时，源码里有这项功能，初始地图还没标出它。点卡片上的 **+** 或在**查看详情**中选择**加入地图**，核对文件、名称和地图位置。确认后只给这一个文件建立定位，原本的选择会重新上锁，目标文字保留。再点一次**已锁定**才会把这个文件加入试改范围。
 - **加入地图**会更新地图文件。若地图跟源代码一起保存在仓库里，地图的改动需要和其他项目改动一样处理。Coevon 不会自动提交。
-- 绿灯限定的是**本次任务允许交付的文件**，同一文件里的其他函数也在这个文件范围内。共享文件只有在相关功能都获准时才可改。缺少地图定位的文件只能查看。
+- 绿灯限定的是**本次任务允许交付的文件**，同一文件里的其他函数也在这个文件范围内。共享文件只有在相关功能都获准时才可改。缺少地图定位的文件只能查看。标记为仅提供依据的文件不能加入地图。
 - Coevon 在 Git 工作树中安排试改，并在验收、合入时检查越界。红灯不会改变 Windows 文件权限。外部工具仍可能在副本里写入锁定文件。不要把不受信任的代码当作安全程序运行。
 - 箭头基于已有地图关系、组件引用、显式函数调用或请求匹配。影响提示只用于安排复查。未识别的动态路径、外部服务和未覆盖代码都可能遗漏。改完代码可用**重新读取**刷新。
 - 验收单的**查看详情**保留工作树路径、基线、交付说明、检查项和差异预览。大改动可以**导出完整 Git 差异**到任务目录。导出只对所查看的那一轮有效。
@@ -160,13 +166,33 @@ coevon guard --file src/components/Pay.tsx
 
 `blast` 的 `[ALLOW]` 和 `[LOCK]` 显示已保存的文件范围，无法证明外部工具已加载设置。没有标记时不要推断已授权。用 `coevon init --agents --unprotect` 解除保护，或用 `coevon init --agents --remove` 一并移除受管指引与本机绑定。地图、已有 MCP 连接和指引区块外的内容会保留。
 
+#### 收工自动出验收单，提交前再把一次关
+
+这两项在三个系统的命令行里都能用，默认不开启。项目里至少要有一次提交。
+
+```sh
+coevon init --agents --report --test "npm test"
+coevon init --agents --client codex,claude --allow file:components/Pay.tsx --commits
+```
+
+- `--report` 在项目的 `.claude/settings.local.json` 和 `.codex/hooks.json` 里添加一个 `Stop` 钩子。[Claude Code](https://code.claude.com/docs/en/hooks) 和 [Codex](https://learn.chatgpt.com/docs/hooks) 每次答完后，Coevon 写好验收单，并在工具里显示结论、越界的文件、测试结果和网页位置。没有新改动时不出声。Codex 需要你先信任新钩子才会运行它。
+- 只报告这次的改动。开启时已有的改动、已经提交并看过的改动，以及拉取或合并带来的别人的提交不会算进去。AI 自己提交了代码也照样会报告。
+- `--test` 是你自己的测试命令，每次收工都会运行。命令保存在项目之外，项目里的文件不能改它。整个过程最多等 10 分钟，不加 `--test` 时最多等 2 分钟。超时会提示你自己运行 `coevon report`。
+- `--commits` 要和 `--allow` 一起用。它安装项目的 `pre-commit` 钩子：提交里有范围外的文件就拒绝，不论文件是怎么改的。接入时由 Coevon 写入的文件可以提交，之后被改过就不行。合并带来的他人改动和其他工作树不受影响。
+- 项目已有自己的提交检查（例如 Husky）时，Coevon 不会改动它，会给出一行命令让你自己加进去。
+- 用 `--no-report` 关闭自动验收单，用 `--unprotect` 取消范围和提交检查，用 `--remove` 全部移除。
+
+提交检查是提醒，不是沙箱。人可以用 `git commit --no-verify` 主动跳过，跳过后的改动仍会出现在下一张验收单里。
+
 #### 按需启用只读 MCP
 
 在**查看详情**里选择工具，或执行 `coevon init --agents --mcp codex`。项目级选项支持 [Codex](https://developers.openai.com/codex/mcp/) 的 `.codex/config.toml`、[Claude Code](https://code.claude.com/docs/en/mcp) 的 `.mcp.json` 和 [Cursor](https://cursor.com/docs/context/mcp) 的 `.cursor/mcp.json`。配置前会在本机启动 Coevon 验证握手、工具列表和入口查询。**Hook 与 MCP 配置含本机路径，提交前请检查。**
 
 `coevon mcp-config --compact` 输出手动接入配置。`coevon mcp --compact` 只提供两个工具，`coevon_query` 接受 `op`（`entry`、`blast`、`slice`）和 `target`，`coevon_check` 汇总静态检查。都可传 `budget` 和 `offset`。已有完整 MCP 接口保持兼容。
 
-原有 `coevon connect` 只检测。单独执行 `connect --client <工具> --apply` 会添加只读连接。Codex 使用项目配置，Claude Code 调用本机客户端的 `--scope local`。Cursor 和 Windsurf 使用个人配置，其他窗口也能查询这个项目。修改已有的个人 JSON 配置前会备份，遇到冲突的同名连接会停止。
+原有 `coevon connect` 默认只检测。明确选择直接接入时，Codex 使用项目配置；Cursor 和 Windsurf 使用个人配置，其他窗口也能查询这个项目。修改已有的个人 JSON 配置前会备份，遇到冲突的同名连接会停止。
+
+`connect --client claude --apply` 不会启动 Claude Code，并会提示手动接入。`coevon mcp-config --agent "Claude Code" --read-only` 可打印只读配置；也可通过上面明确的项目级 `init --agents --mcp claude` 选项写入 `.mcp.json`。其本机验证只启动 Coevon 自己，不启动 Claude Code 或模型。
 
 ### 哪些关系可以看到
 

@@ -479,6 +479,31 @@ pre.preview { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 1
 .fmain h2 { margin: 0; font: 600 16px/22px var(--mono); overflow-wrap: anywhere; }
 .fmain .floc { font: 12px/17px var(--mono); color: var(--text-2); overflow-wrap: anywhere; }
 .drill-landing { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+.told { display: grid; gap: 20px; max-width: 980px; padding-top: 4px; }
+.told h2 { font: 600 15px/20px var(--font-display); margin: 0 0 8px; }
+.told .symptom { padding: 14px 16px; display: grid; gap: 10px; }
+.told .symptom > .quote { font: 600 17px/24px var(--font-display); overflow-wrap: anywhere; }
+.told .note { color: var(--text-2); font-size: 13px; line-height: 20px; }
+.told .rows { display: grid; gap: 8px; }
+.told [hidden] { display: none !important; }
+.told .place { padding: 12px 14px; display: grid; gap: 6px; border-inline-start: 3px solid var(--card-stroke); }
+.told .place.start { border-inline-start-color: var(--accent); }
+.told .place.stop { border-inline-start-color: var(--told-stop); }
+.told .place .top { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.told .place .name { font: 600 14px/20px var(--mono); overflow-wrap: anywhere; }
+.told .where { font: 12px/18px var(--mono); color: var(--text-2); overflow-wrap: anywhere; }
+.told .chips .chip { height: auto; min-height: 22px; text-align: start; }
+.told .verdict { padding: 16px 18px; display: flex; gap: 14px; align-items: center; border-inline-start: 6px solid var(--told); }
+.told .verdict .ic { width: 26px; height: 26px; color: var(--told); flex: none; }
+.told .verdict b { font: 600 17px/24px var(--font-display); }
+.told .answer { padding: 12px 16px; display: grid; gap: 6px; font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }
+.told .answer.tight { padding: 8px 16px; }
+.told .answer.bad { border-inline-start: 3px solid var(--told-stop); }
+.told .answer code { font: 13px/20px var(--mono); }
+.told .state-ok { --told: #0f7b3f; } .told .state-look { --told: #a15c00; } .told .state-stop { --told: #c42b1c; }
+.told { --told-stop: #c42b1c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .told .state-ok { --told: #6ccb8f; } :root:not([data-theme="light"]) .told .state-look { --told: #fbc35b; } :root:not([data-theme="light"]) .told .state-stop { --told: #ff99a4; } :root:not([data-theme="light"]) .told { --told-stop: #ff99a4; } }
+:root[data-theme="dark"] .told .state-ok { --told: #6ccb8f; } :root[data-theme="dark"] .told .state-look { --told: #fbc35b; } :root[data-theme="dark"] .told .state-stop { --told: #ff99a4; } :root[data-theme="dark"] .told { --told-stop: #ff99a4; }
 .drill-landing .card { padding: 12px 14px; display: grid; gap: 8px; }
 .drill-landing .chips { gap: 6px; }
 @media (max-width: 900px) { .around { grid-template-columns: minmax(0, 1fr); } .around > svg { display: none; } }
@@ -605,6 +630,8 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius
       <section class="view" id="view-modules" data-t-attrs="aria-label=nav-modules" hidden></section>
       <section class="view" id="view-source" data-t-attrs="aria-label=viewer-source" hidden></section>
       <section class="view" id="view-changes" data-t-attrs="aria-label=nav-changes" hidden></section>
+      <section class="view" id="view-found" data-t-attrs="aria-label=viewer-found" hidden></section>
+      <section class="view" id="view-report" data-t-attrs="aria-label=viewer-report" hidden></section>
       <section class="view" id="view-drill" data-t-attrs="aria-label=viewer-functions" hidden></section>
       <div class="infobar" id="infobar" role="status" hidden>
         <svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8"/></svg>
@@ -904,6 +931,14 @@ const VIEWS = [
 if (SOURCE_TREE) VIEWS.push({ id: 'source', label: say('viewer-source'), icon: 'folder', sub: sourceSummary });
 // Going below the map: only a page that carries the code's functions has it.
 if (DRILL) VIEWS.push({ id: 'drill', label: say('viewer-functions'), icon: 'fn', key: 'Ctrl+5', sub: drillSub });
+// The page opens on what `coevon trace` found or what `coevon report` says, when it was made by one of them.
+const FOUND = DATA.found && Array.isArray(DATA.found.places) ? DATA.found : null;
+const REPORT = DATA.report && Array.isArray(DATA.report.files) ? DATA.report : null;
+if (REPORT) VIEWS.unshift({ id: 'report', label: say('viewer-report'), icon: 'check', sub: () => say('viewer-report-sub') });
+if (FOUND) VIEWS.unshift({ id: 'found', label: say('viewer-found'), icon: 'zin', sub: () => say('viewer-found-sub') });
+const TOLD = REPORT ? 'report' : FOUND ? 'found' : null;
+const toldSteps = () => TOLD === 'report' ? REPORT.steps || [] : FOUND ? FOUND.places.filter(p => p.start).flatMap(p => p.steps.length ? p.steps : p.near.slice(0, 1)) : [];
+if (TOLD) state.view = TOLD;
 function renderNav() {
   const nav = $('nav');
   if (!nav.dataset.built) {
@@ -967,6 +1002,8 @@ function setView(id) {
   if (id === 'source') renderSource();
   if (id === 'modules') renderModules();
   if (id === 'changes') renderChanges();
+  if (id === 'found') renderFound();
+  if (id === 'report') renderReport();
   if (id === 'drill') renderDrill();
   else if (previous === 'drill') { hideSuggest(); selectionHash(); }
   applyHighlights();
@@ -987,6 +1024,13 @@ function renderCommands() {
     return;
   }
   if (state.view === 'drill') { drillCommands(bar); return; }
+  if (state.view === 'found' || state.view === 'report') {
+    const steps = sortIds(toldSteps());
+    const found = state.view === 'found';
+    bar.append(cmd(say(found ? 'viewer-found-copy' : 'viewer-report-copy'), 'copy', copyTold, { key: 'Ctrl+C' }),
+      cmd(say('viewer-found-show'), 'flow', () => { setView('flow'); select(steps, { reveal: true, openPane: true }); }, { disabled: !steps.length }));
+    return;
+  }
   const none = !state.sel.length;
   bar.append(
     cmd(say('viewer-downstream'), 'down', () => setTrace('down'), { cls: 'trace-down', pressed: state.traceDir === 'down', disabled: none, tip: say('viewer-downstream-tip'), key: 'D' }),
@@ -1977,6 +2021,101 @@ function renderSource(resetScroll = true) {
   }
 }
 
+// ------------------------------------------------------------------ what `coevon trace` found, what `coevon report` says
+const LINK_WORDS = { call: 'viewer-found-calls', candidate: 'signals-candidate', http: 'signals-request', event: 'signals-event', topic: 'signals-topic',
+  state: 'signals-shared', env: 'signals-env', frame: 'signals-frame', message: 'signals-message' };
+const RISK_WORDS = { emptyCatch: 'signals-emptycatch', resource: 'signals-resource', earlyExit: 'signals-earlyexit', untested: 'signals-untested' };
+function copyTold() {
+  if (state.view === 'found') copyText(FOUND.brief, say('viewer-found-copied'));
+  else copyText(REPORT.brief, say('viewer-report-copied'));
+}
+// A function by the file and line it begins at; the page may not carry it.
+function fnAt(file, line) {
+  if (!DRILL || line == null) return null;
+  drillIndex();
+  return DX.at.get(DX.fileIdx.get(normFile(file)) + ':' + line) ?? null;
+}
+function stepChips(ids, word = 'viewer-found-step') {
+  return ids.filter(id => byId[id]).slice(0, 4).map(id => el('button', { class: 'chip', text: say(word, { step: `${id} ${fit(titleOf(id), 34)}` }),
+    onclick: () => { setView('flow'); select([id], { reveal: true, openPane: true }); } }));
+}
+function placeName(name, i) {
+  return i == null ? el('span', { class: 'name', text: name }) : el('button', { class: 'hyper name', style: 'padding:0', text: name, onclick: () => drillTo(pathTo(i)) });
+}
+const section = (title, ...kids) => el('section', {}, el('h2', { text: title }), ...kids);
+function renderFound() {
+  const host = $('view-found'), f = FOUND;
+  const wrap = el('div', { class: 'told' });
+  const head = el('div', { class: 'symptom card' });
+  if (f.headline) head.append(el('div', { class: 'quote', dir: 'auto', text: f.headline }));
+  if (!f.places.length) head.append(el('div', { text: say('viewer-found-none') }), el('div', { class: 'note', text: say('viewer-found-none-how') }));
+  if (f.assumed?.kind === 'mount') head.append(el('div', { class: 'note', text: say('viewer-found-mount', { prefix: f.assumed.prefix }) }));
+  if (f.assumed?.kind === 'template') head.append(el('div', { class: 'note', text: say('viewer-found-template') }));
+  if (f.places.length) head.append(el('div', { class: 'note', text: say('viewer-found-static') }),
+    el('div', {}, el('button', { class: 'btn accent', html: `${icon('copy')}${escapeHtml(say('viewer-found-copy'))}`, onclick: copyTold })));
+  wrap.append(head);
+  const card = p => {
+    const i = fnAt(p.file, p.function);
+    const chips = el('div', { class: 'chips' }, ...stepChips(p.steps), ...stepChips(p.near.slice(0, 1), 'viewer-found-near'));
+    const note = text => chips.append(el('span', { class: 'chip', text }));
+    if (p.route && p.route !== p.name) note(p.route);
+    for (const n of p.frames || []) note(`${say('signals-frame')} ${n}`);
+    for (const r of p.risks || []) note(`${say(RISK_WORDS[r.kind])} · ${r.line}`);
+    if (p.changed) note(say('viewer-found-uncommitted'));
+    if (p.recent) note(say('viewer-found-recent', { count: p.recent }));
+    return el('div', { class: 'place card' + (p.start ? ' start' : '') },
+      el('div', { class: 'top' }, placeName(p.name, i), el('bdi', { class: 'where', text: `${p.file}:${(p.hits && p.hits[0]) || p.line}` })),
+      chips.childElementCount ? chips : null);
+  };
+  const start = f.places.filter(p => p.start), next = f.places.filter(p => !p.start);
+  if (start.length) wrap.append(section(say('viewer-found-start'), el('div', { class: 'rows' }, ...start.map(card))));
+  if (f.links.length) {
+    const rows = f.links.slice(0, 40).map(l => { const a = f.places[l.from], b = f.places[l.to];
+      return el('div', { class: 'answer tight' }, el('div', {}, el('code', { text: a.name }), ` `, el('span', { class: 'chip', text: say(LINK_WORDS[l.kind] || 'signals-candidate') }),
+        ` `, el('code', { text: b.name }), el('bdi', { class: 'where', style: 'margin-inline-start:10px', text: `${a.file}:${l.line}` }))); });
+    wrap.append(section(say('viewer-found-links'), el('div', { class: 'card' }, ...rows)));
+  }
+  if (next.length) wrap.append(section(say('viewer-found-next'), el('div', { class: 'rows' }, ...next.map(card))));
+  const notes = (f.together || []).map(w => el('div', { text: say('viewer-found-together', w) }));
+  if (f.limited) notes.push(el('div', { text: say('viewer-found-limited') }));
+  if (notes.length) wrap.append(el('div', { class: 'note' }, ...notes));
+  host.replaceChildren(wrap);
+}
+function renderReport() {
+  const host = $('view-report'), r = REPORT;
+  const wrap = el('div', { class: 'told' });
+  const v = ['ok', 'look', 'stop'].includes(r.verdict) ? r.verdict : 'look';
+  wrap.append(el('div', { class: `verdict card state-${v}`, html: icon(v === 'ok' ? 'check' : v === 'stop' ? 'close' : 'zin') }, el('b', { text: say('viewer-report-' + v) })));
+  wrap.append(section(say('viewer-report-what'), el('div', { class: 'rows' }, ...r.files.map(f => {
+    const out = (r.scope.out || []).includes(f.file);
+    const fns = el('div', { class: 'chips' });
+    for (const g of f.functions) { const i = fnAt(f.file, g.line); fns.append(i == null ? el('span', { class: 'chip mono', text: g.name }) : el('button', { class: 'chip mono', text: g.name, onclick: () => drillTo(pathTo(i)) })); }
+    fns.append(...stepChips(f.steps), ...stepChips(f.near.slice(0, 1), 'viewer-found-near'));
+    return el('div', { class: 'place card' + (out ? ' stop' : '') }, el('div', { class: 'top' },
+      el('span', { class: 'chip', text: say('viewer-report-file-' + f.state) }), el('bdi', { class: 'name', text: f.file })), fns.childElementCount ? fns : null);
+  }))));
+  const out = r.scope.out || [];
+  wrap.append(section(say('viewer-report-scope'), el('div', { class: 'answer card' + (out.length ? ' bad' : '') },
+    el('div', { text: say('viewer-report-scope-' + r.scope.state, { count: r.scope.state === 'out' ? out.length : r.count }) }), r.scope.setup ? el('div', { class: 'note', text: say('viewer-report-scope-setup') }) : null, ...out.map(f => el('code', { text: f })))));
+  const t = r.test;
+  wrap.append(section(say('viewer-report-test'), el('div', { class: 'answer card' + (t && !t.passed ? ' bad' : ''), text: !t ? say('viewer-report-test-none')
+    : t.passed ? say('viewer-report-test-ok', { command: t.command, seconds: t.seconds }) : say('viewer-report-test-bad', { command: t.command, code: t.code ?? '?' }) })));
+  const affected = r.affected.length ? el('div', { class: 'rows' }, ...r.affected.map((f, k) => el('div', { class: 'place card', hidden: k >= 6 },
+    el('div', { class: 'top' }, placeName(f.name, fnAt(f.file, f.line)), el('span', { class: 'note', text: say('viewer-report-uses', { name: f.uses }) }), el('bdi', { class: 'where', text: `${f.file}:${f.line}` })),
+    f.steps.length ? el('div', { class: 'chips' }, ...stepChips(f.steps)) : null)))
+    : el('div', { class: 'answer card', text: say(r.read ? 'viewer-report-affects-none' : 'viewer-report-unread') });
+  if (r.affected.length > 6) {
+    const more = el('button', { class: 'hyper', style: 'justify-self:start', text: say('oneshot-problems-more', { count: r.affected.length - 6 }),
+      onclick: () => { for (const row of affected.children) row.hidden = false; more.remove(); } });
+    affected.append(more);
+  }
+  wrap.append(section(say('viewer-report-affects'), affected));
+  wrap.append(section(say('viewer-report-try'), el('div', { class: 'answer card' },
+    el('div', { text: say(r.routes.length ? 'viewer-report-try-routes' : 'viewer-report-try-none') }), ...r.routes.map(x => el('code', { text: x })))));
+  wrap.append(el('div', { class: 'note', text: say('viewer-report-static') }));
+  host.replaceChildren(wrap);
+}
+
 // ------------------------------------------------------------------ functions view: below the map, from the code's functions and calls
 // The same rules as the window's drill-down: a step's functions in columns by call depth; around a function, its callers
 // grouped by the step they belong to, then what it calls (its own file first), shared helpers folded, at most SIDE a side.
@@ -2118,7 +2257,7 @@ function openDrill() {
 function leaveDrill() {
   const step = state.drill.filter(p => p.k === 'step').map(p => p.id)[0];
   setView(drillFrom || 'flow');
-  if (step) select([step], { reveal: true }); else selectionHash();
+  if (step) select([step], { reveal: !(TOLD && state.view === TOLD) }); else selectionHash();
 }
 function drillUp() {
   const path = state.drill;
@@ -2613,7 +2752,7 @@ function reveal(id) {
   }
   if (isMod(id) && state.view !== 'modules') setView('modules');
   if (isStep(id) && state.view === 'modules') setView('flow');
-  if (state.view === 'changes') setView(isMod(id) ? 'modules' : 'flow');
+  if (['changes', 'found', 'report'].includes(state.view)) setView(isMod(id) ? 'modules' : 'flow');
   const it = document.querySelector(`#view-${state.view} .item[data-id="${CSS.escape(id)}"]`);
   if (it) { it.scrollIntoView({ block: 'center', behavior: 'smooth' }); setRoving(); }
 }
@@ -3027,6 +3166,7 @@ document.addEventListener('keydown', e => {
     // Around a function, the order is the function's.
     const last = state.view === 'drill' && state.drill[state.drill.length - 1];
     if (last && last.k === 'fn') { e.preventDefault(); copyFunctionBrief(last.i); return; }
+    if (state.view === 'found' || state.view === 'report') { e.preventDefault(); copyTold(); return; }
     if (state.sel.length) { e.preventDefault(); copyBrief(); return; }
   }
   if (!e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -3098,6 +3238,7 @@ if (!fromHash()) {
   // own form (ids joined by '--'), read as the address is.
   const stored = [].concat(DATA.start || []).flatMap(s => String(s).split('--')).filter(id => byId[id] || modById[id]);
   const first = (mainNodes[0] || nodes[0] || {}).id;
+  if (TOLD) { const on = sortIds(toldSteps()); select(on.length ? on : first ? [first] : [], { keepFocus: true, keepHash: true }); return; }
   if (stored.length) select(stored, { reveal: true });
   else if (first) select([first], { keepFocus: true });
   else renderDetails();

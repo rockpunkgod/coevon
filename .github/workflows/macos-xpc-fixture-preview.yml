@@ -1,0 +1,223 @@
+name: macOS App Sandbox XPC fixture (preview only)
+
+# Change this exact file in the head commit on the existing preview branch
+# to opt in. This is neither packaging nor production admission evidence.
+# Collect only the typed lifecycle evidence after the Apple SDK compile and signed launch.
+on:
+  push:
+    branches: [codex/coevon-native-max-20261218]
+    paths: [.github/workflows/macos-xpc-fixture-preview.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    if: >-
+      github.repository == 'rockpunkgod/coevon' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/codex/coevon-native-max-20261218'
+    name: Synthetic XPC fixture (${{ matrix.machine }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, machine: arm64, python_arch: arm64}
+          - {runner: macos-15-intel, machine: x86_64, python_arch: x64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    env:
+      EXPECTED_MACHINE: ${{ matrix.machine }}
+      PYTHON_ARCH: ${{ matrix.python_arch }}
+    steps:
+      - name: Check out the exact preview commit without persisting credentials
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify and run the isolated XPC lifecycle fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = rockpunkgod/coevon
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/codex/coevon-native-max-20261218
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = "$EXPECTED_MACHINE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version=$(sw_vers -productVersion)
+          [[ "$version" =~ ^15\.[0-9]+(\.[0-9]+)?$ ]]
+
+          # GitHub path filters may be bypassed for large pushes.
+          path=.github/workflows/macos-xpc-fixture-preview.yml
+          changed=0
+          git diff --quiet --no-ext-diff HEAD^ HEAD -- "$path" || changed=$?
+          if (( changed != 1 )); then
+            echo '::error::The head commit did not explicitly opt in; no XPC evidence collected.'
+            exit 1
+          fi
+
+          # Use only the preinstalled native Python, with no installs or fallbacks.
+          shopt -s nullglob
+          set -- "${RUNNER_TOOL_CACHE:?}"/Python/3.12.*/"$PYTHON_ARCH"/bin/python3
+          if (( $# != 1 )) || [[ ! -x "$1" ]]; then
+            echo '::error::Expected one preinstalled native CPython 3.12; no XPC evidence collected.'
+            exit 1
+          fi
+          python="$1"
+          "$python" -I -B -c 'import platform, sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and platform.machine() == sys.argv[1] else 1)' "$EXPECTED_MACHINE"
+          printf 'Synthetic XPC lifecycle fixture only: commit %s, macOS %s (%s), %s\n' \
+            "$GITHUB_SHA" "$version" "$(sw_vers -buildVersion)" "$EXPECTED_MACHINE"
+          /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" LC_ALL=C \
+            "$python" -I -B desktop/macos/xpc_fixture/test_workflow_receipt.py
+
+          report=$(mktemp "${RUNNER_TEMP:?}/coevon-xpc.XXXXXXXX")
+          trap 'rm -f "$report"' EXIT
+          code=0
+          /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" LC_ALL=C \
+            "$python" -I -B desktop/macos/xpc_fixture/check.py --disposable-mac --lifecycle >"$report" 2>/dev/null || code=$?
+
+          # Re-emit bounded fixture evidence only. No raw stderr or file upload.
+          "$python" -I -B - "$report" "$code" "$version" "$EXPECTED_MACHINE" <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          import sys
+
+          path, code_text, version, machine = sys.argv[1:]
+          code = int(code_text)
+          status = {0: "verified", 1: "failed", 77: "unsupported"}.get(code)
+
+          def refuse():
+              raise SystemExit("No valid bounded XPC fixture evidence.")
+
+          def unique_fields(pairs):
+              output = {}
+              for key, value in pairs:
+                  if key in output:
+                      refuse()
+                  output[key] = value
+              return output
+
+          with Path(path).open("rb") as handle:
+              raw = handle.read(8193)
+          if not status or not raw or len(raw) > 8192:
+              refuse()
+          try:
+              receipt = json.loads(raw, object_pairs_hook=unique_fields)
+          except (ValueError, RecursionError):
+              refuse()
+          expected = {
+              "schema": "coevon.macos.app-sandbox-xpc-fixture.lifecycle.v1",
+              "fixture_only": True, "platform": "darwin", "arch": machine,
+              "os_version": version, "backend": "apple-app-sandbox-xpc",
+              "network_scope": "ipv4_loopback_only",
+              "gate": "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED", "model_requests": 0,
+              "provider_execution_verified": False, "status": status,
+          }
+          if type(receipt) is not dict or any(
+              type(receipt.get(key)) is not type(value) or receipt[key] != value
+              for key, value in expected.items()
+          ):
+              refuse()
+          if "compiler" in receipt:
+              # Never publish a compiler message, symbol, path, token or command.
+              # Accept only fixed categories, source enums and bounded coordinates.
+              compiler = receipt["compiler"]
+              reason = receipt.get("reason")
+              stage = re.fullmatch(r"(compile XPC service|compile peer-pinning fixture host): exit -?[0-9]{1,3}", reason) \
+                  if type(reason) is str else None
+              if (code != 1 or not stage or type(compiler) is not dict
+                  or compiler.keys() != {"stage", "truncated", "items"}
+                  or compiler["stage"] != {"compile XPC service": "service",
+                                           "compile peer-pinning fixture host": "host"}[stage[1]]
+                  or type(compiler["truncated"]) is not bool
+                  or type(compiler["items"]) is not list or len(compiler["items"]) > 4):
+                  refuse()
+              kinds = {
+                  "undeclared-function", "undeclared-identifier", "unknown-type", "deprecated-api",
+                  "unavailable-api", "incompatible-type", "retain-cycle", "bad-option", "missing-input",
+                  "syntax", "unused", "undefined-symbols", "linker", "missing-framework", "missing-library", "other",
+              }
+              for item in compiler["items"]:
+                  if (type(item) is not dict or item.keys() != {"source", "line", "column", "kind"}
+                      or type(item["kind"]) is not str or item["kind"] not in kinds
+                      or type(item["source"]) is not str
+                      or type(item["line"]) is not int or type(item["column"]) is not int):
+                      refuse()
+                  source, row, col = item["source"], item["line"], item["column"]
+                  if source == "toolchain" and row == col == 0:
+                      continue
+                  if source not in {"probe", "generated-input"} or not (1 <= row <= 2000 and 1 <= col <= 512):
+                      refuse()
+              expected["compiler"] = compiler
+          if code == 0:
+              denials = ("EACCES", "EPERM")
+              observations = {
+                  "fd_read": ("ok",), "fd_write": ("EBADF",),
+                  "ungranted_path_read": denials, "sibling_read": denials, "sibling_write": denials,
+                  "ipv4_loopback_connect": denials, "private_temporary_write": ("ok",),
+                  "signed_service_verified": ("os_checked_on_same_connection",),
+                  "wrong_service_requirement_rejected": ("os_rejected_before_any_descriptor",),
+                  "malformed_requests_rejected": ("bad_count_nonce_length_nonce_type_fd_type",),
+              }
+              lifecycle = {
+                  "running_before_stop_bytes": 16, "stopped_before_finish": True,
+                  "stopped_fd_closed": True, "duplicate_stop_rejected": True,
+                  "stopped_finish_rejected": True, "retry_running_bytes": 16,
+                  "stale_round_rejected": True, "retry_finished_bytes": 32,
+                  "retry_fd_closed": True, "retry_completions": 1, "duplicate_finish_rejected": True,
+              }
+              seen, digests = receipt.get("observations"), receipt.get("binary_sha256")
+              trace = seen.get("lifecycle") if type(seen) is dict else None
+              if (receipt.keys() != expected.keys() | {"observations", "binary_sha256", "unconfined_controls"}
+                  or type(seen) is not dict or seen.keys() != observations.keys() | {"lifecycle"}
+                  or any(seen[key] not in values for key, values in observations.items())
+                  or type(trace) is not dict or trace.keys() != lifecycle.keys()
+                  or any(type(trace[key]) is not type(value) or trace[key] != value
+                         for key, value in lifecycle.items())
+                  or type(digests) is not dict or digests.keys() != {"host", "service"}
+                  or any(type(value) is not str or not re.fullmatch(r"[0-9a-f]{64}", value)
+                         for value in digests.values())
+                  or receipt.get("unconfined_controls") != "passed"):
+                  refuse()
+              expected.update(observations=seen, binary_sha256=digests, unconfined_controls="passed")
+          else:
+              # Allow only fixed synthetic phases; never pass through arbitrary log data.
+              reason = receipt.get("reason")
+              phases = (
+                  "compile XPC service", "compile peer-pinning fixture host",
+                  "ad-hoc sign fixture service", "ad-hoc sign fixture host",
+                  "verify local signature", "inspect signed entitlements",
+                  "read pinned service signature", "verify the final packaged service matches its pin",
+                  "launch isolated fixture bundle",
+              )
+              diagnostics = (
+                  "negative-peer-requirement", "create-pinned-xpc-connection", "xpc-signature-handshake",
+                  "open-granted-fixture", "create-xpc-request", "xpc-malformed-request-control",
+                  "xpc-no-reply", "xpc-request-refused", "xpc-incomplete-reply", "xpc-service-identity",
+                  "xpc-lifecycle-malformed", "xpc-lifecycle-begin", "xpc-lifecycle-stop",
+                  "xpc-lifecycle-retry", "xpc-lifecycle-finish",
+              )
+              if type(reason) is str and any(
+                  re.fullmatch(re.escape(phase) + r": (timed out|could not start|exit -?[0-9]{1,3})", reason)
+                  for phase in phases
+              ):
+                  expected["reason"] = reason
+              elif type(reason) is str and reason in ({
+                  "no selected preinstalled Apple compiler", "signed fixture entitlement mismatch",
+                  "could not read signed fixture entitlements", "could not pin exactly one signed XPC service slice",
+                  "fixture host did not return a trustworthy XPC receipt",
+                  "missing or incorrect synthetic XPC lifecycle evidence",
+                  "could not mint distinct synthetic attempt nonces",
+              } | {"fixture host stopped at " + phase for phase in diagnostics} \
+                | {"missing preinstalled tool: " + tool for tool in ("codesign", "open", "clang", "xcode-select")}):
+                  expected["reason"] = reason
+              else:
+                  expected["reason"] = "native fixture refused or unavailable (details withheld)"
+          print(json.dumps(expected, sort_keys=True))
+          # Exit 77 is non-green. This job cannot authorize production even on exit 0.
+          raise SystemExit(code)
+          PY

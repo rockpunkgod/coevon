@@ -50,25 +50,66 @@ struct Edit {
     path: PathBuf,
     old: Option<String>,
     new: Option<String>,
+    /// A script that is run, not read.
+    runs: bool,
 }
 
 impl Plan {
+    /// Changes a file. A second change to one file goes on from the first.
     pub fn change(
         &mut self,
         path: PathBuf,
         op: impl FnOnce(Option<&str>) -> Result<Option<String>, String>,
     ) -> Result<(), String> {
-        let old = read(&path)?;
+        self.edit(path, false, op)
+    }
+
+    /// Changes a script, which is made executable when it is new.
+    pub fn script(
+        &mut self,
+        path: PathBuf,
+        op: impl FnOnce(Option<&str>) -> Result<Option<String>, String>,
+    ) -> Result<(), String> {
+        self.edit(path, true, op)
+    }
+
+    fn edit(
+        &mut self,
+        path: PathBuf,
+        runs: bool,
+        op: impl FnOnce(Option<&str>) -> Result<Option<String>, String>,
+    ) -> Result<(), String> {
+        let earlier = self.0.iter().position(|e| e.path == path);
+        let old = match earlier {
+            Some(at) => self.0[at].new.clone(),
+            None => read(&path)?,
+        };
         let new = op(old.as_deref())?;
-        if old != new {
-            if new.as_ref().is_some_and(|s| s.len() as u64 > LIMIT)
-                || self.0.iter().any(|e| e.path == path)
-            {
-                return Err(invalid());
+        if new.as_ref().is_some_and(|s| s.len() as u64 > LIMIT) {
+            return Err(invalid());
+        }
+        match earlier {
+            Some(at) if self.0[at].old == new => {
+                self.0.remove(at);
             }
-            self.0.push(Edit { path, old, new });
+            Some(at) => self.0[at].new = new,
+            None if old != new => self.0.push(Edit {
+                path,
+                old,
+                new,
+                runs,
+            }),
+            None => {}
         }
         Ok(())
+    }
+
+    /// What a file holds once the plan is applied.
+    pub fn after(&self, path: &Path) -> Option<String> {
+        match self.0.iter().find(|e| e.path == path) {
+            Some(edit) => edit.new.clone(),
+            None => read(path).ok().flatten(),
+        }
     }
 
     pub fn paths(&self) -> Vec<&Path> {
@@ -79,7 +120,7 @@ impl Plan {
         let mut done = 0;
         let result = (|| {
             for e in &self.0 {
-                replace(&e.path, &e.old, &e.new)?;
+                replace(&e.path, &e.old, &e.new, e.runs)?;
                 done += 1;
             }
             verify()
@@ -87,7 +128,7 @@ impl Plan {
         if let Err(reason) = result {
             let mut failed = vec![];
             for e in self.0[..done].iter().rev() {
-                if replace(&e.path, &e.new, &e.old).is_err() {
+                if replace(&e.path, &e.new, &e.old, e.runs).is_err() {
                     failed.push(e.path.display().to_string());
                 }
             }
@@ -100,7 +141,12 @@ impl Plan {
     }
 }
 
-fn replace(path: &Path, before: &Option<String>, after: &Option<String>) -> Result<(), String> {
+fn replace(
+    path: &Path,
+    before: &Option<String>,
+    after: &Option<String>,
+    runs: bool,
+) -> Result<(), String> {
     let io = |e: io::Error| e.to_string();
     if &read(path)? != before {
         return Err(conflict());
@@ -120,6 +166,15 @@ fn replace(path: &Path, before: &Option<String>, after: &Option<String>) -> Resu
             .set_permissions(fs::metadata(path).map_err(io)?.permissions())
             .map_err(io)?;
     }
+    #[cfg(unix)]
+    if before.is_none() && runs {
+        use std::os::unix::fs::PermissionsExt;
+        temp.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o755))
+            .map_err(io)?;
+    }
+    #[cfg(not(unix))]
+    let _ = runs;
     temp.as_file().sync_all().map_err(io)?;
     if before.is_some() {
         return archmap_infra::map_edit::replace_checked(temp, path, || {

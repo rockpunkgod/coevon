@@ -2,6 +2,8 @@ use super::*;
 use std::fs;
 #[cfg(windows)]
 use std::time::Instant;
+#[cfg(unix)]
+mod unix_stop;
 #[cfg(windows)]
 #[test]
 fn desktop_codex_and_native_npm_installations_are_detected_without_shell_shims() {
@@ -39,23 +41,22 @@ mod usage;
 
 #[cfg(not(windows))]
 #[test]
-fn unix_provider_preflight_stays_unavailable() {
+fn unix_platform_block_precedes_provider_checks() {
+    let reason = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED";
+    assert_eq!(platform_execution_block(), Some(reason));
+    let cancelled = AtomicBool::new(false);
+    let scratch = tempfile::tempdir().unwrap();
     for provider in [Provider::Codex, Provider::Claude, Provider::Gemini] {
         for access in [Access::ReadOnly, Access::WorkspaceWrite] {
-            let report = preflight(
-                provider,
-                "fixture",
-                access,
-                Path::new("."),
-                &AtomicBool::new(false),
-            );
-            assert!(!report.available, "{provider:?} {access:?}");
-            assert!(!report.guard_verified && !report.containment_verified);
-            assert_eq!(
-                report.detail,
-                "Agents require the Windows host and its verified permissions"
-            );
+            let result = preflight(provider, "frozen-model", access, scratch.path(), &cancelled);
+            assert!(!result.available && !result.containment_verified && !result.guard_verified);
+            assert!(result.version.is_none());
+            assert_eq!(result.detail, reason);
         }
+        assert_eq!(
+            material_preflight(provider, "frozen-model", None, &cancelled).unwrap_err(),
+            reason
+        );
     }
 }
 

@@ -66,8 +66,13 @@ pub fn data_dir(settings: &Path) -> Option<PathBuf> {
 /// Where Coevon keeps the map of a repository that has none of its own: in the maps folder, under the repository's
 /// name and a hash of where it is, so two checkouts of the same name do not share one.
 pub fn kept_map(repo: &Path, settings: &Path) -> Option<PathBuf> {
+    kept_in(&kept_folder(settings)?, repo)
+}
+
+/// The folder `kept_map` puts its maps in. On macOS and Linux it is usually not in the settings folder.
+pub fn kept_folder(settings: &Path) -> Option<PathBuf> {
     let separate = std::env::var_os("ARCHMAP_DESKTOP_STATE").is_some();
-    kept_in(&kept_maps(settings, separate)?, repo)
+    kept_maps(settings, separate)
 }
 
 fn kept_in(maps: &Path, repo: &Path) -> Option<PathBuf> {

@@ -137,25 +137,41 @@ pub(crate) fn dirty_paths(repo: &Path) -> Result<Vec<String>, String> {
 fn check_target(w: &Worktree) -> Result<(), String> {
     check_checkout(&w.main, &w.target, &w.base).map_err(String::from)
 }
+pub(crate) struct MergeLease(std::fs::File);
+
+impl MergeLease {
+    fn acquire(path: &Path) -> Result<Self, String> {
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        file.try_lock()
+            .map_err(|_| say("integration-another-merge-under-way", &[]))?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for MergeLease {
+    fn drop(&mut self) {
+        // A concurrent fork can retain the shared open file description until
+        // exec. End the lease at the caller's scope, not the last close.
+        let _ = self.0.unlock();
+    }
+}
+
 /// All Coevon merge callers serialize against the shared repository. The OS
 /// releases the lease on process exit, including between Git and SQLite.
-pub(crate) fn merge_lock(main: &Path, target: &str) -> Result<std::fs::File, String> {
+pub(crate) fn merge_lock(main: &Path, target: &str) -> Result<MergeLease, String> {
     use sha2::{Digest, Sha256};
     let key = Sha256::digest(target.as_bytes());
     let dir = git::text(
         main,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?;
-    let lock = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(Path::new(&dir).join(format!("coevon-merge-{key:x}.lock")))
-        .map_err(|e| e.to_string())?;
-    lock.try_lock()
-        .map_err(|_| say("integration-another-merge-under-way", &[]))?;
-    Ok(lock)
+    MergeLease::acquire(&Path::new(&dir).join(format!("coevon-merge-{key:x}.lock")))
 }
 pub(crate) fn fast_forward(
     main: &Path,
@@ -256,22 +272,11 @@ impl Coordinator {
         confirmed: &Confirmation,
     ) -> Result<MergeOutcome, String> {
         let _target_lock = merge_lock(&w.main, &w.target)?;
-        use std::fs::OpenOptions;
-        let guard = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(
-                w.repo
-                    .parent()
-                    .ok_or(say("integration-task-folder-missing", &[]))?
-                    .join("v31-merge.lock"),
-            )
-            .map_err(|e| e.to_string())?;
-        guard
-            .try_lock()
-            .map_err(|_| say("integration-another-merge-under-way", &[]))?;
+        let task = w
+            .repo
+            .parent()
+            .ok_or(say("integration-task-folder-missing", &[]))?;
+        let _task_lock = MergeLease::acquire(&task.join("v31-merge.lock"))?;
         let live = self.prepare(w)?;
         if live.snapshot != confirmed.snapshot
             || live.base != confirmed.base
@@ -419,5 +424,62 @@ impl Coordinator {
             },
             Err(reason) => MergeOutcome::MergedWithWarning { commit, reason },
         })
+    }
+}
+
+#[cfg(all(test, unix))]
+mod lock_tests {
+    use super::*;
+
+    #[test]
+    fn shared_target_lease_releases_even_when_another_descriptor_remains() {
+        let temp = tempfile::tempdir().unwrap();
+        let main = temp.path().join("main");
+        let linked = temp.path().join("linked");
+        std::fs::create_dir(&main).unwrap();
+        git::run(&main, &["init", "-qb", "target"]).unwrap();
+        git::run(
+            &main,
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "base",
+            ],
+        )
+        .unwrap();
+        git::run(
+            &main,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "--detach",
+                linked.to_str().unwrap(),
+                "HEAD",
+            ],
+        )
+        .unwrap();
+
+        let owner = merge_lock(&main, "target").unwrap();
+        // Another descriptor may survive the original owner's scope until exec.
+        let inherited = owner.0.try_clone().unwrap();
+        let busy = |path: &Path| matches!(merge_lock(path, "target"), Err(reason) if reason == say("integration-another-merge-under-way", &[]));
+        assert!(busy(&linked), "linked worktrees use the same target lock");
+        assert!(
+            merge_lock(&linked, "other").is_ok(),
+            "unrelated targets are not serialized"
+        );
+        drop(owner);
+
+        let next = merge_lock(&linked, "target").expect("a finished merge no longer owns the lock");
+        drop(inherited);
+        assert!(busy(&main), "the new owner still excludes other writers");
+        drop(next);
+        assert!(merge_lock(&main, "target").is_ok());
     }
 }

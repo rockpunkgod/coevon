@@ -596,6 +596,7 @@ pub fn send(s: &mut Session, mode: Mode, text: &str, allow_secrets: bool) -> Res
             }
             #[cfg(not(windows))]
             {
+                let _ = (turn, message, stop, sink);
                 Err(say("hchat-read-only-access-hasn", &[]).into())
             }
         },

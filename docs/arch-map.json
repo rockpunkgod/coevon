@@ -548,7 +548,7 @@
         {
           "id": "G7",
           "title": "从现象定位和检查变更",
-          "what": "从调用栈、接口、按钮文案或所选步骤查找链路。把近期变更、可能漏改的文件、共享读写和结构风险标到全图，虚线表示需要核对的关系。",
+          "what": "从调用栈、接口、按钮文案或所选步骤查找链路。三个系统都能用 coevon trace 在地图网页上打开结果，用 coevon report 生成改动的验收单。把近期变更、可能漏改的文件、共享读写和结构风险标到全图，虚线表示需要核对的关系。",
           "code": [
             "crates/archmap-infra/src/guide/signals/mod.rs",
             "crates/archmap-infra/src/guide/signals/scan.rs",
@@ -556,7 +556,9 @@
             "crates/archmap-infra/src/guide/signals/tests.rs",
             "win/Model/Signals.cs",
             "win/Views/SignalPanel.cs",
-            "win/Views/GraphView.Signals.cs"
+            "win/Views/GraphView.Signals.cs",
+            "crates/archmap-cli/src/oneshot/trace.rs",
+            "crates/archmap-cli/src/oneshot/report.rs"
           ],
           "anchors": [
             {
@@ -593,6 +595,16 @@
               "id": "a7",
               "kind": "file",
               "file": "win/Views/GraphView.Signals.cs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/oneshot/trace.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/oneshot/report.rs"
             }
           ]
         },
@@ -985,7 +997,7 @@
         {
           "id": "J6",
           "title": "给 AI 工具配置项目指引和编辑范围",
-          "what": "init --agents 只给本项目接入短指令，按需启用精简 MCP。用户确认后，按选中的功能限制 Codex 补丁和 Claude Code 直接编辑。检查本地保存的地图版本与文件，越界拒绝整次编辑。终端写入仍需独立验收。",
+          "what": "init --agents 只给本项目接入短指令，按需启用精简 MCP。用户确认后，按选中的功能限制 Codex 补丁和 Claude Code 直接编辑，越界拒绝整次编辑。--commits 在提交前再查一遍，终端改的越界文件也进不了提交。--report 在工具收工时自动出验收单。",
           "code": [
             "crates/archmap-cli/src/setup/mod.rs",
             "crates/archmap-cli/src/setup/plan.rs",
@@ -996,7 +1008,9 @@
             "crates/archmap-cli/src/connect.rs",
             "crates/archmap-infra/src/scope.rs",
             "win/Views/GuideView.Editors.cs",
-            "packaging/windows/feature-map-smoke.ps1"
+            "packaging/windows/feature-map-smoke.ps1",
+            "crates/archmap-cli/src/finish.rs",
+            "crates/archmap-cli/src/commits.rs"
           ],
           "anchors": [
             {
@@ -1048,6 +1062,16 @@
               "id": "a10",
               "kind": "file",
               "file": "packaging/windows/feature-map-smoke.ps1"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/finish.rs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/commits.rs"
             }
           ]
         }

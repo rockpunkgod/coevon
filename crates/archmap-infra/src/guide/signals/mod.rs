@@ -245,6 +245,61 @@ fn route_matches(pattern: &str, query: &str) -> bool {
     }) && path.next().is_none()
 }
 
+/// How many leading segments of `query` a route is mounted under (`/api/v1` in front of `/users/{id}`), up to three.
+/// Frameworks declare a route apart from the prefix it is served at, so the prefix is not in the route's own text.
+/// The route must begin with a fixed segment: `/{id}` alone would match anything.
+fn mounted_under(pattern: &str, query: &str) -> Option<usize> {
+    let first = pattern.trim_start_matches('/').split('/').next()?;
+    if first.is_empty() || web::route_key(first) == "{}" {
+        return None;
+    }
+    let mut rest = query;
+    for skipped in 1..=3 {
+        let next = rest.get(1..)?.find('/')?;
+        rest = &rest[next + 1..];
+        if route_matches(pattern, rest) {
+            return Some(skipped);
+        }
+    }
+    None
+}
+fn open_segments(pattern: &str) -> usize {
+    web::route_key(pattern)
+        .split('/')
+        .filter(|s| *s == "{}")
+        .count()
+}
+
+/// What a symptom says, in one short line fit to be shown: the request without its parameters, or the message. `None`
+/// for a stack that names no message.
+pub fn headline(input: &str) -> Option<String> {
+    let plain = trace::plain(input);
+    let raw = plain.trim();
+    let (query, method) = symptom(raw);
+    if query.starts_with('/') {
+        return Some(match method {
+            Some(method) => format!("{method} {query}"),
+            None => query,
+        });
+    }
+    // As it was written: the query is in lower case.
+    let line = raw
+        .lines()
+        .rev()
+        .find(|line| !query.is_empty() && line.to_lowercase().contains(&query))
+        .or_else(|| {
+            raw.lines()
+                .rev()
+                .find(|line| !line.starts_with([' ', '\t']) && line.contains(": "))
+        })?
+        .trim();
+    let mut short: String = line.chars().take(160).collect();
+    if short.len() < line.len() {
+        short.push('…');
+    }
+    Some(short)
+}
+
 // With no local frame, prefer a concrete request or error over unrelated log lines.
 // Keep methods separate: a POST failure must not select the GET on the same path.
 fn symptom(raw: &str) -> (String, Option<&str>) {
@@ -408,6 +463,11 @@ pub fn inspect(
         scan::parse(file, src, ext, if method.is_none() { &query } else { "" })
     });
     let scanned = parsed.len();
+    let carriers: BTreeMap<_, _> = parsed
+        .iter()
+        .filter(|(_, s)| !s.carriers.is_empty())
+        .map(|(f, s)| (f.clone(), s.carriers.clone()))
+        .collect();
     limited |= scanned != files.len() || parsed.values().any(|s| s.incomplete);
     let mut nodes = Vec::new();
     let mut index: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
@@ -479,17 +539,73 @@ pub fn inspect(
         &mut Default::default(),
     );
     limited |= coverage["limited"] == true || coverage["skipped"] != 0;
+    // Where a route is served under a prefix no route has in its own text, the one with the least prefix left over and
+    // the most fixed segments is the likeliest.
+    let mut mounted: Option<(_, Vec<_>)> = None;
+    let mut declared = false;
     for r in &groups[0].routes {
         if let Some(i) = locate(&nodes, &index, &r.file, r.line) {
-            if query.starts_with('/')
-                && method.is_none_or(|m| r.method.eq_ignore_ascii_case(m))
-                && route_matches(&r.path, &query)
-            {
-                nodes[i].block.hits.insert(r.line);
+            if query.starts_with('/') && method.is_none_or(|m| r.method.eq_ignore_ascii_case(m)) {
+                if route_matches(&r.path, &query) {
+                    declared = true;
+                    nodes[i].block.hits.insert(r.line);
+                } else if let Some(skipped) = mounted_under(&r.path, &query) {
+                    let rank = (skipped, open_segments(&r.path));
+                    match &mut mounted {
+                        Some((best, found)) if *best == rank => found.push((i, r.line)),
+                        Some((best, _)) if *best < rank => {}
+                        _ => mounted = Some((rank, vec![(i, r.line)])),
+                    }
+                }
             }
             nodes[i]
                 .block
                 .add(r.kind.name(), &format!("{} {}", r.method, r.path), r.line);
+        }
+    }
+    let mut assumed = None;
+    if let Some(((skipped, _), found)) = mounted.filter(|_| !declared) {
+        for (i, line) in found {
+            nodes[i].block.hits.insert(line);
+        }
+        let prefix: Vec<_> = query.split('/').skip(1).take(skipped).collect();
+        assumed = Some(json!({"kind":"mount", "prefix":format!("/{}", prefix.join("/"))}));
+    }
+    if !query.is_empty() && !query.starts_with('/') {
+        if nodes.iter().all(|s| s.block.hits.is_empty()) {
+            // No text holds the query: the messages that read like it with their placeholders filled in. The one with
+            // the most fixed text wins, so a general message does not stand beside the exact one.
+            let best = nodes
+                .iter()
+                .filter(|s| !s.block.test)
+                .flat_map(|s| s.block.near.iter().map(|n| n.0))
+                .max();
+            for s in &mut nodes {
+                for (fixed, line) in std::mem::take(&mut s.block.near) {
+                    if Some(fixed) == best {
+                        s.block.hits.insert(line);
+                    }
+                }
+            }
+            if best.is_some() {
+                assumed = Some(json!({"kind":"template"}));
+            }
+        }
+        // A message kept in a constant is said by the code that uses the constant.
+        if !carriers.is_empty() {
+            let names: BTreeSet<_> = carriers.values().flatten().cloned().collect();
+            let used = web::parse_files(&ws.source, &files, 32 * 1024 * 1024, |_, src, ext| {
+                scan::uses(src, ext, &names)
+            });
+            for (file, lines) in used {
+                for line in lines {
+                    if let Some(i) = locate(&nodes, &index, &file, line) {
+                        if !nodes[i].block.name.is_empty() {
+                            nodes[i].block.hits.insert(line);
+                        }
+                    }
+                }
+            }
         }
     }
     // Reuse the desktop protocol checks for a query that names a message.
@@ -629,7 +745,7 @@ pub fn inspect(
         }
     }
     Ok(
-        json!({"head":head,"nodes":sites,"edges":links,"history":history,"trace":trace,"scanned":scanned,"limited":limited,"commits":commits}),
+        json!({"head":head,"nodes":sites,"edges":links,"history":history,"trace":trace,"scanned":scanned,"limited":limited,"commits":commits,"assumed":assumed}),
     )
 }
 #[cfg(test)]

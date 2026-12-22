@@ -411,7 +411,7 @@ public sealed partial class MainWindow : Window, IShell
         var dated = version.Length >= 10 && DateOnly.TryParseExact(version[..10], "yyyy-MM-dd", out _);
         StVer.Text = version.Length == 0 ? "" : dated ? Tr.T("main-map-updated", ("version", version[..10])) : Tr.T("main-map-version", ("version", version));
         ToolTipService.SetToolTip(StVer, dated && version.Length > 10 ? version : null);
-        if (d.Problems.Count > 0)
+        if (d.Doc.Resolved.CheckIncomplete || d.Problems.Count > 0)
         {
             StProblems.Content = d.Doc.Resolved.CheckIncomplete
                 ? "⚠ " + Tr.T("check-incomplete")

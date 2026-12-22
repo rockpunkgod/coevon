@@ -914,6 +914,237 @@ fn silent_child_deadline_and_manual_stop() {
     }
 }
 #[test]
+fn unavailable_stop_check_cancels_and_preserves_the_store_error() {
+    struct UnavailableStop;
+    impl Adapter for UnavailableStop {
+        fn turn(
+            &mut self,
+            q: &TurnRequest,
+            control: &Control<'_>,
+            _: &mut dyn FnMut(&Value) -> Result<(), String>,
+        ) -> Result<Receipt, String> {
+            // Make only the watchdog's stop query fail, then restore it before
+            // the final read-back. No child or real provider is needed.
+            let db =
+                rusqlite::Connection::open(q.cwd.ancestors().nth(3).unwrap().join("runs.sqlite"))
+                    .unwrap();
+            db.execute_batch("ALTER TABLE runs RENAME COLUMN stop TO hidden_stop")
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !control.cancel.load(std::sync::atomic::Ordering::Acquire)
+                && Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            db.execute_batch("ALTER TABLE runs RENAME COLUMN hidden_stop TO stop")
+                .unwrap();
+            assert!(control.cancel.load(std::sync::atomic::Ordering::Acquire));
+            Err("Agent cancelled".into())
+        }
+    }
+
+    let f = Fixture::new();
+    let p = f.configured(Template::Solo.config());
+    let id = p
+        .drive(
+            "offline stop-check fixture",
+            &AtomicBool::new(false),
+            &mut UnavailableStop,
+        )
+        .unwrap();
+    let phase = p.phase(&id).unwrap();
+    assert!(
+        matches!(&phase, Phase::Failed(reason) if reason.starts_with("TEAM_STORE_ERROR:")
+            && reason.contains("no such column: stop")),
+        "{phase:?}"
+    );
+    let events = p.events(&id).unwrap();
+    assert!(events.iter().all(|event| event.kind != "roundAccepted"));
+    assert_eq!(
+        p.prepare_merge(&id).unwrap_err(),
+        "TEAM_NOT_AWAITING_CONFIRMATION"
+    );
+}
+
+// Inject known rollback-journal locks through the real runner, not a replay of
+// the timing-dependent Windows failure. No agent child or provider is launched.
+mod controlled_sqlite_contention {
+    use super::*;
+    use rusqlite::{Connection, TransactionBehavior};
+    use std::{
+        sync::{atomic::Ordering, mpsc},
+        thread,
+    };
+
+    const LOCK_READY_LIMIT: Duration = Duration::from_secs(10);
+    const CANCELLATION_LIMIT: Duration = Duration::from_secs(10);
+    const LOCK_HOLD_LIMIT: Duration = Duration::from_secs(12);
+
+    #[derive(Clone, Copy)]
+    enum Block {
+        RawAppend,
+        WatchdogRead,
+    }
+
+    struct LockedTurn {
+        block: Block,
+        calls: usize,
+    }
+
+    impl Adapter for LockedTurn {
+        fn turn(
+            &mut self,
+            q: &TurnRequest,
+            control: &Control<'_>,
+            raw: &mut dyn FnMut(&Value) -> Result<(), String>,
+        ) -> Result<Receipt, String> {
+            self.calls += 1;
+            assert_eq!(q.round, 1);
+            assert!(control.timeout > LOCK_READY_LIMIT + LOCK_HOLD_LIMIT);
+            let db_path = q.cwd.ancestors().nth(3).unwrap().join("runs.sqlite");
+            assert!(db_path.is_file());
+            let behavior = match self.block {
+                // RESERVED excludes another writer but leaves the Stop read usable.
+                Block::RawAppend => TransactionBehavior::Immediate,
+                // EXCLUSIVE blocks the watchdog's read without any adapter SQL.
+                Block::WatchdogRead => TransactionBehavior::Exclusive,
+            };
+            thread::scope(|scope| {
+                let (locked, ready) = mpsc::channel();
+                let (release, finish) = mpsc::channel();
+                let holder = scope.spawn(move || {
+                    let mut db = Connection::open(&db_path).unwrap();
+                    let journal: String = db
+                        .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+                        .unwrap();
+                    assert_eq!(
+                        journal, "delete",
+                        "fresh fixture must use a rollback journal"
+                    );
+                    let lock = db.transaction_with_behavior(behavior).unwrap();
+                    locked.send(()).unwrap();
+                    // Release even if the observed operation is unexpectedly slow.
+                    let released = finish.recv_timeout(LOCK_HOLD_LIMIT);
+                    lock.rollback().unwrap();
+                    released
+                });
+                ready
+                    .recv_timeout(LOCK_READY_LIMIT)
+                    .expect("fixture lock was not acquired");
+                let raw_result = match self.block {
+                    Block::RawAppend => Some(raw(&json!({"type":"synthetic-lock-canary"}))),
+                    Block::WatchdogRead => {
+                        let until = Instant::now() + CANCELLATION_LIMIT;
+                        while !control.cancel.load(Ordering::Acquire) && Instant::now() < until {
+                            thread::sleep(Duration::from_millis(10));
+                        }
+                        None
+                    }
+                };
+                let watchdog_cancelled = control.cancel.load(Ordering::Acquire);
+                let requested = release.send(());
+                let released = holder.join().unwrap();
+                assert!(
+                    requested.is_ok() && released.is_ok(),
+                    "fixture lock hold deadline expired before the observed operation completed"
+                );
+                match raw_result {
+                    Some(result) => {
+                        assert!(!watchdog_cancelled, "RESERVED must not block the Stop read");
+                        Err(result.expect_err("raw event was written despite the RESERVED lock"))
+                    }
+                    None => {
+                        assert!(
+                            watchdog_cancelled,
+                            "EXCLUSIVE must cancel the watchdog-controlled turn"
+                        );
+                        // The runner must preserve the watchdog store error over this fallback.
+                        Err("synthetic adapter interrupted by watchdog".into())
+                    }
+                }
+            })
+        }
+    }
+
+    fn assert_failed_before_acceptance(block: Block, locus: &str) {
+        let f = Fixture::new();
+        let base = Identity::capture(&f.repo).unwrap();
+        let p = f.configured(Template::Solo.config());
+        let mut adapter = LockedTurn { block, calls: 0 };
+        let id = p
+            .drive(
+                "offline SQLite contention fixture",
+                &AtomicBool::new(false),
+                &mut adapter,
+            )
+            .unwrap();
+        assert_eq!(adapter.calls, 1, "failed turns must not be replayed");
+
+        drop(p);
+        let reopened = f.open();
+        let phase = reopened.phase(&id).unwrap();
+        let Phase::Failed(reason) = &phase else {
+            panic!("expected a persisted failure, got {phase:?}")
+        };
+        let prefix = format!("TEAM_STORE_ERROR: database is locked [sqlite {locus} code=");
+        let extended: i32 = reason
+            .strip_prefix(&prefix)
+            .and_then(|code| code.strip_suffix(']'))
+            .and_then(|code| code.parse().ok())
+            .unwrap_or_else(|| panic!("unexpected failure stage: {reason}"));
+        assert_eq!(extended & 0xff, rusqlite::ffi::SQLITE_BUSY);
+        let events = reopened.events(&id).unwrap();
+        for (index, event) in events.iter().enumerate() {
+            assert_eq!(event.seq, index as u64 + 1);
+            assert!(!matches!(
+                event.kind.as_str(),
+                "raw"
+                    | "handoff"
+                    | "candidatePrepared"
+                    | "roundAccepted"
+                    | "mergeAuthorized"
+                    | "merged"
+                    | "stop"
+            ));
+        }
+        assert_eq!(events.iter().filter(|e| e.kind == "dispatched").count(), 1);
+        let failed = events.last().unwrap();
+        assert_eq!(
+            (failed.source.as_str(), failed.kind.as_str()),
+            ("host", "roundEnded")
+        );
+        assert_eq!(failed.body["reason"].as_str(), Some(reason.as_str()));
+        assert_eq!(
+            reopened.prepare_merge(&id).unwrap_err(),
+            "TEAM_NOT_AWAITING_CONFIRMATION"
+        );
+        assert_eq!(Identity::capture(&f.repo).unwrap(), base);
+        assert_eq!(
+            git::text(
+                &f.repo,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    &format!("refs/heads/archmap/team/{id}")
+                ]
+            )
+            .unwrap(),
+            base.head,
+        );
+    }
+
+    #[test]
+    fn reserved_writer_blocks_raw_append_without_accepting() {
+        assert_failed_before_acceptance(Block::RawAppend, "raw-journal/insert");
+    }
+
+    #[test]
+    fn exclusive_holder_cancels_watchdog_without_accepting() {
+        assert_failed_before_acceptance(Block::WatchdogRead, "stop-watchdog/read");
+    }
+}
+
+#[test]
 fn original_edits_are_observed_across_rounds_and_only_block_a_dirty_merge() {
     let f = Fixture::new();
     // Either line ending is clean in Git, but the raw working-file fingerprints differ.

@@ -28,7 +28,7 @@ use archmap_infra::{
     worktree::Worktree,
 };
 pub use map_work::{MapKind, MapWork, MAP_CHECK};
-pub use redlines::{Redline, RedlineKind};
+pub use redlines::{Redline, RedlineKind, RedlineReadback};
 pub use revert::RevertPreparation;
 pub use review::{RequiredTest, TestCommand, TestEvidence, TestRun};
 use serde::{Deserialize, Serialize};
@@ -498,6 +498,7 @@ impl TaskHost {
         agents::run_turn(&t, call.prompt, cancel, sink)
     }
     pub fn implement(&self, stage: &str, cancel: &AtomicBool) -> Result<(), String> {
+        agents::require_native_execution()?;
         self.implement_with(stage, cancel, &mut |c, k, s| self.native(c, k, s))
     }
     fn implement_with(
@@ -792,9 +793,33 @@ impl TaskHost {
         expected: Option<&str>,
         waivers: &[Waiver],
     ) -> Result<Receipt, String> {
+        self.accept_bound(expected, None, waivers)
+    }
+
+    /// Bind a window's final confirmation to the exact journal review and
+    /// worktree snapshot it displayed. Verify both after acquiring the writer
+    /// lease, since another host may re-review this same round.
+    pub fn accept_reviewed(
+        &self,
+        revision: u64,
+        snapshot: &str,
+        waivers: &[Waiver],
+    ) -> Result<Receipt, String> {
+        self.accept_bound(Some(snapshot), Some(revision), waivers)
+    }
+
+    fn accept_bound(
+        &self,
+        expected: Option<&str>,
+        revision: Option<u64>,
+        waivers: &[Waiver],
+    ) -> Result<Receipt, String> {
         let _lease = tree::lease(&self.folder)?;
         self.check_original()?;
         let mut s = self.session()?;
+        if revision.is_some_and(|shown| s.seq != shown) {
+            return Err(say("mod-content-differs-from-proof", &[]));
+        }
         for review in s.state.reviews.values() {
             review::recheck_artifacts(&self.folder, &self.work.repo, review)?;
         }

@@ -1,5 +1,5 @@
 //! Checks installed client and OS permissions without sending a prompt.
-use super::{probe, Access, Provider};
+use super::{platform_execution_block, probe, Access, Provider};
 use std::{path::Path, sync::atomic::AtomicBool};
 
 #[derive(Debug)]
@@ -50,6 +50,10 @@ pub fn preflight(
         containment_verified: false,
         detail: String::new(),
     };
+    if let Some(reason) = platform_execution_block() {
+        result.detail = reason.into();
+        return result;
+    }
     if let Err(reason) = model_route(provider, model) {
         result.detail = reason;
         return result;

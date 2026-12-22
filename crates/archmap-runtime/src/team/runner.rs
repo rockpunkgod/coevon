@@ -4,7 +4,7 @@ use super::{
     git_error,
     handoff::{Handoff, SCHEMA},
     machine::Phase,
-    store::{now, Pending, Project, Run},
+    store::{now, Pending, Project, Run, StopProbe},
 };
 use archmap_infra::{
     agents::{AgentEvent, RunMeter, RunUsage},
@@ -82,7 +82,8 @@ impl Control<'_> {
         }
     }
     pub fn stopped(&self) -> Result<bool, String> {
-        Ok(self.cancel.load(Ordering::Acquire) || self.project.stopped(self.run)?)
+        Ok(self.cancel.load(Ordering::Acquire)
+            || self.project.stopped_for(self.run, StopProbe::InAdapter)?)
     }
 }
 /// Host-side typed turn boundary. No command, executable or launcher is
@@ -344,7 +345,9 @@ impl Project {
                     project: self,
                     run: &run_id,
                 };
-                if cancel.load(Ordering::Acquire) || self.stopped(&run_id)? {
+                if cancel.load(Ordering::Acquire)
+                    || self.stopped_for(&run_id, StopProbe::BeforeLaunch)?
+                {
                     return Err("TEAM_STOPPED".into());
                 }
                 if now() >= r.machine.deadline_ms {
@@ -361,18 +364,24 @@ impl Project {
                     let (done, rx) = std::sync::mpsc::channel::<()>();
                     let id = &run_id;
                     let stop = &invocation_cancel;
-                    scope.spawn(move || {
+                    let watchdog = scope.spawn(move || {
                         while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
                             rx.recv_timeout(Duration::from_millis(50))
                         {
-                            if cancel.load(Ordering::Acquire)
-                                || Instant::now() >= budget
-                                || self.stopped(id).unwrap_or(true)
-                            {
+                            let stopped =
+                                if cancel.load(Ordering::Acquire) || Instant::now() >= budget {
+                                    Ok(true)
+                                } else {
+                                    self.stopped_for(id, StopProbe::Watchdog)
+                                };
+                            if !matches!(stopped, Ok(false)) {
+                                // Still stop on a failed read, but do not turn a
+                                // control-store error into an unexplained cancellation.
                                 stop.store(true, Ordering::Release);
-                                break;
+                                return stopped.map(|_| ());
                             }
                         }
+                        Ok(())
                     });
                     let result = adapter.turn(&request, &control, &mut |event| {
                         self.event(
@@ -383,7 +392,10 @@ impl Project {
                         )
                     });
                     drop(done);
-                    result
+                    watchdog
+                        .join()
+                        .expect("Team stop watchdog panicked")
+                        .and(result)
                 });
                 let elapsed = started.elapsed();
                 control

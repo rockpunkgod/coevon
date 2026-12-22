@@ -36,7 +36,10 @@ pub fn local_file(
     root: Option<&Path>,
     name: &str,
 ) -> Result<PathBuf, String> {
-    if !matches!(name, INDEX_FILE | "selection.json") {
+    if !matches!(
+        name,
+        INDEX_FILE | "selection.json" | "finish.json" | "finish-state.json"
+    ) {
         return Err("invalid local file".into());
     }
     let key = map_edit::revision(map, ws.repo.to_str().ok_or("UTF-8 repo")?.as_bytes())?;

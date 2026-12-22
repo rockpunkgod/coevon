@@ -1,16 +1,15 @@
 <div align="center">
 
-# 🗺️ Coevon v1.1
+# 🗺️ Coevon v1.2
 
 [English](README.md) · **简体中文** · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
-### 一个属于人类与 AI 的共享世界 —— 探索 **Shared Model Interaction（共享认知式交互，SMI）**，从软件工程出发
+### 让普通人也能驾驭大型软件项目的 AI 可视化管理平台
 
-*Understand together. Create together. Evolve together. · 共同理解，共同创造，共同演进。*  
-**Coevon for Engineering（v1.1）** 是支持 **Windows / macOS / Linux** 的本地优先代码架构导航与 AI 协同工作台，兼顾从 Vibe Coding 玩具项目迈向真实大项目的开发者，以及日常读陌生仓库、写代码、审 PR 的专业程序员：**2.8 秒零模型出图**（实测可离线映射 **96,080 文件的 Linux 内核**），从全图一路下钻到函数与源码、实时追踪影响面并运行 C/C++/Rust 边界测试；通过 MCP 给任意 Agent（Cursor / Claude Code / Codex）复制带【范围】的改动单，或按需开启独立 Git Worktree + 只读交叉验收 + 显式快进合入。
+**让小白有掌控感，让工程师有透明度，让 AI 有边界。** Coevon 把任意代码库变成看得懂、点得开的地图，帮你划定哪里能改，再用白话告诉你 AI 做了什么。事实来自本机的静态分析，不靠模型猜。可以配合 **Claude Code、Codex、Cursor** 等工具，在 **Windows、macOS、Linux** 上使用。
 
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
+[![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon/blob/main/README.zh-CN.md#一行安装macoslinuxwindows)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
@@ -22,13 +21,54 @@
 
 ---
 
-https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
+<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-zh.mp4"><img src="docs/demo/video/coevon-v1.2-zh.webp" alt="观看 v1.2 演示视频（高清）" width="100%"/></a>
 
-> **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 Windows x64 v1.1.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
+<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-zh.mp4">▶ 观看 v1.2 演示视频（高清）</a></p>
+
+> **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 Windows x64 v1.2.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
 ---
 
-## 从功能开始看项目（Windows 开发预览）
+## 看得懂、改得稳、验得明
+
+四条命令走完一轮，三个系统都能用，不需要 AI 模型。
+
+```sh
+# 画出项目，打开地图
+coevon map .
+# 从报错、网址或堆栈找到背后的代码
+coevon trace "订单 42 不存在"
+# 只列出 AI 接下来需要读的内容
+coevon entry
+# 说明改了什么、可能影响哪里、有没有越界
+coevon report --allow src/orders --test "npm test"
+```
+
+![coevon report](docs/demo/video/report-zh.png)
+
+| 你需要 | Coevon 怎么做 | 在哪里能用 |
+| --- | --- | --- |
+| **看得懂** | 地图上的每一步都连着真实代码。`coevon trace` 从报错或网址追到对应的代码行。在桌面版里，还可以按需让你选的小模型把功能讲成业务人话。 | 地图和定位：全平台。白话讲解：Windows 桌面版 |
+| **改得稳** | 绿灯可改，红灯锁定。Codex 和 Claude Code 直接编辑范围外的文件会被拦下，用其他办法改的也提交不了。可以先在独立副本里试，合入后也能一键撤销。 | 编辑拦截和提交把关：全平台。试运行和撤销：Windows 桌面版 |
+| **验得明** | 不管用什么工具改的，`coevon report` 都能给出白话验收单，Claude Code 和 Codex 还能在每次收工时自动出单：改了什么、哪些地方用到它、有没有越界、测试过没过、该亲手试什么。 | 全平台 |
+| **用得省** | `entry`、`blast`、`slice` 默认每次只回 500 字节，AI 只读需要的几行，不用翻整个文件夹。索引只重读改过的文件，MCP 可选。 | 全平台 |
+| **想多深就多深** | 默认界面简洁，点一下就能看到函数调用链、源码、Diff 和每个结论的依据。 | 全平台；源码和 Diff 在 Windows 桌面版 |
+| **上手快** | 一行安装，一条命令接入 AI 工具。重点支持 Web 全栈和 Python：接口、页面组件、请求和消息会互相连起来。 | 全平台；桌面版 Windows 先行 |
+
+**让它自动把关。** 接入一次 AI 工具，之后 Claude Code 和 Codex 每次收工都会带上验收单，范围外的文件也进不了提交。可以放行的编号用 `coevon guide` 查看。
+
+```sh
+coevon init --agents --report --test "npm test"
+coevon init --agents --allow file:src/orders.py --commits
+```
+
+**目前的边界。** 编辑拦截只管直接编辑。AI 用终端命令改的文件，会在验收单里和提交时被发现，但不能提前拦住。提交检查也可以被人主动跳过。运行时才决定的调用可能不在地图上。改动是否符合你的本意，仍要你自己判断。
+
+**先用自己和 Linux 验证。** Coevon 的开发就用着[自己的地图](docs/arch-map.json)。96,080 个文件的 Linux 内核，用来检验它能撑起多大、多复杂的项目。
+
+---
+
+## 从功能开始看项目（Windows 桌面版）
 
 新项目默认打开**功能地图**。点亮“订单接口”，就能看到结账页面、支付等可能需要一起检查的地方。其余功能保持锁定。点击**试运行**先看范围，确认后才创建副本。验收单会说明有无越界、哪些测试通过、还要手动检查什么。**查看详情**可追到原始代码和差异。
 
@@ -36,9 +76,11 @@ https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 
 只在运行时出错？点**项目自检 → 定位报错**，粘贴报错中带文件名和行号的部分。Coevon 会在本机查找对应代码，列出哪些功能引用了这些文件。
 
-这项功能需要从当前分支构建。在**连接 AI 工具**里添加项目指引，或用 `coevon init --agents --preview` 预览。先用 `coevon entry` 找入口，再用 `coevon blast <编号>` 查影响，最后用 `coevon slice 路径:15-35` 读相关行。改完用 `coevon index` 更新索引。[查看用法、编辑范围和精简 MCP 接入](docs/feature-map.md#连接编辑器)。
+在**连接 AI 工具**里添加项目指引，或用 `coevon init --agents --preview` 预览。先用 `coevon entry` 找入口，再用 `coevon blast <编号>` 查影响，最后用 `coevon slice 路径:15-35` 读相关行。改完用 `coevon index` 更新索引。[查看用法、编辑范围和精简 MCP 接入](docs/feature-map.md#连接编辑器)。
 
 在全图打开**排障**，从调用栈、接口地址或按钮文案追到读写点，查看 Git 共变提示和运行时采样。Windows 上按住 Shift 框选链路，点**边界测试**，即可在临时 Git 工作树里生成并运行用例。支持 Python、Node.js、C/C++ 和 Rust，可检查 Linux IIO 换算中的负数、符号翻转、整数溢出和除零。失败节点会显示输入、预期值和实际值，跑完自动清理，无需手写复现脚本。[查看排障示例](docs/signals.md)。
+
+macOS（AppKit）和 Linux（GTK 3）可参考[原生功能地图预览](packaging/unix/BEGINNER.md)及[桌面验收与打包标准](docs/coevon-native-desktop.md)从源码构建。这些是开发预览，不在 v1.2 安装包里。Unix 预览不能证明执行隔离，自动实施和自动验收仍未启用。
 
 ## 🐧 真实实践证明：Linux 内核全量地图与上游补丁
 
@@ -58,7 +100,7 @@ https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 
 不管你是 **Vibe Coding 写到一定规模、从玩具项目迈向真实大项目后理不清架构**，还是**专业程序员接手陌生代码库、日常写代码或审 PR 怕漏掉影响面**，都会撞上同一批工程痛点：
 
-| 日常开发痛点 | 使用 Coevon v1.1 |
+| 日常开发痛点 | 使用 Coevon v1.2 |
 | --- | --- |
 | 架构图画完就过时，文档和代码各说各话 | **Schema 2 代码锚点**：每个步骤/接口绑定真实符号与调用图，代码一变自动标出漂移 |
 | 改一个函数或审大段 PR 怕漏掉波及范围，全靠人工 grep | **无限下钻 + 实时影响追踪（`impact`）**：从业务阶段双击钻到函数与源码，一键高亮上下游步骤、外设、数据库、接口与负责角色 |
@@ -72,17 +114,28 @@ https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171
 
 传统 GUI 的伟大之处在于让你**直接点选文件，而不是描述它**；而 AI Chat 把我们重新拉回了用大段自然语言反复描述项目、架构、范围与验收标准的时代。
 
-**Coevon（科沃恩，源自 *Co-evolution*）** 正在验证下一代人机交互范式：`CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`。围绕七条核心原则——**指向而非描述 · 意图而非指令 · 状态而非聊天记录 · 预览而非想象 · 决策而非微操 · 证据而非承诺 · 演进而非重置**——Coevon v1.1 先在软件工程场景中严格证明范式（第一阶段：*Coevon for Engineering*），再向更多复杂系统演进。
+**Coevon（科沃恩，源自 *Co-evolution*）** 正在验证下一代人机交互范式：`CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`。围绕七条核心原则——**指向而非描述 · 意图而非指令 · 状态而非聊天记录 · 预览而非想象 · 决策而非微操 · 证据而非承诺 · 演进而非重置**——Coevon v1.2 先在软件工程场景中严格证明范式（第一阶段：*Coevon for Engineering*），再向更多复杂系统演进。
 完整阅读八步协作闭环、七大引擎与三空间界面北极星（*World · Decisions · Evolution*）：**[Coevon 宣言与 SMI 范式](docs/MANIFESTO.zh-CN.md)**。
 
 ---
 
-## 🚀 v1.1 核心亮点
+## 🚀 v1.2 核心亮点
+
+- **🔎 `coevon trace`**（全平台）：贴上报错、网址或堆栈，地图直接打开到背后的代码，并附一段可以交给任意 AI 的简短说明。查找也更准了，桌面版和 MCP 同样受益：带 `/api/v1` 这类前缀的网址、运行时才填入名字和数字的消息、写在常量里的消息，现在都能找到。
+- **✅ `coevon report`**（全平台）：任何改动都有白话验收单，不管是谁改的。用 `--allow` 划定范围，用 `--test` 运行你自己的测试，用 `--strict` 让脚本或 CI 在发现问题时报错。
+- **📦 macOS、Linux、Windows 一行安装**：`curl … | sh` 或 `irm … | iex` 下载发行包，核对 SHA-256 后装到当前用户目录，不用 sudo、Rust 或 Python。macOS（Apple 芯片、Intel）和 Linux（x86_64、arm64）安装命令行和自带的代码索引器，Windows 还包含桌面版。
+- **🗺️ `coevon map .`**：一条命令把任意文件夹画成地图并在浏览器打开，可下钻到函数和调用，页面支持六种语言。不往仓库里写任何文件。
+- **🔌 `coevon mcp-config` 接入 Claude Code、Codex、Cursor**：先列出改动，确认并备份后再写入配置。仓库还没有地图时，`coevon mcp` 也能直接用。
+- **🧭 功能地图（Windows 桌面版）**：从功能而不是文件开始。只解锁允许改的部分，核对范围后在独立副本里试改。
+- **🩺 项目自检与排障**：找出对不上的请求、接口、字段和翻译。从调用栈、接口地址或按钮文案追到代码，并在图上标出 Git 共变提示。
+- **🧪 自动生成边界测试（Windows 桌面版）**：框选一段链路，在临时工作树里测试 Python、Node.js、C/C++ 和 Rust 函数的边界值，失败的输入、预期值和实际值直接标在图上。
+
+### 其他亮点
 
 - **🪶 默认轻量核心 + 适配任何 Agent**：打开项目 → 几秒出图 → 下钻到函数 → 一键「**复制给 Agent**」，自动附带精确【范围】（只读/只改哪些文件与函数），交给任意 Agent（Claude Code、Codex、Cursor）。无论谁改了代码，未提交改动几秒内直接亮在全图与单个函数上，全新「**改动**」页自动区分**单子范围内 / 范围外**。需要高确定性时，在「更多 › 扩展」一键开启**严格流程**（独立工作树、冻结终审、逐条只读验收）。
 - **🌐 多仓库系统图、跨仓库影响与模块库**：将多个仓库（本机目录或 Git 地址，可存为团队共享工作区文件）合入同一张**系统图**；从代码自动推断 **6 类跨仓库连接**（HTTP 路由与调用方、消息主题/队列、IPC 通道、`.proto`/共享头文件、包依赖、CAN/串口帧编号），支持**跨仓库影响追踪**与离线「**模块库**」搜索及并排对比。
 - **🧩 多仓库模块组装与改造**：从多个已有仓库挑选现成模块放入**组装托盘**，逐项标记「原样用 / 改造（增删什么）/ 只参考」，生成只列必需代码范围的**组装单**，大幅减少 Agent 瞎读与人工审阅成本，并记录每个模块的来源提交。
-- **🌍 界面多语言架构落地**：基于 Mozilla Fluent（Rust `fluent-bundle` + C# `Linguini` 共用同一份 `.ftl` 文字表，支持 CLDR 单复数），现已支持「更多 › 语言」**中文 / 英文实时热切换（免重启）**，其余 4 种联合国语言界面持续补全中。
+- **🌍 界面多语言架构落地**：基于 Mozilla Fluent（Rust `fluent-bundle` + C# `Linguini` 共用同一份 `.ftl` 文字表，支持 CLDR 单复数），可在「更多 › 语言」里实时切换**中文、英文、法文、西班牙文、俄文和阿拉伯文**，不用重启。
 
 - **⚡ 零模型几秒出首张好地图（`coevon first-map`）**：打开任意陌生代码库，**不调模型、不联网、零费用**，Rust 引擎基于真实代码索引、目录与调用图聚类以及配置导入，**2.8–8.2 秒**自动起草完整可下钻、通过 `coevon check` 的架构草图。
 - **🔬 无限逐层下钻（全图 → 段 / 步骤 / 接口 → 函数 → 源码）**：双击全图上的任意段、步骤或接口直接进入函数调用层，并在函数之间无限追踪调用者与被调用者；顶部路径条随时返回（`Esc` / `Alt+←` 不丢选区和视野）。高频工具函数与测试自动折叠防图炸开；呼吸光环与绿框实时精确落到**正在被修改的单个函数**（不论来自 Coevon 任务还是外部 Agent）。
@@ -160,7 +213,7 @@ flowchart LR
 ## 📸 演示与界面预览
 
 - **免安装在线交互式演示（全平台）**：直接在浏览器打开 [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/)（macOS / Linux / Windows 免安装，已内置 Coevon 自身 13 段 50 步完整架构图，可直接展开阶段、查看步骤与追踪上下游影响范围）。
-- **48 秒核心演示视频**：已内嵌在本页顶部可直接播放。
+- **v1.2 演示视频**：见本页顶部。之前的 [Windows 桌面版演示](https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171)仍可观看。
 
 | 全图与实时运行状态 | 业务方案评审与对话 |
 | :---: | :---: |
@@ -212,7 +265,7 @@ flowchart LR
 ## 🏗️ 技术架构
 
 ```text
-Coevon v1.1
+Coevon v1.2
 ├── coevon-desktop.exe   # WinUI 3 + Win2D 原生界面（画布、材质、深浅色、动效、交互）
 ├── coevon-host.exe      # Rust 宿主（JSONL stdio 通信、待办、终审、任务状态机、脱敏、持久化）
 ├── coevon.exe           # Rust CLI + MCP stdio 服务器（地图解析、where/impact、锚点、facts）
@@ -229,7 +282,9 @@ Coevon v1.1
 
 ## 🚀 快速体验
 
-### 一行命令安装（macOS、Linux、Windows）
+### 一行安装（macOS、Linux、Windows）
+
+macOS 和 Linux 安装包包含命令行和代码索引器。这两个系统的原生桌面仍是预览版，需要[从源码构建](packaging/unix/BEGINNER.md)。
 
 macOS 和 Linux（不用 sudo，装在 `~/.local`）：
 
@@ -248,10 +303,12 @@ irm https://rockpunkgod.github.io/coevon/install.ps1 | iex
 ```sh
 coevon map .        # 画出这个仓库，在浏览器里打开可下钻的地图
 coevon .            # 同上，简写
+coevon trace "报错或网址"      # 在地图上打开问题背后的代码
+coevon report       # 改完之后：改了什么、影响哪里、有没有越界
 coevon mcp-config   # 接入 Claude Code、Codex、Cursor
 ```
 
-两个安装脚本都先核对每个下载文件的 SHA-256，再动任何东西。升级就是再运行一次同一行命令。卸载：
+安装脚本替换现有安装前会核对发布的 SHA-256 校验值。升级就是再运行一次同一行命令。卸载：
 
 ```sh
 curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstall
@@ -267,7 +324,7 @@ curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstal
 
 ### 方式一：Windows 桌面版（零环境依赖，推荐）
 
-[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+[`Coevon-1.2.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # 1. 安装到独立目录（省略 --root 则使用默认独立目录）

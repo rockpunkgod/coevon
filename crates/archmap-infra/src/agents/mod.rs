@@ -40,6 +40,21 @@ use std::{
     time::Duration,
 };
 
+/// Platform gate for automated worktree execution, materials review and external tests.
+/// A Windows host still needs the operation-specific sandbox and provider checks below.
+pub const fn platform_execution_block() -> Option<&'static str> {
+    if cfg!(windows) {
+        None
+    } else {
+        Some("UNIX_EXECUTION_CONFINEMENT_UNVERIFIED")
+    }
+}
+
+/// Fail before an operation can create a worker or record an attempted run.
+pub fn require_native_execution() -> Result<(), String> {
+    platform_execution_block().map_or(Ok(()), |reason| Err(reason.into()))
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Provider {
     Codex,
@@ -57,6 +72,7 @@ pub fn material_preflight(
     effort: Option<&str>,
     cancel: &AtomicBool,
 ) -> Result<String, String> {
+    require_native_execution()?;
     match provider {
         Provider::Gemini => gemini_material_preflight(model, effort),
         Provider::Claude => claude_material_preflight(model, effort, cancel),
@@ -72,6 +88,7 @@ pub fn review_materials(
     timeout: Duration,
     sink: impl FnMut(AgentEvent),
 ) -> Result<MaterialReview, String> {
+    require_native_execution()?;
     let materials = crate::i18n::with_reply_language(materials);
     let materials = materials.as_ref();
     match provider {

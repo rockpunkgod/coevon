@@ -13,14 +13,68 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    cell::Cell,
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 fn store_error(e: impl std::fmt::Display) -> String {
     format!("TEAM_STORE_ERROR: {e}")
+}
+
+fn sqlite_error(operation: &'static str, step: &'static str, e: rusqlite::Error) -> String {
+    if let rusqlite::Error::SqliteFailure(details, _) = &e {
+        let message = match details.code {
+            rusqlite::ErrorCode::DatabaseBusy => "database is locked",
+            rusqlite::ErrorCode::DatabaseLocked => "database table is locked",
+            _ => return store_error(e),
+        };
+        return store_error(format_args!(
+            "{message} [sqlite {operation}/{step} code={}]",
+            details.extended_code
+        ));
+    }
+    store_error(e)
+}
+
+/// How long a statement waits for another connection to let go of the database.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+
+/// Waits by the clock. SQLite's own timeout adds up the sleeps it asked for, however long they really took: on macOS
+/// five seconds became more than ten, and a turn whose stop could not be read ran on for as long.
+fn wait_for_lock(tries: i32) -> bool {
+    thread_local!(static SINCE: Cell<Option<Instant>> = const { Cell::new(None) });
+    let now = Instant::now();
+    if tries == 0 {
+        SINCE.set(Some(now));
+    }
+    if SINCE.get().is_none_or(|since| now - since >= LOCK_WAIT) {
+        return false;
+    }
+    std::thread::sleep(Duration::from_millis(
+        [1, 2, 5, 10].get(tries as usize).copied().unwrap_or(20),
+    ));
+    true
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum StopProbe {
+    General,
+    BeforeLaunch,
+    InAdapter,
+    Watchdog,
+}
+impl StopProbe {
+    fn operation(self) -> &'static str {
+        match self {
+            Self::General => "stop-check",
+            Self::BeforeLaunch => "stop-before-launch",
+            Self::InAdapter => "stop-adapter",
+            Self::Watchdog => "stop-watchdog",
+        }
+    }
 }
 pub(super) fn now() -> u64 {
     SystemTime::now()
@@ -79,7 +133,18 @@ pub struct Event {
     pub kind: String,
     pub body: Value,
 }
-fn lease(folder: &Path) -> Result<fs::File, String> {
+/// A run is owned only as long as its guard is alive.
+pub(super) struct RunLease(fs::File);
+
+impl Drop for RunLease {
+    fn drop(&mut self) {
+        // A concurrent fork can retain the same open file description
+        // until exec despite close-on-exec. Release it before closing.
+        let _ = self.0.unlock();
+    }
+}
+
+fn lease(folder: &Path) -> Result<RunLease, String> {
     let lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -88,7 +153,7 @@ fn lease(folder: &Path) -> Result<fs::File, String> {
         .open(folder.join("run.lock"))
         .map_err(store_error)?;
     lock.try_lock().map_err(|e| format!("TEAM_BUSY: {e}"))?;
-    Ok(lock)
+    Ok(RunLease(lock))
 }
 
 impl Project {
@@ -166,25 +231,28 @@ impl Project {
         serde_json::to_vec_pretty(&self.config()?).map_err(store_error)
     }
     fn db(&self) -> Result<Connection, String> {
+        self.db_for("store")
+    }
+
+    fn db_for(&self, operation: &'static str) -> Result<Connection, String> {
         let db = Connection::open_with_flags(
             self.dir.join("runs.sqlite"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
         )
-        .map_err(store_error)?;
-        db.busy_timeout(Duration::from_secs(5))
-            .map_err(store_error)?;
+        .map_err(|e| sqlite_error(operation, "open", e))?;
+        db.busy_handler(Some(wait_for_lock))
+            .map_err(|e| sqlite_error(operation, "busy-timeout", e))?;
         Ok(db)
     }
     pub(super) fn create(
         &self,
         original: String,
         config: Config,
-    ) -> Result<(fs::File, Run), String> {
+    ) -> Result<(RunLease, Run), String> {
         self.require_enabled()?;
         fs::create_dir_all(&self.dir).map_err(store_error)?;
         let db = Connection::open(self.dir.join("runs.sqlite")).map_err(store_error)?;
-        db.busy_timeout(Duration::from_secs(5))
-            .map_err(store_error)?;
+        db.busy_handler(Some(wait_for_lock)).map_err(store_error)?;
         db.execute_batch("BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, state TEXT NOT NULL, stop INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS events(run TEXT NOT NULL,seq INTEGER NOT NULL,source TEXT NOT NULL,kind TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(run,seq)); COMMIT;").map_err(store_error)?;
         let folder = tempfile::Builder::new()
@@ -238,7 +306,7 @@ impl Project {
         }
         Ok(run)
     }
-    pub(super) fn locked(&self, id: &str) -> Result<(fs::File, Run), String> {
+    pub(super) fn locked(&self, id: &str) -> Result<(RunLease, Run), String> {
         let old = self.load(id)?;
         let lock = lease(&old.workspace.folder)?;
         Ok((lock, self.load(id)?))
@@ -250,10 +318,18 @@ impl Project {
         kind: &str,
         body: Value,
     ) -> Result<(), String> {
-        let mut db = self.db()?;
-        let tx = db.transaction().map_err(store_error)?;
-        record(&tx, r, source, kind, &body)?;
-        tx.commit().map_err(store_error)?;
+        let operation = if kind == "usage" {
+            "save-usage"
+        } else {
+            "save-state"
+        };
+        let mut db = self.db_for(operation)?;
+        let tx = db
+            .transaction()
+            .map_err(|e| sqlite_error(operation, "begin", e))?;
+        record(&tx, r, source, kind, &body, operation)?;
+        tx.commit()
+            .map_err(|e| sqlite_error(operation, "commit", e))?;
         self.notify();
         Ok(())
     }
@@ -294,15 +370,16 @@ impl Project {
         kind: &str,
         mut body: Value,
     ) -> Result<(), String> {
-        let mut db = self.db()?;
+        let operation = "finish-round";
+        let mut db = self.db_for(operation)?;
         let tx = db
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-            .map_err(store_error)?;
+            .map_err(|e| sqlite_error(operation, "begin", e))?;
         let stop: bool = tx
             .query_row("SELECT stop FROM runs WHERE id=?", [&r.id], |row| {
                 row.get(0)
             })
-            .map_err(store_error)?;
+            .map_err(|e| sqlite_error(operation, "read-stop", e))?;
         let guarded = r.machine.guard(now(), stop || !enabled(&self.settings));
         r.machine = if matches!(guarded.phase, Phase::Stopped(_)) {
             guarded
@@ -310,8 +387,9 @@ impl Project {
             next
         };
         body["phase"] = json!(r.machine.phase);
-        record(&tx, r, source, kind, &body)?;
-        tx.commit().map_err(store_error)?;
+        record(&tx, r, source, kind, &body, operation)?;
+        tx.commit()
+            .map_err(|e| sqlite_error(operation, "commit", e))?;
         self.notify();
         Ok(())
     }
@@ -322,7 +400,13 @@ impl Project {
         kind: &str,
         body: &Value,
     ) -> Result<(), String> {
-        append(&self.db()?, id, source, kind, body)?;
+        let operation = if kind == "raw" {
+            "raw-journal"
+        } else {
+            "event-journal"
+        };
+        append(&self.db_for(operation)?, id, source, kind, body)
+            .map_err(|e| sqlite_error(operation, "insert", e))?;
         self.notify();
         Ok(())
     }
@@ -417,18 +501,23 @@ impl Project {
                 .map_err(store_error)?
                 != 0
         {
-            append(&tx, id, "human", "stop", &json!({}))?;
+            append(&tx, id, "human", "stop", &json!({})).map_err(store_error)?;
         }
         tx.commit().map_err(store_error)
     }
     pub(super) fn stopped(&self, id: &str) -> Result<bool, String> {
+        self.stopped_for(id, StopProbe::General)
+    }
+
+    pub(super) fn stopped_for(&self, id: &str, probe: StopProbe) -> Result<bool, String> {
         if !enabled(&self.settings) {
             return Ok(true);
         }
-        self.db()?
+        let operation = probe.operation();
+        self.db_for(operation)?
             .query_row("SELECT stop FROM runs WHERE id=?", [id], |r| r.get(0))
             .optional()
-            .map_err(store_error)?
+            .map_err(|e| sqlite_error(operation, "read", e))?
             .ok_or("TEAM_STATE_INVALID: unknown run".into())
     }
     pub fn runs(&self) -> Result<Vec<(String, Phase)>, String> {
@@ -497,18 +586,139 @@ impl Project {
         Ok(self.load(id)?.machine.phase)
     }
 }
-fn record(db: &Connection, r: &Run, source: &str, kind: &str, body: &Value) -> Result<(), String> {
+fn record(
+    db: &Connection,
+    r: &Run,
+    source: &str,
+    kind: &str,
+    body: &Value,
+    operation: &'static str,
+) -> Result<(), String> {
     db.execute(
         "INSERT INTO runs(id,state) VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET state=excluded.state",
-        params![r.id,serde_json::to_string(r).map_err(store_error)?]
-    ).map_err(store_error)?;
-    append(db, &r.id, source, kind, body)
+        params![r.id, serde_json::to_string(r).map_err(store_error)?],
+    )
+    .map_err(|e| sqlite_error(operation, "upsert-state", e))?;
+    append(db, &r.id, source, kind, body).map_err(|e| sqlite_error(operation, "append-event", e))
 }
-fn append(db: &Connection, id: &str, source: &str, kind: &str, body: &Value) -> Result<(), String> {
+fn append(
+    db: &Connection,
+    id: &str,
+    source: &str,
+    kind: &str,
+    body: &Value,
+) -> rusqlite::Result<()> {
     db.execute(
         "INSERT INTO events SELECT ?1,COALESCE(MAX(seq),0)+1,?2,?3,?4 FROM events WHERE run=?1",
         params![id, source, kind, body.to_string()],
-    )
-    .map_err(store_error)?;
+    )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod sqlite_diagnostics_tests {
+    use super::*;
+
+    #[test]
+    fn a_held_database_is_waited_for_by_the_clock() {
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("runs.sqlite");
+        let owner = Connection::open(&path).unwrap();
+        owner
+            .execute_batch("CREATE TABLE runs(id TEXT); BEGIN EXCLUSIVE")
+            .unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader.busy_handler(Some(wait_for_lock)).unwrap();
+        // The second wait starts afresh instead of finding the first one's time used up.
+        for _ in 0..2 {
+            let started = Instant::now();
+            let refused = reader.execute_batch("SELECT id FROM runs").unwrap_err();
+            let waited = started.elapsed();
+            assert_eq!(
+                refused.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DatabaseBusy)
+            );
+            assert!(waited >= LOCK_WAIT, "gave up early: {waited:?}");
+            assert!(waited < LOCK_WAIT * 3 / 2, "waited too long: {waited:?}");
+        }
+        owner.execute_batch("ROLLBACK").unwrap();
+        reader.execute_batch("SELECT id FROM runs").unwrap();
+    }
+
+    #[test]
+    fn lock_errors_keep_watchdog_reads_and_raw_appends_distinct() {
+        let scratch = tempfile::tempdir().unwrap();
+        let path = scratch.path().join("runs.sqlite");
+        let owner = Connection::open(&path).unwrap();
+        owner
+            .execute_batch(
+                "CREATE TABLE runs(id TEXT PRIMARY KEY, stop INTEGER NOT NULL);
+                 INSERT INTO runs VALUES('fixture',0);
+                 CREATE TABLE events(run TEXT NOT NULL,seq INTEGER NOT NULL,
+                     source TEXT NOT NULL,kind TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(run,seq));",
+            )
+            .unwrap();
+        let reader = Connection::open(&path).unwrap();
+        // Only these two disposable handles avoid waiting so the test is deterministic.
+        // The production five-second wait and default journal mode are untouched.
+        reader.busy_timeout(Duration::ZERO).unwrap();
+        owner.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let stopped_error = reader
+            .query_row("SELECT stop FROM runs WHERE id='fixture'", [], |row| {
+                row.get::<_, bool>(0)
+            })
+            .unwrap_err();
+        let append_error = append(&reader, "fixture", "agent", "raw", &json!({})).unwrap_err();
+        assert_eq!(
+            sqlite_error(StopProbe::Watchdog.operation(), "read", stopped_error),
+            "TEAM_STORE_ERROR: database is locked [sqlite stop-watchdog/read code=5]"
+        );
+        assert_eq!(
+            sqlite_error("raw-journal", "insert", append_error),
+            "TEAM_STORE_ERROR: database is locked [sqlite raw-journal/insert code=5]"
+        );
+        owner.execute_batch("ROLLBACK").unwrap();
+
+        let count: i64 = reader
+            .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0, "a blocked append was never recorded or replayed");
+        append(&reader, "fixture", "agent", "raw", &json!({})).unwrap();
+        let sequence: i64 = reader
+            .query_row("SELECT seq FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(sequence, 1);
+        let unknown = reader
+            .query_row("SELECT absent FROM runs", [], |row| row.get::<_, i64>(0))
+            .unwrap_err();
+        let message = store_error(&unknown);
+        assert_eq!(
+            sqlite_error(StopProbe::InAdapter.operation(), "read", unknown),
+            message,
+            "a non-lock stop failure must keep its original error"
+        );
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_lease_releases_on_scope_exit_even_when_another_descriptor_remains() {
+        let folder = tempfile::tempdir().unwrap();
+        let owner = lease(folder.path()).unwrap();
+        // Like a concurrent fork before exec, this is another reference to
+        // the same open file description, not another lock owner.
+        let inherited = owner.0.try_clone().unwrap();
+        let busy = || matches!(lease(folder.path()), Err(error) if error.starts_with("TEAM_BUSY:"));
+        assert!(busy(), "a live run must exclude another writer");
+        drop(owner);
+
+        let next = lease(folder.path()).expect("a finished run no longer owns the lock");
+        drop(inherited);
+        assert!(busy(), "the new owner must still exclude another writer");
+        drop(next);
+        assert!(lease(folder.path()).is_ok());
+    }
 }

@@ -1,18 +1,17 @@
 <div align="center">
 
-# 🗺️ Coevon v1.1
+# 🗺️ Coevon v1.2
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **Español** · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
-### Convierte cualquier código fuente en un *mapa de arquitectura vivo*: un banco de trabajo multi-agente local-first impulsado por la arquitectura.
+### La plataforma visual de gestión con IA para que cualquiera pueda llevar un gran proyecto de software.
 
-**Deja de permitir que los agentes de IA programen a ciegas y editen archivos fuera de su alcance.**  
-Señala un paso de negocio o una interfaz de hardware/API en el mapa, describe lo que necesitas en lenguaje natural, despacha múltiples agentes en worktrees de Git aislados con límites de rol estrictos, verifica con evidencia real de código/Git/pruebas y aprueba explícitamente la fusión fast-forward.
+**Usted mantiene el control, los ingenieros lo ven todo y la IA trabaja dentro de límites.** Coevon convierte cualquier código en un mapa que se entiende y se recorre con clics, ayuda a decidir qué puede cambiar y explica con palabras sencillas lo que hizo una herramienta de IA. Los datos vienen de un análisis estático en su propio ordenador, no de lo que supone un modelo. Funciona con **Claude Code, Codex, Cursor** y otras herramientas en **Windows, macOS y Linux**.
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.1.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.1.0)
+[![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-barreras-de-ingeniería-reales-sin-depender-de-prompts)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -22,7 +21,48 @@ Señala un paso de negocio o una interfaz de hardware/API en el mapa, describe l
 
 ---
 
-https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
+<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Ver la demo de v1.2 en alta calidad" width="100%"/></a>
+
+<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Ver la demo de v1.2 en alta calidad</a></p>
+
+---
+
+## Entender, limitar y comprobar
+
+Cuatro comandos cubren el ciclo. Funcionan en todas las plataformas y no necesitan un modelo de IA.
+
+```sh
+# dibuja el proyecto y abre el mapa
+coevon map .
+# encuentra el código detrás de un error, una URL o una traza
+coevon trace "No se encontró el pedido 42"
+# muestra solo lo que la IA necesita leer después
+coevon entry
+# dice qué cambió, a qué puede afectar y si respetó el límite
+coevon report --allow src/orders --test "npm test"
+```
+
+![coevon report](docs/demo/video/report-en.png)
+
+| Lo que necesita | Lo que hace Coevon | Dónde |
+| --- | --- | --- |
+| **Entenderlo** | Cada paso del mapa enlaza con código real. `coevon trace` va de un error o una dirección a las líneas que hay detrás. En la aplicación de escritorio, un modelo pequeño que usted elija puede explicar una función con palabras corrientes. | Mapa y búsqueda: todas. Explicaciones: escritorio de Windows |
+| **Cambiarlo con seguridad** | Lo verde se puede cambiar, lo rojo queda bloqueado. Se bloquean las ediciones directas de Codex y Claude Code fuera del límite, y una comprobación detiene en el commit lo que se cambió de otro modo. Pruebe un cambio en una copia aparte y deshaga uno ya fusionado con un clic. | Bloqueo de ediciones y commits: todas. Copias y deshacer: escritorio de Windows |
+| **Comprobarlo con claridad** | `coevon report` sirve después de cualquier herramienta, y Claude Code y Codex pueden mostrarlo cada vez que terminan. Dice qué cambió, qué más lo usa, si respetó los archivos permitidos, si pasó su prueba y qué probar a mano. | Todas las plataformas |
+| **Gastar menos** | `entry`, `blast` y `slice` responden en 500 bytes por defecto: la IA lee líneas, no carpetas enteras. El índice solo relee lo que cambió. MCP es opcional. | Todas las plataformas |
+| **Profundizar** | La primera vista es sencilla. Con un clic se llega a las cadenas de llamadas, el código, los diffs y las pruebas de cada afirmación. | Todas; código y diffs en el escritorio de Windows |
+| **Empezar rápido** | Instalación en una línea y un comando para conectar una herramienta de IA. La web y Python reciben más atención: rutas, componentes, peticiones y mensajes quedan enlazados. | Todas; la aplicación de escritorio, primero en Windows |
+
+**Que funcione solo.** Conecte su herramienta de IA una vez. Desde entonces, Claude Code y Codex terminan cada tarea con el informe, y los archivos fuera del límite no entran en sus commits. `coevon guide` muestra los identificadores que se pueden permitir.
+
+```sh
+coevon init --agents --report --test "npm test"
+coevon init --agents --allow file:src/orders.py --commits
+```
+
+**Límites conocidos.** El bloqueo cubre las ediciones directas. Lo que una IA cambia con un comando de terminal se detecta en el informe y en el commit, no antes, y una persona puede saltarse a propósito la comprobación. Pueden faltar llamadas que solo se deciden al ejecutar el programa, y ningún informe sabe si un cambio es lo que usted quería.
+
+**Probado con nosotros mismos y con Linux.** Coevon se desarrolla con [su propio mapa](docs/arch-map.json). El kernel de Linux, con 96.080 archivos, muestra hasta dónde escala.
 
 ---
 
@@ -30,7 +70,7 @@ https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221
 
 Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece aparecen los problemas reales:
 
-| Programación tradicional con IA | Con Coevon v1.1 |
+| Programación tradicional con IA | Con Coevon v1.2 |
 | --- | --- |
 | Los diagramas de arquitectura quedan obsoletos el mismo día | **Anclas de código Schema 2**: cada paso e interfaz se vincula a símbolos reales y grafos de llamadas; la deriva se detecta automáticamente |
 | Cambiar una función oculta su radio de impacto real | **Análisis de impacto en vivo (`impact`)**: resalta pasos aguas arriba/abajo, periféricos, bases de datos, APIs y responsables en un clic |
@@ -42,12 +82,21 @@ Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece ap
 
 ---
 
-## 🚀 Destacados de v1.1
+## 🚀 Destacados de v1.2
+
+- **🔎 `coevon trace`** (todas las plataformas): pegue un error, una URL o una traza y el mapa se abre en el código correspondiente, con un resumen breve para cualquier herramienta de IA. Ahora también encuentra direcciones con un prefijo como `/api/v1`, mensajes con nombres y números que se rellenan al ejecutar y mensajes guardados en constantes.
+- **✅ `coevon report`** (todas las plataformas): un informe en lenguaje sencillo sobre cualquier cambio, lo haga quien lo haga. `--allow` fija el límite, `--test` ejecuta su prueba y `--strict` hace fallar un script o la CI si algo va mal.
+- **📦 Instalación en una línea para macOS, Linux y Windows**: comprueba el SHA-256 e instala para el usuario actual, sin sudo, Rust ni Python. En macOS y Linux instala la CLI con el lector de código; en Windows, también la aplicación de escritorio.
+- **🗺️ `coevon map .`**: de cualquier carpeta a un mapa navegable en el navegador, hasta funciones y llamadas, en seis idiomas. No escribe nada en el repositorio.
+- **🔌 `coevon mcp-config`**: conecta Claude Code, Codex y Cursor; muestra los cambios, pide confirmación y guarda una copia de la configuración.
+- **🧭 Mapa de funciones, diagnóstico y pruebas de límites (escritorio de Windows)**: desbloquea solo lo que puede cambiar, sigue un error hasta el código y prueba valores límite en Python, Node.js, C/C++ y Rust.
+
+### Más en Coevon
 
 - **🪶 Modo ligero por defecto + cualquier Agent**: copia órdenes de cambio con alcance exacto para Claude Code, Codex o Cursor; los cambios del workspace se iluminan al instante en el mapa y en la página **Cambios** (dentro/fuera de alcance). El flujo estricto con worktrees se activa como extensión opcional.
 - **🌐 Mapa de sistema multi-repositorio y Biblioteca de módulos**: conecta múltiples repositorios deduciendo 6 tipos de enlaces entre repos (HTTP, colas/temas, IPC, `.proto`/headers, paquetes, tramas CAN/serie), traza el impacto entre repos y compara módulos lado a lado.
 - **🧩 Ensamblaje y adaptación multi-repositorio**: selecciona módulos en la **Bandeja de ensamblaje** (*usar tal cual*, *adaptar* o *referencia*) y genera una orden acotada registrando el commit de origen.
-- **🌍 Interfaz bilingüe en vivo con Mozilla Fluent**: cambio instantáneo **Chino / Inglés** sin reiniciar (las otras 4 lenguas de la ONU están en curso).
+- **🌍 Interfaz en seis idiomas con Mozilla Fluent**: cambio instantáneo entre chino, inglés, francés, español, ruso y árabe sin reiniciar.
 
 - **⚡ Primer mapa en segundos sin LLM (`coevon first-map`)**: genera un mapa completo, explorable y verificado por `coevon check` en **2,8–8,2 s** sin llamadas a modelos ni internet (verificado en 7 repositorios reales: `rustls` 2,8 s, `pip` 5,0 s, `tokio` 5,1 s, `libjpeg-turbo` 5,5 s, `networkx` 6,8 s, `mitmproxy` 8,2 s).
 - **🔬 Desglose infinito por capas (Mapa → Etapa / Paso / Interfaz → Función → Código)**: haz doble clic para bajar hasta cualquier función y su grafo de llamadas con barra de ruta (`Esc` / `Alt+←`), plegado inteligente de utilidades frecuentes y resaltado en vivo de cada función modificada.
@@ -157,7 +206,7 @@ coevon map .
 coevon mcp-config
 ```
 
-[`Coevon-1.1.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.1.0/Coevon-1.1.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+[`Coevon-1.2.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # Instalación en directorio aislado (sin Python ni .NET SDK previos)

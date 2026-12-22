@@ -697,6 +697,24 @@ fn removing_project_hooks_preserves_a_repurposed_user_file() {
 }
 
 #[test]
+fn a_blocked_edit_is_explained_in_the_persons_language() {
+    let p = Project::new();
+    for (code, heading) in [
+        ("zh-CN", "已拦截，未授权此次编辑"),
+        ("en", "Blocked. This edit is not allowed."),
+    ] {
+        let out = p
+            .command(&["guard", "--file", "src/components/Pay.tsx"])
+            .env("ARCHMAP_LANGUAGE", code)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        let said = String::from_utf8(out.stderr).unwrap();
+        assert_eq!(said.lines().next(), Some(heading), "{said}");
+    }
+}
+
+#[test]
 fn guard_and_blast_reject_an_unreadable_or_linked_selection() {
     let p = Project::new();
     let setup = p.result(ENABLE);

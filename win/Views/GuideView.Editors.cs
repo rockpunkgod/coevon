@@ -91,7 +91,7 @@ public sealed partial class GuideView
             var body = Kit.Scroll(Kit.Column(14, summary, extra));
             body.MaxHeight = 470;
             var prompt = new ContentDialog { Title = Tr.T("guide-connect"), Content = body,
-                DefaultButton = ContentDialogButton.Primary,
+                DefaultButton = ContentDialogButton.Close,
                 PrimaryButtonText = Tr.T("guide-agent-apply"),
                 SecondaryButtonText = saved != null ? Tr.T("guide-agent-off") : installed ? Tr.T("guide-agent-remove") : "",
                 CloseButtonText = Tr.T("group-cancel") };

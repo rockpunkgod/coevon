@@ -7,15 +7,13 @@ use std::{
     env, fs,
     io::{self, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
-    time::{Duration, Instant},
 };
 
 #[derive(Args)]
 pub struct Options {
     #[arg(long, value_enum)]
     client: Option<Client>,
-    /// Write only after the user selects and confirms a client.
+    /// Apply the confirmed connection for Codex, Cursor or Windsurf. Direct Claude Code setup is manual.
     #[arg(long, requires = "client")]
     apply: bool,
 }
@@ -100,12 +98,20 @@ pub fn detect(repo: &Path) -> Result<Vec<Client>, String> {
         .collect())
 }
 
+// Do not start Claude Code as a side effect of adding a read-only connection.
+fn require_safe_apply(options: &Options) -> Result<(), String> {
+    if options.apply && options.client == Some(Client::Claude) {
+        return Err(say("guide-editor-claude", &[]));
+    }
+    Ok(())
+}
+
 pub fn run(view: &crate::quick::View, options: Options) -> Result<Value, String> {
+    require_safe_apply(&options)?;
     let (map, repo) = (view.path, view.ws.repo.as_path());
     let home = env::home_dir()
         .and_then(|p| dunce::canonicalize(p).ok())
         .ok_or_else(|| say("guide-editor-home", &[]))?;
-    let paths: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
     let mut clients = Vec::new();
     let installed = detect(repo)?;
     for &client in Client::value_variants() {
@@ -127,56 +133,15 @@ pub fn run(view: &crate::quick::View, options: Options) -> Result<Value, String>
         if !detected {
             return Err(say("guide-editor-missing", &[]));
         }
-        let mut entry = super::mcp::configuration(map, repo, client.name(), true, true)?
-            ["mcpServers"]["coevon"]
+        let entry = super::mcp::configuration(map, repo, client.name(), true, true)?["mcpServers"]
+            ["coevon"]
             .take();
         super::setup::verify_mcp(&entry)?;
         if client == Client::Codex {
             return super::setup::codex_mcp(repo, &entry);
         }
-        if let Some(file) = config {
-            return install(&home, &file, &entry);
-        }
-        entry["type"] = "stdio".into();
-        let exe = client
-            .executable(&home, repo, &paths)
-            .ok_or_else(|| say("guide-editor-missing", &[]))?;
-        let mut command = Command::new(exe);
-        command
-            .current_dir(repo)
-            .args([
-                "mcp",
-                "add-json",
-                "coevon",
-                &entry.to_string(),
-                "--scope",
-                "local",
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000);
-        }
-        let error = || say("guide-editor-claude", &[]);
-        let mut child = command.spawn().map_err(|_| error())?;
-        let start = Instant::now();
-        loop {
-            match child.try_wait() {
-                Ok(Some(s)) if s.success() => return Ok(json!({"changed":true,"backup":null})),
-                Ok(Some(_)) => return Err(error()),
-                Ok(None) if start.elapsed() < Duration::from_secs(20) => {
-                    std::thread::sleep(Duration::from_millis(60))
-                }
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(error());
-                }
-            }
-        }
+        let file = config.ok_or_else(|| say("guide-editor-claude", &[]))?;
+        return install(&home, &file, &entry);
     }
     let saved = crate::guard::Selection::load(view);
     let scope = match &saved {
@@ -259,6 +224,15 @@ fn install(home: &Path, file: &Path, entry: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn claude_automatic_setup_is_refused_before_reading_the_profile() {
+        let result = require_safe_apply(&Options {
+            client: Some(Client::Claude),
+            apply: true,
+        });
+        assert_eq!(result, Err(say("guide-editor-claude", &[])));
+    }
+
     #[test]
     fn connection_preserves_user_entries_and_never_replaces_a_different_project() {
         let tmp = tempfile::tempdir().unwrap();

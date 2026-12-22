@@ -3,11 +3,12 @@ use archmap_infra::i18n::say;
 use archmap_runtime::{
     acceptance::{ItemVerdict, Waiver},
     integration::{Confirmation, MergeOutcome},
-    run_host::{RevertPreparation, TaskHost},
+    journal::Journal,
+    run_host::{RequiredTest, RevertPreparation, TaskHost},
 };
 use std::{
     collections::{BTreeSet, HashMap},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -25,7 +26,7 @@ pub enum Operation {
     Review(String),
     Manual(String, String, bool, String, Vec<ItemVerdict>),
     /// Verifies the receipt; with `true` it then prepares the merge form.
-    Accept(Vec<Waiver>, bool),
+    Accept(Vec<Waiver>, bool, Option<(u64, String)>),
     Retry(String, Option<archmap_runtime::limits::RunLimits>),
     Recover,
     PrepareIntegration,
@@ -80,16 +81,51 @@ enum Outcome {
     Integrated(MergeOutcome),
     RevertPrepared(Arc<RevertPreparation>),
     Reverted,
-    Tests(String, Vec<archmap_runtime::run_host::RequiredTest>),
+    Tests(String, TestReadback),
     /// A test was run: the stage's tests as they are now, read whether the run ended well or not, and what went wrong if it
     /// did, so a saved command or a recorded interruption is shown even when the run failed or was stopped.
-    TestsRan(
-        String,
-        Vec<archmap_runtime::run_host::RequiredTest>,
-        Option<String>,
-    ),
+    TestsRan(String, TestReadback, Option<String>),
 }
+
+/// Unix readbacks are display evidence, not a durable verdict. Keep the journal
+/// revision with the rows so another host's same-round edit cannot be hidden by
+/// this window's cache. WinUI retains its existing refresh behavior.
+pub struct TestReadback {
+    pub rows: Vec<RequiredTest>,
+    pub revision: Option<u64>,
+}
+
+fn read_tests(
+    host: &TaskHost,
+    stage: &str,
+    journal: &Path,
+    task: &str,
+) -> Result<TestReadback, String> {
+    let revision = || {
+        Journal::open_readonly(journal)?
+            .load(task)?
+            .map(|(seq, _)| seq)
+            .ok_or(say("calls-task-or-round-has", &[]))
+    };
+    let before = if cfg!(windows) {
+        None
+    } else {
+        Some(revision()?)
+    };
+    let rows = host.required_tests(stage)?;
+    if let Some(before) = before
+        && revision()? != before
+    {
+        return Err(say("calls-task-or-round-has", &[]));
+    }
+    Ok(TestReadback {
+        rows,
+        revision: before,
+    })
+}
+
 struct Work {
+    attempt: u64,
     stop: Arc<AtomicBool>,
     rx: mpsc::Receiver<Result<Outcome, String>>,
     last: Instant,
@@ -101,6 +137,7 @@ struct Work {
     stage: Option<String>,
     current: Option<String>,
     preparing_revert: bool,
+    show_test_readback: bool,
 }
 /// What the activity bar, task page and graph need to know about live work.
 pub struct Running<'a> {
@@ -152,6 +189,11 @@ impl Pool {
     }
     pub fn active(&self, id: &str) -> bool {
         self.work.contains_key(id)
+    }
+    pub fn invalidate_test_readbacks(&mut self) {
+        for work in self.work.values_mut() {
+            work.show_test_readback = false;
+        }
     }
     pub fn cancel_revert(&self, id: &str) -> Result<(), String> {
         if let Some(work) = self.work.get(id) {
@@ -230,7 +272,10 @@ impl Pool {
         let stop = cancel.clone();
         let (tx, rx) = mpsc::channel();
         let wake = wake.clone();
+        let journal = folder.join("v31.sqlite");
+        let id = card.id.clone();
         std::thread::spawn(move || {
+            let read = |stage: &str| read_tests(&h, stage, &journal, &id);
             let result = match operation {
                 Operation::Implement(stage) => h.implement(&stage, &stop).map(|_| Outcome::Updated),
                 Operation::Review(stage) => h
@@ -243,8 +288,13 @@ impl Pool {
                         h.manual_review_items(&stage, &stamp, &reason, passed, &tests, &items)
                     })
                     .map(|_| Outcome::Updated),
-                Operation::Accept(waivers, prepare) => {
-                    h.accept_with_waivers(None, &waivers).and_then(|_| {
+                Operation::Accept(waivers, prepare, proof) => {
+                    let accepted = if let Some((revision, snapshot)) = proof {
+                        h.accept_reviewed(revision, &snapshot, &waivers)
+                    } else {
+                        h.accept_with_waivers(None, &waivers)
+                    };
+                    accepted.and_then(|_| {
                         if prepare {
                             h.prepare_integration().map(Outcome::Prepared)
                         } else {
@@ -259,24 +309,20 @@ impl Pool {
                 Operation::Handoff(stage, agent, model, effort, reason) => h
                     .handoff(&stage, &agent, &model, &effort, &reason)
                     .map(|_| Outcome::Updated),
-                Operation::Tests(stage) => {
-                    h.required_tests(&stage).map(|ts| Outcome::Tests(stage, ts))
-                }
+                Operation::Tests(stage) => read(&stage).map(|ts| Outcome::Tests(stage, ts)),
                 Operation::Configure(stage, name, cmd) => h
                     .configure_test(&stage, &name, cmd)
-                    .and_then(|_| h.required_tests(&stage))
+                    .and_then(|_| read(&stage))
                     .map(|ts| Outcome::Tests(stage, ts)),
                 Operation::ConfigureRun(stage, name, cmd) => {
                     h.configure_test(&stage, &name, cmd).and_then(|_| {
                         let ran = h.run_required_test(&stage, &name, &stop).err();
-                        h.required_tests(&stage)
-                            .map(|ts| Outcome::TestsRan(stage, ts, ran))
+                        read(&stage).map(|ts| Outcome::TestsRan(stage, ts, ran))
                     })
                 }
                 Operation::RunTest(stage, name) => {
                     let ran = h.run_required_test(&stage, &name, &stop).err();
-                    h.required_tests(&stage)
-                        .map(|ts| Outcome::TestsRan(stage, ts, ran))
+                    read(&stage).map(|ts| Outcome::TestsRan(stage, ts, ran))
                 }
                 Operation::ExportTask => h
                     .export_exchange()
@@ -313,6 +359,7 @@ impl Pool {
         self.work.insert(
             card.id.clone(),
             Work {
+                attempt,
                 stop: cancel,
                 rx,
                 last: now,
@@ -324,6 +371,7 @@ impl Pool {
                 stage,
                 current: None,
                 preparing_revert,
+                show_test_readback: true,
             },
         );
         Ok(())
@@ -362,11 +410,16 @@ pub fn poll(s: &mut Session) {
         }
     }
     for (id, result) in done {
-        let asked_to_stop = s
-            .work
-            .work
-            .remove(&id)
+        let operation = s.work.work.remove(&id);
+        let asked_to_stop = operation
+            .as_ref()
             .is_some_and(|w| w.stop.load(Ordering::Acquire));
+        let same_test_round = s.opened.as_ref().is_some_and(|d| {
+            d.card.id == id
+                && operation
+                    .as_ref()
+                    .is_some_and(|w| w.attempt == d.attempt && w.show_test_readback)
+        });
         s.repo_status.refresh();
         if shown == Some(id.as_str()) {
             refresh = Some(id.clone());
@@ -385,12 +438,12 @@ pub fn poll(s: &mut Session) {
                 s.notice = say("ha-added", &[("name", &name), ("count", &count)]);
             }
             Ok(Outcome::Tests(stage, tests)) => {
-                if shown == Some(id.as_str()) {
+                if same_test_round {
                     s.test_states.insert(stage, tests);
                 }
             }
             Ok(Outcome::TestsRan(stage, tests, ran)) => {
-                if shown == Some(id.as_str()) {
+                if same_test_round {
                     s.test_states.insert(stage, tests);
                 }
                 if let Some(e) = ran {

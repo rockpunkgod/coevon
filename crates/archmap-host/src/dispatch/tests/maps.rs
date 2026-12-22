@@ -35,8 +35,12 @@ fn draft_freezes_the_method_scan_map_and_four_criteria_in_the_map_owners_stage()
     let tmp = tempfile::tempdir().unwrap();
     let repo = checkout(tmp.path());
     let storage = tmp.path().join("tasks");
-    let (path, _) =
-        crate::project::maps::create(&repo, None, &tmp.path().join("state.json")).unwrap();
+    let (path, _) = crate::project::maps::create(
+        &repo,
+        Some(Path::new("maps/arch-map.json")),
+        &tmp.path().join("state.json"),
+    )
+    .unwrap();
     let p = Project::open(&path).unwrap();
     let (r, prefs) = prepare(&p, &storage, MapKind::Draft).unwrap();
     assert_eq!(r.assignments.len(), 1);

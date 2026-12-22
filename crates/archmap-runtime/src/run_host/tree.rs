@@ -106,9 +106,20 @@ pub(super) fn check(w: &Worktree) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn lease(folder: &Path) -> Result<fs::File, String> {
-    // Keep the inode at a stable path. The OS releases the lock on drop or
-    // process exit, including a crash. Deleting the file would race openers.
+pub(super) struct WriterLease(fs::File);
+
+impl Drop for WriterLease {
+    fn drop(&mut self) {
+        // Unlock the open file description before closing our descriptor. On Unix
+        // a concurrently forked child can briefly retain it until exec, despite CLOEXEC.
+        // Closing alone would then keep the lock alive past this guard's scope.
+        let _ = self.0.unlock();
+    }
+}
+
+pub(super) fn lease(folder: &Path) -> Result<WriterLease, String> {
+    // Keep the inode at a stable path. Crash recovery still relies on the OS
+    // releasing the lock; deleting the file would race openers.
     let file = fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -118,5 +129,32 @@ pub(super) fn lease(folder: &Path) -> Result<fs::File, String> {
         .map_err(|e| e.to_string())?;
     file.try_lock()
         .map_err(|e| format!("Task worktree is leased: {e}"))?;
-    Ok(file)
+    Ok(WriterLease(file))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writer_lease_releases_even_with_a_duplicated_descriptor() {
+        let folder = tempfile::tempdir().unwrap();
+        let owner = lease(folder.path()).unwrap();
+        // Like a descriptor copied by fork before exec: this still refers to
+        // the same open file description, not an independent open of the path.
+        let inherited = owner.0.try_clone().unwrap();
+        assert!(
+            lease(folder.path()).is_err(),
+            "live writers must be excluded"
+        );
+        drop(owner);
+        let next = lease(folder.path()).expect("a finished writer must not block the next one");
+        drop(inherited);
+        assert!(
+            lease(folder.path()).is_err(),
+            "another live writer still owns it"
+        );
+        drop(next);
+        assert!(lease(folder.path()).is_ok());
+    }
 }

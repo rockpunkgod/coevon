@@ -7,9 +7,11 @@ use archmap_runtime::{
     acceptance::{self, ItemStatus},
     journal::{Journal, LoggedEvent, StageUsage},
     limits::LimitReached,
-    run_host::{MapKind, MapWork, Redline, RequirementOrigin, StageInput, TaskHost},
+    run_host::{
+        MapKind, MapWork, Redline, RedlineReadback, RequirementOrigin, StageInput, TaskHost,
+    },
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, btree_map::Entry},
@@ -17,6 +19,15 @@ use std::{
     path::{Path, PathBuf},
     sync::mpsc,
 };
+
+/// Identifies the precise journal evidence and worktree content the native
+/// acceptance dialog showed, not just the task's attempt number.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptanceProof {
+    pub revision: String,
+    pub snapshot: String,
+}
 
 #[derive(Clone)]
 pub struct Card {
@@ -310,8 +321,14 @@ pub struct Detail {
     pub stamp: Option<String>,
     pub changes: Option<(Vec<String>, String, bool)>,
     pub redlines: Option<Result<Vec<Redline>, String>>,
-    redline_rx: Option<mpsc::Receiver<Result<Vec<Redline>, String>>>,
+    redline_rx: Option<PendingRedlines>,
 }
+
+struct PendingRedlines {
+    rx: mpsc::Receiver<Result<RedlineReadback, String>>,
+    superseded: bool,
+}
+
 impl Detail {
     fn step_states(&self) -> BTreeMap<String, Vec<String>> {
         let mut steps = BTreeMap::<_, Vec<_>>::new();
@@ -432,6 +449,16 @@ impl Detail {
             self.stamp = previous.stamp.take();
         }
     }
+    pub fn journal_revision(&self) -> u64 {
+        self.revision
+    }
+    pub fn acceptance_proof(&self) -> Option<AcceptanceProof> {
+        Some(AcceptanceProof {
+            // Transport as a string so the client need not preserve a JSON u64.
+            revision: self.revision.to_string(),
+            snapshot: self.stamp.clone()?,
+        })
+    }
     pub fn stopped(&self) -> bool {
         self.stopped
     }
@@ -536,27 +563,54 @@ impl Detail {
         }
     }
 
-    pub fn poll_redlines(&mut self, wake: &Wake) {
-        if self.plan.is_none() || self.redlines.is_some() {
-            return;
+    /// Drain a completed observation and say whether another read is needed.
+    /// Keep a superseded receiver until it finishes, but never publish it.
+    fn needs_redline_readback(&mut self) -> bool {
+        if self.redlines.is_some() {
+            return false;
         }
-        if let Some(rx) = &self.redline_rx {
-            self.redlines = match rx.try_recv() {
-                Ok(result) => Some(result),
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    Some(Err(say("tv-red-line-checking-thread", &[])))
-                }
-                Err(mpsc::TryRecvError::Empty) => return,
-            };
-            self.redline_rx = None;
+        let Some(pending) = &self.redline_rx else {
+            return true;
+        };
+        let result = match pending.rx.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Disconnected) => Err(say("tv-red-line-checking-thread", &[])),
+            Err(mpsc::TryRecvError::Empty) => return false,
+        };
+        let superseded = pending.superseded;
+        self.redline_rx = None;
+        if superseded {
+            return true;
+        }
+        self.redlines = Some(result.and_then(|readback| {
+            if !cfg!(windows)
+                && (readback.journal_revision != self.revision
+                    || (readback.snapshot.is_none() && self.terminal.is_none())
+                    || self
+                        .stamp
+                        .as_deref()
+                        .is_some_and(|stamp| readback.snapshot.as_deref() != Some(stamp)))
+            {
+                return Err(say("redlines-task-s-content-changed", &[]));
+            }
+            Ok(readback.rows)
+        }));
+        false
+    }
+
+    pub fn poll_redlines(&mut self, wake: &Wake) {
+        if self.plan.is_none() || !self.needs_redline_readback() {
             return;
         }
         let folder = self.card.folder.clone();
         let wake = wake.clone();
         let (tx, rx) = mpsc::channel();
-        self.redline_rx = Some(rx);
+        self.redline_rx = Some(PendingRedlines {
+            rx,
+            superseded: false,
+        });
         std::thread::spawn(move || {
-            let _ = tx.send(TaskHost::open(&folder).and_then(|h| h.redlines()));
+            let _ = tx.send(TaskHost::open(&folder).and_then(|h| h.redline_readback()));
             wake.now();
         });
     }
@@ -655,8 +709,23 @@ impl Detail {
         file.keep().map(|(_, path)| path).map_err(|e| e.to_string())
     }
 
-    pub fn diff(&mut self) -> Result<(), String> {
+    fn begin_diff_readback(&mut self) {
         self.stamp = None;
+        if !cfg!(windows) && self.terminal.is_none() {
+            // A new preview must not combine new bytes with old checks. Even an
+            // unchanged tree can have new review records or test artifacts.
+            self.changes = None;
+            self.redlines = None;
+            if let Some(pending) = &mut self.redline_rx {
+                // Finish the existing read without publishing it. Do not grow
+                // a queue of Git reads when a user presses the button again.
+                pending.superseded = true;
+            }
+        }
+    }
+
+    pub fn diff(&mut self) -> Result<(), String> {
+        self.begin_diff_readback();
         let host = if self.terminal.is_none() && self.card.folder.join("v31-host.json").is_file() {
             Some(archmap_runtime::run_host::TaskHost::open(
                 &self.card.folder,
@@ -685,5 +754,93 @@ impl Detail {
         self.stamp = before;
         self.changes = Some((changed.into_iter().collect(), text, truncated));
         Ok(())
+    }
+}
+
+#[cfg(all(test, not(windows)))]
+mod readback_tests {
+    use super::*;
+    use archmap_runtime::{TestResult, run_host::RedlineKind};
+
+    #[test]
+    fn diff_discards_late_readback_without_starting_another_read_while_pending() {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().to_path_buf();
+        let card = Card {
+            id: "run-readback-fixture".into(),
+            work: Worktree {
+                main: folder.join("source"),
+                original_map: folder.join("source/map.json"),
+                repo: folder.join("work"),
+                map: folder.join("work/map.json"),
+                base: "fixture-base".into(),
+                branch: "fixture-branch".into(),
+                target: "fixture-target".into(),
+            },
+            folder,
+            modern: false,
+            overview: None,
+            requirements: Vec::new(),
+        };
+        // Drive the same preparation and completion helpers as taskDiff and
+        // the Host poll loop. The channels are controlled by this test, so no
+        // background thread, filesystem checkout, clock or timing is involved.
+        let (mut detail, _) = Detail::load_state(&card).unwrap();
+        let revision = 7;
+        let snapshot = "same-worktree-snapshot";
+        detail.attempt = 1;
+        detail.revision = revision;
+        detail.stamp = Some(snapshot.into());
+        let readback = |result| RedlineReadback {
+            journal_revision: revision,
+            snapshot: Some(snapshot.into()),
+            rows: vec![Redline {
+                kind: RedlineKind::RequiredTest,
+                stage: Some("build".into()),
+                test: Some("fixture-check".into()),
+                result,
+                detail: "Read-only fixture evidence".into(),
+                outside: Vec::new(),
+            }],
+        };
+        let (old_tx, rx) = mpsc::channel();
+        detail.redline_rx = Some(PendingRedlines {
+            rx,
+            superseded: false,
+        });
+        for _ in 0..2 {
+            detail.begin_diff_readback();
+            detail.stamp = Some(snapshot.into());
+            assert!(
+                !detail.needs_redline_readback(),
+                "the previous read is still in flight"
+            );
+            assert!(detail.redlines.is_none());
+        }
+
+        // An old result can agree on both the journal and the bytes even when
+        // required-test artifacts changed outside the worktree snapshot.
+        assert!(old_tx.send(Ok(readback(TestResult::Passed))).is_ok());
+        assert!(
+            detail.needs_redline_readback(),
+            "the latest request needs a new read"
+        );
+        assert!(detail.redline_rx.is_none());
+        assert!(
+            detail.redlines.is_none(),
+            "a superseded pass must not be shown"
+        );
+
+        let (fresh_tx, rx) = mpsc::channel();
+        detail.redline_rx = Some(PendingRedlines {
+            rx,
+            superseded: false,
+        });
+        assert!(fresh_tx.send(Ok(readback(TestResult::Stale))).is_ok());
+        assert!(!detail.needs_redline_readback());
+        assert_eq!(
+            detail.redlines.as_ref().unwrap().as_ref().unwrap()[0].result,
+            TestResult::Stale
+        );
     }
 }

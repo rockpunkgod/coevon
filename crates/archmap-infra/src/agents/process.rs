@@ -100,6 +100,11 @@ pub fn turn_pipe(
     mut stopped: impl FnMut() -> Result<bool, String>,
     mut on_line: impl FnMut(&str) -> Result<(), String>,
 ) -> Result<ExitStatus, String> {
+    // Honor a durable stop (or failure to read it) before creating a process
+    // or writing its input. Keep polling it in the supervisor after launch.
+    if cancel.load(Ordering::Acquire) || stopped()? {
+        return Err("Cancelled before launch".into());
+    }
     stream_impl(
         command,
         input,

@@ -194,7 +194,7 @@ guide-editor-missing = Программа не найдена. Проверьт�
 guide-editor-home = Не найдена домашняя папка.
 guide-editor-invalid = Настройки сохранены без изменений. Проверьте путь и формат JSON.
 guide-editor-conflict = Есть другое подключение или настройки изменились. Ничего не перезаписано.
-guide-editor-claude = Claude Code не подтвердил настройку. Проверьте claude mcp list в проекте.
+guide-editor-claude = Coevon не запускает Claude Code для настройки. Посмотрите конфигурацию этого проекта только для чтения через mcp-config и добавьте её вручную привычным доверенным способом.
 guide-agent-intro = Краткие инструкции помогут ИИ найти точку входа, оценить влияние и прочитать нужные строки. Указания проекта сохранятся.
 guide-agent-fallback = Инструменты не найдены. Можно добавить общий AGENTS.md.
 guide-agent-protect = Разрешить прямую правку только выбранных файлов
@@ -5014,3 +5014,117 @@ oneshot-page-drawing-note = Как только карта будет готов
 oneshot-page-stopped = Построение карты { $project } остановлено
 oneshot-page-stopped-note = Запустите coevon map ещё раз, чтобы построить её.
 oneshot-page-failed = Не удалось построить карту { $project }
+
+## coevon trace, coevon report
+trace-need = Укажите в кавычках, что пошло не так: coevon trace "сообщение об ошибке или URL". Стек или журнал передайте через стандартный ввод, например: coevon trace - < error.log
+trace-brief-title = Проблема в { $project }:
+trace-brief-ask = Сначала прочитайте эти места, а не ищите по всему проекту. Они получены статическим анализом, поэтому подтвердите причину в коде, прежде чем что-то менять. Затем внесите минимальное исправление и скажите, что изменено и как это проверить.
+viewer-found = Поиск причины
+viewer-found-sub = От проблемы к её коду
+viewer-found-start = Сначала посмотрите здесь
+viewer-found-next = Связанный код
+viewer-found-links = Как это связано
+viewer-found-none = В коде нет совпадений.
+viewer-found-none-how = Попробуйте точный текст ошибки, путь URL или строки стека с именами ваших файлов.
+viewer-found-mount = Найдено без { $prefix }: похоже, это общий префикс приложения.
+viewer-found-template = Совпало с сообщением, изменяемые части которого подставляются при выполнении.
+viewer-found-limited = Проверены не все файлы и связи. Возможно, есть и другие.
+viewer-found-static = Найдено чтением кода. Ничего не запускалось, поэтому подтвердите причину, прежде чем что-то менять.
+viewer-found-step = На карте: { $step }
+viewer-found-near = В одном файле с { $step }
+viewer-found-recent = { $count ->
+    [one] { $count } недавний коммит
+    [few] { $count } недавних коммита
+    [many] { $count } недавних коммитов
+   *[other] { $count } недавнего коммита
+}
+viewer-found-uncommitted = Изменено, не закоммичено
+viewer-found-together = { $changed } изменён. Обычно вместе с ним меняется { $missing }, но не в этот раз.
+viewer-found-calls = Вызывает
+viewer-found-copy = Скопировать для ИИ
+viewer-found-copied = Скопировано. Вставьте в свой ИИ-инструмент.
+viewer-found-show = Показать на карте
+report-title = Отчёт об изменениях { $project } относительно { $base }
+report-nothing = С { $base } ничего не изменилось. Чтобы увидеть уже сделанные коммиты, укажите более ранний, например: coevon report --since HEAD~1
+report-no-git = Для отчёта нужен репозиторий Git: по нему Coevon узнаёт, что изменилось.
+report-no-first-commit = В проекте ещё нет ни одного коммита, сравнивать не с чем. Сделайте первый коммит, и следующие изменения попадут в отчёт.
+report-no-commit = Здесь нет коммита { $commit }.
+report-allow-outside = { $path } находится вне проекта. Укажите для --allow путь от папки проекта.
+report-testing = Запускается ваш тест: { $command }
+report-test-not-started = Не удалось запустить тест. { $problem }
+viewer-report = Отчёт
+viewer-report-sub = Что изменено, на что это влияет и что проверено
+viewer-report-ok = Изменены только разрешённые файлы, и ваш тест пройден.
+viewer-report-look = Проверьте, прежде чем принимать. Ниже есть открытые вопросы.
+viewer-report-stop = Пока не принимайте. Смотрите отмеченное ниже.
+viewer-report-what = Что изменено
+viewer-report-file-changed = Изменён
+viewer-report-file-new = Новый
+viewer-report-file-deleted = Удалён
+viewer-report-affects = На что это может повлиять
+viewer-report-uses = использует { $name }
+viewer-report-affects-none = Других функций, вызывающих изменённый код, не найдено. Вызовы, определяемые при выполнении, могут быть пропущены.
+viewer-report-unread = Функции не удалось прочитать, поэтому влияние неизвестно.
+viewer-report-scope = Изменены только разрешённые файлы?
+viewer-report-scope-in = { $count ->
+    [one] Да. Изменён { $count } файл, он разрешён.
+    [few] Да. Изменены { $count } файла, все разрешены.
+    [many] Да. Изменены { $count } файлов, все разрешены.
+   *[other] Да. Изменено { $count } файла, все разрешены.
+}
+viewer-report-scope-out = { $count ->
+    [one] Нет. Изменён { $count } файл вне разрешённых:
+    [few] Нет. Изменены { $count } файла вне разрешённых:
+    [many] Нет. Изменены { $count } файлов вне разрешённых:
+   *[other] Нет. Изменено { $count } файла вне разрешённых:
+}
+viewer-report-scope-none = Ограничение не задано, поэтому судить нельзя. Добавьте --allow с файлом или папкой.
+viewer-report-scope-stale = Сохранённое ограничение больше не соответствует карте, поэтому судить нельзя. Выберите разрешённые функции заново.
+viewer-report-test = Тест пройден?
+viewer-report-test-none = Тест не запускался, поэтому ничто не доказывает, что всё работает. Добавьте --test "команда теста".
+viewer-report-test-ok = Пройден: { $command } ({ $seconds } с)
+viewer-report-test-bad = Не пройден: { $command } (код выхода { $code })
+viewer-report-try = Проверьте сами
+viewer-report-try-routes = Эти адреса выполняют изменённый код. Откройте страницу, где они используются, и повторите действие:
+viewer-report-try-none = Откройте приложение и один раз повторите то, о чём просили. Затем обновите страницу и убедитесь, что результат сохранился.
+viewer-report-static = Составлено по Git и коду, без модели ИИ. Отчёт не судит, делает ли изменение то, что вы хотели.
+viewer-report-copy = Скопировать отчёт
+viewer-report-copied = Отчёт скопирован.
+viewer-report-scope-setup = Настройка Coevon добавляет инструкции, хуки и карту. Если вы только что её выполнили, закоммитьте эти файлы, и они больше не появятся в списке.
+guard-blocked = Заблокировано. Эта правка не разрешена.
+guard-locked = Файл закрыт: { $file }
+guard-allowed = Разрешено только: { $scope }
+guard-protected = Файлы правил и карту открыть нельзя
+guard-unreadable = Не удалось прочитать список разрешённых файлов
+guard-changed = Карта или проект изменились. Выберите заново, что можно менять.
+guard-patch = Не удалось проверить все пути в патче
+guard-only-edit = Можно менять только выбранные файлы. Создавать, удалять и перемещать файлы нельзя.
+guard-event = Не удалось проверить инструмент и файл
+guard-outside = Путь находится вне этой рабочей папки
+guard-none = Ещё не выбрано, что можно менять
+commit-blocked = { $count ->
+    [one] Коммит остановлен. { $count } файл вне разрешённых:
+    [few] Коммит остановлен. { $count } файла вне разрешённых:
+   *[other] Коммит остановлен. { $count } файлов вне разрешённых:
+}
+commit-how = Попросите ИИ вернуть эти файлы или сами выберите заново, что можно менять: coevon init --agents --allow
+commit-no-map = Карты Coevon больше нет, поэтому коммит не проверялся.
+finish-title = Отчёт Coevon: { $verdict }
+finish-files = { $count ->
+    [one] Изменён { $count } файл.
+    [few] Изменены { $count } файла.
+   *[other] Изменено { $count } файлов.
+}
+finish-test = Ваш тест: { $result }
+finish-no-test = Тест не запускался.
+finish-page = Полный отчёт: { $path }
+finish-failed = Coevon не смог составить отчёт: { $problem }
+finish-too-long = для этого проекта это заняло слишком много времени. Запустите coevon report сами.
+guide-agent-commit-taken = В проекте уже есть своя проверка коммитов ({ $path }). Coevon её не менял. Чтобы добавить и эту, впишите туда строку ниже и повторите команду без --commits:
+    { $line }
+finish-in = Все они разрешены.
+finish-out = { $count ->
+    [one] { $count } файл вне разрешённых:
+    [few] { $count } файла вне разрешённых:
+   *[other] { $count } файлов вне разрешённых:
+}

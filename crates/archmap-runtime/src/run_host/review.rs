@@ -119,6 +119,7 @@ impl TaskHost {
         tests: &[TestEvidence],
         cancel: &AtomicBool,
     ) -> Result<(), String> {
+        agents::require_native_execution()?;
         self.review_with(id, tests, cancel, &mut |c, k, s| self.native(c, k, s))
     }
     pub(super) fn review_with(

@@ -52,9 +52,21 @@ impl Redline {
     }
 }
 
+/// Read-only display evidence, never permission to accept a candidate.
+pub struct RedlineReadback {
+    pub journal_revision: u64,
+    /// Absent for archived checks, which do not describe a live worktree.
+    pub snapshot: Option<String>,
+    pub rows: Vec<Redline>,
+}
+
 impl TaskHost {
     /// Read the evidence independently of the final acceptance action.
     pub fn redlines(&self) -> Result<Vec<Redline>, String> {
+        self.redline_readback().map(|readback| readback.rows)
+    }
+
+    pub fn redline_readback(&self) -> Result<RedlineReadback, String> {
         use RedlineKind::*;
 
         let s = self.session()?;
@@ -62,7 +74,11 @@ impl TaskHost {
         if let Some(event) = terminal {
             let mut rows = archived(&s.state, &event);
             rows.extend(self.item_redlines(&s.state, None, false));
-            return Ok(rows);
+            return Ok(RedlineReadback {
+                journal_revision: s.seq,
+                snapshot: None,
+                rows,
+            });
         }
         let snapshot = self.work.snapshot()?;
         let accepted_commit = s.state.receipt().is_some_and(|receipt| {
@@ -189,7 +205,11 @@ impl TaskHost {
         if self.session()?.seq != s.seq || self.work.snapshot()? != snapshot {
             return Err(say("redlines-task-s-content-changed", &[]));
         }
-        Ok(rows)
+        Ok(RedlineReadback {
+            journal_revision: s.seq,
+            snapshot: Some(snapshot),
+            rows,
+        })
     }
 
     fn item_redlines(

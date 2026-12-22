@@ -194,7 +194,7 @@ guide-editor-missing = لم نجد الأداة. تحقق من التثبيت.
 guide-editor-home = تعذر العثور على مجلد المستخدم.
 guide-editor-invalid = حافظنا على الإعدادات. تحقق من المسار وتنسيق JSON.
 guide-editor-conflict = يوجد اتصال آخر أو تغيرت الإعدادات للتو. لم نستبدل شيئا.
-guide-editor-claude = لم يؤكد Claude Code الإعداد. افحص claude mcp list في المشروع.
+guide-editor-claude = لا يشغّل Coevon برنامج Claude Code لإعداده. استخدم mcp-config لعرض إعدادات القراءة فقط لهذا المشروع وإضافتها يدويًا بالطريقة التي تثق بها.
 guide-agent-intro = أضف دليلاً قصيرًا للمشروع يساعد الذكاء الاصطناعي على تحديد نقطة البدء وفحص التأثير وقراءة الأسطر اللازمة. تبقى التعليمات الموجودة كما هي.
 guide-agent-fallback = لم نكتشف أدوات. يمكنك إضافة ملف AGENTS.md مشترك.
 guide-agent-protect = تقييد التعديلات المباشرة بالملفات المحددة
@@ -5416,3 +5416,126 @@ oneshot-page-drawing-note = تتحول هذه الصفحة إلى الخريطة
 oneshot-page-stopped = توقف رسم خريطة { $project }
 oneshot-page-stopped-note = شغّل coevon map مرة أخرى لرسمها.
 oneshot-page-failed = تعذّر رسم خريطة { $project }
+
+## coevon trace, coevon report
+trace-need = اكتب ما حدث بين علامتي اقتباس: coevon trace "رسالة الخطأ أو عنوان URL". لتتبع مكدس أو سجل، مرّره عبر الإدخال القياسي، مثل: coevon trace - < error.log
+trace-brief-title = مشكلة في { $project }:
+trace-brief-ask = اقرأ هذه المواضع أولًا بدل البحث في المشروع كله. مصدرها تحليل ساكن، فتأكد من السبب في الشيفرة قبل أي تغيير. ثم نفّذ أصغر إصلاح ممكن، واذكر ما غيّرته وكيف يمكن التحقق منه.
+viewer-found = تتبع المشكلة
+viewer-found-sub = من المشكلة إلى الشيفرة وراءها
+viewer-found-start = ابدأ من هنا
+viewer-found-next = الشيفرة المتصلة
+viewer-found-links = كيف يتصل
+viewer-found-none = لا شيء في الشيفرة يطابق هذا.
+viewer-found-none-how = جرّب نص الخطأ كما هو، أو مسار URL، أو أسطر المكدس التي تذكر ملفاتك.
+viewer-found-mount = تمت المطابقة بعد حذف { $prefix }، ويبدو أنها بادئة التطبيق.
+viewer-found-template = طابقت رسالة تُملأ أجزاؤها المتغيرة عند التشغيل.
+viewer-found-limited = لم تُفحص كل الملفات والروابط. قد يكون هناك المزيد.
+viewer-found-static = وُجد هذا بقراءة الشيفرة دون تشغيل أي شيء، فتأكد من السبب قبل أي تغيير.
+viewer-found-step = على الخريطة: { $step }
+viewer-found-near = في الملف نفسه مع { $step }
+viewer-found-recent = { $count ->
+    [zero] لا إيداعات حديثة
+    [one] إيداع حديث واحد
+    [two] إيداعان حديثان
+    [few] { $count } إيداعات حديثة
+    [many] { $count } إيداعًا حديثًا
+   *[other] { $count } إيداع حديث
+}
+viewer-found-uncommitted = معدّل وغير مودع
+viewer-found-together = تغيّر { $changed }. عادةً يتغيّر معه { $missing }، لكنه لم يتغيّر هذه المرة.
+viewer-found-calls = يستدعي
+viewer-found-copy = نسخ لأداة ذكاء اصطناعي
+viewer-found-copied = تم النسخ. الصقه في أداة الذكاء الاصطناعي.
+viewer-found-show = عرض على الخريطة
+report-title = تقرير تغييرات { $project } مقارنةً بـ { $base }
+report-nothing = لم يتغير شيء منذ { $base }. لعرض إيداعات سابقة، حدّد إيداعًا أقدم، مثل: coevon report --since HEAD~1
+report-no-git = يحتاج تقرير التغييرات إلى مستودع Git، فمنه يعرف Coevon ما تغيّر.
+report-no-first-commit = لا يوجد أي commit في هذا المشروع بعد، فلا شيء للمقارنة به. أنشئ أول commit، وبعدها يمكن وصف التغييرات اللاحقة.
+report-no-commit = لا يوجد إيداع { $commit } هنا.
+report-allow-outside = { $path } ليس داخل المشروع. حدّد لـ --allow مسارًا يبدأ من مجلد المشروع.
+report-testing = جارٍ تشغيل اختبارك: { $command }
+report-test-not-started = تعذّر بدء الاختبار. { $problem }
+viewer-report = تقرير التغييرات
+viewer-report-sub = ما تغيّر، وما قد يتأثر، وما تم التحقق منه
+viewer-report-ok = تغيّرت الملفات المسموح بها فقط، ونجح اختبارك.
+viewer-report-look = تحقق قبل القبول. ما زالت هناك أسئلة مفتوحة أدناه.
+viewer-report-stop = لا تقبل هذا بعد. راجع ما هو مُعلَّم أدناه.
+viewer-report-what = ما الذي تغيّر
+viewer-report-file-changed = معدّل
+viewer-report-file-new = جديد
+viewer-report-file-deleted = محذوف
+viewer-report-affects = ما الذي قد يتأثر
+viewer-report-uses = يستخدم { $name }
+viewer-report-affects-none = لم يُعثر على دالة أخرى تستدعي ما تغيّر. قد تغيب الاستدعاءات التي تتحدد أثناء التشغيل.
+viewer-report-unread = تعذّرت قراءة الدوال، لذا فالأثر غير معروف.
+viewer-report-scope = هل التزم بالملفات المسموح بها؟
+viewer-report-scope-in = { $count ->
+    [zero] نعم. لا ملفات معدّلة.
+    [one] نعم. الملف المعدّل مسموح به.
+    [two] نعم. الملفان المعدّلان مسموح بهما.
+    [few] نعم. كل الملفات المعدّلة وعددها { $count } مسموح بها.
+    [many] نعم. كل الملفات المعدّلة وعددها { $count } مسموح بها.
+   *[other] نعم. كل الملفات المعدّلة وعددها { $count } مسموح بها.
+}
+viewer-report-scope-out = { $count ->
+    [zero] لا ملفات خارج الحد.
+    [one] لا. تغيّر ملف واحد خارج الحد:
+    [two] لا. تغيّر ملفان خارج الحد:
+    [few] لا. تغيّرت { $count } ملفات خارج الحد:
+    [many] لا. تغيّر { $count } ملفًا خارج الحد:
+   *[other] لا. تغيّر { $count } ملف خارج الحد:
+}
+viewer-report-scope-none = لم يُحدَّد أي حد، فلا يمكن الحكم. أضف --allow مع ملف أو مجلد.
+viewer-report-scope-stale = لم يعد الحد المحفوظ يطابق الخريطة، فلا يمكن الحكم. اختر الميزات المسموح بها من جديد.
+viewer-report-test = هل نجح الاختبار؟
+viewer-report-test-none = لم يُشغَّل أي اختبار، فلا دليل هنا على أنه يعمل. أضف --test "أمر الاختبار".
+viewer-report-test-ok = نجح: { $command } ({ $seconds } ث)
+viewer-report-test-bad = فشل: { $command } (رمز الخروج { $code })
+viewer-report-try = جرّب بنفسك
+viewer-report-try-routes = تشغّل هذه العناوين شيفرة تغيّرت. افتح الصفحة التي تستخدمها وكرّر الإجراء مرة واحدة:
+viewer-report-try-none = افتح التطبيق وكرّر ما طلبته مرة واحدة، ثم حدّث الصفحة وتأكد من بقاء النتيجة.
+viewer-report-static = أُعدّ من Git والشيفرة دون نموذج ذكاء اصطناعي. وهو لا يحكم بأن التغيير يحقق ما أردته.
+viewer-report-copy = نسخ التقرير
+viewer-report-copied = تم نسخ التقرير.
+viewer-report-scope-setup = يضيف إعداد Coevon تعليمات وخطافات وخريطة. إن كنت قد أعددته للتو، فأودِع هذه الملفات ولن تظهر في القائمة مجددًا.
+guard-blocked = تم الحظر. هذا التعديل غير مسموح به.
+guard-locked = ملف مقفل: { $file }
+guard-allowed = المسموح به فقط: { $scope }
+guard-protected = لا يمكن فتح قفل ملفات القواعد أو ملف الخريطة
+guard-unreadable = تعذرت قراءة الملفات المسموح بها
+guard-changed = تغيرت الخريطة أو المشروع. اختر من جديد ما يمكن تعديله.
+guard-patch = تعذر التحقق من كل المسارات في التصحيح
+guard-only-edit = يمكن تعديل الملفات المختارة فقط. لا يُسمح بإنشاء الملفات أو حذفها أو نقلها.
+guard-event = تعذر التحقق من أداة التعديل والملف
+guard-outside = المسار خارج مساحة العمل هذه
+guard-none = لم يُحدَّد بعد ما يمكن تعديله
+commit-blocked = { $count ->
+    [one] أُوقف هذا الـ commit. ملف واحد خارج الملفات المسموح بها:
+    [two] أُوقف هذا الـ commit. ملفان خارج الملفات المسموح بها:
+    [few] أُوقف هذا الـ commit. { $count } ملفات خارج الملفات المسموح بها:
+   *[other] أُوقف هذا الـ commit. { $count } ملفًا خارج الملفات المسموح بها:
+}
+commit-how = اطلب من أداة الذكاء الاصطناعي إعادة هذه الملفات، أو اختر بنفسك من جديد ما يمكن تغييره: coevon init --agents --allow
+commit-no-map = خريطة Coevon لم تعد موجودة، لذلك لم يُفحص هذا الـ commit.
+finish-title = تقرير Coevon: { $verdict }
+finish-files = { $count ->
+    [one] تغيّر ملف واحد.
+    [two] تغيّر ملفان.
+    [few] تغيّرت { $count } ملفات.
+   *[other] تغيّر { $count } ملفًا.
+}
+finish-test = اختبارك: { $result }
+finish-no-test = لم يُشغَّل أي اختبار.
+finish-page = التقرير الكامل: { $path }
+finish-failed = تعذر على Coevon كتابة التقرير: { $problem }
+finish-too-long = استغرق وقتًا طويلًا في هذا المشروع. شغّل coevon report بنفسك.
+guide-agent-commit-taken = لدى هذا المشروع فحص commit خاص به ({ $path }) ولم يغيّره Coevon. لإضافة هذا الفحص أيضًا، ضع السطر التالي فيه ثم أعد تشغيل الأمر من دون --commits:
+    { $line }
+finish-in = كلها مسموح بها.
+finish-out = { $count ->
+    [one] ملف واحد خارج الملفات المسموح بها:
+    [two] ملفان خارج الملفات المسموح بها:
+    [few] { $count } ملفات خارج الملفات المسموح بها:
+   *[other] { $count } ملفًا خارج الملفات المسموح بها:
+}

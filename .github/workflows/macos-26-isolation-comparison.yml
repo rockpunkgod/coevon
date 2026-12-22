@@ -1,0 +1,89 @@
+name: macOS 26 isolation comparison (preview only)
+
+# An intentional change to this file on the authorized preview branch opts in.
+# No workflow_dispatch: a newly dispatched workflow would need the default branch.
+on:
+  push:
+    branches: [codex/coevon-native-max-20261218]
+    paths: [.github/workflows/macos-26-isolation-comparison.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    if: >-
+      github.repository == 'rockpunkgod/coevon' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/codex/coevon-native-max-20261218'
+    name: Strict fixture only (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-26, machine: arm64, python_arch: arm64, label: macos-arm64}
+          - {runner: macos-26-intel, machine: x86_64, python_arch: x64, label: macos-x86_64}
+    # If a standard runner is unavailable, that leg supplies no evidence.
+    # Do not substitute macos-latest, another architecture, or a larger runner.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    env:
+      EXPECTED_MACHINE: ${{ matrix.machine }}
+      PYTHON_ARCH: ${{ matrix.python_arch }}
+      NATIVE_LABEL: ${{ matrix.label }}
+    steps:
+      - name: Check out the exact comparison commit
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Compare the unchanged offline macOS fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = "$EXPECTED_MACHINE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          version=$(sw_vers -productVersion)
+          test "${version%%.*}" = 26
+          printf 'Fixture only: commit %s, macOS %s (%s), %s\n' \
+            "$GITHUB_SHA" "$version" "$(sw_vers -buildVersion)" "$EXPECTED_MACHINE"
+
+          # Path filters may be bypassed for large pushes. No fixture run in
+          # that case unless HEAD itself changed this exact opt-in file.
+          path=.github/workflows/macos-26-isolation-comparison.yml
+          changed=0
+          git diff --quiet --no-ext-diff HEAD^ HEAD -- "$path" || changed=$?
+          if (( changed != 1 )); then
+            echo '::error::The head commit did not explicitly opt in to this comparison; no evidence collected.'
+            exit 1
+          fi
+
+          # Both standard runner images list preinstalled CPython 3.12.
+          # Match the full macOS 15 checks without installing anything here.
+          shopt -s nullglob
+          set -- "${RUNNER_TOOL_CACHE:?}"/Python/3.12.*/"$PYTHON_ARCH"/bin/python3
+          if (( $# != 1 )) || [[ ! -x "$1" ]]; then
+            echo '::error::A single native preinstalled CPython 3.12 was not found; no evidence collected.'
+            exit 1
+          fi
+          python="$1"
+          "$python" -I -B -c 'import os, platform, sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and platform.machine() == os.environ["EXPECTED_MACHINE"] else 1)'
+
+          report=$(mktemp "${RUNNER_TEMP:?}/coevon-macos26.XXXXXXXX")
+          trap 'rm -f "$report"' EXIT
+          code=0
+          COEVON_FIXED_STOCK_DENIAL=1 "$python" -I -B desktop/macos/check_confinement.py >"$report" 2>/dev/null || code=$?
+          bytes=$(wc -c <"$report")
+          if (( bytes == 0 || bytes > 8192 )); then
+            echo '::error::The fixture did not produce a bounded receipt; no evidence collected.'
+            exit 1
+          fi
+          # Log only the public projection; never the private fixture report.
+          checked=0
+          "$python" -I -B packaging/unix/check_confinement_result.py --public-json "$report" "$code" "$NATIVE_LABEL" 2>/dev/null || checked=$?
+          # The shared classifier distinguishes unavailable from failed. A
+          # diagnostic-only leg must not go green for an unavailable probe.
+          (( checked == 0 && code == 0 ))

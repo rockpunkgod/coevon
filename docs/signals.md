@@ -1,6 +1,24 @@
 # 从报错、接口或文案追到实际值
 
-Windows 开发预览。在**功能地图**或**全图**点**排障**。静态查询在本机完成，无需模型或代码索引服务，也不会改变任务授权范围。
+Windows 桌面版 v1.2 起提供。在**功能地图**或**全图**点**排障**。静态查询在本机完成，无需模型或代码索引服务，也不会改变任务授权范围。
+
+## 一条命令：trace 和 report
+
+v1.2 起，Windows、macOS 和 Linux 的命令行都能用，不需要先打开桌面版，也不调用 AI 模型。
+
+```sh
+coevon trace "The user with this email already exists in the system"
+coevon trace "POST /api/checkout"
+pbpaste | coevon trace
+coevon report
+coevon report --since main --allow "src/checkout" --test "npm test"
+```
+
+- `trace` 接受报错、调用栈、接口路径或界面文案，打开的页面先列最可能的位置，再列相连的代码。标着**同名候选**的关系只按名字匹配，需要自己核对。没找到时会直接说没找到。
+- `report` 比较工作区与上一次提交（`--since` 可换成分支、标签或提交），列出改了什么、可能影响哪里。`--allow` 可以写多次，超出范围的文件会标红。`--test` 会在项目里真的运行你给的命令，并写下结果。`--strict` 在结论为“先不要接受”时返回非零退出码，方便放进 CI。
+- 验收单来自 Git 和静态分析，不判断改动是否符合你的本意。没有跑测试时会写明没有跑。
+
+下面各节的排障面板、探针和边界测试在 Windows 桌面版里使用。
 
 ## 先看一条链
 
