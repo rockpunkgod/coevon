@@ -123,7 +123,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends musl-tools shellcheck dash busybox
+          sudo apt-get install -y --no-install-recommends musl-tools libgtk-4-dev libadwaita-1-dev shellcheck dash busybox
 
       - name: Verify native runner architecture
         shell: bash
@@ -178,6 +178,9 @@ jobs:
           # A parallel test's fork can briefly inherit a worktree lock until exec.
           # Isolate runtime fixtures while keeping each scenario's concurrent writers.
           cargo test --locked -p archmap-runtime -- --test-threads=1
+
+      - name: Test what the Mac's and Linux's windows share
+        run: cargo test --locked --manifest-path desktop/core/Cargo.toml
 
       - name: Build the release tarball
         run: |

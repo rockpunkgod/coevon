@@ -58,6 +58,27 @@ sh "$installer" --archive "$archive" --no-modify-path
 [ -x "$COEVON_PREFIX/share/coevon/tools/cbm-0.9.0/codebase-memory-mcp" ] || fail "no code reader"
 installed=$(sha256 "$bin")
 
+step "The background service and the window"
+[ -x "$COEVON_PREFIX/bin/coevon-host" ] || fail "no background service"
+ready=$("$COEVON_PREFIX/bin/coevon-host" </dev/null | head -n 1)
+printf '%s\n' "$ready"
+case $ready in
+*'"event":"ready"'*) ;;
+*) fail "the background service does not start" ;;
+esac
+if [ "$(uname -s)" = Darwin ]; then
+    app=$HOME/Applications/Coevon.app
+    codesign --verify --strict --deep --verbose=2 "$app"
+    plutil -lint "$app/Contents/Info.plist"
+else
+    entry=$COEVON_PREFIX/share/applications/io.github.rockpunkgod.Coevon.desktop
+    if ldd "$COEVON_PREFIX/bin/coevon-desktop" 2>&1 | grep -q 'not found'; then
+        [ ! -e "$entry" ] || fail "a window that can't start is in the menu"
+    else
+        grep -F "$COEVON_PREFIX/bin/coevon-desktop" "$entry" || fail "the window is not in the menu"
+    fi
+fi
+
 step "Install again"
 again=$(sh "$installer" --archive "$archive" --no-modify-path)
 printf '%s\n' "$again"
@@ -121,6 +142,10 @@ fi
 step "Uninstall"
 sh "$installer" --uninstall --yes
 [ ! -e "$bin" ] || fail "uninstall left $bin"
+for left in "$COEVON_PREFIX/bin/coevon-host" "$COEVON_PREFIX/bin/coevon-desktop" "$HOME/Applications/Coevon.app" \
+    "$COEVON_PREFIX/share/applications/io.github.rockpunkgod.Coevon.desktop"; do
+    [ ! -e "$left" ] || fail "uninstall left $left"
+done
 [ ! -e "$COEVON_PREFIX/share/coevon" ] || fail "uninstall left $COEVON_PREFIX/share/coevon"
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then

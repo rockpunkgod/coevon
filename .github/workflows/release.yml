@@ -9,6 +9,8 @@ on:
       - "Cargo.lock"
       - "packaging/**"
       - "crates/archmap-install/**"
+      - "desktop/mac/Cargo.*"
+      - "desktop/gnome/Cargo.*"
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -218,7 +220,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends musl-tools
+          sudo apt-get install -y --no-install-recommends musl-tools libgtk-4-dev libadwaita-1-dev
 
       - name: Use the physical temp folder (macOS)
         if: runner.os == 'macOS'
