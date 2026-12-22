@@ -1,0 +1,24 @@
+{
+  "schema": 2, "project": "Sample: a small shop", "summary": "From placing an order and paying to refunds", "version": "sample",
+  "lanes": [{"id": "api", "label": "Back end"}, {"id": "web", "label": "Pages"}],
+  "stages": [
+    {"id": "A", "name": "Order", "lane": "api", "main": true, "nodes": [
+      {"id": "A1", "title": "Create order", "what": "Checks the items and the delivery address, and makes an order number.", "code": ["src/orders.py:create"]},
+      {"id": "A2", "title": "Work out total", "what": "Adds up items, shipping and discounts.", "code": ["src/orders.py:total"]}]},
+    {"id": "B", "name": "Payment", "lane": "api", "main": true, "nodes": [
+      {"id": "B1", "title": "Start payment", "what": "Calls the payment gateway and records the transaction.", "code": ["src/payments.py:pay"], "modules": ["gateway"]},
+      {"id": "B2", "title": "Reconcile", "what": "Checks the day's transactions every night.", "code": ["src/payments.py:settle"], "modules": ["db"]}]},
+    {"id": "C", "name": "Refund", "lane": "api", "main": true, "nodes": [
+      {"id": "C1", "title": "Request refund", "what": "Checks the order allows a refund and writes a refund record.", "code": ["src/refunds.py:request"], "modules": ["db"]},
+      {"id": "C2", "title": "Check progress", "what": "Returns the refund's current state.", "code": ["src/refunds.py:status"], "modules": ["db", "gateway"]},
+      {"id": "C3", "title": "Notify customer", "what": "Sends an in-app message when the state changes.", "code": ["src/notify.py:send"], "modules": ["sms"]}]},
+    {"id": "D", "name": "Customer pages", "lane": "web", "nodes": [
+      {"id": "D1", "title": "Refund progress page", "what": "Shows how the refund is going.", "code": ["web/refund_page.py:render"]}]}
+  ],
+  "modules": [
+    {"id": "gateway", "name": "Payment gateway", "kind": "External service", "group": "External services", "what": "Third-party payment API"},
+    {"id": "db", "name": "Order database", "kind": "Database", "group": "Data", "what": "Orders, transactions and refund records"},
+    {"id": "sms", "name": "Message service", "kind": "External service", "group": "External services", "what": "Text and in-app messages"}
+  ],
+  "history": []
+}

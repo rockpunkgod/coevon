@@ -1,7 +1,7 @@
 //! The few pieces every page is made of, so spacing, tone and behaviour stay the same everywhere.
 
 use crate::tr;
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{Align, Orientation, glib, pango};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
@@ -565,6 +565,42 @@ pub fn on_click(w: &impl IsA<gtk::Widget>, act: impl Fn(gtk::gdk::ModifierType, 
     w.add_controller(g);
 }
 
+/// A panel over the window: a title, content that scrolls, and buttons below it when there are any.
+#[derive(Clone)]
+pub struct Panel {
+    pub dialog: adw::Dialog,
+    pub body: gtk::Box,
+    pub buttons: gtk::Box,
+}
+impl Panel {
+    pub fn new(title: &str, width: i32) -> Self {
+        let body = gtk::Box::new(Orientation::Vertical, 12);
+        margins(&body, 4, 18, 18);
+        let buttons = super::layout::flow(8, 8);
+        margins(&buttons, 8, 12, 8);
+        buttons.set_halign(Align::End);
+        buttons.set_visible(false);
+        let s = scroll(&body);
+        s.set_propagate_natural_height(true);
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&adw::HeaderBar::new());
+        view.set_content(Some(&s));
+        view.add_bottom_bar(&buttons);
+        let dialog = adw::Dialog::new();
+        dialog.set_title(title);
+        dialog.set_content_width(width);
+        dialog.set_child(Some(&view));
+        Panel { dialog, body, buttons }
+    }
+    pub fn button(&self, b: &impl IsA<gtk::Widget>) {
+        self.buttons.append(b);
+        self.buttons.set_visible(true);
+    }
+    pub fn close(&self) {
+        self.dialog.force_close();
+    }
+}
+
 // ---------------------------------------------------------------- input
 
 /// A choice from a short list; `act` is told the value picked.
@@ -668,6 +704,14 @@ pub enum Entry {
     Heading(String),
     Line,
     More { text: String, items: Vec<Entry> },
+}
+impl Entry {
+    pub fn with_tip(self, words: &str) -> Entry {
+        match self {
+            Entry::Item { icon, text, act, .. } => Entry::Item { icon, text, tip: words.into(), act },
+            other => other,
+        }
+    }
 }
 pub fn item(icon: &'static str, words: impl Into<String>, act: impl Fn() + 'static) -> Entry {
     Entry::Item { icon, text: words.into(), tip: String::new(), act: Rc::new(act) }

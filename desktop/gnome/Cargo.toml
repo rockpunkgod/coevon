@@ -13,11 +13,8 @@ path = "src/main.rs"
 [dependencies]
 adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
 gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
+coevon-view = { path = "../core" }
 serde_json = { version = "1", features = ["preserve_order"] }
-indexmap = "2"
-fluent-bundle = "0.16"
-unic-langid = "0.9"
-sha1 = "0.10"
 async-channel = "2"
 futures-channel = "0.3"
 
