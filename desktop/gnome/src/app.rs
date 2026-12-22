@@ -546,6 +546,8 @@ impl App {
                 }
             }
             "drill" => self.pages().graph.drill.changed(),
+            "activity" => crate::pages::activity::refresh(),
+            "taskInfo" => crate::pages::tasks::show_info(),
             "chat" => self.pages().chat.changed(),
             "repoGroup" | "systemMap" | "assembly" | "takePreview" => self.group_changed(scope),
             "decisions" => self.decisions_changed(),

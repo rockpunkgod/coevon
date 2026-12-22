@@ -57,6 +57,7 @@ fn pressed(key: gdk::Key, code: u32, state: gdk::ModifierType) -> bool {
         if let Some(n) = digit(key, code).filter(|n| *n <= 6 && open) {
             return match a.view.get() {
                 "todo" => a.pages().todo.toggle(n - 1),
+                "tasks" => a.pages().tasks.toggle(n - 1),
                 _ => a.pages().details.toggle(n - 1),
             };
         }

@@ -729,7 +729,7 @@ fn project_menu() -> Vec<Entry> {
             None => r.label.clone(),
             Some(repo) => tr!("main-code-repository", label = r.label.as_str(), repo = repo.as_str()),
         };
-        out.push(Entry::Item {
+        out.push(Entry::Item { on: true,
             icon: "", text: App::folder_name(&r.map, r.repo.as_deref()), tip,
             act: Rc::new(move || {
                 let (map, repo) = (map.clone(), repo.clone());

@@ -1,7 +1,7 @@
 //! Coevon's window for Linux. The map engine and the background service are the same programs as on Windows and macOS;
 //! this one shows what they say, the way a GNOME program does.
 
-pub use coevon_view::{drill, graph, json, model, paint, records, sample, text, tr};
+pub use coevon_view::{command, drill, graph, json, model, paint, records, sample, text, tr};
 
 mod app;
 mod decisions;

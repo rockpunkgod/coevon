@@ -8,6 +8,7 @@ pub mod model;
 pub use fluent_bundle;
 pub mod graph;
 pub mod paint;
+pub mod command;
 pub mod drill;
 pub mod sample;
 pub mod text;

@@ -196,7 +196,7 @@ records! {
     ActivityDiagnostic { text: String, raw: Option<String> }
     ActivityState {
         task: bool, map: String, note: String, busy: bool, read_only: Option<String>, questions: Value, proposals: Value,
-        functions: Vec<String>, diagnostics: Vec<ActivityDiagnostic>, steps: Vec<NamedStep>,
+        functions: Option<Vec<String>>, diagnostics: Vec<ActivityDiagnostic>, steps: Vec<NamedStep>,
     }
     ProjectRole { id: String, name: String, duty: Option<String>, value: RoleSetting, default: RoleSetting }
     RolesView { roles: Vec<ProjectRole>, saved: Map<RoleSetting> }

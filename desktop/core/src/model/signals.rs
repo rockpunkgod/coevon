@@ -38,7 +38,29 @@ impl SignalEvent {
         matches!(self.kind.as_str(), "emptyCatch" | "resource" | "earlyExit" | "untested")
     }
 }
+/// What a kind of event or connection is called.
+pub fn kind(kind: &str) -> String {
+    match kind {
+        "call" => tr!("graph-call"),
+        "http" => "HTTP".into(),
+        "state" => tr!("signals-shared"),
+        "read" | "write" | "emptyCatch" | "resource" | "earlyExit" | "untested" | "candidate" | "frame" | "emit" | "on" | "publish"
+        | "subscribe" | "api" | "request" | "page" | "event" | "topic" | "env" | "message" => tr!(format!("signals-{}", kind.to_lowercase())),
+        _ => kind.into(),
+    }
+}
 impl SignalNode {
+    fn ending(&self) -> String {
+        std::path::Path::new(&self.file).extension().map_or(String::new(), |e| e.to_string_lossy().into_owned())
+    }
+    /// Whether what goes in and out of it can be recorded.
+    pub fn watchable(&self) -> bool {
+        !self.symbol.is_empty() && matches!(self.ending().as_str(), "py" | "js" | "cjs" | "mjs" | "ts" | "cts" | "mts")
+    }
+    /// Whether it can be tried at the edges of what it accepts.
+    pub fn testable(&self) -> bool {
+        self.watchable() || !self.symbol.is_empty() && matches!(self.ending().as_str(), "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "hxx" | "rs")
+    }
     pub fn name(&self) -> String {
         if self.symbol.is_empty() { format!("{} · {}", super::file_name(&self.file), self.line) } else { self.symbol.clone() }
     }
@@ -172,7 +194,7 @@ impl BoundaryCase {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct SignalOverlay {
     pub report: SignalReport,
     /// Places in `report.nodes`.

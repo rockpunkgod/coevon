@@ -707,10 +707,40 @@ impl Kid for &Area {
     }
 }
 
+// ---------------------------------------------------------------- questions
+
+/// A question with fields of its own whose answers can be used only when the fields allow it.
+#[derive(Clone)]
+pub struct Question(pub adw::AlertDialog);
+impl Question {
+    pub fn new(title: &str, text: &str, fields: &impl IsA<gtk::Widget>) -> Self {
+        let d = adw::AlertDialog::new(Some(title), Some(text));
+        d.set_extra_child(Some(fields));
+        d.add_response("no", &tr!("group-cancel"));
+        d.set_close_response("no");
+        d.set_default_response(Some("no"));
+        Question(d)
+    }
+    pub fn answer(self, id: &str, words: &str, main: bool) -> Self {
+        self.0.add_response(id, words);
+        if main {
+            self.0.set_response_appearance(id, adw::ResponseAppearance::Suggested);
+        }
+        self
+    }
+    pub fn enable(&self, id: &str, on: bool) {
+        self.0.set_response_enabled(id, on);
+    }
+    /// The answer picked, or "no".
+    pub async fn ask(&self) -> gtk::glib::GString {
+        self.0.clone().choose_future(Some(&crate::app::app().window)).await
+    }
+}
+
 // ---------------------------------------------------------------- menus
 
 pub enum Entry {
-    Item { icon: &'static str, text: String, tip: String, act: Rc<dyn Fn()> },
+    Item { icon: &'static str, text: String, tip: String, on: bool, act: Rc<dyn Fn()> },
     /// The keys that do the same, shown at the end of the line above.
     Keys(&'static str),
     Heading(String),
@@ -720,13 +750,20 @@ pub enum Entry {
 impl Entry {
     pub fn with_tip(self, words: &str) -> Entry {
         match self {
-            Entry::Item { icon, text, act, .. } => Entry::Item { icon, text, tip: words.into(), act },
+            Entry::Item { icon, text, on, act, .. } => Entry::Item { icon, text, tip: words.into(), on, act },
+            other => other,
+        }
+    }
+    /// Shown, but only for use while it can be.
+    pub fn when(self, can: bool) -> Entry {
+        match self {
+            Entry::Item { icon, text, tip, act, .. } => Entry::Item { icon, text, tip, on: can, act },
             other => other,
         }
     }
 }
 pub fn item(icon: &'static str, words: impl Into<String>, act: impl Fn() + 'static) -> Entry {
-    Entry::Item { icon, text: words.into(), tip: String::new(), act: Rc::new(act) }
+    Entry::Item { icon, text: words.into(), tip: String::new(), on: true, act: Rc::new(act) }
 }
 /// A menu at a place in a widget. GTK's own menus draw no icons and no hints, so this one is a list of flat buttons.
 pub fn menu(on: &impl IsA<gtk::Widget>, at: Option<(f64, f64)>, entries: Vec<Entry>) -> gtk::Popover {
@@ -758,7 +795,7 @@ pub fn menu_list(entries: Vec<Entry>, close: &gtk::Popover) -> gtk::Box {
     let mut last: Option<gtk::Box> = None;
     for e in entries {
         match e {
-            Entry::Item { icon: i, text: words, tip: more, act } => {
+            Entry::Item { icon: i, text: words, tip: more, on, act } => {
                 let l = gtk::Label::new(Some(&words));
                 l.set_xalign(0.0);
                 l.set_hexpand(true);
@@ -773,6 +810,7 @@ pub fn menu_list(entries: Vec<Entry>, close: &gtk::Popover) -> gtk::Box {
                 button.add_css_class("menu-item");
                 button.set_accessible_role(gtk::AccessibleRole::MenuItem);
                 tip(&button, &more);
+                button.set_sensitive(on);
                 let close = close.downgrade();
                 button.connect_clicked(move |_| {
                     if let Some(p) = close.upgrade() {

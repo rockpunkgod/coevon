@@ -9,6 +9,7 @@ description = "What Coevon's Linux and macOS windows have in common: the map as 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 indexmap = "2"
+regex-lite = "0.1"
 fluent-bundle = "0.16"
 unic-langid = "0.9"
 sha1 = "0.10"
