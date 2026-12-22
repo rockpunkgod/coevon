@@ -46,6 +46,10 @@ jobs:
         run: |
           git config --global user.name ci
           git config --global user.email ci@example.invalid
+      - name: How macOS names the process responsible for a helper
+        if: runner.os == 'macOS'
+        run: |
+          cc -o /tmp/probe .github/macos-probe.c && /tmp/probe
       - name: Supervisor, sandbox and offline clients
         run: |
           cargo test --locked -p archmap-infra --lib agents:: -- --include-ignored --skip installed_agy --nocapture
