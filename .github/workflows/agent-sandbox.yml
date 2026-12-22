@@ -47,8 +47,11 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@example.invalid
       - name: Supervisor, sandbox and offline clients
-        run: cargo test --locked -p archmap-infra --lib agents:: -- --include-ignored --skip installed_agy --nocapture
+        run: |
+          cargo test --locked -p archmap-infra --lib agents:: -- --include-ignored --skip installed_agy --nocapture
       - name: Boundary tests in five languages
-        run: cargo test --locked -p archmap-infra --lib signals:: -- --include-ignored
+        run: |
+          cargo test --locked -p archmap-infra --lib signals:: -- --include-ignored
       - name: A task's required test
-        run: cargo test --locked -p archmap-runtime --lib tests::required:: -- --include-ignored
+        run: |
+          cargo test --locked -p archmap-runtime --lib tests::required:: -- --include-ignored
