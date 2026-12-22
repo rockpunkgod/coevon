@@ -49,13 +49,20 @@ coevon report --allow src/orders --test "npm test"
 | What you need | What Coevon does | Where |
 | --- | --- | --- |
 | **Understand it** | Every step on the map links to real code. `coevon trace` goes from an error or an address to the lines behind it. In the desktop app, a small model of your choice can explain a feature in everyday language when you ask. | Map and trace: all platforms. Explanations: Windows desktop |
-| **Change it safely** | Green features may change, red ones stay locked. Direct edits outside the limit by Codex and Claude Code are blocked. Try a change in a separate copy, and undo a merged one with one click. | Edit guard: all platforms. Trial copies and undo: Windows desktop |
-| **Check it clearly** | `coevon report` works after any tool. It says what changed, what else uses it, whether it stayed inside the allowed files, whether your test passed, and what to try by hand. | All platforms |
+| **Change it safely** | Green features may change, red ones stay locked. Direct edits outside the limit by Codex and Claude Code are blocked, and a commit check stops files changed any other way. Try a change in a separate copy, and undo a merged one with one click. | Edit guard and commit check: all platforms. Trial copies and undo: Windows desktop |
+| **Check it clearly** | `coevon report` works after any tool, and Claude Code and Codex can show it each time they finish. It says what changed, what else uses it, whether it stayed inside the allowed files, whether your test passed, and what to try by hand. | All platforms |
 | **Spend less** | `entry`, `blast` and `slice` answer in 500 bytes by default, so an AI tool reads lines instead of whole folders. The index only rereads changed files. MCP is optional. | All platforms |
 | **Go as deep as you like** | The first view is simple. One click leads to call chains, source, diffs and the evidence behind each statement. | All platforms; source and diffs in the Windows desktop |
 | **Start quickly** | One-line install and one command to connect an AI tool. Web projects and Python get the most attention: routes, page components, requests and messages are linked to each other. | All platforms; the desktop app is Windows first |
 
-**Known limits.** The edit guard covers direct edits, not commands an AI runs in a terminal. `coevon report` still catches those changes afterwards. Calls that are only decided while a program runs can be missing from the map, and no report can tell whether a change is what you had in mind.
+**Let it run by itself.** Connect your AI tool once. From then on, Claude Code and Codex end each task with the report, and files outside the limit stay out of your commits. `coevon guide` lists the ids to allow.
+
+```sh
+coevon init --agents --report --test "npm test"
+coevon init --agents --allow file:src/orders.py --commits
+```
+
+**Known limits.** The edit guard covers direct edits. What an AI changes with a terminal command is caught in the report and at the commit, not before it happens, and a person can skip a commit check on purpose. Calls that are only decided while a program runs can be missing from the map, and no report can tell whether a change is what you had in mind.
 
 **Tested on ourselves and on Linux.** Coevon is developed with [its own map](docs/arch-map.json). The Linux kernel, with 96,080 files, is our test of how far it scales.
 

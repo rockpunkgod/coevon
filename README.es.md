@@ -47,13 +47,20 @@ coevon report --allow src/orders --test "npm test"
 | Lo que necesita | Lo que hace Coevon | Dónde |
 | --- | --- | --- |
 | **Entenderlo** | Cada paso del mapa enlaza con código real. `coevon trace` va de un error o una dirección a las líneas que hay detrás. En la aplicación de escritorio, un modelo pequeño que usted elija puede explicar una función con palabras corrientes. | Mapa y búsqueda: todas. Explicaciones: escritorio de Windows |
-| **Cambiarlo con seguridad** | Lo verde se puede cambiar, lo rojo queda bloqueado. Se bloquean las ediciones directas de Codex y Claude Code fuera del límite. Pruebe un cambio en una copia aparte y deshaga uno ya fusionado con un clic. | Bloqueo de ediciones: todas. Copias y deshacer: escritorio de Windows |
-| **Comprobarlo con claridad** | `coevon report` sirve después de cualquier herramienta. Dice qué cambió, qué más lo usa, si respetó los archivos permitidos, si pasó su prueba y qué probar a mano. | Todas las plataformas |
+| **Cambiarlo con seguridad** | Lo verde se puede cambiar, lo rojo queda bloqueado. Se bloquean las ediciones directas de Codex y Claude Code fuera del límite, y una comprobación detiene en el commit lo que se cambió de otro modo. Pruebe un cambio en una copia aparte y deshaga uno ya fusionado con un clic. | Bloqueo de ediciones y commits: todas. Copias y deshacer: escritorio de Windows |
+| **Comprobarlo con claridad** | `coevon report` sirve después de cualquier herramienta, y Claude Code y Codex pueden mostrarlo cada vez que terminan. Dice qué cambió, qué más lo usa, si respetó los archivos permitidos, si pasó su prueba y qué probar a mano. | Todas las plataformas |
 | **Gastar menos** | `entry`, `blast` y `slice` responden en 500 bytes por defecto: la IA lee líneas, no carpetas enteras. El índice solo relee lo que cambió. MCP es opcional. | Todas las plataformas |
 | **Profundizar** | La primera vista es sencilla. Con un clic se llega a las cadenas de llamadas, el código, los diffs y las pruebas de cada afirmación. | Todas; código y diffs en el escritorio de Windows |
 | **Empezar rápido** | Instalación en una línea y un comando para conectar una herramienta de IA. La web y Python reciben más atención: rutas, componentes, peticiones y mensajes quedan enlazados. | Todas; la aplicación de escritorio, primero en Windows |
 
-**Límites conocidos.** El bloqueo cubre las ediciones directas, no los comandos que una IA ejecuta en el terminal, aunque `coevon report` sí muestra después esos cambios. Pueden faltar llamadas que solo se deciden al ejecutar el programa, y ningún informe sabe si un cambio es lo que usted quería.
+**Que funcione solo.** Conecte su herramienta de IA una vez. Desde entonces, Claude Code y Codex terminan cada tarea con el informe, y los archivos fuera del límite no entran en sus commits. `coevon guide` muestra los identificadores que se pueden permitir.
+
+```sh
+coevon init --agents --report --test "npm test"
+coevon init --agents --allow file:src/orders.py --commits
+```
+
+**Límites conocidos.** El bloqueo cubre las ediciones directas. Lo que una IA cambia con un comando de terminal se detecta en el informe y en el commit, no antes, y una persona puede saltarse a propósito la comprobación. Pueden faltar llamadas que solo se deciden al ejecutar el programa, y ningún informe sabe si un cambio es lo que usted quería.
 
 **Probado con nosotros mismos y con Linux.** Coevon se desarrolla con [su propio mapa](docs/arch-map.json). El kernel de Linux, con 96.080 archivos, muestra hasta dónde escala.
 

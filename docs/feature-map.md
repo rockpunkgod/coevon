@@ -166,6 +166,24 @@ coevon guard --file src/components/Pay.tsx
 
 `blast` 的 `[ALLOW]` 和 `[LOCK]` 显示已保存的文件范围，无法证明外部工具已加载设置。没有标记时不要推断已授权。用 `coevon init --agents --unprotect` 解除保护，或用 `coevon init --agents --remove` 一并移除受管指引与本机绑定。地图、已有 MCP 连接和指引区块外的内容会保留。
 
+#### 收工自动出验收单，提交前再把一次关
+
+这两项在三个系统的命令行里都能用，默认不开启。项目里至少要有一次提交。
+
+```sh
+coevon init --agents --report --test "npm test"
+coevon init --agents --client codex,claude --allow file:components/Pay.tsx --commits
+```
+
+- `--report` 在项目的 `.claude/settings.local.json` 和 `.codex/hooks.json` 里添加一个 `Stop` 钩子。[Claude Code](https://code.claude.com/docs/en/hooks) 和 [Codex](https://learn.chatgpt.com/docs/hooks) 每次答完后，Coevon 写好验收单，并在工具里显示结论、越界的文件、测试结果和网页位置。没有新改动时不出声。Codex 需要你先信任新钩子才会运行它。
+- 只报告这次的改动。开启时已有的改动、已经提交并看过的改动，以及拉取或合并带来的别人的提交不会算进去。AI 自己提交了代码也照样会报告。
+- `--test` 是你自己的测试命令，每次收工都会运行。命令保存在项目之外，项目里的文件不能改它。整个过程最多等 10 分钟，不加 `--test` 时最多等 2 分钟。超时会提示你自己运行 `coevon report`。
+- `--commits` 要和 `--allow` 一起用。它安装项目的 `pre-commit` 钩子：提交里有范围外的文件就拒绝，不论文件是怎么改的。接入时由 Coevon 写入的文件可以提交，之后被改过就不行。合并带来的他人改动和其他工作树不受影响。
+- 项目已有自己的提交检查（例如 Husky）时，Coevon 不会改动它，会给出一行命令让你自己加进去。
+- 用 `--no-report` 关闭自动验收单，用 `--unprotect` 取消范围和提交检查，用 `--remove` 全部移除。
+
+提交检查是提醒，不是沙箱。人可以用 `git commit --no-verify` 主动跳过，跳过后的改动仍会出现在下一张验收单里。
+
 #### 按需启用只读 MCP
 
 在**查看详情**里选择工具，或执行 `coevon init --agents --mcp codex`。项目级选项支持 [Codex](https://developers.openai.com/codex/mcp/) 的 `.codex/config.toml`、[Claude Code](https://code.claude.com/docs/en/mcp) 的 `.mcp.json` 和 [Cursor](https://cursor.com/docs/context/mcp) 的 `.cursor/mcp.json`。配置前会在本机启动 Coevon 验证握手、工具列表和入口查询。**Hook 与 MCP 配置含本机路径，提交前请检查。**

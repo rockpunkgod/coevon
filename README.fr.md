@@ -47,13 +47,20 @@ coevon report --allow src/orders --test "npm test"
 | Votre besoin | Ce que fait Coevon | Où |
 | --- | --- | --- |
 | **Comprendre** | Chaque étape de la carte mène à du vrai code. `coevon trace` va d’une erreur ou d’une adresse aux lignes concernées. Dans l’application de bureau, un petit modèle de votre choix peut expliquer une fonctionnalité en langage courant. | Carte et recherche : toutes. Explications : bureau Windows |
-| **Modifier sans risque** | Le vert peut changer, le rouge reste verrouillé. Les modifications directes de Codex et Claude Code hors limite sont bloquées. Essayez dans une copie séparée et annulez un changement fusionné en un clic. | Blocage : toutes. Copies d’essai et annulation : bureau Windows |
-| **Vérifier clairement** | `coevon report` marche après n’importe quel outil. Il dit ce qui a changé, ce qui l’utilise, si les fichiers autorisés ont été respectés, si votre test a réussi et quoi essayer à la main. | Toutes les plateformes |
+| **Modifier sans risque** | Le vert peut changer, le rouge reste verrouillé. Les modifications directes de Codex et Claude Code hors limite sont bloquées, et une vérification arrête au commit ce qui a été changé autrement. Essayez dans une copie séparée et annulez un changement fusionné en un clic. | Blocage des modifications et des commits : toutes. Copies d’essai et annulation : bureau Windows |
+| **Vérifier clairement** | `coevon report` marche après n’importe quel outil, et Claude Code et Codex peuvent l’afficher chaque fois qu’ils ont fini. Il dit ce qui a changé, ce qui l’utilise, si les fichiers autorisés ont été respectés, si votre test a réussi et quoi essayer à la main. | Toutes les plateformes |
 | **Dépenser moins** | `entry`, `blast` et `slice` répondent en 500 octets par défaut : l’IA lit des lignes, pas des dossiers entiers. L’index ne relit que ce qui a changé. MCP est facultatif. | Toutes les plateformes |
 | **Aller au fond des choses** | La première vue est simple. Un clic mène aux chaînes d’appels, au code, aux diffs et aux preuves de chaque affirmation. | Toutes ; code et diffs dans le bureau Windows |
 | **Démarrer vite** | Installation en une ligne et une commande pour connecter un outil d’IA. Le web et Python sont les mieux pris en charge : routes, composants, requêtes et messages sont reliés. | Toutes ; l’application de bureau d’abord sous Windows |
 
-**Limites connues.** Le blocage couvre les modifications directes, pas les commandes qu’une IA lance dans un terminal. `coevon report` montre tout de même ces changements après coup. Les appels décidés à l’exécution peuvent manquer, et aucun rapport ne sait si un changement correspond à votre intention.
+**Laissez-le travailler seul.** Connectez votre outil d’IA une fois. Ensuite, Claude Code et Codex terminent chaque tâche par le rapport, et les fichiers hors limite n’entrent pas dans vos commits. `coevon guide` donne les identifiants à autoriser.
+
+```sh
+coevon init --agents --report --test "npm test"
+coevon init --agents --allow file:src/orders.py --commits
+```
+
+**Limites connues.** Le blocage couvre les modifications directes. Ce qu’une IA change par une commande de terminal est repéré dans le rapport et au commit, pas avant, et une personne peut sauter volontairement cette vérification. Les appels décidés à l’exécution peuvent manquer, et aucun rapport ne sait si un changement correspond à votre intention.
 
 **Éprouvé sur nous-mêmes et sur Linux.** Coevon est développé avec [sa propre carte](docs/arch-map.json). Le noyau Linux et ses 96 080 fichiers montrent jusqu’où il passe à l’échelle.
 
