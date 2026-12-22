@@ -164,6 +164,10 @@ enum Command {
     Guard(guard::Options),
     /// Map a folder and open it in the browser: its stages, steps, functions and calls, from the code (no model)
     Map(oneshot::Request),
+    /// Find where an error, a URL or a stack comes from, and open it on the map. Reads the code only
+    Trace(oneshot::trace::Request),
+    /// Report in plain words what an AI tool or a person changed: what it affects, whether it kept to the allowed files, whether your test passed
+    Report(oneshot::report::Request),
     Team(team::Request),
     #[command(alias = "task")]
     Worktask(task::Request),
@@ -491,6 +495,12 @@ fn run(mut args: Parsed) -> Result<(), String> {
     if let Command::Map(req) = args.command {
         return oneshot::run(req, args.repo.as_deref());
     }
+    if let Command::Trace(req) = args.command {
+        return oneshot::run_trace(req, args.repo.as_deref());
+    }
+    if let Command::Report(req) = args.command {
+        return oneshot::run_report(req, args.repo.as_deref());
+    }
     if let Command::Team(req) = args.command {
         return team::run(req, args.repo.as_deref().unwrap_or(Path::new(".")));
     }
@@ -702,6 +712,8 @@ fn run(mut args: Parsed) -> Result<(), String> {
             );
         }
         Command::Map(_)
+        | Command::Trace(_)
+        | Command::Report(_)
         | Command::Team(_)
         | Command::Worktask(_)
         | Command::InstallApp(_)

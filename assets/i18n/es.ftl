@@ -4678,3 +4678,75 @@ oneshot-page-drawing-note = Esta página se convierte en el mapa en cuanto esté
 oneshot-page-stopped = Se detuvo el dibujo del mapa de { $project }
 oneshot-page-stopped-note = Vuelve a ejecutar coevon map para dibujarlo.
 oneshot-page-failed = No se pudo dibujar el mapa de { $project }
+
+## coevon trace, coevon report
+trace-need = Indique qué falló, entre comillas: coevon trace "el mensaje de error o la URL". Para una traza o un registro, páselo por la entrada estándar, por ejemplo: coevon trace - < error.log
+trace-brief-title = Problema en { $project }:
+trace-brief-ask = Lea primero estos lugares en vez de buscar en todo el proyecto. Provienen de un análisis estático, así que confirme la causa en el código antes de cambiar nada. Después haga la corrección más pequeña posible y diga qué cambió y cómo comprobarlo.
+viewer-found = Localizar
+viewer-found-sub = Del problema al código que hay detrás
+viewer-found-start = Mire aquí primero
+viewer-found-next = Código relacionado
+viewer-found-links = Cómo se conecta
+viewer-found-none = Nada en el código coincide con esto.
+viewer-found-none-how = Pruebe con el texto exacto del error, una ruta de URL o las líneas de la traza que nombran sus archivos.
+viewer-found-mount = Coincide al omitir { $prefix }, que parece ser el prefijo de la aplicación.
+viewer-found-template = Coincide con un mensaje cuyas partes variables se rellenan al ejecutarse.
+viewer-found-limited = No se revisaron todos los archivos y enlaces. Puede haber más.
+viewer-found-static = Encontrado leyendo el código. No se ejecutó nada, así que confirme la causa antes de cambiar algo.
+viewer-found-step = En el mapa: { $step }
+viewer-found-near = Mismo archivo que { $step }
+viewer-found-recent = { $count ->
+    [one] { $count } commit reciente
+    [many] { $count } commits recientes
+   *[other] { $count } commits recientes
+}
+viewer-found-uncommitted = Cambiado, sin confirmar
+viewer-found-together = { $changed } cambió. { $missing } suele cambiar con él, pero esta vez no.
+viewer-found-calls = Llama a
+viewer-found-copy = Copiar para una herramienta de IA
+viewer-found-copied = Copiado. Péguelo en su herramienta de IA.
+viewer-found-show = Ver en el mapa
+report-title = Informe de cambios de { $project }, comparado con { $base }
+report-nothing = No ha cambiado nada desde { $base }. Para commits ya hechos, indique uno anterior, por ejemplo: coevon report --since HEAD~1
+report-no-git = El informe de cambios necesita un repositorio Git: así sabe Coevon qué cambió.
+report-no-commit = Aquí no existe el commit { $commit }.
+report-allow-outside = { $path } no está dentro del proyecto. Dé a --allow una ruta desde la carpeta del proyecto.
+report-testing = Ejecutando su prueba: { $command }
+report-test-not-started = No se pudo iniciar la prueba. { $problem }
+viewer-report = Informe de cambios
+viewer-report-sub = Qué cambió, a qué puede afectar y qué se comprobó
+viewer-report-ok = Solo cambiaron archivos permitidos y su prueba pasó.
+viewer-report-look = Compruébelo antes de aceptarlo. Abajo quedan preguntas abiertas.
+viewer-report-stop = No lo acepte todavía. Vea lo que está marcado abajo.
+viewer-report-what = Qué cambió
+viewer-report-file-changed = Cambiado
+viewer-report-file-new = Nuevo
+viewer-report-file-deleted = Eliminado
+viewer-report-affects = A qué puede afectar
+viewer-report-uses = usa { $name }
+viewer-report-affects-none = No se encontró otra función que llame a lo que cambió. Pueden faltar llamadas decididas al ejecutarse.
+viewer-report-unread = No se pudieron leer las funciones, así que se desconoce a qué afecta.
+viewer-report-scope = ¿Respetó los archivos permitidos?
+viewer-report-scope-in = { $count ->
+    [one] Sí. El archivo cambiado está permitido.
+    [many] Sí. Los { $count } archivos cambiados están permitidos.
+   *[other] Sí. Los { $count } archivos cambiados están permitidos.
+}
+viewer-report-scope-out = { $count ->
+    [one] No. Cambió { $count } archivo fuera del límite:
+    [many] No. Cambiaron { $count } archivos fuera del límite:
+   *[other] No. Cambiaron { $count } archivos fuera del límite:
+}
+viewer-report-scope-none = No se fijó ningún límite, así que no se puede juzgar. Añada --allow con un archivo o carpeta.
+viewer-report-scope-stale = El límite guardado ya no coincide con el mapa, así que no se puede juzgar. Elija de nuevo las funciones permitidas.
+viewer-report-test = ¿Pasó la prueba?
+viewer-report-test-none = No se ejecutó ninguna prueba, así que nada demuestra que funcione. Añada --test "su comando de prueba".
+viewer-report-test-ok = Pasó: { $command } ({ $seconds } s)
+viewer-report-test-bad = Falló: { $command } (código de salida { $code })
+viewer-report-try = Pruébelo usted
+viewer-report-try-routes = Estas direcciones ejecutan código que cambió. Abra la página que las usa y repita la acción una vez:
+viewer-report-try-none = Abra la aplicación y repita una vez lo que pidió. Luego actualice y compruebe que se mantiene.
+viewer-report-static = Elaborado a partir de Git y del código, sin un modelo de IA. No juzga si el cambio hace lo que usted quería.
+viewer-report-copy = Copiar el informe
+viewer-report-copied = Informe copiado.

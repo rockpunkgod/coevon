@@ -548,7 +548,7 @@
         {
           "id": "G7",
           "title": "从现象定位和检查变更",
-          "what": "从调用栈、接口、按钮文案或所选步骤查找链路。把近期变更、可能漏改的文件、共享读写和结构风险标到全图，虚线表示需要核对的关系。",
+          "what": "从调用栈、接口、按钮文案或所选步骤查找链路。三个系统都能用 coevon trace 在地图网页上打开结果，用 coevon report 生成改动的验收单。把近期变更、可能漏改的文件、共享读写和结构风险标到全图，虚线表示需要核对的关系。",
           "code": [
             "crates/archmap-infra/src/guide/signals/mod.rs",
             "crates/archmap-infra/src/guide/signals/scan.rs",
@@ -556,7 +556,9 @@
             "crates/archmap-infra/src/guide/signals/tests.rs",
             "win/Model/Signals.cs",
             "win/Views/SignalPanel.cs",
-            "win/Views/GraphView.Signals.cs"
+            "win/Views/GraphView.Signals.cs",
+            "crates/archmap-cli/src/oneshot/trace.rs",
+            "crates/archmap-cli/src/oneshot/report.rs"
           ],
           "anchors": [
             {
@@ -593,6 +595,16 @@
               "id": "a7",
               "kind": "file",
               "file": "win/Views/GraphView.Signals.cs"
+            },
+            {
+              "id": "a8",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/oneshot/trace.rs"
+            },
+            {
+              "id": "a9",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/oneshot/report.rs"
             }
           ]
         },

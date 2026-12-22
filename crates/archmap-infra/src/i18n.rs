@@ -270,6 +270,19 @@ const PAGE_SHARED: &[&str] = &[
     "drillin-line",
     "drillin-lines",
     "drillin-copied-change-order-for",
+    "oneshot-problems-more",
+    "signals-candidate",
+    "signals-frame",
+    "signals-shared",
+    "signals-request",
+    "signals-event",
+    "signals-topic",
+    "signals-env",
+    "signals-message",
+    "signals-emptycatch",
+    "signals-resource",
+    "signals-earlyexit",
+    "signals-untested",
 ];
 
 /// Stands for a number while a page's word is said, so the page can put its own in.

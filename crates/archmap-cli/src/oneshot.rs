@@ -6,16 +6,21 @@
 //! Coevon keeps maps in (where `coevon mcp` and the desktop window find them), or to `--out`.
 //!
 //! The code is read once: the index a first map is drawn from also gives the functions the page goes down to.
+//!
+//! `coevon trace` and `coevon report` go the same way to the same page, which then opens on what they found.
+pub mod report;
+pub mod trace;
 use super::publishing::{self, Bound};
 use archmap_core::MapDocument;
 use archmap_infra::{
     activity::{inside, Journal},
     anchors::Code,
     cancel, evidence,
-    facts::{plain_failure, Index, Reader},
+    facts::{plain_failure, Function, Index, Reader},
     first_map,
     i18n::{self, say},
-    map_code, map_update,
+    map_code::{self, Owners},
+    map_update,
     offline_drill::{offline_drill, DrillBudget},
     repo_group::file as kept,
     timings, Workspace,
@@ -133,7 +138,126 @@ struct Done {
     files: usize,
 }
 
+/// What the page is opened for.
+pub enum Ask {
+    Map,
+    Trace(trace::Request),
+    Report(report::Request),
+}
+
+/// What the page opens on, once the map is there to put it on.
+enum Topic {
+    Map,
+    Trace(String),
+    Report(report::Change),
+}
+
+/// Where functions and steps are below the map, when the code was read. Files are relative to the repository.
+pub struct Below<'a> {
+    index: Option<&'a Index>,
+    owners: Option<Owners>,
+    doc: &'a MapDocument,
+    root: String,
+}
+
+impl<'a> Below<'a> {
+    fn new(doc: &'a MapDocument, code: &Workspace, index: Option<&'a Index>) -> Self {
+        let root = map_code::root_of(code);
+        let owners = index.and_then(|index| Owners::of_map(doc, &root, index).ok());
+        Self {
+            index,
+            owners,
+            doc,
+            root,
+        }
+    }
+
+    /// The innermost functions lines `from` to `to` of a file fall in.
+    fn functions(&self, file: &str, from: u64, to: u64) -> Vec<Function> {
+        let all = self
+            .index
+            .and_then(|index| index.functions_in(file).ok())
+            .unwrap_or_default();
+        let end = |f: &Function| f.end_line.max(f.line);
+        let hit: Vec<_> = all
+            .into_iter()
+            .filter(|f| f.line <= to && from <= end(f))
+            .collect();
+        hit.iter()
+            .filter(|f| {
+                !hit.iter().any(|g| {
+                    f.line <= g.line && end(g) <= end(f) && (g.line, end(g)) != (f.line, end(f))
+                })
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn function(&self, file: &str, line: u64) -> Option<Function> {
+        // A decorator stands above the line its function begins at.
+        (0..4).find_map(|below| self.functions(file, line + below, line + below).pop())
+    }
+
+    fn steps(&self, f: &Function) -> Vec<String> {
+        self.owners.as_ref().map(|o| o.of(f)).unwrap_or_default()
+    }
+
+    /// The steps that name a whole file.
+    fn whole(&self, file: &str) -> Vec<String> {
+        self.named(file, true)
+    }
+
+    /// The steps that name something else in a file, up to three: the nearest on the map.
+    fn near(&self, file: &str) -> Vec<String> {
+        let mut near = self.named(file, false);
+        near.truncate(3);
+        near
+    }
+
+    fn named(&self, file: &str, whole: bool) -> Vec<String> {
+        self.doc
+            .nodes()
+            .filter(|n| {
+                n.code.iter().any(|anchor| {
+                    let (named, symbol) = archmap_core::anchor_text::split_anchor(anchor);
+                    symbol.trim().is_empty() == whole
+                        && map_code::in_repo(&self.root, named) == file
+                })
+            })
+            .map(|n| n.id.clone())
+            .collect()
+    }
+}
+
+/// A step as a person reads it: its number and title.
+fn step_name(doc: &MapDocument, id: &str) -> String {
+    match doc.nodes().find(|n| n.id == id) {
+        Some(node) => format!("{id} {}", node.title),
+        None => id.to_owned(),
+    }
+}
+
 pub fn run(request: Request, repo: Option<&Path>) -> Result<(), String> {
+    open_on(request, Ask::Map, repo)
+}
+
+pub fn run_trace(request: trace::Request, repo: Option<&Path>) -> Result<(), String> {
+    let map = Request {
+        path: request.path.clone(),
+        flags: request.flags.clone(),
+    };
+    open_on(map, Ask::Trace(request), repo)
+}
+
+pub fn run_report(request: report::Request, repo: Option<&Path>) -> Result<(), String> {
+    let map = Request {
+        path: request.path.clone(),
+        flags: request.flags.clone(),
+    };
+    open_on(map, Ask::Report(request), repo)
+}
+
+fn open_on(request: Request, ask: Ask, repo: Option<&Path>) -> Result<(), String> {
     let started = Instant::now();
     timings::mark("prepare");
     let flags = &request.flags;
@@ -160,6 +284,22 @@ pub fn run(request: Request, repo: Option<&Path>) -> Result<(), String> {
         return Err(say("oneshot-too-broad", &[("path", &folder.display())]));
     }
     let ws = Workspace::for_source(&folder).map_err(|e| plain(&e))?;
+    let topic = match &ask {
+        Ask::Map => Topic::Map,
+        Ask::Trace(request) => Topic::Trace(trace::symptom(request.text.as_deref())?),
+        Ask::Report(request) => {
+            let change = report::Change::read(request, &ws)?;
+            if change.is_empty() {
+                if flags.json {
+                    println!("{}", json!({"report": null}));
+                } else {
+                    println!("{}", change.nothing());
+                }
+                return Ok(());
+            }
+            Topic::Report(change)
+        }
+    };
     let project = project_name(&ws.source);
     let place = find_place(&ws, flags.out.as_deref())?;
     let plan = plan(&ws, &place, flags.refresh)?;
@@ -184,6 +324,8 @@ pub fn run(request: Request, repo: Option<&Path>) -> Result<(), String> {
         page: &page,
         reader,
         say: &stage,
+        topic: &topic,
+        shown: Mutex::new(None),
     };
     let done = match plan {
         Plan::Repository(map) => {
@@ -200,6 +342,7 @@ pub fn run(request: Request, repo: Option<&Path>) -> Result<(), String> {
         Plan::Draw { backup } => work.draw(backup),
     };
     drop(watcher);
+    let shown = work.shown.into_inner().unwrap_or_else(|e| e.into_inner());
     let done = match done {
         Ok(done) => done,
         Err(problem) => {
@@ -222,13 +365,19 @@ pub fn run(request: Request, repo: Option<&Path>) -> Result<(), String> {
     let html = dunce::canonicalize(&place.page).map_err(|e| e.to_string())?;
     let map = dunce::canonicalize(&done.map).map_err(|e| e.to_string())?;
     if flags.json {
-        let out = json!({
+        let mut out = json!({
             "html": html, "map": map, "kind": done.kind.name(),
             "stages": done.stages, "steps": done.steps, "files": done.files,
             "seconds": (seconds * 100.0).round() / 100.0,
         });
+        if let Some((value, _)) = &shown {
+            out[topic.key()] = value.clone();
+        }
         println!("{out}");
     } else {
+        if let Some((_, words)) = &shown {
+            println!("{words}\n");
+        }
         let id = if done.kind == Kind::Overview {
             "oneshot-done-overview"
         } else {
@@ -250,7 +399,22 @@ pub fn run(request: Request, repo: Option<&Path>) -> Result<(), String> {
         );
     }
     report_timings(started);
-    Ok(())
+    match (&ask, &shown) {
+        (Ask::Report(request), Some((report, _))) if request.strict && report::refused(report) => {
+            Err(say("viewer-report-stop", &[]))
+        }
+        _ => Ok(()),
+    }
+}
+
+impl Topic {
+    /// Its name in the page and the JSON.
+    fn key(&self) -> &'static str {
+        match self {
+            Topic::Report(_) => "report",
+            _ => "found",
+        }
+    }
 }
 
 /// The folder, the map and the means to read the code, for the two ways to a page.
@@ -265,6 +429,9 @@ struct Work<'a> {
     /// The reader, being checked.
     reader: Checking,
     say: &'a (dyn Fn(&'static str) + Sync),
+    topic: &'a Topic,
+    /// What the page opens on, and how the command line says it.
+    shown: Mutex<Option<(Value, String)>>,
 }
 
 impl Work<'_> {
@@ -293,7 +460,7 @@ impl Work<'_> {
     }
 
     /// A first map drawn from the code, or an overview of the folders when the code can't be read in detail.
-    fn draw(self, backup: bool) -> Result<Done, String> {
+    fn draw(&self, backup: bool) -> Result<Done, String> {
         if self.too_large()? {
             let example = self.asked.display().to_string();
             return self.overview(backup, Fallback::Large(example));
@@ -410,7 +577,7 @@ impl Work<'_> {
     /// The map that was there, with the functions read now. Its code is the folder's: a kept map is bound to the
     /// folder mapped, and so is a repository's own map that names the checkout it was drawn in (another clone, or one
     /// gone: its root is read in this checkout). The code is read only inside the folder's checkout.
-    fn existing(self, map: &Path, kept: bool) -> Result<Done, String> {
+    fn existing(&self, map: &Path, kept: bool) -> Result<Done, String> {
         let unreadable = |e: &dyn std::fmt::Display| {
             say(
                 "oneshot-map-unreadable",
@@ -582,6 +749,7 @@ impl Work<'_> {
                 ),
             }
         }
+        let topic = self.topic_of(path, doc, bound, index, code)?;
         (self.say)("page");
         timings::mark("render");
         let mut problems = Vec::new();
@@ -598,10 +766,49 @@ impl Work<'_> {
             if let Some(drill) = drill {
                 page["drill"] = drill;
             }
+            if let Some(topic) = topic {
+                page[self.topic.key()] = topic;
+            }
             Ok(())
         })
         .map_err(|e| plain(&e))?;
         Ok(Made { html, problems })
+    }
+
+    /// What the page opens on, put on the map.
+    fn topic_of(
+        &self,
+        path: &Path,
+        doc: &MapDocument,
+        bound: &Bound,
+        index: Option<&Index>,
+        code: &Workspace,
+    ) -> Result<Option<Value>, String> {
+        let below = Below::new(doc, code, index);
+        let (value, words) = match self.topic {
+            Topic::Map => return Ok(None),
+            Topic::Trace(text) => {
+                timings::mark("trace");
+                let found = trace::find(doc, code, self.project, text, &below)?;
+                let words = trace::told(&found, doc);
+                (found, words)
+            }
+            Topic::Report(change) => {
+                timings::mark("report");
+                let view = super::quick::View {
+                    path,
+                    bytes: bound.bytes,
+                    ws: code,
+                    doc,
+                    activity_root: self.place.activity.as_deref(),
+                };
+                let report = report::write(change, &view, self.project, index, &below)?;
+                let words = report["brief"].as_str().unwrap_or_default().to_owned();
+                (report, words)
+            }
+        };
+        *self.shown.lock().unwrap_or_else(|e| e.into_inner()) = Some((value.clone(), words));
+        Ok(Some(value))
     }
 
     /// Says briefly where the map and the code don't match, and puts the page over the placeholder.
