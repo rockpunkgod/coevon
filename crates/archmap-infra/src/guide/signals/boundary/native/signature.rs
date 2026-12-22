@@ -18,7 +18,8 @@ fn c_integer(raw: &str) -> Option<Integer> {
         .filter(|s| *s != "const")
         .collect::<Vec<_>>()
         .join(" ");
-    // Windows native runners use the LLP64 data model, including C long.
+    // The functions run on this computer. C long has 32 bits on Windows and the size of a pointer elsewhere.
+    let long = if cfg!(windows) { 32 } else { usize::BITS as u8 };
     let short = name.strip_prefix("std::").unwrap_or(&name);
     if short != name && !short.ends_with("_t") {
         return None;
@@ -29,10 +30,10 @@ fn c_integer(raw: &str) -> Option<Integer> {
         "short" | "short int" | "signed short" | "signed short int" | "int16_t" | "s16"
         | "__s16" => (16, true),
         "unsigned short" | "unsigned short int" | "uint16_t" | "u16" | "__u16" => (16, false),
-        "int" | "signed" | "signed int" | "long" | "long int" | "signed long"
-        | "signed long int" | "s32" | "__s32" | "int32_t" => (32, true),
-        "unsigned" | "unsigned int" | "unsigned long" | "unsigned long int" | "uint32_t"
-        | "u32" | "__u32" => (32, false),
+        "int" | "signed" | "signed int" | "s32" | "__s32" | "int32_t" => (32, true),
+        "unsigned" | "unsigned int" | "uint32_t" | "u32" | "__u32" => (32, false),
+        "long" | "long int" | "signed long" | "signed long int" => (long, true),
+        "unsigned long" | "unsigned long int" => (long, false),
         "long long"
         | "long long int"
         | "signed long long"

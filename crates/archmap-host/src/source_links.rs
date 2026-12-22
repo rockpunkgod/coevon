@@ -213,9 +213,25 @@ impl Link {
 pub fn editor(repo: &Path) -> Result<PathBuf, String> {
     let dirs = std::env::var_os("PATH").unwrap_or_default();
     let root = repo.canonicalize().map_err(|e| e.to_string())?;
-    std::env::split_paths(&dirs)
-        .filter(|d| d.is_absolute() && d.ends_with("bin") && d.join("code.cmd").is_file())
-        .filter_map(|d| d.parent().map(|p| p.join("Code.exe")))
+    let candidates: Vec<PathBuf> = if cfg!(windows) {
+        std::env::split_paths(&dirs)
+            .filter(|d| d.is_absolute() && d.ends_with("bin") && d.join("code.cmd").is_file())
+            .filter_map(|d| d.parent().map(|p| p.join("Code.exe")))
+            .collect()
+    } else {
+        // An app opened from the Dock or a launcher does not get the terminal's PATH.
+        let app = "Applications/Visual Studio Code.app/Contents/Resources/app/bin";
+        let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(app));
+        std::env::split_paths(&dirs)
+            .chain(home)
+            .chain([Path::new("/").join(app)])
+            .chain(["/usr/local/bin", "/usr/bin", "/snap/bin"].map(PathBuf::from))
+            .filter(|d| d.is_absolute())
+            .map(|d| d.join("code"))
+            .collect()
+    };
+    candidates
+        .into_iter()
         .filter_map(|p| p.canonicalize().ok())
         .find(|p| p.is_file() && !p.starts_with(&root))
         .ok_or_else(|| say("srcl-vs-code-can-t", &[]))

@@ -61,7 +61,7 @@ fn fixture(provider: Provider) {
             }
             Provider::Claude => {
                 cmd.args(
-                    claude_materials::windows::material_arguments(
+                    claude_materials::arguments::material_arguments(
                         model,
                         t.effort,
                         Some(SCHEMA),

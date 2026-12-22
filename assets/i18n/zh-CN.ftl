@@ -2243,7 +2243,6 @@ hchat-conversation-already-running = 已有对话在执行。
 hchat-open-map = 请打开地图
 hchat-enter-question-actual-model = 请填写问题和实际模型 ID。
 hchat-unknown-agent = 未知 Agent
-hchat-read-only-access-hasn = 当前系统未验证此模型的只读权限。
 hchat-version-plan-doesn-t = 方案版本不存在。
 hchat-there-s-newer-version = 已有新版方案，请在新版上反馈。
 hchat-there-s-newer-version-2 = 已有新版方案，请使用新版。
@@ -3338,6 +3337,8 @@ app-state-older-recent-projects-list = 旧版最近项目列表无效
 lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: 源码目录越出绑定的工作树
 
 ## Library: agents/mod
+agents-confinement-not-contained = 这台电脑上的 Codex 隔离没有通过检查，所以没有开始（{ $mode }：{ $seen }）。请更新 Codex 后再试；在 Linux 上，还要确认系统允许 Codex 使用 bubblewrap 隔离。
+agents-confinement-not-stopped = 这台电脑上没能确认“停止”会停掉留在后台的程序，所以没有开始。请更新 Codex 后再试。
 agents-mod-role-uses-read-only = 此角色使用工作树只读权限
 agents-mod-external-task-map-must = 外置任务地图必须是独立任务目录下的宿主副本
 
@@ -3748,7 +3749,7 @@ boundary-error-output = 运行结果缺失或无效
 boundary-extra = Agent 补充
 boundary-skip-count = 跳过函数 { $count }
 boundary-native = C/C++ 用 Clang，Rust 用 rustc。测试会覆盖符号、溢出和除零。IIO 只运行换算函数，不连接硬件。
-boundary-tools = 可选择 python.exe、node.exe、clang.exe、clang++.exe 或 rustc.exe。
+boundary-tools = 可选择 python、node、clang、clang++ 或 rustc。
 boundary-basis-checked = 边界保护检查，请核对函数的输入约束
 boundary-basis-iio = IIO 换算规则 · 独立整数计算
 boundary-guarded = 安全处理输入，无未捕获异常或算术错误
@@ -3763,8 +3764,8 @@ boundary-conversion = 回绕或整数转换，请核对
 boundary-shift = 非法移位
 boundary-nullaccess = 空指针解引用
 boundary-panic = 未捕获异常
-boundary-error-clang = 未找到 Clang，请选择 clang.exe
-boundary-error-rustc = 未找到 Rust 编译器，请选择 rustc.exe
+boundary-error-clang = 未找到 Clang，请选择 clang
+boundary-error-rustc = 未找到 Rust 编译器，请选择 rustc
 boundary-error-compile = 编译失败，请检查文件依赖、头文件和编译器版本
 boundary-error-link = 链接失败，请检查 Windows SDK、C 运行库和链接器
 boundary-error-process = 测试进程异常退出

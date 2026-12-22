@@ -2605,7 +2605,6 @@ hchat-conversation-already-running = Une conversation est déjà en cours.
 hchat-open-map = Ouvrir une carte
 hchat-enter-question-actual-model = Saisissez la question et l'identifiant réel du modèle.
 hchat-unknown-agent = Agent inconnu
-hchat-read-only-access-hasn = L'accès en lecture seule n'a pas été vérifié pour ce modèle sur ce système.
 hchat-version-plan-doesn-t = Cette version du plan n'existe pas.
 hchat-there-s-newer-version = Il existe une version plus récente du plan ; donnez votre avis sur celle-là.
 hchat-there-s-newer-version-2 = Il existe une version plus récente du plan ; utilisez celle-là.
@@ -3799,6 +3798,8 @@ app-state-older-recent-projects-list = L'ancienne liste des projets récents n'e
 lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH : le dossier source est hors du worktree lié
 
 ## Library: agents/mod
+agents-confinement-not-contained = Le bac à sable de Codex n'a pas réussi la vérification sur cet ordinateur, donc rien n'a été lancé ({ $mode } : { $seen }). Mettez Codex à jour et réessayez. Sous Linux, vérifiez aussi que le système autorise Codex à utiliser son bac à sable bubblewrap.
+agents-confinement-not-stopped = Coevon n'a pas pu confirmer sur cet ordinateur que l'arrêt termine aussi les programmes laissés en arrière-plan, donc rien n'a été lancé. Mettez Codex à jour et réessayez.
 agents-mod-role-uses-read-only = Ce rôle utilise un accès en lecture seule au worktree
 agents-mod-external-task-map-must = Une carte de tâche externe doit être la copie du service d'arrière-plan dans un dossier de tâche qui lui est propre
 
@@ -4214,7 +4215,7 @@ boundary-error-output = Résultat absent ou invalide
 boundary-extra = Cas de l’agent
 boundary-skip-count = Fonctions ignorées { $count }
 boundary-native = Clang pour C/C++, rustc pour Rust. Les tests couvrent les signes, les dépassements et la division par zéro. Les conversions IIO se font sans accès au matériel.
-boundary-tools = Sélectionnez python.exe, node.exe, clang.exe, clang++.exe ou rustc.exe.
+boundary-tools = Sélectionnez python, node, clang, clang++ ou rustc.
 boundary-basis-checked = Test aux limites. Vérifiez le domaine des entrées.
 boundary-basis-iio = Règles de conversion IIO · calcul entier indépendant
 boundary-guarded = Traiter la valeur sans exception non gérée ni erreur arithmétique
@@ -4229,8 +4230,8 @@ boundary-conversion = Bouclage ou conversion d’entier, à vérifier
 boundary-shift = Décalage invalide
 boundary-nullaccess = Déréférencement nul
 boundary-panic = Exception non gérée
-boundary-error-clang = Clang introuvable. Sélectionnez clang.exe.
-boundary-error-rustc = Compilateur Rust introuvable. Sélectionnez rustc.exe.
+boundary-error-clang = Clang introuvable. Sélectionnez clang.
+boundary-error-rustc = Compilateur Rust introuvable. Sélectionnez rustc.
 boundary-error-compile = Échec de compilation. Vérifiez les dépendances, en-têtes et compilateur.
 boundary-error-link = Échec d’édition de liens. Vérifiez le SDK Windows, le runtime C et l’éditeur de liens.
 boundary-error-process = Arrêt inattendu du processus de test

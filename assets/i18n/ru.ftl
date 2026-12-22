@@ -2812,7 +2812,6 @@ hchat-conversation-already-running = Разговор уже идёт.
 hchat-open-map = Открыть карту
 hchat-enter-question-actual-model = Введите вопрос и настоящий ID модели.
 hchat-unknown-agent = Неизвестный агент
-hchat-read-only-access-hasn = Доступ только для чтения для этой модели на этой системе не проверен.
 hchat-version-plan-doesn-t = Такой версии плана нет.
 hchat-there-s-newer-version = Есть более новая версия плана; дайте отзыв на неё.
 hchat-there-s-newer-version-2 = Есть более новая версия плана; используйте её.
@@ -4057,6 +4056,8 @@ app-state-older-recent-projects-list = Старый список недавни�
 lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: папка исходников вне привязанного worktree
 
 ## Library: agents/mod
+agents-confinement-not-contained = Изоляция Codex не прошла проверку на этом компьютере, поэтому ничего не было запущено ({ $mode }: { $seen }). Обновите Codex и повторите попытку. В Linux также убедитесь, что система разрешает Codex использовать изоляцию bubblewrap.
+agents-confinement-not-stopped = Coevon не удалось подтвердить на этом компьютере, что остановка завершает и программы, оставшиеся в фоне, поэтому ничего не было запущено. Обновите Codex и повторите попытку.
 agents-mod-role-uses-read-only = Эта роль использует доступ к worktree только для чтения
 agents-mod-external-task-map-must = Внешняя карта задачи должна быть копией фоновой службы в собственной папке задачи
 
@@ -4479,7 +4480,7 @@ boundary-error-output = Результат отсутствует или нек�
 boundary-extra = Тест агента
 boundary-skip-count = Пропущено функций { $count }
 boundary-native = Для C/C++ нужен Clang, для Rust — rustc. Проверяются знаки, переполнение и деление на ноль. Преобразования IIO запускаются без доступа к устройствам.
-boundary-tools = Выберите python.exe, node.exe, clang.exe, clang++.exe или rustc.exe.
+boundary-tools = Выберите python, node, clang, clang++ или rustc.
 boundary-basis-checked = Граничная проверка. Уточните допустимые входные данные.
 boundary-basis-iio = Правила преобразования IIO · независимый целочисленный расчёт
 boundary-guarded = Обработать данные без необработанных исключений и арифметических ошибок
@@ -4494,8 +4495,8 @@ boundary-conversion = Циклическое переполнение или п�
 boundary-shift = Недопустимый сдвиг
 boundary-nullaccess = Разыменование нулевого указателя
 boundary-panic = Необработанное исключение
-boundary-error-clang = Clang не найден. Выберите clang.exe.
-boundary-error-rustc = Компилятор Rust не найден. Выберите rustc.exe.
+boundary-error-clang = Clang не найден. Выберите clang.
+boundary-error-rustc = Компилятор Rust не найден. Выберите rustc.
 boundary-error-compile = Ошибка сборки. Проверьте зависимости, заголовки и версию компилятора.
 boundary-error-link = Ошибка компоновки. Проверьте Windows SDK, среду C и компоновщик.
 boundary-error-process = Процесс тестирования неожиданно завершился

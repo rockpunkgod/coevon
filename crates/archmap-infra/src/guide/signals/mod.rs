@@ -4,6 +4,7 @@ mod history;
 mod isolated;
 mod javascript;
 pub mod probe;
+mod programs;
 pub(super) mod scan;
 use super::{local_name, split_anchor, trace, web, MapDocument, Workspace};
 use serde::Serialize;

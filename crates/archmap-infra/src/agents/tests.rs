@@ -3,6 +3,8 @@ use std::fs;
 #[cfg(windows)]
 use std::time::Instant;
 #[cfg(unix)]
+mod unix_group;
+#[cfg(unix)]
 mod unix_stop;
 #[cfg(windows)]
 #[test]
@@ -39,25 +41,13 @@ fn desktop_codex_and_native_npm_installations_are_detected_without_shell_shims()
 #[cfg(windows)]
 mod usage;
 
-#[cfg(not(windows))]
+/// Needs no model and no account. This is what a run on this computer relies on.
 #[test]
-fn unix_platform_block_precedes_provider_checks() {
-    let reason = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED";
-    assert_eq!(platform_execution_block(), Some(reason));
-    let cancelled = AtomicBool::new(false);
+#[ignore = "Installed Codex required. Nothing is sent to a provider"]
+fn installed_codex_confines_and_stops_on_this_computer() {
     let scratch = tempfile::tempdir().unwrap();
-    for provider in [Provider::Codex, Provider::Claude, Provider::Gemini] {
-        for access in [Access::ReadOnly, Access::WorkspaceWrite] {
-            let result = preflight(provider, "frozen-model", access, scratch.path(), &cancelled);
-            assert!(!result.available && !result.containment_verified && !result.guard_verified);
-            assert!(result.version.is_none());
-            assert_eq!(result.detail, reason);
-        }
-        assert_eq!(
-            material_preflight(provider, "frozen-model", None, &cancelled).unwrap_err(),
-            reason
-        );
-    }
+    let checked = probe_codex_confinement(scratch.path(), &AtomicBool::new(false)).unwrap();
+    assert!(checked.containment_verified, "{}", checked.version);
 }
 
 #[test]
@@ -117,7 +107,7 @@ fn dispatch_flags_freeze_actual_provider_and_permissions() {
             assert!(!args.contains(&"mcp__coevon__proposal"));
         } else {
             assert!(args.contains(&"never"));
-            assert!(args.contains(&"windows.sandbox=\"mxc\""));
+            assert_eq!(args.contains(&"windows.sandbox=\"mxc\""), cfg!(windows));
             assert!(args.contains(&"read-only"));
         }
     }

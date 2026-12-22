@@ -1,5 +1,4 @@
-use super::AgentEvent;
-use process_wrap::std::{ChildWrapper, CommandWrap, KillOnDrop};
+use super::{contained::Contained, AgentEvent};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{
@@ -22,11 +21,6 @@ enum Until {
     AllEnded,
     /// The program itself has ended. Whatever it left running is stopped.
     ProgramEnded,
-}
-
-/// The program itself, below the wrappers that stand for its whole group. The innermost child returns itself.
-fn program(child: &mut dyn ChildWrapper) -> &mut dyn ChildWrapper {
-    child.inner_mut().inner_mut().inner_mut()
 }
 
 enum Packet {
@@ -187,21 +181,12 @@ fn stream_impl(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut wrapped = CommandWrap::from(command);
-    #[cfg(windows)]
-    wrapped
-        .wrap(process_wrap::std::CreationFlags(0x08000000))
-        .wrap(process_wrap::std::JobObject);
-    #[cfg(unix)]
-    wrapped.wrap(process_wrap::std::ProcessGroup::leader());
-    wrapped.wrap(KillOnDrop);
-    let mut child = wrapped
-        .spawn()
-        .map_err(|e| format!("Unable to launch process: {e}"))?;
+    let mut child =
+        Contained::spawn(command).map_err(|e| format!("Unable to launch process: {e}"))?;
     let started = Instant::now();
-    let mut stdin = child.stdin().take().ok_or("Missing input pipe")?;
-    let stdout = child.stdout().take().ok_or("Missing output pipe")?;
-    let stderr = child.stderr().take().ok_or("Missing error pipe")?;
+    let mut stdin = child.stdin().ok_or("Missing input pipe")?;
+    let stdout = child.stdout().ok_or("Missing output pipe")?;
+    let stderr = child.stderr().ok_or("Missing error pipe")?;
     let (tx, rx) = mpsc::sync_channel(8);
     thread::spawn(move || lines(stdout, tx));
     // Sensitive stderr can contain tokens, command lines or whole prompts. Drain
@@ -224,7 +209,7 @@ fn stream_impl(
     let mut eof = false;
     // Set once the program itself has ended: its status, when that was seen, and when its last line arrived.
     let mut ended: Option<(ExitStatus, Instant, Instant)> = None;
-    let outcome = loop {
+    let mut outcome = loop {
         if let Err(e) = observe(Output::Elapsed(started.elapsed())) {
             break Err(e);
         }
@@ -241,7 +226,7 @@ fn stream_impl(
                         break Ok(status);
                     }
                 }
-                None => match program(child.as_mut()).try_wait() {
+                None => match child.program_ended() {
                     Ok(Some(status)) => ended = Some((status, Instant::now(), Instant::now())),
                     Ok(None) if eof => thread::sleep(Duration::from_millis(20)),
                     Ok(None) => {}
@@ -275,7 +260,7 @@ fn stream_impl(
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
         } else {
-            match child.try_wait() {
+            match child.all_ended() {
                 Ok(Some(status)) => break Ok(status),
                 Ok(None) => thread::sleep(Duration::from_millis(20)),
                 Err(e) => break Err(format!("Cannot inspect process: {e}")),
@@ -283,8 +268,9 @@ fn stream_impl(
         }
     };
     if outcome.is_err() || until == Until::ProgramEnded {
-        let _ = child.start_kill();
-        let _ = child.wait();
+        if let Err(e) = child.stop() {
+            outcome = Err(format!("Cannot stop process: {e}"));
+        }
     }
     observe(Output::Elapsed(started.elapsed()))?;
     drop(release);

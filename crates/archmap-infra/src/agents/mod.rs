@@ -1,20 +1,15 @@
 //! Official CLI adapters. Events identify observed protocol output; the caller
 //! binds them to its frozen task/attempt/role and performs scope checks.
-// Agents run only under the Windows host and its verified permissions; elsewhere most of this module is kept compiling
-// for the shared event types but is never called.
-#![cfg_attr(not(windows), allow(dead_code))]
 mod action;
-// The MXC probes run Windows PowerShell inside Codex's Windows sandbox; every caller is Windows-only.
-#[cfg(windows)]
 mod confinement;
 pub use action::Action;
-#[cfg(windows)]
 pub use confinement::probe_codex_confinement;
 mod catalog;
 mod claude_materials;
 pub use claude_materials::{
     claude_material_preflight, claude_model_is_exact, review_claude_materials,
 };
+mod contained;
 mod materials;
 pub use catalog::{models, ModelInfo};
 pub use materials::{gemini_material_preflight, review_gemini_materials, MaterialReview};
@@ -25,6 +20,8 @@ pub use process::turn_pipe;
 pub use protocol::SessionReply;
 pub mod team;
 mod test_command;
+#[cfg(not(windows))]
+mod unix_install;
 mod usage;
 pub use preflight::{preflight, Preflight};
 pub use test_command::run_isolated_test;
@@ -41,9 +38,10 @@ use std::{
 };
 
 /// Platform gate for automated worktree execution, materials review and external tests.
-/// A Windows host still needs the operation-specific sandbox and provider checks below.
+/// It only says that this system has a sandbox to check. Every operation still checks the sandbox of this very computer
+/// before it starts, and runs nothing when that check fails.
 pub const fn platform_execution_block() -> Option<&'static str> {
-    if cfg!(windows) {
+    if cfg!(any(windows, target_os = "macos", target_os = "linux")) {
         None
     } else {
         Some("UNIX_EXECUTION_CONFINEMENT_UNVERIFIED")
@@ -114,7 +112,12 @@ impl Access {
         }
     }
 }
-const CODEX_MXC: &str = r#"windows.sandbox="mxc""#;
+/// Windows has more than one sandbox to choose from. macOS (Seatbelt) and Linux (bubblewrap) have one each.
+const CODEX_SANDBOX: &[&str] = if cfg!(windows) {
+    &["-c", r#"windows.sandbox="mxc""#]
+} else {
+    &[]
+};
 const CODEX_WRITE_SCOPE: &[&str] = &[
     "-c",
     "sandbox_workspace_write.exclude_tmpdir_env_var=true",
@@ -331,8 +334,8 @@ fn installed(provider: Provider, legacy_search: bool) -> Result<PathBuf, String>
     }
     #[cfg(not(windows))]
     {
-        let _ = (provider, legacy_search);
-        Err("Agents require the Windows host and its verified permissions".into())
+        let _ = legacy_search;
+        unix_install::find(provider).ok_or_else(|| format!("{provider:?} executable missing"))
     }
 }
 
@@ -350,7 +353,6 @@ fn valid_proxy(output: &str) -> Result<&str, String> {
     Err("Guard did not authorize a local proxy".into())
 }
 
-#[cfg(any(windows, test))]
 fn overrides_claude(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     match name.as_str() {
@@ -364,7 +366,6 @@ fn overrides_claude(name: &str) -> bool {
     }
 }
 /// The model list, the offline check and the real reply must all see the same Claude.
-#[cfg(any(windows, test))]
 fn remove_claude_overrides(cmd: &mut Command) {
     for (name, _) in env::vars_os() {
         if overrides_claude(&name.to_string_lossy()) {
@@ -384,12 +385,10 @@ fn agy_command(exe: &Path) -> Command {
 
 fn guarded_command(provider: Provider, cancel: &AtomicBool) -> Result<Command, String> {
     let exe = executable(provider)?;
-    let cmd = match provider {
+    let mut cmd = match provider {
         Provider::Gemini => agy_command(&exe),
         _ => Command::new(&exe),
     };
-    #[cfg(windows)]
-    let mut cmd = cmd;
     #[cfg(windows)]
     if provider == Provider::Codex && env::var_os("SystemDrive").is_none_or(|s| s.is_empty()) {
         let system = known(known_folders::KnownFolder::System)?;
@@ -444,8 +443,9 @@ fn guarded_command(provider: Provider, cancel: &AtomicBool) -> Result<Command, S
         }
         #[cfg(not(windows))]
         {
+            // Claude Proxy Guard exists only for Windows. Here Claude uses the network settings of this computer.
             let _ = cancel;
-            return Err("Claude requires Windows Proxy Guard".into());
+            remove_claude_overrides(&mut cmd);
         }
     }
     Ok(cmd)
@@ -493,12 +493,12 @@ fn arguments(cmd: &mut Command, t: &Turn<'_>) -> Result<(), String> {
             if let Some(e)=t.effort{cmd.args(["--effort",e]);}
         }
         Provider::Codex=>{
-            cmd.args(["-a","never","-c",CODEX_MXC,"exec","--json","--ephemeral","--ignore-user-config","--model",t.model]);
+            cmd.args(["-a","never"]).args(CODEX_SANDBOX).args(["exec","--json","--ephemeral","--ignore-user-config","--model",t.model]);
             cmd.args(CODEX_WRITE_SCOPE);
             if let Some(e)=t.effort{cmd.arg("-c").arg(format!("model_reasoning_effort={}",json!(e)));}
             cmd.args(["--sandbox",t.access.sandbox_mode(),"--skip-git-repo-check","--cd"]).arg(&repo);
         }
-        Provider::Gemini=>return Err("Gemini task dispatch unavailable until Windows confinement is verified; plan mode alone does not certify read-only access".into()),
+        Provider::Gemini=>return Err("Gemini task dispatch unavailable until its confinement is verified; plan mode alone does not certify read-only access".into()),
     }
     if let Some(m) = &t.mcp {
         if !m.executable.is_absolute() || !m.executable.is_file() || !m.activity_root.is_absolute()

@@ -8,6 +8,7 @@ mod runner;
 
 use super::{
     isolated::{self, Target},
+    programs::Tool,
     scan, Workspace,
 };
 use crate::{git, worktree};
@@ -213,8 +214,8 @@ pub fn run(ws: &Workspace, input: &str) -> Result<Value, String> {
     let compilers =
         native::Compilers::new(&ws.repo, request.clang.as_deref(), request.rustc.as_deref());
     let programs = [
-        runner::program(&ws.repo, false, request.python.as_deref()),
-        runner::program(&ws.repo, true, request.node.as_deref()),
+        Tool::Python.find(&ws.repo, request.python.as_deref()),
+        Tool::Node.find(&ws.repo, request.node.as_deref()),
     ];
     let report = isolated::checkout(ws, &head, |root| {
         isolated::validate_files(ws, root, targets.iter().map(|t| t.file.as_str()), None)?;

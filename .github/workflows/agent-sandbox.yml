@@ -1,0 +1,54 @@
+name: Agent sandbox (macOS, Linux)
+
+# Runs the real Codex and Claude Code programs offline, without an account or a model call: the sandbox that agents, tests
+# and trial runs get, Stop, and boundary tests in five languages.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["crates/**", "Cargo.*", ".github/workflows/agent-sandbox.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-sandbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sandbox:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@v2
+      - name: Install the clients
+        run: |
+          npm install --global --no-fund --no-audit @openai/codex@0.179.0 @anthropic-ai/claude-code@2.1.355
+          codex --version
+          claude --version
+      - name: Prepare Linux
+        if: runner.os == 'Linux'
+        # Ubuntu 24.04 keeps unprivileged user namespaces, which Codex's sandbox uses, behind AppArmor.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq bubblewrap clang
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Git identity for test repositories
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+      - name: Supervisor, sandbox and offline clients
+        run: cargo test --locked -p archmap-infra --lib agents:: -- --include-ignored --skip installed_agy --nocapture
+      - name: Boundary tests in five languages
+        run: cargo test --locked -p archmap-infra --lib signals:: -- --include-ignored
+      - name: A task's required test
+        run: cargo test --locked -p archmap-runtime --lib tests::required:: -- --include-ignored

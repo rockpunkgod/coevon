@@ -4,30 +4,10 @@ use super::{isolated, native, plan, Case, Signature, Target};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
-    env, fs,
+    fs,
     io::Write,
     path::{Path, PathBuf},
 };
-
-pub(super) fn program(repo: &Path, js: bool, supplied: Option<&Path>) -> Option<PathBuf> {
-    let name = if js { "node.exe" } else { "python.exe" };
-    let check = |path: &Path| {
-        if !path.is_absolute() || !path.is_file() {
-            return None;
-        }
-        let file = dunce::canonicalize(path).ok()?;
-        if file.starts_with(repo) || !file.file_name()?.to_str()?.eq_ignore_ascii_case(name) {
-            return None;
-        }
-        Some(file)
-    };
-    if let Some(path) = supplied {
-        return check(path);
-    }
-    env::split_paths(&env::var_os("PATH")?)
-        .filter(|p| p.is_absolute())
-        .find_map(|dir| check(&dir.join(name)))
-}
 
 fn temporary(root: &Path, suffix: &str, data: &[u8]) -> Result<tempfile::NamedTempFile, String> {
     let mut file = tempfile::Builder::new()

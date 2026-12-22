@@ -1,6 +1,6 @@
-use super::check_init;
+use super::{arguments::material_arguments, check_init};
 use crate::agents::{
-    guarded_command, known, process, remove_claude_overrides, valid_proxy, Provider, CODEX_MXC,
+    guarded_command, known, process, remove_claude_overrides, valid_proxy, Provider, CODEX_SANDBOX,
 };
 use serde_json::{json, Value};
 use std::{
@@ -110,9 +110,8 @@ impl Session {
         let shell = known(known_folders::KnownFolder::System)?
             .join("WindowsPowerShell/v1.0/powershell.exe");
         mxc.current_dir(&self.probe)
+            .args(CODEX_SANDBOX)
             .args([
-                "-c",
-                CODEX_MXC,
                 "-c",
                 &profile,
                 "sandbox",
@@ -175,60 +174,4 @@ impl Session {
             .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
         Ok(cmd)
     }
-}
-
-pub(in crate::agents) fn material_arguments(
-    model: &str,
-    effort: Option<&str>,
-    schema: Option<&str>,
-    settings: &Path,
-    mcp: &Path,
-) -> Result<Vec<String>, String> {
-    let mut args: Vec<String> = [
-        "--print",
-        "--input-format",
-        "stream-json",
-        "--output-format",
-        "stream-json",
-        "--verbose",
-        "--no-session-persistence",
-        "--max-turns",
-        // Claude Code requests another turn to call StructuredOutput if the first
-        // turn returns plain text. A one-turn limit can cut off that handoff.
-        if schema.is_some() { "2" } else { "1" },
-        "--restricted",
-        "--safe-mode",
-        "--no-chrome",
-        "--setting-sources=",
-        "--strict-mcp-config",
-        "--disable-slash-commands",
-        "--permission-mode",
-        "dontAsk",
-        "--permission-prompts",
-        "none",
-        "--tools=",
-        "--include-partial-messages",
-        "--system-prompt",
-        "Review only the supplied plain text.",
-        "--model",
-        model,
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
-    if let Some(schema) = schema {
-        args.retain(|arg| arg != "--no-session-persistence");
-        args.extend([
-            "--json-schema".into(),
-            crate::agents::team::client_schema(schema)?,
-        ]);
-    }
-    args.push("--mcp-config".into());
-    args.push(mcp.to_str().ok_or("无效 MCP 配置路径")?.into());
-    args.push("--settings".into());
-    args.push(settings.to_str().ok_or("无效设置路径")?.into());
-    if let Some(e) = effort {
-        args.extend(["--effort".into(), e.into()]);
-    }
-    Ok(args)
 }

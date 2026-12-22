@@ -1,4 +1,4 @@
-use super::super::{isolated, source};
+use super::super::{isolated, source, Tool};
 use super::{
     harness::{Invocation, Unit},
     iio, Case, Language, Profile, Signature, Target,
@@ -6,49 +6,13 @@ use super::{
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
+    fs,
     path::{Path, PathBuf},
 };
 
 pub(in crate::guide::signals::boundary) struct Compilers {
     pub clang: Option<PathBuf>,
     pub rustc: Option<PathBuf>,
-}
-
-fn tool(repo: &Path, supplied: Option<&Path>, rust: bool) -> Option<PathBuf> {
-    let names: &[&str] = if rust {
-        &["rustc.exe"]
-    } else {
-        &["clang.exe", "clang++.exe"]
-    };
-    let check = |p: &Path| {
-        if !p.is_absolute() || !p.is_file() {
-            return None;
-        }
-        let path = dunce::canonicalize(p).ok()?;
-        let file = path.file_name()?.to_str()?;
-        (!path.starts_with(repo) && names.iter().any(|n| file.eq_ignore_ascii_case(n)))
-            .then_some(path)
-    };
-    if let Some(path) = supplied {
-        return check(path);
-    }
-    if let Some(path) = env::var_os(if rust { "COEVON_RUSTC" } else { "COEVON_CLANG" }) {
-        return check(Path::new(&path));
-    }
-    let mut dirs = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>();
-    if rust {
-        if let Some(home) = env::var_os("CARGO_HOME") {
-            dirs.push(PathBuf::from(home).join("bin"));
-        }
-        if let Some(home) = env::var_os("USERPROFILE") {
-            dirs.push(PathBuf::from(home).join(".cargo/bin"));
-        }
-    } else if let Some(home) = env::var_os("ProgramFiles") {
-        dirs.push(PathBuf::from(home).join("LLVM/bin"));
-    }
-    dirs.iter()
-        .find_map(|dir| names.iter().find_map(|n| check(&dir.join(n))))
 }
 
 impl Compilers {
@@ -58,14 +22,14 @@ impl Compilers {
         rustc: Option<&Path>,
     ) -> Self {
         Self {
-            clang: tool(repo, clang, false),
-            rustc: tool(repo, rustc, true),
+            clang: Tool::Clang.find(repo, clang),
+            rustc: Tool::Rustc.find(repo, rustc),
         }
     }
 }
 
 fn flags(lang: Language) -> Vec<String> {
-    let args =
+    let mut args =
         match lang {
             Language::Rust => vec![
                 "--edition=2021",
@@ -75,15 +39,12 @@ fn flags(lang: Language) -> Vec<String> {
                 "overflow-checks=yes",
                 "-C",
                 "panic=unwind",
-                "-C",
-                "linker=rust-lld",
                 "--color=never",
             ],
             Language::C | Language::Cpp => {
                 vec![
             "-x", if lang == Language::C { "c" } else { "c++" },
             if lang == Language::C { "-std=gnu17" } else { "-std=c++17" },
-            "-fuse-ld=lld",
             "-O0",
             "-fno-color-diagnostics",
             concat!(
@@ -96,6 +57,13 @@ fn flags(lang: Language) -> Vec<String> {
         ]
             }
         };
+    // Windows has no linker of its own. macOS and Linux use the one that belongs to the compiler.
+    if cfg!(windows) {
+        args.extend(match lang {
+            Language::Rust => &["-C", "linker=rust-lld"][..],
+            Language::C | Language::Cpp => &["-fuse-ld=lld"],
+        });
+    }
     args.into_iter().map(str::to_owned).collect()
 }
 
@@ -185,6 +153,15 @@ fn run(root: &Path, unit: &Unit, compiler: &Path, results: &mut [Value]) -> Resu
         "-o".into(),
         format!("{marker}/suite.exe"),
     ]);
+    // `clang` compiles C++ but, unlike `clang++`, does not link the library that exceptions need.
+    if unit.language == Language::Cpp && !cfg!(windows) {
+        let library = if cfg!(target_os = "macos") {
+            "-lc++"
+        } else {
+            "-lstdc++"
+        };
+        args.push(library.into());
+    }
     let (success, diagnostics) = isolated::execute(root, compiler, &args)?;
     let blocked = |results: &mut [Value], code: &str| {
         for call in &unit.calls {

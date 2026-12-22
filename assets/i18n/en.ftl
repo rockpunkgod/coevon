@@ -2606,7 +2606,6 @@ hchat-conversation-already-running = A conversation is already running.
 hchat-open-map = Open a map
 hchat-enter-question-actual-model = Enter the question and the actual model ID.
 hchat-unknown-agent = Unknown agent
-hchat-read-only-access-hasn = Read-only access hasn't been verified for this model on this system.
 hchat-version-plan-doesn-t = That version of the plan doesn't exist.
 hchat-there-s-newer-version = There's a newer version of the plan; give feedback on that one.
 hchat-there-s-newer-version-2 = There's a newer version of the plan; use that one.
@@ -3791,6 +3790,8 @@ app-state-older-recent-projects-list = The older recent-projects list isn't vali
 lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: the source folder is outside the bound worktree
 
 ## Library: agents/mod
+agents-confinement-not-contained = Codex's sandbox didn't pass the check on this computer, so nothing was started ({ $mode }: { $seen }). Update Codex and try again. On Linux, also make sure the system lets Codex use its bubblewrap sandbox.
+agents-confinement-not-stopped = Coevon couldn't confirm on this computer that Stop also ends programs left in the background, so nothing was started. Update Codex and try again.
 agents-mod-role-uses-read-only = This role uses read-only access to the worktree
 agents-mod-external-task-map-must = An external task map must be the host's copy in a task folder of its own
 
@@ -4206,7 +4207,7 @@ boundary-error-output = Missing or invalid outcome
 boundary-extra = Agent case
 boundary-skip-count = Skipped functions { $count }
 boundary-native = C/C++ uses Clang and Rust uses rustc. Tests cover signs, overflow and division by zero. IIO conversion tests run without device access.
-boundary-tools = Choose python.exe, node.exe, clang.exe, clang++.exe or rustc.exe.
+boundary-tools = Choose python, node, clang, clang++ or rustc.
 boundary-basis-checked = Boundary check. Verify the function’s input constraints.
 boundary-basis-iio = IIO conversion rules · independent integer calculation
 boundary-guarded = Handle input without an unhandled exception or arithmetic fault
@@ -4221,8 +4222,8 @@ boundary-conversion = Wrap or integer conversion, verify
 boundary-shift = Invalid shift
 boundary-nullaccess = Null dereference
 boundary-panic = Unhandled exception
-boundary-error-clang = Clang not found. Select clang.exe.
-boundary-error-rustc = Rust compiler not found. Select rustc.exe.
+boundary-error-clang = Clang not found. Select clang.
+boundary-error-rustc = Rust compiler not found. Select rustc.
 boundary-error-compile = Build failed. Check dependencies, headers and compiler version.
 boundary-error-link = Link failed. Check the Windows SDK, C runtime and linker.
 boundary-error-process = Test process exited unexpectedly

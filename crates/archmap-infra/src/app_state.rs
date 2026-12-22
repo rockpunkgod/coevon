@@ -26,6 +26,10 @@ pub fn data_dir() -> io::Result<PathBuf> {
         }
         return Ok(p);
     }
+    if !cfg!(windows) {
+        // The older version ran only on Windows.
+        return Err(io::ErrorKind::NotFound.into());
+    }
     let local = env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .ok_or_else(|| io::Error::other(say("app-state-older-version-s-local", &[])))?;

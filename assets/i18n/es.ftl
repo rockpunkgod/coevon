@@ -2605,7 +2605,6 @@ hchat-conversation-already-running = Ya hay una conversación en curso.
 hchat-open-map = Abrir un mapa
 hchat-enter-question-actual-model = Escribe la pregunta y el ID real del modelo.
 hchat-unknown-agent = Agente desconocido
-hchat-read-only-access-hasn = El acceso de solo lectura no se ha verificado para este modelo en este sistema.
 hchat-version-plan-doesn-t = Esa versión del plan no existe.
 hchat-there-s-newer-version = Hay una versión más reciente del plan; da tu opinión sobre esa.
 hchat-there-s-newer-version-2 = Hay una versión más reciente del plan; usa esa.
@@ -3799,6 +3798,8 @@ app-state-older-recent-projects-list = La lista antigua de proyectos recientes n
 lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: la carpeta de fuentes está fuera del worktree vinculado
 
 ## Library: agents/mod
+agents-confinement-not-contained = El aislamiento de Codex no superó la comprobación en este equipo, así que no se inició nada ({ $mode }: { $seen }). Actualice Codex e inténtelo de nuevo. En Linux, compruebe también que el sistema permita a Codex usar su aislamiento bubblewrap.
+agents-confinement-not-stopped = Coevon no pudo confirmar en este equipo que al detener también terminen los programas que quedan en segundo plano, así que no se inició nada. Actualice Codex e inténtelo de nuevo.
 agents-mod-role-uses-read-only = Este rol usa acceso de solo lectura al worktree
 agents-mod-external-task-map-must = Un mapa de tarea externo debe ser la copia del servicio en segundo plano en una carpeta de tarea propia
 
@@ -4214,7 +4215,7 @@ boundary-error-output = Resultado ausente o no válido
 boundary-extra = Caso del agente
 boundary-skip-count = Funciones omitidas { $count }
 boundary-native = Clang para C/C++ y rustc para Rust. Se prueban signos, desbordamientos y divisiones por cero. Las conversiones IIO se ejecutan sin acceder al dispositivo.
-boundary-tools = Selecciona python.exe, node.exe, clang.exe, clang++.exe o rustc.exe.
+boundary-tools = Selecciona python, node, clang, clang++ o rustc.
 boundary-basis-checked = Prueba de límites. Verifica las restricciones de entrada.
 boundary-basis-iio = Reglas de conversión IIO · cálculo entero independiente
 boundary-guarded = Procesar la entrada sin excepciones no controladas ni errores aritméticos
@@ -4229,8 +4230,8 @@ boundary-conversion = Retorno modular o conversión de enteros, por verificar
 boundary-shift = Desplazamiento inválido
 boundary-nullaccess = Desreferencia nula
 boundary-panic = Excepción no controlada
-boundary-error-clang = No se encontró Clang. Selecciona clang.exe.
-boundary-error-rustc = No se encontró el compilador Rust. Selecciona rustc.exe.
+boundary-error-clang = No se encontró Clang. Selecciona clang.
+boundary-error-rustc = No se encontró el compilador Rust. Selecciona rustc.
 boundary-error-compile = Error de compilación. Comprueba dependencias, cabeceras y versión del compilador.
 boundary-error-link = Error de enlace. Comprueba el SDK de Windows, el entorno de C y el enlazador.
 boundary-error-process = El proceso de prueba terminó de forma inesperada
