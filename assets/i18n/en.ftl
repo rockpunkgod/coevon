@@ -4742,3 +4742,4 @@ viewer-report-try-none = Open the app and repeat what you asked for once. Then r
 viewer-report-static = Written from Git and the code, without an AI model. It does not judge whether the change does what you wanted.
 viewer-report-copy = Copy the report
 viewer-report-copied = Report copied.
+viewer-report-scope-setup = Coevon’s own setup adds instructions, hooks and a map. If you have just set it up, commit those files and they will not be listed again.

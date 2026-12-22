@@ -4750,3 +4750,4 @@ viewer-report-try-none = Abra la aplicación y repita una vez lo que pidió. Lue
 viewer-report-static = Elaborado a partir de Git y del código, sin un modelo de IA. No juzga si el cambio hace lo que usted quería.
 viewer-report-copy = Copiar el informe
 viewer-report-copied = Informe copiado.
+viewer-report-scope-setup = La configuración de Coevon añade instrucciones, hooks y un mapa. Si acaba de hacerla, confirme esos archivos en un commit y no volverán a aparecer.

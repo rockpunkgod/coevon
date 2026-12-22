@@ -4158,3 +4158,4 @@ viewer-report-try-none = 打开应用，把你要求的操作做一遍，再刷�
 viewer-report-static = 由 Git 和代码得出，没有用 AI 模型。它不判断改动是否符合你的本意。
 viewer-report-copy = 复制验收单
 viewer-report-copied = 已复制验收单。
+viewer-report-scope-setup = Coevon 接入时会添加指引、钩子配置和地图。如果你刚接入，先提交这些文件，之后就不会再列出来。

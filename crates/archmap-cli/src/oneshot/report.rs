@@ -196,6 +196,17 @@ fn run(test: &str, ws: &Workspace) -> Result<Value, String> {
     }))
 }
 
+/// Files `coevon init --agents` adds. They are listed like any other: an agent that rewrites its own rules is worth
+/// knowing about. When they are new, the report also says where they may come from.
+const SETUP: [&str; 6] = [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "docs/arch-map.json",
+    ".claude/settings.local.json",
+    ".codex/hooks.json",
+    ".codex/config.toml",
+];
+
 /// Whether the change stayed inside what was allowed.
 fn scope(change: &Change, view: &crate::quick::View) -> Value {
     let judge = |inside: &dyn Fn(&str) -> bool| {
@@ -205,7 +216,10 @@ fn scope(change: &Change, view: &crate::quick::View) -> Value {
             .filter(|f| !inside(f))
             .cloned()
             .collect();
-        json!({"state": if out.is_empty() { "in" } else { "out" }, "out": out})
+        let setup = out
+            .iter()
+            .any(|f| SETUP.contains(&f.as_str()) && change.files[f] == "new");
+        json!({"state": if out.is_empty() { "in" } else { "out" }, "out": out, "setup": setup})
     };
     if !change.allowed.is_empty() {
         return judge(&|file| {
@@ -459,6 +473,9 @@ pub fn told(report: &Value, project: &str, doc: &MapDocument) -> String {
         &[("count", count)],
     )];
     scope.extend(out.iter().map(text));
+    if report["scope"]["setup"] == true {
+        scope.insert(1, say("viewer-report-scope-setup", &[]));
+    }
     section("viewer-report-scope", scope);
     section("viewer-report-test", vec![tested(&report["test"])]);
     let affected: Vec<_> = list(&report["affected"])

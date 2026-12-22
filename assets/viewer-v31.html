@@ -2096,7 +2096,7 @@ function renderReport() {
   }))));
   const out = r.scope.out || [];
   wrap.append(section(say('viewer-report-scope'), el('div', { class: 'answer card' + (out.length ? ' bad' : '') },
-    el('div', { text: say('viewer-report-scope-' + r.scope.state, { count: r.scope.state === 'out' ? out.length : r.count }) }), ...out.map(f => el('code', { text: f })))));
+    el('div', { text: say('viewer-report-scope-' + r.scope.state, { count: r.scope.state === 'out' ? out.length : r.count }) }), r.scope.setup ? el('div', { class: 'note', text: say('viewer-report-scope-setup') }) : null, ...out.map(f => el('code', { text: f })))));
   const t = r.test;
   wrap.append(section(say('viewer-report-test'), el('div', { class: 'answer card' + (t && !t.passed ? ' bad' : ''), text: !t ? say('viewer-report-test-none')
     : t.passed ? say('viewer-report-test-ok', { command: t.command, seconds: t.seconds }) : say('viewer-report-test-bad', { command: t.command, code: t.code ?? '?' }) })));
