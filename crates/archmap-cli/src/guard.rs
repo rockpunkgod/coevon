@@ -6,7 +6,7 @@ use clap::Args;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     io::Read,
     path::{Path, PathBuf},
 };
@@ -32,6 +32,26 @@ pub struct Selection {
     pub command: String,
     #[serde(default)]
     pub created: BTreeSet<crate::connect::Client>,
+    /// A commit is checked too (`coevon init --agents --commits`).
+    #[serde(default)]
+    pub commits: bool,
+    /// The files connecting Coevon wrote or found, with the digest of what was in them: not a change by an agent.
+    #[serde(default)]
+    pub setup: BTreeMap<String, String>,
+}
+
+/// What a file says, whatever its line ends: Git may store them differently from the checkout.
+pub fn digest(text: &[u8]) -> String {
+    let mut text = text.to_vec();
+    let mut kept = 0;
+    for at in 0..text.len() {
+        if text[at] != b'\r' || text.get(at + 1) != Some(&b'\n') {
+            text[kept] = text[at];
+            kept += 1;
+        }
+    }
+    text.truncate(kept);
+    archmap_infra::evidence::digest(&text)
 }
 
 pub fn location(view: &View) -> Result<PathBuf, String> {
@@ -75,7 +95,18 @@ impl Selection {
             clients,
             command,
             created: BTreeSet::new(),
+            commits: false,
+            setup: BTreeMap::new(),
         })
+    }
+
+    /// Whether a changed file is one the person allowed, or is still as Coevon's own setup left it.
+    pub fn covers(&self, file: &str, now: impl FnOnce() -> Option<Vec<u8>>) -> bool {
+        self.files.contains(file)
+            || self
+                .setup
+                .get(file)
+                .is_some_and(|known| now().is_some_and(|text| &digest(&text) == known))
     }
 
     pub fn load(view: &View) -> Result<Option<Self>, String> {

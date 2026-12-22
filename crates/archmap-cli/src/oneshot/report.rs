@@ -46,6 +46,9 @@ pub struct Request {
     /// End with an error when a file outside the allowed ones was changed or the test failed
     #[arg(long)]
     pub strict: bool,
+    /// Report on just the changed files listed on standard input, as JSON: what one tool did.
+    #[arg(long, hide = true)]
+    pub listed: bool,
     #[command(flatten)]
     pub flags: super::Flags,
 }
@@ -80,7 +83,10 @@ impl Change {
                 ],
             )
         };
-        let base = commit(asked).map_err(|_| say("report-no-commit", &[("commit", &asked)]))?;
+        let base = commit(asked).map_err(|_| match &request.since {
+            Some(_) => say("report-no-commit", &[("commit", &asked)]),
+            None => say("report-no-first-commit", &[]),
+        })?;
         let base = String::from_utf8_lossy(&base).trim().to_owned();
         let root = root_of(ws);
         let inside = |file: &str| root.is_empty() || in_map(&root, file) != file;
@@ -118,6 +124,11 @@ impl Change {
             lines.extend(changes::diff(&ws.repo, &base));
         }
         files.retain(|file, _| inside(file));
+        if request.listed {
+            let listed: BTreeSet<String> =
+                serde_json::from_reader(std::io::stdin().lock()).map_err(|e| e.to_string())?;
+            files.retain(|file, _| listed.contains(file));
+        }
         lines.retain(|file, _| files.contains_key(file));
         let allowed = request
             .allow
@@ -125,10 +136,11 @@ impl Change {
             .map(|path| allowed(path, &root))
             .collect::<Result<_, _>>()?;
         Ok(Self {
-            base: request
-                .since
-                .clone()
-                .unwrap_or_else(|| base.chars().take(9).collect()),
+            base: match &request.since {
+                // A name as the person knows it; a full commit id is as long as a line.
+                Some(name) if !base.starts_with(name.as_str()) => name.clone(),
+                _ => base.chars().take(9).collect(),
+            },
             lines,
             files,
             allowed,
@@ -196,17 +208,6 @@ fn run(test: &str, ws: &Workspace) -> Result<Value, String> {
     }))
 }
 
-/// Files `coevon init --agents` adds. They are listed like any other: an agent that rewrites its own rules is worth
-/// knowing about. When they are new, the report also says where they may come from.
-const SETUP: [&str; 6] = [
-    "AGENTS.md",
-    "CLAUDE.md",
-    "docs/arch-map.json",
-    ".claude/settings.local.json",
-    ".codex/hooks.json",
-    ".codex/config.toml",
-];
-
 /// Whether the change stayed inside what was allowed.
 fn scope(change: &Change, view: &crate::quick::View) -> Value {
     let judge = |inside: &dyn Fn(&str) -> bool| {
@@ -218,7 +219,7 @@ fn scope(change: &Change, view: &crate::quick::View) -> Value {
             .collect();
         let setup = out
             .iter()
-            .any(|f| SETUP.contains(&f.as_str()) && change.files[f] == "new");
+            .any(|f| crate::setup::FILES.contains(&f.as_str()) && change.files[f] == "new");
         json!({"state": if out.is_empty() { "in" } else { "out" }, "out": out, "setup": setup})
     };
     if !change.allowed.is_empty() {
@@ -233,7 +234,10 @@ fn scope(change: &Change, view: &crate::quick::View) -> Value {
         });
     }
     match crate::guard::Selection::load(view) {
-        Ok(Some(selection)) => judge(&|file| selection.files.contains(file)),
+        Ok(Some(selection)) => judge(&|file| {
+            // An agent that rewrites its own rules is worth knowing about, so only what setup left is taken as known.
+            selection.covers(file, || std::fs::read(view.ws.repo.join(file)).ok())
+        }),
         Ok(None) => json!({"state": "none"}),
         Err(_) => json!({"state": "stale"}),
     }
@@ -515,7 +519,7 @@ pub fn told(report: &Value, project: &str, doc: &MapDocument) -> String {
     lines.join("\n")
 }
 
-fn tested(test: &Value) -> String {
+pub fn tested(test: &Value) -> String {
     if test.is_null() {
         return say("viewer-report-test-none", &[]);
     }

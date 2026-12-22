@@ -5047,6 +5047,7 @@ viewer-found-show = Показать на карте
 report-title = Отчёт об изменениях { $project } относительно { $base }
 report-nothing = С { $base } ничего не изменилось. Чтобы увидеть уже сделанные коммиты, укажите более ранний, например: coevon report --since HEAD~1
 report-no-git = Для отчёта нужен репозиторий Git: по нему Coevon узнаёт, что изменилось.
+report-no-first-commit = В проекте ещё нет ни одного коммита, сравнивать не с чем. Сделайте первый коммит, и следующие изменения попадут в отчёт.
 report-no-commit = Здесь нет коммита { $commit }.
 report-allow-outside = { $path } находится вне проекта. Укажите для --allow путь от папки проекта.
 report-testing = Запускается ваш тест: { $command }
@@ -5101,3 +5102,29 @@ guard-only-edit = Можно менять только выбранные фай
 guard-event = Не удалось проверить инструмент и файл
 guard-outside = Путь находится вне этой рабочей папки
 guard-none = Ещё не выбрано, что можно менять
+commit-blocked = { $count ->
+    [one] Коммит остановлен. { $count } файл вне разрешённых:
+    [few] Коммит остановлен. { $count } файла вне разрешённых:
+   *[other] Коммит остановлен. { $count } файлов вне разрешённых:
+}
+commit-how = Попросите ИИ вернуть эти файлы или сами выберите заново, что можно менять: coevon init --agents --allow
+commit-no-map = Карты Coevon больше нет, поэтому коммит не проверялся.
+finish-title = Отчёт Coevon: { $verdict }
+finish-files = { $count ->
+    [one] Изменён { $count } файл.
+    [few] Изменены { $count } файла.
+   *[other] Изменено { $count } файлов.
+}
+finish-test = Ваш тест: { $result }
+finish-no-test = Тест не запускался.
+finish-page = Полный отчёт: { $path }
+finish-failed = Coevon не смог составить отчёт: { $problem }
+finish-too-long = для этого проекта это заняло слишком много времени. Запустите coevon report сами.
+guide-agent-commit-taken = В проекте уже есть своя проверка коммитов ({ $path }). Coevon её не менял. Чтобы добавить и эту, впишите туда строку ниже и повторите команду без --commits:
+    { $line }
+finish-in = Все они разрешены.
+finish-out = { $count ->
+    [one] { $count } файл вне разрешённых:
+    [few] { $count } файла вне разрешённых:
+   *[other] { $count } файлов вне разрешённых:
+}

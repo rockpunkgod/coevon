@@ -997,7 +997,7 @@
         {
           "id": "J6",
           "title": "给 AI 工具配置项目指引和编辑范围",
-          "what": "init --agents 只给本项目接入短指令，按需启用精简 MCP。用户确认后，按选中的功能限制 Codex 补丁和 Claude Code 直接编辑。检查本地保存的地图版本与文件，越界拒绝整次编辑。终端写入仍需独立验收。",
+          "what": "init --agents 只给本项目接入短指令，按需启用精简 MCP。用户确认后，按选中的功能限制 Codex 补丁和 Claude Code 直接编辑，越界拒绝整次编辑。--commits 在提交前再查一遍，终端改的越界文件也进不了提交。--report 在工具收工时自动出验收单。",
           "code": [
             "crates/archmap-cli/src/setup/mod.rs",
             "crates/archmap-cli/src/setup/plan.rs",
@@ -1008,7 +1008,9 @@
             "crates/archmap-cli/src/connect.rs",
             "crates/archmap-infra/src/scope.rs",
             "win/Views/GuideView.Editors.cs",
-            "packaging/windows/feature-map-smoke.ps1"
+            "packaging/windows/feature-map-smoke.ps1",
+            "crates/archmap-cli/src/finish.rs",
+            "crates/archmap-cli/src/commits.rs"
           ],
           "anchors": [
             {
@@ -1060,6 +1062,16 @@
               "id": "a10",
               "kind": "file",
               "file": "packaging/windows/feature-map-smoke.ps1"
+            },
+            {
+              "id": "a11",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/finish.rs"
+            },
+            {
+              "id": "a12",
+              "kind": "file",
+              "file": "crates/archmap-cli/src/commits.rs"
             }
           ]
         }

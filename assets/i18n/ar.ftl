@@ -5451,6 +5451,7 @@ viewer-found-show = عرض على الخريطة
 report-title = تقرير تغييرات { $project } مقارنةً بـ { $base }
 report-nothing = لم يتغير شيء منذ { $base }. لعرض إيداعات سابقة، حدّد إيداعًا أقدم، مثل: coevon report --since HEAD~1
 report-no-git = يحتاج تقرير التغييرات إلى مستودع Git، فمنه يعرف Coevon ما تغيّر.
+report-no-first-commit = لا يوجد أي commit في هذا المشروع بعد، فلا شيء للمقارنة به. أنشئ أول commit، وبعدها يمكن وصف التغييرات اللاحقة.
 report-no-commit = لا يوجد إيداع { $commit } هنا.
 report-allow-outside = { $path } ليس داخل المشروع. حدّد لـ --allow مسارًا يبدأ من مجلد المشروع.
 report-testing = جارٍ تشغيل اختبارك: { $command }
@@ -5509,3 +5510,32 @@ guard-only-edit = يمكن تعديل الملفات المختارة فقط. ل
 guard-event = تعذر التحقق من أداة التعديل والملف
 guard-outside = المسار خارج مساحة العمل هذه
 guard-none = لم يُحدَّد بعد ما يمكن تعديله
+commit-blocked = { $count ->
+    [one] أُوقف هذا الـ commit. ملف واحد خارج الملفات المسموح بها:
+    [two] أُوقف هذا الـ commit. ملفان خارج الملفات المسموح بها:
+    [few] أُوقف هذا الـ commit. { $count } ملفات خارج الملفات المسموح بها:
+   *[other] أُوقف هذا الـ commit. { $count } ملفًا خارج الملفات المسموح بها:
+}
+commit-how = اطلب من أداة الذكاء الاصطناعي إعادة هذه الملفات، أو اختر بنفسك من جديد ما يمكن تغييره: coevon init --agents --allow
+commit-no-map = خريطة Coevon لم تعد موجودة، لذلك لم يُفحص هذا الـ commit.
+finish-title = تقرير Coevon: { $verdict }
+finish-files = { $count ->
+    [one] تغيّر ملف واحد.
+    [two] تغيّر ملفان.
+    [few] تغيّرت { $count } ملفات.
+   *[other] تغيّر { $count } ملفًا.
+}
+finish-test = اختبارك: { $result }
+finish-no-test = لم يُشغَّل أي اختبار.
+finish-page = التقرير الكامل: { $path }
+finish-failed = تعذر على Coevon كتابة التقرير: { $problem }
+finish-too-long = استغرق وقتًا طويلًا في هذا المشروع. شغّل coevon report بنفسك.
+guide-agent-commit-taken = لدى هذا المشروع فحص commit خاص به ({ $path }) ولم يغيّره Coevon. لإضافة هذا الفحص أيضًا، ضع السطر التالي فيه ثم أعد تشغيل الأمر من دون --commits:
+    { $line }
+finish-in = كلها مسموح بها.
+finish-out = { $count ->
+    [one] ملف واحد خارج الملفات المسموح بها:
+    [two] ملفان خارج الملفات المسموح بها:
+    [few] { $count } ملفات خارج الملفات المسموح بها:
+   *[other] { $count } ملفًا خارج الملفات المسموح بها:
+}

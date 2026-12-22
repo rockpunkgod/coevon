@@ -1,8 +1,10 @@
 mod across;
 mod browser;
 mod check;
+mod commits;
 mod connect;
 mod facts;
+mod finish;
 mod guard;
 #[cfg(unix)]
 mod interrupt;
@@ -162,6 +164,12 @@ enum Command {
     Index,
     /// Check structured edits against explicitly selected files (0 allow, 2 deny).
     Guard(guard::Options),
+    /// Refuse a commit that holds files outside the allowed ones. Run by the project's pre-commit hook.
+    #[command(hide = true)]
+    CommitCheck(commits::Options),
+    /// Report on what an AI tool changed. Run by Claude Code and Codex when they have finished.
+    #[command(hide = true)]
+    Finish(finish::Options),
     /// Map a folder and open it in the browser: its stages, steps, functions and calls, from the code (no model)
     Map(oneshot::Request),
     /// Find where an error, a URL or a stack comes from, and open it on the map. Reads the code only
@@ -499,7 +507,7 @@ fn run(mut args: Parsed) -> Result<(), String> {
         return oneshot::run_trace(req, args.repo.as_deref());
     }
     if let Command::Report(req) = args.command {
-        return oneshot::run_report(req, args.repo.as_deref());
+        return oneshot::run_report(req, args.repo.as_deref(), args.map.as_deref());
     }
     if let Command::Team(req) = args.command {
         return team::run(req, args.repo.as_deref().unwrap_or(Path::new(".")));
@@ -513,6 +521,17 @@ fn run(mut args: Parsed) -> Result<(), String> {
             std::process::exit(1)
         }
         return Ok(());
+    }
+    if let Command::CommitCheck(_) = args.command {
+        let repo = args.repo.as_deref().unwrap_or(Path::new("."));
+        if !commits::concerns(repo) {
+            return Ok(());
+        }
+        // Without its map a limit can be neither read nor taken back, and no commit would go through again.
+        if args.map.as_ref().is_some_and(|map| !map.exists()) {
+            eprintln!("{}", archmap_infra::i18n::say("commit-no-map", &[]));
+            return Ok(());
+        }
     }
     if let Command::Init(options) = args.command {
         return setup::run(args.map, args.repo, options);
@@ -635,6 +654,8 @@ fn run(mut args: Parsed) -> Result<(), String> {
             | Command::Slice { .. }
             | Command::Index
             | Command::Guard(_)
+            | Command::CommitCheck(_)
+            | Command::Finish(_)
             | Command::Connect(_) => true,
             Command::McpConfig(request) => request.compact,
             Command::Mcp(server) => server.profile.compact,
@@ -684,6 +705,7 @@ fn run(mut args: Parsed) -> Result<(), String> {
         println!("{}", view.run(op, target, page)?);
         Ok::<(), String>(())
     };
+    let committing = matches!(args.command, Command::CommitCheck(_));
     let result = match args.command {
         Command::Entry { target, page } => {
             return quick(quick::Op::Entry, target.as_deref().unwrap_or(""), page)
@@ -710,6 +732,24 @@ fn run(mut args: Parsed) -> Result<(), String> {
                 },
                 options,
             );
+        }
+        Command::CommitCheck(commits::Options { activity_root })
+        | Command::Finish(finish::Options { activity_root }) => {
+            let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
+            let view = quick::View {
+                ws: &ws,
+                doc: &doc,
+                path: &full,
+                bytes: &bytes,
+                activity_root: activity_root.as_deref(),
+            };
+            if committing {
+                return commits::run(&view);
+            }
+            if let Some(said) = finish::run(&view)? {
+                println!("{}", finish::answer(&said));
+            }
+            return Ok(());
         }
         Command::Map(_)
         | Command::Trace(_)
@@ -1105,8 +1145,11 @@ fn main() {
     interrupt::install();
     let args = Args::parse().parsed().unwrap_or_else(|e| e.exit());
     let hook = matches!(args.command, Command::Guard(_));
-    if hook && std::env::var_os("ARCHMAP_LANGUAGE").is_none() {
-        // A blocked edit is shown to the person in their coding tool, so it is said in their language.
+    let finishing = matches!(args.command, Command::Finish(_));
+    if (hook || finishing || matches!(args.command, Command::CommitCheck(_)))
+        && std::env::var_os("ARCHMAP_LANGUAGE").is_none()
+    {
+        // Shown to the person in their coding tool or terminal, so it is said in their language.
         archmap_infra::i18n::set(archmap_infra::i18n::system_language(None));
     }
     let result = run(args);
@@ -1116,6 +1159,11 @@ fn main() {
         std::process::exit(interrupt::STOPPED);
     }
     if let Err(e) = result {
+        if finishing {
+            // The tool's work is done; a report that can't be made must not look like a failure of it.
+            eprintln!("{e}");
+            return;
+        }
         if hook {
             eprintln!(
                 "{}\n{}",

@@ -238,7 +238,7 @@ fn step_name(doc: &MapDocument, id: &str) -> String {
 }
 
 pub fn run(request: Request, repo: Option<&Path>) -> Result<(), String> {
-    open_on(request, Ask::Map, repo)
+    open_on(request, Ask::Map, repo, None)
 }
 
 pub fn run_trace(request: trace::Request, repo: Option<&Path>) -> Result<(), String> {
@@ -246,18 +246,28 @@ pub fn run_trace(request: trace::Request, repo: Option<&Path>) -> Result<(), Str
         path: request.path.clone(),
         flags: request.flags.clone(),
     };
-    open_on(map, Ask::Trace(request), repo)
+    open_on(map, Ask::Trace(request), repo, None)
 }
 
-pub fn run_report(request: report::Request, repo: Option<&Path>) -> Result<(), String> {
+/// `known`: the map the allowed features were chosen on, when it is not in its usual place.
+pub fn run_report(
+    request: report::Request,
+    repo: Option<&Path>,
+    known: Option<&Path>,
+) -> Result<(), String> {
     let map = Request {
         path: request.path.clone(),
         flags: request.flags.clone(),
     };
-    open_on(map, Ask::Report(request), repo)
+    open_on(map, Ask::Report(request), repo, known)
 }
 
-fn open_on(request: Request, ask: Ask, repo: Option<&Path>) -> Result<(), String> {
+fn open_on(
+    request: Request,
+    ask: Ask,
+    repo: Option<&Path>,
+    known: Option<&Path>,
+) -> Result<(), String> {
     let started = Instant::now();
     timings::mark("prepare");
     let flags = &request.flags;
@@ -302,7 +312,10 @@ fn open_on(request: Request, ask: Ask, repo: Option<&Path>) -> Result<(), String
     };
     let project = project_name(&ws.source);
     let place = find_place(&ws, flags.out.as_deref())?;
-    let plan = plan(&ws, &place, flags.refresh)?;
+    let plan = match known {
+        Some(map) => Plan::Repository(std::path::absolute(map).map_err(|e| e.to_string())?),
+        None => plan(&ws, &place, flags.refresh)?,
+    };
     let cancel = cancel::flag();
     // The reader is checked (its whole file hashed) while the page opens and the files are counted.
     let reader = Checking::start();
@@ -1154,7 +1167,7 @@ fn largest_folder(map: &Value) -> Option<String> {
 }
 
 /// Writes by way of a file beside it, renamed over it, so a browser reloading the page never reads half of one.
-fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
     let dir = path.parent().ok_or("no folder")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;

@@ -4704,6 +4704,7 @@ viewer-found-show = Show on the map
 report-title = Change report for { $project }, compared with { $base }
 report-nothing = Nothing has changed since { $base }. To report on commits already made, name an earlier one, such as: coevon report --since HEAD~1
 report-no-git = A change report needs a Git repository: Git is how Coevon knows what changed.
+report-no-first-commit = This project has no commit yet, so there is nothing to compare with. Commit it once, and later changes can be reported.
 report-no-commit = There is no commit { $commit } here.
 report-allow-outside = { $path } is not inside the project. Give --allow a path from the project’s folder.
 report-testing = Running your test: { $command }
@@ -4754,3 +4755,26 @@ guard-only-edit = Only the chosen files may be edited. Creating, deleting or mov
 guard-event = The editing tool and the file could not be checked
 guard-outside = The path is outside this workspace
 guard-none = Nothing has been chosen to be editable yet
+commit-blocked = { $count ->
+    [one] This commit was stopped. { $count } file is outside the allowed ones:
+   *[other] This commit was stopped. { $count } files are outside the allowed ones:
+}
+commit-how = Ask the AI tool to put these files back, or choose again yourself what may change: coevon init --agents --allow
+commit-no-map = The Coevon map is gone, so this commit was not checked against the limit.
+finish-title = Coevon change report: { $verdict }
+finish-files = { $count ->
+    [one] { $count } file was changed.
+   *[other] { $count } files were changed.
+}
+finish-test = Your test: { $result }
+finish-no-test = No test was run.
+finish-page = Full report: { $path }
+finish-failed = Coevon could not write the change report: { $problem }
+finish-too-long = it took too long for this project. Run coevon report yourself.
+guide-agent-commit-taken = This project already has its own commit check ({ $path }). Coevon left it alone. To add this check as well, put the line below into it and run the command again without --commits:
+    { $line }
+finish-in = All of them are allowed.
+finish-out = { $count ->
+    [one] { $count } file is outside the allowed ones:
+   *[other] { $count } files are outside the allowed ones:
+}

@@ -1,10 +1,14 @@
 //! Coevon owns a marked section, never the rest of a user's instructions.
 use super::{
     plan::{self, Plan},
-    Client, Selection, View,
+    Client, View,
 };
+use archmap_infra::{git, i18n::say};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 pub(super) fn rules(old: Option<&str>, remove: bool) -> Result<Option<String>, String> {
     let text = old.unwrap_or_default();
@@ -91,20 +95,10 @@ pub(super) fn locator(
     Ok(())
 }
 
-pub(super) fn command(exe: &Path, view: &View) -> Result<String, String> {
-    let quote = |p: &Path| {
-        let s = p.to_str().ok_or("UTF-8 path")?;
-        if s.chars().any(|c| {
-            c.is_control() || matches!(c, '"' | '$' | '`' | '!' | '%' | '^' | '&' | '|' | '<' | '>')
-        }) {
-            return Err("路径含有不支持的命令字符，无法安装编辑保护");
-        }
-        #[cfg(windows)]
-        let s = s.replace('\\', "/");
-        Ok(format!("\"{s}\""))
-    };
+/// A command line of this program for this map, for a tool or Git to run.
+pub(super) fn command(exe: &Path, view: &View, run: &str) -> Result<String, String> {
     Ok(format!(
-        "{} --repo {} --map {} guard --activity-root {}",
+        "{} --repo {} --map {} {run} --activity-root {}",
         quote(exe)?,
         quote(&view.ws.repo)?,
         quote(view.path)?,
@@ -112,42 +106,90 @@ pub(super) fn command(exe: &Path, view: &View) -> Result<String, String> {
     ))
 }
 
-fn group(client: Client, cmd: &str) -> Value {
-    let matcher = match client {
-        Client::Claude => "^(Edit|Write|MultiEdit|NotebookEdit)$",
-        Client::Codex => "^apply_patch$",
-        _ => unreachable!(),
-    };
-    json!({"matcher":matcher,"hooks":[{"type":"command","command":cmd,"timeout":10}]})
+fn quote(p: &Path) -> Result<String, String> {
+    let s = p.to_str().ok_or("UTF-8 path")?;
+    if s.chars().any(|c| {
+        c.is_control() || matches!(c, '"' | '$' | '`' | '!' | '%' | '^' | '&' | '|' | '<' | '>')
+    }) {
+        return Err("路径含有不支持的命令字符，无法安装编辑保护".into());
+    }
+    #[cfg(windows)]
+    let s = s.replace('\\', "/");
+    Ok(format!("\"{s}\""))
 }
 
+/// When an editor runs a command of ours.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum When {
+    /// Before its own editing tools change a file.
+    Edit,
+    /// Once it has answered.
+    Finish,
+}
+
+impl When {
+    fn event(self) -> &'static str {
+        match self {
+            When::Edit => "PreToolUse",
+            When::Finish => "Stop",
+        }
+    }
+
+    /// The command that answers it.
+    pub(super) fn run(self) -> &'static str {
+        match self {
+            When::Edit => "guard",
+            When::Finish => "finish",
+        }
+    }
+}
+
+/// A command of ours in the settings of some editors.
+pub(super) struct Hook<'a> {
+    pub clients: &'a [Client],
+    pub command: &'a str,
+    pub wait: u64,
+}
+
+impl Hook<'_> {
+    fn entry(&self, when: When, client: Client) -> Option<Value> {
+        if !self.clients.contains(&client) {
+            return None;
+        }
+        let hooks = json!([{"type":"command","command":self.command,"timeout":self.wait}]);
+        let matcher = match (when, client) {
+            // It has no matcher: there is one end to an answer.
+            (When::Finish, _) => return Some(json!({"hooks":hooks})),
+            (When::Edit, Client::Claude) => "^(Edit|Write|MultiEdit|NotebookEdit)$",
+            (When::Edit, Client::Codex) => "^apply_patch$",
+            _ => return None,
+        };
+        Some(json!({"matcher":matcher,"hooks":hooks}))
+    }
+}
+
+/// Puts a hook in the editors' project settings, or takes it out. `created`: the editors whose settings file is only
+/// there for Coevon, before and after.
 pub(super) fn hooks(
     plan: &mut Plan,
     root: &Path,
-    old: Option<&Selection>,
-    mut new: Option<&mut Selection>,
+    when: When,
+    old: Option<Hook>,
+    new: Option<Hook>,
+    created: &mut BTreeSet<Client>,
 ) -> Result<(), String> {
     for (client, file) in [
         (Client::Claude, ".claude/settings.local.json"),
         (Client::Codex, ".codex/hooks.json"),
     ] {
-        let group_for = |s: &Selection| {
-            s.clients
-                .contains(&client)
-                .then(|| group(client, &s.command))
-        };
-        let previous = old.and_then(group_for);
-        let next = new.as_deref().and_then(group_for);
+        let previous = old.as_ref().and_then(|h| h.entry(when, client));
+        let next = new.as_ref().and_then(|h| h.entry(when, client));
         if previous.is_none() && next.is_none() {
             continue;
         }
         plan.change(root.join(file), |value| {
-            let created = value.is_none() || old.is_some_and(|s| s.created.contains(&client));
-            if let Some(s) = new
-                .as_deref_mut()
-                .filter(|s| s.clients.contains(&client) && created)
-            {
-                s.created.insert(client);
+            if value.is_none() {
+                created.insert(client);
             }
             let mut config: Value = match value {
                 Some(s) => serde_json::from_str(s.trim_start_matches('\u{feff}'))
@@ -161,7 +203,7 @@ pub(super) fn hooks(
                 .as_object_mut()
                 .ok_or_else(plan::conflict)?;
             let list = hooks
-                .entry("PreToolUse")
+                .entry(when.event())
                 .or_insert_with(|| json!([]))
                 .as_array_mut()
                 .ok_or_else(plan::conflict)?;
@@ -171,15 +213,17 @@ pub(super) fn hooks(
             if let Some(at) = owned {
                 list.remove(at);
             }
-            // Don't stack guards bound to different maps / versions, and don't
+            // Don't stack commands bound to different maps / versions, and don't
             // take ownership of commands someone edited or installed by hand.
+            let run = format!(" {}", when.run());
             if list.iter().any(|item| {
                 item["hooks"].as_array().is_some_and(|v| {
                     v.iter().any(|h| {
                         h["command"].as_str().is_some_and(|c| {
                             c.contains(" --repo ")
                                 && c.contains(" --map ")
-                                && (c.ends_with(" guard") || c.contains(" guard --activity-root "))
+                                && (c.ends_with(&run)
+                                    || c.contains(&format!("{run} --activity-root ")))
                         })
                     })
                 })
@@ -195,16 +239,71 @@ pub(super) fn hooks(
                 list.push(new);
             }
             if list.is_empty() {
-                hooks.remove("PreToolUse");
+                hooks.remove(when.event());
             }
             if hooks.is_empty() {
                 doc.remove("hooks");
             }
-            if doc.is_empty() && created {
+            if doc.is_empty() && created.contains(&client) {
                 return Ok(None);
             }
             Ok(Some(format!("{config:#}\n")))
         })?;
     }
     Ok(())
+}
+
+const OURS: &str = "# Managed by Coevon (coevon init --agents --commits)";
+
+/// The project's own `pre-commit` hook. One that is already there is never touched: its owner is told what to add.
+pub(super) fn commit_hook(
+    plan: &mut Plan,
+    exe: &Path,
+    view: &View,
+    install: bool,
+) -> Result<(), String> {
+    let repo = &view.ws.repo;
+    let at = |args: &[&str]| -> Result<PathBuf, String> {
+        let path = repo.join(git::text(repo, args)?);
+        std::path::absolute(path).map_err(|e| e.to_string())
+    };
+    let Ok(shared) = at(&["rev-parse", "--git-common-dir"]) else {
+        return if install {
+            Err(say("report-no-git", &[]))
+        } else {
+            Ok(())
+        };
+    };
+    let shared = dunce::canonicalize(shared).map_err(|e| e.to_string())?;
+    let hook = at(&["rev-parse", "--git-path", "hooks/pre-commit"])?;
+    // The folder may not be there yet; Git's own folder is, whatever name led to it.
+    let hook = match (hook.parent().map(dunce::canonicalize), hook.file_name()) {
+        (Some(Ok(dir)), Some(name)) => dir.join(name),
+        _ => shared.join("hooks/pre-commit"),
+    };
+    let line = command(exe, view, "commit-check")?;
+    let taken = || {
+        say(
+            "guide-agent-commit-taken",
+            &[("path", &hook.display()), ("line", &line)],
+        )
+    };
+    // Hooks kept elsewhere belong to a tool such as Husky, or to every project of this person.
+    if !hook.starts_with(&shared) {
+        return if install { Err(taken()) } else { Ok(()) };
+    }
+    let program = quote(exe)?;
+    let script = format!(
+        "#!/bin/sh\n{OURS}\n# If Coevon was removed, commits go through.\n[ -x {program} ] || exit 0\nexec {line}\n"
+    );
+    plan.script(hook.clone(), |old| match old {
+        Some(text) if !text.contains(OURS) => {
+            if install {
+                Err(taken())
+            } else {
+                Ok(Some(text.to_owned()))
+            }
+        }
+        _ => Ok(install.then(|| script.clone())),
+    })
 }

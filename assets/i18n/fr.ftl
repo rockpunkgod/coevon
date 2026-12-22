@@ -4710,6 +4710,7 @@ viewer-found-show = Voir sur la carte
 report-title = Rapport de modification de { $project }, par rapport à { $base }
 report-nothing = Rien n’a changé depuis { $base }. Pour des commits déjà faits, indiquez-en un plus ancien, par exemple : coevon report --since HEAD~1
 report-no-git = Un rapport de modification exige un dépôt Git : c’est Git qui indique ce qui a changé.
+report-no-first-commit = Ce projet n’a encore aucun commit, il n’y a donc rien à comparer. Faites un premier commit, et les modifications suivantes pourront être décrites.
 report-no-commit = Il n’y a pas de commit { $commit } ici.
 report-allow-outside = { $path } n’est pas dans le projet. Donnez à --allow un chemin depuis le dossier du projet.
 report-testing = Exécution de votre test : { $command }
@@ -4762,3 +4763,26 @@ guard-only-edit = Seuls les fichiers choisis peuvent être modifiés. Créer, su
 guard-event = L’outil et le fichier n’ont pas pu être vérifiés
 guard-outside = Le chemin est en dehors de cet espace de travail
 guard-none = Rien n’a encore été choisi comme modifiable
+commit-blocked = { $count ->
+    [one] Ce commit a été arrêté. { $count } fichier est hors de la limite :
+   *[other] Ce commit a été arrêté. { $count } fichiers sont hors de la limite :
+}
+commit-how = Demandez à l’outil d’IA de rétablir ces fichiers, ou choisissez vous-même à nouveau ce qui peut changer : coevon init --agents --allow
+commit-no-map = La carte Coevon a disparu : ce commit n’a pas été vérifié.
+finish-title = Rapport Coevon : { $verdict }
+finish-files = { $count ->
+    [one] { $count } fichier modifié.
+   *[other] { $count } fichiers modifiés.
+}
+finish-test = Votre test : { $result }
+finish-no-test = Aucun test n’a été lancé.
+finish-page = Rapport complet : { $path }
+finish-failed = Coevon n’a pas pu écrire le rapport : { $problem }
+finish-too-long = c’était trop long pour ce projet. Lancez coevon report vous-même.
+guide-agent-commit-taken = Ce projet a déjà sa propre vérification des commits ({ $path }). Coevon n’y a pas touché. Pour ajouter celle-ci, placez-y la ligne ci-dessous et relancez la commande sans --commits :
+    { $line }
+finish-in = Tous sont autorisés.
+finish-out = { $count ->
+    [one] { $count } fichier est hors de la limite :
+   *[other] { $count } fichiers sont hors de la limite :
+}
