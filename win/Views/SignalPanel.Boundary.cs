@@ -103,10 +103,11 @@ internal sealed partial class SignalPanel
                 if (busy) return false;
                 var path = await shell.PickSignalFile(true);
                 if (path == null) return true;
-                if (string.Equals(Path.GetFileName(path), "python.exe", StringComparison.OrdinalIgnoreCase)) python = path;
-                else if (string.Equals(Path.GetFileName(path), "node.exe", StringComparison.OrdinalIgnoreCase)) node = path;
-                else if (Path.GetFileName(path).ToLowerInvariant() is "clang.exe" or "clang++.exe") clang = path;
-                else if (string.Equals(Path.GetFileName(path), "rustc.exe", StringComparison.OrdinalIgnoreCase)) rustc = path;
+                var tool = Os.ProgramName(path).ToLowerInvariant();
+                if (tool == "python") python = path;
+                else if (tool == "node") node = path;
+                else if (tool is "clang" or "clang++") clang = path;
+                else if (tool == "rustc") rustc = path;
                 else { paths.Text = Tr.T("boundary-tools"); return false; }
                 paths.Text = string.Join("\n", new[] { python, node, clang, rustc }.Where(s => s != null));
                 return true;

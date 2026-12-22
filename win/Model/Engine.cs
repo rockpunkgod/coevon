@@ -16,7 +16,7 @@ public static class Engine
     /// </summary>
     public static string LocalBase { get; } = Path.Combine(
         Environment.GetEnvironmentVariable("ARCHMAP_DESKTOP_STATE") is { Length: > 0 } file && Path.IsPathFullyQualified(file)
-            ? Path.GetDirectoryName(file)! : Path.Combine(Local, "ArchMap-v31"), "window");
+            ? Path.GetDirectoryName(file)! : Os.DataFolder, "window");
 
     /// <summary>Where earlier versions kept each map's view. It is only read, by the same rule the host uses.</summary>
     public static string LegacyBase { get; } = FindLegacyBase();
@@ -40,7 +40,7 @@ public static class Engine
     {
         var chosen = Environment.GetEnvironmentVariable("ARCHMAP_CLI");
         if (!string.IsNullOrWhiteSpace(chosen) && Path.IsPathFullyQualified(chosen) && File.Exists(chosen)) return chosen;
-        var bundled = Path.Combine(AppContext.BaseDirectory, "coevon.exe");
+        var bundled = Path.Combine(AppContext.BaseDirectory, Os.ProgramFile("coevon"));
         return File.Exists(bundled) ? bundled : throw new LoadError(Tr.T("engine-installation-incomplete-archmap-exe"));
     }
 

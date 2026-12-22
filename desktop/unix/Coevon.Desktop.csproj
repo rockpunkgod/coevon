@@ -1,0 +1,29 @@
+<Project Sdk="Uno.Sdk/7.0.22">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-desktop</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <UnoSingleProject>true</UnoSingleProject>
+    <RootNamespace>ArchMap</RootNamespace>
+    <AssemblyName>coevon-desktop</AssemblyName>
+    <UnoFeatures>SkiaRenderer;Skia;</UnoFeatures>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <ApplicationTitle>Coevon</ApplicationTitle>
+    <ApplicationId>io.github.rockpunkgod.coevon</ApplicationId>
+    <Version>1.2.0</Version>
+    <UnoPlatformTelemetryOptOut>true</UnoPlatformTelemetryOptOut>
+    <NoWarn>$(NoWarn);CS1591;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The Windows app's own source. There is one interface; this project only supplies the platform under it. -->
+    <Compile Include="../../win/**/*.cs" Exclude="../../win/Platform/**;../../win/bin/**;../../win/obj/**" LinkBase="win" />
+    <Page Include="../../win/MainWindow.xaml" Link="MainWindow.xaml" />
+    <Page Include="../../win/Views/*.xaml" Link="Views/%(Filename)%(Extension)" />
+    <ApplicationDefinition Include="../../win/App.xaml" Link="App.xaml" />
+    <Content Include="../../win/Assets/archmap.png" Link="Assets/archmap.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../assets/i18n/*.ftl" Link="i18n/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.156.0" />
+    <PackageReference Include="Linguini.Bundle" Version="0.11.0" />
+  </ItemGroup>
+</Project>

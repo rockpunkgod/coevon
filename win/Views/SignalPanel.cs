@@ -293,7 +293,7 @@ internal sealed partial class SignalPanel
             selected[n.Id] = pick;
             choices.Children.Add(pick);
         }
-        var program = new TextBox { Header = Tr.T("signals-program"), PlaceholderText = @"C:\…\python.exe" };
+        var program = new TextBox { Header = Tr.T("signals-program"), PlaceholderText = Os.ProgramExample };
         var entry = new TextBox { Header = Tr.T("signals-entry"), PlaceholderText = "tests/reproduce.py" };
         AutomationProperties.SetAutomationId(program, "SignalsProgram");
         AutomationProperties.SetAutomationId(entry, "SignalsEntry");
