@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  checks: write
 
 concurrency:
   group: mac-window-${{ github.ref }}
@@ -26,9 +25,6 @@ jobs:
         include:
           - { os: macos-15-intel, label: macos-x86_64 }
           - { os: macos-15, label: macos-arm64 }
-    env:
-      HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -54,4 +50,8 @@ jobs:
         run: desktop/mac/looks/run.sh "$RUNNER_TEMP/looks"
       - name: Keep the pictures
         if: always()
-        run: python3 desktop/mac/looks/post.py "Pictures (${{ matrix.os }})" "$RUNNER_TEMP/looks"
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-window-${{ matrix.label }}
+          path: ${{ runner.temp }}/looks
+          retention-days: 14
