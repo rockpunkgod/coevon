@@ -2,7 +2,7 @@
 //! real Mac only: a released program does not have this.
 //!
 //! One step a line. A name is what is read out for a control, `@key` for the words of that key in the language shown.
-//! `click NAME`, `twice NAME`, `menu NAME`, `at X Y`, `press cmd+shift+1`, `type WORDS`, `see NAME`, `gone NAME`, `wait MS`,
+//! `click NAME`, `twice NAME`, `menu NAME`, `pick NAME` (from the menu bar), `at X Y`, `press cmd+shift+1`, `type WORDS`, `see NAME`, `gone NAME`, `wait MS`,
 //! `size W H`, `dark`, `light`, `shot NAME`, `names`.
 
 use crate::app::app;
@@ -11,7 +11,7 @@ use crate::ui::style::mtm;
 use crate::ui::view::Host;
 use crate::ui::widgets::ns;
 use objc2::rc::Retained;
-use objc2::{Message, msg_send};
+use objc2::{Message, msg_send, sel};
 use objc2_app_kit::*;
 use objc2_foundation::*;
 use std::path::PathBuf;
@@ -24,6 +24,9 @@ pub fn start() {
     };
     let out = PathBuf::from(std::env::var_os("ARCHMAP_DRIVE_OUT").unwrap_or_else(|| ".".into()));
     go(async move {
+        // Started from a script, macOS leaves it behind whatever was in front.
+        #[allow(deprecated)]
+        NSApplication::sharedApplication(mtm()).activateIgnoringOtherApps(true);
         wait(2500).await;
         let mut wrong = 0;
         for line in steps
@@ -69,6 +72,15 @@ async fn step(what: &str, rest: &str, out: &std::path::Path) -> bool {
             );
             wait(500).await;
         }
+        "pick" => {
+            if !NSApplication::sharedApplication(mtm())
+                .mainMenu()
+                .is_some_and(|m| pick(&m, &words))
+            {
+                return false;
+            }
+            wait(700).await;
+        }
         "see" => return found_soon(&words).await.is_some(),
         "gone" => return find(&words).is_none(),
         "press" => {
@@ -107,6 +119,28 @@ async fn step(what: &str, rest: &str, out: &std::path::Path) -> bool {
         _ => return false,
     }
     true
+}
+
+/// Does what the item of that name in the menu bar does, unless it is greyed out.
+fn pick(m: &NSMenu, words: &str) -> bool {
+    if let Some(d) = m.delegate()
+        && d.respondsToSelector(sel!(menuNeedsUpdate:))
+    {
+        d.menuNeedsUpdate(m);
+    }
+    m.update();
+    for n in 0..m.numberOfItems() {
+        let Some(i) = m.itemAtIndex(n) else { continue };
+        if let Some(under) = i.submenu() {
+            if pick(&under, words) {
+                return true;
+            }
+        } else if i.title().to_string() == words && i.isEnabled() {
+            m.performActionForItemAtIndex(n);
+            return true;
+        }
+    }
+    false
 }
 
 fn height(w: &NSWindow) -> f64 {
@@ -316,13 +350,27 @@ fn press(keys: &str) {
     }
 }
 
-/// The screen as it is, menu bar and all, or what each window draws of itself when the system does not allow that.
+/// The window and what lies over it as the screen has them, or what each window draws of itself when the system does not allow that.
 async fn shot(to: PathBuf) -> bool {
     wait(400).await;
     let path = to.clone();
+    // Counted from the top left of the first screen, a little around the window.
+    let (at, top) = (
+        app().window.frame(),
+        NSScreen::screens(mtm())
+            .firstObject()
+            .map_or(0.0, |s| s.frame().size.height),
+    );
+    let part = format!(
+        "{},{},{},{}",
+        at.origin.x - 12.0,
+        top - at.origin.y - at.size.height - 12.0,
+        at.size.width + 24.0,
+        at.size.height + 24.0
+    );
     let taken = aside(move || {
         std::process::Command::new("/usr/sbin/screencapture")
-            .arg("-x")
+            .args(["-x", "-R", &part])
             .arg(&path)
             .status()
             .is_ok_and(|s| s.success())

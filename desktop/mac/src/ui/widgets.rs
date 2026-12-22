@@ -233,7 +233,14 @@ impl Layout for LabelBody {
             let words = self.field.stringValue();
             v.ns().setToolTip(cut.then_some(&*words));
         }
-        self.field.setFrame(frame(at));
+        // A field writes from its top, so what has more room than its words needs them moved to the middle.
+        let words = self.height(v, at.w).min(at.h);
+        self.field.setFrame(frame(area(
+            at.x,
+            at.y + ((at.h - words) / 2.0).round(),
+            at.w,
+            words,
+        )));
     }
 }
 impl Label {

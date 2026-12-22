@@ -72,6 +72,7 @@ fn header(chip: &str, class: &str, name: &str, sub: &str) -> View {
     } else {
         "heading"
     });
+    mark.set_centered(true);
     mark.set_valign(Align::Start);
     let words = col![2; kit::title(name).selectable(), kit::hint(sub)];
     words.set_hexpand(true);

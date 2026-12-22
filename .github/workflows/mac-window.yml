@@ -4,7 +4,7 @@ name: Mac window
 on:
   pull_request:
     branches: [main]
-    paths: ["desktop/mac/**", ".github/workflows/mac-window.yml"]
+    paths: ["desktop/mac/**", "desktop/core/**", "assets/i18n/**", ".github/workflows/mac-window.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
+        include:
+          - { os: macos-15-intel, label: macos-x86_64 }
+          - { os: macos-15, label: macos-arm64 }
     env:
       HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
       GH_TOKEN: ${{ github.token }}
@@ -44,7 +46,11 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: Build the engine
         run: cargo build --locked -p archmap-cli -p archmap-host
+      - name: Fetch and verify the pinned code reader
+        run: python3 packaging/unix/fetch_cbm.py --label ${{ matrix.label }} --dest "$RUNNER_TEMP/cbm"
       - name: Go through the window
+        env:
+          COEVON_CBM: ${{ runner.temp }}/cbm/codebase-memory-mcp
         run: desktop/mac/looks/run.sh "$RUNNER_TEMP/looks"
       - name: Keep the pictures
         if: always()

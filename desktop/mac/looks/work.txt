@@ -1,0 +1,37 @@
+# From a wish to a task: a feature unlocked, the trial looked over, its copy made, and the pages about who does what.
+pick @menu-strict
+wait 1500
+pick @menu-team
+wait 1500
+pick @nav-guide
+wait 5000
+click @guide-red
+wait 900
+click @guide-goal
+type 下单后给客户发一封邮件
+shot 01-unlocked
+click @guide-trial
+wait 4000
+shot 02-trial
+click @guide-confirm-copy
+wait 6000
+shot 03-task
+pick @nav-todo
+wait 700
+shot 04-todo
+pick @nav-team
+wait 2500
+shot 05-team
+pick @menu-roles
+wait 1500
+shot 06-roles
+press esc
+pick @menu-agents
+wait 1500
+shot 07-agents
+press esc
+pick @menu-activity
+wait 1500
+shot 08-activity
+press esc
+names

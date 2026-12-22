@@ -1,0 +1,16 @@
+# The words of other languages, one of them from right to left.
+pick العربية
+wait 1500
+shot 01-arabic
+press cmd+2
+wait 900
+shot 02-arabic-list
+pick @nav-guide
+wait 4000
+shot 03-arabic-guide
+pick Русский
+wait 1500
+shot 04-russian
+size 780 560
+wait 900
+shot 05-russian-narrow
