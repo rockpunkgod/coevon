@@ -26,6 +26,12 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
+      - name: How macOS names the process responsible for a helper
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p /tmp/cv && cc -o /tmp/cv/cvprog .github/macos-probe.c && cp /tmp/cv/cvprog /tmp/cv/cvhelper && cp /tmp/cv/cvprog /tmp/cv/main
+          cp /bin/dash /tmp/cv/cvsh && codesign -s - -f /tmp/cv/cvsh
+          /tmp/cv/main
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
