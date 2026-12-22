@@ -8,8 +8,9 @@
 //!
 //! The watcher recognizes the program's processes by something they cannot shake off. On Linux, orphans are handed to the
 //! nearest "child subreaper", which is the watcher. On macOS every process keeps the "responsible process" it was started
-//! under, but only for as long as that one lives. So a shell that is its own responsible process starts the program and
-//! then rests, stopped, until everything else is gone.
+//! under, but only for as long as that one lives, and only when that one is not part of macOS itself: what `/bin/sh`
+//! starts answers for itself. So Coevon's own executable, as its own responsible process, starts the program and then
+//! rests, stopped, until everything else is gone.
 use std::{
     io,
     process::{ChildStderr, ChildStdin, ChildStdout, Command, ExitStatus},
@@ -148,10 +149,12 @@ mod unix {
                 let mut raw = [0; 4];
                 match self.report.read(&mut raw) {
                     Ok(n) => {
-                        let raw = os::result(&raw[..n]).ok_or_else(|| {
-                            io::Error::other("the watcher ended without the program's result")
-                        })?;
-                        self.status = Some(ExitStatus::from_raw(raw));
+                        if n != raw.len() {
+                            return Err(io::Error::other(
+                                "the watcher ended without the program's result",
+                            ));
+                        }
+                        self.status = Some(ExitStatus::from_raw(c_int::from_ne_bytes(raw)));
                     }
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
                     Err(e) => return Err(e),
@@ -291,11 +294,6 @@ mod unix {
             }
         }
 
-        /// The program's result as the watcher wrote it.
-        pub(super) fn result(told: &[u8]) -> Option<c_int> {
-            Some(c_int::from_ne_bytes(told.try_into().ok()?))
-        }
-
         /// Orphans are the watcher's own children. Killing the direct children hands theirs to the watcher, so repeating
         /// this reaches everything.
         fn kill_children() {
@@ -348,13 +346,58 @@ mod unix {
         };
 
         const MAX_PIDS: usize = 32_768;
-        /// Where the shell writes the program's result.
+        /// Where the anchor writes the program's result.
         const RESULT_FD: c_int = 9;
-        /// Runs the program, writes how it ended, and rests. A trapped signal only waits here, and the program does not
-        /// inherit the trap. The shell's own remarks about a killed program are not part of the program's output.
-        const RUN: &std::ffi::CStr =
-            c"trap : HUP INT QUIT TERM; exec 8>&2 2>/dev/null; \"$@\" 2>&8 8>&- 9>&-; \
-            printf %s \"$?\" >&9; exec 0<&- 1>&- 8>&- 9>&-; while :; do kill -STOP $$; done";
+        /// The name under which this executable is the anchor and nothing else.
+        const ANCHOR: &std::ffi::CStr = c"coevon-anchor";
+
+        /// macOS calls this before `main`, in every program that contains Coevon's engine.
+        #[used]
+        #[link_section = "__DATA,__mod_init_func"]
+        static AT_START: extern "C" fn(c_int, *const *const c_char) = anchor;
+
+        /// Runs the program, writes how it ended, and rests. Returns at once in a process that is not the anchor.
+        extern "C" fn anchor(argc: c_int, argv: *const *const c_char) {
+            extern "C" fn wait_here(_: c_int) {}
+            const REFUSED: [c_int; 4] = [libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGTERM];
+            // SAFETY: the system passes `argc` strings and a null pointer after them. The process has a single thread, and
+            // the anchor uses nothing of the Rust runtime, which has not started.
+            unsafe {
+                if argc < 2 || libc::strcmp(*argv, ANCHOR.as_ptr()) != 0 {
+                    return;
+                }
+                // A handler, unlike an ignored signal, is not inherited by the program.
+                for signal in REFUSED {
+                    libc::signal(signal, wait_here as extern "C" fn(c_int) as usize);
+                }
+                let program = libc::fork();
+                if program == 0 {
+                    libc::close(RESULT_FD);
+                    libc::execvp(*argv.add(1), argv.add(1));
+                    libc::_exit(if *libc::__error() == libc::ENOENT {
+                        127
+                    } else {
+                        126
+                    });
+                }
+                // Holding the program's output open would hide its end.
+                for fd in 0..RESULT_FD {
+                    libc::close(fd);
+                }
+                let mut status = 126 << 8;
+                while program > 0
+                    && libc::waitpid(program, &mut status, 0) < 0
+                    && *libc::__error() == libc::EINTR
+                {}
+                let raw = status.to_ne_bytes();
+                libc::write(RESULT_FD, raw.as_ptr().cast(), raw.len());
+                libc::close(RESULT_FD);
+                loop {
+                    libc::kill(libc::getpid(), libc::SIGSTOP);
+                }
+            }
+        }
+
         type Disclaim = unsafe extern "C" fn(*mut libc::posix_spawnattr_t, c_int) -> c_int;
         type Responsible = unsafe extern "C" fn(pid_t) -> pid_t;
 
@@ -372,6 +415,8 @@ mod unix {
 
         /// The program's arguments and environment, made before the fork, because nothing may be allocated after it.
         pub(super) struct Launch {
+            /// This executable.
+            own: CString,
             _words: Vec<CString>,
             argv: Vec<*mut c_char>,
             envp: Vec<*mut c_char>,
@@ -396,7 +441,10 @@ mod unix {
             /// `Command` does not tell whether `env_clear` was called, so the program also gets Coevon's own variables.
             pub(super) fn prepare(command: &Command) -> io::Result<Self> {
                 let word = |s: &OsStr| CString::new(s.as_bytes()).map_err(io::Error::other);
-                let mut args = vec![c"/bin/sh".into(), c"-c".into(), RUN.into(), c"sh".into()];
+                // Names the function at the start, so that no linker leaves it out.
+                std::hint::black_box(&AT_START);
+                let own = word(std::env::current_exe()?.as_os_str())?;
+                let mut args = vec![ANCHOR.into()];
                 args.push(word(runnable(command)?.as_os_str())?);
                 for arg in command.get_args() {
                     args.push(word(arg)?);
@@ -429,6 +477,7 @@ mod unix {
                     )
                 };
                 Ok(Self {
+                    own,
                     _words: args,
                     argv,
                     envp,
@@ -440,7 +489,7 @@ mod unix {
             pub(super) fn adopt(&self) -> io::Result<()> {
                 Ok(())
             }
-            /// Becomes the shell that runs the program, as its own responsible process. Returns only when that fails.
+            /// Becomes the anchor that runs the program, as its own responsible process. Returns only when that fails.
             pub(super) fn enter(&self, tell: c_int) -> io::Result<()> {
                 // SAFETY: every pointer was prepared in `prepare` and outlives the call. This process keeps no descriptor
                 // of its own past this call, so the number for the result is free to take.
@@ -464,7 +513,7 @@ mod unix {
                     if failed == 0 {
                         failed = libc::posix_spawn(
                             ptr::null_mut(),
-                            c"/bin/sh".as_ptr(),
+                            self.own.as_ptr(),
                             ptr::null(),
                             &attr,
                             self.argv.as_ptr(),
@@ -478,29 +527,31 @@ mod unix {
             ///
             /// # Safety
             /// Only for a process that has just been forked.
-            pub(super) unsafe fn watch(&self, shell: pid_t, life: c_int, tell: c_int) -> ! {
+            pub(super) unsafe fn watch(&self, anchor: pid_t, life: c_int, tell: c_int) -> ! {
                 // SAFETY: system calls on this process's own descriptors and its one child.
                 unsafe {
                     let (mut resting, mut stopping, mut ticks) = (false, false, 0);
                     loop {
                         stopping |= told_to_stop(if stopping { -1 } else { life });
                         let mut status = 0;
-                        while libc::waitpid(shell, &mut status, libc::WNOHANG | libc::WUNTRACED) > 0
+                        while libc::waitpid(anchor, &mut status, libc::WNOHANG | libc::WUNTRACED)
+                            > 0
                         {
                             if libc::WIFSTOPPED(status) {
                                 resting = true;
                                 continue;
                             }
-                            // Something killed the shell, and with it the way to tell what belongs to the program.
+                            // Something killed the anchor, and with it the way to tell what belongs to the program.
                             if !resting {
-                                libc::write(tell, c"137".as_ptr().cast(), 3);
+                                let raw = libc::SIGKILL.to_ne_bytes();
+                                libc::write(tell, raw.as_ptr().cast(), raw.len());
                             }
-                            libc::kill(-shell, libc::SIGKILL);
+                            libc::kill(-anchor, libc::SIGKILL);
                             libc::_exit(LEFT_RUNNING);
                         }
-                        // A shell that rests starts nothing more, so an empty look is final.
-                        if resting && !self.left(shell, stopping) {
-                            libc::kill(shell, libc::SIGKILL);
+                        // An anchor that rests starts nothing more, so an empty look is final.
+                        if resting && !self.left(anchor, stopping) {
+                            libc::kill(anchor, libc::SIGKILL);
                             libc::_exit(0);
                         }
                         if stopping {
@@ -509,14 +560,14 @@ mod unix {
                                 libc::_exit(LEFT_RUNNING);
                             }
                             if !resting {
-                                libc::kill(shell, libc::SIGSTOP);
+                                libc::kill(anchor, libc::SIGSTOP);
                             }
                         }
                     }
                 }
             }
-            /// Whether anything besides the shell is still running, and kills it if asked.
-            fn left(&self, shell: pid_t, kill: bool) -> bool {
+            /// Whether anything besides the anchor is still running, and kills it if asked.
+            fn left(&self, anchor: pid_t, kill: bool) -> bool {
                 // SAFETY: `pids` has room for MAX_PIDS numbers and only this process uses its copy. Each look at a process
                 // fills a local value.
                 unsafe {
@@ -529,7 +580,7 @@ mod unix {
                     let mut left = false;
                     for i in 0..count as usize {
                         let pid = *pids.add(i);
-                        if pid <= 1 || pid == shell || (self.responsible)(pid) != shell {
+                        if pid <= 1 || pid == anchor || (self.responsible)(pid) != anchor {
                             continue;
                         }
                         // One that has ended but that nobody has asked about yet is still listed.
@@ -555,17 +606,7 @@ mod unix {
             }
         }
 
-        /// The program's result as the shell wrote it: 128 and the number of the signal that ended it, or its exit code.
-        pub(super) fn result(told: &[u8]) -> Option<c_int> {
-            let code: c_int = std::str::from_utf8(told).ok()?.parse().ok()?;
-            Some(if (129..=128 + 31).contains(&code) {
-                code - 128
-            } else {
-                code << 8
-            })
-        }
-
-        /// The file that will run. The shell could only say later, and less clearly, that there is none.
+        /// The file that will run. The anchor could only say later, and less clearly, that there is none.
         fn runnable(command: &Command) -> io::Result<PathBuf> {
             let program = Path::new(command.get_program());
             let dir = command.get_current_dir().unwrap_or(Path::new("."));
