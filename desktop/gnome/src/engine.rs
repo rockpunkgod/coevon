@@ -1,7 +1,7 @@
 //! The map engine's command line (`coevon`): reads maps and makes the edits a person approves.
 
 use crate::json::Take;
-use crate::model::activity::{self, ActivityEvent, MapDifference, ProposalItem, TaskActivity};
+use crate::model::activity::{self, ActivityEvent, ProposalItem};
 use crate::model::guide::{Guide, GuideDoc};
 use crate::model::map::{Basket, MapData, MapDoc};
 use crate::model::same_path;
@@ -108,13 +108,6 @@ pub async fn add_module(map: &str, m: &NewModule) -> Result<(), String> {
     run(map, &args, None).await.map(|_| ())
 }
 
-pub async fn preview(map: &MapData, ids: &[String], approvals: &[String]) -> Result<Value, String> {
-    let mut args = args!["--repo", map.repo(), "preview"];
-    args.extend(ids.iter().cloned());
-    args.extend(approvals.iter().map(|a| format!("--approval={a}")));
-    query(&map.path, &args).await
-}
-
 fn same_map(opened: &MapData, map: &str) -> bool {
     same_path(&opened.path, map) || same_path(&opened.doc.map, map)
 }
@@ -125,15 +118,6 @@ pub async fn edit(opened: &MapData, map: &str, action: &str, data: Value) -> Res
         return Err(tr!("engine-map-switched"));
     }
     run(map, &args!["--repo", opened.repo(), action, "--expected", opened.doc.revision.as_str(), "--data", data.to_string()], None).await
-}
-
-pub async fn difference(map: &str, repo: &str, base: &str) -> Result<MapDifference, String> {
-    query(map, &args!["--repo", repo, "map-diff", "--since", base]).await.map(MapDifference::take)
-}
-pub async fn classify(task: &TaskActivity, opened: &MapData, code: &str, step: Option<&str>) -> Result<MapDifference, String> {
-    let action = if step.is_none() { "exclude-function" } else { "include-function" };
-    edit(opened, &task.map, action, json!({ "step": step, "code": code })).await?;
-    difference(&task.map, &task.repo, &task.base).await
 }
 
 pub async fn answer(opened: &MapData, question: &ActivityEvent, answer: &str) -> Result<Value, String> {

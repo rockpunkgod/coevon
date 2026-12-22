@@ -5,7 +5,7 @@ use super::keyed::{Keyed, item};
 use super::kit::{self, LabelExt, go, working};
 use crate::app::app;
 use crate::json::Take;
-use crate::model::activity::{self, ActivityEvent, MapDifference, ProposalItem, StepJudgment, TaskActivity, strings, text};
+use crate::model::activity::{self, ActivityEvent, ProposalItem, StepJudgment, TaskActivity, strings, text};
 use crate::model::host_types::task_name;
 use crate::model::map::{Basket, MapData};
 use crate::tr::{data, joined};
@@ -666,8 +666,6 @@ pub fn checks(all: &[StepJudgment], title: Option<&str>) -> gtk::Widget {
     col![8; title.map(kit::strong), summary, rows].upcast()
 }
 
-// ---------------------------------------------------------------- how a task changed the map
-
 pub fn anchor_status(status: &str) -> String {
     match status {
         "changed" => tr!("panels-content-changed"),
@@ -679,121 +677,4 @@ pub fn anchor_status(status: &str) -> String {
         "out_of_scope" => tr!("panels-out-scope"),
         other => other.into(),
     }
-}
-struct Difference {
-    task: TaskActivity,
-    body: gtk::Box,
-    note: gtk::Label,
-    busy: Cell<bool>,
-}
-impl Difference {
-    async fn read(self: Rc<Self>) -> bool {
-        self.work(tr!("panels-checking-task-worktree"), String::new(), "panels-couldn-t-read-map", |t| Box::pin(async move {
-            let map = engine::load(&t.map, Some(&t.repo)).await?;
-            Ok((map, engine::difference(&t.map, &t.repo, &t.base).await?))
-        })).await
-    }
-    async fn classify(self: Rc<Self>, code: String, step: Option<String>) -> bool {
-        let (before, after) = match &step {
-            None => (tr!("panels-marking-as-not-part", code = code.as_str()), tr!("panels-marked-as-not-part", code = code.as_str())),
-            Some(s) => (tr!("panels-adding", code = code.as_str(), step = s.as_str()), tr!("panels-added-s-in-task", step = s.as_str(), code = code.as_str())),
-        };
-        self.work(before, after, "panels-not-written-task-s", move |t| Box::pin(async move {
-            let map = engine::load(&t.map, Some(&t.repo)).await?;
-            let now = engine::classify(&t, &map, &code, step.as_deref()).await?;
-            Ok((map, now))
-        })).await
-    }
-    async fn work(
-        self: &Rc<Self>, before: String, after: String, failed: &str,
-        act: impl FnOnce(TaskActivity) -> Pin<Box<dyn Future<Output = Result<(MapData, MapDifference), String>>>>,
-    ) -> bool {
-        if self.busy.replace(true) {
-            return false;
-        }
-        self.body.set_sensitive(false);
-        say(&self.note, &before, false);
-        let done = act(self.task.clone()).await;
-        self.busy.set(false);
-        self.body.set_sensitive(true);
-        match done {
-            Ok((map, now)) => {
-                self.show(&map, &now);
-                say(&self.note, &after, false);
-                true
-            }
-            Err(e) => {
-                say(&self.note, &(tr!(failed) + &e), true);
-                false
-            }
-        }
-    }
-    fn show(self: &Rc<Self>, map: &MapData, diff: &MapDifference) {
-        kit::clear(&self.body);
-        let add = |w: gtk::Label| self.body.append(&w.selectable());
-        add(kit::hint(&if diff.anchors.is_empty() { tr!("panels-code-locations-all-still") } else {
-            tr!("panels-changed-code-locations", count = diff.anchors.len())
-        }));
-        for a in &diff.anchors {
-            let flags = joined(a.flags.iter().filter_map(|f| Some(tr!(match f.as_str() {
-                "body_changed" => "panels-implementation-changed",
-                "signature_changed" => "panels-signature-changed",
-                "relations_changed" => "panels-calls-changed",
-                "moved" => "panels-moved-2",
-                _ => return None,
-            }))));
-            let why: Vec<&str> = [flags.as_str(), &a.reason].into_iter().filter(|s| !s.trim().is_empty()).collect();
-            let anchor = a.anchor_id.as_deref().filter(|i| !i.is_empty()).map(|i| format!(" · {i}")).unwrap_or_default();
-            let said = tr!("panels-text-4", ownerId = a.owner_id.as_str(), anchorId = anchor, anchorStatus = anchor_status(&a.status));
-            let why = if why.is_empty() { String::new() } else { format!(" · {}", why.join(&tr!("assembly-warning-sep"))) };
-            add(kit::tone("warn", &(said + &why)));
-        }
-        if !diff.touched.is_empty() {
-            add(kit::hint(&(tr!("panels-steps-modules-changed") + &joined(&diff.touched))));
-        }
-        if !diff.out_of_scope.is_empty() {
-            add(kit::tone("danger", &tr!("panels-out-scope-these-files", join = joined(&diff.out_of_scope))));
-        }
-        add(kit::hint(&if diff.new_functions.is_empty() { tr!("panels-no-new-functions-off") } else {
-            tr!("panels-new-functions-off-map", count = diff.new_functions.len())
-        }));
-        let stages: Rc<Vec<(String, Vec<(String, String)>)>> = Rc::new(map.stages().iter().filter(|s| !s.nodes.is_empty())
-            .map(|s| (format!("{} {}", s.id, s.name), s.nodes.iter().map(|n| (n.id.clone(), n.title.clone())).collect())).collect());
-        for code in &diff.new_functions {
-            let (own, code2, steps) = (self.clone(), code.clone(), stages.clone());
-            let into = kit::menu_button("", &tr!("panels-into-step"), move || {
-                steps.iter().map(|(stage, nodes)| kit::Entry::More {
-                    text: stage.clone(),
-                    items: nodes.iter().map(|(id, title)| {
-                        let (own, code, id) = (own.clone(), code2.clone(), id.clone());
-                        kit::item("", format!("{id} {title}"), move || {
-                            let work = own.clone().classify(code.clone(), Some(id.clone()));
-                            go(async move {
-                                work.await;
-                            });
-                        })
-                    }).collect(),
-                }).collect()
-            });
-            into.set_sensitive(!stages.is_empty());
-            kit::tip(&into, &tr!("panels-write-function-into-chosen"));
-            let (own, code2) = (self.clone(), code.clone());
-            let outside = kit::ghost_slow("", &tr!("panels-not-part-flow"), move || own.clone().classify(code2.clone(), None));
-            kit::tip(&outside, &tr!("panels-mark-as-not-part"));
-            kit::Kid::put(col![4; kit::mono(code), row![8; into, outside]], &self.body);
-        }
-    }
-}
-pub fn map_difference(task: &TaskActivity) -> gtk::Widget {
-    let own = Rc::new(Difference { task: task.clone(), body: col![8], note: note(), busy: Cell::new(false) });
-    let again = {
-        let own = own.clone();
-        kit::ghost_slow("view-refresh-symbolic", &tr!("panels-check-again"), move || own.clone().read())
-    };
-    kit::tip(&again, &tr!("panels-work-out-again-from"));
-    let panel = col![8; kit::split(&kit::strong(&tr!("panels-map-changes")), &again), kit::hint(&tr!("panels-task-s-map-compared")), &own.body, &own.note];
-    go(async move {
-        own.read().await;
-    });
-    panel.upcast()
 }

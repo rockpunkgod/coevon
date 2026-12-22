@@ -20,7 +20,6 @@ pub fn item(key: impl Into<String>, version: impl Into<String>, build: impl FnOn
 pub struct Keyed {
     pub root: gtk::Box,
     rows: RefCell<HashMap<String, (String, gtk::Widget)>>,
-    lights: Option<fn(&str) -> bool>,
 }
 
 impl Keyed {
@@ -28,12 +27,7 @@ impl Keyed {
         Self::with(gtk::Box::new(gtk::Orientation::Vertical, spacing))
     }
     pub fn with(root: gtk::Box) -> Self {
-        Keyed { root, rows: Default::default(), lights: None }
-    }
-    /// Rows whose change is worth a glance are lit for a moment.
-    pub fn lit(mut self, when: fn(&str) -> bool) -> Self {
-        self.lights = Some(when);
-        self
+        Keyed { root, rows: Default::default() }
     }
     pub fn show(&self, items: Vec<Item>) {
         let mut rows = self.rows.borrow_mut();
@@ -52,9 +46,6 @@ impl Keyed {
                 let new = (i.build)();
                 if let Some((_, old)) = rows.insert(i.key.clone(), (i.version, new.clone())) {
                     self.root.remove(&old);
-                    if self.lights.is_some_and(|f| f(&i.key)) {
-                        light(&new);
-                    }
                 }
                 new
             });
@@ -69,9 +60,6 @@ impl Keyed {
     pub fn clear(&self) {
         self.rows.borrow_mut().clear();
         kit::clear(&self.root);
-    }
-    pub fn get(&self, key: &str) -> Option<gtk::Widget> {
-        self.rows.borrow().get(key).map(|r| r.1.clone())
     }
 }
 

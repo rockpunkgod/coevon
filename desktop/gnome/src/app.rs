@@ -767,6 +767,9 @@ impl App {
         }
         let before = self.view.replace(key);
         self.state.borrow_mut().view = key.into();
+        if before != key {
+            crate::tips::close();
+        }
         if (before == "guide") != (key == "guide") {
             self.search_again();
             self.recompute();

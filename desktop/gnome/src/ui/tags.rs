@@ -56,7 +56,6 @@ pub struct Tags {
     shown: RefCell<HashSet<String>>,
     subject: RefCell<String>,
     filling: Cell<bool>,
-    opened: RefCell<Option<Rc<dyn Fn(&str)>>>,
 }
 
 impl Tags {
@@ -67,11 +66,8 @@ impl Tags {
         Rc::new(Tags {
             root, bar, sections: Keyed::with(list), tags: Default::default(), buttons: Default::default(), current: Default::default(),
             pinned: RefCell::new(pinned.iter().map(|p| (*p).to_owned()).collect()), shown: Default::default(), subject: Default::default(),
-            filling: Cell::new(false), opened: Default::default(),
+            filling: Cell::new(false),
         })
-    }
-    pub fn on_open(&self, act: impl Fn(&str) + 'static) {
-        *self.opened.borrow_mut() = Some(Rc::new(act));
     }
     pub fn show(self: &Rc<Self>, subject: &str, tags: Vec<Tag>, first: Option<&str>) {
         if *self.subject.borrow() != subject {
@@ -96,11 +92,6 @@ impl Tags {
     fn is_open(&self, id: &str) -> bool {
         self.current.borrow().as_deref() == Some(id) || self.pinned.borrow().contains(id)
     }
-    pub fn open(self: &Rc<Self>, id: &str) {
-        if self.tags.borrow().iter().any(|t| t.id == id) && !self.is_open(id) {
-            self.press(id);
-        }
-    }
     pub fn toggle(self: &Rc<Self>, index: usize) -> bool {
         let Some(id) = self.tags.borrow().get(index).map(|t| t.id) else { return false };
         self.press(id);
@@ -111,10 +102,6 @@ impl Tags {
         self.pinned.borrow_mut().remove(id);
         *self.current.borrow_mut() = opening.then(|| id.into());
         self.draw();
-        let act = self.opened.borrow().clone().filter(|_| opening);
-        if let Some(act) = act {
-            act(id);
-        }
     }
     fn pin(self: &Rc<Self>, id: &str) {
         let was = self.pinned.borrow_mut().remove(id);

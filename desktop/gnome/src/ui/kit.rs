@@ -335,7 +335,6 @@ buttons! {
     primary primary_slow "suggested-action";
     secondary secondary_slow "";
     ghost ghost_slow "flat";
-    danger danger_slow "destructive-action";
 }
 pub fn icon_button(icon_name: &str, words: &str, act: impl Fn() + 'static) -> gtk::Button {
     let b = gtk::Button::from_icon_name(icon_name);
@@ -750,7 +749,6 @@ pub enum Entry {
     Item { icon: &'static str, text: String, tip: String, on: bool, act: Rc<dyn Fn()> },
     /// The keys that do the same, shown at the end of the line above.
     Keys(&'static str),
-    Heading(String),
     Line,
     More { text: String, items: Vec<Entry> },
 }
@@ -834,11 +832,6 @@ pub fn menu_list(entries: Vec<Entry>, close: &gtk::Popover) -> gtk::Box {
                     line.append(&hint(keys));
                 }
             }
-            Entry::Heading(words) => {
-                let h = hint(&words);
-                margins(&h, 8, 12, 4);
-                b.append(&h);
-            }
             Entry::Line => b.append(&separator()),
             Entry::More { text: words, items } => {
                 let e = gtk::Expander::new(Some(&words));
@@ -850,23 +843,6 @@ pub fn menu_list(entries: Vec<Entry>, close: &gtk::Popover) -> gtk::Box {
     }
     b
 }
-/// A button that opens a menu, filled when it opens.
-pub fn menu_button(icon_name: &str, words: &str, entries: impl Fn() -> Vec<Entry> + 'static) -> gtk::Button {
-    let b = made("flat", icon_name, words);
-    let content = b.child();
-    if icon_name.is_empty() {
-        let l = gtk::Label::new(Some(words));
-        b.set_child(Some(&row![4; l, icon("pan-down-symbolic")]));
-    } else if let Some(c) = content {
-        b.set_child(None::<&gtk::Widget>);
-        b.set_child(Some(&row![4; c, icon("pan-down-symbolic")]));
-    }
-    b.connect_clicked(move |b| {
-        menu(b, None, entries());
-    });
-    b
-}
-
 // ---------------------------------------------------------------- names
 
 pub fn since(started: i64) -> String {

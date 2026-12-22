@@ -30,7 +30,6 @@ impl Row {
     }
 }
 
-type Opened = Rc<dyn Fn(&str)>;
 
 pub struct Sections {
     pub root: gtk::Box,
@@ -41,7 +40,6 @@ pub struct Sections {
     first: &'static [&'static str],
     items: RefCell<Vec<Tag>>,
     subject: RefCell<Option<String>>,
-    opened: RefCell<Option<Opened>>,
 }
 
 impl Sections {
@@ -49,11 +47,8 @@ impl Sections {
     pub fn new(first: &'static [&'static str]) -> Rc<Self> {
         Rc::new(Sections {
             root: col![6], rows: Default::default(), headings: Default::default(), open: Default::default(), shown: Default::default(), first,
-            items: Default::default(), subject: Default::default(), opened: Default::default(),
+            items: Default::default(), subject: Default::default(),
         })
-    }
-    pub fn on_open(&self, act: impl Fn(&str) + 'static) {
-        *self.opened.borrow_mut() = Some(Rc::new(act));
     }
     pub fn show(self: &Rc<Self>, subject: &str, next: Vec<Tag>, first: Option<&'static str>, collapsed: bool) {
         let fresh = self.subject.borrow().as_deref() != Some(subject);
@@ -87,7 +82,6 @@ impl Sections {
         let new = self.open.borrow_mut().insert(id);
         if new {
             self.draw(true);
-            self.tell(id);
         }
         let row = self.rows.borrow().get(id).cloned();
         if let Some(r) = row {
@@ -104,25 +98,14 @@ impl Sections {
         self.items.borrow_mut().clear();
         self.draw(false);
     }
-    fn tell(&self, id: &str) {
-        let act = self.opened.borrow().clone();
-        if let Some(act) = act {
-            act(id);
-        }
-    }
     fn press(self: &Rc<Self>, id: &'static str) {
-        let opening = {
+        {
             let mut open = self.open.borrow_mut();
-            let new = open.insert(id);
-            if !new {
+            if !open.insert(id) {
                 open.remove(id);
             }
-            new
-        };
-        self.draw(true);
-        if opening {
-            self.tell(id);
         }
+        self.draw(true);
     }
 
     fn row(self: &Rc<Self>, id: &'static str) -> Rc<Row> {

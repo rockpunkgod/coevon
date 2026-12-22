@@ -92,6 +92,8 @@ fn main() -> glib::ExitCode {
     let gtk_app = adw::Application::new(Some(ID), flags);
     gtk_app.connect_startup(|a| {
         let Some(display) = gdk::Display::default() else { return };
+        // Words that can be copied are not picked out just because they are the first thing in a dialog.
+        gtk::Settings::for_display(&display).set_gtk_label_select_on_focus(false);
         icons(&display);
         let named = gtk::CssProvider::new();
         named.load_from_string(&colours());
