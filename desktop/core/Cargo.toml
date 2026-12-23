@@ -2,7 +2,7 @@
 name = "coevon-view"
 version = "1.3.0"
 edition = "2024"
-license = "MIT"
+license = "Apache-2.0"
 publish = false
 description = "What Coevon's window for Linux knows and no toolkit decides: the map as it reads it, the words, and how the graph is drawn"
 
