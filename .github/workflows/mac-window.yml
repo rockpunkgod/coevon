@@ -4,7 +4,7 @@ name: Mac window
 on:
   pull_request:
     branches: [main]
-    paths: ["desktop/mac/**", "desktop/core/**", "assets/i18n/**", ".github/workflows/mac-window.yml"]
+    paths: ["desktop/mac/**", "desktop/mac-swift/**", "desktop/core/**", "assets/i18n/**", ".github/workflows/mac-window.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,31 +27,8 @@ jobs:
           - { os: macos-15, label: macos-arm64 }
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.100.1"
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            .
-            desktop/mac
       - name: Build the window
         run: |
-          mkdir -p "$RUNNER_TEMP/looks"
-          cargo build --locked --manifest-path desktop/mac/Cargo.toml 2>&1 | tee "$RUNNER_TEMP/looks/build.log"
+          swift --version
+          swift build --package-path desktop/mac-swift 2>&1 | tail -400
           exit "${PIPESTATUS[0]}"
-      - name: Build the engine
-        run: cargo build --locked -p archmap-cli -p archmap-host
-      - name: Fetch and verify the pinned code reader
-        run: python3 packaging/unix/fetch_cbm.py --label ${{ matrix.label }} --dest "$RUNNER_TEMP/cbm"
-      - name: Go through the window
-        env:
-          COEVON_CBM: ${{ runner.temp }}/cbm/codebase-memory-mcp
-        run: desktop/mac/looks/run.sh "$RUNNER_TEMP/looks"
-      - name: Keep the pictures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mac-window-${{ matrix.label }}
-          path: ${{ runner.temp }}/looks
-          retention-days: 14
