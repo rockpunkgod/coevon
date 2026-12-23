@@ -164,12 +164,16 @@ import CoevonCore
         }
         return nil
     }
-    /// Something that can be used and has stopped moving: a person does not click on a page that is still being laid out.
+    /// Something that can be used, has stopped moving and is not covered: a person does not click on a page that is still being
+    /// laid out, nor through a message that lies over it.
     private static func settled(_ words: String) async -> Named? {
         var last: CGPoint?
         for _ in 0..<patience {
             guard let f = await findSoon(words, { $0.isUsable }) else { return nil }
-            if f.at == last { return f }
+            let hit = f.window.contentView?.superview?.hitTest(f.at)
+            let isCovered = hit.map { !$0.isDescendant(of: f.view) && !f.view.isDescendant(of: $0) } ?? false
+            if f.at == last, !(isStrict && isCovered) { return f }
+            if f.at == last, let hit { print("     covered by", hit.accessibilityLabel() ?? "\(type(of: hit))") }
             last = f.at
             await wait(200)
         }
@@ -237,7 +241,10 @@ import CoevonCore
             // AppKit's own buttons follow the real pointer while it is down, which stays where it was.
             var hit = w.contentView?.superview?.hitTest(at)
             while let v = hit {
-                if let b = v as? NSButton { return b.performClick(nil) }
+                if let b = v as? NSButton {
+                    print("     pressed", b.accessibilityLabel() ?? b.title, b.isEnabled ? "" : "(can't be used)")
+                    return b.performClick(nil)
+                }
                 hit = v.superview
             }
         }
