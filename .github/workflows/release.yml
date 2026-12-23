@@ -9,7 +9,7 @@ on:
       - "Cargo.lock"
       - "packaging/**"
       - "crates/archmap-install/**"
-      - "desktop/mac/Cargo.*"
+      - "desktop/mac/Package.swift"
       - "desktop/gnome/Cargo.*"
   push:
     tags: ["v*"]

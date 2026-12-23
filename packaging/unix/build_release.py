@@ -119,8 +119,8 @@ def check_linux_window(binary, label):
     return found
 
 
-def make_app(built, app, release, label):
-    """Coevon.app around the compiled window, signed ad hoc: Apple silicon needs a signature, and there is no Apple account."""
+def make_app(built, app, release, label, source):
+    """Coevon.app around the compiled window and the words it says, signed ad hoc: Apple silicon needs a signature, and there is no Apple account."""
     contents = app / "Contents"
     (contents / "MacOS").mkdir(parents=True)
     (contents / "Resources").mkdir()
@@ -128,6 +128,11 @@ def make_app(built, app, release, label):
     shutil.copyfile(built, binary)
     binary.chmod(0o755)
     shutil.copyfile(HERE / "desktop/Coevon.icns", contents / "Resources" / "Coevon.icns")
+    # The window reads its words and the sample as it runs.
+    for folder, kind, name in (("assets/i18n", "*.ftl", "i18n"), ("desktop/core/sample", "*.json", "sample")):
+        (contents / "Resources" / name).mkdir()
+        for file in sorted((source / folder).glob(kind)):
+            shutil.copyfile(file, contents / "Resources" / name / file.name)
     for language in ("ar", "en", "es", "fr", "ru", "zh-Hans"):
         (contents / "Resources" / f"{language}.lproj").mkdir()
         # The system's own panels follow the languages a program says it has.
@@ -211,13 +216,20 @@ def main():
          "--target-dir", target_dir, "-p", "archmap-cli", "-p", "archmap-host"], env=settings, cwd=source)
     built = target_dir / target / "release"
     mac = target.endswith("-apple-darwin")
-    window_target = target if mac else target.replace("-musl", "-gnu")
-    window_manifest = source / ("desktop/mac" if mac else "desktop/gnome") / "Cargo.toml"
-    window_settings = settings | ({"MACOSX_DEPLOYMENT_TARGET": WINDOW_MACOS_MINIMUM} if mac else {})
-    run(["cargo", "fetch", "--locked", "--manifest-path", window_manifest], env=window_settings, cwd=source)
-    run(["cargo", "build", "--locked", "--offline", "--release", "--manifest-path", window_manifest, "--target", window_target,
-         "--target-dir", target_dir / "window"], env=window_settings, cwd=source)
-    window_built = target_dir / "window" / window_target / "release" / "coevon-desktop"
+    if mac:
+        # Package.swift names the oldest macOS the window runs on.
+        window_settings = {k: v for k, v in settings.items() if k != "MACOSX_DEPLOYMENT_TARGET"}
+        swift = ["swift", "build", "--configuration", "release", "--product", "coevon-desktop", "--package-path", source / "desktop/mac",
+                 "--scratch-path", target_dir / "window"]
+        run(swift, env=window_settings, cwd=source)
+        window_built = target_dir / "window" / "release" / "coevon-desktop"
+    else:
+        window_target = target.replace("-musl", "-gnu")
+        window_manifest = source / "desktop/gnome/Cargo.toml"
+        run(["cargo", "fetch", "--locked", "--manifest-path", window_manifest], env=settings, cwd=source)
+        run(["cargo", "build", "--locked", "--offline", "--release", "--manifest-path", window_manifest, "--target", window_target,
+             "--target-dir", target_dir / "window"], env=settings, cwd=source)
+        window_built = target_dir / "window" / window_target / "release" / "coevon-desktop"
 
     args.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".coevon-build-", dir=args.out) as tmp:
@@ -230,7 +242,7 @@ def main():
         host_linkage = check_coevon(host, args.label)
         if mac:
             window = Path(tmp) / "Coevon.app"
-            window_linkage = make_app(window_built, window, args.release, args.label)
+            window_linkage = make_app(window_built, window, args.release, args.label, source)
         else:
             window = window_built
             window_linkage = check_linux_window(window, args.label)
@@ -259,6 +271,7 @@ def main():
         }
         if target.endswith("-apple-darwin"):
             record["macos_deployment_target"] = MACOS_MINIMUM
+            record["swift"] = output(["swift", "--version"]).strip()
     (args.out / f"Coevon-{args.release}-{args.label}.build.json").write_text(json.dumps(record, indent=2) + "\n", "utf8")
     print(packaged.strip())
 

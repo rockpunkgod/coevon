@@ -9,4 +9,4 @@ __pycache__/
 /target/
 desktop/core/target/
 desktop/gnome/target/
-desktop/mac/target/
+.build/

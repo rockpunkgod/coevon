@@ -6,7 +6,7 @@ root=$(cd "$here/../../.." && pwd)
 out=$1
 shift
 mkdir -p "$out"
-export PYTHONUTF8=1 ARCHMAP_CLI="$root/target/debug/coevon" ARCHMAP_HOST="$root/target/debug/coevon-host" ARCHMAP_NOTIFY=0 ARCHMAP_TIPS=0
+export PYTHONUTF8=1 ARCHMAP_WORDS="$root/assets/i18n" ARCHMAP_SAMPLE="$root/desktop/core/sample" ARCHMAP_CLI="$root/target/debug/coevon" ARCHMAP_HOST="$root/target/debug/coevon-host" ARCHMAP_NOTIFY=0 ARCHMAP_TIPS=0
 wrong=0
 [ $# -gt 0 ] || set -- $(cd "$here" && ls ./*.txt | sed 's/^..//; s/.txt$//')
 for name in "$@"; do
@@ -20,7 +20,7 @@ for name in "$@"; do
   [ -z "$LOOKS_SCENE" ] || ARCHMAP_HOST="$here/scenes.py"
   mkdir -p "$own/activity" "$own/state/window" "$own/out"
   echo "{\"language\":\"${language:-zh-CN}\"}" >"$own/state/window/window.json"
-  "$root/desktop/mac/target/debug/coevon-desktop" --map "$own/shop/docs/arch-map.json" >"$out/$name.log" 2>&1 &
+  "$root/desktop/mac/.build/debug/coevon-desktop" --map "$own/shop/docs/arch-map.json" >"$out/$name.log" 2>&1 &
   id=$!
   # A window that hangs is ended after a while.
   (sleep "${LIMIT:-240}"; kill -9 $id 2>/dev/null) &

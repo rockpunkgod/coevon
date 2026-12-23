@@ -1,6 +1,6 @@
 # Words the Windows window has that the ones for Linux and macOS do not say, by the reason. parity.rs keeps this list true.
 
-# Made from parts in Rust, `effort-` with the level after it.
+# Made from parts there, `effort-` with the level after it.
 effort-high effort-low effort-max effort-medium effort-minimal effort-xhigh
 
 # A second name for the same thing: a page's own title where the title bar has it, or the name read out for a control that
@@ -17,6 +17,7 @@ todo-title
 activity-can-t-read-task activity-reading-map-proposal app-something-went-wrong-in collab-issue-invalid
 drill-lines-are-calls-worked drillin-file-can-t-be engine-unknown-map-edit entry-another-dialog-still-open
 entry-not-made-reason-in entry-something-unexpected-happened-didn host-background-service-disconnected-so mapdata-map-empty
+engine-map-data-can-t
 
 # In the Windows sources and never shown there: RunPanels.MapDiff, RunOverlay.PhaseText and the plain title of RunPanels.Checks.
 panels-added-s-in-task panels-adding panels-calls-changed panels-changed-code-locations panels-checking-task-worktree

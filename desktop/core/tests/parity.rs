@@ -41,11 +41,9 @@ fn windows() -> String {
     source(&["win"], &[".cs", ".xaml"])
 }
 fn others() -> [(&'static str, String); 2] {
-    let of = |own| source(&["desktop/core/src", own], &[".rs"]);
-    [
-        ("Linux", of("desktop/gnome/src")),
-        ("macOS", of("desktop/mac/src")),
-    ]
+    let linux = source(&["desktop/core/src", "desktop/gnome/src"], &[".rs"]);
+    let mac = source(&["desktop/mac/Sources"], &[".swift"]);
+    [("Linux", linux), ("macOS", mac)]
 }
 
 #[test]

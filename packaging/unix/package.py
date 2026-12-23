@@ -129,14 +129,12 @@ def main():
         if args.label.startswith("macos-"):
             shutil.copytree(args.window, stage / "Coevon.app")
             executables.add("Coevon.app/Contents/MacOS/coevon-desktop")
-            window = (source / "desktop/mac/Cargo.toml", "coevon-mac", args.target)
         else:
             shutil.copyfile(args.window, stage / "coevon-desktop")
             executables.add("coevon-desktop")
             (stage / "desktop").mkdir()
             for name in ("io.github.rockpunkgod.Coevon.desktop", "io.github.rockpunkgod.Coevon.png"):
                 shutil.copyfile(source / "packaging/unix/desktop" / name, stage / "desktop" / name)
-            window = (source / "desktop/gnome/Cargo.toml", "coevon-gnome", args.target.replace("-musl", "-gnu"))
         for name in [reader["binary"], *table["notices"]]:
             shutil.copyfile(args.cbm_dir / name, tool / name)
         for name in ("LICENSE", "NOTICE"):
@@ -146,7 +144,10 @@ def main():
         licenses = windows_package().licenses
         dependencies = licenses([(source / "Cargo.toml", "archmap-cli"), (source / "Cargo.toml", "archmap-host")],
                                 stage / "third-party", platform=args.target)
-        dependencies += licenses([window[:2]], stage / "third-party/window", platform=window[2])
+        # The Mac's window is Swift and uses nothing but the system.
+        if args.label.startswith("linux-"):
+            dependencies += licenses([(source / "desktop/gnome/Cargo.toml", "coevon-gnome")], stage / "third-party/window",
+                                     platform=args.target.replace("-musl", "-gnu"))
         files = sorted(f.relative_to(stage).as_posix() for f in stage.rglob("*") if f.is_file())
         sums = "".join(f"{sha(stage / rel)}  {rel}\n" for rel in files)
         (stage / "SHA256SUMS").write_text(sums, "ascii", newline="\n")
