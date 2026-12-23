@@ -162,7 +162,8 @@ final class TraceTests: XCTestCase {
             Activity.evidence(d, module: x).forEach { out("evidence", $0.event.id) }
             Activity.decisions(d, step: x).forEach { out("decision", "\($0.question) \($0.at)") }
         }
-        let s = SignalOverlay(SignalReport(x["signals"])), targets = [Int](x["targets"])
+        var s = SignalOverlay(SignalReport(x["signals"]))
+        let targets = [Int](x["targets"])
         for step in 0..<3 {
             if step == 1 { s.attach(ProbeRun(x["probe"]), targets: targets) }
             if step == 2 { s.attach(BoundaryRun(x["boundary"]), targets: targets) }

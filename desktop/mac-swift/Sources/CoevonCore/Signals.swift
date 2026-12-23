@@ -116,12 +116,14 @@ extension BoundaryCase {
 
 /// Coevon's own reading of the code behind the map: risks, call and exception paths, recorded values and boundary cases. It
 /// belongs to one map revision and is never written to disk.
-public final class SignalOverlay {
+public struct SignalOverlay {
     public struct Link {
         public let from: String
         public let to: String
         public let kind: String
     }
+    /// Another one whenever something is added to it.
+    public private(set) var serial = UUID()
     public let report: SignalReport
     private var at: [Int: Int] = [:]
     public private(set) var steps: [String: [Int]] = [:]
@@ -149,13 +151,15 @@ public final class SignalOverlay {
     }
     public func node(_ id: Int) -> SignalNode? { at[id].map { report.nodes[$0] } }
     public func nodes(of step: String) -> [SignalNode] { (steps[step] ?? []).compactMap(node) }
-    public func attach(_ run: ProbeRun, targets: [Int]) {
+    public mutating func attach(_ run: ProbeRun, targets: [Int]) {
+        serial = UUID()
         values = [:]
         missed = Set(run.missing.filter(targets.indices.contains).map { targets[$0] })
         for s in run.samples where targets.indices.contains(s.target) { values[targets[s.target], default: []].append(s) }
         self.run = run
     }
-    public func attach(_ run: BoundaryRun, targets: [Int]) {
+    public mutating func attach(_ run: BoundaryRun, targets: [Int]) {
+        serial = UUID()
         checks = [:]
         boundaryFocus = nil
         skipped = Set(run.skipped.filter(targets.indices.contains).map { targets[$0] })

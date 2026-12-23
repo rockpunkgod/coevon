@@ -27,6 +27,10 @@ public struct Ordered<Value> {
     public var count: Int { keys.count }
     public func has(_ key: String) -> Bool { at[key] != nil }
 }
+extension Ordered: CustomStringConvertible {
+    /// In its own order, so that equal ones read the same.
+    public var description: String { "[" + keys.map { "\($0): \(at[$0]!)" }.joined(separator: ", ") + "]" }
+}
 extension Ordered: Sequence {
     public func makeIterator() -> AnyIterator<(key: String, value: Value)> {
         var i = 0
