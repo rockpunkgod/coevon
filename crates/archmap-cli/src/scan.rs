@@ -1,4 +1,5 @@
 use archmap_infra::{
+    i18n::{self, say},
     scanner::{Scan, GROUPS},
     Workspace,
 };
@@ -48,10 +49,11 @@ pub(super) fn first_map_text(
     let cancel = archmap_infra::cancel::flag();
     let progress = |stage| {
         let elapsed = started.elapsed().as_secs();
-        let words = archmap_infra::i18n::say(&format!("entry-stage-{stage}"), &[]);
+        let words = say(&format!("entry-stage-{stage}"), &[]);
         eprintln!("[{}:{:02}] {words}", elapsed / 60, elapsed % 60);
     };
-    let (map, _) = archmap_infra::first_map::build(&root, &project, "zh-CN", cancel, &progress)?;
+    let (map, _) =
+        archmap_infra::first_map::build(&root, &project, i18n::current(), cancel, &progress)?;
     let stages = map["stages"].as_array().map_or(0, Vec::len);
     let steps: usize = map["stages"]
         .as_array()
@@ -60,22 +62,38 @@ pub(super) fn first_map_text(
         .map(|s| s["nodes"].as_array().map_or(0, Vec::len))
         .sum();
     let coverage = &map["draft"]["coverage"];
+    let seconds = format!("{:.1}", started.elapsed().as_secs_f64());
     if let Some(tree) = map.get("overview") {
         eprintln!(
-            "目录总览共 {stages} 段、{steps} 步，包含 {} 个目录、{} 个文件，用时 {:.1} 秒",
-            tree["directories"],
-            tree["files"],
-            started.elapsed().as_secs_f64()
+            "{}",
+            say(
+                "first-map-overviewed",
+                &[
+                    ("stages", &stages),
+                    ("steps", &steps),
+                    ("folders", &tree["directories"]),
+                    ("files", &tree["files"]),
+                    ("seconds", &seconds),
+                ]
+            )
         );
     } else {
         eprintln!(
-            "草图共 {stages} 段、{steps} 步，在 {} 个源文件中可到达 {} 个（直接列出 {} 个，沿调用到达 {} 个），另有 {} 个文件未识别到可下钻函数，用时 {:.1} 秒",
-            coverage["files"],
-            coverage["covered"],
-            coverage["anchored"],
-            coverage["via_calls"],
-            coverage["without_functions"].as_array().map_or(0, Vec::len),
-            started.elapsed().as_secs_f64()
+            "{}",
+            say(
+                "first-map-drafted",
+                &[
+                    ("stages", &stages),
+                    ("steps", &steps),
+                    ("files", &coverage["files"]),
+                    ("covered", &coverage["covered"]),
+                    (
+                        "without",
+                        &coverage["without_functions"].as_array().map_or(0, Vec::len)
+                    ),
+                    ("seconds", &seconds),
+                ]
+            )
         );
     }
     serde_json::to_string_pretty(&map).map_err(|e| e.to_string())

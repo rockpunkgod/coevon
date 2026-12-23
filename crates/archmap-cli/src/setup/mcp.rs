@@ -99,15 +99,14 @@ fn toml_config(old: Option<&str>, entry: &Value) -> Result<Option<String>, Strin
     Ok(Some(new))
 }
 
-pub(super) const WINDSURF: &str =
-    "Windsurf 使用个人配置，请单独运行 coevon connect --client windsurf --apply";
+pub(super) const WINDSURF: &str = "setup-windsurf-apart";
 
 pub(super) fn project_file(client: Client) -> Result<&'static str, String> {
     match client {
         Client::Codex => Ok(".codex/config.toml"),
         Client::Claude => Ok(".mcp.json"),
         Client::Cursor => Ok(".cursor/mcp.json"),
-        Client::Windsurf => Err(WINDSURF.into()),
+        Client::Windsurf => Err(say(WINDSURF, &[])),
     }
 }
 

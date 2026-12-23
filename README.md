@@ -450,6 +450,7 @@ We believe in reproducible engineering evidence over inflated claims:
 ## 📚 Documentation & Community
 
 - **[The Coevon Manifesto (Shared Model Interaction / SMI)](MANIFESTO.md)** · [中文宣言](docs/MANIFESTO.zh-CN.md)
+- **Help wanted, no Rust or Swift needed:** [run one real task on a Mac or Linux and tell us how it went](docs/real-run.md)
 - [Contributing Guide (CONTRIBUTING.md)](CONTRIBUTING.md) · [中文贡献指南](CONTRIBUTING.zh-CN.md) · [Security Policy](SECURITY.md)
 - [Live Interactive HTML Demo (Coevon's Own Map)](https://rockpunkgod.github.io/coevon/)
 - [Map Schema & Agent Skill Guide (SKILL.md)](SKILL.md)

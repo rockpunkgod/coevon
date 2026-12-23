@@ -111,7 +111,7 @@ fn quote(p: &Path) -> Result<String, String> {
     if s.chars().any(|c| {
         c.is_control() || matches!(c, '"' | '$' | '`' | '!' | '%' | '^' | '&' | '|' | '<' | '>')
     }) {
-        return Err("路径含有不支持的命令字符，无法安装编辑保护".into());
+        return Err(say("setup-path-unsafe", &[]));
     }
     #[cfg(windows)]
     let s = s.replace('\\', "/");

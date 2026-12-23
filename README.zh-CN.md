@@ -447,6 +447,7 @@ coevon --map linux.json build --html --submap ipv4.json
 ## 📚 延伸文档与社区
 
 - **[Coevon 宣言与 SMI 范式（docs/MANIFESTO.zh-CN.md）](docs/MANIFESTO.zh-CN.md)** · [The Coevon Manifesto (EN)](MANIFESTO.md)
+- **征集帮手，不用会写 Rust 或 Swift：**[在 Mac 或 Linux 上跑完一个真实任务，告诉我们结果](docs/real-run.zh-CN.md)
 - [中文贡献指南（CONTRIBUTING.zh-CN.md）](CONTRIBUTING.zh-CN.md) · [Contributing (EN)](CONTRIBUTING.md) · [安全策略（SECURITY.md）](SECURITY.md)
 - [在线交互式演示站（Coevon 自身架构图）](https://rockpunkgod.github.io/coevon/)
 - [架构地图数据格式与 Agent 技能说明（SKILL.md）](SKILL.md)

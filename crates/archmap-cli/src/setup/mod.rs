@@ -131,10 +131,10 @@ pub fn run(map: Option<PathBuf>, repo: Option<PathBuf>, options: Options) -> Res
         );
     }
     if std::env::var_os("ARCHMAP_TASK_REPO").is_some() {
-        return Err("任务中不能修改编辑器接入".into());
+        return Err(say("setup-not-in-a-task", &[]));
     }
     if options.mcp.contains(&Client::Windsurf) {
-        return Err(mcp::WINDSURF.into());
+        return Err(say(mcp::WINDSURF, &[]));
     }
     let repo = canonical(repo.as_deref().unwrap_or(Path::new(".")))?;
     let default = repo.join("docs/arch-map.json");
@@ -153,7 +153,7 @@ pub fn run(map: Option<PathBuf>, repo: Option<PathBuf>, options: Options) -> Res
             || !options.allow.is_empty()
             || activity::resolved(&path)? != path
         {
-            return Err("请先指定当前项目已有的地图".into());
+            return Err(say("setup-name-the-map", &[]));
         }
         if options.preview {
             let exe = canonical(&std::env::current_exe().map_err(|e| e.to_string())?)?;

@@ -298,3 +298,45 @@ fn with_the_reader_a_report_names_the_functions_that_use_what_changed() {
     assert_eq!(report["affected"][0]["name"], "read_order");
     assert_eq!(report["affected"][0]["uses"], "load");
 }
+
+#[test]
+fn a_first_map_and_what_is_said_about_it_are_in_the_persons_language() {
+    let tmp = tempfile::tempdir().unwrap();
+    // The shape of a kernel tree gets a folder overview, which needs no code reader.
+    for file in [
+        "Kbuild",
+        "Makefile",
+        "init/main.c",
+        "include/linux/kernel.h",
+        "kernel/fork.c",
+        "drivers/device.c",
+    ] {
+        let file = tmp.path().join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "/* fixture */").unwrap();
+    }
+    assert!(std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(tmp.path())
+        .status()
+        .unwrap()
+        .success());
+    for (tag, chinese) in [("en_US.UTF-8", false), ("zh_CN.UTF-8", true)] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_coevon"))
+            .arg("--repo")
+            .arg(tmp.path())
+            .arg("first-map")
+            .env("LC_ALL", tag)
+            .output()
+            .unwrap();
+        for said in [&out.stdout, &out.stderr] {
+            let said = String::from_utf8_lossy(said);
+            assert!(out.status.success() && !said.is_empty(), "{out:?}");
+            assert_eq!(
+                said.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                chinese,
+                "{said}"
+            );
+        }
+    }
+}
