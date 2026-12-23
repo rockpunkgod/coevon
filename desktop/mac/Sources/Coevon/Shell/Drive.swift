@@ -164,20 +164,30 @@ import CoevonCore
         }
         return nil
     }
-    /// Something that can be used, has stopped moving and is not covered: a person does not click on a page that is still being
-    /// laid out, nor through a message that lies over it.
+    /// Something that can be used, is all in sight, has stopped moving and is not covered: a person does not click on a page
+    /// that is still being laid out, on the edge of what is scrolled away, nor through a message that lies over it.
     private static func settled(_ words: String) async -> Named? {
-        var last: CGPoint?
+        var (last, told): (CGPoint?, String) = (nil, "")
         for _ in 0..<patience {
             guard let f = await findSoon(words, { $0.isUsable }) else { return nil }
             let hit = f.window.contentView?.superview?.hitTest(f.at)
-            let isCovered = hit.map { !$0.isDescendant(of: f.view) && !f.view.isDescendant(of: $0) } ?? true
-            if f.at == last, !(isStrict && isCovered) { return f }
-            if f.at == last { print("     not reached at \(f.at):", hit.map { "\(type(of: $0)) \($0.accessibilityLabel() ?? "")" } ?? "nothing there") }
+            if f.at == last, !isStrict || reaches(hit, f.view) { return f }
+            if f.at == last {
+                let why = "     not reached at \(f.at): " + (hit.map { "\(type(of: $0)) \($0.accessibilityLabel() ?? "")" } ?? "nothing there")
+                if why != told { print(why) }
+                told = why
+                f.view.scrollToVisible(f.view.bounds.insetBy(dx: 0, dy: -24))
+            }
             last = f.at
             await wait(200)
         }
         return nil
+    }
+    /// Whether a click that lands on `hit` is one on this view: on a part of it, or on the row or button that it stands on.
+    private static func reaches(_ hit: NSView?, _ view: NSView) -> Bool {
+        guard let hit else { return false }
+        if hit.isDescendant(of: view) { return true }
+        return view.isDescendant(of: hit) && (hit is NSControl || (hit as? HostView)?.owner?.isClickable == true)
     }
     /// What has that name, or else what contains it, in the window in front first.
     private static func find(_ words: String, _ fits: (Named) -> Bool = { _ in true }) -> Named? {
