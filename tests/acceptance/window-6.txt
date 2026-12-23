@@ -1,21 +1,21 @@
 # Choosing a folder in the system's own window: given up, nothing changes.
-pick @menu-open-project
 folder
+pick @menu-open-project
 see 发起支付
 gone @entry-make-map-for-repository
 check given-up
 
 # A folder whose Git data is broken gets no map, and the project that was open stays.
-pick @menu-open-project
 folder {root}/broken checkout
+pick @menu-open-project
 see Git checkout cannot be inspected
 click @library-close
 see 发起支付
 check refused
 
 # A folder without a map gets one, with everything in it still locked.
-pick @menu-open-project
 folder {root}/no map yet
+pick @menu-open-project
 said Draft made
 see stock
 gone 发起支付

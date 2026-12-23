@@ -502,7 +502,11 @@ class Window(Chain):
         self.jobs = self.count()
         self.drive("window-5", "guide", self.many)
         note("window: a feature is found by its file; what may be changed and the goal stay as they were, and nothing hidden is offered")
-        self.drive("window-6", "guide", self.many)
+        # On a slow computer the map is read again while it is still being opened.
+        slow = self.root / "slow reader"
+        slow.write_text(f"#!/bin/sh\nsleep 1.5\nexec '{self.program.with_name('coevon')}' \"$@\"\n")
+        slow.chmod(0o755)
+        self.drive("window-6", "guide", self.many, reader=slow)
         note("window: a folder without a map is chosen, given up, refused when it is broken, and drawn; the folder itself is not touched")
 
     def see_untouched(self):
@@ -523,7 +527,7 @@ class Window(Chain):
     def drafts(self):
         return list((self.root / "state/maps").glob("*/arch-map.json"))
 
-    def drive(self, name, view, repo=None):
+    def drive(self, name, view, repo=None, reader=None):
         repo = repo or self.repo
         out = self.root / name
         out.mkdir()
@@ -533,7 +537,7 @@ class Window(Chain):
         state.mkdir(parents=True, exist_ok=True)
         if not (state / "window.json").exists():
             (state / "window.json").write_text(json.dumps({"language": "en"}))
-        env = {**self.env, "ARCHMAP_HOST": str(self.program), "ARCHMAP_CLI": str(self.program.with_name("coevon")), "ARCHMAP_TIPS": "0",
+        env = {**self.env, "ARCHMAP_HOST": str(self.program), "ARCHMAP_CLI": str(reader or self.program.with_name("coevon")), "ARCHMAP_TIPS": "0",
                "ARCHMAP_WORDS": str(HERE / "assets/i18n"), "ARCHMAP_SAMPLE": str(HERE / "desktop/core/sample"),
                "ARCHMAP_DRIVE": str(out / "steps.txt"), "ARCHMAP_DRIVE_OUT": str(out), "ARCHMAP_DRIVE_STRICT": "1"}
         child = self.child = subprocess.Popen([str(self.window), "--map", str(repo / "docs/arch-map.json"), "--repo", str(repo), "--view", view],

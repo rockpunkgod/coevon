@@ -174,10 +174,10 @@ jobs:
           COEVON_CBM: ${{ runner.temp }}/cbm/codebase-memory-mcp
           COEVON_REQUIRE_CBM: "1"
         run: |
-          cargo test --locked -p archmap-core -p archmap-infra -p archmap-cli -p archmap-host
+          cargo test --locked -p archmap-core -p archmap-infra -p archmap-cli
           # A parallel test's fork can briefly inherit a worktree lock until exec.
           # Isolate runtime fixtures while keeping each scenario's concurrent writers.
-          cargo test --locked -p archmap-runtime -- --test-threads=1
+          cargo test --locked -p archmap-runtime -p archmap-host -- --test-threads=1
 
       - name: The feature map through the CLI and the read-only MCP server
         run: python tests/feature_map_smoke.py --cli "$PWD/target/debug/coevon"

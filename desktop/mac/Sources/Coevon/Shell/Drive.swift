@@ -6,7 +6,7 @@
 // `click NAME`, `twice NAME`, `menu NAME`, `pick NAME` (from the menu bar), `at X Y`, `press cmd+shift+1`, `type WORDS`,
 // `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used),
 // `said WORDS | OTHER WORDS` (a message that has come up, with any of these), `wait MS`, `size W H`, `dark`, `light`,
-// `folder PATH` (in the system's own window for choosing one; without a path it is cancelled), `shot NAME`, `names`, `close`, `close ANSWER` (when it asks first), and `check NAME`, which waits until whoever started the window has looked at the files and
+// `folder PATH` (what is chosen when the next `pick` opens the system's own window for that; without a path it is cancelled), `shot NAME`, `names`, `close`, `close ANSWER` (when it asks first), and `check NAME`, which waits until whoever started the window has looked at the files and
 // answers with a file of that name. `tests/acceptance` has lists that the window for Linux reads as well.
 //
 // With ARCHMAP_DRIVE_STRICT it waits as long as an agent's run may take, and ends at the first step that fails.
@@ -68,7 +68,11 @@ import CoevonCore
         case "pick":
             guard let m = NSApplication.shared.mainMenu, pick(m, words) else { return false }
             await wait(700)
-        case "folder": return await choose(rest)
+            if let path = folder {
+                folder = nil
+                return await choose(path)
+            }
+        case "folder": folder = rest
         case "see": return await findSoon(words) != nil
         case "gone":
             for _ in 0..<max(patience, 240) {
@@ -131,6 +135,11 @@ import CoevonCore
         return true
     }
 
+    private static var folder: String?
+    /// The window for choosing a folder opens where the one to choose is: it does not move once it is shown.
+    static func prepare(_ d: NSSavePanel) {
+        if let folder, !folder.isEmpty { d.directoryURL = URL(fileURLWithPath: folder, isDirectory: true) }
+    }
     /// Answers the window in which macOS lets a person choose a folder.
     private static func choose(_ path: String) async -> Bool {
         for _ in 0..<120 {
@@ -138,14 +147,14 @@ import CoevonCore
                 await wait(250)
                 continue
             }
-            await wait(1000)
+            // It reads the folder before that can be chosen.
+            await wait(2000)
             if path.isEmpty {
                 d.cancel(nil)
             } else {
-                d.directoryURL = URL(fileURLWithPath: path, isDirectory: true)
-                // It reads the folder before that can be chosen.
-                await wait(2000)
                 print("     chooses", d.url?.path ?? "nothing")
+                // Another folder could be one that macOS asks about first, and nobody answers that here.
+                guard samePath(d.url?.path ?? "", path) else { return false }
                 d.ok(nil)
             }
             for _ in 0..<40 where d.isVisible { await wait(250) }
