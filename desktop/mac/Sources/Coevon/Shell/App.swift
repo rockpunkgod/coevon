@@ -783,7 +783,8 @@ struct Picked {
             let title = tr("hostui-close-anyway", ["what": joined(what)])
             guard await confirm(title, body.joined(separator: "\n"), tr("hostui-stop-close")) else { return }
             mayEnd = true
-            NSApplication.shared.terminate(nil)
+            // Leaving waits for `end()`, whose work can't begin before this one is over.
+            later { NSApplication.shared.terminate(nil) }
         }
         return false
     }

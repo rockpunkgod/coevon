@@ -3,8 +3,8 @@
 //!
 //! One step a line. A name is what a control says, `@key` for the words of that key in the language shown. `click NAME`,
 //! `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used), `said WORDS | OTHER WORDS` (a message
-//! that has come up, with any of these), `wait MS`, `names`, `close`, and `check NAME`, which waits until whoever started the
-//! window has looked at the files and answers with a file of that name.
+//! that has come up, with any of these), `wait MS`, `names`, `close`, `close ANSWER` (when it asks first), and `check NAME`,
+//! which waits until whoever started the window has looked at the files and answers with a file of that name.
 
 use crate::app::app;
 use crate::tr;
@@ -140,7 +140,15 @@ async fn step(what: &str, rest: &str, out: &Path) -> bool {
             }
             return false;
         }
-        "close" => app().window.close(),
+        "close" => {
+            app().window.close();
+            if !name.is_empty() {
+                // The answer to the question ends the program.
+                println!("ok   close {rest}\ndone");
+                return Box::pin(step("click", rest, out)).await
+                    && Box::pin(step("wait", "30000", out)).await;
+            }
+        }
         _ => return false,
     }
     true

@@ -431,7 +431,10 @@ class Window(Chain):
         expect(checkout(self.repo) == self.base, "nothing changed yet")
 
         self.drive("window-1", "todo")
-        note("window: sheet, dispatch, two worktrees, Stop, tests, independent review, a second round, sign-off")
+        size = (self.other / "heartbeat.txt").stat().st_size
+        time.sleep(1.5)
+        expect((self.other / "heartbeat.txt").stat().st_size == size, "closing the window stops the agent and its command")
+        note("window: sheet, dispatch, two worktrees, Stop, tests, independent review, a second round, sign-off, closing while an agent works")
         self.drive("window-2", "tasks")
         note("window: a stopped task goes on, a person reviews it; changed after that, it is not signed off")
         self.beside = checkout(self.other)
@@ -496,6 +499,8 @@ class Window(Chain):
         while not (self.other / "heartbeat.txt").exists():
             expect(time.time() < end, "the second agent's command runs")
             time.sleep(0.2)
+
+    see_runs_again = see_other_runs
 
     def see_other_stopped(self):
         beat = self.other / "heartbeat.txt"

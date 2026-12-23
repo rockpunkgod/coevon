@@ -46,4 +46,13 @@ click @tasks-start-independent-review
 click @tasks-review-what-will-be
 see @tasks-confirm-commit-fast-forward
 check signed
-close
+
+# Closing the window while an agent works asks first, then stops it.
+click Count what is left
+check tidy
+click @tasks-start-new-round
+fill @tasks-why-start-new-round | Once more
+click @tasks-new-round
+click Start Codex
+check runs-again
+close @hostui-stop-close

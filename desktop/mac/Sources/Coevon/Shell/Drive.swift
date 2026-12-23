@@ -6,7 +6,7 @@
 // `click NAME`, `twice NAME`, `menu NAME`, `pick NAME` (from the menu bar), `at X Y`, `press cmd+shift+1`, `type WORDS`,
 // `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used),
 // `said WORDS | OTHER WORDS` (a message that has come up, with any of these), `wait MS`, `size W H`, `dark`, `light`,
-// `shot NAME`, `names`, `close`, and `check NAME`, which waits until whoever started the window has looked at the files and
+// `shot NAME`, `names`, `close`, `close ANSWER` (when it asks first), and `check NAME`, which waits until whoever started the window has looked at the files and
 // answers with a file of that name. `tests/acceptance` has lists that the window for Linux reads as well.
 //
 // With ARCHMAP_DRIVE_STRICT it waits as long as an agent's run may take, and ends at the first step that fails.
@@ -100,8 +100,13 @@ import CoevonCore
             return false
         case "close":
             // The last step: the program ends by itself.
-            print("ok   close\ndone, 0 wrong")
-            app.window.performClose(nil)
+            print("ok   close \(rest)\ndone, 0 wrong")
+            later { app.window.performClose(nil) }
+            // Asked whether to stop what is running, with the answer that ends the program.
+            if !rest.isEmpty {
+                guard let yes = await settled(words) else { return false }
+                mouse(yes.window, yes.at, "click")
+            }
             await wait(30_000)
             return false
         case "press":
