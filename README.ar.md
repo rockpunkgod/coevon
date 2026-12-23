@@ -21,9 +21,9 @@
 
 ---
 
-<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="شاهد عرض v1.2 بجودة عالية" width="100%"/></a>
+<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="شاهد فيلم Coevon v1.2 (96 ثانية، مع الصوت)" width="100%"/></a>
 
-<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ شاهد عرض v1.2 بجودة عالية</a></p>
+<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ شاهد فيلم Coevon v1.2 (96 ثانية، مع الصوت)</a></p>
 
 > **🐧 إثبات عملي على نواة Linux:** رقعة `[PATCH net v2] docs: networking: ethtool: Fix the C33 PSE substate list` (التي فهرس فيها Coevon قيم UAPI في `include/uapi/linux/ethtool.h` لاكتشاف التعارض) حصلت على `Reviewed-by` من Köry Maincent وطُبِّقت في `netdev/net.git` بواسطة Jakub Kicinski كـ commit **[`5a448d46a7cc`](https://git.kernel.org/netdev/net/c/5a448d46a7cc)** (*لم تدخل بعد إلى الشجرة الرئيسية لـ Linus أو إلى إصدار رسمي للنواة*). خرائط تفاعلية دون تثبيت: [Linux الكامل (96,080 ملفًا)](https://rockpunkgod.github.io/coevon/linux/) · [`net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [`iio-rescale`](https://rockpunkgod.github.io/coevon/linux-iio/).
 

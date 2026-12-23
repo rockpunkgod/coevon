@@ -217,7 +217,7 @@ flowchart LR
 ## 📸 演示与界面预览
 
 - **免安装在线交互式演示（全平台）**：直接在浏览器打开 [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/)（macOS / Linux / Windows 免安装，已内置 Coevon 自身 13 段 50 步完整架构图，可直接展开阶段、查看步骤与追踪上下游影响范围）。
-- **v1.2 演示视频**：见本页顶部。之前的 [Windows 桌面版演示](https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171)仍可观看。
+- **v1.2 宣传片**：见本页顶部。之前的 [Windows 桌面版演示](https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171)仍可观看。
 
 | 全图与实时运行状态 | 业务方案评审与对话 |
 | :---: | :---: |

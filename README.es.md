@@ -21,9 +21,9 @@
 
 ---
 
-<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Ver la demo de v1.2 en alta calidad" width="100%"/></a>
+<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Ver la película de Coevon v1.2 (96 s, con sonido)" width="100%"/></a>
 
-<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Ver la demo de v1.2 en alta calidad</a></p>
+<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Ver la película de Coevon v1.2 (96 s, con sonido)</a></p>
 
 > **🐧 Prueba real en el kernel Linux:** `[PATCH net v2] docs: networking: ethtool: Fix the C33 PSE substate list` (donde Coevon indexó los enums UAPI en `include/uapi/linux/ethtool.h` para detectar la discrepancia) fue revisado por Köry Maincent y aplicado a `netdev/net.git` por Jakub Kicinski como commit **[`5a448d46a7cc`](https://git.kernel.org/netdev/net/c/5a448d46a7cc)** (*aún no está en la rama principal de Linus ni en una versión oficial del kernel*). Mapas interactivos sin instalación: [Linux completo (96 080 archivos)](https://rockpunkgod.github.io/coevon/linux/) · [`net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [`iio-rescale`](https://rockpunkgod.github.io/coevon/linux-iio/).
 

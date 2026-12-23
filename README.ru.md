@@ -21,9 +21,9 @@
 
 ---
 
-<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Смотреть демо v1.2 в высоком качестве" width="100%"/></a>
+<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Смотреть фильм о Coevon v1.2 (96 с, со звуком)" width="100%"/></a>
 
-<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Смотреть демо v1.2 в высоком качестве</a></p>
+<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Смотреть фильм о Coevon v1.2 (96 с, со звуком)</a></p>
 
 > **🐧 Реальная проверка на ядре Linux:** `[PATCH net v2] docs: networking: ethtool: Fix the C33 PSE substate list` (где Coevon проиндексировал enum-ы UAPI в `include/uapi/linux/ethtool.h` и помог найти расхождение) получил `Reviewed-by` от Köry Maincent и был принят в `netdev/net.git` Якубом Кицинским как коммит **[`5a448d46a7cc`](https://git.kernel.org/netdev/net/c/5a448d46a7cc)** (*пока ещё не в ветке Линуса и не в релизе ядра*). Интерактивные карты без установки: [весь Linux (96 080 файлов)](https://rockpunkgod.github.io/coevon/linux/) · [`net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [`iio-rescale`](https://rockpunkgod.github.io/coevon/linux-iio/).
 
