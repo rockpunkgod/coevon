@@ -9,7 +9,7 @@
 **أنت من يتحكم، والمهندسون يرون كل شيء، والذكاء الاصطناعي يعمل ضمن حدود.** يحوّل Coevon أي قاعدة شيفرة إلى خريطة مفهومة تتنقل فيها بالنقر، ويساعدك على تحديد ما يُسمح بتغييره، ثم يخبرك بكلمات بسيطة بما فعلته أداة الذكاء الاصطناعي. تأتي الحقائق من تحليل ساكن على حاسوبك، لا من تخمين نموذج. يعمل مع **Claude Code وCodex وCursor** وأدوات أخرى على **Windows وmacOS وLinux**.
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon)
-[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
+[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20AppKit%20%2B%20GTK%204-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-ضوابط-هندسية-صارمة-لا-تعتمد-على-التمني)
@@ -92,7 +92,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 - **🔎 `coevon trace`** (كل الأنظمة): الصق خطأً أو عنوانًا أو مكدسًا فتُفتح الخريطة على الشيفرة المسؤولة، مع ملخص قصير لأي أداة ذكاء اصطناعي. ويجد البحث الآن العناوين ذات البادئة مثل `/api/v1`، والرسائل التي تُملأ أسماؤها وأرقامها أثناء التشغيل، والرسائل المحفوظة في ثوابت.
 - **✅ `coevon report`** (كل الأنظمة): تقرير بلغة بسيطة عن أي تغيير أيًا كان من أجراه. يحدد `--allow` الحدود، ويشغّل `--test` اختبارك، ويجعل `--strict` السكربت أو CI يفشل عند وجود مشكلة.
-- **📦 تثبيت بسطر واحد على macOS وLinux وWindows**: يتحقق من SHA-256 ويثبّت للمستخدم الحالي دون sudo أو Rust أو Python. يحصل macOS وLinux على أداة سطر الأوامر مع قارئ الكود، ويحصل Windows أيضاً على تطبيق سطح المكتب.
+- **📦 تثبيت بسطر واحد على macOS وLinux وWindows**: يتحقق من SHA-256 ويثبّت للمستخدم الحالي دون sudo أو Rust أو Python. يحصل macOS وLinux على أداة سطر الأوامر مع قارئ الكود، ويحصل Windows أيضاً على تطبيق سطح المكتب، الذي يصل إلى macOS وLinux ابتداءً من الإصدار التالي.
 - **🗺️ `coevon map .`**: أمر واحد يحوّل أي مجلد إلى خريطة في المتصفح تصل إلى الدوال والاستدعاءات، بست لغات. لا يُكتب شيء داخل المستودع.
 - **🔌 `coevon mcp-config`**: يربط Claude Code وCodex وCursor؛ يعرض التغييرات ويطلب التأكيد ويحفظ نسخة من الإعدادات.
 - **🧭 خريطة الميزات والتشخيص واختبارات الحدود (تطبيق سطح المكتب)**: افتح فقط ما يُسمح بتغييره، وتتبّع الخطأ إلى الكود، واختبر القيم الحدّية في Python وNode.js وC/C++ وRust.
@@ -129,12 +129,12 @@ coevon init --agents --allow file:src/orders.py --commits
 - **مساحة Git Worktree معزولة لكل مهمة**: كاتب واحد فقط في كل مساحة عمل، مع تنفيذ متوازٍ خالٍ من التعارضات عبر مساحات مستقلة.
 - **رصد التعديلات خارج النطاق**: مقارنة فروقات Git الفعلية بقواعد ملكية كل دور، وتمييز أي تجاوز باللون الأحمر للمراجعة.
 - **مراجعة مستقلة للقراءة فقط وربط الأدلة**: لا يمكن للمنفّذ اعتماد تسليمه؛ يدعم ربط تقارير **JUnit XML** (`classname::name`) وسجلات **CAN / المنفذ التسلسلي**.
-- **Claude Proxy Guard وعزل كامل للبيئة**: يتحقق من الوكيل المحلي وجدار حماية Windows، يزيل متغيرات `ANTHROPIC_*` / `CLAUDE_CODE_USE_*` الخارجية، ويدقق اسم النموذج الفعلي عند الإرسال والاستلام.
-- **اكتشاف تلقائي لـ Gemini CLI (`agy.exe`) وفحص SHA-256**: يعثر على `agy.exe` تلقائياً (حتى عبر الروابط بين الأقراص)، يعطّل التحديث التلقائي (`AGY_CLI_DISABLE_AUTO_UPDATE=true`)، ويتحقق من بصمة SHA-256 قبل المراجعة.
+- **Claude Proxy Guard وعزل كامل للبيئة**: على Windows يتحقق من الوكيل المحلي وجدار الحماية، وعلى كل الأنظمة يزيل متغيرات `ANTHROPIC_*` / `CLAUDE_CODE_USE_*` الخارجية، ويدقق اسم النموذج الفعلي عند الإرسال والاستلام.
+- **اكتشاف تلقائي لـ Gemini CLI (`agy.exe`) وفحص SHA-256** (على Windows فقط حالياً): يعثر على `agy.exe` تلقائياً (حتى عبر الروابط بين الأقراص)، يعطّل التحديث التلقائي (`AGY_CLI_DISABLE_AUTO_UPDATE=true`)، ويتحقق من بصمة SHA-256 قبل المراجعة.
 - **حفظ صريح ودمج Fast-Forward**: راجع كل Diff في مركز المهام العريض (أو افتح مساحة العمل في VS Code بنقرة واحدة) ثم أكّد الدمج بنفسك.
 
-### 4. 🖥️ تجربة Windows 11 أصلية × نواة Rust
-معمارية نظيفة من ثلاث عمليات: **`coevon-desktop.exe`** (واجهة WinUI 3 + Win2D)، **`coevon-host.exe`** (القواعد، آلة الحالات، SQLite، وتنقية الأسرار بلغة Rust)، و **`coevon.exe`** (سطر الأوامر + خادم MCP بلغة Rust).
+### 4. 🖥️ ثلاث نوافذ أصلية × نواة Rust واحدة
+ثلاث عمليات: النافذة **`coevon-desktop`**، و**`coevon-host`** (القواعد، آلة الحالات، SQLite، وتنقية الأسرار بلغة Rust)، و**`coevon`** (سطر الأوامر + خادم MCP بلغة Rust). كُتبت النافذة لكل نظام على حدة: WinUI 3 + Win2D على Windows، وSwift وAppKit على macOS، وGTK 4 وlibadwaita على Linux. [ما يختلف بين الأنظمة](docs/coevon-native-desktop.md#what-differs).
 - خامات Mica/Acrylic الأصلية، الوضع الفاتح والداكن، الكشف التدريجي **L0 / L1 / L2**، مساحة قراءة محادثة بنسبة **73%**، ودعم تقليل الحركة والدقة العالية DPI.
 - **صفر متطلبات مسبقة**: حزمة Windows تتضمن كل بيئات التشغيل المطلوبة (لا حاجة لتثبيت Python أو .NET SDK)، مع أداة `coevon-install.exe` للتثبيت المعزول، التحقق بـ SHA-256، والتراجع `rollback` بأمر واحد.
 

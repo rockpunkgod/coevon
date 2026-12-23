@@ -5,9 +5,9 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
 
 # 架构地图
 
-## v3.1 Rust 桌面与 CLI
+## 桌面与 CLI
 
-在项目副本目录内运行解压包中的 `payload/coevon.exe open`。安装后可用版本目录中的 `coevon.exe` 启动同一桌面。地图保存在项目的 `docs/arch-map.json`，事实查询、MCP 和任务台账都由 Rust CLI 提供。安装方式、数据备份、旧 Python 符号指纹转换及回退步骤见 [Windows 迁移指南](migration/WINDOWS-MIGRATION.md)。
+三个系统各有自己的窗口，功能一样，引擎和 CLI 共用。Windows 上，在项目副本目录内运行解压包中的 `payload/coevon.exe open`，安装后可用版本目录中的 `coevon.exe` 启动同一桌面。macOS 和 Linux 上，从 v1.2.0 的下一版起，安装后直接打开 Coevon，见 [UNIX.md](packaging/unix/UNIX.md)。地图保存在项目的 `docs/arch-map.json`，事实查询、MCP 和任务台账都由 Rust CLI 提供。Windows 的安装方式、数据备份、旧 Python 符号指纹转换及回退步骤见 [Windows 迁移指南](migration/WINDOWS-MIGRATION.md)。
 
 - 在全图选择步骤或接口，加入待办，在右栏填写业务目标或提出反馈。审阅选中的条目、文件、角色、模型和验收条件后，可确认派工。每个任务使用独立的 Git 工作树。
 - 在任务中心读活动记录、核对差异和验收情况，也可以用 VS Code 打开该任务的工作树。合入时由用户填写提交说明并显式确认。
@@ -63,7 +63,7 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
 6. 核对红线、差异、交付单和测试，再验收。退回时要写明理由，然后新开一轮。
 7. 全部验收通过并核验回执后，审阅合入内容、填写说明，再由用户确认合入。
 
-在这台 Windows 电脑上，只有 Codex 通过了实施时的文件隔离验证。Claude Code 只审阅材料，并且需要 Proxy Guard；Gemini 只审阅材料。选择不能实施的 Agent 时，终审会立即说明并阻止。实施和验收不能使用同一个模型。谁改了范围外的文件，红线就会标成“越界”。
+只有 Codex 能实施，每次运行前 Coevon 都会在这台电脑上实测它的文件隔离，三个系统都一样。Claude Code 只审阅材料，在 Windows 上还需要 Proxy Guard；Gemini 只审阅材料，目前只支持 Windows。选择不能实施的 Agent 时，终审会立即说明并阻止。实施和验收不能使用同一个模型。谁改了范围外的文件，红线就会标成“越界”。
 
 ## 分工（所有项目通用）
 
@@ -121,7 +121,7 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
 6. 主路之外的走向：`loops`（回路，什么时候走回去）、`exits`（出口）、`links`（任意两处之间的额外连接，带 `label`）。
 7. `coevon build` 直到通过；用 `where` 和 `impact` 抽查几处，确认顺序、关系和波及范围说得通。
 8. 在项目的 AGENTS.md 或 CLAUDE.md 加一行：这个项目有架构地图，用户会用编号指位置，改完要 `touched`、更新地图、`record`。
-9. `coevon open` 给用户打开桌面程序；这台电脑还没装时，请用户使用 Windows 发布包安装，不用 .NET SDK。
+9. `coevon open` 给用户打开桌面程序；这台电脑还没装时，请用户用一行命令或发布包安装，见 README 的快速体验，不用装 .NET、Rust 或 Python。
 
 ## 嵌入式项目
 

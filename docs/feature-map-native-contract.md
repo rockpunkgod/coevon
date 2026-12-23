@@ -1,8 +1,8 @@
 # Feature Map native desktop contract
 
-The Windows beginner preview is the behavioral reference. AppKit and GTK should
-present the same Feature Map workflow using the shared Rust projection and host,
-not recalculate permissions or scan the source themselves. Existing expert views
+The three windows (WinUI 3 in `win/`, AppKit in `desktop/mac`, GTK 4 in
+`desktop/gnome`) present the same Feature Map workflow. All of them use the
+shared Rust projection and host. A window must not recalculate permissions or scan the source themselves. Existing expert views
 remain available. A CLI-only result is not desktop acceptance.
 
 ## Project and projection
@@ -42,8 +42,9 @@ remain available. A CLI-only result is not desktop acceptance.
 | Export / undo | Send `exportTaskDiff {seen:{task,attempt}}` against the displayed attempt. Undo is for host-recorded eligible integrations; show a selected task and its attempt, call `runTask` with `action:"prepareRevert"` to preview, then a separate reason and confirmation for revert. A conflict or stale review must not update the primary checkout or branch. |
 | Connect tools | `connect` only detects. Show config path and scope, require explicit confirmation before `--apply`, and keep the connection read-only. Do not configure a real editor or send requests in automated tests. |
 
-On macOS and Linux this contract does not establish provider confinement.
-Unsupported or unverified automatic execution must remain unavailable. A manual
+This contract does not establish provider confinement. The host checks the
+sandbox on that computer before each run and starts nothing when the check
+fails, see [sandbox and stop evidence](coevon-unix-stop-proof.md). A manual
 preview and synthetic host evidence must not be reported as a live provider run.
 
 ## Reproducible fixture

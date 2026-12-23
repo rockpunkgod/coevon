@@ -9,7 +9,7 @@
 **Vous gardez la main, les ingénieurs voient tout et l’IA travaille dans des limites.** Coevon transforme n’importe quel code en une carte lisible et cliquable, vous aide à décider ce qui peut changer et explique en mots simples ce qu’un outil d’IA a fait. Les faits viennent d’une analyse statique sur votre ordinateur, pas des suppositions d’un modèle. Fonctionne avec **Claude Code, Codex, Cursor** et d’autres outils sous **Windows, macOS et Linux**.
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon)
-[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
+[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20AppKit%20%2B%20GTK%204-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-garde-fous-dingénierie-réels-pas-des-voeux-de-prompt)
@@ -90,7 +90,7 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 
 - **🔎 `coevon trace`** (toutes les plateformes) : collez une erreur, une URL ou une pile, et la carte s’ouvre sur le code concerné, avec un court résumé pour tout outil d’IA. La recherche trouve aussi les adresses servies sous un préfixe comme `/api/v1`, les messages dont les noms et nombres sont remplis à l’exécution et ceux gardés dans des constantes.
 - **✅ `coevon report`** (toutes les plateformes) : un rapport en mots simples sur n’importe quel changement, quel qu’en soit l’auteur. `--allow` fixe la limite, `--test` lance votre test et `--strict` fait échouer un script ou la CI en cas de problème.
-- **📦 Installation en une ligne sur macOS, Linux et Windows** : vérifie le SHA-256 et installe pour l’utilisateur courant, sans sudo, Rust ni Python. macOS et Linux reçoivent la CLI et le lecteur de code ; Windows reçoit aussi l’application de bureau.
+- **📦 Installation en une ligne sur macOS, Linux et Windows** : vérifie le SHA-256 et installe pour l’utilisateur courant, sans sudo, Rust ni Python. macOS et Linux reçoivent la CLI et le lecteur de code ; Windows reçoit aussi l’application de bureau, qui arrive sur macOS et Linux à partir de la prochaine version.
 - **🗺️ `coevon map .`** : de n’importe quel dossier à une carte navigable dans le navigateur, jusqu’aux fonctions et aux appels, en six langues. Rien n’est écrit dans le dépôt.
 - **🔌 `coevon mcp-config`** : connecte Claude Code, Codex et Cursor ; affiche les changements, demande confirmation et sauvegarde les réglages.
 - **🧭 Carte des fonctionnalités, diagnostic et tests aux limites (application de bureau)** : déverrouillez seulement ce qui peut changer, remontez d’une erreur au code et testez les valeurs limites en Python, Node.js, C/C++ et Rust.
@@ -127,12 +127,12 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 - **Git Worktree isolé par tâche** : un seul écrivain par worktree et parallélisme sans conflit entre worktrees indépendants.
 - **Détection des éditions hors périmètre** : compare les diffs Git réels aux règles de propriété de chaque rôle et signale en rouge tout débordement.
 - **Revue indépendante en lecture seule & preuves liées** : un implémenteur ne s'auto-valide jamais. Associez vos rapports **JUnit XML** (`classname::name`) et captures **CAN / série / logs** aux étapes et modules.
-- **Claude Proxy Guard & isolation stricte d'environnement** : vérifie le proxy local et le pare-feu Windows, nettoie les variables `ANTHROPIC_*` / `CLAUDE_CODE_USE_*`, résout les alias en modèles officiels exacts et vérifie l'envoi comme la réponse.
-- **Découverte zéro-config de Gemini CLI (`agy.exe`) & contrôle SHA-256** : détecte `agy.exe` (y compris via liens inter-disques), désactive sa mise à jour auto (`AGY_CLI_DISABLE_AUTO_UPDATE=true`) et vérifie son empreinte SHA-256 avant revue.
+- **Claude Proxy Guard & isolation stricte d'environnement** : sous Windows, vérifie le proxy local et le pare-feu ; sur tous les systèmes, nettoie les variables `ANTHROPIC_*` / `CLAUDE_CODE_USE_*`, résout les alias en modèles officiels exacts et vérifie l'envoi comme la réponse.
+- **Découverte zéro-config de Gemini CLI (`agy.exe`) & contrôle SHA-256** (Windows uniquement pour l’instant) : détecte `agy.exe` (y compris via liens inter-disques), désactive sa mise à jour auto (`AGY_CLI_DISABLE_AUTO_UPDATE=true`) et vérifie son empreinte SHA-256 avant revue.
 - **Commit explicite & merge fast-forward** : examinez chaque diff dans le Centre de tâches (ou ouvrez le worktree dans VS Code en un clic) puis validez explicitement le merge.
 
-### 4. 🖥️ Finition native Windows 11 × Cœur Rust
-Architecture propre en trois processus : **`coevon-desktop.exe`** (WinUI 3 + Win2D), **`coevon-host.exe`** (règles, machine à états, SQLite et filtrage des secrets en Rust) et **`coevon.exe`** (CLI + serveur MCP en Rust).
+### 4. 🖥️ Trois fenêtres natives × un cœur Rust
+Trois processus : la fenêtre **`coevon-desktop`**, **`coevon-host`** (règles, machine à états, SQLite et filtrage des secrets en Rust) et **`coevon`** (CLI + serveur MCP en Rust). La fenêtre est écrite pour chaque système : WinUI 3 + Win2D sous Windows, Swift et AppKit sous macOS, GTK 4 et libadwaita sous Linux. [Ce qui change selon le système](docs/coevon-native-desktop.md#what-differs).
 - Matériaux Mica/Acrylic, thèmes clair/sombre, divulgation progressive **L0 / L1 / L2**, zone de lecture chat de **73 %**, respect de la réduction d'animations et du haut DPI.
 - **Zéro prérequis** : le ZIP Windows embarque tous les runtimes (sans Python ni .NET SDK), avec `coevon-install.exe` pour installation isolée, contrôle SHA-256 et `rollback` en une commande.
 

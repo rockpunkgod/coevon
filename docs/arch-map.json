@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "project": "Coevon",
-  "summary": "原生 WinUI 3 窗口和 Rust 宿主。打开项目先看功能地图和影响提示，按需自检请求及字段。核心引擎不调模型就能从代码起草地图，下钻到函数和调用，待办合成带范围的单子交给任何 Agent，谁改的改动都实时落到图上，Agent 交来的地图更新逐条审，Agent 通过 MCP 查地图。扩展“严格流程”（默认关）：业务需求和方案、终审派工、冻结到独立工作树、核对红线和测试、逐条验收、合入和撤回。",
+  "summary": "三个系统各有自己的原生窗口（Windows 用 WinUI 3，macOS 用 Swift 和 AppKit，Linux 用 GTK 4），共用一个 Rust 宿主，功能一样。打开项目先看功能地图和影响提示，按需自检请求及字段。核心引擎不调模型就能从代码起草地图，下钻到函数和调用，待办合成带范围的单子交给任何 Agent，谁改的改动都实时落到图上，Agent 交来的地图更新逐条审，Agent 通过 MCP 查地图。扩展“严格流程”（默认关）：业务需求和方案、终审派工、冻结到独立工作树、核对红线和测试、逐条验收、合入和撤回。",
   "root": ".",
   "start": "H1",
   "guideSources": {
@@ -31,7 +31,9 @@
           "win/App.xaml*",
           "assets/viewer-v31.html",
           "docs/*handoff*.md",
-          "docs/coevon-*.md"
+          "docs/coevon-*.md",
+          "desktop/mac/**",
+          "desktop/gnome/**"
         ]
       },
       {
@@ -44,7 +46,9 @@
           "win/App.xaml*",
           "assets/viewer-v31.html",
           "docs/*handoff*.md",
-          "docs/coevon-*.md"
+          "docs/coevon-*.md",
+          "desktop/mac/**",
+          "desktop/gnome/**"
         ]
       },
       {
@@ -2786,6 +2790,179 @@
           ]
         }
       ]
+    },
+    {
+      "id": "N",
+      "name": "三个系统的窗口",
+      "main": false,
+      "tag": "核心",
+      "nodes": [
+        {
+          "id": "N1",
+          "title": "Windows 窗口",
+          "what": "WinUI 3 和 Win2D 写的窗口，C#。只显示状态、转达操作，规则都在宿主里。功能对照以它为准。",
+          "code": [
+            "win/App.xaml.cs",
+            "win/MainWindow.xaml.cs",
+            "win/MainWindow.Host.cs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "win/App.xaml.cs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "win/MainWindow.xaml.cs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "win/MainWindow.Host.cs"
+            }
+          ]
+        },
+        {
+          "id": "N2",
+          "title": "macOS 窗口",
+          "what": "Swift 和 AppKit 写的窗口，按 Mac 的习惯放菜单栏、工具栏和表单弹窗。和宿主用同样的消息。",
+          "code": [
+            "desktop/mac/Sources/Coevon/Shell/App.swift",
+            "desktop/mac/Sources/Coevon/Shell/Host.swift",
+            "desktop/mac/Sources/Coevon/Shell/MenuBar.swift",
+            "desktop/mac/Sources/Coevon/Pages/Pages.swift"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "desktop/mac/Sources/Coevon/Shell/App.swift"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "desktop/mac/Sources/Coevon/Shell/Host.swift"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "desktop/mac/Sources/Coevon/Shell/MenuBar.swift"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "desktop/mac/Sources/Coevon/Pages/Pages.swift"
+            }
+          ]
+        },
+        {
+          "id": "N3",
+          "title": "Linux 窗口",
+          "what": "GTK 4 和 libadwaita 写的窗口，Rust。用标题栏、自适应分栏和系统门户。和宿主用同样的消息。",
+          "code": [
+            "desktop/gnome/src/app.rs",
+            "desktop/gnome/src/window.rs",
+            "desktop/gnome/src/host.rs",
+            "desktop/gnome/src/pages/mod.rs"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "desktop/gnome/src/app.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "desktop/gnome/src/window.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "desktop/gnome/src/host.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "desktop/gnome/src/pages/mod.rs"
+            }
+          ]
+        },
+        {
+          "id": "N4",
+          "title": "读地图、排版和画图",
+          "what": "不依赖界面库的部分：读地图、排全图、把图画成形状、挑文字。Linux 用 Rust 写，macOS 用 Swift 写，两份逐行对照。",
+          "code": [
+            "desktop/core/src/lib.rs",
+            "desktop/core/src/paint.rs",
+            "desktop/core/src/tr.rs",
+            "desktop/mac/Sources/CoevonCore/Layout.swift"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "desktop/core/src/lib.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "desktop/core/src/paint.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "desktop/core/src/tr.rs"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "desktop/mac/Sources/CoevonCore/Layout.swift"
+            }
+          ]
+        },
+        {
+          "id": "N5",
+          "title": "核对三端功能一样",
+          "what": "读三个窗口的源码，macOS 或 Linux 少了 Windows 有的请求或文案就失败。另有逐行对照和真 Mac 上的截图检查。",
+          "code": [
+            "desktop/core/tests/parity.rs",
+            "desktop/core/examples/trace.rs",
+            "desktop/mac/Tests/CoevonCoreTests/TraceTests.swift",
+            "desktop/mac/looks/run.sh",
+            ".github/workflows/mac-window.yml"
+          ],
+          "anchors": [
+            {
+              "id": "a1",
+              "kind": "file",
+              "file": "desktop/core/tests/parity.rs"
+            },
+            {
+              "id": "a2",
+              "kind": "file",
+              "file": "desktop/core/examples/trace.rs"
+            },
+            {
+              "id": "a3",
+              "kind": "file",
+              "file": "desktop/mac/Tests/CoevonCoreTests/TraceTests.swift"
+            },
+            {
+              "id": "a4",
+              "kind": "file",
+              "file": "desktop/mac/looks/run.sh"
+            },
+            {
+              "id": "a5",
+              "kind": "file",
+              "file": ".github/workflows/mac-window.yml"
+            }
+          ]
+        }
+      ]
     }
   ],
   "modules": [],
@@ -2969,6 +3146,31 @@
       "from": "G7",
       "to": "G10",
       "label": "框选可疑链路并运行边界测试"
+    },
+    {
+      "from": "N1",
+      "to": "F4",
+      "label": "请求交给宿主"
+    },
+    {
+      "from": "N2",
+      "to": "F4",
+      "label": "请求交给宿主"
+    },
+    {
+      "from": "N3",
+      "to": "F4",
+      "label": "请求交给宿主"
+    },
+    {
+      "from": "N4",
+      "to": "N2",
+      "label": "macOS 的图和文字"
+    },
+    {
+      "from": "N4",
+      "to": "N3",
+      "label": "Linux 的图和文字"
     }
   ],
   "history": [
@@ -3491,6 +3693,18 @@
       ],
       "note": "支持 C/C++ 与 Rust 整数边界测试，按 IIO 换算和已有断言核对结果，区分数值偏差与保护检查。",
       "by": "Codex"
+    },
+    {
+      "at": "2026-12-23 16:20",
+      "ids": [
+        "N1",
+        "N2",
+        "N3",
+        "N4",
+        "N5"
+      ],
+      "note": "macOS 和 Linux 有了自己的窗口，功能和 Windows 一样，引擎共用。旧的预览版已删除。",
+      "by": "Claude Code"
     }
   ]
 }

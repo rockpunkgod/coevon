@@ -11,7 +11,7 @@
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon#one-line-install-macos-linux-windows)
-[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
+[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20AppKit%20%2B%20GTK%204-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -139,7 +139,7 @@ Read the full vision, 8-step loop, and 3-space UI north star (*World · Decision
 - **🪶 Lightweight Core by Default + Any Coding Agent**: Open a repo, drill to any function, and click **"Copy for Agent"** to hand a **scoped change order** (`【Scope】` files & functions) to *any* agent (Claude Code, Codex, Cursor). Uncommitted edits light up on the map & exact functions within seconds, split into **In Scope** vs **Out of Scope** on the new **Changes** page. Toggle **More → Extensions → Strict Workflow** anytime for isolated Git worktrees, frozen specs, and formal read-only acceptance.
 - **🌐 Multi-Repo System Map & Module Library**: Group multiple repos (local folders or Git URLs, shareable workspace file) into one **System Map**. Automatically infers 6 cross-repo link types from code (HTTP routes ↔ callers, pub/sub topics, IPC channels, `.proto`/shared headers, package deps, CAN/serial frame IDs), traces **cross-repo impact**, and searches/compares modules side-by-side offline.
 - **🧩 Multi-Repo Assembly & Adaptation**: Pick proven modules across repos into the **Assembly Tray** (*use as-is*, *adapt*, or *reference only*) to generate a scoped **Assembly Order** — agents only read what's needed and you only review the target modules, with origin commits tracked.
-- **🌍 Six-Language UI via Mozilla Fluent**: Switch between Chinese, English, French, Spanish, Russian and Arabic under **More → Language** without a restart (shared `.ftl` bundles across Rust host & WinUI 3 with CLDR plural rules).
+- **🌍 Six-Language UI via Mozilla Fluent**: Switch between Chinese, English, French, Spanish, Russian and Arabic under **More → Language** without a restart (the engine and all three windows read the same `.ftl` files, with CLDR plural rules).
 
 - **⚡ Zero-Model First Map in Seconds (`coevon first-map`)**: Open any unfamiliar codebase and get a complete, drillable, `coevon check`-passing architecture map in **2.8–8.2 seconds** — **no LLM calls, no internet, zero cost**. Powered purely by Rust code facts, directory/call-graph clustering, and real config importers.
 - **🔬 Infinite Layered Drill-Down (Map → Stage / Step / Interface → Function → Source)**: Double-click any stage, step, or interface on the map to descend into its functions and inferred call graph, then keep drilling caller/callee layers infinitely with breadcrumb navigation (`Esc` / `Alt+←` back without losing selection or viewport). Smart folding keeps hot utilities (>8 callers) and tests clean, while live halos & green frames highlight the exact function being modified — by Coevon tasks *or* any external agent.
@@ -184,15 +184,16 @@ Read the full vision, 8-step loop, and 3-space UI north star (*World · Decision
 - **Independent read-only review & bound evidence**:
   - Implementers can never self-approve. Read-only reviewers have query-only access and verify the worktree stays untouched.
   - Bind **JUnit XML** test results (`classname::name`) and **CAN / serial / trace logs** directly to steps and modules; missing, red, or stale evidence cannot be talked past.
-- **Claude Proxy Guard & strict env isolation**: verifies local proxy & Windows firewall rules before launching Claude Code; strips external `ANTHROPIC_*` / `CLAUDE_CODE_USE_*` env vars and ignores third-party settings overrides; resolves aliases to exact official models and verifies both request and response models.
-- **Zero-config Gemini CLI discovery & hash verification**: automatically locates `agy.exe` (including cross-drive junctions), disables auto-update during invocation (`AGY_CLI_DISABLE_AUTO_UPDATE=true`) to prevent catalog hangs, and verifies the executable SHA-256 before review.
+- **Claude Proxy Guard & strict env isolation**: on Windows, verifies local proxy & firewall rules before launching Claude Code; on every system, strips external `ANTHROPIC_*` / `CLAUDE_CODE_USE_*` env vars and ignores third-party settings overrides; resolves aliases to exact official models and verifies both request and response models.
+- **Zero-config Gemini CLI discovery & hash verification** (Windows only for now): automatically locates `agy.exe` (including cross-drive junctions), disables auto-update during invocation (`AGY_CLI_DISABLE_AUTO_UPDATE=true`) to prevent catalog hangs, and verifies the executable SHA-256 before review.
 - **Explicit commit & fast-forward merge**: never runs silent `commit`, `stash`, `reset`, or `rebase`. Inspect stage-by-stage diffs in the widescreen Task Center (or click **Open Worktree in VS Code**), write your commit message, and explicitly confirm ff-only merge. External maps require separate confirmation with automatic backups.
 
-### 4. 🖥️ Native Windows 11 Craft × Rust Core
-The desktop app uses three processes, the **WinUI 3 + Win2D** interface, the **Rust host** and the **Rust CLI**.
-- **Genuine native UI**: Windows 11 Mica/Acrylic materials, light/dark themes, 3-tier button hierarchy, **L0 / L1 / L2** progressive disclosure, **73%** reading-area chat pane, full reduced-motion & high-DPI support.
-- **Zero duplicated rules, fault-isolated UI**: all dispatch, state machines, SQLite activity ledgers, and credential redaction live in `coevon-host.exe`; a view error is caught and reported without crashing the window.
-- **Self-contained, zero runtime setup**: Windows portable ZIP bundles all required runtimes — **no Python or .NET SDK needed**. Includes `coevon-install.exe` for isolated-folder install, SHA-256 verification, and one-command `rollback`.
+### 4. 🖥️ Three Native Windows × One Rust Core
+The desktop app uses three processes: the **window**, the **Rust host** and the **Rust CLI**. The window is written for each system, **WinUI 3 + Win2D** on Windows, **Swift and AppKit** on macOS, **GTK 4 and libadwaita** on Linux. The host and the CLI are the same everywhere.
+- **Same features, checked by tests**: [a test](desktop/core/tests/parity.rs) fails when the macOS or Linux window lacks a request or a wording that the Windows one has. [What differs by system](docs/coevon-native-desktop.md#what-differs).
+- **Genuine native UI**: Mica/Acrylic on Windows 11, the menu bar and sheets on macOS, header bars and portals on Linux; light/dark themes, 3-tier button hierarchy, **L0 / L1 / L2** progressive disclosure, **73%** reading-area chat pane, full reduced-motion & high-DPI support.
+- **Zero duplicated rules, fault-isolated UI**: all dispatch, state machines, SQLite activity ledgers, and credential redaction live in `coevon-host`; a view error is caught and reported without crashing the window.
+- **Self-contained, zero runtime setup**: the Windows portable ZIP bundles all required runtimes — **no Python or .NET SDK needed**. Includes `coevon-install.exe` for isolated-folder install, SHA-256 verification, and one-command `rollback`.
 
 ### 5. 🔌 Native MCP Server & Offline HTML Export
 - **Plug into your favorite AI IDE**: `coevon mcp-config` exposes your live architecture map over standard **MCP stdio** to **Cursor, Claude Code, and Codex** (`where`, `impact`, `owners`, `criteria`, plus `claim`, `progress`, `question`, `proposal`, or `--read-only` for reviewers).
@@ -216,7 +217,7 @@ flowchart LR
 
 ## 📸 Demos & Screenshots
 
-- **Live Interactive HTML Demo (Zero Install, Any OS)**: Open [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/) directly in any browser (macOS / Linux / Windows) to explore Coevon's own 13-stage, 50-step architecture map, drill into steps, and trace upstream/downstream impact.
+- **Live Interactive HTML Demo (Zero Install, Any OS)**: Open [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/) directly in any browser (macOS / Linux / Windows) to explore Coevon's own 14-stage, 62-step architecture map, drill into steps, and trace upstream/downstream impact.
 - **v1.2 Demo Video**: At the top of this README. The earlier [Windows desktop walkthrough](https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221) is still available.
 
 | Architecture Map & Live Task Overlay | Business Proposal & Chat |
@@ -270,9 +271,12 @@ All numbers measured on the same Windows 11 x64 machine (honest methodology, no 
 
 ```text
 Coevon v1.2
-├── coevon-desktop.exe   # WinUI 3 + Win2D native UI (canvas, Mica/Acrylic, themes, motion)
-├── coevon-host.exe      # Rust host (JSONL stdio, todos, final review, task state machine, redaction)
-├── coevon.exe           # Rust CLI + MCP stdio server (map engine, where/impact, anchors, facts)
+├── coevon-desktop       # The window, one for each system
+│   ├── win/             # Windows: WinUI 3 + Win2D, C#
+│   ├── desktop/mac/     # macOS: AppKit, Swift
+│   └── desktop/gnome/   # Linux: GTK 4 + libadwaita, Rust (with desktop/core/)
+├── coevon-host          # Rust host (JSONL stdio, todos, final review, task state machine, redaction)
+├── coevon               # Rust CLI + MCP stdio server (map engine, where/impact, anchors, facts)
 └── crates/
     ├── archmap-core      # Schema 2 semantic graph, stable IDs, anchor drift, TeamRun & ownership
     ├── archmap-infra     # FactProvider (CBM 0.9.0 / clangd), Git, SQLite ledger, agent adapters
@@ -366,6 +370,8 @@ $project = 'D:/Projects/my-app'
 ./target/release/coevon.exe --repo $project --map my-app.json build --html
 ```
 
+To build the CLI, the host and the window on macOS or Linux, see [Build from source](docs/coevon-native-desktop.md#build-from-source).
+
 Open the generated `my-app.html` in any browser — or try Coevon's live pre-built interactive demo at [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/).
 
 #### Exploring a Linux kernel checkout
@@ -434,8 +440,9 @@ We believe in reproducible engineering evidence over inflated claims:
   - **Install, upgrade & rollback rehearsals** passing with file-by-file integrity verification.
 - **Known boundaries**:
   - Start in an isolated folder on a project copy; Codex live business-request planning is verified end-to-end, while full live-model dispatch→merge and Claude online replies are still undergoing live integration testing.
-  - Animations follow Windows system settings by default and can be toggled specifically for Coevon under **More → Motion**.
-  - Portable release packages are not yet code-signed; Windows High Contrast themes are not yet covered.
+  - Animations follow the system's settings by default and can be toggled specifically for Coevon under **More → Motion**.
+  - The macOS and Linux windows were gone through page by page with sample data. Replies from a real, signed-in AI account have not been tested there yet.
+  - Portable release packages are not yet code-signed, and the Mac app is not notarized; Windows High Contrast themes are not yet covered.
 
 ---
 
