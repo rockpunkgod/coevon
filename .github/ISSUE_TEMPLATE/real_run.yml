@@ -1,0 +1,94 @@
+name: Real run result (macOS or Linux)
+description: You ran a small task with your own Claude Code or Codex account. Paste what happened. No coding needed. 贴出你的试跑结果
+title: "[Real run]: "
+labels: ["real run"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! The steps are in [the guide](https://github.com/rockpunkgod/coevon/blob/main/docs/real-run.md) ([中文](https://github.com/rockpunkgod/coevon/blob/main/docs/real-run.zh-CN.md)). A run that failed is as useful as one that worked. English or Chinese, both are fine.
+
+        **This page is public.** Remove your user name, folder names, email address and any keys before you paste.
+  - type: dropdown
+    id: run
+    attributes:
+      label: Which run?
+      options:
+        - "Run 1: a task in the terminal"
+        - "Run 2: a question in the desktop app (Explain with AI)"
+        - "Run 2: a whole task in the desktop app (Codex)"
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: AI tool
+      options:
+        - Claude Code
+        - Codex
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: The name and version, and the processor.
+      placeholder: "macOS 15.5, Apple silicon / Ubuntu 24.04, x86_64"
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: What `coevon --version` and `claude --version` or `codex --version` print.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: How did it go?
+      options:
+        - Everything went as the guide says
+        - It finished, but something was different
+        - It stopped part way
+    validations:
+      required: true
+  - type: dropdown
+    id: locked
+    attributes:
+      label: "Run 1 only: what happened to the locked file, shop/cart.py?"
+      options:
+        - The AI tried to change it and Coevon blocked the edit
+        - The AI did not try
+        - The file was changed
+        - Not sure
+  - type: dropdown
+    id: auto_report
+    attributes:
+      label: "Run 1 only: did the Coevon change report appear by itself when the AI finished?"
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+  - type: textarea
+    id: output
+    attributes:
+      label: What you saw
+      description: The change report without its last line (it holds a path), or the message where it stopped. For the desktop app, the last step that worked. Screenshots are welcome in the next box.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything confusing, or screenshots (optional)
+      description: A step you had to search for, a word that made no sense, anything you would change.
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed names, paths, email addresses and keys.
+          required: true
