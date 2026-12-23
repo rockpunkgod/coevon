@@ -56,7 +56,7 @@ def reader():
         try: o=json.loads(line)
         except Exception: continue
         if o.get("event")=="state" and o.get("scope") in ("tasks","task","activity"): continue
-        if S.startswith("chat") and o.get("event")=="state" and o.get("scope")=="chat" and o.get("data"): o["data"]=chat()
+        if S.startswith("chat") and o.get("event")=="state" and o.get("scope")=="chat" and o.get("data"): o["data"]=dict(chat(),draft=o["data"].get("draft") or "")
         out(o)
     os._exit(0)
 threading.Thread(target=reader,daemon=True).start()

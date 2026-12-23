@@ -11,13 +11,13 @@ wait 700
 shot 02-breakdown
 click @chat-message-draft
 type 重试之间隔一秒
-wait 700
+wait 1500
 shot 03-draft
 click @chat-add-project-file-or
 wait 700
 shot 04-files
 press esc
-click gpt-5.5
+click Codex gpt-5.5
 wait 900
 shot 05-model
 press esc

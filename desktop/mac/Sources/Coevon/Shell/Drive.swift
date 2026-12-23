@@ -116,9 +116,10 @@ import CoevonCore
         return everything().filter { $0.words.contains(words) }.min { rank($0) < rank($1) }
     }
     private static func everything() -> [Named] {
-        let shown = NSApplication.shared.orderedWindows.filter(\.isVisible)
+        // `orderedWindows` leaves out sheets and popovers.
+        let shown = NSApplication.shared.windows.filter { $0.isVisible && $0 !== app.window && $0 !== front }
         var all: [Named] = []
-        for w in shown.filter({ $0 !== app.window }) + shown.filter({ $0 === app.window }) {
+        for w in (front === app.window ? [] : [front]) + shown + [app.window] {
             // The toolbar and the title stand beside the content, in the frame around both.
             guard var v = w.contentView else { continue }
             while let up = v.superview { v = up }
@@ -218,7 +219,7 @@ import CoevonCore
         if taken { return true }
         print("     the screen can't be captured, so the window draws itself")
         var all = true
-        for (n, w) in NSApplication.shared.orderedWindows.filter(\.isVisible).enumerated() {
+        for (n, w) in NSApplication.shared.windows.filter(\.isVisible).enumerated() {
             guard let v = w.contentView?.superview ?? w.contentView, let b = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
             v.cacheDisplay(in: v.bounds, to: b)
             let name = w === app.window ? to : to.deletingPathExtension().appendingPathExtension("\(n).png")
