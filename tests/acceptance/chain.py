@@ -542,7 +542,14 @@ class Window(Chain):
                "ARCHMAP_DRIVE": str(out / "steps.txt"), "ARCHMAP_DRIVE_OUT": str(out), "ARCHMAP_DRIVE_STRICT": "1"}
         child = self.child = subprocess.Popen([str(self.window), "--map", str(repo / "docs/arch-map.json"), "--repo", str(repo), "--view", view],
                                  env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-        guard = threading.Timer(600, child.kill)
+
+        def give_up():
+            if sys.platform == "darwin":  # where a window that no longer answers is stuck
+                stuck = subprocess.run(["sample", str(child.pid), "2", "-mayDie"], capture_output=True, text=True).stdout
+                print("\n".join(line[:220] for line in stuck.splitlines()[:110]), flush=True)
+            child.kill()
+
+        guard = threading.Timer(480, give_up)
         guard.start()
         try:
             said = []

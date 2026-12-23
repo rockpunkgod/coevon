@@ -155,7 +155,8 @@ import CoevonCore
                 print("     chooses", d.url?.path ?? "nothing")
                 // Another folder could be one that macOS asks about first, and nobody answers that here.
                 guard samePath(d.url?.path ?? "", path) else { return false }
-                d.ok(nil)
+                // It waits for the system's answer, which can't come while this work is still going on.
+                later { d.ok(nil) }
             }
             for _ in 0..<40 where d.isVisible { await wait(250) }
             return !d.isVisible
