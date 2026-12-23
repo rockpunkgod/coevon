@@ -29,11 +29,8 @@ fn source(code: &str) -> &'static str {
 
 /// Words that name something only Windows has are said for this system instead.
 fn here(id: &str) -> &str {
-    let mac = cfg!(target_os = "macos");
     match id {
-        "menu-reveal" if mac => "menu-reveal-finder",
         "menu-reveal" => "menu-reveal-files",
-        "tasks-open-in-file-explorer" if mac => "tasks-open-in-finder",
         "tasks-open-in-file-explorer" => "tasks-open-in-files",
         "tasks-tests-can-only-run" => "tasks-tests-can-only-run-unix",
         // Claude Proxy Guard exists only for Windows.
@@ -110,34 +107,6 @@ pub fn reply_line() -> String {
     )
 }
 
-/// Keys as a Mac names them. The command key does there what Ctrl does elsewhere.
-pub fn mac_keys(words: String) -> String {
-    if !["Ctrl", "Alt+", "Shift+", "Maj+", "Mayús+"]
-        .iter()
-        .any(|k| words.contains(k))
-    {
-        return words;
-    }
-    const KEYS: [(&str, &str); 14] = [
-        // With Shift and a digit the system takes pictures of the screen.
-        ("Ctrl+Shift+1", "⌥⌘1"),
-        ("Ctrl+Maj+1", "⌥⌘1"),
-        ("Ctrl+Mayús+1", "⌥⌘1"),
-        ("Ctrl+Shift+", "⇧⌘"),
-        ("Ctrl+Maj+", "⇧⌘"),
-        ("Ctrl+Mayús+", "⇧⌘"),
-        ("Ctrl+Y", "⇧⌘Z"),
-        ("Ctrl+Enter", "⌘↩"),
-        ("Ctrl+", "⌘"),
-        ("Ctrl", "⌘"),
-        ("Alt+", "⌥"),
-        ("Shift+", "⇧"),
-        ("Maj+", "⇧"),
-        ("Mayús+", "⇧"),
-    ];
-    KEYS.iter().fold(words, |w, (from, to)| w.replace(from, to))
-}
-
 pub fn say(id: &str, args: Option<&FluentArgs>) -> String {
     let id = here(id);
     let now = current();
@@ -164,11 +133,7 @@ pub fn say(id: &str, args: Option<&FluentArgs>) -> String {
             )
         });
         if let Some(said) = said {
-            return if cfg!(target_os = "macos") {
-                mac_keys(said)
-            } else {
-                said
-            };
+            return said;
         }
     }
     id.to_owned()
@@ -345,20 +310,4 @@ pub fn size(bytes: i64) -> String {
         n.to_owned()
     };
     format!("{n} {}", tr!(unit))
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn keys_are_named_as_on_a_mac() {
-        let say = |w: &str| super::mac_keys(w.into());
-        assert_eq!(
-            say("复制勾选的条目（Ctrl+Shift+C）"),
-            "复制勾选的条目（⇧⌘C）"
-        );
-        assert_eq!(say("Ctrl+Shift+1 … 9"), "⌥⌘1 … 9");
-        assert_eq!(say("Ctrl+Z / Ctrl+Y"), "⌘Z / ⇧⌘Z");
-        assert_eq!(say("Alt+3"), "⌥3");
-        assert_eq!(say("Hold Shift and click"), "Hold Shift and click");
-    }
 }

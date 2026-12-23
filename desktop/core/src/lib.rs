@@ -1,5 +1,6 @@
-//! What the Linux and macOS windows have in common and no system decides: the map as they read it, the words in the
-//! person's language, what the window remembers, and how the graph is laid out and drawn.
+//! What the window for Linux knows and no toolkit decides: the map as it reads it, the words in the person's language, what
+//! the window remembers, and how the graph is laid out and drawn. CoevonCore is the same for macOS, in Swift: a change here is
+//! made there too, and `examples/trace.rs` shows whether both still say and draw the same.
 
 pub mod json;
 pub mod model;

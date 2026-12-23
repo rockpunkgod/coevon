@@ -20,8 +20,36 @@ use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 
+/// Keys as a Mac names them. The command key does there what Ctrl does elsewhere.
+fn mac_keys(words: String) -> String {
+    if !["Ctrl", "Alt+", "Shift+", "Maj+", "Mayús+"]
+        .iter()
+        .any(|k| words.contains(k))
+    {
+        return words;
+    }
+    const KEYS: [(&str, &str); 14] = [
+        // With Shift and a digit the system takes pictures of the screen.
+        ("Ctrl+Shift+1", "⌥⌘1"),
+        ("Ctrl+Maj+1", "⌥⌘1"),
+        ("Ctrl+Mayús+1", "⌥⌘1"),
+        ("Ctrl+Shift+", "⇧⌘"),
+        ("Ctrl+Maj+", "⇧⌘"),
+        ("Ctrl+Mayús+", "⇧⌘"),
+        ("Ctrl+Y", "⇧⌘Z"),
+        ("Ctrl+Enter", "⌘↩"),
+        ("Ctrl+", "⌘"),
+        ("Ctrl", "⌘"),
+        ("Alt+", "⌥"),
+        ("Shift+", "⇧"),
+        ("Maj+", "⇧"),
+        ("Mayús+", "⇧"),
+    ];
+    KEYS.iter().fold(words, |w, (from, to)| w.replace(from, to))
+}
+
 fn out(name: &str, words: impl AsRef<str>) {
-    let words = tr::mac_keys(words.as_ref().into())
+    let words = mac_keys(words.as_ref().into())
         .replace('\\', "\\\\")
         .replace('\n', "\\n");
     println!("{name}\t{words}");

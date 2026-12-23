@@ -4,7 +4,7 @@ version = "1.2.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "What Coevon's Linux and macOS windows have in common: the map as they read it, the words, and how the graph is drawn"
+description = "What Coevon's window for Linux knows and no toolkit decides: the map as it reads it, the words, and how the graph is drawn"
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }

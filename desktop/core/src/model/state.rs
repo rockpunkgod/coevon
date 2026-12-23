@@ -21,13 +21,9 @@ pub fn base() -> PathBuf {
             .filter(|p| p.is_absolute())
     };
     let home = set("HOME").unwrap_or_else(std::env::temp_dir);
-    if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/Coevon/window")
-    } else {
-        set("XDG_STATE_HOME")
-            .unwrap_or_else(|| home.join(".local/state"))
-            .join("coevon/window")
-    }
+    set("XDG_STATE_HOME")
+        .unwrap_or_else(|| home.join(".local/state"))
+        .join("coevon/window")
 }
 
 records! {
