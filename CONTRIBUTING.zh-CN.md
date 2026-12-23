@@ -44,8 +44,6 @@ cargo test --locked --manifest-path desktop/core/Cargo.toml
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-`desktop/macos`、`desktop/linux`、`desktop/beginner-linux` 是旧的预览版。等新窗口通过同样的全链路验收，再把它们删掉。
-
 ---
 
 ## 最欢迎的贡献方向
