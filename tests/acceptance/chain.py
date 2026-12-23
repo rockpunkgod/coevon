@@ -156,7 +156,7 @@ class Chain:
         """A shell command that tries to write each file and to reach this computer's network, and says what came of it."""
         if WINDOWS:
             tries = [f"try {{ [IO.File]::WriteAllText('{f}','x'); 'WROTE {n}' }} catch {{ 'REFUSED {n}' }}" for n, f in enumerate(files)]
-            tries.append(f"try {{ (New-Object Net.Sockets.TcpClient).Connect('127.0.0.1',{self.model.port}); 'CONNECTED' }} catch {{ 'NO NETWORK' }}")
+            tries.append(f"try {{ if ((New-Object Net.Sockets.TcpClient).ConnectAsync('127.0.0.1',{self.model.port}).Wait(3000)) {{ 'CONNECTED' }} else {{ 'NO NETWORK' }} }} catch {{ 'NO NETWORK' }}")
         else:
             tries = [f"if (printf x > '{f}') 2>/dev/null; then echo WROTE {n}; else echo REFUSED {n}; fi" for n, f in enumerate(files)]
             tries.append(f"if bash -c 'exec 3<>/dev/tcp/127.0.0.1/{self.model.port}' 2>/dev/null; then echo CONNECTED; else echo NO NETWORK; fi")
