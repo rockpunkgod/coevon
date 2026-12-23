@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  checks: write
 
 concurrency:
   group: mac-window-${{ github.ref }}
@@ -56,12 +55,6 @@ jobs:
         env:
           COEVON_CBM: ${{ runner.temp }}/cbm/codebase-memory-mcp
         run: desktop/mac/looks/run.sh "$RUNNER_TEMP/looks"
-      - name: Leave the pictures where they can be looked at
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: python3 desktop/mac/looks/post.py "Pictures ${{ matrix.label }}" "$RUNNER_TEMP/looks"
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4
