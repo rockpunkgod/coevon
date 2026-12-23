@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.2
+# 🗺️ Coevon v1.3
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [Français](README.fr.md) · **Русский** · [العربية](README.ar.md)
 
@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20AppKit%20%2B%20GTK%204-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
+[![Release](https://img.shields.io/badge/Release-v1.3.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-жёсткие-инженерные-ограничения-не-просьбы-в-промпте)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -64,7 +64,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 **Известные ограничения.** Блокировка действует на прямые правки. Изменения, сделанные командой в терминале, видны в отчёте и при коммите, но не раньше, а человек может намеренно пропустить проверку. Вызовы, которые определяются только при выполнении, могут не попасть на карту, и никакой отчёт не знает, того ли вы хотели.
 
-**Настольное приложение.** У каждой системы своё окно: WinUI в Windows, AppKit в macOS, GTK 4 в Linux. Ядро у них общее, возможности одинаковые. В v1.2.0 входит окно для Windows; для macOS и Linux оно появится со следующей версии.
+**Настольное приложение.** У каждой системы своё окно: WinUI в Windows, AppKit в macOS, GTK 4 в Linux. Ядро у них общее, возможности одинаковые. В v1.3.0 входят нативные настольные приложения для всех трёх систем.
 
 **Проверено на себе и на Linux.** Coevon разрабатывается с [собственной картой](docs/arch-map.json). Ядро Linux с его 96 080 файлами показывает, до каких размеров он масштабируется.
 
@@ -210,7 +210,7 @@ coevon map .
 coevon mcp-config
 ```
 
-[`Coevon-1.2.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+[`Coevon-1.3.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # Установка в отдельный каталог (без Python и .NET SDK)

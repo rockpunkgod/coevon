@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.2
+# 🗺️ Coevon v1.3
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · **Français** · [Русский](README.ru.md) · [العربية](README.ar.md)
 
@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20AppKit%20%2B%20GTK%204-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
-[![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
+[![Release](https://img.shields.io/badge/Release-v1.3.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%26%20Zero%20Silent%20Git-1F6FEB?style=flat-square)](#3-%EF%B8%8F-garde-fous-dingénierie-réels-pas-des-voeux-de-prompt)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -64,7 +64,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 **Limites connues.** Le blocage couvre les modifications directes. Ce qu’une IA change par une commande de terminal est repéré dans le rapport et au commit, pas avant, et une personne peut sauter volontairement cette vérification. Les appels décidés à l’exécution peuvent manquer, et aucun rapport ne sait si un changement correspond à votre intention.
 
-**L’application de bureau.** Chaque système a sa propre fenêtre : WinUI sous Windows, AppKit sous macOS, GTK 4 sous Linux. Elles partagent le même moteur et ont les mêmes fonctions. La v1.2.0 contient celle de Windows ; macOS et Linux reçoivent la leur à partir de la prochaine version.
+**L’application de bureau.** Chaque système a sa propre fenêtre : WinUI sous Windows, AppKit sous macOS, GTK 4 sous Linux. Elles partagent le même moteur et ont les mêmes fonctions. La v1.3.0 inclut l’application de bureau native pour les trois.
 
 **Éprouvé sur nous-mêmes et sur Linux.** Coevon est développé avec [sa propre carte](docs/arch-map.json). Le noyau Linux et ses 96 080 fichiers montrent jusqu’où il passe à l’échelle.
 
@@ -210,7 +210,7 @@ coevon map .
 coevon mcp-config
 ```
 
-[`Coevon-1.2.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+[`Coevon-1.3.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # Installation dans un dossier isolé (aucun Python ni .NET SDK requis)
