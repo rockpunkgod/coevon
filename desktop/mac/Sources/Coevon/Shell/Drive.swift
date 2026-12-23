@@ -199,7 +199,7 @@ import CoevonCore
         // What can be used goes before words that only read the same, and what says the fewest words besides before the list
         // around it.
         func rank(_ n: Named) -> (Int, Int, Int, Int) {
-            (n.words == words ? 0 : 1, n.isAway ? 1 : 0, n.onlyReads ? 1 : 0, n.words.count)
+            (n.words == words ? 0 : 1, n.onlyReads ? 1 : 0, n.isAway ? 1 : 0, n.words.count)
         }
         return everything().filter { $0.words.contains(words) && fits($0) }.min { rank($0) < rank($1) }
     }
