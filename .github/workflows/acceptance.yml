@@ -42,10 +42,12 @@ jobs:
         # The Windows runners move npm's folder; on a person's computer it is here, and Coevon runs nothing found elsewhere.
         run: |
           if [ "$RUNNER_OS" = Windows ]; then
-            npm config set prefix "$APPDATA\\npm"
+            npm install --global --no-fund --no-audit --prefix "$APPDATA\\npm" @openai/codex@0.179.0
             export PATH="$(cygpath "$APPDATA")/npm:$PATH"
+          else
+            npm install --global --no-fund --no-audit @openai/codex@0.179.0
           fi
-          npm install --global --no-fund --no-audit @openai/codex@0.179.0
+          command -v codex
           codex --version
       - name: Prepare Linux
         if: runner.os == 'Linux'
