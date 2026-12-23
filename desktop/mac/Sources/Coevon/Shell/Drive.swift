@@ -58,7 +58,7 @@ import CoevonCore
         switch what {
         case "wait": await wait(Int(numbers[0]))
         case "click", "twice", "menu":
-            guard let found = await findSoon(words, { $0.isUsable }) else { return false }
+            guard let found = await settled(words) else { return false }
             mouse(found.window, found.at, what)
             await wait(500)
         case "at":
@@ -164,6 +164,17 @@ import CoevonCore
         }
         return nil
     }
+    /// Something that can be used and has stopped moving: a person does not click on a page that is still being laid out.
+    private static func settled(_ words: String) async -> Named? {
+        var last: CGPoint?
+        for _ in 0..<patience {
+            guard let f = await findSoon(words, { $0.isUsable }) else { return nil }
+            if f.at == last { return f }
+            last = f.at
+            await wait(200)
+        }
+        return nil
+    }
     /// What has that name, or else what contains it, in the window in front first.
     private static func find(_ words: String, _ fits: (Named) -> Bool = { _ in true }) -> Named? {
         // What can be used goes before words that only read the same, and what says the fewest words besides before the list
@@ -190,6 +201,8 @@ import CoevonCore
         // Since macOS 14 a view that does not clip says that more than itself can be seen.
         let seen = v.visibleRect.intersection(v.bounds)
         let isAway = seen.width <= 0.5 || seen.height <= 0.5
+        // What can't be seen has no middle.
+        let whole = isAway ? v.bounds : seen
         if !isAway || (v.bounds.width > 0.5 && v.bounds.height > 0.5 && v.enclosingScrollView != nil) {
             let onlyReads = (v as? NSTextField)?.isEditable == false
             func add(_ words: String?, _ r: CGRect) {
@@ -202,10 +215,10 @@ import CoevonCore
             case let s as NSSegmentedControl:
                 let part = v.bounds.width / CGFloat(max(1, s.segmentCount))
                 for i in 0..<s.segmentCount { add(s.label(forSegment: i), CGRect(part * CGFloat(i), 0, part, v.bounds.height)) }
-            case let t as NSTextField: for words in [t.accessibilityLabel(), t.stringValue, t.placeholderString] { add(words, seen) }
-            case let t as NSTextView: for words in [t.accessibilityLabel(), t.string] { add(words, seen) }
-            case let b as NSButton: for words in [b.title, b.accessibilityLabel()] { add(words, seen) }
-            case is HostView, is NSControl: add(v.accessibilityLabel(), seen)
+            case let t as NSTextField: for words in [t.accessibilityLabel(), t.stringValue, t.placeholderString] { add(words, whole) }
+            case let t as NSTextView: for words in [t.accessibilityLabel(), t.string] { add(words, whole) }
+            case let b as NSButton: for words in [b.title, b.accessibilityLabel()] { add(words, whole) }
+            case is HostView, is NSControl: add(v.accessibilityLabel(), whole)
             default: break
             }
         }
