@@ -154,7 +154,7 @@ import CoevonCore
             .line,
             .item("person.2", tr("menu-roles"), when: on && open, RolesPanel.show),
             .item("desktopcomputer", tr("menu-agents"), when: on && open, AgentsPanel.show),
-            .item("questionmark.circle", tr("menu-activity"), when: on && open, ActivityPanel.show),
+            .item("questionmark.circle", tr("menu-activity"), when: on && open, { ActivityPanel.show() }),
             .line,
             .more(tr("menu-extensions"), [
                 .item(check(app.isStrict), tr("menu-strict"), tip: tr("menu-strict-tip"), when: on, set("strict", app.isStrict)),
