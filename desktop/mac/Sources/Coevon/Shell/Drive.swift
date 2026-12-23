@@ -171,9 +171,9 @@ import CoevonCore
         for _ in 0..<patience {
             guard let f = await findSoon(words, { $0.isUsable }) else { return nil }
             let hit = f.window.contentView?.superview?.hitTest(f.at)
-            let isCovered = hit.map { !$0.isDescendant(of: f.view) && !f.view.isDescendant(of: $0) } ?? false
+            let isCovered = hit.map { !$0.isDescendant(of: f.view) && !f.view.isDescendant(of: $0) } ?? true
             if f.at == last, !(isStrict && isCovered) { return f }
-            if f.at == last, let hit { print("     covered by", hit.accessibilityLabel() ?? "\(type(of: hit))") }
+            if f.at == last { print("     not reached at \(f.at):", hit.map { "\(type(of: $0)) \($0.accessibilityLabel() ?? "")" } ?? "nothing there") }
             last = f.at
             await wait(200)
         }
@@ -247,6 +247,7 @@ import CoevonCore
                 }
                 hit = v.superview
             }
+            print("     pressed at \(at):", w.contentView?.superview?.hitTest(at).map { "\(type(of: $0)) \($0.frame)" } ?? "nothing")
         }
         for n in 1...(how == "twice" ? 2 : 1) {
             for kind in how == "menu" ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
