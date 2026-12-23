@@ -227,7 +227,8 @@ import Foundation
                     var members = w.members
                     guard members.indices.contains(i) else { return }
                     members.remove(at: i)
-                    w.draft?["edges"] = .array(w.edges.filter { $0.text("from") != id && $0.text("to") != id })
+                    let edges = w.edges.filter { $0.text("from") != id && $0.text("to") != id }
+                    w.draft?["edges"] = .array(edges)
                     w.draft?["members"] = .array(members)
                     w.member = members.isEmpty ? nil : min(i, members.count - 1)
                 }
@@ -264,7 +265,8 @@ import Foundation
             "resumeRework": true, "requireReview": false, "maxSeconds": 600, "maxActions": nil,
         ]
         change(again: true) { w in
-            w.draft?["members"] = .array(w.members + [new])
+            let all = w.members + [new]
+            w.draft?["members"] = .array(all)
             (w.member, w.edge) = (w.members.count - 1, nil)
         }
     }
@@ -272,7 +274,8 @@ import Foundation
         let ids = work.members.prefix(2).map { $0["id"] }
         guard ids.count == 2 else { return }
         change(again: true) { w in
-            w.draft?["edges"] = .array(w.edges + [["from": ids[0], "to": ids[1], "kind": "assign"]])
+            let all = w.edges + [["from": ids[0], "to": ids[1], "kind": "assign"]]
+            w.draft?["edges"] = .array(all)
             (w.edge, w.member) = (w.edges.count - 1, nil)
         }
     }
