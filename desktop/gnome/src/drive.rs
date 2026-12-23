@@ -75,7 +75,10 @@ async fn step(what: &str, rest: &str, out: &Path) -> bool {
             wait(400).await;
         }
         "fill" => {
-            let Some(w) = soon(&name, |w| w.is::<gtk::Editable>() || w.is::<gtk::TextView>()).await
+            let Some(w) = soon(&name, |w| {
+                w.is::<gtk::Editable>() || w.is::<gtk::TextView>()
+            })
+            .await
             else {
                 return false;
             };
@@ -88,7 +91,11 @@ async fn step(what: &str, rest: &str, out: &Path) -> bool {
             wait(300).await;
         }
         "see" => return soon(&name, |_| true).await.is_some(),
-        "off" => return soon(&name, |w| button(w).is_some_and(|b| !b.is_sensitive())).await.is_some(),
+        "off" => {
+            return soon(&name, |w| button(w).is_some_and(|b| !b.is_sensitive()))
+                .await
+                .is_some();
+        }
         "gone" => {
             for _ in 0..480 {
                 if find(&name, &|_| true).is_none() {
@@ -100,7 +107,10 @@ async fn step(what: &str, rest: &str, out: &Path) -> bool {
         }
         "check" => {
             println!("check {rest}");
-            let (good, bad) = (out.join(format!("{rest}.ok")), out.join(format!("{rest}.bad")));
+            let (good, bad) = (
+                out.join(format!("{rest}.ok")),
+                out.join(format!("{rest}.bad")),
+            );
             for _ in 0..480 {
                 if good.exists() {
                     return true;
@@ -166,7 +176,10 @@ fn gather(w: &gtk::Widget, all: &mut Vec<Named>) {
     }
     let mut add = |words: &str, widget: &gtk::Widget| {
         if !words.is_empty() {
-            all.push(Named { words: words.into(), widget: widget.clone() });
+            all.push(Named {
+                words: words.into(),
+                widget: widget.clone(),
+            });
         }
     };
     add(&w.tooltip_text().unwrap_or_default(), w);
@@ -191,7 +204,11 @@ fn gather(w: &gtk::Widget, all: &mut Vec<Named>) {
 }
 fn names() {
     for n in everything() {
-        let usable = if button(&n.widget).is_some_and(|b| b.is_sensitive()) { "*" } else { " " };
+        let usable = if button(&n.widget).is_some_and(|b| b.is_sensitive()) {
+            "*"
+        } else {
+            " "
+        };
         let words: String = n.words.replace('\n', " / ").chars().take(110).collect();
         println!("     {usable} {} {words}", n.widget.type_().name());
     }

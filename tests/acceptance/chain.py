@@ -159,7 +159,7 @@ class Chain:
             tries.append(f"try {{ (New-Object Net.Sockets.TcpClient).Connect('127.0.0.1',{self.model.port}); 'CONNECTED' }} catch {{ 'NO NETWORK' }}")
         else:
             tries = [f"if (printf x > '{f}') 2>/dev/null; then echo WROTE {n}; else echo REFUSED {n}; fi" for n, f in enumerate(files)]
-            tries.append(f"if (exec 3<>/dev/tcp/127.0.0.1/{self.model.port}) 2>/dev/null; then echo CONNECTED; else echo NO NETWORK; fi")
+            tries.append(f"if bash -c 'exec 3<>/dev/tcp/127.0.0.1/{self.model.port}' 2>/dev/null; then echo CONNECTED; else echo NO NETWORK; fi")
         return runs("; ".join(tries))
 
     def script(self, turn):
@@ -443,7 +443,7 @@ class Window(Chain):
             (state / "window.json").write_text(json.dumps({"language": "en"}))
         env = {**self.env, "ARCHMAP_HOST": str(self.program), "ARCHMAP_CLI": str(self.program.with_name("coevon")), "ARCHMAP_TIPS": "0",
                "ARCHMAP_WORDS": str(HERE / "assets/i18n"), "ARCHMAP_SAMPLE": str(HERE / "desktop/core/sample"),
-               "ARCHMAP_DRIVE": str(out / "steps.txt"), "ARCHMAP_DRIVE_OUT": str(out)}
+               "ARCHMAP_DRIVE": str(out / "steps.txt"), "ARCHMAP_DRIVE_OUT": str(out), "ARCHMAP_DRIVE_STRICT": "1"}
         child = subprocess.Popen([str(self.window), "--map", str(self.map), "--repo", str(self.repo), "--view", view],
                                  env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         guard = threading.Timer(600, child.kill)
@@ -461,7 +461,7 @@ class Window(Chain):
                         (out / f"{what}.bad").touch()
                         raise
                     (out / f"{what}.ok").touch()
-            expect(child.wait(30) == 0 and "done" in said, f"{name}: the window went through every step and closed", child.returncode)
+            expect(child.wait(30) == 0 and any(s.startswith("done") for s in said), f"{name}: the window went through every step and closed", child.returncode)
         finally:
             guard.cancel()
             child.kill()
