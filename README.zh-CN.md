@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🗺️ Coevon v1.2
+# 🗺️ Coevon v1.3
 
 [English](README.md) · **简体中文** · [Español](README.es.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
@@ -9,7 +9,7 @@
 **让小白有掌控感，让工程师有透明度，让 AI 有边界。** Coevon 把任意代码库变成看得懂、点得开的地图，帮你划定哪里能改，再用白话告诉你 AI 做了什么。事实来自本机的静态分析，不靠模型猜。可以配合 **Claude Code、Codex、Cursor** 等工具，在 **Windows、macOS、Linux** 上使用。
 
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
+[![Release](https://img.shields.io/badge/Release-v1.3.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon/blob/main/README.zh-CN.md#一行安装macoslinuxwindows)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
@@ -25,7 +25,7 @@
 
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-zh.mp4">▶ 观看 Coevon v1.2 宣传片（96 秒，请开声音）</a></p>
 
-> **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 Windows x64 v1.2.0 独立包](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
+> **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 v1.3.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
 ---
 
@@ -64,7 +64,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 **目前的边界。** 编辑拦截只管直接编辑。AI 用终端命令改的文件，会在验收单里和提交时被发现，但不能提前拦住。提交检查也可以被人主动跳过。运行时才决定的调用可能不在地图上。改动是否符合你的本意，仍要你自己判断。
 
-**桌面版。** 三个系统各有一套自己的窗口：Windows 用 WinUI，macOS 用 AppKit，Linux 用 GTK 4。引擎是同一个，功能也一样。v1.2.0 只带 Windows 的窗口，macOS 和 Linux 的从下个版本开始提供。
+**桌面版。** 三个系统各有一套自己的窗口：Windows 用 WinUI，macOS 用 AppKit，Linux 用 GTK 4。引擎是同一个，功能也一样。v1.3.0 起三端都提供原生桌面版。
 
 **先用自己和 Linux 验证。** Coevon 的开发就用着[自己的地图](docs/arch-map.json)。96,080 个文件的 Linux 内核，用来检验它能撑起多大、多复杂的项目。
 
@@ -288,7 +288,7 @@ Coevon v1.2
 
 ### 一行安装（macOS、Linux、Windows）
 
-v1.2.0 的 macOS 和 Linux 安装包包含命令行和代码索引器，下个版本起还包含桌面版。
+从 v1.3.0 起，一行安装在 Windows、macOS 和 Linux 上都包含桌面版、命令行和代码索引器。
 
 macOS 和 Linux（不用 sudo，装在 `~/.local`）：
 
@@ -328,7 +328,7 @@ curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstal
 
 ### 方式一：Windows 桌面版（零环境依赖，推荐）
 
-[`Coevon-1.2.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.2.0/Coevon-1.2.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+[`Coevon-1.3.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # 1. 安装到独立目录（省略 --root 则使用默认独立目录）
