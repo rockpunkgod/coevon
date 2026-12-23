@@ -8,7 +8,7 @@
 
 **Вы управляете, инженеры видят всё, а ИИ работает в заданных рамках.** Coevon превращает любой код в понятную карту, по которой можно переходить щелчками, помогает решить, что разрешено менять, и простыми словами рассказывает, что сделал ИИ-инструмент. Факты даёт статический анализ на вашем компьютере, а не догадки модели. Работает с **Claude Code, Codex, Cursor** и другими инструментами в **Windows, macOS и Linux**.
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
@@ -24,6 +24,8 @@
 <a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Смотреть демо v1.2 в высоком качестве" width="100%"/></a>
 
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Смотреть демо v1.2 в высоком качестве</a></p>
+
+> **🐧 Реальная проверка на ядре Linux:** `[PATCH net v2] docs: networking: ethtool: Fix the C33 PSE substate list` (где Coevon проиндексировал enum-ы UAPI в `include/uapi/linux/ethtool.h` и помог найти расхождение) получил `Reviewed-by` от Köry Maincent и был принят в `netdev/net.git` Якубом Кицинским как коммит **[`5a448d46a7cc`](https://git.kernel.org/netdev/net/c/5a448d46a7cc)** (*пока ещё не в ветке Линуса и не в релизе ядра*). Интерактивные карты без установки: [весь Linux (96 080 файлов)](https://rockpunkgod.github.io/coevon/linux/) · [`net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [`iio-rescale`](https://rockpunkgod.github.io/coevon/linux-iio/).
 
 ---
 

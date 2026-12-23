@@ -8,7 +8,7 @@
 
 **أنت من يتحكم، والمهندسون يرون كل شيء، والذكاء الاصطناعي يعمل ضمن حدود.** يحوّل Coevon أي قاعدة شيفرة إلى خريطة مفهومة تتنقل فيها بالنقر، ويساعدك على تحديد ما يُسمح بتغييره، ثم يخبرك بكلمات بسيطة بما فعلته أداة الذكاء الاصطناعي. تأتي الحقائق من تحليل ساكن على حاسوبك، لا من تخمين نموذج. يعمل مع **Claude Code وCodex وCursor** وأدوات أخرى على **Windows وmacOS وLinux**.
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
@@ -24,6 +24,8 @@
 <a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="شاهد عرض v1.2 بجودة عالية" width="100%"/></a>
 
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ شاهد عرض v1.2 بجودة عالية</a></p>
+
+> **🐧 إثبات عملي على نواة Linux:** رقعة `[PATCH net v2] docs: networking: ethtool: Fix the C33 PSE substate list` (التي فهرس فيها Coevon قيم UAPI في `include/uapi/linux/ethtool.h` لاكتشاف التعارض) حصلت على `Reviewed-by` من Köry Maincent وطُبِّقت في `netdev/net.git` بواسطة Jakub Kicinski كـ commit **[`5a448d46a7cc`](https://git.kernel.org/netdev/net/c/5a448d46a7cc)** (*لم تدخل بعد إلى الشجرة الرئيسية لـ Linus أو إلى إصدار رسمي للنواة*). خرائط تفاعلية دون تثبيت: [Linux الكامل (96,080 ملفًا)](https://rockpunkgod.github.io/coevon/linux/) · [`net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [`iio-rescale`](https://rockpunkgod.github.io/coevon/linux-iio/).
 
 ---
 

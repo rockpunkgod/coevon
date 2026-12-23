@@ -8,7 +8,7 @@
 
 **Usted mantiene el control, los ingenieros lo ven todo y la IA trabaja dentro de límites.** Coevon convierte cualquier código en un mapa que se entiende y se recorre con clics, ayuda a decidir qué puede cambiar y explica con palabras sencillas lo que hizo una herramienta de IA. Los datos vienen de un análisis estático en su propio ordenador, no de lo que supone un modelo. Funciona con **Claude Code, Codex, Cursor** y otras herramientas en **Windows, macOS y Linux**.
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
@@ -24,6 +24,8 @@
 <a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Ver la demo de v1.2 en alta calidad" width="100%"/></a>
 
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Ver la demo de v1.2 en alta calidad</a></p>
+
+> **🐧 Prueba real en el kernel Linux:** `[PATCH net v2] docs: networking: ethtool: Fix the C33 PSE substate list` (donde Coevon indexó los enums UAPI en `include/uapi/linux/ethtool.h` para detectar la discrepancia) fue revisado por Köry Maincent y aplicado a `netdev/net.git` por Jakub Kicinski como commit **[`5a448d46a7cc`](https://git.kernel.org/netdev/net/c/5a448d46a7cc)** (*aún no está en la rama principal de Linus ni en una versión oficial del kernel*). Mapas interactivos sin instalación: [Linux completo (96 080 archivos)](https://rockpunkgod.github.io/coevon/linux/) · [`net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [`iio-rescale`](https://rockpunkgod.github.io/coevon/linux-iio/).
 
 ---
 
