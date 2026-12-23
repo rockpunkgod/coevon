@@ -8,7 +8,7 @@
 
 **Usted mantiene el control, los ingenieros lo ven todo y la IA trabaja dentro de límites.** Coevon convierte cualquier código en un mapa que se entiende y se recorre con clics, ayuda a decidir qué puede cambiar y explica con palabras sencillas lo que hizo una herramienta de IA. Los datos vienen de un análisis estático en su propio ordenador, no de lo que supone un modelo. Funciona con **Claude Code, Codex, Cursor** y otras herramientas en **Windows, macOS y Linux**.
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
@@ -24,6 +24,8 @@
 <a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Ver la demo de v1.2 en alta calidad" width="100%"/></a>
 
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Ver la demo de v1.2 en alta calidad</a></p>
+
+> **🐧 Prueba real en el kernel Linux:** `[PATCH net v2] docs: networking: ethtool: Fix the C33 PSE substate list` (donde Coevon indexó los enums UAPI en `include/uapi/linux/ethtool.h` para detectar la discrepancia) fue revisado por Köry Maincent y aplicado a `netdev/net.git` por Jakub Kicinski como commit **[`5a448d46a7cc`](https://git.kernel.org/netdev/net/c/5a448d46a7cc)** (*aún no está en la rama principal de Linus ni en una versión oficial del kernel*). Mapas interactivos sin instalación: [Linux completo (96 080 archivos)](https://rockpunkgod.github.io/coevon/linux/) · [`net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [`iio-rescale`](https://rockpunkgod.github.io/coevon/linux-iio/).
 
 ---
 
@@ -46,12 +48,12 @@ coevon report --allow src/orders --test "npm test"
 
 | Lo que necesita | Lo que hace Coevon | Dónde |
 | --- | --- | --- |
-| **Entenderlo** | Cada paso del mapa enlaza con código real. `coevon trace` va de un error o una dirección a las líneas que hay detrás. En la aplicación de escritorio, un modelo pequeño que usted elija puede explicar una función con palabras corrientes. | Mapa y búsqueda: todas. Explicaciones: escritorio de Windows |
-| **Cambiarlo con seguridad** | Lo verde se puede cambiar, lo rojo queda bloqueado. Se bloquean las ediciones directas de Codex y Claude Code fuera del límite, y una comprobación detiene en el commit lo que se cambió de otro modo. Pruebe un cambio en una copia aparte y deshaga uno ya fusionado con un clic. | Bloqueo de ediciones y commits: todas. Copias y deshacer: escritorio de Windows |
+| **Entenderlo** | Cada paso del mapa enlaza con código real. `coevon trace` va de un error o una dirección a las líneas que hay detrás. En la aplicación de escritorio, un modelo pequeño que usted elija puede explicar una función con palabras corrientes. | Mapa y búsqueda: todas. Explicaciones: aplicación de escritorio |
+| **Cambiarlo con seguridad** | Lo verde se puede cambiar, lo rojo queda bloqueado. Se bloquean las ediciones directas de Codex y Claude Code fuera del límite, y una comprobación detiene en el commit lo que se cambió de otro modo. Pruebe un cambio en una copia aparte y deshaga uno ya fusionado con un clic. | Bloqueo de ediciones y commits: todas. Copias y deshacer: aplicación de escritorio |
 | **Comprobarlo con claridad** | `coevon report` sirve después de cualquier herramienta, y Claude Code y Codex pueden mostrarlo cada vez que terminan. Dice qué cambió, qué más lo usa, si respetó los archivos permitidos, si pasó su prueba y qué probar a mano. | Todas las plataformas |
 | **Gastar menos** | `entry`, `blast` y `slice` responden en 500 bytes por defecto: la IA lee líneas, no carpetas enteras. El índice solo relee lo que cambió. MCP es opcional. | Todas las plataformas |
-| **Profundizar** | La primera vista es sencilla. Con un clic se llega a las cadenas de llamadas, el código, los diffs y las pruebas de cada afirmación. | Todas; código y diffs en el escritorio de Windows |
-| **Empezar rápido** | Instalación en una línea y un comando para conectar una herramienta de IA. La web y Python reciben más atención: rutas, componentes, peticiones y mensajes quedan enlazados. | Todas; la aplicación de escritorio, primero en Windows |
+| **Profundizar** | La primera vista es sencilla. Con un clic se llega a las cadenas de llamadas, el código, los diffs y las pruebas de cada afirmación. | Todas; código y diffs en la aplicación de escritorio |
+| **Empezar rápido** | Instalación en una línea y un comando para conectar una herramienta de IA. La web y Python reciben más atención: rutas, componentes, peticiones y mensajes quedan enlazados. | Todas |
 
 **Que funcione solo.** Conecte su herramienta de IA una vez. Desde entonces, Claude Code y Codex terminan cada tarea con el informe, y los archivos fuera del límite no entran en sus commits. `coevon guide` muestra los identificadores que se pueden permitir.
 
@@ -61,6 +63,8 @@ coevon init --agents --allow file:src/orders.py --commits
 ```
 
 **Límites conocidos.** El bloqueo cubre las ediciones directas. Lo que una IA cambia con un comando de terminal se detecta en el informe y en el commit, no antes, y una persona puede saltarse a propósito la comprobación. Pueden faltar llamadas que solo se deciden al ejecutar el programa, y ningún informe sabe si un cambio es lo que usted quería.
+
+**La aplicación de escritorio.** Cada sistema tiene su propia ventana: WinUI en Windows, AppKit en macOS y GTK 4 en Linux. Comparten el mismo motor y tienen las mismas funciones. La v1.2.0 incluye la de Windows; macOS y Linux reciben la suya a partir de la próxima versión.
 
 **Probado con nosotros mismos y con Linux.** Coevon se desarrolla con [su propio mapa](docs/arch-map.json). El kernel de Linux, con 96.080 archivos, muestra hasta dónde escala.
 
@@ -89,7 +93,7 @@ Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece ap
 - **📦 Instalación en una línea para macOS, Linux y Windows**: comprueba el SHA-256 e instala para el usuario actual, sin sudo, Rust ni Python. En macOS y Linux instala la CLI con el lector de código; en Windows, también la aplicación de escritorio.
 - **🗺️ `coevon map .`**: de cualquier carpeta a un mapa navegable en el navegador, hasta funciones y llamadas, en seis idiomas. No escribe nada en el repositorio.
 - **🔌 `coevon mcp-config`**: conecta Claude Code, Codex y Cursor; muestra los cambios, pide confirmación y guarda una copia de la configuración.
-- **🧭 Mapa de funciones, diagnóstico y pruebas de límites (escritorio de Windows)**: desbloquea solo lo que puede cambiar, sigue un error hasta el código y prueba valores límite en Python, Node.js, C/C++ y Rust.
+- **🧭 Mapa de funciones, diagnóstico y pruebas de límites (aplicación de escritorio)**: desbloquea solo lo que puede cambiar, sigue un error hasta el código y prueba valores límite en Python, Node.js, C/C++ y Rust.
 
 ### Más en Coevon
 

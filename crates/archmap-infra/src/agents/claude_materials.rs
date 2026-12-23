@@ -1,14 +1,17 @@
 //! Claude Code material-only conversations. The provider receives no project path.
-#[cfg(windows)]
-use super::process;
-use super::{models, usage::ClaudeUsage, AgentEvent, MaterialReview, ModelInfo, Provider};
-#[cfg(any(windows, test))]
-use serde_json::json;
-use serde_json::Value;
+use super::{models, process, usage::ClaudeUsage, AgentEvent, MaterialReview, ModelInfo, Provider};
+use serde_json::{json, Value};
 use std::{collections::HashSet, path::Path, sync::atomic::AtomicBool, time::Duration};
 
+pub(super) mod arguments;
+#[cfg(not(windows))]
+mod unix;
 #[cfg(windows)]
-pub(super) mod windows;
+mod windows;
+#[cfg(not(windows))]
+pub(super) use unix::Session;
+#[cfg(windows)]
+pub(super) use windows::Session;
 
 /// An exact model ID can be compared with the model the client reports using. An alias such as `haiku` can
 /// stand for another model later, so it is never accepted. The catalog already lists what each alias stands for.
@@ -89,25 +92,17 @@ fn check_init(v: &Value, cwd: &Path, model: &str, structured: bool) -> Result<St
         .ok_or_else(|| "Claude 没有正常开始。确认这台电脑已登录 Claude，再试一次。".into())
 }
 
-/// Checks Guard and the official catalog, then obtains real init.tools=[] for this
-/// exact model/effort in an offline MXC process without a provider credential.
+/// Checks Guard (on Windows) and the official catalog, then obtains real init.tools=[] for this
+/// exact model/effort in an offline sandboxed process without a provider credential.
 pub fn claude_material_preflight(
     model: &str,
     effort: Option<&str>,
     cancel: &AtomicBool,
 ) -> Result<String, String> {
-    #[cfg(windows)]
-    {
-        let isolation = windows::Session::open(model, effort, cancel)?;
-        selection(model, effort, cancel)?;
-        isolation.attest(model, cancel)?;
-        Ok(model.to_owned())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (model, effort, cancel);
-        Err("要先开着 Claude 安全代理（Claude Proxy Guard），这台电脑还要支持 MXC 隔离。".into())
-    }
+    let isolation = Session::open(model, effort, cancel)?;
+    selection(model, effort, cancel)?;
+    isolation.attest(model, cancel)?;
+    Ok(model.to_owned())
 }
 
 /// Claude Code gives this model name to messages it writes itself, such as a usage limit, a missing login or a failed
@@ -434,43 +429,34 @@ pub fn review_claude_materials(
     if materials.trim().is_empty() || materials.len() > 512 * 1024 {
         return Err("要发出的内容是空的，或者超过了 512 KB，没有发出。".into());
     }
-    #[cfg(windows)]
-    {
-        let session = windows::Session::open(model, effort, cancel)?;
-        selection(model, effort, cancel)?;
-        session.attest(model, cancel)?;
-        let command = session.live_command(cancel)?;
-        let mut input = serde_json::to_vec(
-            &json!({"type":"user","message":{"role":"user","content":materials}}),
-        )
-        .map_err(|e| e.to_string())?;
-        input.push(b'\n');
-        let mut reply = LiveReply::default();
-        let status = process::agent_stream(
-            command,
-            input,
-            cancel,
-            timeout,
-            false,
-            &mut sink,
-            |s, sink| reply.line(s, &session.live, model, sink),
-        )?;
-        let text = reply
-            .result
-            .filter(|_| status.success())
-            .ok_or("Claude 的回复读不懂，这次不算数。可以再试一次。")?;
-        Ok(MaterialReview {
-            model: model.into(),
-            session_id: reply.session,
-            text,
-            denied_tools: vec![],
-        })
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (model, effort, cancel, timeout, &mut sink);
-        Err("要先开着 Claude 安全代理（Claude Proxy Guard），这台电脑还要支持 MXC 隔离。".into())
-    }
+    let session = Session::open(model, effort, cancel)?;
+    selection(model, effort, cancel)?;
+    session.attest(model, cancel)?;
+    let command = session.live_command(cancel)?;
+    let mut input =
+        serde_json::to_vec(&json!({"type":"user","message":{"role":"user","content":materials}}))
+            .map_err(|e| e.to_string())?;
+    input.push(b'\n');
+    let mut reply = LiveReply::default();
+    let status = process::agent_stream(
+        command,
+        input,
+        cancel,
+        timeout,
+        false,
+        &mut sink,
+        |s, sink| reply.line(s, &session.live, model, sink),
+    )?;
+    let text = reply
+        .result
+        .filter(|_| status.success())
+        .ok_or("Claude 的回复读不懂，这次不算数。可以再试一次。")?;
+    Ok(MaterialReview {
+        model: model.into(),
+        session_id: reply.session,
+        text,
+        denied_tools: vec![],
+    })
 }
 
 #[cfg(test)]

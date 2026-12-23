@@ -173,7 +173,7 @@ fn offline_start_preserves_windows_arguments_and_streams() {
     let mut args = shell_args.map(str::to_owned).to_vec();
     args.push("echo-args.ps1".into());
     args.extend(
-        windows::material_arguments(
+        arguments::material_arguments(
             MODEL,
             None,
             Some(schema),
@@ -237,13 +237,12 @@ exit 23
     assert_eq!(lines.next(), None);
 }
 
-#[cfg(windows)]
 #[test]
 fn material_turn_limit_depends_on_the_requested_format() {
     let settings = Path::new("settings.json");
     let mcp = Path::new("mcp.json");
     for (schema, limit) in [(None, "1"), (Some("{}"), "2")] {
-        let args = windows::material_arguments(MODEL, None, schema, settings, mcp).unwrap();
+        let args = arguments::material_arguments(MODEL, None, schema, settings, mcp).unwrap();
         assert!(args.windows(2).any(|pair| pair == ["--max-turns", limit]));
     }
 }
@@ -533,23 +532,21 @@ fn only_exact_models_are_accepted_and_the_error_names_the_ones_available_now() {
     assert!(not_listed("claude-opus-5-5", &listed[..2]).contains("没有其他精确型号"));
 }
 
-#[cfg(windows)]
 #[test]
-#[ignore = "Real Guard and Windows MXC required. No provider-side model request is made."]
+#[ignore = "Installed Claude Code and Codex sandbox (on Windows also Guard) required. No provider-side model request is made."]
 fn guarded_installed_claude_reports_only_structured_output_while_disconnected() {
     let cancel = AtomicBool::new(false);
     let model = "claude-sonnet-5-5";
     let schema = include_str!("../../../../../assets/schemas/team-handoff-v1.json");
-    let session = windows::Session::open_with_schema(model, None, &cancel, Some(schema)).unwrap();
+    let session = Session::open_with_schema(model, None, &cancel, Some(schema)).unwrap();
     let (init, result) = session.attest(model, &cancel).unwrap();
     assert_eq!(init["tools"], json!(["StructuredOutput"]));
     assert_eq!(result["is_error"], true);
     assert_eq!(result["total_cost_usd"].as_f64(), Some(0.0));
 }
 
-#[cfg(windows)]
 #[test]
-#[ignore = "Real Guard and Windows MXC required. No provider-side model request is made."]
+#[ignore = "Installed Claude Code and Codex sandbox (on Windows also Guard) required. No provider-side model request is made."]
 fn guarded_installed_claude_reports_zero_tools_while_disconnected() {
     let cancel = AtomicBool::new(false);
     // The official list changes over time. The program's default is checked while it is listed, otherwise any
@@ -570,9 +567,9 @@ fn guarded_installed_claude_reports_zero_tools_while_disconnected() {
         let cli = super::super::guarded_command(Provider::Claude, &cancel).unwrap();
         let hash = crate::git::digest_file(Path::new(cli.get_program())).unwrap();
         let result = json!({"provider":"Claude Code","model":actual,"version":super::super::probe(Provider::Claude,&cancel).unwrap().version,
-            "client_sha256":hash,"guard_verified":true,"model_generation_requests":0,"provider_response_tested":false,
-            "sandbox":"MXC :minimal, only disposable workspace writable, no network, empty credential directory",
-            "guard_listener_unreachable_inside":true,"observed_init":{"permissionMode":"dontAsk","tools":[],"mcp_servers":[],"skills":[]},
+            "client_sha256":hash,"guard_verified":cfg!(windows),"model_generation_requests":0,"provider_response_tested":false,
+            "sandbox":"Codex :minimal, only disposable workspace writable, no network, empty credential directory",
+            "listener_unreachable_inside":true,"observed_init":{"permissionMode":"dontAsk","tools":[],"mcp_servers":[],"skills":[]},
             "offline_result":{"is_error":true,"total_cost_usd":0},"checks":["official directory exact ID","offline init before any real turn","empty checkout","guarded runtime"]});
         std::fs::write(path, serde_json::to_vec_pretty(&result).unwrap()).unwrap();
     }

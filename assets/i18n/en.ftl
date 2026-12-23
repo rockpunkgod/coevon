@@ -916,11 +916,15 @@ details-in-all = , { $count } in all
 ## Map data
 mapdata-model = , model { $modelText }.
 mapdata-claude-code-sends-list = Claude Code sends the list and the project content it needs to Anthropic, through Proxy Guard
+mapdata-claude-code-sends-list-unix = Claude Code sends the list and the project content it needs to Anthropic
 mapdata-gemini-agy-sends-list = Gemini (agy) sends the list and the project content it needs to Google (not through Claude Proxy Guard)
+mapdata-gemini-agy-sends-list-unix = Gemini (agy) sends the list and the project content it needs to Google
 mapdata-codex-sends-list-project = Codex sends the list and the project content it needs to OpenAI
 mapdata-runs-list = { $displayName } runs the list
 mapdata-claude-code-sends-plan = Claude Code sends the plan and the project content it needs to Anthropic, through Proxy Guard
+mapdata-claude-code-sends-plan-unix = Claude Code sends the plan and the project content it needs to Anthropic
 mapdata-gemini-agy-sends-plan = Gemini (agy) sends the plan and the project content it needs to Google (not through Claude Proxy Guard)
+mapdata-gemini-agy-sends-plan-unix = Gemini (agy) sends the plan and the project content it needs to Google
 mapdata-codex-sends-plan-project = Codex sends the plan and the project content it needs to OpenAI
 mapdata-carries-out-plan = { $displayName } carries out the plan
 mapdata-text = { $label } ({ $agentName })
@@ -2606,7 +2610,6 @@ hchat-conversation-already-running = A conversation is already running.
 hchat-open-map = Open a map
 hchat-enter-question-actual-model = Enter the question and the actual model ID.
 hchat-unknown-agent = Unknown agent
-hchat-read-only-access-hasn = Read-only access hasn't been verified for this model on this system.
 hchat-version-plan-doesn-t = That version of the plan doesn't exist.
 hchat-there-s-newer-version = There's a newer version of the plan; give feedback on that one.
 hchat-there-s-newer-version-2 = There's a newer version of the plan; use that one.
@@ -2886,6 +2889,7 @@ srcl-opened = Opened { $location }
 hchecks-agent = This agent
 hchecks-can-t-change-code = { $name } can't change code on this computer yet: its file isolation hasn't been verified, so the check will stop it. Use Codex to implement.
 hchecks-claude-code-looks-only = Claude Code looks only at the delivery note, the changes and the test results sent to it, and doesn't open the code folder. This computer must be signed in to Claude and running the Claude safety proxy (Claude Proxy Guard).
+hchecks-claude-code-looks-only-unix = Claude Code looks only at the delivery note, the changes and the test results sent to it, and doesn't open the code folder. This computer must be signed in to Claude.
 hchecks-gemini-looks-only-at = Gemini looks only at the delivery note, the changes and the test results sent to it; it can't use any tool and doesn't open the code folder.
 hchecks-checking-permissions-on-computer = Checking permissions on this computer.
 hchecks-check-permissions-on-computer = Check the permissions on this computer first.
@@ -3791,6 +3795,8 @@ app-state-older-recent-projects-list = The older recent-projects list isn't vali
 lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: the source folder is outside the bound worktree
 
 ## Library: agents/mod
+agents-confinement-not-contained = Codex's sandbox didn't pass the check on this computer, so nothing was started ({ $mode }: { $seen }). Update Codex and try again. On Linux, also make sure the system lets Codex use its bubblewrap sandbox.
+agents-confinement-not-stopped = Coevon couldn't confirm on this computer that Stop also ends programs left in the background, so nothing was started. Update Codex and try again.
 agents-mod-role-uses-read-only = This role uses read-only access to the worktree
 agents-mod-external-task-map-must = An external task map must be the host's copy in a task folder of its own
 
@@ -4206,7 +4212,7 @@ boundary-error-output = Missing or invalid outcome
 boundary-extra = Agent case
 boundary-skip-count = Skipped functions { $count }
 boundary-native = C/C++ uses Clang and Rust uses rustc. Tests cover signs, overflow and division by zero. IIO conversion tests run without device access.
-boundary-tools = Choose python.exe, node.exe, clang.exe, clang++.exe or rustc.exe.
+boundary-tools = Choose python, node, clang, clang++ or rustc.
 boundary-basis-checked = Boundary check. Verify the function’s input constraints.
 boundary-basis-iio = IIO conversion rules · independent integer calculation
 boundary-guarded = Handle input without an unhandled exception or arithmetic fault
@@ -4221,8 +4227,8 @@ boundary-conversion = Wrap or integer conversion, verify
 boundary-shift = Invalid shift
 boundary-nullaccess = Null dereference
 boundary-panic = Unhandled exception
-boundary-error-clang = Clang not found. Select clang.exe.
-boundary-error-rustc = Rust compiler not found. Select rustc.exe.
+boundary-error-clang = Clang not found. Select clang.
+boundary-error-rustc = Rust compiler not found. Select rustc.
 boundary-error-compile = Build failed. Check dependencies, headers and compiler version.
 boundary-error-link = Link failed. Check the Windows SDK, C runtime and linker.
 boundary-error-process = Test process exited unexpectedly
@@ -4778,3 +4784,39 @@ finish-out = { $count ->
     [one] { $count } file is outside the allowed ones:
    *[other] { $count } files are outside the allowed ones:
 }
+
+## 各系统自己的说法 · What each system calls things
+
+menu-reveal-files = Show in Folder
+menu-reveal-finder = Show in Finder
+tasks-open-in-files = Open in Files
+tasks-open-in-finder = Open in Finder
+tasks-tests-can-only-run-unix = Tests run one program directly, without a shell. For a command with pipes or &&, put it in a script file and enter that here.
+engine-installation-incomplete-unix = The installation is incomplete: the coevon program is missing. Please reinstall.
+host-installation-incomplete-unix = The installation is incomplete: the coevon-host program is missing. Please reinstall.
+mac-menu-file = File
+mac-menu-edit = Edit
+mac-menu-view = View
+mac-menu-project = Project
+mac-menu-window = Window
+mac-menu-help = Help
+mac-menu-about = About Coevon
+mac-menu-services = Services
+mac-menu-hide = Hide Coevon
+mac-menu-others = Hide Others
+mac-menu-all = Show All
+mac-menu-quit = Quit Coevon
+mac-menu-close = Close Window
+mac-menu-undo = Undo
+mac-menu-redo = Redo
+mac-menu-cut = Cut
+mac-menu-copy = Copy
+mac-menu-paste = Paste
+mac-menu-delete = Delete
+mac-menu-select = Select All
+mac-menu-minimize = Minimize
+mac-menu-zoom = Zoom
+mac-language-again = Open Coevon again to turn the window's layout round too
+mac-menu-front = Bring All to Front
+mac-menu-sidebar = Show or Hide Sidebar
+mac-menu-decisions = What Waits for You

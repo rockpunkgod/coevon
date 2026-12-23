@@ -1,0 +1,1968 @@
+{
+ "map": {
+  "revision": "r1",
+  "project": "",
+  "summary": "s",
+  "root": "./",
+  "repo": "/tmp/shop",
+  "tool": "coevon",
+  "rules": "先跑测试",
+  "lanes": [
+   {
+    "id": "api",
+    "label": "后端"
+   },
+   {
+    "id": "web",
+    "label": "页面"
+   }
+  ],
+  "stages": [
+   {
+    "id": "A",
+    "name": "下单",
+    "lane": "api",
+    "main": true,
+    "handoff": "订单号",
+    "nodes": [
+     {
+      "id": "A1",
+      "title": "创建订单",
+      "what": "校验商品和收货地址",
+      "code": [
+       "src/orders.py:create",
+       "src/orders.py:total"
+      ],
+      "settings": [
+       "max_items",
+       "currency"
+      ],
+      "state": "new",
+      "timing": "<50ms",
+      "group": "入口"
+     },
+     {
+      "id": "A2",
+      "title": "A very long title that will certainly not fit in its row at all",
+      "what": "算总价",
+      "code": "src/orders.py:total",
+      "group": "计算",
+      "records": "orders"
+     }
+    ]
+   },
+   {
+    "id": "B",
+    "name": "付款",
+    "lane": "web",
+    "main": true,
+    "parallel": true,
+    "tag": "并行",
+    "where": "网关",
+    "states": "paid",
+    "nodes": [
+     {
+      "id": "B1",
+      "title": "发起付款",
+      "what": "",
+      "code": [
+       "src/payments.py:pay"
+      ],
+      "state": "paying",
+      "timing": "2s"
+     },
+     {
+      "id": "B2",
+      "title": "结算",
+      "code": [
+       "src/payments.py:settle"
+      ],
+      "state": "new"
+     }
+    ]
+   },
+   {
+    "id": "C",
+    "name": "退款",
+    "lane": "api",
+    "main": true,
+    "nodes": [
+     {
+      "id": "C1",
+      "title": "申请"
+     },
+     {
+      "id": "C2",
+      "title": "审核",
+      "code": [
+       "src/refunds.py"
+      ]
+     },
+     {
+      "id": "C3",
+      "title": "到账"
+     }
+    ]
+   },
+   {
+    "id": "D",
+    "name": "通知",
+    "lane": "none",
+    "main": false,
+    "nodes": [
+     {
+      "id": "D1",
+      "title": "发短信",
+      "code": [
+       "src/notify.py:send"
+      ]
+     },
+     {
+      "id": "D2",
+      "title": "发邮件"
+     }
+    ]
+   },
+   {
+    "id": "E",
+    "name": "空",
+    "lane": "api",
+    "main": false,
+    "nodes": []
+   }
+  ],
+  "modules": [
+   {
+    "id": "gateway",
+    "name": "支付网关（外部）",
+    "kind": "外部服务",
+    "group": "服务",
+    "what": "收款",
+    "code": [
+     "src/payments.py"
+    ],
+    "config": {
+     "url": "https://x",
+     "retries": 3
+    },
+    "match": [
+     "pay"
+    ]
+   },
+   {
+    "id": "db",
+    "name": "PostgreSQL 数据库",
+    "kind": "数据",
+    "group": "数据",
+    "what": "订单",
+    "pins": [
+     {
+      "pin": "PA1",
+      "signal": "TX"
+     }
+    ],
+    "irq": [
+     {
+      "name": "IRQ1",
+      "priority": 2
+     }
+    ],
+    "dma": [
+     {
+      "stream": 1,
+      "dir": "in"
+     }
+    ]
+   },
+   {
+    "id": "spi",
+    "name": "SPI1",
+    "kind": "总线",
+    "group": "板上"
+   },
+   {
+    "id": "imu",
+    "name": "惯性模块",
+    "kind": "IMU",
+    "group": "板外",
+    "via": [
+     "spi"
+    ],
+    "what": "姿态"
+   },
+   {
+    "id": "flash",
+    "name": "闪存很长的名字",
+    "kind": "存储",
+    "group": "板外",
+    "via": "spi"
+   },
+   {
+    "id": "far",
+    "name": "远程 X9 设备",
+    "kind": "遥控",
+    "group": "g",
+    "via": [
+     "db"
+    ]
+   },
+   {
+    "id": "lonely",
+    "name": "没人用",
+    "kind": "邮件",
+    "group": "g"
+   },
+   {
+    "id": "lonely2",
+    "name": "Clock x",
+    "kind": "时钟",
+    "group": "g"
+   }
+  ],
+  "loops": [
+   {
+    "from": "C3",
+    "to": "A1",
+    "label": "重试"
+   },
+   {
+    "from": "B2",
+    "to": "B1",
+    "label": "再付"
+   },
+   {
+    "from": "C",
+    "to": "C",
+    "label": "a loop with quite a long label on it, really"
+   }
+  ],
+  "links": [
+   {
+    "from": "A2",
+    "to": "B1",
+    "label": "下一步"
+   },
+   {
+    "from": "A1",
+    "to": "B2",
+    "label": "快捷"
+   },
+   {
+    "from": "A2",
+    "to": "C1",
+    "label": "跳过"
+   },
+   {
+    "from": "D1",
+    "to": "A2",
+    "label": ""
+   },
+   {
+    "from": "B",
+    "to": "C",
+    "label": "交接"
+   }
+  ],
+  "exits": [
+   {
+    "from": "B1",
+    "label": "取消",
+    "note": "用"
+   },
+   {
+    "from": "B",
+    "label": "超时"
+   },
+   {
+    "from": "zz",
+    "label": "x"
+   }
+  ],
+  "history": [
+   {
+    "kind": "decision",
+    "agent": "codex",
+    "question": "q?",
+    "answer": "yes",
+    "options": [
+     "yes",
+     "no"
+    ],
+    "at": "2026-12-01T10:00:00Z",
+    "ids": [
+     "A1",
+     "B1"
+    ]
+   },
+   {
+    "kind": "change",
+    "ids": [
+     "C2"
+    ],
+    "at": "2026-12-02"
+   },
+   {
+    "kind": "decision",
+    "agent": "claude",
+    "question": "q2",
+    "answer": "no",
+    "at": "2026-12-03T10:00:00.5+08:00",
+    "ids": [
+     "A1"
+    ]
+   }
+  ],
+  "resolved": {
+   "problems": [
+    "p"
+   ],
+   "anchors": [],
+   "edges": [],
+   "links": {
+    "A1": {
+     "db": {
+      "how": "写"
+     },
+     "gateway": {
+      "how": ""
+     }
+    },
+    "A2": {
+     "db": {
+      "how": "读"
+     },
+     "spi": {
+      "how": "配置",
+      "auto": true
+     },
+     "far": {
+      "how": "奇怪"
+     },
+     "imu": {
+      "how": "中断"
+     }
+    },
+    "B1": {
+     "gateway": {
+      "how": "用",
+      "at": "x"
+     },
+     "db": {
+      "how": "写"
+     }
+    },
+    "B2": {
+     "db": {
+      "how": "收"
+     }
+    },
+    "C1": {
+     "db": {
+      "how": "读"
+     }
+    },
+    "C2": {
+     "db": {
+      "how": "写"
+     }
+    },
+    "C3": {
+     "db": {
+      "how": "写"
+     }
+    },
+    "D1": {
+     "flash": {
+      "how": "读"
+     }
+    },
+    "D2": {
+     "db": {
+      "how": "读"
+     }
+    }
+   },
+   "traces": {
+    "A1": {
+     "down": {
+      "A2": 1,
+      "B1": 2,
+      "db": 1
+     },
+     "up": {}
+    },
+    "A2": {
+     "down": {
+      "B1": 1,
+      "C1": 1
+     },
+     "up": {
+      "A1": 1
+     }
+    },
+    "db": {
+     "down": {},
+     "up": {
+      "A1": 1,
+      "A2": 1
+     }
+    }
+   },
+   "team": {
+    "source": "map",
+    "user": "用户",
+    "roles": [
+     {
+      "id": "r1",
+      "label": "后端",
+      "agent": "codex",
+      "owns": [
+       "src/*"
+      ]
+     },
+     {
+      "id": "r2",
+      "label": "页面",
+      "source_label": "页面",
+      "agent": "agy",
+      "accepts": "r1"
+     },
+     {
+      "id": "r3",
+      "label": "其他",
+      "agent": "bob",
+      "agent_name": "Bob"
+     }
+    ],
+    "owners": {
+     "A1": [
+      "r1"
+     ],
+     "A2": [
+      "r1",
+      "r3"
+     ],
+     "B1": [
+      "r3"
+     ],
+     "db": [
+      "r2"
+     ]
+    }
+   }
+  }
+ },
+ "activity": {
+  "steps": {
+   "A1": {
+    "status": "reading",
+    "claims": {
+     "codex": "2026-12-01T00:00:00Z",
+     "claude": "2026-12-02T00:00:00Z"
+    },
+    "progress": "看代码",
+    "progress_agent": "codex",
+    "progress_at": "2026-12-01T10:00:00Z"
+   },
+   "A2": {
+    "status": "modified",
+    "judgments": {
+     "a": {
+      "key": "A2/io",
+      "result": "不通过",
+      "reason": "错"
+     },
+     "b": {
+      "key": "diff/x",
+      "result": "无法判定",
+      "reason": ""
+     },
+     "c": {
+      "key": "q",
+      "result": "通过",
+      "reason": ""
+     }
+    }
+   },
+   "B1": {
+    "status": "pending",
+    "verdict": {
+     "key": "B1/budget",
+     "result": "无法判定",
+     "reason": ""
+    }
+   },
+   "B2": {
+    "status": "returned"
+   },
+   "C1": {
+    "claims": {
+     "x": "1"
+    }
+   },
+   "zz": {
+    "status": "reading"
+   }
+  },
+  "tests": {
+   "A1": "green",
+   "A2": "red",
+   "B1": "stale",
+   "C3": "odd"
+  },
+  "module_evidence": {
+   "db": [
+    {
+     "id": "e1",
+     "at": "2026-12-01T10:00:00Z"
+    },
+    {
+     "id": "e2",
+     "at": "2026-12-04T10:00:00Z"
+    },
+    {
+     "id": "e3",
+     "at": "bad"
+    }
+   ]
+  },
+  "questions": [
+   {
+    "id": "q1",
+    "kind": "question",
+    "agent": "codex",
+    "data": {
+     "steps": [
+      "A1",
+      "zz"
+     ]
+    }
+   },
+   {
+    "id": "q2",
+    "data": {
+     "steps": [
+      "A1",
+      "C2"
+     ]
+    }
+   }
+  ],
+  "proposals": [
+   {
+    "id": "p1",
+    "kind": "proposal",
+    "agent": "codex",
+    "self_report": true,
+    "data": {
+     "proposal": "更好",
+     "version": 2,
+     "items": [
+      {
+       "key": "n1",
+       "op": "add_step",
+       "id": "A3",
+       "stage": "A",
+       "title": "新步骤",
+       "what": "做事",
+       "code": [
+        "src/new.py:x"
+       ],
+       "modules": [
+        "db:写"
+       ]
+      },
+      {
+       "key": "n2",
+       "op": "add_step",
+       "id": "Z9",
+       "stage": "Z",
+       "title": "",
+       "what": "",
+       "depends_on": [
+        "nope"
+       ]
+      },
+      {
+       "key": "n3",
+       "op": "add_module",
+       "id": "cache",
+       "name": "缓存",
+       "kind": "数据",
+       "group": "数据",
+       "via": [
+        "spi"
+       ],
+       "what": "快"
+      },
+      {
+       "key": "n4",
+       "op": "add_module",
+       "id": "Bad Id",
+       "via": [
+        "none"
+       ],
+       "code": [
+        "../x",
+        "/abs",
+        " "
+       ]
+      },
+      {
+       "key": "n5",
+       "op": "retire",
+       "id": "C2",
+       "destination": "C1"
+      },
+      {
+       "key": "n6",
+       "op": "retire",
+       "id": "C9",
+       "destination": "Q"
+      },
+      {
+       "key": "n7",
+       "op": "flow",
+       "group": "links",
+       "from": "A1",
+       "to": "D1",
+       "label": "直达"
+      },
+      {
+       "key": "n8",
+       "op": "flow",
+       "group": "loops",
+       "from": "C3",
+       "to": "A1",
+       "remove": true
+      },
+      {
+       "key": "n9",
+       "op": "flow",
+       "group": "loops",
+       "from": "C1",
+       "to": "C3"
+      },
+      {
+       "key": "n10",
+       "op": "flow",
+       "group": "handoff",
+       "from": "A",
+       "label": "新交接"
+      },
+      {
+       "key": "n11",
+       "op": "flow",
+       "group": "handoff",
+       "from": "C",
+       "label": "末端"
+      },
+      {
+       "key": "n11",
+       "op": "flow",
+       "group": "odd"
+      },
+      {
+       "key": " n12",
+       "op": "flow",
+       "group": "links",
+       "from": "A1",
+       "to": "",
+       "remove": "x"
+      },
+      {
+       "key": "n13",
+       "op": "what"
+      },
+      {
+       "key": "",
+       "op": "flow"
+      },
+      {
+       "key": "n14",
+       "op": "retire",
+       "id": "A1",
+       "title": "x",
+       "destination": "B1"
+      },
+      {
+       "key": "n15",
+       "op": "add_module",
+       "id": "db",
+       "name": "d"
+      }
+     ],
+     "steps": [
+      "C1"
+     ]
+    }
+   },
+   {
+    "id": "p0",
+    "kind": "other"
+   }
+  ],
+  "tasks": [
+   {
+    "id": "t1",
+    "status": "running",
+    "map": "/nope",
+    "overlay": {
+     "steps": {
+      "A1": {
+       "status": "modified",
+       "progress": "改了一半",
+       "progress_agent": "claude",
+       "progress_at": "2026-12-01T12:00:00Z"
+      },
+      "C3": {
+       "status": "reading",
+       "claims": {
+        "agy": "1"
+       }
+      }
+     },
+     "tests": {
+      "A1": "red"
+     },
+     "proposals": [
+      {
+       "id": "p2",
+       "kind": "proposal",
+       "agent": "agy",
+       "data": {
+        "items": [
+         {
+          "key": "n1",
+          "op": "add_step",
+          "id": "A3",
+          "stage": "A",
+          "title": "新步骤",
+          "what": "做事",
+          "code": [
+           "src/new.py:x"
+          ],
+          "modules": [
+           "db:写"
+          ]
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "id": "t2",
+    "status": "merged",
+    "overlay": {
+     "steps": {
+      "D1": {
+       "status": "pending"
+      }
+     }
+    }
+   }
+  ]
+ },
+ "tasks": {
+  "cards": [
+   {
+    "id": "t1",
+    "title": "加缓存"
+   }
+  ]
+ },
+ "requirements": {
+  "items": [
+   {
+    "id": "q",
+    "goal": "退款更快",
+    "status": {
+     "version": 2,
+     "passed": 1,
+     "total": 3
+    }
+   },
+   {
+    "id": "w",
+    "status": {
+     "version": 1,
+     "total": 0
+    }
+   }
+  ],
+  "steps": {
+   "A1": {
+    "requirement": "q",
+    "goal": "退款更快",
+    "text": "t",
+    "state": "failed",
+    "more": 2
+   },
+   "B1": {
+    "requirement": "q",
+    "goal": "g",
+    "text": "x",
+    "state": "working"
+   },
+   "C1": {
+    "requirement": "w",
+    "goal": "g",
+    "text": "x",
+    "state": "done"
+   },
+   "C2": {
+    "state": "waiting"
+   },
+   "C3": {
+    "state": "open"
+   },
+   "D1": {
+    "state": "odd"
+   }
+  }
+ },
+ "signals": {
+  "revision": "r1",
+  "scanned": 3,
+  "nodes": [
+   {
+    "id": 1,
+    "file": "src/orders.py",
+    "symbol": "create",
+    "line": 1,
+    "steps": [
+     "A1"
+    ],
+    "events": [
+     {
+      "kind": "emptyCatch",
+      "key": "e",
+      "line": 3
+     }
+    ],
+    "hot": true,
+    "frames": [
+     2,
+     1
+    ]
+   },
+   {
+    "id": 2,
+    "file": "src/orders.py",
+    "symbol": "total",
+    "line": 5,
+    "steps": [
+     "A2"
+    ],
+    "missing": true
+   },
+   {
+    "id": 3,
+    "file": "src/payments.c",
+    "symbol": "pay",
+    "line": 1,
+    "steps": [
+     "B1"
+    ]
+   },
+   {
+    "id": 4,
+    "file": "src/refunds.txt",
+    "symbol": "",
+    "line": 9,
+    "steps": [
+     "C1"
+    ]
+   },
+   {
+    "id": 5,
+    "file": "src/n.rs",
+    "symbol": "n",
+    "line": 1,
+    "steps": [
+     "D1"
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "from": 1,
+    "to": 2,
+    "kind": "call"
+   },
+   {
+    "from": 3,
+    "to": 1,
+    "kind": "frame"
+   },
+   {
+    "from": 4,
+    "to": 3,
+    "kind": "state"
+   },
+   {
+    "from": 1,
+    "to": 5,
+    "kind": "env"
+   },
+   {
+    "from": 4,
+    "to": 4,
+    "kind": "http"
+   }
+  ]
+ },
+ "targets": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "probe": {
+  "success": true,
+  "samples": [
+   {
+    "target": 0,
+    "order": 1,
+    "input": {
+     "a": 1
+    },
+    "output": {
+     "b": [
+      1,
+      2.5,
+      null,
+      true
+     ]
+    }
+   },
+   {
+    "target": 0,
+    "order": 2,
+    "input": {},
+    "exception": "Boom happened here"
+   },
+   {
+    "target": 1,
+    "order": 3,
+    "input": {
+     "a": "some long text",
+     "b": 2
+    },
+    "output": {
+     "$type": "undefined"
+    }
+   },
+   {
+    "target": 9,
+    "order": 4,
+    "input": null
+   }
+  ],
+  "missing": [
+   2
+  ]
+ },
+ "boundary": {
+  "generator": "agent",
+  "proposals": 3,
+  "passed": 2,
+  "failed": 1,
+  "review": 1,
+  "blocked": 0,
+  "skipped": [
+   4
+  ],
+  "cases": [
+   {
+    "target": 0,
+    "category": "c",
+    "status": "passed",
+    "basis": "checked",
+    "input": {
+     "x": -2147483648
+    },
+    "expected": {
+     "value": 1
+    },
+    "actual": {
+     "exception": "E"
+    }
+   },
+   {
+    "target": 1,
+    "category": "c",
+    "status": "failed",
+    "basis": "spec",
+    "input": {
+     "a": 2147483647,
+     "b": "longer than nine"
+    },
+    "expected": {
+     "kind": "guarded"
+    },
+    "actual": {
+     "error": "x"
+    },
+    "issue": "overflow",
+    "evidence": "spec"
+   },
+   {
+    "target": 2,
+    "category": "c",
+    "status": "failed",
+    "basis": "checked",
+    "input": {
+     "scale_type": 2,
+     "scale": 1,
+     "scale2": 500000
+    },
+    "expected": {
+     "value": {
+      "format": "MICRO",
+      "val": -1,
+      "val2": 5
+     }
+    },
+    "actual": {
+     "value": {
+      "format": "NANO",
+      "val": 0,
+      "val2": 7
+     }
+    }
+   },
+   {
+    "target": 2,
+    "category": "c",
+    "status": "review",
+    "basis": "checked",
+    "input": {
+     "scale_type": 3,
+     "val": 1,
+     "val2": 2,
+     "numerator": 3,
+     "denominator": 4
+    },
+    "expected": {
+     "value": {
+      "format": "LOG2",
+      "val": 1,
+      "val2": 5
+     }
+    },
+    "actual": null
+   },
+   {
+    "target": 3,
+    "category": "c",
+    "status": "blocked",
+    "basis": "checked",
+    "input": {
+     "a": 1,
+     "b": 2,
+     "c": 3
+    },
+    "expected": {
+     "kind": "odd"
+    },
+    "actual": {
+     "value": {
+      "format": "FRACTIONAL",
+      "val": 1,
+      "val2": 3
+     }
+    }
+   }
+  ]
+ },
+ "layers": [
+  {
+   "kind": "step",
+   "id": "A2",
+   "functions": [
+    {
+     "name": "mod.a",
+     "short": "a",
+     "file": "src/orders.py",
+     "line": 1,
+     "endLine": 5,
+     "steps": [
+      "A1"
+     ],
+     "modules": [
+      "db"
+     ]
+    },
+    {
+     "name": "mod.b",
+     "short": "b",
+     "file": "src/orders.py",
+     "line": 2,
+     "endLine": 6,
+     "steps": [
+      "A1"
+     ],
+     "modules": [
+      "db"
+     ],
+     "changed": "work"
+    },
+    {
+     "name": "mod.c",
+     "short": "c",
+     "file": "src/orders.py",
+     "line": 3,
+     "endLine": 7,
+     "steps": [],
+     "modules": [
+      "db"
+     ],
+     "changed": "task"
+    },
+    {
+     "name": "mod.d",
+     "short": "d",
+     "file": "src/orders.py",
+     "line": 4,
+     "endLine": 8,
+     "steps": [
+      "A1"
+     ],
+     "modules": [
+      "db"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     9,
+     1
+    ],
+    [
+     "x",
+     1
+    ]
+   ],
+   "files": [
+    {
+     "file": "src/x.py",
+     "functions": 3
+    }
+   ],
+   "entries": [
+    {
+     "name": "one",
+     "found": "one"
+    },
+    {
+     "name": "gone",
+     "found": "none",
+     "file": "f"
+    },
+    {
+     "name": "many",
+     "found": "many",
+     "candidates": [
+      {
+       "name": "mod.m1",
+       "short": "m1",
+       "file": "src/orders.py",
+       "line": 1,
+       "endLine": 5,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      },
+      {
+       "name": "mod.m2",
+       "short": "m2",
+       "file": "src/orders.py",
+       "line": 1,
+       "endLine": 5,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "kind": "step",
+   "id": "C2"
+  },
+  {
+   "kind": "stage",
+   "functions": [
+    {
+     "name": "mod.a",
+     "short": "a",
+     "file": "src/orders.py",
+     "line": 1,
+     "endLine": 5,
+     "steps": [
+      "A1"
+     ],
+     "modules": [
+      "db"
+     ]
+    },
+    {
+     "name": "mod.b",
+     "short": "b",
+     "file": "src/orders.py",
+     "line": 1,
+     "endLine": 5,
+     "steps": [
+      "A1"
+     ],
+     "modules": [
+      "db"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     1,
+     0
+    ]
+   ],
+   "more": 5
+  },
+  {
+   "kind": "file",
+   "functions": []
+  },
+  {
+   "kind": "module",
+   "uses": [
+    {
+     "title": "A1 x",
+     "how": "写",
+     "functions": [
+      {
+       "name": "mod.a",
+       "short": "a",
+       "file": "src/orders.py",
+       "line": 0,
+       "endLine": 4,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      },
+      {
+       "name": "mod.b",
+       "short": "b",
+       "file": "src/orders.py",
+       "line": 1,
+       "endLine": 5,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      },
+      {
+       "name": "mod.c",
+       "short": "c",
+       "file": "src/orders.py",
+       "line": 2,
+       "endLine": 6,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      },
+      {
+       "name": "mod.d",
+       "short": "d",
+       "file": "src/orders.py",
+       "line": 3,
+       "endLine": 7,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      },
+      {
+       "name": "mod.e",
+       "short": "e",
+       "file": "src/orders.py",
+       "line": 4,
+       "endLine": 8,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      },
+      {
+       "name": "mod.f",
+       "short": "f",
+       "file": "src/orders.py",
+       "line": 5,
+       "endLine": 9,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      }
+     ]
+    },
+    {
+     "title": "t",
+     "how": "?",
+     "functions": []
+    }
+   ]
+  },
+  {
+   "kind": "module"
+  },
+  {
+   "kind": "function",
+   "function": {
+    "name": "mod.me",
+    "short": "me",
+    "file": "src/orders.py",
+    "line": 1,
+    "endLine": 5,
+    "steps": [
+     "A1"
+    ],
+    "modules": [
+     "db"
+    ]
+   },
+   "callers": {
+    "groups": [
+     {
+      "functions": [
+       {
+        "name": "mod.p",
+        "short": "p",
+        "file": "src/orders.py",
+        "line": 1,
+        "endLine": 5,
+        "steps": [
+         "A1"
+        ],
+        "modules": [
+         "db"
+        ]
+       },
+       {
+        "name": "mod.q",
+        "short": "q",
+        "file": "src/orders.py",
+        "line": 1,
+        "endLine": 5,
+        "steps": [
+         "A1"
+        ],
+        "modules": [
+         "db"
+        ]
+       }
+      ],
+      "title": "src"
+     }
+    ],
+    "tests": [
+     {
+      "name": "mod.t1",
+      "short": "t1",
+      "file": "src/orders.py",
+      "line": 1,
+      "endLine": 5,
+      "steps": [
+       "A1"
+      ],
+      "modules": [
+       "db"
+      ]
+     },
+     {
+      "name": "mod.t2",
+      "short": "t2",
+      "file": "src/orders.py",
+      "line": 1,
+      "endLine": 5,
+      "steps": [
+       "A1"
+      ],
+      "modules": [
+       "db"
+      ]
+     }
+    ],
+    "maybe": [
+     [
+      {
+       "name": "mod.m1",
+       "short": "m1",
+       "file": "src/orders.py",
+       "line": 1,
+       "endLine": 5,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      },
+      {
+       "name": "mod.m2",
+       "short": "m2",
+       "file": "src/orders.py",
+       "line": 1,
+       "endLine": 5,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      },
+      {
+       "name": "mod.m3",
+       "short": "m3",
+       "file": "src/orders.py",
+       "line": 1,
+       "endLine": 5,
+       "steps": [
+        "A1"
+       ],
+       "modules": [
+        "db"
+       ]
+      }
+     ]
+    ],
+    "more": 4
+   },
+   "callees": {
+    "groups": [
+     {
+      "functions": [
+       {
+        "name": "mod.x",
+        "short": "x",
+        "file": "src/orders.py",
+        "line": 1,
+        "endLine": 5,
+        "steps": [
+         "A1"
+        ],
+        "modules": [
+         "db"
+        ]
+       }
+      ],
+      "title": "src"
+     }
+    ],
+    "common": [
+     {
+      "name": "mod.log",
+      "short": "log",
+      "file": "src/orders.py",
+      "line": 1,
+      "endLine": 5,
+      "steps": [
+       "A1"
+      ],
+      "modules": [
+       "db"
+      ]
+     },
+     {
+      "name": "mod.fmt",
+      "short": "fmt",
+      "file": "src/orders.py",
+      "line": 1,
+      "endLine": 5,
+      "steps": [
+       "A1"
+      ],
+      "modules": [
+       "db"
+      ]
+     },
+     {
+      "name": "mod.z",
+      "short": "z",
+      "file": "src/orders.py",
+      "line": 1,
+      "endLine": 5,
+      "steps": [
+       "A1"
+      ],
+      "modules": [
+       "db"
+      ]
+     }
+    ],
+    "outside": 7
+   },
+   "handedFrom": [
+    {
+     "name": "mod.h",
+     "short": "h",
+     "file": "src/orders.py",
+     "line": 1,
+     "endLine": 5,
+     "steps": [
+      "A1"
+     ],
+     "modules": [
+      "db"
+     ],
+     "via": [
+      "cb"
+     ]
+    },
+    {
+     "name": "mod.g",
+     "short": "g",
+     "file": "src/orders.py",
+     "line": 1,
+     "endLine": 5,
+     "steps": [
+      "A1"
+     ],
+     "modules": [
+      "db"
+     ],
+     "guess": true
+    }
+   ],
+   "handedFromTests": [
+    {
+     "name": "mod.ht",
+     "short": "ht",
+     "file": "src/orders.py",
+     "line": 1,
+     "endLine": 5,
+     "steps": [
+      "A1"
+     ],
+     "modules": [
+      "db"
+     ]
+    }
+   ],
+   "handsTo": [
+    {
+     "name": "mod.to",
+     "short": "to",
+     "file": "src/orders.py",
+     "line": 1,
+     "endLine": 5,
+     "steps": [
+      "A1"
+     ],
+     "modules": [
+      "db"
+     ],
+     "guess": true,
+     "via": [
+      "a",
+      "b"
+     ]
+    }
+   ],
+   "handsToMore": 2,
+   "callEvidence": {
+    "unverified": 3
+   }
+  },
+  {
+   "kind": "function",
+   "function": {
+    "name": "mod.solo",
+    "short": "solo",
+    "file": "src/orders.py",
+    "line": 3,
+    "endLine": 3,
+    "steps": [],
+    "modules": [
+     "db"
+    ]
+   },
+   "unlinked": true
+  },
+  {
+   "kind": "odd"
+  }
+ ],
+ "team": {
+  "phase": {
+   "Stopped": "TEAM_STOPPED"
+  },
+  "round": 2,
+  "current": {
+   "member": "review"
+  },
+  "members": [
+   {
+    "id": "lead",
+    "client": "codex",
+    "role": "Plan and summarize"
+   },
+   {
+    "id": "b",
+    "name": "Ben",
+    "client": "claude",
+    "model": "default",
+    "role": "x"
+   },
+   {
+    "id": "review",
+    "client": "agy",
+    "role": "Review"
+   }
+  ],
+  "events": [
+   {
+    "kind": "originalCheckoutChanged"
+   },
+   {
+    "kind": "dispatched",
+    "body": {
+     "round": 1,
+     "member": "lead",
+     "task": ""
+    }
+   },
+   {
+    "kind": "handoff",
+    "body": {
+     "round": 1,
+     "receipt": {
+      "summary": "done /home/x/y ok",
+      "next": [
+       {
+        "to": "b",
+        "kind": "review",
+        "task": "look C:\\a\\b"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "kind": "roundAccepted",
+    "body": {
+     "round": 1,
+     "files": [
+      "src/a.rs",
+      "/etc/p"
+     ],
+     "rejected": {
+      "paths": [
+       "b.rs",
+       "c:x"
+      ]
+     }
+    }
+   },
+   {
+    "kind": "usage",
+    "body": {
+     "round": 1,
+     "usage": {
+      "short": "3",
+      "text": "long"
+     }
+    }
+   },
+   {
+    "kind": "dispatched",
+    "body": {
+     "round": 2,
+     "member": "b",
+     "returnReason": "TEAM_PAIR_LIMIT",
+     "from": "lead"
+    }
+   },
+   {
+    "kind": "memberBlocked",
+    "body": {
+     "round": 2,
+     "member": "b",
+     "reason": "TEAM_NOPE"
+    }
+   },
+   {
+    "kind": "dispatched",
+    "body": {
+     "round": 3,
+     "member": "review",
+     "kind": "review",
+     "returned": true,
+     "from": "b"
+    }
+   },
+   {
+    "kind": "roundEnded",
+    "body": {
+     "round": 3,
+     "phase": {
+      "Failed": "TEAM_STOPPED"
+     }
+    }
+   },
+   {
+    "kind": "discarded",
+    "body": {
+     "hadUncommittedChanges": true
+    }
+   }
+  ]
+ },
+ "safe": [
+  "see /home/a/b.rs now",
+  "src/lib.rs and a/b",
+  "at C:\\x\\y.txt",
+  "0123456789abcdef0123456789abcdef!",
+  "id 01234567-89ab-cdef-0123-456789abcdef.",
+  "TEAM_STOPPED TEAM_x TEAM_ZZZ:1",
+  "改 / 删 \\\\srv\\share x",
+  "",
+  "a 01234567-89ab",
+  "中文_/x (/tmp/y)"
+ ],
+ "markdown": [
+  "# T #\n\ntext *so*\nmore\n- a\n  goes on\n  2) b\n\n```py\n# x\n```\n> said\n>more\n\n| a | b |\n|---|:-:|\n| 1 | `2` |\n---\n",
+  "[a](https://b.c \"t\") ![p](x) ![](y) [q](file:///e) [u](u) **b** *i* ~~g~~ 2*3*4 *no * `c` [x] [y](\n) ***z***",
+  "```\nopen",
+  "\r\na\rb\n\n1. x\n10) y\n\t- tab\n* * *\n#no\n####### seven\n## \n+ p",
+  "| a |\n| b |\n-|-\n a|b"
+ ],
+ "diff": [
+  "diff --git a/old.py b/new.py\nsimilarity index 90%\nrename from old.py\nrename to new.py\n--- a/old.py\n+++ b/new.py\n@@ -1,2 +7,3 @@ def total():\n same\n-gone\n+came\n--- not a header\n",
+  "diff --git a/x b/x\nnew file mode 1\n@@ -0,0 +1 @@\n+a\ndiff --git a/y b/y\ndeleted file mode 1\nBinary files a and b differ\n@@ odd",
+  "plain\r\n+x\r\n\n",
+  ""
+ ],
+ "guide": {
+  "revision": "r",
+  "groups": [
+   {
+    "id": "file:1",
+    "name": "订单页",
+    "files": [
+     "w/a.tsx",
+     "s/x"
+    ],
+    "topic": "orders",
+    "routes": [
+     {
+      "kind": "page",
+      "path": "/orders"
+     }
+    ],
+    "shared": [
+     1
+    ],
+    "affected": [
+     2,
+     1
+    ]
+   },
+   {
+    "id": "file:2",
+    "name": "订单接口",
+    "files": [
+     "s/x",
+     "s/y"
+    ],
+    "topic": "orders",
+    "routes": [
+     {
+      "kind": "api",
+      "path": "/api/o",
+      "method": "POST"
+     }
+    ],
+    "affected": [
+     0
+    ]
+   },
+   {
+    "id": "module:3",
+    "name": "M",
+    "files": [
+     "m"
+    ]
+   },
+   {
+    "id": "stage:A",
+    "name": "M",
+    "files": [
+     "m2"
+    ],
+    "affected": [
+     9
+    ]
+   },
+   {
+    "id": "file:5",
+    "name": "button",
+    "files": [
+     "s/x"
+    ],
+    "shared": [
+     0,
+     1
+    ]
+   },
+   {
+    "id": "file:6",
+    "name": "button",
+    "files": [
+     "b2"
+    ],
+    "read_only_file": "ro"
+   }
+  ],
+  "links": [
+   {
+    "from": 0,
+    "to": 1,
+    "kind": "http"
+   },
+   {
+    "from": 0,
+    "to": 4,
+    "kind": "component"
+   },
+   {
+    "from": 1,
+    "to": 2,
+    "kind": "reexport"
+   },
+   {
+    "from": 4,
+    "to": 1,
+    "kind": "call"
+   },
+   {
+    "from": 0,
+    "to": 77,
+    "kind": "http"
+   },
+   {
+    "from": 5,
+    "to": 5,
+    "kind": "call"
+   }
+  ]
+ },
+ "checks": [
+  {
+   "code": "c",
+   "subject": "POST /x",
+   "at": {
+    "file": "a.FTL"
+   },
+   "missing": [
+    "Foo"
+   ],
+   "types": [
+    {
+     "field": "bar"
+    }
+   ],
+   "receiver": {
+    "file": "R.py"
+   }
+  }
+ ],
+ "search": [
+  "订单",
+  "PAY 退",
+  "url=https",
+  "pa1",
+  "  ",
+  "名字"
+ ],
+ "commands": [
+  [
+   "python3",
+   "-m",
+   "pytest"
+  ],
+  [
+   "a b",
+   "",
+   "say \"hi\"",
+   "C:\\x\\ y\\",
+   "end\\\\"
+  ],
+  [
+   "--token"
+  ],
+  [
+   "API_KEY=abc"
+  ],
+  [
+   "-q",
+   "tests/test_tokens.py"
+  ],
+  [
+   "https://a:b@h/"
+  ]
+ ],
+ "lines": [
+  "\"open",
+  "a  b \"c d\"",
+  "\\\\\"x\\\\\" y",
+  ""
+ ],
+ "times": [
+  "2026-12-01T10:00:00Z",
+  "2026-12-01T10:00:00.123456+08:00",
+  "2026-02-28T23:59:59",
+  "bad",
+  "2024-02-29T00:00:00-05:30"
+ ]
+}

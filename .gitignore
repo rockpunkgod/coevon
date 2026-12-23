@@ -7,3 +7,6 @@ __pycache__/
 /docs/arch-map.md
 
 /target/
+desktop/core/target/
+desktop/gnome/target/
+.build/

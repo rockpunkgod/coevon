@@ -6,7 +6,8 @@
 #   sh install.sh --archive Coevon-1.2.0-linux-x86_64.tar.gz      (offline: needs the .sha256 file beside it)
 #   curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstall
 #
-# It puts coevon in ~/.local/bin and the pinned code reader in ~/.local/share/coevon, without sudo. Every file is
+# It puts coevon, its background service and its window in ~/.local/bin (on a Mac the window is ~/Applications/Coevon.app)
+# and the pinned code reader in ~/.local/share/coevon, without sudo. Every file is
 # checked against the release's SHA-256 checksums before anything is replaced, an install that stops half way is
 # undone, and running it again is safe.
 # Written for POSIX sh (dash, bash, busybox ash, macOS sh). All work happens in main, called on the last line, so a
@@ -39,6 +40,8 @@ RC_LINE=
 RC_ADDED=0
 RC_CREATED=0
 PATH_NOTE=
+APP_DIR=
+WINDOW=none
 
 usage() {
     cat <<EOF
@@ -111,17 +114,17 @@ cleanup() {
 undo_files() {
     if [ -f "$TMP/added" ]; then
         while IFS= read -r undo_rel; do
-            rm -f "$SHARE_DIR/$undo_rel"
+            rm -f "$PREFIX/$undo_rel"
         done <"$TMP/added"
     fi
     if [ -f "$TMP/saved" ]; then
         undo_n=0
         while IFS= read -r undo_rel; do
             undo_n=$((undo_n + 1))
-            if cp -p "$TMP/saved.d/$undo_n" "$SHARE_DIR/$undo_rel.coevon-old.$$"; then
-                mv -f "$SHARE_DIR/$undo_rel.coevon-old.$$" "$SHARE_DIR/$undo_rel"
+            if cp -p "$TMP/saved.d/$undo_n" "$PREFIX/$undo_rel.coevon-old.$$"; then
+                mv -f "$PREFIX/$undo_rel.coevon-old.$$" "$PREFIX/$undo_rel"
             else
-                warn "could not put back $SHARE_DIR/$undo_rel"
+                warn "could not put back $PREFIX/$undo_rel"
             fi
         done <"$TMP/saved"
     fi
@@ -522,6 +525,11 @@ already_installed() {
     if [ -z "$installed_cbm" ] || [ ! -f "$PREFIX/$installed_cbm" ]; then
         return 1
     fi
+    # The libraries of the window came later than Coevon itself: it can have its place in the menu now.
+    if [ "$OS" = linux ] && grep -qx 'file=bin/coevon-desktop' "$RECEIPT" && [ ! -f "$PREFIX/$ENTRY" ] &&
+        [ -z "$(window_needs "$BIN_DIR/coevon-desktop")" ]; then
+        return 1
+    fi
     [ "$(sha256_of "$PREFIX/$installed_cbm")" = "$(receipt_get cbm_sha256)" ]
 }
 
@@ -540,18 +548,38 @@ put_file() {
     put_dir=$(dirname "$2")
     note_new_dirs "$put_dir"
     mkdir -p "$put_dir"
-    CUR_TMP=$put_dir/.coevon-new.$$
+    CUR_TMP=$put_dir/.coevon-put.$$
     cp "$1" "$CUR_TMP"
     chmod "$3" "$CUR_TMP"
     mv -f "$CUR_TMP" "$2"
     CUR_TMP=
 }
 
-# put_share REL SOURCE MODE [SHA256]: puts one file under share/coevon and keeps what an undo needs: a new file is
+# The window's place in the menu of a Linux desktop, and its picture there.
+ENTRY=share/applications/io.github.rockpunkgod.Coevon.desktop
+ICON=share/icons/hicolor/256x256/apps/io.github.rockpunkgod.Coevon.png
+
+# window_needs FILE: what this computer lacks to show the window, or nothing. The command line needs none of it.
+window_needs() {
+    if [ "$OS" != linux ] || [ ! -f "$1" ]; then
+        return 0
+    fi
+    if ! command -v ldd >/dev/null 2>&1; then
+        printf 'GTK 4\n'
+        return 0
+    fi
+    if needs=$(ldd "$1" 2>&1); then
+        printf '%s\n' "$needs" | sed -n 's/^[[:space:]]*\([^ ]*\) => not found.*/\1/p; s/.*version `\([^'"'"']*\)'"'"' not found.*/\1/p' | sort -u | tr '\n' ' '
+    else
+        printf 'the GNU C library\n'
+    fi
+}
+
+# put_share REL SOURCE MODE [SHA256]: puts one file under the prefix and keeps what an undo needs: a new file is
 # listed, a file it replaces is saved first. A file that already has the wanted bytes is left in place, so upgrades
 # that keep the same code reader neither copy nor save it.
 put_share() {
-    share_dest=$SHARE_DIR/$1
+    share_dest=$PREFIX/$1
     if [ -f "$share_dest" ]; then
         if [ -n "${4:-}" ] && [ "$(sha256_of "$share_dest")" = "$4" ] && chmod "$3" "$share_dest" 2>/dev/null; then
             return 0
@@ -576,9 +604,11 @@ install_files() {
         die "cannot write to $PREFIX. Choose a folder you own with --prefix DIR (no sudo needed)."
     fi
     take_lock
-    if [ ! -f "$RECEIPT" ] && [ -e "$BIN_DIR/coevon" ] && [ "$FORCE" = 0 ]; then
-        die "$BIN_DIR/coevon exists but was not installed by this script. Remove it, choose another --prefix, or use --force to replace it."
-    fi
+    for own in coevon coevon-host coevon-desktop; do
+        if [ -e "$BIN_DIR/$own" ] && [ "$FORCE" = 0 ] && ! grep -qxF "file=bin/$own" "$RECEIPT" 2>/dev/null; then
+            die "$BIN_DIR/$own exists but was not installed by this script. Remove it, choose another --prefix, or use --force to replace it."
+        fi
+    done
 
     # Try the new coevon in the folder it will run from before anything else changes, so a build that cannot run
     # here (another platform, a home folder mounted noexec) leaves everything as it was. --version needs no reader.
@@ -602,17 +632,76 @@ install_files() {
         if [ "$rel" = coevon ]; then
             continue
         fi
-        if [ "$rel" = "$CBM_REL" ]; then
-            put_share "$rel" "$PAYLOAD/$rel" 755 "${line%%  *}"
-        else
-            put_share "$rel" "$PAYLOAD/$rel" 644 "${line%%  *}"
-        fi
-        printf 'file=share/coevon/%s\n' "$rel" >>"$TMP/installed"
+        dest=share/coevon/$rel
+        mode=644
+        case $rel in
+        coevon-host | coevon-desktop)
+            dest=bin/$rel
+            mode=755
+            ;;
+        "$CBM_REL" | Coevon.app/Contents/MacOS/*) mode=755 ;;
+        esac
+        put_share "$dest" "$PAYLOAD/$rel" "$mode" "${line%%  *}"
+        printf 'file=%s\n' "$dest" >>"$TMP/installed"
     done <"$PAYLOAD/SHA256SUMS"
     printf 'file=bin/coevon\n' >>"$TMP/installed"
+    install_window
     if [ "$OS" = macos ]; then
         # Only matters for an archive downloaded in a browser. The code reader is never re-signed: Coevon checks its bytes.
         xattr -dr com.apple.quarantine "$SHARE_DIR" 2>/dev/null || :
+    fi
+}
+
+# Gives the window its place in the menu, where it can run. Without its libraries, everything else is installed all the same.
+install_window() {
+    if [ -d "$PAYLOAD/Coevon.app" ]; then
+        WINDOW=app
+        return 0
+    fi
+    if [ ! -f "$PAYLOAD/coevon-desktop" ]; then
+        return 0
+    fi
+    WINDOW_NEEDS=$(window_needs "$PAYLOAD/coevon-desktop")
+    if [ -n "$WINDOW_NEEDS" ]; then
+        WINDOW=needs
+        return 0
+    fi
+    WINDOW=entry
+    # A quoted Exec takes any path; these four characters are escaped in it.
+    entry_exec=$(printf '%s' "$BIN_DIR/coevon-desktop" | sed 's/[\\"`$]/\\\\&/g; s/%/%%/g')
+    awk -v exec="$entry_exec" '/^Exec=/ { print "Exec=\"" exec "\" %f"; next } { print }' \
+        "$PAYLOAD/desktop/io.github.rockpunkgod.Coevon.desktop" >"$TMP/entry"
+    put_share "$ENTRY" "$TMP/entry" 644
+    put_share "$ICON" "$PAYLOAD/desktop/io.github.rockpunkgod.Coevon.png" 644
+    printf 'file=%s\nfile=%s\n' "$ENTRY" "$ICON" >>"$TMP/installed"
+}
+
+# On a Mac the window goes where the Finder and Spotlight look for programs, unless Coevon was put somewhere special.
+pick_app_dir() {
+    if [ "$WINDOW" != app ] || [ -z "${HOME:-}" ] || [ "$PREFIX" != "$HOME/.local" ]; then
+        return 0
+    fi
+    APP_DIR=$HOME/Applications/Coevon.app
+    if [ -e "$APP_DIR" ] && [ "$FORCE" = 0 ] && { [ ! -f "$RECEIPT" ] || [ "$(receipt_get app)" != "$APP_DIR" ]; }; then
+        warn "kept the $APP_DIR that was already there; this one is $SHARE_DIR/Coevon.app"
+        APP_DIR=
+    fi
+}
+place_app() {
+    if [ -z "$APP_DIR" ]; then
+        return 0
+    fi
+    app_new=$HOME/Applications/.Coevon-new.$$.app
+    app_old=$HOME/Applications/.Coevon-old.$$.app
+    if mkdir -p "$HOME/Applications" && cp -R "$SHARE_DIR/Coevon.app" "$app_new" &&
+        { [ ! -e "$APP_DIR" ] || mv "$APP_DIR" "$app_old"; } && mv "$app_new" "$APP_DIR"; then
+        rm -rf "$app_old"
+    else
+        rm -rf "$app_new"
+        if [ -e "$app_old" ] && [ ! -e "$APP_DIR" ]; then
+            mv "$app_old" "$APP_DIR"
+        fi
+        warn "could not put the window in $HOME/Applications; open $SHARE_DIR/Coevon.app instead"
     fi
 }
 
@@ -625,7 +714,7 @@ commit_install() {
     NEW_BIN=
     UNDO=0
     if [ -f "$TMP/old_receipt" ]; then
-        grep '^file=share/coevon/' "$TMP/old_receipt" >"$TMP/old" || :
+        grep '^file=' "$TMP/old_receipt" >"$TMP/old" || :
         while IFS= read -r old; do
             case /$old/ in
             */../*) continue ;;
@@ -755,9 +844,10 @@ write_receipt() {
         printf 'cbm_sha256=%s\n' "$(sha256_of "$SHARE_DIR/$CBM_REL")"
         printf 'rc_file=%s\n' "$RC_FILE"
         printf 'rc_created=%s\n' "$RC_CREATED"
+        printf 'app=%s\n' "$APP_DIR"
         cat "$TMP/installed"
     } >"$TMP/receipt"
-    put_share receipt "$TMP/receipt" 644
+    put_share share/coevon/receipt "$TMP/receipt" 644
 }
 
 check_environment() {
@@ -786,6 +876,17 @@ next_steps() {
             say "Add Coevon to your PATH:  $PATH_NOTE"
         fi
     fi
+    say ""
+    case $WINDOW in
+    entry) say "Coevon is in your applications menu, or run:  coevon-desktop" ;;
+    app) say "Open the window:  open \"${APP_DIR:-$SHARE_DIR/Coevon.app}\"" ;;
+    needs)
+        say "The window needs GTK 4.14 and libadwaita 1.5 or later (missing: $WINDOW_NEEDS). The command line works without them."
+        say "  Ubuntu 24.04, Debian 13:  sudo apt install libgtk-4-1 libadwaita-1-0"
+        say "  Fedora:                   sudo dnf install gtk4 libadwaita"
+        say "Then run this installer again."
+        ;;
+    esac
     say ""
     say "  coevon map .        draw this folder's code and open the map in your browser"
     say "  coevon mcp-config   connect Claude Code, Codex and Cursor"
@@ -880,6 +981,13 @@ uninstall() {
     say "This removes Coevon from $PREFIX:"
     say "  $BIN_DIR/coevon"
     say "  $SHARE_DIR"
+    if grep -qx 'file=bin/coevon-host' "$RECEIPT"; then
+        say "  the window and its background service"
+    fi
+    APP_DIR=$(receipt_get app)
+    if [ -n "$APP_DIR" ]; then
+        say "  $APP_DIR"
+    fi
     if [ -n "$RC_FILE" ]; then
         say "  the line marked '$MARK' in $RC_FILE"
     fi
@@ -906,7 +1014,11 @@ uninstall() {
             warn "kept $BIN_DIR/coevon: it changed after it was installed (use --force to remove it anyway)"
         fi
     fi
-    grep '^file=share/coevon/' "$RECEIPT" >"$TMP/old" || :
+    # The app only from the one place the installer puts it, whatever the receipt says.
+    if [ -n "$APP_DIR" ] && [ "$APP_DIR" = "${HOME:-}/Applications/Coevon.app" ]; then
+        rm -rf "$APP_DIR"
+    fi
+    grep '^file=' "$RECEIPT" | grep -vx 'file=bin/coevon' >"$TMP/old" || :
     while IFS= read -r old; do
         case /$old/ in
         */../*) continue ;;
@@ -986,8 +1098,10 @@ main() {
     unpack
     install_files
     ensure_path
+    pick_app_dir
     write_receipt
     commit_install
+    place_app
     check_environment
     next_steps
 }

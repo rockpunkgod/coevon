@@ -1,6 +1,9 @@
 # Coevon for macOS and Linux
 
-This archive holds the `coevon` command, the pinned code reader it uses (CBM 0.9.0, MIT) and the license texts of everything inside. Builds exist for macOS 11 or later (Apple silicon and Intel) and for Linux on x86_64 and arm64. The Linux builds are static, so they run on any distribution.
+This archive holds the Coevon window, the `coevon` command, the background service both share (`coevon-host`), the pinned code reader (CBM 0.9.0, MIT) and the license texts of everything inside. Builds exist for macOS (Apple silicon and Intel) and for Linux on x86_64 and arm64.
+
+- The command and the service need macOS 11 or later, or any Linux distribution: the Linux builds are static.
+- The window needs macOS 12 or later, or a Linux desktop with GTK 4.14 and libadwaita 1.5 (Ubuntu 24.04, Debian 13, Fedora 40 or later). On a Linux computer without them, the installer sets up everything else and says which packages are missing. Install those and run it again to add the window.
 
 ## Install
 
@@ -20,6 +23,12 @@ sh Coevon-<version>-<platform>/install.sh --archive Coevon-<version>-<platform>.
 Options: `--version X` installs a given release, `--prefix DIR` installs somewhere other than `~/.local`, and `--no-modify-path` leaves your shell's startup file alone (or set `COEVON_NO_MODIFY_PATH=1`). Where github.com is slow or blocked, set `COEVON_DOWNLOAD_BASE` to a mirror of the release downloads (files under `<base>/v<version>/`) and give `--version`. Run `install.sh --help` for the full list.
 
 The installer checks the archive against its SHA-256 file and every file inside against `SHA256SUMS`, and tries the new `coevon` once. Only then does it replace anything; if it stops half way, it puts the previous installation back. If your shell does not find `coevon` yet, it adds one line marked `# added by Coevon installer` to `~/.zshrc`, `~/.bashrc`, fish's `conf.d/coevon.fish` or `~/.profile`. For bash on macOS it uses the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists, the one bash reads, and creates `~/.bash_profile` only when there is none. Open a new terminal afterwards.
+
+## The window
+
+On a Mac, open Coevon from `~/Applications`. The app is signed ad hoc, not with an Apple developer account. The installer's copy opens normally. If you unpack the archive in a browser download instead, macOS asks you to allow it once under System Settings, Privacy & Security.
+
+On Linux, open Coevon from the applications menu, or run `coevon-desktop`.
 
 ## Use
 
@@ -45,6 +54,9 @@ You can also run it straight from the extracted folder, with no installation. `c
 | Path | Contents |
 |---|---|
 | `~/.local/bin/coevon` | the program, a real file, so agent settings that name it stay valid after upgrades |
+| `~/.local/bin/coevon-host` | the background service of the window |
+| macOS: `~/Applications/Coevon.app` | the window (with `--prefix`, it stays in `DIR/share/coevon/`) |
+| Linux: `~/.local/bin/coevon-desktop` | the window, with its menu entry and picture in `~/.local/share/applications` and `~/.local/share/icons` |
 | `~/.local/share/coevon/` | the code reader in `tools/cbm-0.9.0/`, licenses, this file, `install.sh` and the `receipt` that lists what was installed |
 | macOS: `~/Library/Application Support/Coevon` | saved maps (`maps/`), settings and records |
 | macOS: `~/Library/Caches/Coevon` | caches |
@@ -52,7 +64,7 @@ You can also run it straight from the extracted folder, with no installation. `c
 | Linux: `${XDG_STATE_HOME:-~/.local/state}/coevon` | settings and records |
 | Linux: `${XDG_CACHE_HOME:-~/.cache}/coevon` | caches |
 
-`COEVON_PREFIX` (or `--prefix`) moves the first two rows. `COEVON_HOME` puts all of Coevon's data in one folder, and `COEVON_MAPS` moves the saved maps. Coevon writes nothing into the repositories it reads.
+`COEVON_PREFIX` (or `--prefix`) moves the rows above that are under `~/.local`. `COEVON_HOME` puts all of Coevon's data in one folder, and `COEVON_MAPS` moves the saved maps. Coevon writes nothing into the repositories it reads.
 
 ## Upgrade
 

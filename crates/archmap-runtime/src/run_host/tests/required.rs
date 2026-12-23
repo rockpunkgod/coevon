@@ -73,65 +73,100 @@ fn ordinary_map_edits_require_a_host_report_for_the_candidate_and_current_attemp
     h.accept().unwrap();
 }
 
-#[cfg(not(windows))]
+/// A Codex that answers questions but confines nothing: `echo` under its name. Everything that relies on its sandbox must
+/// refuse before a model, a test or a review starts.
+#[cfg(unix)]
 #[test]
-fn native_execution_refusal_leaves_worktree_and_evidence_unchanged() {
-    let (_tmp, h) = fixture();
+fn a_codex_without_a_working_sandbox_runs_nothing() {
+    const STAGE: &str = "COEVON_TEST_UNCONFINED_CODEX";
+    if std::env::var_os(STAGE).is_none() {
+        let bin = tempfile::tempdir().unwrap();
+        let echo = ["/usr/bin/echo", "/bin/echo"]
+            .into_iter()
+            .find(|p| Path::new(p).is_file())
+            .unwrap();
+        fs::copy(echo, bin.path().join("codex")).unwrap();
+        let mut path = bin.path().as_os_str().to_owned();
+        path.push(":");
+        path.push(std::env::var_os("PATH").unwrap());
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "run_host::tests::required::a_codex_without_a_working_sandbox_runs_nothing",
+            ])
+            .env(STAGE, "1")
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        let shown = String::from_utf8_lossy(&result.stdout);
+        assert!(
+            result.status.success() && shown.contains("1 passed"),
+            "{shown}{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        return;
+    }
     let cancel = AtomicBool::new(false);
-    let reason = "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED";
-    let before = h.session().unwrap().seq;
+    for access in [Access::ReadOnly, Access::WorkspaceWrite] {
+        let checked = agents::preflight(
+            Provider::Codex,
+            "frozen-model",
+            access,
+            &std::env::temp_dir(),
+            &cancel,
+        );
+        assert!(checked.version.is_some(), "{}", checked.detail);
+        assert!(!checked.available && !checked.containment_verified);
+    }
+    let (_tmp, h) = fixture();
     let initial_tree = h.work.snapshot().unwrap();
-    assert_eq!(h.implement("build", &cancel).unwrap_err(), reason);
-    assert_eq!(h.session().unwrap().seq, before);
+    h.implement("build", &cancel).unwrap_err();
     assert_eq!(h.work.snapshot().unwrap(), initial_tree);
 
-    // The fixture supplies a deterministic delivery, without starting a provider.
+    let (_tmp, h) = fixture();
     delivery(&h, "delivery.txt").unwrap();
+    let marker = h.folder.join("test-was-started");
     h.configure_test(
         "build",
         "smoke",
         TestCommand {
-            program: std::env::current_exe().unwrap(),
-            args: vec![],
-            timeout_seconds: 1,
+            program: "/usr/bin/touch".into(),
+            args: vec![marker.to_str().unwrap().into()],
+            timeout_seconds: 5,
         },
     )
     .unwrap();
     let reviewed_tree = h.work.snapshot().unwrap();
-    let before = h.session().unwrap().seq;
     let before_main = git::text(&h.work.main, &["rev-parse", "HEAD"]).unwrap();
-    let before_test = h.required_tests("build").unwrap().remove(0);
-    assert_eq!(before_test.status, "ready");
-    assert_eq!(h.review("build", &[], &cancel).unwrap_err(), reason);
-    assert_eq!(
-        h.run_required_test("build", "smoke", &cancel).unwrap_err(),
-        reason
-    );
-    assert_eq!(h.session().unwrap().seq, before);
-    assert!(!h.folder.join("test-results").exists());
+    let test = h.run_required_test("build", "smoke", &cancel).unwrap();
+    assert_ne!(test.status, "passed");
+    assert!(!marker.exists(), "the test ran without a sandbox");
+    assert!(h.persisted_tests("build").is_err());
     assert_eq!(h.work.snapshot().unwrap(), reviewed_tree);
     assert_eq!(
         git::text(&h.work.main, &["rev-parse", "HEAD"]).unwrap(),
         before_main
     );
-    let after_test = h.required_tests("build").unwrap().remove(0);
-    assert_eq!(after_test.command, before_test.command);
-    assert_eq!(after_test.status, before_test.status);
-    assert!(after_test.report.is_none());
 }
 
-#[cfg(windows)]
 #[test]
-#[ignore = "uses this Windows host's installed Codex MXC, without a model call"]
+#[ignore = "uses the Codex installed on this computer and its sandbox, without a model call"]
 fn host_runs_real_argv_recovers_evidence_and_marks_stale() {
     let (_tmp, h) = fixture();
     delivery(&h, "delivery.txt").unwrap();
     let cancel = AtomicBool::new(false);
-    let program = PathBuf::from(std::env::var_os("SystemRoot").expect("Windows"))
-        .join("System32/findstr.exe");
+    let program = if cfg!(windows) {
+        PathBuf::from(std::env::var_os("SystemRoot").expect("Windows")).join("System32/findstr.exe")
+    } else {
+        PathBuf::from("/usr/bin/grep")
+    };
     let command = |pattern: &str| TestCommand {
         program: program.clone(),
-        args: vec![format!("/C:{pattern}"), r"docs\arch-map.json".into()],
+        args: if cfg!(windows) {
+            vec![format!("/C:{pattern}"), r"docs\arch-map.json".into()]
+        } else {
+            vec![pattern.into(), "docs/arch-map.json".into()]
+        },
         timeout_seconds: 25,
     };
     assert_eq!(h.required_tests("build").unwrap()[0].status, "unconfigured");

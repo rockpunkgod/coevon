@@ -1,0 +1,6 @@
+# scene: revert
+pick @menu-strict
+wait 1500
+pick @nav-tasks
+wait 2500
+shot 01-page

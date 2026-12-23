@@ -1,9 +1,24 @@
-# Unix stop evidence for the native preview
+# Sandbox and stop evidence on macOS and Linux
 
-The Unix desktop preview does not launch an automated stage, independent
-provider review, or external test. The host still returns
-`UNIX_EXECUTION_CONFINEMENT_UNVERIFIED`. A green offline test below does not
-change that decision.
+Automated stages, reviews, required tests, trial runs and boundary tests are no longer refused because of the operating
+system. As on Windows, each run first checks the sandbox of this very computer and starts nothing when the check fails.
+
+The check goes through the installed Codex, the way the run itself does (`agents/confinement.rs`):
+
+- Writing in a disposable worktree succeeds only when the run may write. Writing beside it is refused.
+- Connecting to a listener that is known to answer is refused.
+- Stop ends a helper that detached itself, observed by the file it kept writing to.
+
+A watcher process stands between Coevon and the program (`agents/contained.rs`). A turn ends only when everything the
+program started has ended, and everything is killed when the run is stopped or Coevon itself is gone. On Linux the watcher
+is the child subreaper. On macOS it finds processes by their responsible process.
+
+The `Agent sandbox` workflow runs this with the real Codex and Claude Code programs on macOS and Linux, offline. It does
+not show that a provider answered, and local process exit does not prove that the service stopped or billed nothing.
+Claude Proxy Guard exists only for Windows; elsewhere Claude Code uses the computer's own network settings. Antigravity
+stays off outside Windows, because no build of it has been checked there.
+
+The rest of this page describes the earlier, separate fixtures.
 
 ## What the offline test demonstrates
 
@@ -72,4 +87,4 @@ experiment is not requested. The production gate remains closed.
 A process-group signal is not a filesystem, network, or complete process
 containment proof. An in-window “stopped” status is not an exit observation,
 and local process exit is not proof of cancellation or billing at the service.
-Do not enable Unix execution from the fixture results alone.
+The fixture results alone never enabled execution.

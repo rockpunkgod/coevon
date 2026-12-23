@@ -28,7 +28,15 @@ pub fn limits(choice: &crate::dispatch::RoleSetting) -> Vec<(Tone, String)> {
         ));
     }
     match choice.review_agent.as_str() {
-        "claude" => notes.push((Tone::Warn, say("hchecks-claude-code-looks-only", &[]))),
+        "claude" => {
+            // Claude Proxy Guard exists only for Windows.
+            let note = if cfg!(windows) {
+                "hchecks-claude-code-looks-only"
+            } else {
+                "hchecks-claude-code-looks-only-unix"
+            };
+            notes.push((Tone::Warn, say(note, &[])));
+        }
         "gemini" => notes.push((Tone::Accent, say("hchecks-gemini-looks-only-at", &[]))),
         _ => {}
     }

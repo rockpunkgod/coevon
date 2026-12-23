@@ -8,7 +8,7 @@
 
 **Vous gardez la main, les ingénieurs voient tout et l’IA travaille dans des limites.** Coevon transforme n’importe quel code en une carte lisible et cliquable, vous aide à décider ce qui peut changer et explique en mots simples ce qu’un outil d’IA a fait. Les faits viennent d’une analyse statique sur votre ordinateur, pas des suppositions d’un modèle. Fonctionne avec **Claude Code, Codex, Cursor** et d’autres outils sous **Windows, macOS et Linux**.
 
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows)](https://github.com)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![Release](https://img.shields.io/badge/Release-v1.2.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.2.0)
@@ -24,6 +24,8 @@
 <a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Voir la démo v1.2 en haute qualité" width="100%"/></a>
 
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Voir la démo v1.2 en haute qualité</a></p>
+
+> **🐧 Preuve concrète sur le noyau Linux :** `[PATCH net v2] docs: networking: ethtool: Fix the C33 PSE substate list` (où Coevon a indexé les enums UAPI dans `include/uapi/linux/ethtool.h` pour repérer l’écart) a été revu par Köry Maincent et appliqué à `netdev/net.git` par Jakub Kicinski sous le commit **[`5a448d46a7cc`](https://git.kernel.org/netdev/net/c/5a448d46a7cc)** (*pas encore dans l’arbre principal de Linus ni dans une version officielle*). Cartes interactives sans installation : [Linux complet (96 080 fichiers)](https://rockpunkgod.github.io/coevon/linux/) · [`net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/) · [`iio-rescale`](https://rockpunkgod.github.io/coevon/linux-iio/).
 
 ---
 
@@ -46,12 +48,12 @@ coevon report --allow src/orders --test "npm test"
 
 | Votre besoin | Ce que fait Coevon | Où |
 | --- | --- | --- |
-| **Comprendre** | Chaque étape de la carte mène à du vrai code. `coevon trace` va d’une erreur ou d’une adresse aux lignes concernées. Dans l’application de bureau, un petit modèle de votre choix peut expliquer une fonctionnalité en langage courant. | Carte et recherche : toutes. Explications : bureau Windows |
-| **Modifier sans risque** | Le vert peut changer, le rouge reste verrouillé. Les modifications directes de Codex et Claude Code hors limite sont bloquées, et une vérification arrête au commit ce qui a été changé autrement. Essayez dans une copie séparée et annulez un changement fusionné en un clic. | Blocage des modifications et des commits : toutes. Copies d’essai et annulation : bureau Windows |
+| **Comprendre** | Chaque étape de la carte mène à du vrai code. `coevon trace` va d’une erreur ou d’une adresse aux lignes concernées. Dans l’application de bureau, un petit modèle de votre choix peut expliquer une fonctionnalité en langage courant. | Carte et recherche : toutes. Explications : application de bureau |
+| **Modifier sans risque** | Le vert peut changer, le rouge reste verrouillé. Les modifications directes de Codex et Claude Code hors limite sont bloquées, et une vérification arrête au commit ce qui a été changé autrement. Essayez dans une copie séparée et annulez un changement fusionné en un clic. | Blocage des modifications et des commits : toutes. Copies d’essai et annulation : application de bureau |
 | **Vérifier clairement** | `coevon report` marche après n’importe quel outil, et Claude Code et Codex peuvent l’afficher chaque fois qu’ils ont fini. Il dit ce qui a changé, ce qui l’utilise, si les fichiers autorisés ont été respectés, si votre test a réussi et quoi essayer à la main. | Toutes les plateformes |
 | **Dépenser moins** | `entry`, `blast` et `slice` répondent en 500 octets par défaut : l’IA lit des lignes, pas des dossiers entiers. L’index ne relit que ce qui a changé. MCP est facultatif. | Toutes les plateformes |
-| **Aller au fond des choses** | La première vue est simple. Un clic mène aux chaînes d’appels, au code, aux diffs et aux preuves de chaque affirmation. | Toutes ; code et diffs dans le bureau Windows |
-| **Démarrer vite** | Installation en une ligne et une commande pour connecter un outil d’IA. Le web et Python sont les mieux pris en charge : routes, composants, requêtes et messages sont reliés. | Toutes ; l’application de bureau d’abord sous Windows |
+| **Aller au fond des choses** | La première vue est simple. Un clic mène aux chaînes d’appels, au code, aux diffs et aux preuves de chaque affirmation. | Toutes ; code et diffs dans l’application de bureau |
+| **Démarrer vite** | Installation en une ligne et une commande pour connecter un outil d’IA. Le web et Python sont les mieux pris en charge : routes, composants, requêtes et messages sont reliés. | Toutes |
 
 **Laissez-le travailler seul.** Connectez votre outil d’IA une fois. Ensuite, Claude Code et Codex terminent chaque tâche par le rapport, et les fichiers hors limite n’entrent pas dans vos commits. `coevon guide` donne les identifiants à autoriser.
 
@@ -61,6 +63,8 @@ coevon init --agents --allow file:src/orders.py --commits
 ```
 
 **Limites connues.** Le blocage couvre les modifications directes. Ce qu’une IA change par une commande de terminal est repéré dans le rapport et au commit, pas avant, et une personne peut sauter volontairement cette vérification. Les appels décidés à l’exécution peuvent manquer, et aucun rapport ne sait si un changement correspond à votre intention.
+
+**L’application de bureau.** Chaque système a sa propre fenêtre : WinUI sous Windows, AppKit sous macOS, GTK 4 sous Linux. Elles partagent le même moteur et ont les mêmes fonctions. La v1.2.0 contient celle de Windows ; macOS et Linux reçoivent la leur à partir de la prochaine version.
 
 **Éprouvé sur nous-mêmes et sur Linux.** Coevon est développé avec [sa propre carte](docs/arch-map.json). Le noyau Linux et ses 96 080 fichiers montrent jusqu’où il passe à l’échelle.
 
@@ -89,7 +93,7 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 - **📦 Installation en une ligne sur macOS, Linux et Windows** : vérifie le SHA-256 et installe pour l’utilisateur courant, sans sudo, Rust ni Python. macOS et Linux reçoivent la CLI et le lecteur de code ; Windows reçoit aussi l’application de bureau.
 - **🗺️ `coevon map .`** : de n’importe quel dossier à une carte navigable dans le navigateur, jusqu’aux fonctions et aux appels, en six langues. Rien n’est écrit dans le dépôt.
 - **🔌 `coevon mcp-config`** : connecte Claude Code, Codex et Cursor ; affiche les changements, demande confirmation et sauvegarde les réglages.
-- **🧭 Carte des fonctionnalités, diagnostic et tests aux limites (bureau Windows)** : déverrouillez seulement ce qui peut changer, remontez d’une erreur au code et testez les valeurs limites en Python, Node.js, C/C++ et Rust.
+- **🧭 Carte des fonctionnalités, diagnostic et tests aux limites (application de bureau)** : déverrouillez seulement ce qui peut changer, remontez d’une erreur au code et testez les valeurs limites en Python, Node.js, C/C++ et Rust.
 
 ### Aussi dans Coevon
 

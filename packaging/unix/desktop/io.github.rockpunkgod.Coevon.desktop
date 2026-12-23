@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=Coevon
+GenericName=Architecture map
+GenericName[zh_CN]=架构地图
+GenericName[es]=Mapa de arquitectura
+GenericName[fr]=Carte d’architecture
+GenericName[ru]=Карта архитектуры
+GenericName[ar]=خريطة البنية
+Comment=See a project as a map, and decide what AI may change
+Comment[zh_CN]=把项目看成一张地图，决定 AI 可以改哪里
+Comment[es]=Ve un proyecto como un mapa y decide qué puede cambiar la IA
+Comment[fr]=Voir un projet comme une carte et décider ce que l’IA peut modifier
+Comment[ru]=Проект как карта: решайте, что может менять ИИ
+Comment[ar]=شاهد المشروع كخريطة وقرّر ما يمكن للذكاء الاصطناعي تغييره
+Exec=coevon-desktop %f
+Icon=io.github.rockpunkgod.Coevon
+Terminal=false
+Categories=Development;IDE;
+Keywords=architecture;map;code;AI;agent;
+StartupNotify=true
+StartupWMClass=io.github.rockpunkgod.Coevon

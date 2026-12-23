@@ -40,7 +40,10 @@ pub fn load(p: &Project, seed: &Path) -> io::Result<Prefs> {
     if p.key != p.path {
         return Ok(prefs);
     }
-    let base = archmap_infra::app_state::data_dir()?;
+    let base = match archmap_infra::app_state::data_dir() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(prefs),
+        base => base?,
+    };
     let Some(v) = archmap_infra::app_state::read(seed, &base)? else {
         return Ok(prefs);
     };

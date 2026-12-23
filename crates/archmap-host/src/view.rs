@@ -619,11 +619,7 @@ pub fn stage_name(s: &Session, d: &Detail, stage: &str) -> String {
 }
 
 pub(crate) fn stage_execution_blocked() -> Option<&'static str> {
-    if cfg!(windows) {
-        None
-    } else {
-        Some("UNIX_EXECUTION_CONFINEMENT_UNVERIFIED")
-    }
+    archmap_infra::agents::platform_execution_block()
 }
 
 fn task(s: &Session) -> Value {
