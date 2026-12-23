@@ -326,7 +326,7 @@ struct Picked {
 
     func connect() async {
         do {
-            try await host.start()
+            try await host.begin()
             lost = nil
             if Words.current != "zh-CN" { await quietly("setLanguage", ["code": .string(Words.current)]) }
             if let map { await openInHost(map) }

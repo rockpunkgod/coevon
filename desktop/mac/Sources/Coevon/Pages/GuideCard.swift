@@ -25,7 +25,8 @@ import CoevonCore
         for n in places.count..<max(across, places.count) {
             for at in 0..<9 { grid.attach(Kit.space(), n * 9 - 1 + at, 0) }
         }
-        return grid
+        // The cards push their buttons down to the end of the line, not of the page.
+        return grid.growDown(false)
     }
 
     private static func symbol(_ x: GuideGroup) -> String {

@@ -209,6 +209,7 @@ private final class WindowKeeper: NSObject, NSWindowDelegate {
         // The pane.
         tabs.add(pages.details.root, named: "details")
         tabs.add(pages.chat.root, named: "chat")
+        switcher.selected = 0
         pane = surface(col(0, switcher, Separator(), tabs))
 
         let sideItem = NSSplitViewItem(sidebarWithViewController: Self.pinned(side))
@@ -482,7 +483,7 @@ private final class WindowKeeper: NSObject, NSWindowDelegate {
         let incomplete = d.doc.resolved.checkIncomplete
         problems.isVisible = incomplete || !d.problems.isEmpty
         let words = incomplete ? tr("check-incomplete") : tr("main-match-code", ["count": d.problems.count])
-        problems.say("exclamationmark.triangle", String(words.drop { "⚠\u{FE0F} ".contains($0) }))
+        problems.say("exclamationmark.triangle", String(words.unicodeScalars.drop { "⚠\u{FE0F} ".unicodeScalars.contains($0) }))
         problems.tip = d.problems.prefix(15).joined(separator: "\n")
     }
     private func showRepo() {

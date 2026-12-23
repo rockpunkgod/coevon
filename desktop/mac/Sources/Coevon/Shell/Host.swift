@@ -28,13 +28,15 @@ import Foundation
     private var waiting: [Int: (Answer) -> Void] = [:]
     private var next = 0
     private var isClosing = false
-    private var ready: ((String?) -> Void)?
+    /// How the service started, once it said so: ready, or what is wrong. It can say so before anyone waits for it.
+    private var start: Result<Void, Problem>?
+    private var ready: (() -> Void)?
     private(set) var isConnected = false
     var heard: (Event) -> Void = { _ in }
 
     // MARK: Starting and ending
 
-    func start() async throws {
+    func begin() async throws {
         if isConnected { return }
         guard let program = Programs.own("coevon-host", "ARCHMAP_HOST") else {
             throw Problem(tr("host-installation-incomplete-archmap-host"))
@@ -47,17 +49,26 @@ import Foundation
         do { try p.run() } catch { throw Problem(tr("host-background-service-can-t")) }
         state = [:]
         read = [:]
+        start = nil
         service = Running(process: p, input: input.fileHandleForWriting)
         listen(p, output.fileHandleForReading, errors.fileHandleForReading)
-        let problem = await within(15_000) { [self] in
-            await withCheckedContinuation { (done: CheckedContinuation<String?, Never>) in ready = { done.resume(returning: $0) } }
+        _ = await within(15_000) { [self] in
+            if start == nil { await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in ready = { done.resume() } } }
         }
-        if case .some(nil) = problem {
-            isConnected = true
-            return
+        ready?()
+        ready = nil
+        switch start ?? .failure(Problem(tr("host-background-service-isn-t"))) {
+        case .success: isConnected = true
+        case .failure(let problem):
+            Programs.kill(p)
+            throw problem
         }
-        Programs.kill(p)
-        throw Problem((problem ?? nil) ?? tr("host-background-service-isn-t"))
+    }
+    private func started(_ problem: String?) {
+        guard start == nil else { return }
+        start = problem.map { .failure(Problem($0)) } ?? .success(())
+        ready?()
+        ready = nil
     }
 
     private func listen(_ p: Process, _ output: FileHandle, _ errors: FileHandle) {
@@ -85,8 +96,8 @@ import Foundation
             later { self?.ended(p, detail) }
         }
     }
-    /// The end of what a program said.
-    private final class Kept {
+    /// The end of what a program said. One thread adds to it, and another reads it once that one is done.
+    private final class Kept: @unchecked Sendable {
         private var data = Data()
         func add(_ some: Data) {
             data.append(some)
@@ -97,8 +108,7 @@ import Foundation
 
     private func ended(_ p: Process, _ detail: String) {
         guard service?.process === p else { return }
-        ready?(detail.isEmpty ? tr("host-background-service-quit-as") : detail)
-        ready = nil
+        started(detail.isEmpty ? tr("host-background-service-quit-as") : detail)
         service = nil
         let was = isConnected
         isConnected = false
@@ -129,9 +139,7 @@ import Foundation
     private func receive(_ m: JSON, from p: Process) {
         guard service?.process === p else { return }
         switch m["event"].string {
-        case "ready":
-            ready?(m["protocol"].int == 1 ? nil : tr("host-window-background-service-are"))
-            ready = nil
+        case "ready": started(m["protocol"].int == 1 ? nil : tr("host-window-background-service-are"))
         case "state":
             let scope = m.text("scope")
             state[scope] = m["data"]
