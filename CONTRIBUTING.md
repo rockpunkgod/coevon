@@ -61,6 +61,8 @@ desktop/
   mac               # The macOS window: AppKit, Swift
   gnome             # The Linux window: GTK 4 + libadwaita, Rust
   core              # Map model, layout and drawing of the Linux window, and the test that compares all three
+  (desktop/macos, desktop/linux and desktop/beginner-linux are the earlier previews. They stay until
+   the new windows pass the same full-workflow acceptance.)
 assets/i18n/        # Shared Mozilla Fluent (.ftl) translation bundles (6 UN languages)
 docs/               # Architecture map (docs/arch-map.json), specs, and interactive demo
 packaging/          # Release builders, install scripts and their checks, for each system

@@ -1,0 +1,144 @@
+name: Mac 15 Intel Group 3 atexit diagnostic (preview only)
+
+# One explicit instrumented synthetic trial. Its positive result cannot verify the ordinary fixture.
+on:
+  push:
+    branches: [codex/coevon-native-max-20261218]
+    paths: [.github/workflows/macos-xpc-manual-proposal-intel-atexit-preview.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    if: >-
+      github.repository == 'rockpunkgod/coevon' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/codex/coevon-native-max-20261218' &&
+      github.event.created == false && github.event.deleted == false &&
+      github.event.forced == false && github.run_attempt == '1'
+    name: Instrumented Group 3 failure-only receipt (stock Mac 15 Intel)
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    env:
+      PUSH_BEFORE: ${{ github.event.before }}
+    steps:
+      - name: Read exact preview checkout without persisting credentials
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Run the separately instrumented fixture, never accept it as ordinary
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REPOSITORY" = rockpunkgod/coevon
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/codex/coevon-native-max-20261218
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(/usr/bin/id -u)" -gt 0
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = x86_64
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          version=$(sw_vers -productVersion)
+          build=$(sw_vers -buildVersion)
+          [[ "$version" =~ ^15\.[0-9]{1,3}(\.[0-9]{1,3})?$ ]]
+          [[ "$build" =~ ^[0-9]{2}[A-Z][0-9]{1,6}[a-zA-Z]{0,2}$ ]]
+
+          # The original base must be both the prior ref and direct parent.
+          # Only the four reviewed fixture files plus this new workflow may differ.
+          base=8cb2f9024ee7c010d076e35dfcfbc36b7a54ee66
+          path=.github/workflows/macos-xpc-manual-proposal-intel-atexit-preview.yml
+          export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_NOSYSTEM=1
+          export GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0
+          git=/usr/bin/git
+          test "$PUSH_BEFORE" = "$base"
+          test "$("$git" rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$("$git" rev-list --parents -1 HEAD | awk '{print NF}')" = 2
+          test "$("$git" rev-parse HEAD^1)" = "$base"
+          test "$("$git" rev-parse 'HEAD^1^{tree}')" = ca3e90c9fa2b2f1524d9b126f63fc6cc345de21a
+          root=desktop/macos/proposal_broker_fixture
+          expected=$(printf 'A\t%s\nM\t%s\nM\t%s\nM\t%s\nM\t%s\n' "$path" \
+            "$root/native/bridge.m" "$root/native/check.py" "$root/native/check_evidence.py" "$root/native/test_native.py")
+          if [[ "$("$git" diff --name-status --no-ext-diff --no-renames HEAD^1 HEAD)" != "$expected" ]]; then
+            echo '::error::The reviewed four-file fixture patch and separate workflow must land together.'
+            exit 1
+          fi
+          test "$("$git" ls-tree HEAD -- "$path" | cut -d ' ' -f 1)" = 100644
+
+          while IFS=' ' read -r object name; do
+            test "$("$git" rev-parse "HEAD:$name")" = "$object"
+          done <<'PINNED_FIXTURE_AND_UNCHANGED_GATES'
+          b0e7bc85e742c9b9daea2c504b6f0a1d7680dcb0 .github/workflows/macos-xpc-manual-proposal-intel-receipt-preview.yml
+          dbdfa5d600876009b8dca6dab6b90d20eacee05b desktop/macos/xpc_fixture
+          56a642a1afa8f01f66d853984638357ada8f82a6 .github/workflows/desktop-native-preview.yml
+          9e261932e6953164bcc9331f39e1455aded0bd9f desktop/macos/check_confinement.py
+          a39805dc6bbb5073432c25fe9d8f9598861b6836 .github/workflows/beginner-unix-preview.yml
+          86316eb417ff3ec04f7e59f62e4ad46323f48285 .github/workflows/ci.yml
+          ab8c22d7c309261f64af53ed7563e972d95acdd0 .github/workflows/pages.yml
+          4736cc6305a105e506285d25a7737bcc28232407 .github/workflows/release.yml
+          cea0c7dcd9ef25cff51eb21aafc24fcf47ac1f5b crates/archmap-infra/src/agents/mod.rs
+          5220648e63247f465785ea87c355a4716cafdd34 crates/archmap-runtime/src/run_host/review/required.rs
+          3a60ced52160741a657e47820d4be5c31b497f6f desktop/macos/proposal_broker_fixture/native/bridge.m
+          ed5f4868c7589ec9eca698ca8202559a9757edc8 desktop/macos/proposal_broker_fixture/native/check.py
+          8e3b5d9f825f8f3dec43042197c05109b392d5b5 desktop/macos/proposal_broker_fixture/native/check_evidence.py
+          7f0dda8fa5ea18dbf184fc7f5e9f7bfeb55123b6 desktop/macos/proposal_broker_fixture/native/test_native.py
+          PINNED_FIXTURE_AND_UNCHANGED_GATES
+
+          fixture_status=$("$git" status --porcelain=v1 --untracked-files=all -- "$root" desktop/macos/xpc_fixture)
+          test -z "$fixture_status"
+
+          # Use the same preinstalled native Python family; never install or
+          # choose a fallback interpreter, runner, signing method or entitlement.
+          shopt -s nullglob
+          set -- "${RUNNER_TOOL_CACHE:?}"/Python/3.12.*/x64/bin/python3
+          if (( $# != 1 )) || [[ ! -x "$1" ]]; then
+            echo '::error::Expected one preinstalled native CPython 3.12; no signed proposal fixture was run.'
+            exit 1
+          fi
+          python="$1"
+          clean_python() {
+            /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" LC_ALL=C "$python" -I -B "$@"
+          }
+          if ! clean_python -c 'import platform, sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and platform.machine() == "x86_64" else 1)' >/dev/null 2>&1; then
+            echo '::error::Preinstalled Python did not prove the native Intel interpreter.'
+            exit 1
+          fi
+          printf 'Instrumented synthetic diagnostic only: commit %s, macOS %s (%s), x86_64\n' \
+            "$GITHUB_SHA" "$version" "$build"
+
+          if ! clean_python "$root/test_fixture.py" >/dev/null 2>&1; then
+            echo '::error::Pinned portable broker test failed; no signed proposal fixture was run.'
+            exit 1
+          fi
+          if ! clean_python "$root/native/test_native.py" >/dev/null 2>&1; then
+            echo '::error::Pinned portable native receipt tests failed; no signed proposal fixture was run.'
+            exit 1
+          fi
+
+          # Separate opt-in only. No native/report streams leave the fixed validator.
+          if ! report=$(/usr/bin/mktemp "${RUNNER_TEMP:?}/coevon-intel-group3-atexit.XXXXXXXX" 2>/dev/null); then
+            echo '::error::Could not allocate a private diagnostic receipt.'
+            exit 1
+          fi
+          trap '/bin/rm -f "$report"' EXIT
+          native_code=0
+          clean_python "$root/native/check.py" --disposable-mac --manual-proposal --observe-group3-atexit >"$report" 2>/dev/null || native_code=$?
+          printf 'Instrumented native fixture exit status: %d; ordinary acceptance withheld.\n' "$native_code"
+
+          projection_code=0
+          summary=$(clean_python "$root/native/check_evidence.py" "$report" "$native_code" x86_64 "$version" 2>/dev/null) || projection_code=$?
+          if (( projection_code == 1 )) && [[ -n "$summary" ]]; then
+            printf '%s\n' "$summary"
+          else
+            echo '::error::No closed failure-only diagnostic projection was accepted.'
+          fi
+          if (( native_code == 0 )); then
+            echo '::error::Instrumented completion is not an ordinary verification result.'
+            exit 1
+          fi
+          exit "$native_code"
