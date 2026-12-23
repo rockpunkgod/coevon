@@ -1168,7 +1168,7 @@ fn command_line() {
         ))
         && std::env::var_os("ARCHMAP_LANGUAGE").is_none()
     {
-        // Shown to the person in their coding tool or terminal, so it is said in their language. A first map is drawn in it.
+        // Shown to the person in their coding tool or terminal, so it is said in their language.
         archmap_infra::i18n::set(archmap_infra::i18n::system_language(None));
     }
     let result = run(args);

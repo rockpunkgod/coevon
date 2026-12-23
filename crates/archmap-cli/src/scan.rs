@@ -1,5 +1,5 @@
 use archmap_infra::{
-    i18n::{self, say},
+    i18n::say,
     scanner::{Scan, GROUPS},
     Workspace,
 };
@@ -13,7 +13,8 @@ pub fn first_map(
     root: Option<PathBuf>,
     out: Option<PathBuf>,
 ) -> Result<(), String> {
-    let text = first_map_text(repo, root)?;
+    // What agents are handed reads the same whatever language the person has.
+    let text = first_map_text(repo, root, "zh-CN")?;
     match out {
         Some(out) => super::publishing::scoped_write(&out, true, text.as_bytes()),
         None => {
@@ -26,6 +27,7 @@ pub fn first_map(
 pub(super) fn first_map_text(
     repo: Option<PathBuf>,
     root: Option<PathBuf>,
+    language: &str,
 ) -> Result<String, String> {
     let task = std::env::var_os("ARCHMAP_TASK_REPO").map(PathBuf::from);
     let base = repo
@@ -52,8 +54,7 @@ pub(super) fn first_map_text(
         let words = say(&format!("entry-stage-{stage}"), &[]);
         eprintln!("[{}:{:02}] {words}", elapsed / 60, elapsed % 60);
     };
-    let (map, _) =
-        archmap_infra::first_map::build(&root, &project, i18n::current(), cancel, &progress)?;
+    let (map, _) = archmap_infra::first_map::build(&root, &project, language, cancel, &progress)?;
     let stages = map["stages"].as_array().map_or(0, Vec::len);
     let steps: usize = map["stages"]
         .as_array()

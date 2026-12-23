@@ -172,7 +172,8 @@ pub fn run(map: Option<PathBuf>, repo: Option<PathBuf>, options: Options) -> Res
         }
         // Don't leave a draft behind if a rule conflict or a failed probe
         // prevents the rest of setup. Roll back only our unchanged draft.
-        let text = super::scan::first_map_text(Some(repo.clone()), None)?;
+        let text =
+            super::scan::first_map_text(Some(repo.clone()), None, archmap_infra::i18n::current())?;
         let mut draft = Plan::default();
         draft.change(path.clone(), |old| match old {
             None => Ok(Some(text)),
