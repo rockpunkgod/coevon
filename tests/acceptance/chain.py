@@ -191,6 +191,10 @@ class Chain:
         return says("`total` takes a discount off." if self.good else "`total` now knows about discounts.")
 
     def slow(self, turn):
+        if "Without the waiting" in turn["prompt"]:
+            if turn["step"] == 0:
+                return patches("*** Begin Patch\n*** Update File: src/stock.py\n@@\n-    return have - sold\n+    return max(have - sold, 0)\n*** End Patch\n")
+            return says("The stock stops at nothing.")
         if turn["step"] == 0:
             if WINDOWS:
                 return runs("1..2400 | % { Add-Content heartbeat.txt beat; Start-Sleep -Milliseconds 50 }")
@@ -429,6 +433,9 @@ class Window(Chain):
         self.drive("window-1", "todo")
         note("window: sheet, dispatch, two worktrees, Stop, tests, independent review, a second round, sign-off")
         self.drive("window-2", "tasks")
+        note("window: a stopped task goes on, a person reviews it; changed after that, it is not signed off")
+        self.beside = checkout(self.other)
+        self.drive("window-3", "tasks")
         note("window: opened again, merge form cancelled and made again, merge, undo")
         expect(not self.model.problems, "the script", self.model.problems)
 
@@ -506,6 +513,25 @@ class Window(Chain):
 
     def see_signed(self):
         expect(checkout(self.repo) == self.base and checkout(self.other) == self.beside, "a sign-off merges nothing")
+
+    def see_tidy(self):
+        (self.other / "heartbeat.txt").unlink()
+
+    def see_quick(self):
+        expect("max(have - sold, 0)" in (self.other / "src/stock.py").read_text(), "the stopped task went on")
+
+    def see_spoiled(self):
+        (self.other / "src/stock.py").write_text("def left(have, sold):\n    return 7\n", encoding="utf-8")
+
+    def see_unsigned(self):
+        expect(checkout(self.repo) == self.base, "nothing is merged that nobody reviewed")
+
+    def see_dirty(self):
+        (self.repo / "src/order.py").write_text("mine = True\n", encoding="utf-8")
+
+    def see_clean(self):
+        expect((self.repo / "src/order.py").read_text(encoding="utf-8") == "mine = True\n", "the person's own edit is left alone")
+        git(self.repo, "checkout", "--", "src/order.py")
 
     def see_merged(self):
         self.after = checkout(self.repo)

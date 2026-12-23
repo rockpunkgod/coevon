@@ -9,8 +9,8 @@ mod tests;
 use crate::app::app;
 use crate::model::activity;
 use crate::model::host_types::{
-    DecisionItem, DecisionsState, MergeView, ProjectState, RevertView, StageView, StepsCompare,
-    TaskCard, TaskRequirement, TaskState, TasksState, UsageView,
+    DecisionItem, DecisionsState, MergeView, ProjectState, RevertView, RunningTask, StageView,
+    StepsCompare, TaskCard, TaskRequirement, TaskState, TasksState, UsageView,
 };
 use crate::tr::{data, joined};
 use crate::ui::forms::banner;
@@ -54,6 +54,8 @@ pub struct Tasks {
     seen: RefCell<HashMap<String, String>>,
     /// Where it says what to do now, for a task whose card a first hint can point at.
     pub now: RefCell<gtk::glib::WeakRef<gtk::Widget>>,
+    /// What the agent is doing. It changes with every action, and the button to stop it beside it must not.
+    doing: RefCell<gtk::glib::WeakRef<gtk::Label>>,
 }
 
 fn with<R>(act: impl FnOnce(&Tasks) -> R) -> R {
@@ -157,6 +159,7 @@ impl Tasks {
             tests: Default::default(),
             seen: Default::default(),
             now: Default::default(),
+            doing: Default::default(),
         }
     }
     /// Reads the tasks again, and opens the one under way when none is open.
@@ -437,10 +440,14 @@ impl Tasks {
             }));
         }
         let own = one.clone();
+        let mut running = t.running.clone();
+        if let Some(r) = &mut running {
+            r.current = None;
+        }
         let version = version!(
             subject,
             t.next,
-            t.running,
+            running,
             t.outcome,
             t.merge.is_some(),
             t.receipt,
@@ -474,6 +481,9 @@ impl Tasks {
             }));
         }
         self.top.show(rows);
+        if let (Some(r), Some(said)) = (&t.running, self.doing.borrow().upgrade()) {
+            said.set_text(&doing_now(r));
+        }
         self.show_stages(t, stage);
         self.log.show(t);
         let tags: Vec<Tag> = match stage {
@@ -732,6 +742,15 @@ fn origin(list: &[TaskRequirement]) -> gtk::Widget {
     .upcast()
 }
 
+fn doing_now(r: &RunningTask) -> String {
+    r.current.clone().unwrap_or_else(|| {
+        tr!(if r.stoppable {
+            "tasks-no-new-action-yet"
+        } else {
+            "tasks-step-quick-runs-end"
+        })
+    })
+}
 fn stands(t: &TaskState, s: Option<&StageView>) -> gtk::Widget {
     let (mut tone, mut title, mut hint) = match s {
         Some(s) => (
@@ -763,14 +782,9 @@ fn stands(t: &TaskState, s: Option<&StageView>) -> gtk::Widget {
     };
     let words = col![4; &heading, kit::hint(&hint)];
     if let Some(r) = &t.running {
-        let said = r.current.clone().unwrap_or_else(|| {
-            tr!(if r.stoppable {
-                "tasks-no-new-action-yet"
-            } else {
-                "tasks-step-quick-runs-end"
-            })
-        });
-        words.append(&kit::hint(&said));
+        let said = kit::hint(&doing_now(r));
+        *app().pages().tasks.doing.borrow_mut() = said.downgrade();
+        words.append(&said);
     }
     if let Some(o) = &t.outcome {
         if Some(&o.text) != t.phase.as_ref() {

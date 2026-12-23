@@ -19,6 +19,9 @@ public sealed partial class ActivityStrip : UserControl
     TextBlock? clock;
     long startedAt;
     string? picked, lost;
+    /// <summary>What the agent is doing. It changes with every action, and the button to stop it beside it must not.</summary>
+    TextBlock? doing;
+    static string Doing(RunningTask t) => t.Current ?? Tr.T("tasks-no-new-action-yet");
     string key = "";
     long dismissed, draftPickedFor;
     public CreatingState? Result { get; private set; }
@@ -104,11 +107,13 @@ public sealed partial class ActivityStrip : UserControl
             Result = null;
             draft = null;
         }
-        var now = KeyedStack.Version(Tr.Current, lost, running, waiting, picked, draftPickedFor, draft, project?.Map, project?.Roles, dismissed);
+        if (doing != null && (running.FirstOrDefault(t => t.Id == picked) ?? running.FirstOrDefault()) is { } shown) doing.Text = Doing(shown);
+        var now = KeyedStack.Version(Tr.Current, lost, running.Select(t => t with { Current = null }).ToList(), waiting, picked, draftPickedFor, draft, project?.Map, project?.Roles, dismissed);
         if (now == key) return;
         key = now;
         tick.Stop();
         clock = null;
+        doing = null;
         if (lost != null)
         {
             Fill(Kit.Pill("danger", Tr.T("strip-background-service-disconnected")), Kit.Hint(lost, wrap: false),
@@ -166,7 +171,7 @@ public sealed partial class ActivityStrip : UserControl
             // The stage goes by the name of its role, as on the task page.
             var title = Kit.Strong(task.Stage is { Length: > 0 } stage ? $"{Tr.Data(task.Label)} · {Tr.Data(shell.Host.Get<ProjectState>("project")?.RoleName(stage) ?? stage)}" : task.Label, wrap: false, ui: !string.IsNullOrEmpty(task.Stage));
             title.MaxWidth = 320;
-            var what = Kit.Hint(task.Current ?? Tr.T("tasks-no-new-action-yet"), wrap: false);
+            var what = doing = Kit.Hint(Doing(task), wrap: false);
             title.VerticalAlignment = what.VerticalAlignment = VerticalAlignment.Center;
             var middle = new Grid { ColumnSpacing = 12 };
             for (var i = 0; i < 3; i++)

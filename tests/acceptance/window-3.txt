@@ -1,0 +1,30 @@
+# A new window: the sign-off is there, the open merge form is not. Merge, then undo, which waits while the person has an edit of their own.
+click Work out the total
+click @tasks-review-what-will-be
+click @tasks-cancel-merge
+check signed
+click @tasks-review-what-will-be
+fill @tasks-commit-message | Take a discount off
+click @tasks-confirm-commit-fast-forward
+see @guide-undo
+check merged
+check dirty
+click @guide-undo
+see The target workspace has 1 uncommitted file
+click Older
+see Page 2 of 2
+click Latest
+click @group-close
+see @guide-undo
+check clean
+click @guide-undo
+off @tasks-confirm-reverting-merge
+click @group-cancel
+see @guide-undo
+check merged
+click @guide-undo
+fill @tasks-why-you-re-reverting | Not yet
+click @tasks-confirm-reverting-merge
+gone @tasks-confirm-reverting-merge
+check reverted
+close

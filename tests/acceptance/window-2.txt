@@ -1,21 +1,23 @@
-# A new window: the sign-off is there, the open merge form is not. Merge, then undo.
-click Work out the total
+# The task that was stopped goes on, and a person reviews it. What changes after the review is not what was reviewed.
+click Count what is left
+see Outside the frozen scope: heartbeat.txt
+check tidy
+click @tasks-start-new-round
+off @tasks-new-round
+fill @tasks-why-start-new-round | Without the waiting
+click @tasks-new-round
+click Start Codex
+see @tasks-stop-keep-worktree
+gone @tasks-stop-keep-worktree
+click @tasks-review-by-hand-2
+check quick
+off @tasks-pass-by-hand
+fill @tasks-reason-for-passing-or | Read the line that changed
+click I've checked the file
+click @tasks-pass-by-hand
+see @tasks-review-what-will-be
+check spoiled
 click @tasks-review-what-will-be
-click @tasks-cancel-merge
-check signed
-click @tasks-review-what-will-be
-fill @tasks-commit-message | Take a discount off
-click @tasks-confirm-commit-fast-forward
-see @guide-undo
-check merged
-click @guide-undo
-off @tasks-confirm-reverting-merge
-click @group-cancel
-see @guide-undo
-check merged
-click @guide-undo
-fill @tasks-why-you-re-reverting | Not yet
-click @tasks-confirm-reverting-merge
-gone @tasks-confirm-reverting-merge
-check reverted
+see Reviewed content changed before confirmation
+check unsigned
 close
