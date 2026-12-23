@@ -30,6 +30,9 @@ fn desktop_codex_and_native_npm_installations_are_detected_without_shell_shims()
     put(&bin.join("unrelated/codex.exe"));
     std::fs::create_dir_all(bin.join("0123456789abcdee")).unwrap();
     assert_eq!(found(), None);
+    let arm = roaming.join("npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-arm64/vendor/aarch64-pc-windows-msvc/bin/codex.exe");
+    put(&arm);
+    assert_eq!(found(), Some(arm));
     put(&npm);
     assert_eq!(found(), Some(npm));
     put(&active);

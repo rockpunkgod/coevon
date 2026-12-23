@@ -281,7 +281,12 @@ fn codex_locations(local: &Path, profile: &Path, roaming: Option<&Path>) -> Vec<
     }
     // The npm shim is a script. Resolve the native binary directly.
     if let Some(roaming) = roaming {
-        candidates.push(roaming.join("npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe"));
+        for (package, target) in [
+            ("codex-win32-x64", "x86_64-pc-windows-msvc"),
+            ("codex-win32-arm64", "aarch64-pc-windows-msvc"),
+        ] {
+            candidates.push(roaming.join(format!("npm/node_modules/@openai/codex/node_modules/@openai/{package}/vendor/{target}/bin/codex.exe")));
+        }
     }
     candidates
 }

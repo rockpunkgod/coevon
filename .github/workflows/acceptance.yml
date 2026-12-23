@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       # Codex's sandbox on Windows needs Windows 11; the other Windows runners are Windows Server.
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-11-arm]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest, windows-11-arm]
     defaults:
       run:
         shell: bash
@@ -39,7 +39,12 @@ jobs:
             .
             desktop/gnome
       - name: Install Codex
+        # The Windows runners move npm's folder; on a person's computer it is here, and Coevon runs nothing found elsewhere.
         run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            npm config set prefix "$APPDATA\\npm"
+            export PATH="$(cygpath "$APPDATA")/npm:$PATH"
+          fi
           npm install --global --no-fund --no-audit @openai/codex@0.179.0
           codex --version
       - name: Prepare Linux
