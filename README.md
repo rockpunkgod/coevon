@@ -21,9 +21,9 @@
 
 ---
 
-<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4"><img src="docs/demo/video/coevon-v1.2-en.webp" alt="Watch the v1.2 demo with full quality" width="100%"/></a>
+<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.3-en.mp4"><img src="docs/demo/video/coevon-v1.3-en.webp" alt="Watch the Coevon v1.3 film (96 s, sound on)" width="100%"/></a>
 
-<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Watch the v1.2 demo with full quality</a></p>
+<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.3-en.mp4">▶ Watch the Coevon v1.3 film (96 s, sound on)</a></p>
 
 > **Try it in 60 seconds:** [One-line install (macOS / Linux / Windows)](#one-line-install-macos-linux-windows) · [Download v1.3.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0) · [Live Demo: Coevon](https://rockpunkgod.github.io/coevon/) · [Live Demo: Full Linux Kernel (96k files)](https://rockpunkgod.github.io/coevon/linux/) · [Live Demo: Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
@@ -219,7 +219,7 @@ flowchart LR
 ## 📸 Demos & Screenshots
 
 - **Live Interactive HTML Demo (Zero Install, Any OS)**: Open [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/) directly in any browser (macOS / Linux / Windows) to explore Coevon's own 14-stage, 62-step architecture map, drill into steps, and trace upstream/downstream impact.
-- **v1.2 Demo Video**: At the top of this README. The earlier [Windows desktop walkthrough](https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221) is still available.
+- **v1.3 Film**: At the top of this README. The earlier [Windows desktop walkthrough](https://github.com/user-attachments/assets/72c7f2d2-0ae1-48fd-9e57-01f8b3dfb221) is still available.
 
 | Architecture Map & Live Task Overlay | Business Proposal & Chat |
 | :---: | :---: |
