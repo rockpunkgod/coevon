@@ -21,9 +21,9 @@
 
 ---
 
-<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-zh.mp4"><img src="docs/demo/video/coevon-v1.2-zh.webp" alt="观看 Coevon v1.2 宣传片（96 秒，请开声音）" width="100%"/></a>
+<a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.3-zh.mp4"><img src="docs/demo/video/coevon-v1.3-zh.webp" alt="观看 Coevon v1.3 宣传片（96 秒，请开声音）" width="100%"/></a>
 
-<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-zh.mp4">▶ 观看 Coevon v1.2 宣传片（96 秒，请开声音）</a></p>
+<p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.3-zh.mp4">▶ 观看 Coevon v1.3 宣传片（96 秒，请开声音）</a></p>
 
 > **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 v1.3.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
@@ -217,7 +217,7 @@ flowchart LR
 ## 📸 演示与界面预览
 
 - **免安装在线交互式演示（全平台）**：直接在浏览器打开 [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/)（macOS / Linux / Windows 免安装，已内置 Coevon 自身 13 段 50 步完整架构图，可直接展开阶段、查看步骤与追踪上下游影响范围）。
-- **v1.2 宣传片**：见本页顶部。之前的 [Windows 桌面版演示](https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171)仍可观看。
+- **v1.3 宣传片**：见本页顶部。之前的 [Windows 桌面版演示](https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171)仍可观看。
 
 | 全图与实时运行状态 | 业务方案评审与对话 |
 | :---: | :---: |
