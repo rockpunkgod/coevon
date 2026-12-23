@@ -1,0 +1,58 @@
+# From the to-do list to a signed-off task. Every click is on what the window shows; `check` lets chain.py look at the files.
+click @todo-review
+click @tasks-required-tests
+fill @review-test-name-for-example | discount
+click @modules-add
+see @review-permission-check-passed-on
+check sheet
+click @review-confirm-create-tasks
+see Start Codex
+check frozen
+click Start Codex
+see @tasks-stop-keep-worktree
+gone @tasks-stop-keep-worktree
+see @tasks-start-independent-review
+check delivered
+
+# The other task: its agent is stopped while a command of its runs.
+click Count what is left
+click Start Codex
+check other-runs
+click @tasks-stop-keep-worktree
+see @tasks-start-new-round
+check other-stopped
+
+# The first round fails its test, and the reviewer sends it back.
+click Work out the total
+click @tasks-required-tests
+fill @tasks-program | {python}
+fill @tasks-arguments | -B tests/check_order.py
+click @tasks-save-run
+see Exit code 1
+click @tasks-start-independent-review
+click @tasks-start-new-round
+off @tasks-new-round
+fill @tasks-why-start-new-round | Take the discount off
+click @tasks-new-round
+click Start Codex
+see @tasks-stop-keep-worktree
+gone @tasks-stop-keep-worktree
+see @tasks-start-independent-review
+check delivered-again
+click @tasks-required-tests
+click @tasks-save-run
+see Passed
+click @tasks-start-independent-review
+click @tasks-review-what-will-be
+see @tasks-confirm-commit-fast-forward
+check signed
+
+# Closing the window while an agent works asks first, then stops it.
+click Count what is left
+check tidy
+click @tasks-start-new-round
+fill @tasks-why-start-new-round | Once more
+click @tasks-new-round
+click Start Codex
+check runs-again
+close @hostui-stop-close

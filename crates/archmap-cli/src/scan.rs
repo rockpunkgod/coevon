@@ -1,4 +1,5 @@
 use archmap_infra::{
+    i18n::say,
     scanner::{Scan, GROUPS},
     Workspace,
 };
@@ -12,7 +13,8 @@ pub fn first_map(
     root: Option<PathBuf>,
     out: Option<PathBuf>,
 ) -> Result<(), String> {
-    let text = first_map_text(repo, root)?;
+    // What agents are handed reads the same whatever language the person has.
+    let text = first_map_text(repo, root, "zh-CN")?;
     match out {
         Some(out) => super::publishing::scoped_write(&out, true, text.as_bytes()),
         None => {
@@ -25,6 +27,7 @@ pub fn first_map(
 pub(super) fn first_map_text(
     repo: Option<PathBuf>,
     root: Option<PathBuf>,
+    language: &str,
 ) -> Result<String, String> {
     let task = std::env::var_os("ARCHMAP_TASK_REPO").map(PathBuf::from);
     let base = repo
@@ -48,10 +51,10 @@ pub(super) fn first_map_text(
     let cancel = archmap_infra::cancel::flag();
     let progress = |stage| {
         let elapsed = started.elapsed().as_secs();
-        let words = archmap_infra::i18n::say(&format!("entry-stage-{stage}"), &[]);
+        let words = say(&format!("entry-stage-{stage}"), &[]);
         eprintln!("[{}:{:02}] {words}", elapsed / 60, elapsed % 60);
     };
-    let (map, _) = archmap_infra::first_map::build(&root, &project, "zh-CN", cancel, &progress)?;
+    let (map, _) = archmap_infra::first_map::build(&root, &project, language, cancel, &progress)?;
     let stages = map["stages"].as_array().map_or(0, Vec::len);
     let steps: usize = map["stages"]
         .as_array()
@@ -60,22 +63,38 @@ pub(super) fn first_map_text(
         .map(|s| s["nodes"].as_array().map_or(0, Vec::len))
         .sum();
     let coverage = &map["draft"]["coverage"];
+    let seconds = format!("{:.1}", started.elapsed().as_secs_f64());
     if let Some(tree) = map.get("overview") {
         eprintln!(
-            "目录总览共 {stages} 段、{steps} 步，包含 {} 个目录、{} 个文件，用时 {:.1} 秒",
-            tree["directories"],
-            tree["files"],
-            started.elapsed().as_secs_f64()
+            "{}",
+            say(
+                "first-map-overviewed",
+                &[
+                    ("stages", &stages),
+                    ("steps", &steps),
+                    ("folders", &tree["directories"]),
+                    ("files", &tree["files"]),
+                    ("seconds", &seconds),
+                ]
+            )
         );
     } else {
         eprintln!(
-            "草图共 {stages} 段、{steps} 步，在 {} 个源文件中可到达 {} 个（直接列出 {} 个，沿调用到达 {} 个），另有 {} 个文件未识别到可下钻函数，用时 {:.1} 秒",
-            coverage["files"],
-            coverage["covered"],
-            coverage["anchored"],
-            coverage["via_calls"],
-            coverage["without_functions"].as_array().map_or(0, Vec::len),
-            started.elapsed().as_secs_f64()
+            "{}",
+            say(
+                "first-map-drafted",
+                &[
+                    ("stages", &stages),
+                    ("steps", &steps),
+                    ("files", &coverage["files"]),
+                    ("covered", &coverage["covered"]),
+                    (
+                        "without",
+                        &coverage["without_functions"].as_array().map_or(0, Vec::len)
+                    ),
+                    ("seconds", &seconds),
+                ]
+            )
         );
     }
     serde_json::to_string_pretty(&map).map_err(|e| e.to_string())

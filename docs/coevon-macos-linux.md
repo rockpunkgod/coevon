@@ -1,5 +1,7 @@
 # Coevon 适配 macOS 和 Linux
 
+> 这是 2026-12-14 的规划，讲命令行、网页和安装，原文保留。当时说“不装桌面窗口”，后来改了：macOS 和 Linux 现在各有自己的窗口，见[各系统的桌面版](coevon-native-desktop.md)。
+
 2026-12-14 定稿。分支 `claude/coevon-macos-linux-3acff9`（从 main 的 ab28f3e 开）。
 
 职务：规划和验收由 Claude Code（claude-opus-5-5）负责；实施也由 Claude Code 做（多代理流程，每块独立复核）。用户原话：“你自己来吧，codex没额度了”。

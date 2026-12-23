@@ -13,7 +13,9 @@ import CoevonCore
         page.now = t.trialGoal == nil && t.revert == nil && !TaskReport.has(t) ? heading : nil
         let words = col(4, heading, Kit.hint(hint))
         if let r = t.running {
-            words.add(Kit.hint(r.current ?? tr(r.stoppable ? "tasks-no-new-action-yet" : "tasks-step-quick-runs-end")))
+            let said = Kit.hint(doing(r))
+            page.doing = said
+            words.add(said)
         }
         if let o = t.outcome {
             if o.text != t.phase { words.add(Kit.pill(o.tone, o.text)) }
@@ -23,6 +25,9 @@ import CoevonCore
         return Kit.card(can.isEmpty ? words : col(12, words, wrap(can)))
     }
 
+    static func doing(_ r: RunningTask) -> String {
+        r.current ?? tr(r.stoppable ? "tasks-no-new-action-yet" : "tasks-step-quick-runs-end")
+    }
     private static func doing(_ icon: String, _ words: String, _ t: TaskState, _ what: JSON) -> Button {
         Kit.slow(.primary, icon, words) { await TasksPage.run(t, what) }
     }

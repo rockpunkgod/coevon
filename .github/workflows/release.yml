@@ -322,5 +322,10 @@ jobs:
           This exact release: curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh | sh -s -- --version $VERSION (on Windows, set COEVON_VERSION=$VERSION first). Every archive has a .sha256 file, and SHA256SUMS lists them all. Without a network: on Windows extract the ZIP and run coevon-install.exe install (OFFLINE.md); on macOS and Linux run sh install.sh --archive Coevon-$VERSION-<platform>.tar.gz with its .sha256 file beside it (UNIX.md).
           EOF
           )
+          # What is new, written before the tag, goes above the install lines.
+          written="../source/docs/releases/$TAG.md"
+          if [ -f "$written" ]; then
+            notes=$(cat "$written"; printf '\n## Install\n\n%s\n' "$notes")
+          fi
           gh release create "$TAG" Coevon-*.zip Coevon-*.tar.gz *.sha256 SHA256SUMS install.sh install.ps1 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Coevon $TAG" --generate-notes --notes "$notes"

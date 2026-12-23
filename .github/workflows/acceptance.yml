@@ -1,0 +1,77 @@
+name: Acceptance
+
+# A task's whole way with the real Codex program, its sandbox and Git: dispatch, two worktrees, Stop, tests, independent
+# review, a second round, sign-off, merge and revert. Only the model's answers come from a script (tests/acceptance).
+on:
+  pull_request:
+    branches: [main]
+    paths: ["crates/**", "Cargo.*", "assets/i18n/**", "desktop/**", "tests/acceptance/**", ".github/workflows/acceptance.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # Codex's sandbox on Windows needs Windows 11; the other Windows runners are Windows Server.
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-11-arm]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            desktop/gnome
+      - name: Install Codex
+        # The Windows runners move npm's folder; on a person's computer it is here, and Coevon runs nothing found elsewhere.
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            npm install --global --no-fund --no-audit --prefix "$APPDATA\\npm" @openai/codex@0.179.0
+            export PATH="$(cygpath "$APPDATA")/npm:$PATH"
+          else
+            npm install --global --no-fund --no-audit @openai/codex@0.179.0
+          fi
+          command -v codex
+          codex --version
+      - name: Prepare Linux
+        if: runner.os == 'Linux'
+        # Ubuntu 24.04 keeps unprivileged user namespaces, which Codex's sandbox uses, behind AppArmor.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq bubblewrap libgtk-4-dev libadwaita-1-dev xvfb dbus-x11
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Let the check write Codex's system-wide settings
+        if: runner.os != 'Windows'
+        run: |
+          sudo mkdir -p /etc/codex
+          sudo chown "$(id -un)" /etc/codex
+      - name: Build the engine
+        run: cargo build --locked -p archmap-cli -p archmap-host
+      - name: Through the engine
+        run: python tests/acceptance/chain.py --host target/debug/coevon-host${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: Through the window for Linux
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked --manifest-path desktop/gnome/Cargo.toml
+          xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- python tests/acceptance/chain.py --host target/debug/coevon-host --window desktop/gnome/target/debug/coevon-desktop
+      - name: Through the window for macOS
+        if: runner.os == 'macOS'
+        run: |
+          swift build --package-path desktop/mac
+          python3 tests/acceptance/chain.py --host target/debug/coevon-host --window desktop/mac/.build/debug/coevon-desktop

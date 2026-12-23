@@ -621,6 +621,10 @@ impl TaskHost {
         if input.map_work.is_some() {
             prompt.push_str(&format!("\n逐条验收条件\n{}", json!(input.acceptance)));
         }
+        // An interrupted round must not lose what the one before it was asked to fix.
+        for (round, reason) in s.journal.retry_reasons(&s.state.plan().task)? {
+            prompt.push_str(&format!("\n返工说明（第 {round} 轮）：{}", reason.trim()));
+        }
         Ok(prompt)
     }
 

@@ -34,6 +34,8 @@ import CoevonCore
     private var seen: [String: String] = [:]
     /// Where it says what to do now, for a task whose card a first hint can point at.
     weak var now: View?
+    /// What the agent is doing.
+    weak var doing: Label?
 
     init() {
         cards.root.margin(4, 10, 16)
@@ -218,9 +220,12 @@ import CoevonCore
             rows.append(Item("goal", version(subject, goal, t.path, t.base)) { TaskReport.start(t, goal) })
         }
         if !t.requirements.isEmpty { rows.append(Item("origin", version(t.id, t.requirements)) { Self.origin(t.requirements) }) }
+        // What the agent is doing changes with every action, and the button to stop it beside it must not.
+        var steady = t.running
+        steady?.current = nil
         // In two halves, which the compiler reads faster.
         let whole = version(
-            subject, t.next, t.running, t.outcome, t.merge == nil, t.receipt, t.merged, t.acceptBlocked, t.reviewBlocked, t.legacy,
+            subject, t.next, steady, t.outcome, t.merge == nil, t.receipt, t.merged, t.acceptBlocked, t.reviewBlocked, t.legacy,
             t.revert == nil, t.canPrepareRevert, t.phase, isOutside)
         let own = version(
             stage?.id, stage?.guidance, stage?.startBlocked, stage?.expected, stage?.reviewProvider, stage?.provider, stage?.model,
@@ -229,6 +234,7 @@ import CoevonCore
         if let u = t.usage, !u.text.isEmpty { rows.append(Item("usage", version(u)) { Self.usage(u) }) }
         if let m = t.merge { rows.append(Item("merge", version(subject, m)) { TaskNow.merge(t, m) }) }
         top.show(rows)
+        if let r = t.running { doing?.text = TaskNow.doing(r) }
         showStages(t, stage)
         log.show(t)
         tags.show(

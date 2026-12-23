@@ -71,6 +71,22 @@ impl Journal {
             .transpose()
     }
 
+    /// Why the task was sent back, oldest first, with the round that each reason opened.
+    pub fn retry_reasons(&self, task: &str) -> Result<Vec<(u64, String)>, String> {
+        let mut stmt = self
+            .0
+            .prepare(
+                "SELECT attempt, json_extract(body,'$.payload.reason') FROM v31_activity
+             WHERE task=?1 AND json_extract(body,'$.kind')='retry' AND json_extract(body,'$.source')='manual'
+             AND json_type(body,'$.payload.reason')='text' ORDER BY seq",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([task], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<_, _>>().map_err(|e| e.to_string())
+    }
+
     pub fn reached_limit(
         &self,
         task: &str,

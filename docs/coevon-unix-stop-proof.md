@@ -18,7 +18,7 @@ not show that a provider answered, and local process exit does not prove that th
 Claude Proxy Guard exists only for Windows; elsewhere Claude Code uses the computer's own network settings. Antigravity
 stays off outside Windows, because no build of it has been checked there.
 
-The rest of this page describes the earlier, separate fixtures.
+The rest of this page describes a narrower test that needs no agent program.
 
 ## What the offline test demonstrates
 

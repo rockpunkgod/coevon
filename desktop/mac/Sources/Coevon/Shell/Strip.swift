@@ -7,6 +7,8 @@ import CoevonCore
     private var key = ""
     /// The running task the person picked to look at.
     private var picked: String?
+    /// What the agent is doing. It changes with every action, and the button to stop it beside it must not.
+    private weak var doing: Label?
 
     private func clock(_ started: Int) -> Label {
         let l = Kit.hint(Kit.since(started))
@@ -18,6 +20,7 @@ import CoevonCore
         for w in [left, middle.grow(), right] { root.add(w.align(nil, .center)) }
         root.isVisible = true
     }
+    private static func doing(_ t: RunningTask) -> String { t.current ?? tr("tasks-no-new-action-yet") }
     private static func line(_ c: TaskCard) -> String { "\(data(c.title ?? c.id)) · \(c.phase ?? "")" }
 
     func refresh() {
@@ -25,9 +28,17 @@ import CoevonCore
         let running = lost == nil ? app.host.running : []
         let waiting = lost == nil ? (app.host.tasks?.cards ?? []).filter { $0.group == "waiting" } : []
         let draft = app.entry.shownDraft
-        let now = version(lost, running, waiting, draft, picked, app.project?.roles)
+        let shown = running.first { $0.id == picked } ?? running.first
+        if let shown { doing?.text = Self.doing(shown) }
+        let steady = running.map { t in
+            var t = t
+            t.current = nil
+            return t
+        }
+        let now = version(lost, steady, waiting, draft, picked, app.project?.roles)
         if now == key { return }
         key = now
+        doing = nil
         if let lost {
             let again = Kit.secondary("arrow.clockwise", tr("strip-reconnect")) { go { await app.connect() } }
             return fill(
@@ -41,7 +52,7 @@ import CoevonCore
             if !isPickedRunning { return show(c, pill, running, waiting) }
             draftPill = pill
         }
-        if let t = running.first(where: { $0.id == picked }) ?? running.first {
+        if let t = shown {
             var label = data(t.label)
             if let s = t.stage, !s.isEmpty { label += " · " + data(app.project?.roleName(s) ?? s) }
             let buttons = row(4)
@@ -52,10 +63,12 @@ import CoevonCore
                 buttons.add(stop.tipped(tr("strip-stop-round-changes-so")).sensitive(!t.stopping))
             }
             buttons.add(Kit.ghost("chevron.right", tr("details-view-task")) { app.openTask(t.id) })
+            let what = Kit.hint(Self.doing(t)).oneLine()
+            doing = what
             fill(
                 switcher("accent", tr("strip-running", ["count": running.count]), running, waiting, draftPill),
                 row(
-                    12, Kit.strong(label).oneLine().most(chars: 36), Kit.hint(t.current ?? tr("tasks-no-new-action-yet")).oneLine().grow(),
+                    12, Kit.strong(label).oneLine().most(chars: 36), what.grow(),
                     clock(t.startedAt)), buttons)
         } else if let c = waiting.first {
             fill(

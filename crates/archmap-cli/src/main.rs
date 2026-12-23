@@ -1160,7 +1160,12 @@ fn command_line() {
     let args = Args::parse().parsed().unwrap_or_else(|e| e.exit());
     let hook = matches!(args.command, Command::Guard(_));
     let finishing = matches!(args.command, Command::Finish(_));
-    if (hook || finishing || matches!(args.command, Command::CommitCheck(_)))
+    if (hook
+        || finishing
+        || matches!(
+            args.command,
+            Command::CommitCheck(_) | Command::Init(_) | Command::FirstMap { .. }
+        ))
         && std::env::var_os("ARCHMAP_LANGUAGE").is_none()
     {
         // Shown to the person in their coding tool or terminal, so it is said in their language.

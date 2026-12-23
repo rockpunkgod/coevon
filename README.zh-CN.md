@@ -11,7 +11,7 @@
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/badge/Release-v1.3.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon/blob/main/README.zh-CN.md#一行安装macoslinuxwindows)
-[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20Win2D-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
+[![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20AppKit%20%2B%20GTK%204-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)](LICENSE)
 
@@ -64,7 +64,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 **目前的边界。** 编辑拦截只管直接编辑。AI 用终端命令改的文件，会在验收单里和提交时被发现，但不能提前拦住。提交检查也可以被人主动跳过。运行时才决定的调用可能不在地图上。改动是否符合你的本意，仍要你自己判断。
 
-**桌面版。** 三个系统各有一套自己的窗口：Windows 用 WinUI，macOS 用 AppKit，Linux 用 GTK 4。引擎是同一个，功能也一样。v1.3.0 起三端都提供原生桌面版。
+**桌面版。** 三个系统各有一套自己的窗口：Windows 用 WinUI，macOS 用 AppKit，Linux 用 GTK 4。引擎是同一个，功能也一样。三个系统都是一行命令装好。Linux 上需要 GTK 4.14 和 libadwaita 1.5（Ubuntu 24.04、Debian 13、Fedora 40 或更新）。
 
 **先用自己和 Linux 验证。** Coevon 的开发就用着[自己的地图](docs/arch-map.json)。96,080 个文件的 Linux 内核，用来检验它能撑起多大、多复杂的项目。
 
@@ -104,7 +104,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 不管你是 **Vibe Coding 写到一定规模、从玩具项目迈向真实大项目后理不清架构**，还是**专业程序员接手陌生代码库、日常写代码或审 PR 怕漏掉影响面**，都会撞上同一批工程痛点：
 
-| 日常开发痛点 | 使用 Coevon v1.2 |
+| 日常开发痛点 | 使用 Coevon v1.3 |
 | --- | --- |
 | 架构图画完就过时，文档和代码各说各话 | **Schema 2 代码锚点**：每个步骤/接口绑定真实符号与调用图，代码一变自动标出漂移 |
 | 改一个函数或审大段 PR 怕漏掉波及范围，全靠人工 grep | **无限下钻 + 实时影响追踪（`impact`）**：从业务阶段双击钻到函数与源码，一键高亮上下游步骤、外设、数据库、接口与负责角色 |
@@ -118,16 +118,17 @@ coevon init --agents --allow file:src/orders.py --commits
 
 传统 GUI 的伟大之处在于让你**直接点选文件，而不是描述它**；而 AI Chat 把我们重新拉回了用大段自然语言反复描述项目、架构、范围与验收标准的时代。
 
-**Coevon（科沃恩，源自 *Co-evolution*）** 正在验证下一代人机交互范式：`CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`。围绕七条核心原则——**指向而非描述 · 意图而非指令 · 状态而非聊天记录 · 预览而非想象 · 决策而非微操 · 证据而非承诺 · 演进而非重置**——Coevon v1.2 先在软件工程场景中严格证明范式（第一阶段：*Coevon for Engineering*），再向更多复杂系统演进。
+**Coevon（科沃恩，源自 *Co-evolution*）** 正在验证下一代人机交互范式：`CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`。围绕七条核心原则——**指向而非描述 · 意图而非指令 · 状态而非聊天记录 · 预览而非想象 · 决策而非微操 · 证据而非承诺 · 演进而非重置**——Coevon v1.3 先在软件工程场景中严格证明范式（第一阶段：*Coevon for Engineering*），再向更多复杂系统演进。
 完整阅读八步协作闭环、七大引擎与三空间界面北极星（*World · Decisions · Evolution*）：**[Coevon 宣言与 SMI 范式](docs/MANIFESTO.zh-CN.md)**。
 
 ---
 
-## 🚀 v1.2 核心亮点
+## 🚀 v1.3 核心亮点
 
+- **🖥️ macOS 和 Linux 有了桌面版**：按系统各写了一套窗口，macOS 用 Swift 和 AppKit，Linux 用 GTK 4，功能和 Windows 一样。让 AI 在独立副本里干活、试运行、一键撤销、边界测试都能用。每次运行前，Coevon 会先核对这台电脑上的沙箱，核对不过就不启动。
 - **🔎 `coevon trace`**（全平台）：贴上报错、网址或堆栈，地图直接打开到背后的代码，并附一段可以交给任意 AI 的简短说明。查找也更准了，桌面版和 MCP 同样受益：带 `/api/v1` 这类前缀的网址、运行时才填入名字和数字的消息、写在常量里的消息，现在都能找到。
 - **✅ `coevon report`**（全平台）：任何改动都有白话验收单，不管是谁改的。用 `--allow` 划定范围，用 `--test` 运行你自己的测试，用 `--strict` 让脚本或 CI 在发现问题时报错。
-- **📦 macOS、Linux、Windows 一行安装**：`curl … | sh` 或 `irm … | iex` 下载发行包，核对 SHA-256 后装到当前用户目录，不用 sudo、Rust 或 Python。macOS（Apple 芯片、Intel）和 Linux（x86_64、arm64）安装命令行和自带的代码索引器，Windows 还包含桌面版，macOS 和 Linux 从下个版本起也包含。
+- **📦 macOS、Linux、Windows 一行安装**：`curl … | sh` 或 `irm … | iex` 下载发行包，核对 SHA-256 后装到当前用户目录，不用 sudo、Rust 或 Python。macOS（Apple 芯片、Intel）、Linux（x86_64、arm64）和 Windows x64 都会装好桌面版、命令行和自带的代码索引器。
 - **🗺️ `coevon map .`**：一条命令把任意文件夹画成地图并在浏览器打开，可下钻到函数和调用，页面支持六种语言。不往仓库里写任何文件。
 - **🔌 `coevon mcp-config` 接入 Claude Code、Codex、Cursor**：先列出改动，确认并备份后再写入配置。仓库还没有地图时，`coevon mcp` 也能直接用。
 - **🧭 功能地图（桌面版）**：从功能而不是文件开始。只解锁允许改的部分，核对范围后在独立副本里试改。
@@ -184,14 +185,15 @@ coevon init --agents --allow file:src/orders.py --commits
 - **独立只读验收 & 真实证据绑定**：
   - 实施角色绝不能自动验收自己的交付；只读验收进程只能查询、不能写入，且核验工作区未被篡改。
   - 支持导入 **JUnit XML** 测试报告（绑定 `classname::name`）以及 **CAN / 串口 / 日志抓包** 作为接口证据；红灯、缺失或过期证据无法被口头“放行”。
-- **Claude Proxy Guard & 环境强隔离**：启动 Claude Code 前强制校验本机代理监听与 Windows 防火墙规则；自动清除外部 `ANTHROPIC_*` / `CLAUDE_CODE_USE_*` 环境变量且不读取被其他工具改写的配置，别名映射为官方精确型号并在收发两端双重核验。
-- **Gemini CLI 零配置发现与哈希校验**：自动定位本机 `agy.exe`（支持跨盘目录链接），调用时自动关闭其后台自更新并避免读列表阻塞；审阅前核对可执行文件 SHA-256，版本变动必须重新验证权限。
+- **Claude Proxy Guard & 环境强隔离**：在 Windows 上，启动 Claude Code 前强制校验本机代理监听与防火墙规则；三个系统都会自动清除外部 `ANTHROPIC_*` / `CLAUDE_CODE_USE_*` 环境变量且不读取被其他工具改写的配置，别名映射为官方精确型号并在收发两端双重核验。
+- **Gemini CLI 零配置发现与哈希校验**（目前只支持 Windows）：自动定位本机 `agy.exe`（支持跨盘目录链接），调用时自动关闭其后台自更新并避免读列表阻塞；审阅前核对可执行文件 SHA-256，版本变动必须重新验证权限。
 - **显式提交与快进合入**：绝不静默 `commit` / `stash` / `reset` / `rebase`。在宽屏任务中心审阅逐阶段 Diff（也支持一键 **用 VS Code 打开该任务 Worktree**），核对通过后由你填写提交说明并显式确认快进合入；外置地图单独确认并自动留存备份。
 
-### 4. 🖥️ 原生 Windows 11 质感 × Rust 硬核内核
-桌面版由 **WinUI 3 + Win2D 原生窗口**、**Rust 宿主**和 **Rust CLI** 三个进程组成。
-- **真·原生桌面体验**：原生 Mica / Acrylic 材质、深浅色自适应、三层按钮主次、**L0 摘要 / L1 折叠标签 / L2 详情**渐进披露、对话阅读区高达 **73%**、完整遵守系统「减少动效」与高 DPI 缩放。
-- **零规则重复，单页异常不崩窗**：所有派工、任务状态机、SQLite 活动台账、凭据脱敏过滤全部收敛在 Rust 宿主（`coevon-host.exe`）中；窗口只负责渲染与交互，单页错误会被安全捕获而不关闭窗口。
+### 4. 🖥️ 三套原生窗口 × 一个 Rust 内核
+桌面版由**窗口**、**Rust 宿主**和 **Rust CLI** 三个进程组成。窗口按系统各写一套：Windows 用 **WinUI 3 + Win2D**，macOS 用 **Swift 和 AppKit**，Linux 用 **GTK 4 和 libadwaita**。宿主和 CLI 三端共用。
+- **功能一样，由测试把关**：macOS 或 Linux 的窗口少了 Windows 有的请求或文案，[对照测试](desktop/core/tests/parity.rs)就会失败。[各系统的不同之处](docs/coevon-native-desktop.md#what-differs)。
+- **真·原生桌面体验**：Windows 11 的 Mica / Acrylic 材质，macOS 的菜单栏和表单弹窗，Linux 的标题栏和系统门户；深浅色自适应、三层按钮主次、**L0 摘要 / L1 折叠标签 / L2 详情**渐进披露、对话阅读区高达 **73%**、完整遵守系统「减少动效」与高 DPI 缩放。
+- **零规则重复，单页异常不崩窗**：所有派工、任务状态机、SQLite 活动台账、凭据脱敏过滤全部收敛在 Rust 宿主（`coevon-host`）中；窗口只负责渲染与交互，单页错误会被安全捕获而不关闭窗口。
 - **开箱即用，零环境负担**：Windows 独立发行包自带所需运行时，**用户无需预装 Python 或 .NET SDK**，附带 `coevon-install.exe` 支持独立目录试用、SHA-256 逐文件核验与一键 `rollback` 回退。
 
 ### 5. 🔌 原生 MCP 接入 & 离线可分享
@@ -216,7 +218,7 @@ flowchart LR
 
 ## 📸 演示与界面预览
 
-- **免安装在线交互式演示（全平台）**：直接在浏览器打开 [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/)（macOS / Linux / Windows 免安装，已内置 Coevon 自身 13 段 50 步完整架构图，可直接展开阶段、查看步骤与追踪上下游影响范围）。
+- **免安装在线交互式演示（全平台）**：直接在浏览器打开 [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/)（macOS / Linux / Windows 免安装，已内置 Coevon 自身 14 段 62 步完整架构图，可直接展开阶段、查看步骤与追踪上下游影响范围）。
 - **v1.3 宣传片**：见本页顶部。之前的 [Windows 桌面版演示](https://github.com/user-attachments/assets/5ba4b513-c6b1-456d-9cae-bb37ee72d171)仍可观看。
 
 | 全图与实时运行状态 | 业务方案评审与对话 |
@@ -269,10 +271,13 @@ flowchart LR
 ## 🏗️ 技术架构
 
 ```text
-Coevon v1.2
-├── coevon-desktop.exe   # WinUI 3 + Win2D 原生界面（画布、材质、深浅色、动效、交互）
-├── coevon-host.exe      # Rust 宿主（JSONL stdio 通信、待办、终审、任务状态机、脱敏、持久化）
-├── coevon.exe           # Rust CLI + MCP stdio 服务器（地图解析、where/impact、锚点、facts）
+Coevon v1.3
+├── coevon-desktop       # 窗口，每个系统一套
+│   ├── win/             # Windows：WinUI 3 + Win2D，C#
+│   ├── desktop/mac/     # macOS：AppKit，Swift
+│   └── desktop/gnome/   # Linux：GTK 4 + libadwaita，Rust（配合 desktop/core/）
+├── coevon-host          # Rust 宿主（JSONL stdio 通信、待办、终审、任务状态机、脱敏、持久化）
+├── coevon               # Rust CLI + MCP stdio 服务器（地图解析、where/impact、锚点、facts）
 └── crates/
     ├── archmap-core      # Schema 2 语义图、稳定 ID、锚点漂移、TeamRun 规则与文件归属
     ├── archmap-infra     # FactProvider (CBM 0.9.0 / clangd)、Git、SQLite 事件库、Agent 适配器
@@ -288,7 +293,7 @@ Coevon v1.2
 
 ### 一行安装（macOS、Linux、Windows）
 
-从 v1.3.0 起，一行安装在 Windows、macOS 和 Linux 上都包含桌面版、命令行和代码索引器。
+每个安装包都包含桌面版、命令行和代码索引器。Mac 上从 `~/Applications` 打开 Coevon，Linux 和 Windows 上从应用菜单打开。
 
 macOS 和 Linux（不用 sudo，装在 `~/.local`）：
 
@@ -366,6 +371,8 @@ $project = 'D:/Projects/my-app'
 ./target/release/coevon.exe --repo $project --map my-app.json build --html
 ```
 
+要在 macOS 或 Linux 上编译 CLI、宿主和窗口，见[从源码编译](docs/coevon-native-desktop.md#build-from-source)。
+
 用任意浏览器打开生成的 `my-app.html` 即可交互体验——也可以直接打开在线部署的交互式演示站 [rockpunkgod.github.io/coevon](https://rockpunkgod.github.io/coevon/)。
 
 #### 按子系统阅读 Linux
@@ -431,17 +438,20 @@ coevon --map linux.json build --html --submap ipv4.json
   - **安装、升级与回退演练通过**：独立目录安装、逐文件校验、防损坏拒绝与一键回退均已实测通过。
 - **当前版本已知边界**：
   - 推荐先在**独立目录**安装并在项目副本上试用；真实模型端到端（派工 → 实施 → 验收 → 合入）与 Claude 在线回复仍在持续联调完善中（Codex 真实业务需求方案已实测跑通）。
-  - 界面动效默认跟随 Windows 系统设置，可在窗口「更多 → 动效」中单独为 Coevon 开启或减少。
-  - 对外分发的便携安装包尚未加代码签名，暂未覆盖 Windows 高对比度主题与 100% 缩放以外的极端路径场景。
+  - 界面动效默认跟随系统设置，可在窗口「更多 → 动效」中单独为 Coevon 开启或减少。
+  - macOS 和 Linux 的窗口已用示例数据逐页检查过，还没用登录过的 AI 账号试过真实回复。
+  - 对外分发的便携安装包尚未加代码签名，Mac 版也没有做苹果公证，暂未覆盖 Windows 高对比度主题与 100% 缩放以外的极端路径场景。
 
 ---
 
 ## 📚 延伸文档与社区
 
 - **[Coevon 宣言与 SMI 范式（docs/MANIFESTO.zh-CN.md）](docs/MANIFESTO.zh-CN.md)** · [The Coevon Manifesto (EN)](MANIFESTO.md)
+- **征集帮手，不用会写 Rust 或 Swift：**[在 Mac 或 Linux 上跑完一个真实任务，告诉我们结果](docs/real-run.zh-CN.md)
 - [中文贡献指南（CONTRIBUTING.zh-CN.md）](CONTRIBUTING.zh-CN.md) · [Contributing (EN)](CONTRIBUTING.md) · [安全策略（SECURITY.md）](SECURITY.md)
 - [在线交互式演示站（Coevon 自身架构图）](https://rockpunkgod.github.io/coevon/)
 - [架构地图数据格式与 Agent 技能说明（SKILL.md）](SKILL.md)
+- [v1.3.0 更新内容](docs/releases/v1.3.0.md)
 - [v1.0 Rust Edition 产品设计与架构规范](docs/v3.1-rust-edition.md)
 - [Windows 并行安装、迁移与回退指南](migration/WINDOWS-MIGRATION.md)
 - [Schema 2 代码锚点规范](docs/schema2-anchors.md) · [事实层规范](docs/fact-layer.md)

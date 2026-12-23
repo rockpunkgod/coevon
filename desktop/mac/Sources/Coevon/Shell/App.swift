@@ -688,7 +688,12 @@ struct Picked {
     // MARK: Saying things
 
     /// A result that needs no answer. A problem stays longer.
-    func message(_ text: String, problem: Bool = false) { chrome.toast(Team.error(text), problem) }
+    func message(_ text: String, problem: Bool = false) {
+        #if DEBUG
+        Drive.said(text)
+        #endif
+        chrome.toast(Team.error(text), problem)
+    }
     func announce(_ words: String) {
         NSAccessibility.post(
             element: window, notification: .announcementRequested,
@@ -778,7 +783,8 @@ struct Picked {
             let title = tr("hostui-close-anyway", ["what": joined(what)])
             guard await confirm(title, body.joined(separator: "\n"), tr("hostui-stop-close")) else { return }
             mayEnd = true
-            NSApplication.shared.terminate(nil)
+            // Leaving waits for `end()`, whose work can't begin before this one is over.
+            later { NSApplication.shared.terminate(nil) }
         }
         return false
     }

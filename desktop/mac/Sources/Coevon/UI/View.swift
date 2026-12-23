@@ -368,6 +368,8 @@ struct Roll {
     var takesClicks = true
     var isFocusable = false
 
+    /// Whether a click or a press does something.
+    var isClickable: Bool { press != nil || !clicks.isEmpty }
     fileprivate var listens: Bool {
         press != nil || !clicks.isEmpty || menu != nil || scrolling != nil || dropped != nil || !hovering.isEmpty || !moving.isEmpty
             || ns.toolTip != nil || isFocusable || style.shadow

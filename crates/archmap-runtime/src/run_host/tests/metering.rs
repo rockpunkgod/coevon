@@ -169,3 +169,28 @@ fn minute_limit_uses_process_wall_time_across_implementation_and_quiet_review() 
     );
     assert!(h.state().unwrap().reviews().is_empty());
 }
+
+#[test]
+fn a_new_round_hears_every_reason_the_work_was_sent_back_for() {
+    let (_temp, h) = fixture();
+    let run = |h: &TaskHost, stops: bool| {
+        let mut heard = String::new();
+        let done = h.implement_with("build", &AtomicBool::new(false), &mut |call, _, _| {
+            heard = call.prompt.to_owned();
+            if stops {
+                Err("stopped".into())
+            } else {
+                Ok("交付".into())
+            }
+        });
+        assert_eq!(done.is_err(), stops);
+        heard
+    };
+    assert!(!run(&h, true).contains("返工说明"));
+    h.retry(" 折扣没有减掉 ").unwrap();
+    assert!(run(&h, true).contains("返工说明（第 2 轮）：折扣没有减掉"));
+    h.retry("上一轮被打断").unwrap();
+    let heard = run(&TaskHost::open(&h.folder).unwrap(), false);
+    let first = heard.find("返工说明（第 2 轮）：折扣没有减掉").unwrap();
+    assert!(first < heard.find("返工说明（第 3 轮）：上一轮被打断").unwrap());
+}

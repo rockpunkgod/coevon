@@ -5,6 +5,8 @@ pub use coevon_view::{command, drill, graph, json, model, paint, records, sample
 
 mod app;
 mod decisions;
+#[cfg(debug_assertions)]
+mod drive;
 mod engine;
 mod entry;
 mod group;

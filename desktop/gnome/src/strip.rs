@@ -15,6 +15,14 @@ pub struct Strip {
     key: RefCell<String>,
     /// The running task the person picked to look at.
     picked: RefCell<Option<String>>,
+    /// What the agent is doing. It changes with every action, and the button to stop it beside it must not.
+    doing: RefCell<Option<gtk::Label>>,
+}
+
+fn doing_now(t: &RunningTask) -> String {
+    t.current
+        .clone()
+        .unwrap_or_else(|| tr!("tasks-no-new-action-yet"))
 }
 
 fn clock(started: i64) -> gtk::Label {
@@ -38,6 +46,7 @@ impl Strip {
             root,
             key: Default::default(),
             picked: Default::default(),
+            doing: Default::default(),
         }
     }
     fn fill(&self, left: impl IsA<gtk::Widget>, middle: impl IsA<gtk::Widget>, right: gtk::Box) {
@@ -71,9 +80,21 @@ impl Strip {
         let waiting: Vec<TaskCard> = cards.into_iter().filter(|c| c.group == "waiting").collect();
         let draft = a.entry.shown_draft();
         let picked = self.picked.borrow().clone();
+        let shown = running
+            .iter()
+            .find(|t| Some(&t.id) == picked.as_ref())
+            .or(running.first());
+        if let (Some(t), Some(l)) = (shown, &*self.doing.borrow()) {
+            l.set_text(&doing_now(t));
+        }
+        let steady: Vec<RunningTask> = running
+            .iter()
+            .cloned()
+            .map(|t| RunningTask { current: None, ..t })
+            .collect();
         let key = version!(
             lost,
-            running,
+            steady,
             waiting,
             draft,
             picked,
@@ -82,6 +103,7 @@ impl Strip {
         if self.key.replace(key.clone()) == key {
             return;
         }
+        self.doing.take();
         if let Some(why) = lost {
             let again = kit::secondary("view-refresh-symbolic", &tr!("strip-reconnect"), || {
                 go(async { app().connect().await })
@@ -195,13 +217,8 @@ impl Strip {
             };
             let title = kit::strong(&label).one_line();
             title.set_max_width_chars(36);
-            let now = kit::hint(
-                &t.current
-                    .clone()
-                    .unwrap_or_else(|| tr!("tasks-no-new-action-yet")),
-            )
-            .one_line()
-            .grow();
+            let now = kit::hint(&doing_now(t)).one_line().grow();
+            self.doing.replace(Some(now.clone()));
             let buttons = row![4];
             if t.stoppable {
                 let id = t.id.clone();

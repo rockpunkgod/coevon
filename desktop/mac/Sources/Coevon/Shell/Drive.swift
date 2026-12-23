@@ -4,12 +4,29 @@
 //
 // One step a line. A name is what is read out for a control, `@key` for the words of that key in the language shown.
 // `click NAME`, `twice NAME`, `menu NAME`, `pick NAME` (from the menu bar), `at X Y`, `press cmd+shift+1`, `type WORDS`,
-// `see NAME`, `gone NAME`, `wait MS`, `size W H`, `dark`, `light`, `shot NAME`, `names`.
+// `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used),
+// `said WORDS | OTHER WORDS` (a message that has come up, with any of these), `wait MS`, `size W H`, `dark`, `light`,
+// `shot NAME`, `names`, `close`, `close ANSWER` (when it asks first), and `check NAME`, which waits until whoever started the window has looked at the files and
+// answers with a file of that name. `tests/acceptance` has lists that the window for Linux reads as well.
+//
+// With ARCHMAP_DRIVE_STRICT it waits as long as an agent's run may take, and ends at the first step that fails.
 
 import AppKit
 import CoevonCore
 
 @MainActor enum Drive {
+    private static let isStrict = Programs.setting("ARCHMAP_DRIVE_STRICT") != nil
+    /// How many quarters of a second something may take to appear.
+    private static let patience = isStrict ? 480 : 40
+
+    private static var messages: [String] = []
+    /// A message leaves the window by itself, so it is written down.
+    static func said(_ text: String) {
+        guard Programs.setting("ARCHMAP_DRIVE") != nil else { return }
+        print("said", text)
+        messages.append(text)
+    }
+
     static func start() {
         guard let file = Programs.setting("ARCHMAP_DRIVE"), let steps = try? String(contentsOfFile: file, encoding: .utf8) else { return }
         let out = URL(fileURLWithPath: Programs.setting("ARCHMAP_DRIVE_OUT") ?? ".")
@@ -26,6 +43,7 @@ import CoevonCore
                 if !ok {
                     wrong += 1
                     names()
+                    if isStrict { break }
                 }
             }
             print("done, \(wrong) wrong")
@@ -34,12 +52,13 @@ import CoevonCore
     }
 
     private static func step(_ what: String, _ rest: String, _ out: URL) async -> Bool {
-        let words = rest.hasPrefix("@") ? tr(String(rest.dropFirst())) : rest
+        let halves = what == "fill" ? rest.components(separatedBy: " | ") : [rest]
+        let words = halves[0].hasPrefix("@") ? tr(String(halves[0].dropFirst())) : halves[0]
         let numbers = rest.split(separator: " ").compactMap { Double($0) }.map { CGFloat($0) }
         switch what {
         case "wait": await wait(Int(numbers[0]))
         case "click", "twice", "menu":
-            guard let found = await findSoon(words) else { return false }
+            guard let found = await settled(words) else { return false }
             mouse(found.window, found.at, what)
             await wait(500)
         case "at":
@@ -51,10 +70,44 @@ import CoevonCore
             await wait(700)
         case "see": return await findSoon(words) != nil
         case "gone":
-            for _ in 0..<120 {
+            for _ in 0..<max(patience, 240) {
                 if find(words) == nil { return true }
-                await wait(500)
+                await wait(250)
             }
+            return false
+        case "said":
+            let any = rest.components(separatedBy: " | ")
+            for _ in 0..<patience {
+                if messages.contains(where: { m in any.contains { m.contains($0) } }) { return true }
+                await wait(250)
+            }
+            return false
+        case "off": return await findSoon(words, { !$0.isUsable }) != nil
+        case "fill":
+            guard halves.count == 2, let found = await findSoon(words, { $0.isTyped }) else { return false }
+            found.window.makeFirstResponder(found.view)
+            // A field of one line is typed in through the window's own editor.
+            guard let editor = found.window.firstResponder as? NSTextView else { return false }
+            editor.insertText(halves[1], replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+            await wait(300)
+        case "check":
+            print("check \(rest)")
+            for _ in 0..<480 {
+                if isFile(out.appendingPathComponent("\(rest).ok").path) { return true }
+                if isFile(out.appendingPathComponent("\(rest).bad").path) { return false }
+                await wait(250)
+            }
+            return false
+        case "close":
+            // The last step: the program ends by itself.
+            print("ok   close \(rest)\ndone, 0 wrong")
+            later { app.window.performClose(nil) }
+            // Asked whether to stop what is running, with the answer that ends the program.
+            if !rest.isEmpty {
+                guard let yes = await settled(words) else { return false }
+                mouse(yes.window, yes.at, "click")
+            }
+            await wait(30_000)
             return false
         case "press":
             press(rest)
@@ -100,20 +153,55 @@ import CoevonCore
         var window: NSWindow
         var at: CGPoint
         var onlyReads: Bool
+        var view: NSView
+        /// It is scrolled out of sight.
+        var isAway: Bool
+        @MainActor var isUsable: Bool { (view as? NSControl)?.isEnabled ?? (view as? HostView)?.owner?.isUsable ?? true }
+        @MainActor var isTyped: Bool { (view as? NSTextField)?.isEditable ?? (view as? NSTextView)?.isEditable ?? false }
     }
-    private static func findSoon(_ words: String) async -> Named? {
-        for _ in 0..<40 {
-            if let f = find(words) { return f }
+    private static func findSoon(_ words: String, _ fits: (Named) -> Bool = { _ in true }) async -> Named? {
+        for _ in 0..<patience {
+            if let f = find(words, fits) {
+                if !f.isAway { return f }
+                f.view.scrollToVisible(f.view.bounds)
+            }
             await wait(250)
         }
         return nil
     }
+    /// Something that can be used, is all in sight, has stopped moving and is not covered: a person does not click on a page
+    /// that is still being laid out, on the edge of what is scrolled away, nor through a message that lies over it.
+    private static func settled(_ words: String) async -> Named? {
+        var (last, told): (CGPoint?, String) = (nil, "")
+        for _ in 0..<patience {
+            guard let f = await findSoon(words, { $0.isUsable }) else { return nil }
+            let hit = f.window.contentView?.superview?.hitTest(f.at)
+            if f.at == last, !isStrict || reaches(hit, f.view) { return f }
+            if f.at == last {
+                let why = "     not reached at \(f.at): " + (hit.map { "\(type(of: $0)) \($0.accessibilityLabel() ?? "")" } ?? "nothing there")
+                if why != told { print(why) }
+                told = why
+                f.view.scrollToVisible(f.view.bounds.insetBy(dx: 0, dy: -24))
+            }
+            last = f.at
+            await wait(200)
+        }
+        return nil
+    }
+    /// Whether a click that lands on `hit` is one on this view: on a part of it, or on the row or button that it stands on.
+    private static func reaches(_ hit: NSView?, _ view: NSView) -> Bool {
+        guard let hit else { return false }
+        if hit.isDescendant(of: view) { return true }
+        return view.isDescendant(of: hit) && (hit is NSControl || (hit as? HostView)?.owner?.isClickable == true)
+    }
     /// What has that name, or else what contains it, in the window in front first.
-    private static func find(_ words: String) -> Named? {
+    private static func find(_ words: String, _ fits: (Named) -> Bool = { _ in true }) -> Named? {
         // What can be used goes before words that only read the same, and what says the fewest words besides before the list
         // around it.
-        func rank(_ n: Named) -> (Int, Int, Int) { (n.words == words ? 0 : 1, n.onlyReads ? 1 : 0, n.words.count) }
-        return everything().filter { $0.words.contains(words) }.min { rank($0) < rank($1) }
+        func rank(_ n: Named) -> (Int, Int, Int, Int) {
+            (n.words == words ? 0 : 1, n.onlyReads ? 1 : 0, n.isAway ? 1 : 0, n.words.count)
+        }
+        return everything().filter { $0.words.contains(words) && fits($0) }.min { rank($0) < rank($1) }
     }
     private static func everything() -> [Named] {
         // `orderedWindows` leaves out sheets and popovers.
@@ -131,20 +219,25 @@ import CoevonCore
         if v.isHidden { return }
         // Since macOS 14 a view that does not clip says that more than itself can be seen.
         let seen = v.visibleRect.intersection(v.bounds)
-        if seen.width > 0.5, seen.height > 0.5 {
+        let isAway = seen.width <= 0.5 || seen.height <= 0.5
+        // What can't be seen has no middle.
+        let whole = isAway ? v.bounds : seen
+        if !isAway || (v.bounds.width > 0.5 && v.bounds.height > 0.5 && v.enclosingScrollView != nil) {
             let onlyReads = (v as? NSTextField)?.isEditable == false
             func add(_ words: String?, _ r: CGRect) {
                 guard let words, !words.isEmpty else { return }
-                all.append(Named(words: words, window: w, at: v.convert(CGPoint(x: r.midX, y: r.midY), to: nil), onlyReads: onlyReads))
+                all.append(Named(
+                    words: words, window: w, at: v.convert(CGPoint(x: r.midX, y: r.midY), to: nil), onlyReads: onlyReads, view: v,
+                    isAway: isAway))
             }
             switch v {
             case let s as NSSegmentedControl:
                 let part = v.bounds.width / CGFloat(max(1, s.segmentCount))
                 for i in 0..<s.segmentCount { add(s.label(forSegment: i), CGRect(part * CGFloat(i), 0, part, v.bounds.height)) }
-            case let t as NSTextField: for words in [t.accessibilityLabel(), t.stringValue, t.placeholderString] { add(words, seen) }
-            case let t as NSTextView: for words in [t.accessibilityLabel(), t.string] { add(words, seen) }
-            case let b as NSButton: for words in [b.title, b.accessibilityLabel()] { add(words, seen) }
-            case is HostView, is NSControl: add(v.accessibilityLabel(), seen)
+            case let t as NSTextField: for words in [t.accessibilityLabel(), t.stringValue, t.placeholderString] { add(words, whole) }
+            case let t as NSTextView: for words in [t.accessibilityLabel(), t.string] { add(words, whole) }
+            case let b as NSButton: for words in [b.title, b.accessibilityLabel()] { add(words, whole) }
+            case is HostView, is NSControl: add(v.accessibilityLabel(), whole)
             default: break
             }
         }
@@ -153,7 +246,8 @@ import CoevonCore
     private static func names() {
         for n in everything() {
             let words = n.words.replacingOccurrences(of: "\n", with: " / ").prefix(90)
-            print("     [\(n.window.windowNumber)] \(Int(n.at.x)),\(Int(n.at.y)) \(words)")
+            let how = n.isAway ? "~" : n.isUsable ? " " : "x"
+            print("    \(how)[\(n.window.windowNumber)] \(Int(n.at.x)),\(Int(n.at.y)) \(words)")
         }
     }
 
@@ -162,9 +256,13 @@ import CoevonCore
             // AppKit's own buttons follow the real pointer while it is down, which stays where it was.
             var hit = w.contentView?.superview?.hitTest(at)
             while let v = hit {
-                if let b = v as? NSButton { return b.performClick(nil) }
+                if let b = v as? NSButton {
+                    print("     pressed", b.accessibilityLabel() ?? b.title, b.isEnabled ? "" : "(can't be used)")
+                    return b.performClick(nil)
+                }
                 hit = v.superview
             }
+            print("     pressed at \(at):", w.contentView?.superview?.hitTest(at).map { "\(type(of: $0)) \($0.frame)" } ?? "nothing")
         }
         for n in 1...(how == "twice" ? 2 : 1) {
             for kind in how == "menu" ? [NSEvent.EventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {

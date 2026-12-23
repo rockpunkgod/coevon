@@ -302,7 +302,7 @@ public sealed partial class TasksPage : UserControl
         var rows = new List<(string, string, Func<UIElement>)>
         {
             ("head", KeyedStack.Version(narrow, t.Id, t.Title, t.Attempt, t.Phase, t.Tone, t.Path, t.Base, t.Legacy, t.Merged, t.Running?.Id), () => Head(t)),
-            ("now", KeyedStack.Version(t.Id, t.Attempt, t.Next, t.Running, t.Outcome, t.Merge != null, t.Receipt, t.Merged, t.AcceptBlocked, t.ReviewBlocked,
+            ("now", KeyedStack.Version(t.Id, t.Attempt, t.Next, t.Running is { } live ? live with { Current = null } : null, t.Outcome, t.Merge != null, t.Receipt, t.Merged, t.AcceptBlocked, t.ReviewBlocked,
                 stage?.Id, stage?.Guidance, stage?.StartBlocked, stage?.Expected, stage?.ReviewProvider, stage?.Provider, stage?.Model, stage?.Reviewer, t.Legacy,
                 t.Revert != null, t.CanPrepareRevert, t.Phase, HasReport(t), OutsideScope(t)), () => Now(t, stage)),
         };
@@ -319,6 +319,7 @@ public sealed partial class TasksPage : UserControl
         if (t.Merge is { } merge) rows.Add(("merge", KeyedStack.Version(t.Id, t.Attempt, merge), () => Merge(t, merge)));
         if (t.Revert is { } revert) rows.Insert(1, ("revert", KeyedStack.Version(t.Id, t.Attempt, revert), () => Revert(t, revert)));
         top.Show(rows);
+        if (t.Running is { } run && doing != null) doing.Text = Doing(run);
         ShowStages(t, stage);
         ShowLog(t);
         // A running task's activity is open too, so each action can be followed as it happens.
@@ -387,6 +388,10 @@ public sealed partial class TasksPage : UserControl
             o.Items.Count > 0 ? Kit.Hint(Tr.T("tasks-task-does") + string.Join(Tr.T("list-sep"), o.Items)) : null);
     }).ToArray());
 
+    /// <summary>What the agent is doing. It changes with every action, and the button to stop it beside it must not.</summary>
+    TextBlock? doing;
+    static string Doing(RunningTask r) => r.Current ?? (r.Stoppable ? Tr.T("tasks-no-new-action-yet") : Tr.T("tasks-step-quick-runs-end"));
+
     /// <summary>What is happening and the one thing to do about it.</summary>
     Border Now(TaskState t, StageView? stage)
     {
@@ -398,7 +403,7 @@ public sealed partial class TasksPage : UserControl
         var heading = Kit.Wrap(Kit.Pill(tone, Tr.T("tasks-now")), Kit.Strong(title));
         var text = Kit.Column(4, heading, Res.Text(hint, "SecondaryTextStyle"));
         if (t.Running is { } running)
-            text.Children.Add(Kit.Hint(running.Current ?? (running.Stoppable ? Tr.T("tasks-no-new-action-yet") : Tr.T("tasks-step-quick-runs-end"))));
+            text.Children.Add(doing = Kit.Hint(Doing(running)));
         if (t.Outcome is { } outcome)
         {
             // The state is beside the task's name already; the outcome is said here only when it says something more.

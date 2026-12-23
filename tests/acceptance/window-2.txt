@@ -1,0 +1,23 @@
+# The task that was stopped goes on, and a person reviews it. What changes after the review is not what was reviewed.
+click Count what is left
+see Outside the frozen scope: heartbeat.txt
+check tidy
+click @tasks-start-new-round
+off @tasks-new-round
+fill @tasks-why-start-new-round | Without the waiting
+click @tasks-new-round
+click Start Codex
+see @tasks-stop-keep-worktree
+gone @tasks-stop-keep-worktree
+click @tasks-review-by-hand-2
+check quick
+off @tasks-pass-by-hand
+fill @tasks-reason-for-passing-or | Read the line that changed
+click I've checked the file
+click @tasks-pass-by-hand
+see @tasks-review-what-will-be
+check spoiled
+click @tasks-review-what-will-be
+said Reviewed content changed before confirmation | The content differs from the proof | has expired, or is missing
+check unsigned
+close

@@ -173,6 +173,8 @@ pub fn start(gtk_app: &adw::Application, launch: Launch) {
         app.go_to(if v == "diagnose" { "guide" } else { v });
     }
     app.window.present();
+    #[cfg(debug_assertions)]
+    crate::drive::start();
     go(async move {
         match launch.map {
             Some(map) => app.open_map(&map, launch.repo.as_deref(), false).await,
@@ -1226,6 +1228,8 @@ impl App {
 
     /// A result that needs no answer. A problem stays longer.
     pub fn message(&self, text: &str, problem: bool) {
+        #[cfg(debug_assertions)]
+        crate::drive::said(text);
         let toast = adw::Toast::new("");
         toast.set_use_markup(false);
         toast.set_title(&crate::words::error(text));
