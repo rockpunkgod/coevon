@@ -688,7 +688,12 @@ struct Picked {
     // MARK: Saying things
 
     /// A result that needs no answer. A problem stays longer.
-    func message(_ text: String, problem: Bool = false) { chrome.toast(Team.error(text), problem) }
+    func message(_ text: String, problem: Bool = false) {
+        #if DEBUG
+        Drive.said(text)
+        #endif
+        chrome.toast(Team.error(text), problem)
+    }
     func announce(_ words: String) {
         NSAccessibility.post(
             element: window, notification: .announcementRequested,

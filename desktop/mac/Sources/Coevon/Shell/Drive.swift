@@ -4,7 +4,8 @@
 //
 // One step a line. A name is what is read out for a control, `@key` for the words of that key in the language shown.
 // `click NAME`, `twice NAME`, `menu NAME`, `pick NAME` (from the menu bar), `at X Y`, `press cmd+shift+1`, `type WORDS`,
-// `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used), `wait MS`, `size W H`, `dark`, `light`,
+// `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used),
+// `said WORDS | OTHER WORDS` (a message that has come up, with any of these), `wait MS`, `size W H`, `dark`, `light`,
 // `shot NAME`, `names`, `close`, and `check NAME`, which waits until whoever started the window has looked at the files and
 // answers with a file of that name. `tests/acceptance` has lists that the window for Linux reads as well.
 //
@@ -17,6 +18,14 @@ import CoevonCore
     private static let isStrict = Programs.setting("ARCHMAP_DRIVE_STRICT") != nil
     /// How many quarters of a second something may take to appear.
     private static let patience = isStrict ? 480 : 40
+
+    private static var messages: [String] = []
+    /// A message leaves the window by itself, so it is written down.
+    static func said(_ text: String) {
+        guard Programs.setting("ARCHMAP_DRIVE") != nil else { return }
+        print("said", text)
+        messages.append(text)
+    }
 
     static func start() {
         guard let file = Programs.setting("ARCHMAP_DRIVE"), let steps = try? String(contentsOfFile: file, encoding: .utf8) else { return }
@@ -63,6 +72,13 @@ import CoevonCore
         case "gone":
             for _ in 0..<max(patience, 240) {
                 if find(words) == nil { return true }
+                await wait(250)
+            }
+            return false
+        case "said":
+            let any = rest.components(separatedBy: " | ")
+            for _ in 0..<patience {
+                if messages.contains(where: { m in any.contains { m.contains($0) } }) { return true }
                 await wait(250)
             }
             return false

@@ -2,8 +2,9 @@
 //! build has this. The Mac's window reads the same lists, see `desktop/mac/Sources/Coevon/Shell/Drive.swift`.
 //!
 //! One step a line. A name is what a control says, `@key` for the words of that key in the language shown. `click NAME`,
-//! `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used), `wait MS`, `names`, `close`, and
-//! `check NAME`, which waits until whoever started the window has looked at the files and answers with a file of that name.
+//! `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used), `said WORDS | OTHER WORDS` (a message
+//! that has come up, with any of these), `wait MS`, `names`, `close`, and `check NAME`, which waits until whoever started the
+//! window has looked at the files and answers with a file of that name.
 
 use crate::app::app;
 use crate::tr;
@@ -11,7 +12,10 @@ use crate::ui::kit::go;
 use adw::prelude::*;
 use gtk::glib;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
+
+static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 struct Named {
     words: String,
@@ -46,6 +50,7 @@ pub fn start() {
 pub fn said(text: &str) {
     if std::env::var_os("ARCHMAP_DRIVE").is_some() {
         println!("said {text}");
+        SAID.lock().unwrap().push(text.into());
     }
 }
 
@@ -91,6 +96,19 @@ async fn step(what: &str, rest: &str, out: &Path) -> bool {
             wait(300).await;
         }
         "see" => return soon(&name, |_| true).await.is_some(),
+        "said" => {
+            for _ in 0..480 {
+                let said = SAID.lock().unwrap().clone();
+                if said
+                    .iter()
+                    .any(|s| rest.split(" | ").any(|w| s.contains(w)))
+                {
+                    return true;
+                }
+                wait(250).await;
+            }
+            return false;
+        }
         "off" => {
             return soon(&name, |w| button(w).is_some_and(|b| !b.is_sensitive()))
                 .await

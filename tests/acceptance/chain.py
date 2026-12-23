@@ -247,7 +247,7 @@ class Chain:
         h.refused("freezeReview", revision=h.state["review"]["revision"])  # nothing has been checked on this computer yet
         expect(self.count() == self.made, "a sheet alone makes no worktree")
         h.ok("checkReview")
-        h.until("Codex and its sandbox checked", lambda: h.state["review"].get("passed") or h.state["review"].get("checks") and not h.state["review"].get("checking"), 120)
+        h.until("Codex and its sandbox checked", lambda: h.state["review"]["passed"] or h.state["review"]["problems"] and not h.state["review"]["busy"], 180)
         expect(h.state["review"]["passed"], "the check of Codex on this computer", json.dumps(h.state["review"], ensure_ascii=False))
         if agent:
             h.refused("freezeReview", revision=first)

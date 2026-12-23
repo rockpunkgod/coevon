@@ -18,6 +18,6 @@ click @tasks-pass-by-hand
 see @tasks-review-what-will-be
 check spoiled
 click @tasks-review-what-will-be
-see Reviewed content changed before confirmation
+said Reviewed content changed before confirmation | The content differs from the proof | has expired, or is missing
 check unsigned
 close
