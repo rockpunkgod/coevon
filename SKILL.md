@@ -7,7 +7,7 @@ description: 架构地图：把任何程序翻译成可视化架构图——执�
 
 ## 桌面与 CLI
 
-三个系统各有自己的窗口，功能一样，引擎和 CLI 共用。Windows 上，在项目副本目录内运行解压包中的 `payload/coevon.exe open`，安装后可用版本目录中的 `coevon.exe` 启动同一桌面。macOS 和 Linux 上，从 v1.2.0 的下一版起，安装后直接打开 Coevon，见 [UNIX.md](packaging/unix/UNIX.md)。地图保存在项目的 `docs/arch-map.json`，事实查询、MCP 和任务台账都由 Rust CLI 提供。Windows 的安装方式、数据备份、旧 Python 符号指纹转换及回退步骤见 [Windows 迁移指南](migration/WINDOWS-MIGRATION.md)。
+三个系统各有自己的窗口，功能一样，引擎和 CLI 共用。Windows 上，在项目副本目录内运行解压包中的 `payload/coevon.exe open`，安装后可用版本目录中的 `coevon.exe` 启动同一桌面。macOS 和 Linux 上，从 v1.3 起，安装后直接打开 Coevon，见 [UNIX.md](packaging/unix/UNIX.md)。地图保存在项目的 `docs/arch-map.json`，事实查询、MCP 和任务台账都由 Rust CLI 提供。Windows 的安装方式、数据备份、旧 Python 符号指纹转换及回退步骤见 [Windows 迁移指南](migration/WINDOWS-MIGRATION.md)。
 
 - 在全图选择步骤或接口，加入待办，在右栏填写业务目标或提出反馈。审阅选中的条目、文件、角色、模型和验收条件后，可确认派工。每个任务使用独立的 Git 工作树。
 - 在任务中心读活动记录、核对差异和验收情况，也可以用 VS Code 打开该任务的工作树。合入时由用户填写提交说明并显式确认。

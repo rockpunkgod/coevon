@@ -64,7 +64,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 **Limites connues.** Le blocage couvre les modifications directes. Ce qu’une IA change par une commande de terminal est repéré dans le rapport et au commit, pas avant, et une personne peut sauter volontairement cette vérification. Les appels décidés à l’exécution peuvent manquer, et aucun rapport ne sait si un changement correspond à votre intention.
 
-**L’application de bureau.** Chaque système a sa propre fenêtre : WinUI sous Windows, AppKit sous macOS, GTK 4 sous Linux. Elles partagent le même moteur et ont les mêmes fonctions. La v1.3.0 inclut l’application de bureau native pour les trois.
+**L’application de bureau.** Chaque système a sa propre fenêtre : WinUI sous Windows, AppKit sous macOS, GTK 4 sous Linux. Elles partagent le même moteur et ont les mêmes fonctions. L’installation en une ligne l’apporte sur tous les systèmes. Sous Linux, il faut GTK 4.14 et libadwaita 1.5 (Ubuntu 24.04, Debian 13, Fedora 40 ou plus récent).
 
 **Éprouvé sur nous-mêmes et sur Linux.** Coevon est développé avec [sa propre carte](docs/arch-map.json). Le noyau Linux et ses 96 080 fichiers montrent jusqu’où il passe à l’échelle.
 
@@ -74,7 +74,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèmes surgissent :
 
-| Codage IA traditionnel | Avec Coevon v1.2 |
+| Codage IA traditionnel | Avec Coevon v1.3 |
 | --- | --- |
 | Les schémas d'architecture deviennent obsolètes dès le premier jour | **Ancres de code Schema 2** : chaque étape/interface est liée aux symboles réels et graphes d'appels ; toute dérive est détectée automatiquement |
 | Modifier une fonction cache son rayon d'impact réel | **Analyse d'impact en direct (`impact`)** : met en évidence étapes amont/aval, périphériques, bases de données, APIs et responsables |
@@ -86,11 +86,12 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 
 ---
 
-## 🚀 Points forts de la v1.2
+## 🚀 Points forts de la v1.3
 
+- **🖥️ L’application de bureau sur macOS et Linux** : une fenêtre écrite pour chaque système, avec Swift et AppKit sous macOS et GTK 4 sous Linux, et les mêmes fonctions que sous Windows, y compris les tâches d’IA dans une copie séparée, les essais et l’annulation en un clic. Avant chaque exécution, Coevon vérifie l’isolation sur votre ordinateur ; en cas d’échec, rien n’est lancé.
 - **🔎 `coevon trace`** (toutes les plateformes) : collez une erreur, une URL ou une pile, et la carte s’ouvre sur le code concerné, avec un court résumé pour tout outil d’IA. La recherche trouve aussi les adresses servies sous un préfixe comme `/api/v1`, les messages dont les noms et nombres sont remplis à l’exécution et ceux gardés dans des constantes.
 - **✅ `coevon report`** (toutes les plateformes) : un rapport en mots simples sur n’importe quel changement, quel qu’en soit l’auteur. `--allow` fixe la limite, `--test` lance votre test et `--strict` fait échouer un script ou la CI en cas de problème.
-- **📦 Installation en une ligne sur macOS, Linux et Windows** : vérifie le SHA-256 et installe pour l’utilisateur courant, sans sudo, Rust ni Python. macOS et Linux reçoivent la CLI et le lecteur de code ; Windows reçoit aussi l’application de bureau, qui arrive sur macOS et Linux à partir de la prochaine version.
+- **📦 Installation en une ligne sur macOS, Linux et Windows** : vérifie le SHA-256 et installe pour l’utilisateur courant, sans sudo, Rust ni Python. Les trois systèmes reçoivent l’application de bureau, la CLI et le lecteur de code.
 - **🗺️ `coevon map .`** : de n’importe quel dossier à une carte navigable dans le navigateur, jusqu’aux fonctions et aux appels, en six langues. Rien n’est écrit dans le dépôt.
 - **🔌 `coevon mcp-config`** : connecte Claude Code, Codex et Cursor ; affiche les changements, demande confirmation et sauvegarde les réglages.
 - **🧭 Carte des fonctionnalités, diagnostic et tests aux limites (application de bureau)** : déverrouillez seulement ce qui peut changer, remontez d’une erreur au code et testez les valeurs limites en Python, Node.js, C/C++ et Rust.

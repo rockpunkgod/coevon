@@ -25,7 +25,7 @@
 
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.2-en.mp4">▶ Watch the v1.2 demo with full quality</a></p>
 
-> **Try it in 60 seconds:** [One-line install (macOS / Linux / Windows)](#one-line-install-macos-linux-windows) · [Download v1.3.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0) · [Live Demo: Coevon](https://rockpunkgod.github.io/coevon/) · [Live Demo: Full Linux Kernel (96k files)](https://rockpunkgod.github.io/coevon/linux/) · [Live Demo: Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
+> **Try it in 60 seconds:** [One-line install (macOS / Linux / Windows)](#one-line-install-macos-linux-windows) · [Download Windows x64 v1.3.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0) · [Live Demo: Coevon](https://rockpunkgod.github.io/coevon/) · [Live Demo: Full Linux Kernel (96k files)](https://rockpunkgod.github.io/coevon/linux/) · [Live Demo: Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
 ---
 
@@ -64,7 +64,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 **Known limits.** The edit guard covers direct edits. What an AI changes with a terminal command is caught in the report and at the commit, not before it happens, and a person can skip a commit check on purpose. Calls that are only decided while a program runs can be missing from the map, and no report can tell whether a change is what you had in mind.
 
-**The desktop app.** Each system has a window of its own: WinUI on Windows, AppKit on macOS, GTK 4 on Linux. They share one engine and have the same features. v1.3.0 ships native desktop apps for all three.
+**The desktop app.** Each system has a window of its own: WinUI on Windows, AppKit on macOS, GTK 4 on Linux. They share one engine and have the same features. The one-line install brings it along on every system. On Linux it needs GTK 4.14 and libadwaita 1.5 (Ubuntu 24.04, Debian 13, Fedora 40 or later).
 
 **Tested on ourselves and on Linux.** Coevon is developed with [its own map](docs/arch-map.json). The Linux kernel, with 96,080 files, is our test of how far it scales.
 
@@ -104,7 +104,7 @@ To prove **Coevon v1.1** on real systems C instead of toy repos, we ran v1.1's z
 
 Whether you're **transitioning from Vibe Coding toy repos to a real project** or a **professional engineer onboarding onto an unfamiliar codebase, writing features, or reviewing large PRs**, the same engineering pain points hit hard:
 
-| Everyday Pain Point | With Coevon v1.2 |
+| Everyday Pain Point | With Coevon v1.3 |
 | --- | --- |
 | Architecture diagrams go stale the day they're drawn | **Schema 2 Code Anchors**: every step & interface binds to real symbols and call graphs — code drift is flagged automatically |
 | Changing one function or reviewing a big PR risks hidden blast radius | **Infinite Drill-Down + Impact Analysis (`impact`)**: double-click from system stages to functions & source; trace upstream/downstream blast radius in one click |
@@ -118,16 +118,17 @@ Whether you're **transitioning from Vibe Coding toy repos to a real project** or
 
 The breakthrough of the GUI was letting you **point at a file** instead of describing it. AI Chat dragged us back into describing everything in prose — which repo, what architecture, what to change, what not to touch, and what "done" means.
 
-**Coevon** (*Co-evolution*) explores **Shared Model Interaction (SMI)**: `CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`. Guided by seven principles — *Point not describe · Intent not instruction · State not transcripts · Preview not speculate · Decide not micromanage · Evidence not claims · Evolve not reset* — Coevon v1.2 proves SMI in software engineering first (*Phase 1: Coevon for Engineering*).
+**Coevon** (*Co-evolution*) explores **Shared Model Interaction (SMI)**: `CLI (Command) → GUI (Object) → Chat (Prompt) → Agent (Goal) → SMI (Intent + Shared Model)`. Guided by seven principles — *Point not describe · Intent not instruction · State not transcripts · Preview not speculate · Decide not micromanage · Evidence not claims · Evolve not reset* — Coevon v1.3 proves SMI in software engineering first (*Phase 1: Coevon for Engineering*).
 Read the full vision, 8-step loop, and 3-space UI north star (*World · Decisions · Evolution*) in **[The Coevon Manifesto](MANIFESTO.md)**.
 
 ---
 
-## 🚀 Highlights in v1.2
+## 🚀 Highlights in v1.3
 
+- **🖥️ The desktop app on macOS and Linux**: a window written for each system, Swift and AppKit on macOS, GTK 4 on Linux, with the same features as on Windows. That includes tasks run by an AI tool in a separate copy, trial copies, one-click undo and boundary tests. Before each run Coevon checks the sandbox on your computer and starts nothing when the check fails.
 - **🔎 `coevon trace`** (all platforms): Paste an error, a URL or a stack and the map opens on the code behind it, with a short brief to hand to any AI tool. New in the search, also in the desktop app and MCP: addresses served under a prefix such as `/api/v1`, messages whose names and numbers are filled in at run time, and messages kept in constants.
 - **✅ `coevon report`** (all platforms): A plain-language report on any change, whoever made it. Add `--allow` to set the limit, `--test` to run your own test and `--strict` to fail a script or CI job when something is wrong.
-- **📦 One-line install on macOS, Linux and Windows**: `curl … | sh` or `irm … | iex` downloads the release, checks its SHA-256 and installs for the current user. No sudo, Rust or Python needed. macOS (Apple silicon, Intel) and Linux (x86_64, arm64) get the CLI with the bundled code reader. Windows also gets the desktop app; macOS and Linux get theirs from the next version.
+- **📦 One-line install on macOS, Linux and Windows**: `curl … | sh` or `irm … | iex` downloads the release, checks its SHA-256 and installs for the current user. No sudo, Rust or Python needed. macOS (Apple silicon, Intel), Linux (x86_64, arm64) and Windows x64 get the desktop app and the CLI with the bundled code reader.
 - **🗺️ `coevon map .`**: From any folder to a drillable map page in your browser in one command, down to functions and calls, in six interface languages. Nothing is written into the repository.
 - **🔌 `coevon mcp-config` for Claude Code, Codex and Cursor**: Shows the change, asks, backs up your settings, then connects. `coevon mcp` also works in a repository that has no map yet.
 - **🧭 Feature map (desktop app)**: Start from a feature instead of a file. Unlock only what may change, review the scope, and try it in a separate copy.
@@ -270,7 +271,7 @@ All numbers measured on the same Windows 11 x64 machine (honest methodology, no 
 ## 🏗️ Architecture
 
 ```text
-Coevon v1.2
+Coevon v1.3
 ├── coevon-desktop       # The window, one for each system
 │   ├── win/             # Windows: WinUI 3 + Win2D, C#
 │   ├── desktop/mac/     # macOS: AppKit, Swift
@@ -292,7 +293,7 @@ Coevon v1.2
 
 ### One-line install (macOS, Linux, Windows)
 
-From v1.3.0, the one-line install includes the desktop app, the CLI, and the code reader on Windows, macOS, and Linux.
+Every package contains the desktop app, the CLI and the code reader. On a Mac, open Coevon from `~/Applications`; on Linux and Windows, from the applications menu.
 
 macOS and Linux (no sudo; installs into `~/.local`):
 
@@ -452,6 +453,7 @@ We believe in reproducible engineering evidence over inflated claims:
 - [Contributing Guide (CONTRIBUTING.md)](CONTRIBUTING.md) · [中文贡献指南](CONTRIBUTING.zh-CN.md) · [Security Policy](SECURITY.md)
 - [Live Interactive HTML Demo (Coevon's Own Map)](https://rockpunkgod.github.io/coevon/)
 - [Map Schema & Agent Skill Guide (SKILL.md)](SKILL.md)
+- [What is new in v1.3.0](docs/releases/v1.3.0.md)
 - [v1.0 Rust Edition Architecture & Design Spec](docs/v3.1-rust-edition.md)
 - [Windows Parallel Install, Migration & Rollback Guide](migration/WINDOWS-MIGRATION.md)
 - [Schema 2 Code Anchors](docs/schema2-anchors.md) · [Fact Layer Spec](docs/fact-layer.md)

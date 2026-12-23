@@ -64,7 +64,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 **Límites conocidos.** El bloqueo cubre las ediciones directas. Lo que una IA cambia con un comando de terminal se detecta en el informe y en el commit, no antes, y una persona puede saltarse a propósito la comprobación. Pueden faltar llamadas que solo se deciden al ejecutar el programa, y ningún informe sabe si un cambio es lo que usted quería.
 
-**La aplicación de escritorio.** Cada sistema tiene su propia ventana: WinUI en Windows, AppKit en macOS y GTK 4 en Linux. Comparten el mismo motor y tienen las mismas funciones. La v1.3.0 incluye la aplicación de escritorio nativa para los tres.
+**La aplicación de escritorio.** Cada sistema tiene su propia ventana: WinUI en Windows, AppKit en macOS y GTK 4 en Linux. Comparten el mismo motor y tienen las mismas funciones. La instalación en una línea la incluye en todos los sistemas. En Linux necesita GTK 4.14 y libadwaita 1.5 (Ubuntu 24.04, Debian 13, Fedora 40 o posteriores).
 
 **Probado con nosotros mismos y con Linux.** Coevon se desarrolla con [su propio mapa](docs/arch-map.json). El kernel de Linux, con 96.080 archivos, muestra hasta dónde escala.
 
@@ -74,7 +74,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece aparecen los problemas reales:
 
-| Programación tradicional con IA | Con Coevon v1.2 |
+| Programación tradicional con IA | Con Coevon v1.3 |
 | --- | --- |
 | Los diagramas de arquitectura quedan obsoletos el mismo día | **Anclas de código Schema 2**: cada paso e interfaz se vincula a símbolos reales y grafos de llamadas; la deriva se detecta automáticamente |
 | Cambiar una función oculta su radio de impacto real | **Análisis de impacto en vivo (`impact`)**: resalta pasos aguas arriba/abajo, periféricos, bases de datos, APIs y responsables en un clic |
@@ -86,11 +86,12 @@ Los agentes de IA escriben código muy rápido, pero cuando el proyecto crece ap
 
 ---
 
-## 🚀 Destacados de v1.2
+## 🚀 Destacados de v1.3
 
+- **🖥️ La aplicación de escritorio en macOS y Linux**: una ventana escrita para cada sistema, con Swift y AppKit en macOS y GTK 4 en Linux, y las mismas funciones que en Windows, incluidas las tareas de IA en una copia aparte, las pruebas y deshacer con un clic. Antes de cada ejecución, Coevon comprueba el aislamiento en su equipo; si falla, no inicia nada.
 - **🔎 `coevon trace`** (todas las plataformas): pegue un error, una URL o una traza y el mapa se abre en el código correspondiente, con un resumen breve para cualquier herramienta de IA. Ahora también encuentra direcciones con un prefijo como `/api/v1`, mensajes con nombres y números que se rellenan al ejecutar y mensajes guardados en constantes.
 - **✅ `coevon report`** (todas las plataformas): un informe en lenguaje sencillo sobre cualquier cambio, lo haga quien lo haga. `--allow` fija el límite, `--test` ejecuta su prueba y `--strict` hace fallar un script o la CI si algo va mal.
-- **📦 Instalación en una línea para macOS, Linux y Windows**: comprueba el SHA-256 e instala para el usuario actual, sin sudo, Rust ni Python. En macOS y Linux instala la CLI con el lector de código; en Windows, también la aplicación de escritorio, que macOS y Linux reciben a partir de la próxima versión.
+- **📦 Instalación en una línea para macOS, Linux y Windows**: comprueba el SHA-256 e instala para el usuario actual, sin sudo, Rust ni Python. Instala la aplicación de escritorio, la CLI y el lector de código en los tres sistemas.
 - **🗺️ `coevon map .`**: de cualquier carpeta a un mapa navegable en el navegador, hasta funciones y llamadas, en seis idiomas. No escribe nada en el repositorio.
 - **🔌 `coevon mcp-config`**: conecta Claude Code, Codex y Cursor; muestra los cambios, pide confirmación y guarda una copia de la configuración.
 - **🧭 Mapa de funciones, diagnóstico y pruebas de límites (aplicación de escritorio)**: desbloquea solo lo que puede cambiar, sigue un error hasta el código y prueba valores límite en Python, Node.js, C/C++ y Rust.
