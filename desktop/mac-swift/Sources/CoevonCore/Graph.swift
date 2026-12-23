@@ -421,13 +421,7 @@ public final class Graph {
         guard let run = runs[id] else { return "" }
         var lines: [String] = []
         if let label = run.status.map(Activity.label), !label.isEmpty { lines.append(tr("graph-state") + label) }
-        if let j = run.failed {
-            let last = Dictionary(run.checks.map { ($0.key, $0.result) }) { $1 }
-            let count = last.values.filter { $0 != "通过" }.count
-            let said = tr(
-                "graph-review", ["resultLabel": Activity.resultLabel(j.result), "checkLabel": Activity.checkLabel(j.key), "reason": j.reason])
-            lines.append(count > 1 ? said + tr("graph-not-passed-in-all", ["failedCount": count]) : said)
-        }
+        if let failure = run.failure { lines.append(failure) }
         if !run.claims.isEmpty { lines.append(tr("details-claimed-agent-says") + run.claimsLine) }
         if !run.progress.isEmpty { lines.append(tr("details-latest-progress-agent-says") + run.progress) }
         if let t = run.test { lines.append(Activity.testLabel(t) + (t == "stale" ? tr("graph-code-changed-so-old") : "")) }

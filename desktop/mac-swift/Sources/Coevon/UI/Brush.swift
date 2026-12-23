@@ -43,7 +43,7 @@ import CoevonCore
         c.color.setStroke()
         path.lineWidth = width
         path.lineJoinStyle = .round
-        if dash { path.setLineDash([4, 3], count: 2, phase: 0) }
+        if dash { path.dashes(4, 3) }
         path.stroke()
     }
     private func ring(_ at: Pt, _ radius: Double) -> NSBezierPath {
@@ -184,4 +184,8 @@ extension Brush: @preconcurrency Painter {
             return self.isTicking
         }
     }
+}
+extension NSBezierPath {
+    /// Broken into strokes this long, this far apart.
+    func dashes(_ on: CGFloat, _ off: CGFloat) { setLineDash([on, off], count: 2, phase: 0) }
 }

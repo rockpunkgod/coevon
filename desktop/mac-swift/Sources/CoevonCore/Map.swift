@@ -124,6 +124,8 @@ public final class MapData {
         public let link: LinkInfo
     }
 
+    /// Another one for each reading, to tell them apart.
+    public let serial = UUID()
     public let doc: MapDoc
     public let path: String
     public let project: String

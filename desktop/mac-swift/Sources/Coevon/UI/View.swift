@@ -54,7 +54,7 @@ enum Key: Equatable {
 }
 
 /// A press that moves: whether it begins, goes on or ends.
-enum Stage { case down, move, up }
+enum Press { case down, move, up }
 
 /// How far a wheel or two fingers went, where, and whether the distance is in points rather than lines.
 struct Roll {
@@ -350,7 +350,7 @@ struct Roll {
     var ownControls: [NSControl] { [] }
 
     fileprivate var clicks: [(Mods, Int) -> Void] = []
-    fileprivate var press: ((Stage, CGPoint, Mods) -> Bool)?
+    fileprivate var press: ((Press, CGPoint, Mods) -> Bool)?
     fileprivate var menu: ((CGPoint) -> Bool)?
     fileprivate var keys: ((Key, Mods) -> Bool)?
     fileprivate var focusing: [(Bool) -> Void] = []
@@ -364,6 +364,7 @@ struct Roll {
     private var whenPlaced: [(CGSize) -> Void] = []
 
     /// Whether it can be clicked at all; what is behind it gets the click otherwise.
+    var isPickedOut = false { didSet { ns.setAccessibilitySelected(isPickedOut) } }
     var takesClicks = true
     var isFocusable = false
 
@@ -406,7 +407,7 @@ struct Roll {
     func click() { if isUsable { tellClick(Mods(), 1) } }
     fileprivate func tellClick(_ mods: Mods, _ count: Int) { clicks.forEach { $0(mods, count) } }
     /// Told where a press is while it is held. True when it is taken.
-    func onPress(_ act: @escaping (Stage, CGPoint, Mods) -> Bool) { press = act }
+    func onPress(_ act: @escaping (Press, CGPoint, Mods) -> Bool) { press = act }
     /// A right click, or a click with the control key held.
     func onMenu(_ act: @escaping (CGPoint) -> Bool) { menu = act }
     func onKey(_ act: @escaping (Key, Mods) -> Bool) {

@@ -180,7 +180,7 @@ import CoevonCore
     }
     static func show(in place: Bin) {
         let map = app.choices.assembly
-        let reading = version(map, app.map, app.data.map(ObjectIdentifier.init), app.host.isConnected)
+        let reading = version(map, app.map, app.data?.serial, app.host.isConnected)
         if trayFor != reading {
             trayFor = reading
             read()

@@ -92,14 +92,6 @@ public func requirementHint(_ mark: RequirementStep, _ all: RequirementsState?) 
     return lines.joined(separator: "\n")
 }
 
-/// Who claimed the step and how far they say it got.
-private func said(_ run: Activity.StepRun) -> [String] {
-    var out = run.claims.isEmpty ? [] : [tr("details-claimed-agent-says") + run.claimsLine]
-    let progress = run.progress
-    if !progress.isEmpty { out.append(tr(run.claims.isEmpty ? "graph-progress-agent-says" : "graph-progress") + progress) }
-    return out
-}
-
 private func proposalHint(_ e: ActivityEvent, _ task: TaskActivity?, _ i: ProposalItem, _ issues: Int) -> String {
     var head = tr("graph-map-difference-proposal-waiting", ["name": e.data.text("proposal")])
     if e.version > 0 { head += tr("graph-version", ["ver": e.version]) }
@@ -375,7 +367,7 @@ extension Graph {
             p.strokeRound(Box(inner.x - 2, inner.y - 1, inner.w + 4, inner.h + 2), radius, c.fade(o.value), w, dash: dash)
         }
         if selected { p.fillRound(Box(inner.x, inner.y + inner.h * 0.25, 3, inner.h * 0.5), 1.5, pal.accent) }
-        let live = run.map(said) ?? []
+        let live = run.map(\.said) ?? []
         if !live.isEmpty, selected || hover == id { f.callouts.append((r, live.joined(separator: "\n"))) }
         let cy = r.mid.y, dot = (4.2 * z).clamped(2.2, 5)
         p.fillCircle(Pt(rail, cy), dot + 1.6, pal.card)

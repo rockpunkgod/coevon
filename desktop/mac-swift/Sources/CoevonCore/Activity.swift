@@ -202,6 +202,7 @@ public enum Activity {
         public let task: TaskActivity?
     }
     public struct StepRun {
+        public init() {}
         struct Progress {
             let task: String?
             let agent: String
@@ -212,14 +213,14 @@ public enum Activity {
         public var failed: StepJudgment?
         public var checks: [StepJudgment] = []
         public var claims: [String] = []
-        var said: [Progress] = []
+        var steps: [Progress] = []
         public var test: String?
         public var questions: [Question] = []
 
         public var progress: String {
-            said.map { p in
+            steps.map { p in
                 var head: [String] = []
-                if said.count > 1 {
+                if steps.count > 1 {
                     // A task is named by what it is about, never by its id.
                     head.append(p.task.map { taskName($0) == $0 ? tr("run-task-2") : tr("run-task", ["named": taskName($0)]) } ?? tr("run-workspace"))
                 }
@@ -236,6 +237,20 @@ public enum Activity {
         public var claimsLine: String {
             var seen = Set<String>()
             return joined(claims.filter { seen.insert($0).inserted })
+        }
+        /// Who claimed the step and how far they say it got.
+        public var said: [String] {
+            let (own, progress) = (claims.isEmpty ? [] : [tr("details-claimed-agent-says") + claimsLine], progress)
+            return progress.isEmpty ? own : own + [tr(claims.isEmpty ? "graph-progress-agent-says" : "graph-progress") + progress]
+        }
+        /// What the review did not pass, and how many more.
+        public var failure: String? {
+            guard let j = failed else { return nil }
+            let last = Dictionary(checks.map { ($0.key, $0.result) }) { $1 }
+            let count = last.values.filter { $0 != "通过" }.count
+            let said = tr(
+                "graph-review", ["resultLabel": Activity.resultLabel(j.result), "checkLabel": Activity.checkLabel(j.key), "reason": j.reason])
+            return count > 1 ? said + tr("graph-not-passed-in-all", ["failedCount": count]) : said
         }
     }
 
@@ -265,7 +280,7 @@ public enum Activity {
                 r.claims += claims.map { agent in
                     task.map { tr("run-task-3", ["agent": agent, "of": taskName($0.id)]) } ?? tr("run-workspace-2", ["agent": agent])
                 }
-                if !s.progress.isEmpty { r.said.append(.init(task: task?.id, agent: s.progressAgent, at: s.progressAt, words: s.progress)) }
+                if !s.progress.isEmpty { r.steps.append(.init(task: task?.id, agent: s.progressAgent, at: s.progressAt, words: s.progress)) }
                 out[id] = r
             }
             for q in snapshot.questions {

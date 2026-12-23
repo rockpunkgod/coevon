@@ -518,7 +518,7 @@ private final class WindowKeeper: NSObject, NSWindowDelegate {
         bell.button.setAccessibilityLabel(said)
         bell.item.label = said
         if !toShow, !waiting.isShown { return }
-        let now = version(items, app.data.map(ObjectIdentifier.init))
+        let now = version(items, app.data?.serial)
         if decisionsShown == now, waiting.child != nil { return }
         decisionsShown = now
         waiting.mostTall = max(200, window.frame.height - 120)

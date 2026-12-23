@@ -88,7 +88,7 @@ public final class Layout {
         }
     }
 
-    static func shortName(_ m: Module) -> String {
+    public static func shortName(_ m: Module) -> String {
         var name = Substring(m.name)
         for open in ["（", "("] as [Character] {
             if let k = name.firstIndex(of: open), k > name.startIndex { name = name[..<k] }

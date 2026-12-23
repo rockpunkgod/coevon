@@ -35,7 +35,7 @@ import CoevonCore
         later(act)
     }
 }
-extension NSMenuItem {
+@MainActor extension NSMenuItem {
     static func does(_ words: String, _ act: @escaping () -> Void) -> NSMenuItem {
         let to = Order(act)
         let i = NSMenuItem(title: words, action: #selector(Order.chosen(_:)), keyEquivalent: "")
@@ -68,7 +68,7 @@ enum Keys {
     }
 }
 
-extension NSMenu {
+@MainActor extension NSMenu {
     static func of(_ lines: [MenuLine]) -> NSMenu {
         let m = NSMenu()
         m.autoenablesItems = false
