@@ -432,6 +432,92 @@ expect "uninstall keeps the rest of ~/.bashrc as it was" \
 out=$(install_as --uninstall --yes 2>&1)
 expect "uninstall again says it is not installed" contains "$out" "not installed"
 
+# --- the window ---------------------------------------------------------------------------------------------------
+# add_window VERSION LABEL: puts a stand-in window and service into a release.
+add_window() {
+    aw_dir=$rel/src-$1-$2/Coevon-$1-$2
+    printf 'service %s\n' "$1" >"$aw_dir/coevon-host"
+    case $2 in
+    macos-*)
+        mkdir -p "$aw_dir/Coevon.app/Contents/MacOS"
+        printf 'window %s\n' "$1" >"$aw_dir/Coevon.app/Contents/MacOS/coevon-desktop"
+        printf 'plist\n' >"$aw_dir/Coevon.app/Contents/Info.plist"
+        ;;
+    *)
+        mkdir -p "$aw_dir/desktop"
+        printf 'window %s\n' "$1" >"$aw_dir/coevon-desktop"
+        cp "$here/../unix/desktop/io.github.rockpunkgod.Coevon.desktop" "$here/../unix/desktop/io.github.rockpunkgod.Coevon.png" "$aw_dir/desktop/"
+        ;;
+    esac
+    (cd "$aw_dir" && find . -type f ! -name SHA256SUMS | sed 's#^\./##' | LC_ALL=C sort) >"$rel/src-$1-$2/list"
+    while IFS= read -r f; do
+        printf '%s  %s\n' "$(hash_of "$aw_dir/$f")" "$f"
+    done <"$rel/src-$1-$2/list" >"$aw_dir/SHA256SUMS"
+    seal_release "$rel" "$1" "$2"
+}
+# main with a pretend loader: the libraries are there, or GTK is not.
+main_with_gtk() {
+    ldd() { printf '\tlibgtk-4.so.1 => /usr/lib/libgtk-4.so.1 (0x1)\n'; }
+    main "$@"
+}
+main_without_gtk() {
+    ldd() { printf '\tlibgtk-4.so.1 => not found\n\tlibc.so.6 => /usr/lib/libc.so.6 (0x1)\n'; }
+    main "$@"
+}
+make_release "$rel" 9.8.0 linux-x86_64
+add_window 9.8.0 linux-x86_64
+entry=$prefix/share/applications/io.github.rockpunkgod.Coevon.desktop
+out=$(install_with main_without_gtk --no-modify-path --archive "$rel/Coevon-9.8.0-linux-x86_64.tar.gz" 2>&1)
+expect "without GTK the command line is installed all the same" [ -x "$prefix/bin/coevon" ]
+expect "without GTK it says what the window lacks" contains "$out" "missing: libgtk-4.so.1"
+expect "without GTK there is nothing in the menu" absent "$entry"
+out=$(install_with main_without_gtk --no-modify-path --archive "$rel/Coevon-9.8.0-linux-x86_64.tar.gz" 2>&1)
+expect "still without GTK it is already installed" contains "$out" "already installed"
+out=$(install_with main_with_gtk --no-modify-path --archive "$rel/Coevon-9.8.0-linux-x86_64.tar.gz" 2>&1)
+expect "once GTK is there, running it again puts the window in the menu" grep -qxF "Exec=\"$prefix/bin/coevon-desktop\" %f" "$entry"
+expect "the window has its picture" [ -f "$prefix/share/icons/hicolor/256x256/apps/io.github.rockpunkgod.Coevon.png" ]
+expect "the window and the service can be started" [ -x "$prefix/bin/coevon-desktop" ]
+expect "the service can be started" [ -x "$prefix/bin/coevon-host" ]
+out=$(install_with main_with_gtk --no-modify-path --archive "$rel/Coevon-9.8.0-linux-x86_64.tar.gz" 2>&1)
+expect "after that it is already installed" contains "$out" "already installed"
+out=$(install_as --no-modify-path --archive "$rel/Coevon-9.9.9-linux-x86_64.tar.gz" 2>&1)
+expect "a release without a window takes the old one away" absent "$entry" "$prefix/bin/coevon-desktop" "$prefix/bin/coevon-host"
+(install_with main_with_gtk --no-modify-path --archive "$rel/Coevon-9.8.0-linux-x86_64.tar.gz" >/dev/null 2>&1)
+out=$(install_as --uninstall --yes 2>&1)
+expect "uninstall takes the window along" absent "$entry" "$prefix/bin/coevon-desktop" "$prefix/bin/coevon-host" "$prefix/share/coevon" \
+    "$prefix/share/icons/hicolor/256x256/apps/io.github.rockpunkgod.Coevon.png"
+printf 'theirs\n' >"$prefix/bin/coevon-desktop"
+refused "another program of that name is not replaced" "was not installed by this script" \
+    install_with main_with_gtk --no-modify-path --archive "$rel/Coevon-9.8.0-linux-x86_64.tar.gz"
+expect "and stays as it was" [ "$(cat "$prefix/bin/coevon-desktop")" = theirs ]
+rm -f "$prefix/bin/coevon-desktop"
+
+make_release "$rel" 9.8.0 macos-arm64
+add_window 9.8.0 macos-arm64
+make_release "$rel" 9.8.1 macos-arm64
+add_window 9.8.1 macos-arm64
+machome=$work/machome
+mkdir -p "$machome"
+app=$machome/Applications/Coevon.app
+on_mac() {
+    run_install "$machome" /bin/zsh Darwin arm64 0 main --no-modify-path "$@"
+}
+out=$(on_mac --archive "$rel/Coevon-9.8.0-macos-arm64.tar.gz" 2>&1)
+expect "on a Mac the window is in ~/Applications" [ -x "$app/Contents/MacOS/coevon-desktop" ]
+expect "and the installer says how to open it" contains "$out" "$app"
+out=$(on_mac --archive "$rel/Coevon-9.8.1-macos-arm64.tar.gz" 2>&1)
+expect "an upgrade replaces it" [ "$(cat "$app/Contents/MacOS/coevon-desktop")" = 'window 9.8.1' ]
+expect "and leaves nothing beside it" [ "$(find "$machome/Applications" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" -eq 1 ]
+out=$(on_mac --uninstall --yes 2>&1)
+expect "uninstall takes it away" absent "$app" "$machome/.local/bin/coevon-host" "$machome/.local/share/coevon"
+mkdir -p "$app"
+printf 'theirs\n' >"$app/note"
+out=$(on_mac --archive "$rel/Coevon-9.8.0-macos-arm64.tar.gz" 2>&1)
+expect "a Coevon.app of their own is kept" [ -f "$app/note" ]
+expect "and the installer says so" contains "$out" "kept the"
+(on_mac --uninstall --yes >/dev/null 2>&1)
+expect "even by uninstall" [ -f "$app/note" ]
+
 # --purge removes only folders that are clearly Coevon's.
 mkdir -p "$home/.local/state/coevon" "$home/.cache/coevon" "$home/Coevon/maps/x"
 (install_as --no-modify-path --archive "$rel/Coevon-9.9.9-linux-x86_64.tar.gz" >/dev/null 2>&1)

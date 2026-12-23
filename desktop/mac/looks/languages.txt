@@ -1,0 +1,10 @@
+# Another language while it runs; one that is written the other way says what is left to do.
+pick Русский
+wait 1500
+shot 01-russian
+size 780 560
+wait 900
+shot 02-narrow
+pick العربية
+wait 1500
+shot 03-turned

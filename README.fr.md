@@ -48,12 +48,12 @@ coevon report --allow src/orders --test "npm test"
 
 | Votre besoin | Ce que fait Coevon | Où |
 | --- | --- | --- |
-| **Comprendre** | Chaque étape de la carte mène à du vrai code. `coevon trace` va d’une erreur ou d’une adresse aux lignes concernées. Dans l’application de bureau, un petit modèle de votre choix peut expliquer une fonctionnalité en langage courant. | Carte et recherche : toutes. Explications : bureau Windows |
-| **Modifier sans risque** | Le vert peut changer, le rouge reste verrouillé. Les modifications directes de Codex et Claude Code hors limite sont bloquées, et une vérification arrête au commit ce qui a été changé autrement. Essayez dans une copie séparée et annulez un changement fusionné en un clic. | Blocage des modifications et des commits : toutes. Copies d’essai et annulation : bureau Windows |
+| **Comprendre** | Chaque étape de la carte mène à du vrai code. `coevon trace` va d’une erreur ou d’une adresse aux lignes concernées. Dans l’application de bureau, un petit modèle de votre choix peut expliquer une fonctionnalité en langage courant. | Carte et recherche : toutes. Explications : application de bureau |
+| **Modifier sans risque** | Le vert peut changer, le rouge reste verrouillé. Les modifications directes de Codex et Claude Code hors limite sont bloquées, et une vérification arrête au commit ce qui a été changé autrement. Essayez dans une copie séparée et annulez un changement fusionné en un clic. | Blocage des modifications et des commits : toutes. Copies d’essai et annulation : application de bureau |
 | **Vérifier clairement** | `coevon report` marche après n’importe quel outil, et Claude Code et Codex peuvent l’afficher chaque fois qu’ils ont fini. Il dit ce qui a changé, ce qui l’utilise, si les fichiers autorisés ont été respectés, si votre test a réussi et quoi essayer à la main. | Toutes les plateformes |
 | **Dépenser moins** | `entry`, `blast` et `slice` répondent en 500 octets par défaut : l’IA lit des lignes, pas des dossiers entiers. L’index ne relit que ce qui a changé. MCP est facultatif. | Toutes les plateformes |
-| **Aller au fond des choses** | La première vue est simple. Un clic mène aux chaînes d’appels, au code, aux diffs et aux preuves de chaque affirmation. | Toutes ; code et diffs dans le bureau Windows |
-| **Démarrer vite** | Installation en une ligne et une commande pour connecter un outil d’IA. Le web et Python sont les mieux pris en charge : routes, composants, requêtes et messages sont reliés. | Toutes ; l’application de bureau d’abord sous Windows |
+| **Aller au fond des choses** | La première vue est simple. Un clic mène aux chaînes d’appels, au code, aux diffs et aux preuves de chaque affirmation. | Toutes ; code et diffs dans l’application de bureau |
+| **Démarrer vite** | Installation en une ligne et une commande pour connecter un outil d’IA. Le web et Python sont les mieux pris en charge : routes, composants, requêtes et messages sont reliés. | Toutes |
 
 **Laissez-le travailler seul.** Connectez votre outil d’IA une fois. Ensuite, Claude Code et Codex terminent chaque tâche par le rapport, et les fichiers hors limite n’entrent pas dans vos commits. `coevon guide` donne les identifiants à autoriser.
 
@@ -63,6 +63,8 @@ coevon init --agents --allow file:src/orders.py --commits
 ```
 
 **Limites connues.** Le blocage couvre les modifications directes. Ce qu’une IA change par une commande de terminal est repéré dans le rapport et au commit, pas avant, et une personne peut sauter volontairement cette vérification. Les appels décidés à l’exécution peuvent manquer, et aucun rapport ne sait si un changement correspond à votre intention.
+
+**L’application de bureau.** Chaque système a sa propre fenêtre : WinUI sous Windows, AppKit sous macOS, GTK 4 sous Linux. Elles partagent le même moteur et ont les mêmes fonctions. La v1.2.0 contient celle de Windows ; macOS et Linux reçoivent la leur à partir de la prochaine version.
 
 **Éprouvé sur nous-mêmes et sur Linux.** Coevon est développé avec [sa propre carte](docs/arch-map.json). Le noyau Linux et ses 96 080 fichiers montrent jusqu’où il passe à l’échelle.
 
@@ -91,7 +93,7 @@ Les agents IA écrivent vite, mais dès qu'un projet grandit, les vrais problèm
 - **📦 Installation en une ligne sur macOS, Linux et Windows** : vérifie le SHA-256 et installe pour l’utilisateur courant, sans sudo, Rust ni Python. macOS et Linux reçoivent la CLI et le lecteur de code ; Windows reçoit aussi l’application de bureau.
 - **🗺️ `coevon map .`** : de n’importe quel dossier à une carte navigable dans le navigateur, jusqu’aux fonctions et aux appels, en six langues. Rien n’est écrit dans le dépôt.
 - **🔌 `coevon mcp-config`** : connecte Claude Code, Codex et Cursor ; affiche les changements, demande confirmation et sauvegarde les réglages.
-- **🧭 Carte des fonctionnalités, diagnostic et tests aux limites (bureau Windows)** : déverrouillez seulement ce qui peut changer, remontez d’une erreur au code et testez les valeurs limites en Python, Node.js, C/C++ et Rust.
+- **🧭 Carte des fonctionnalités, diagnostic et tests aux limites (application de bureau)** : déverrouillez seulement ce qui peut changer, remontez d’une erreur au code et testez les valeurs limites en Python, Node.js, C/C++ et Rust.
 
 ### Aussi dans Coevon
 

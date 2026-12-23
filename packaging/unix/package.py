@@ -1,10 +1,12 @@
 """Build the reproducible macOS or Linux tarball from a compiled coevon and the verified code reader.
 
     python3 packaging/unix/package.py --release 1.2.0 --label linux-x86_64 --target x86_64-unknown-linux-musl \
-        --binary target/x86_64-unknown-linux-musl/release/coevon --cbm-dir "$RUNNER_TEMP/cbm" --out dist
+        --binary target/x86_64-unknown-linux-musl/release/coevon --host target/x86_64-unknown-linux-musl/release/coevon-host \
+        --window desktop/gnome/target/release/coevon-desktop --cbm-dir "$RUNNER_TEMP/cbm" --out dist
 
-The archive holds one folder, Coevon-<release>-<label>/, with coevon, tools/cbm-0.9.0/, the license texts of the Rust
-dependencies coevon uses on that target, LICENSE, NOTICE, UNIX.md, install.sh and SHA256SUMS. Entries are sorted, owned
+The archive holds one folder, Coevon-<release>-<label>/, with coevon, coevon-host, the window (Coevon.app on macOS;
+coevon-desktop with its menu entry and picture in desktop/ on Linux), tools/cbm-0.9.0/, the license texts of the Rust
+dependencies they use on that target, LICENSE, NOTICE, UNIX.md, install.sh and SHA256SUMS. Entries are sorted, owned
 by 0:0, dated SOURCE_DATE_EPOCH (else the last commit) and gzip-stamped 0, so the same inputs give the same bytes.
 """
 import argparse
@@ -95,6 +97,8 @@ def main():
     p.add_argument("--label", required=True, choices=LABELS)
     p.add_argument("--target", required=True, help="Rust target triple the binary was built for")
     p.add_argument("--binary", type=Path, required=True)
+    p.add_argument("--host", type=Path, required=True)
+    p.add_argument("--window", type=Path, required=True, help="Coevon.app on macOS, coevon-desktop on Linux")
     p.add_argument("--cbm-dir", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--source", type=Path, default=ROOT)
@@ -120,18 +124,33 @@ def main():
         tool = stage / table["folder"]
         tool.mkdir(parents=True)
         shutil.copyfile(args.binary, stage / "coevon")
+        shutil.copyfile(args.host, stage / "coevon-host")
+        executables = {"coevon", "coevon-host", f"{table['folder']}/{reader['binary']}"}
+        if args.label.startswith("macos-"):
+            shutil.copytree(args.window, stage / "Coevon.app")
+            executables.add("Coevon.app/Contents/MacOS/coevon-desktop")
+        else:
+            shutil.copyfile(args.window, stage / "coevon-desktop")
+            executables.add("coevon-desktop")
+            (stage / "desktop").mkdir()
+            for name in ("io.github.rockpunkgod.Coevon.desktop", "io.github.rockpunkgod.Coevon.png"):
+                shutil.copyfile(source / "packaging/unix/desktop" / name, stage / "desktop" / name)
         for name in [reader["binary"], *table["notices"]]:
             shutil.copyfile(args.cbm_dir / name, tool / name)
         for name in ("LICENSE", "NOTICE"):
             shutil.copyfile(source / name, stage / name)
         shutil.copyfile(source / "packaging/unix/UNIX.md", stage / "UNIX.md")
         shutil.copyfile(source / "packaging/install/install.sh", stage / "install.sh")
-        dependencies = windows_package().licenses([(source / "Cargo.toml", "archmap-cli")], stage / "third-party",
-                                                  platform=args.target)
+        licenses = windows_package().licenses
+        dependencies = licenses([(source / "Cargo.toml", "archmap-cli"), (source / "Cargo.toml", "archmap-host")],
+                                stage / "third-party", platform=args.target)
+        # The Mac's window is Swift and uses nothing but the system.
+        if args.label.startswith("linux-"):
+            dependencies += licenses([(source / "desktop/gnome/Cargo.toml", "coevon-gnome")], stage / "third-party/window",
+                                     platform=args.target.replace("-musl", "-gnu"))
         files = sorted(f.relative_to(stage).as_posix() for f in stage.rglob("*") if f.is_file())
         sums = "".join(f"{sha(stage / rel)}  {rel}\n" for rel in files)
         (stage / "SHA256SUMS").write_text(sums, "ascii", newline="\n")
-        executables = {"coevon", f"{table['folder']}/{reader['binary']}"}
         staged = Path(tmp) / "release.tar.gz"
         count = write_tar(stage, top, staged, mtime, executables)
         staged.rename(output)

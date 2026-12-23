@@ -3703,25 +3703,16 @@ fn native_window_keeps_two_real_worktrees_bound_to_the_selected_task() {
         (1, "unknown", "tests", ""),
     ] {
         let error = request(&mut host, round, stage, action, expected).unwrap_err();
-        assert_ne!(error, "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED");
+        assert!(!error.is_empty());
     }
-    #[cfg(not(windows))]
-    {
-        assert_eq!(
-            host.state["task"]["executionBlocked"],
-            "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
-        );
-        assert_eq!(
-            request(&mut host, 1, "build", "implement", "start").unwrap_err(),
-            "UNIX_EXECUTION_CONFINEMENT_UNVERIFIED"
-        );
-        assert!(host.state["task"]["running"].is_null());
-        assert!(
-            !host.state["task"]["log"]
-                .to_string()
-                .contains("launch_requested")
-        );
-    }
+    // No system is ruled out as a whole. The sandbox is checked when a stage starts.
+    assert!(host.state["task"]["executionBlocked"].is_null());
+    assert!(host.state["task"]["running"].is_null());
+    assert!(
+        !host.state["task"]["log"]
+            .to_string()
+            .contains("launch_requested")
+    );
     request(&mut host, 1, "build", "tests", "").unwrap();
     host.until("second worktree only", |h| {
         h.state["task"]["tests"]["build"][0]["name"] == "A2-check"

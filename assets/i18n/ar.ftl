@@ -1116,11 +1116,15 @@ details-in-all = ، { $count } إجمالًا
 ## Map data
 mapdata-model = ، النموذج { $modelText }.
 mapdata-claude-code-sends-list = يرسل Claude Code القائمة ومحتوى المشروع الذي يحتاجه إلى Anthropic عبر Proxy Guard
+mapdata-claude-code-sends-list-unix = يرسل Claude Code القائمة ومحتوى المشروع الذي يحتاجه إلى Anthropic
 mapdata-gemini-agy-sends-list = يرسل Gemini (agy) القائمة ومحتوى المشروع الذي يحتاجه إلى Google (دون المرور بـ Claude Proxy Guard)
+mapdata-gemini-agy-sends-list-unix = يرسل Gemini (agy) القائمة ومحتوى المشروع الذي يحتاجه إلى Google
 mapdata-codex-sends-list-project = يرسل Codex القائمة ومحتوى المشروع الذي يحتاجه إلى OpenAI
 mapdata-runs-list = ينفّذ { $displayName } القائمة
 mapdata-claude-code-sends-plan = يرسل Claude Code الخطة ومحتوى المشروع الذي يحتاجه إلى Anthropic عبر Proxy Guard
+mapdata-claude-code-sends-plan-unix = يرسل Claude Code الخطة ومحتوى المشروع الذي يحتاجه إلى Anthropic
 mapdata-gemini-agy-sends-plan = يرسل Gemini (agy) الخطة ومحتوى المشروع الذي يحتاجه إلى Google (دون المرور بـ Claude Proxy Guard)
+mapdata-gemini-agy-sends-plan-unix = يرسل Gemini (agy) الخطة ومحتوى المشروع الذي يحتاجه إلى Google
 mapdata-codex-sends-plan-project = يرسل Codex الخطة ومحتوى المشروع الذي يحتاجه إلى OpenAI
 mapdata-carries-out-plan = ينفّذ { $displayName } الخطة
 mapdata-text = { $label } ({ $agentName })
@@ -3068,7 +3072,6 @@ hchat-conversation-already-running = هناك محادثة جارية بالفع
 hchat-open-map = فتح خريطة
 hchat-enter-question-actual-model = أدخل السؤال والمعرّف الفعلي للنموذج.
 hchat-unknown-agent = وكيل غير معروف
-hchat-read-only-access-hasn = لم يُتحقَّق من الوصول للقراءة فقط لهذا النموذج على هذا النظام.
 hchat-version-plan-doesn-t = هذا الإصدار من الخطة غير موجود.
 hchat-there-s-newer-version = يوجد إصدار أحدث من الخطة؛ أبدِ رأيك فيه.
 hchat-there-s-newer-version-2 = يوجد إصدار أحدث من الخطة؛ استخدمه.
@@ -3376,6 +3379,7 @@ srcl-opened = فُتح { $location }
 hchecks-agent = هذا الوكيل
 hchecks-can-t-change-code = لا يستطيع { $name } تغيير الكود على هذا الحاسوب بعد: لم يُتحقَّق من عزل ملفاته، لذا سيوقفه الفحص. استخدم Codex للتنفيذ.
 hchecks-claude-code-looks-only = لا ينظر Claude Code إلا إلى مذكرة التسليم والتغييرات ونتائج الاختبارات المرسلة إليه، ولا يفتح مجلد الكود. يجب أن يكون هذا الحاسوب مسجّل الدخول إلى Claude ويشغّل وكيل أمان Claude (Claude Proxy Guard).
+hchecks-claude-code-looks-only-unix = لا ينظر Claude Code إلا إلى مذكرة التسليم والتغييرات ونتائج الاختبارات المرسلة إليه، ولا يفتح مجلد الكود. يجب أن يكون هذا الحاسوب مسجّل الدخول إلى Claude.
 hchecks-gemini-looks-only-at = لا ينظر Gemini إلا إلى مذكرة التسليم والتغييرات ونتائج الاختبارات المرسلة إليه؛ لا يستطيع استخدام أي أداة ولا يفتح مجلد الكود.
 hchecks-checking-permissions-on-computer = جارٍ فحص الأذونات على هذا الحاسوب.
 hchecks-check-permissions-on-computer = افحص الأذونات على هذا الحاسوب أولًا.
@@ -4373,6 +4377,8 @@ app-state-older-recent-projects-list = قائمة المشاريع الأخير�
 lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: مجلد المصدر خارج الـ worktree المرتبط
 
 ## Library: agents/mod
+agents-confinement-not-contained = لم يجتز عزل Codex الفحص على هذا الكمبيوتر، لذلك لم يبدأ أي شيء ({ $mode }: { $seen }). حدّث Codex ثم أعد المحاولة. على Linux، تأكد أيضًا من أن النظام يسمح لـ Codex باستخدام عزل bubblewrap.
+agents-confinement-not-stopped = لم يتمكن Coevon من التأكد على هذا الكمبيوتر من أن الإيقاف ينهي أيضًا البرامج المتبقية في الخلفية، لذلك لم يبدأ أي شيء. حدّث Codex ثم أعد المحاولة.
 agents-mod-role-uses-read-only = يستخدم هذا الدور وصولًا للقراءة فقط إلى الـ worktree
 agents-mod-external-task-map-must = يجب أن تكون خريطة المهمة الخارجية نسخة الخدمة الخلفية في مجلد مهمة خاص بها
 
@@ -4800,7 +4806,7 @@ boundary-error-output = النتيجة مفقودة أو غير صالحة
 boundary-extra = حالة اقترحها الوكيل
 boundary-skip-count = دوال جرى تخطّيها { $count }
 boundary-native = يُستخدم Clang مع C/C++ وrustc مع Rust لاختبار الإشارات والفيض والقسمة على صفر. تُختبر تحويلات IIO دون الاتصال بالأجهزة.
-boundary-tools = اختر python.exe أو node.exe أو clang.exe أو clang++.exe أو rustc.exe.
+boundary-tools = اختر python أو node أو clang أو clang++ أو rustc.
 boundary-basis-checked = اختبار حدود. تحقّق من قيود المدخلات.
 boundary-basis-iio = قواعد تحويل IIO · حساب مستقل بأعداد صحيحة
 boundary-guarded = معالجة المدخلات دون استثناء غير معالج أو خطأ حسابي
@@ -4815,8 +4821,8 @@ boundary-conversion = التفاف أو تحويل عدد صحيح، يحتاج 
 boundary-shift = إزاحة غير صالحة
 boundary-nullaccess = فك إشارة مؤشر فارغ
 boundary-panic = استثناء غير معالج
-boundary-error-clang = تعذّر العثور على Clang. اختر clang.exe.
-boundary-error-rustc = تعذّر العثور على مترجم Rust. اختر rustc.exe.
+boundary-error-clang = تعذّر العثور على Clang. اختر clang.
+boundary-error-rustc = تعذّر العثور على مترجم Rust. اختر rustc.
 boundary-error-compile = فشل البناء. تحقّق من التبعيات والترويسات وإصدار المترجم.
 boundary-error-link = فشل الربط. تحقّق من Windows SDK وبيئة C وأداة الربط.
 boundary-error-process = توقفت عملية الاختبار بشكل غير متوقع
@@ -5539,3 +5545,39 @@ finish-out = { $count ->
     [few] { $count } ملفات خارج الملفات المسموح بها:
    *[other] { $count } ملفًا خارج الملفات المسموح بها:
 }
+
+## 各系统自己的说法 · What each system calls things
+
+menu-reveal-files = إظهار في المجلد
+menu-reveal-finder = إظهار في Finder
+tasks-open-in-files = فتح في مدير الملفات
+tasks-open-in-finder = فتح في Finder
+tasks-tests-can-only-run-unix = تشغّل الاختبارات برنامجًا واحدًا مباشرةً من دون صدفة أوامر. إذا كان الأمر يتضمن أنابيب أو &&، فضعه في ملف سكربت واكتبه هنا.
+engine-installation-incomplete-unix = التثبيت ناقص: برنامج coevon غير موجود. أعد التثبيت.
+host-installation-incomplete-unix = التثبيت ناقص: برنامج coevon-host غير موجود. أعد التثبيت.
+mac-menu-file = ملف
+mac-menu-edit = تحرير
+mac-menu-view = عرض
+mac-menu-project = المشروع
+mac-menu-window = نافذة
+mac-menu-help = مساعدة
+mac-menu-about = حول Coevon
+mac-menu-services = الخدمات
+mac-menu-hide = إخفاء Coevon
+mac-menu-others = إخفاء الآخرين
+mac-menu-all = إظهار الكل
+mac-menu-quit = إنهاء Coevon
+mac-menu-close = إغلاق النافذة
+mac-menu-undo = تراجع
+mac-menu-redo = إعادة
+mac-menu-cut = قص
+mac-menu-copy = نسخ
+mac-menu-paste = لصق
+mac-menu-delete = حذف
+mac-menu-select = تحديد الكل
+mac-menu-minimize = تصغير
+mac-menu-zoom = تكبير/تصغير
+mac-language-again = أعد فتح Coevon لينعكس تخطيط النافذة أيضًا
+mac-menu-front = إحضار الكل إلى الأمام
+mac-menu-sidebar = إظهار الشريط الجانبي أو إخفاؤه
+mac-menu-decisions = ما ينتظر قرارك

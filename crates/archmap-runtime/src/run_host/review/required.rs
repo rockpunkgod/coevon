@@ -52,6 +52,13 @@ fn mutable(session: &Session, stage: &str, name: &str) -> Result<(), String> {
     }
     Ok(())
 }
+/// The name under which the ledger records Codex's sandbox.
+const SANDBOX: &str = if cfg!(windows) {
+    "mxc"
+} else {
+    "codex-sandbox"
+};
+
 fn checked_program(c: &TestCommand) -> Result<String, String> {
     if !c.program.is_absolute()
         || !c.program.is_file()
@@ -349,7 +356,7 @@ impl TaskHost {
         }
         s.log(
             stage,
-            ("host", "mxc"),
+            ("host", SANDBOX),
             Source::Runner,
             "test_started",
             binding.clone(),
@@ -407,7 +414,7 @@ impl TaskHost {
                 }
             }
         };
-        s.log(stage, ("host", "mxc"), Source::Runner, event, binding)?;
+        s.log(stage, ("host", SANDBOX), Source::Runner, event, binding)?;
         self.required_tests(stage)?
             .into_iter()
             .find(|t| t.name == name)

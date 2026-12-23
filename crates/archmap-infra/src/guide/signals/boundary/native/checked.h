@@ -12,17 +12,17 @@ static volatile int coevon_note;
 extern "C" {
 #endif
 #define COEVON_FAULT(name, reason) \
-    __declspec(noreturn) void __ubsan_handle_##name##_abort( \
+    __attribute__((noreturn)) void __ubsan_handle_##name##_abort( \
         void *info, uintptr_t a, uintptr_t b) { longjmp(coevon_recover, reason); }
 COEVON_FAULT(divrem_overflow, b == 0 ? 1 : 2)
 COEVON_FAULT(add_overflow, 2)
 COEVON_FAULT(sub_overflow, 2)
 COEVON_FAULT(mul_overflow, 2)
 COEVON_FAULT(shift_out_of_bounds, 3)
-__declspec(noreturn) void __ubsan_handle_type_mismatch_v1_abort(void *info, uintptr_t p) {
+__attribute__((noreturn)) void __ubsan_handle_type_mismatch_v1_abort(void *info, uintptr_t p) {
     longjmp(coevon_recover, 4);
 }
-__declspec(noreturn) void __ubsan_handle_negate_overflow_abort(void *info, uintptr_t a) {
+__attribute__((noreturn)) void __ubsan_handle_negate_overflow_abort(void *info, uintptr_t a) {
     longjmp(coevon_recover, 2);
 }
 /* Unsigned arithmetic and implicit conversions can be intentional. Retain the

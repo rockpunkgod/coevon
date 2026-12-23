@@ -1,6 +1,9 @@
 //! A deliberate, local test run. Static signal queries never enter this path.
-use super::isolated::{self, Target};
 use super::*;
+use super::{
+    isolated::{self, Target},
+    programs::Tool,
+};
 #[cfg(test)]
 use crate::git;
 use crate::worktree;
@@ -113,17 +116,9 @@ fn collect(log: &str, count: usize, success: bool) -> Value {
 
 pub fn run(ws: &Workspace, input: &str) -> Result<Value, String> {
     let r: Request = serde_json::from_str(input).map_err(|e| e.to_string())?;
-    let program = r
-        .program
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or_default();
-    let js = program.eq_ignore_ascii_case("node.exe");
-    if !r.program.is_absolute()
-        || !r.program.is_file()
-        || !(js || program.eq_ignore_ascii_case("python.exe"))
-    {
-        return Err("Select the absolute path to python.exe or node.exe".into());
+    let js = Tool::Node.is(&r.program);
+    if !r.program.is_absolute() || !r.program.is_file() || !(js || Tool::Python.is(&r.program)) {
+        return Err("Select the absolute path to Python or Node.js".into());
     }
     worktree::clean(&ws.repo)?;
     let head = isolated::head(ws)?;

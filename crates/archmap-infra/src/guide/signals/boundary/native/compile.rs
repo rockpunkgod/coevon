@@ -1,4 +1,4 @@
-use super::super::{isolated, source};
+use super::super::{isolated, source, Tool};
 use super::{
     harness::{Invocation, Unit},
     iio, Case, Language, Profile, Signature, Target,
@@ -6,49 +6,46 @@ use super::{
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
+    fs,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
 
 pub(in crate::guide::signals::boundary) struct Compilers {
     pub clang: Option<PathBuf>,
     pub rustc: Option<PathBuf>,
+    /// The macOS SDK, where the system headers are.
+    sdk: Option<String>,
 }
 
-fn tool(repo: &Path, supplied: Option<&Path>, rust: bool) -> Option<PathBuf> {
-    let names: &[&str] = if rust {
-        &["rustc.exe"]
-    } else {
-        &["clang.exe", "clang++.exe"]
+/// `/usr/bin/clang` on a Mac only looks up the real compiler and its SDK, and that lookup does not work in the sandbox.
+/// It is done here instead. Without the developer tools that program would ask to install them, so it is not used.
+fn apple(clang: Option<PathBuf>) -> (Option<PathBuf>, Option<String>) {
+    let ask = |program: &str, arg: &[&str]| {
+        let out = Command::new(program)
+            .args(arg)
+            .stdin(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())?;
+        let line = String::from_utf8(out.stdout).ok()?.trim().to_owned();
+        (!line.is_empty()).then_some(line)
     };
-    let check = |p: &Path| {
-        if !p.is_absolute() || !p.is_file() {
-            return None;
+    let tools = ask("/usr/bin/xcode-select", &["-p"]).is_some();
+    let sdk = tools
+        .then(|| ask("/usr/bin/xcrun", &["--sdk", "macosx", "--show-sdk-path"]))
+        .flatten();
+    let clang = clang.and_then(|path| {
+        if !path.starts_with("/usr/bin") {
+            return Some(path);
         }
-        let path = dunce::canonicalize(p).ok()?;
-        let file = path.file_name()?.to_str()?;
-        (!path.starts_with(repo) && names.iter().any(|n| file.eq_ignore_ascii_case(n)))
-            .then_some(path)
-    };
-    if let Some(path) = supplied {
-        return check(path);
-    }
-    if let Some(path) = env::var_os(if rust { "COEVON_RUSTC" } else { "COEVON_CLANG" }) {
-        return check(Path::new(&path));
-    }
-    let mut dirs = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect::<Vec<_>>();
-    if rust {
-        if let Some(home) = env::var_os("CARGO_HOME") {
-            dirs.push(PathBuf::from(home).join("bin"));
-        }
-        if let Some(home) = env::var_os("USERPROFILE") {
-            dirs.push(PathBuf::from(home).join(".cargo/bin"));
-        }
-    } else if let Some(home) = env::var_os("ProgramFiles") {
-        dirs.push(PathBuf::from(home).join("LLVM/bin"));
-    }
-    dirs.iter()
-        .find_map(|dir| names.iter().find_map(|n| check(&dir.join(n))))
+        let name = path.file_name()?.to_str()?;
+        tools
+            .then(|| ask("/usr/bin/xcrun", &["--find", name]))
+            .flatten()
+            .map(PathBuf::from)
+    });
+    (clang, sdk)
 }
 
 impl Compilers {
@@ -57,15 +54,24 @@ impl Compilers {
         clang: Option<&Path>,
         rustc: Option<&Path>,
     ) -> Self {
+        let clang = Tool::Clang.find(repo, clang);
+        let (clang, sdk) = if cfg!(target_os = "macos") {
+            apple(clang)
+        } else {
+            (clang, None)
+        };
         Self {
-            clang: tool(repo, clang, false),
-            rustc: tool(repo, rustc, true),
+            clang,
+            rustc: Tool::Rustc.find(repo, rustc),
+            sdk,
         }
     }
 }
 
+const SIGN_CHANGE: &str = "-fsanitize=implicit-integer-sign-change";
+
 fn flags(lang: Language) -> Vec<String> {
-    let args =
+    let mut args =
         match lang {
             Language::Rust => vec![
                 "--edition=2021",
@@ -75,27 +81,30 @@ fn flags(lang: Language) -> Vec<String> {
                 "overflow-checks=yes",
                 "-C",
                 "panic=unwind",
-                "-C",
-                "linker=rust-lld",
                 "--color=never",
             ],
             Language::C | Language::Cpp => {
                 vec![
             "-x", if lang == Language::C { "c" } else { "c++" },
             if lang == Language::C { "-std=gnu17" } else { "-std=c++17" },
-            "-fuse-ld=lld",
             "-O0",
             "-fno-color-diagnostics",
             concat!(
                 "-fsanitize=integer-divide-by-zero,signed-integer-overflow,",
-                "unsigned-integer-overflow,shift,null,implicit-integer-sign-change,",
-                "implicit-integer-truncation",
+                "unsigned-integer-overflow,shift,null,implicit-integer-truncation",
             ),
             "-fno-sanitize-recover=integer-divide-by-zero,signed-integer-overflow,shift,null",
             "-fno-sanitize-link-runtime",
         ]
             }
         };
+    // Windows has no linker of its own. macOS and Linux use the one that belongs to the compiler.
+    if cfg!(windows) {
+        args.extend(match lang {
+            Language::Rust => &["-C", "linker=rust-lld"][..],
+            Language::C | Language::Cpp => &["-fuse-ld=lld"],
+        });
+    }
     args.into_iter().map(str::to_owned).collect()
 }
 
@@ -160,7 +169,13 @@ fn collect(unit: &Unit, marker: &str, log: &str, results: &mut [Value]) {
     }
 }
 
-fn run(root: &Path, unit: &Unit, compiler: &Path, results: &mut [Value]) -> Result<(), String> {
+fn run(
+    root: &Path,
+    unit: &Unit,
+    compiler: &Path,
+    sdk: Option<&str>,
+    results: &mut [Value],
+) -> Result<(), String> {
     let scratch = tempfile::Builder::new()
         .prefix("coevon_native_")
         .tempdir_in(root)
@@ -185,7 +200,33 @@ fn run(root: &Path, unit: &Unit, compiler: &Path, results: &mut [Value]) -> Resu
         "-o".into(),
         format!("{marker}/suite.exe"),
     ]);
-    let (success, diagnostics) = isolated::execute(root, compiler, &args)?;
+    if let Some(sdk) = sdk.filter(|_| unit.language != Language::Rust) {
+        args.extend(["-isysroot".into(), sdk.into()]);
+    }
+    // `clang` compiles C++ but, unlike `clang++`, does not link the library that exceptions need.
+    if unit.language == Language::Cpp && !cfg!(windows) {
+        let library = if cfg!(target_os = "macos") {
+            "-lc++"
+        } else {
+            "-lstdc++"
+        };
+        args.push(library.into());
+    }
+    let mut signs_at_compile = false;
+    let (success, diagnostics) = if unit.language == Language::Rust {
+        isolated::execute(root, compiler, &args)?
+    } else {
+        let mut checked = args.clone();
+        checked.push(SIGN_CHANGE.into());
+        let first = isolated::execute(root, compiler, &checked)?;
+        if !first.0 && first.1.contains("unsupported option") && first.1.contains(SIGN_CHANGE) {
+            args.push("-DCOEVON_STATIC_SIGNS".into());
+            signs_at_compile = true;
+            isolated::execute(root, compiler, &args)?
+        } else {
+            first
+        }
+    };
     let blocked = |results: &mut [Value], code: &str| {
         for call in &unit.calls {
             results[call.id] = json!({"error":code});
@@ -195,12 +236,22 @@ fn run(root: &Path, unit: &Unit, compiler: &Path, results: &mut [Value]) -> Resu
         let link = diagnostics.contains("lld-link: error:")
             || diagnostics.contains("linking with")
             || diagnostics.contains("linker command failed");
+        #[cfg(test)]
+        eprintln!("{}: {diagnostics}", compiler.display());
         blocked(results, if link { "link" } else { "compile" });
         return Ok(());
     }
     let (success, log) = isolated::execute(root, &exe, &[])?;
     if success {
         collect(unit, marker, &log, results);
+        // The compiler cannot say which call it concerns, so none of them counts as free of it.
+        if signs_at_compile && diagnostics.contains("[-Wsign-conversion]") {
+            for call in &unit.calls {
+                if results[call.id].get("value").is_some() {
+                    results[call.id]["warning"] = json!("conversion");
+                }
+            }
+        }
     } else {
         blocked(results, "process");
     }
@@ -251,7 +302,7 @@ pub(in crate::guide::signals::boundary) fn execute(
             &compilers.clang
         };
         if let Some(compiler) = compiler {
-            if let Err(e) = run(root, &unit, compiler, results) {
+            if let Err(e) = run(root, &unit, compiler, compilers.sdk.as_deref(), results) {
                 if e != "Required test timed out" {
                     return Err(e);
                 }

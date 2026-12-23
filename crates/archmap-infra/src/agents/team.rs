@@ -2,8 +2,8 @@
 #[cfg(all(test, windows))]
 mod tests;
 use super::{
-    claude_materials, materials, process, Access, AgentEvent, Provider, SessionReply, CODEX_MXC,
-    CODEX_WRITE_SCOPE,
+    claude_materials, materials, process, Access, AgentEvent, Provider, SessionReply,
+    CODEX_SANDBOX, CODEX_WRITE_SCOPE,
 };
 use serde_json::{json, Value};
 use std::{io::Write, path::Path, process::Command, sync::atomic::AtomicBool, time::Duration};
@@ -44,15 +44,10 @@ fn codex_schema_file(contract: &str) -> Result<tempfile::NamedTempFile, String> 
 }
 
 fn codex_args(cmd: &mut Command, turn: &Turn<'_>, schema: &Path) {
-    cmd.current_dir(turn.cwd).args([
-        "-a",
-        "never",
-        "-c",
-        CODEX_MXC,
-        "exec",
-        "--ignore-user-config",
-        "--skip-git-repo-check",
-    ]);
+    cmd.current_dir(turn.cwd)
+        .args(["-a", "never"])
+        .args(CODEX_SANDBOX)
+        .args(["exec", "--ignore-user-config", "--skip-git-repo-check"]);
     cmd.args(CODEX_WRITE_SCOPE)
         .args(["--sandbox", turn.access.sandbox_mode(), "--cd"])
         .arg(turn.cwd);
@@ -158,25 +153,20 @@ pub fn invoke(
             exchange(cmd, t, t.model, cancel, sink)
         }
         Provider::Claude => {
-            #[cfg(windows)]
-            {
-                let guarded = super::guarded_command(t.provider, cancel).map_err(|_| ISOLATION)?;
-                account(guarded, t.provider, t.model, cancel)?;
-                claude_materials::selection(t.model, t.effort, cancel).map_err(|_| UNAVAILABLE)?;
-                let session = claude_materials::windows::Session::open_with_schema(
-                    t.model,
-                    t.effort,
-                    cancel,
-                    Some(t.schema),
-                )
-                .map_err(|_| ISOLATION)?;
-                session.attest(t.model, cancel).map_err(|_| ISOLATION)?;
-                let mut cmd = session.live_command(cancel).map_err(|_| ISOLATION)?;
-                material_args(&mut cmd, t)?;
-                exchange(cmd, t, t.model, cancel, sink)
-            }
-            #[cfg(not(windows))]
-            Err(ISOLATION.into())
+            let guarded = super::guarded_command(t.provider, cancel).map_err(|_| ISOLATION)?;
+            account(guarded, t.provider, t.model, cancel)?;
+            claude_materials::selection(t.model, t.effort, cancel).map_err(|_| UNAVAILABLE)?;
+            let session = claude_materials::Session::open_with_schema(
+                t.model,
+                t.effort,
+                cancel,
+                Some(t.schema),
+            )
+            .map_err(|_| ISOLATION)?;
+            session.attest(t.model, cancel).map_err(|_| ISOLATION)?;
+            let mut cmd = session.live_command(cancel).map_err(|_| ISOLATION)?;
+            material_args(&mut cmd, t)?;
+            exchange(cmd, t, t.model, cancel, sink)
         }
         Provider::Gemini => {
             let model = materials::selected_model(t.model, t.effort).map_err(|_| UNAVAILABLE)?;

@@ -1,0 +1,64 @@
+name: Mac window
+
+# Builds the Mac's own window, goes through it on a real Mac as a person would, and keeps pictures of what it showed.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["desktop/mac/**", "desktop/core/**", "assets/i18n/**", ".github/workflows/mac-window.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-window-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  window:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, label: macos-x86_64 }
+          - { os: macos-15, label: macos-arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            desktop/core
+      - name: Build the window
+        run: |
+          mkdir -p "$RUNNER_TEMP/looks"
+          swift --version
+          swift build --package-path desktop/mac 2>&1 | tee "$RUNNER_TEMP/looks/build.log" | tail -200
+          exit "${PIPESTATUS[0]}"
+      - name: Build the engine
+        run: cargo build --locked -p archmap-cli -p archmap-host
+      - name: Compare what it says and draws with the window for Linux
+        run: |
+          target/debug/coevon --map docs/arch-map.json --repo . export > "$RUNNER_TEMP/map.json"
+          cargo run --locked --manifest-path desktop/core/Cargo.toml --example trace -- desktop/core/tests/trace.json "$RUNNER_TEMP/map.json" > "$RUNNER_TEMP/trace.txt"
+          COEVON_TRACE="$RUNNER_TEMP/trace.txt" COEVON_TRACE_MAP="$RUNNER_TEMP/map.json" swift test --package-path desktop/mac 2>&1 | tail -200
+          exit "${PIPESTATUS[0]}"
+      - name: Fetch and verify the pinned code reader
+        run: python3 packaging/unix/fetch_cbm.py --label ${{ matrix.label }} --dest "$RUNNER_TEMP/cbm"
+      - name: Go through the window
+        env:
+          COEVON_CBM: ${{ runner.temp }}/cbm/codebase-memory-mcp
+        run: desktop/mac/looks/run.sh "$RUNNER_TEMP/looks"
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-window-${{ matrix.label }}
+          path: ${{ runner.temp }}/looks
+          retention-days: 14

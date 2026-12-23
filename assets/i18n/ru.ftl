@@ -1017,11 +1017,15 @@ details-in-all = , всего { $count }
 ## Map data
 mapdata-model = , модель { $modelText }.
 mapdata-claude-code-sends-list = Claude Code отправляет список и нужное содержимое проекта в Anthropic через Proxy Guard
+mapdata-claude-code-sends-list-unix = Claude Code отправляет список и нужное содержимое проекта в Anthropic
 mapdata-gemini-agy-sends-list = Gemini (agy) отправляет список и нужное содержимое проекта в Google (не через Claude Proxy Guard)
+mapdata-gemini-agy-sends-list-unix = Gemini (agy) отправляет список и нужное содержимое проекта в Google
 mapdata-codex-sends-list-project = Codex отправляет список и нужное содержимое проекта в OpenAI
 mapdata-runs-list = { $displayName } выполняет список
 mapdata-claude-code-sends-plan = Claude Code отправляет план и нужное содержимое проекта в Anthropic через Proxy Guard
+mapdata-claude-code-sends-plan-unix = Claude Code отправляет план и нужное содержимое проекта в Anthropic
 mapdata-gemini-agy-sends-plan = Gemini (agy) отправляет план и нужное содержимое проекта в Google (не через Claude Proxy Guard)
+mapdata-gemini-agy-sends-plan-unix = Gemini (agy) отправляет план и нужное содержимое проекта в Google
 mapdata-codex-sends-plan-project = Codex отправляет план и нужное содержимое проекта в OpenAI
 mapdata-carries-out-plan = { $displayName } выполняет план
 mapdata-text = { $label } ({ $agentName })
@@ -2812,7 +2816,6 @@ hchat-conversation-already-running = Разговор уже идёт.
 hchat-open-map = Открыть карту
 hchat-enter-question-actual-model = Введите вопрос и настоящий ID модели.
 hchat-unknown-agent = Неизвестный агент
-hchat-read-only-access-hasn = Доступ только для чтения для этой модели на этой системе не проверен.
 hchat-version-plan-doesn-t = Такой версии плана нет.
 hchat-there-s-newer-version = Есть более новая версия плана; дайте отзыв на неё.
 hchat-there-s-newer-version-2 = Есть более новая версия плана; используйте её.
@@ -3106,6 +3109,7 @@ srcl-opened = Открыто: { $location }
 hchecks-agent = Этот агент
 hchecks-can-t-change-code = { $name } пока не может менять код на этом компьютере: изоляция его файлов не проверена, поэтому проверка его остановит. Для реализации используйте Codex.
 hchecks-claude-code-looks-only = Claude Code смотрит только на отчёт о сдаче, изменения и результаты тестов, которые ему отправлены, и не открывает папку кода. На этом компьютере нужно войти в Claude и запустить защитный прокси Claude (Claude Proxy Guard).
+hchecks-claude-code-looks-only-unix = Claude Code смотрит только на отчёт о сдаче, изменения и результаты тестов, которые ему отправлены, и не открывает папку кода. На этом компьютере нужно войти в Claude.
 hchecks-gemini-looks-only-at = Gemini смотрит только на отчёт о сдаче, изменения и результаты тестов, которые ему отправлены; он не может пользоваться инструментами и не открывает папку кода.
 hchecks-checking-permissions-on-computer = Проверяем права на этом компьютере.
 hchecks-check-permissions-on-computer = Сначала проверьте права на этом компьютере.
@@ -4057,6 +4061,8 @@ app-state-older-recent-projects-list = Старый список недавни�
 lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: папка исходников вне привязанного worktree
 
 ## Library: agents/mod
+agents-confinement-not-contained = Изоляция Codex не прошла проверку на этом компьютере, поэтому ничего не было запущено ({ $mode }: { $seen }). Обновите Codex и повторите попытку. В Linux также убедитесь, что система разрешает Codex использовать изоляцию bubblewrap.
+agents-confinement-not-stopped = Coevon не удалось подтвердить на этом компьютере, что остановка завершает и программы, оставшиеся в фоне, поэтому ничего не было запущено. Обновите Codex и повторите попытку.
 agents-mod-role-uses-read-only = Эта роль использует доступ к worktree только для чтения
 agents-mod-external-task-map-must = Внешняя карта задачи должна быть копией фоновой службы в собственной папке задачи
 
@@ -4479,7 +4485,7 @@ boundary-error-output = Результат отсутствует или нек�
 boundary-extra = Тест агента
 boundary-skip-count = Пропущено функций { $count }
 boundary-native = Для C/C++ нужен Clang, для Rust — rustc. Проверяются знаки, переполнение и деление на ноль. Преобразования IIO запускаются без доступа к устройствам.
-boundary-tools = Выберите python.exe, node.exe, clang.exe, clang++.exe или rustc.exe.
+boundary-tools = Выберите python, node, clang, clang++ или rustc.
 boundary-basis-checked = Граничная проверка. Уточните допустимые входные данные.
 boundary-basis-iio = Правила преобразования IIO · независимый целочисленный расчёт
 boundary-guarded = Обработать данные без необработанных исключений и арифметических ошибок
@@ -4494,8 +4500,8 @@ boundary-conversion = Циклическое переполнение или п�
 boundary-shift = Недопустимый сдвиг
 boundary-nullaccess = Разыменование нулевого указателя
 boundary-panic = Необработанное исключение
-boundary-error-clang = Clang не найден. Выберите clang.exe.
-boundary-error-rustc = Компилятор Rust не найден. Выберите rustc.exe.
+boundary-error-clang = Clang не найден. Выберите clang.
+boundary-error-rustc = Компилятор Rust не найден. Выберите rustc.
 boundary-error-compile = Ошибка сборки. Проверьте зависимости, заголовки и версию компилятора.
 boundary-error-link = Ошибка компоновки. Проверьте Windows SDK, среду C и компоновщик.
 boundary-error-process = Процесс тестирования неожиданно завершился
@@ -5128,3 +5134,39 @@ finish-out = { $count ->
     [few] { $count } файла вне разрешённых:
    *[other] { $count } файлов вне разрешённых:
 }
+
+## 各系统自己的说法 · What each system calls things
+
+menu-reveal-files = Показать в папке
+menu-reveal-finder = Показать в Finder
+tasks-open-in-files = Открыть в файловом менеджере
+tasks-open-in-finder = Открыть в Finder
+tasks-tests-can-only-run-unix = Тесты запускают одну программу напрямую, без командной оболочки. Команду с конвейерами или && поместите в файл скрипта и укажите его здесь.
+engine-installation-incomplete-unix = Установка неполная: нет программы coevon. Переустановите.
+host-installation-incomplete-unix = Установка неполная: нет программы coevon-host. Переустановите.
+mac-menu-file = Файл
+mac-menu-edit = Правка
+mac-menu-view = Вид
+mac-menu-project = Проект
+mac-menu-window = Окно
+mac-menu-help = Справка
+mac-menu-about = О программе Coevon
+mac-menu-services = Службы
+mac-menu-hide = Скрыть Coevon
+mac-menu-others = Скрыть остальные
+mac-menu-all = Показать все
+mac-menu-quit = Завершить Coevon
+mac-menu-close = Закрыть окно
+mac-menu-undo = Отменить
+mac-menu-redo = Повторить
+mac-menu-cut = Вырезать
+mac-menu-copy = Скопировать
+mac-menu-paste = Вставить
+mac-menu-delete = Удалить
+mac-menu-select = Выбрать все
+mac-menu-minimize = Свернуть
+mac-menu-zoom = Изменить масштаб
+mac-language-again = Откройте Coevon снова, чтобы отразить и расположение окна
+mac-menu-front = Все окна — на передний план
+mac-menu-sidebar = Показать или скрыть боковую панель
+mac-menu-decisions = Что ждёт вашего решения

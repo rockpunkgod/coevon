@@ -917,11 +917,15 @@ details-in-all = , { $count } en total
 ## Map data
 mapdata-model = , modelo { $modelText }.
 mapdata-claude-code-sends-list = Claude Code envía la lista y el contenido del proyecto que necesita a Anthropic, a través de Proxy Guard
+mapdata-claude-code-sends-list-unix = Claude Code envía la lista y el contenido del proyecto que necesita a Anthropic
 mapdata-gemini-agy-sends-list = Gemini (agy) envía la lista y el contenido del proyecto que necesita a Google (sin pasar por Claude Proxy Guard)
+mapdata-gemini-agy-sends-list-unix = Gemini (agy) envía la lista y el contenido del proyecto que necesita a Google
 mapdata-codex-sends-list-project = Codex envía la lista y el contenido del proyecto que necesita a OpenAI
 mapdata-runs-list = { $displayName } ejecuta la lista
 mapdata-claude-code-sends-plan = Claude Code envía el plan y el contenido del proyecto que necesita a Anthropic, a través de Proxy Guard
+mapdata-claude-code-sends-plan-unix = Claude Code envía el plan y el contenido del proyecto que necesita a Anthropic
 mapdata-gemini-agy-sends-plan = Gemini (agy) envía el plan y el contenido del proyecto que necesita a Google (sin pasar por Claude Proxy Guard)
+mapdata-gemini-agy-sends-plan-unix = Gemini (agy) envía el plan y el contenido del proyecto que necesita a Google
 mapdata-codex-sends-plan-project = Codex envía el plan y el contenido del proyecto que necesita a OpenAI
 mapdata-carries-out-plan = { $displayName } lleva a cabo el plan
 mapdata-text = { $label } ({ $agentName })
@@ -2605,7 +2609,6 @@ hchat-conversation-already-running = Ya hay una conversación en curso.
 hchat-open-map = Abrir un mapa
 hchat-enter-question-actual-model = Escribe la pregunta y el ID real del modelo.
 hchat-unknown-agent = Agente desconocido
-hchat-read-only-access-hasn = El acceso de solo lectura no se ha verificado para este modelo en este sistema.
 hchat-version-plan-doesn-t = Esa versión del plan no existe.
 hchat-there-s-newer-version = Hay una versión más reciente del plan; da tu opinión sobre esa.
 hchat-there-s-newer-version-2 = Hay una versión más reciente del plan; usa esa.
@@ -2885,6 +2888,7 @@ srcl-opened = { $location } abierto
 hchecks-agent = Este agente
 hchecks-can-t-change-code = { $name } aún no puede cambiar código en este equipo: su aislamiento de archivos no se ha verificado, así que la comprobación lo detendrá. Usa Codex para implementar.
 hchecks-claude-code-looks-only = Claude Code solo mira la nota de entrega, los cambios y los resultados de pruebas que se le envían, y no abre la carpeta del código. Este equipo debe tener la sesión de Claude iniciada y ejecutar el proxy de seguridad de Claude (Claude Proxy Guard).
+hchecks-claude-code-looks-only-unix = Claude Code solo mira la nota de entrega, los cambios y los resultados de pruebas que se le envían, y no abre la carpeta del código. Este equipo debe tener la sesión de Claude iniciada.
 hchecks-gemini-looks-only-at = Gemini solo mira la nota de entrega, los cambios y los resultados de pruebas que se le envían; no puede usar ninguna herramienta y no abre la carpeta del código.
 hchecks-checking-permissions-on-computer = Comprobando los permisos en este equipo.
 hchecks-check-permissions-on-computer = Comprueba primero los permisos en este equipo.
@@ -3799,6 +3803,8 @@ app-state-older-recent-projects-list = La lista antigua de proyectos recientes n
 lib-workspace-mismatch-source-folder = WORKSPACE_MISMATCH: la carpeta de fuentes está fuera del worktree vinculado
 
 ## Library: agents/mod
+agents-confinement-not-contained = El aislamiento de Codex no superó la comprobación en este equipo, así que no se inició nada ({ $mode }: { $seen }). Actualice Codex e inténtelo de nuevo. En Linux, compruebe también que el sistema permita a Codex usar su aislamiento bubblewrap.
+agents-confinement-not-stopped = Coevon no pudo confirmar en este equipo que al detener también terminen los programas que quedan en segundo plano, así que no se inició nada. Actualice Codex e inténtelo de nuevo.
 agents-mod-role-uses-read-only = Este rol usa acceso de solo lectura al worktree
 agents-mod-external-task-map-must = Un mapa de tarea externo debe ser la copia del servicio en segundo plano en una carpeta de tarea propia
 
@@ -4214,7 +4220,7 @@ boundary-error-output = Resultado ausente o no válido
 boundary-extra = Caso del agente
 boundary-skip-count = Funciones omitidas { $count }
 boundary-native = Clang para C/C++ y rustc para Rust. Se prueban signos, desbordamientos y divisiones por cero. Las conversiones IIO se ejecutan sin acceder al dispositivo.
-boundary-tools = Selecciona python.exe, node.exe, clang.exe, clang++.exe o rustc.exe.
+boundary-tools = Selecciona python, node, clang, clang++ o rustc.
 boundary-basis-checked = Prueba de límites. Verifica las restricciones de entrada.
 boundary-basis-iio = Reglas de conversión IIO · cálculo entero independiente
 boundary-guarded = Procesar la entrada sin excepciones no controladas ni errores aritméticos
@@ -4229,8 +4235,8 @@ boundary-conversion = Retorno modular o conversión de enteros, por verificar
 boundary-shift = Desplazamiento inválido
 boundary-nullaccess = Desreferencia nula
 boundary-panic = Excepción no controlada
-boundary-error-clang = No se encontró Clang. Selecciona clang.exe.
-boundary-error-rustc = No se encontró el compilador Rust. Selecciona rustc.exe.
+boundary-error-clang = No se encontró Clang. Selecciona clang.
+boundary-error-rustc = No se encontró el compilador Rust. Selecciona rustc.
 boundary-error-compile = Error de compilación. Comprueba dependencias, cabeceras y versión del compilador.
 boundary-error-link = Error de enlace. Comprueba el SDK de Windows, el entorno de C y el enlazador.
 boundary-error-process = El proceso de prueba terminó de forma inesperada
@@ -4786,3 +4792,39 @@ finish-out = { $count ->
     [one] { $count } archivo está fuera del límite:
    *[other] { $count } archivos están fuera del límite:
 }
+
+## 各系统自己的说法 · What each system calls things
+
+menu-reveal-files = Mostrar en la carpeta
+menu-reveal-finder = Mostrar en el Finder
+tasks-open-in-files = Abrir en el gestor de archivos
+tasks-open-in-finder = Abrir en el Finder
+tasks-tests-can-only-run-unix = Las pruebas ejecutan un solo programa directamente, sin intérprete de comandos. Para un comando con tuberías o &&, ponlo en un archivo de script e indícalo aquí.
+engine-installation-incomplete-unix = La instalación está incompleta: falta el programa coevon. Vuelve a instalar.
+host-installation-incomplete-unix = La instalación está incompleta: falta el programa coevon-host. Vuelve a instalar.
+mac-menu-file = Archivo
+mac-menu-edit = Edición
+mac-menu-view = Visualización
+mac-menu-project = Proyecto
+mac-menu-window = Ventana
+mac-menu-help = Ayuda
+mac-menu-about = Acerca de Coevon
+mac-menu-services = Servicios
+mac-menu-hide = Ocultar Coevon
+mac-menu-others = Ocultar otros
+mac-menu-all = Mostrar todo
+mac-menu-quit = Salir de Coevon
+mac-menu-close = Cerrar ventana
+mac-menu-undo = Deshacer
+mac-menu-redo = Rehacer
+mac-menu-cut = Cortar
+mac-menu-copy = Copiar
+mac-menu-paste = Pegar
+mac-menu-delete = Eliminar
+mac-menu-select = Seleccionar todo
+mac-menu-minimize = Minimizar
+mac-menu-zoom = Zoom
+mac-language-again = Vuelva a abrir Coevon para invertir también la disposición de la ventana
+mac-menu-front = Traer todo al frente
+mac-menu-sidebar = Mostrar u ocultar la barra lateral
+mac-menu-decisions = Lo que te espera

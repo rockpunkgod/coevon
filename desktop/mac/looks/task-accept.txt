@@ -1,0 +1,9 @@
+# scene: accept
+pick @menu-strict
+wait 1500
+pick @nav-tasks
+wait 2500
+shot 01-page
+click @tasks-review-what-will-be
+wait 1500
+shot 02-sign-off

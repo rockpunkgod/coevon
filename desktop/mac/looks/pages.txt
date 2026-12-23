@@ -1,0 +1,30 @@
+# Every page, once, in both appearances.
+shot 01-map
+press cmd+2
+wait 800
+shot 02-list
+press cmd+3
+wait 800
+shot 03-interfaces
+press cmd+4
+wait 800
+shot 04-todo
+press cmd+5
+gone @changes-reading
+wait 800
+shot 05-changes
+pick @nav-guide
+wait 6000
+shot 06-guide
+dark
+shot 07-guide-dark
+press cmd+1
+wait 800
+shot 08-map-dark
+press cmd+2
+wait 800
+shot 09-list-dark
+light
+size 780 520
+wait 600
+shot 10-narrow

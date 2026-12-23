@@ -33,7 +33,7 @@ pub(super) fn model_route(provider: Provider, model: &str) -> Result<(), String>
     Ok(())
 }
 
-/// Uses the same Guard verifier, executable and MXC sandbox mode as dispatch.
+/// Uses the same Guard verifier, executable and sandbox mode as dispatch.
 /// Success demonstrates local file-write policy for this access mode. It does
 /// not query model availability, account access, or the provider's network.
 pub fn preflight(
@@ -61,21 +61,20 @@ pub fn preflight(
     match probe(provider, cancel) {
         Ok(local) => {
             result.version = Some(local.version);
-            result.guard_verified = provider == Provider::Claude;
+            result.guard_verified = cfg!(windows) && provider == Provider::Claude;
         }
         Err(reason) => {
             result.detail = reason;
             return result;
         }
     }
-    #[cfg(windows)]
     if provider == Provider::Codex {
         match super::confinement::verify_mode(access, scratch_root, cancel) {
             Ok(()) => {
                 result.available = true;
                 result.containment_verified = true;
                 result.detail = format!(
-                    "Codex MXC {}: both worktree and sibling file-write probes matched",
+                    "Codex sandbox {}: both worktree and sibling file-write probes matched",
                     access.sandbox_mode()
                 );
             }
@@ -83,8 +82,6 @@ pub fn preflight(
         }
         return result;
     }
-    #[cfg(not(windows))]
-    let _ = scratch_root;
-    result.detail = format!("{provider:?} {} unavailable: no independently verified Windows filesystem confinement for this mode", access.sandbox_mode());
+    result.detail = format!("{provider:?} {} unavailable: no independently verified filesystem confinement for this mode", access.sandbox_mode());
     result
 }

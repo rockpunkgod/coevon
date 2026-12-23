@@ -1,0 +1,29 @@
+[package]
+name = "coevon-gnome"
+version = "1.2.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Coevon's window for Linux, made with GTK 4 and libadwaita"
+
+[[bin]]
+name = "coevon-desktop"
+path = "src/main.rs"
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.8", features = ["v1_5"] }
+gtk = { package = "gtk4", version = "0.10", features = ["v4_14"] }
+coevon-view = { path = "../core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+async-channel = "2"
+futures-channel = "0.3"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+# The other crates build without GTK, so this one stays out of their workspace.
+[workspace]

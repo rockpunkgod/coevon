@@ -1,7 +1,6 @@
-//! Execute a user-confirmed test as argv inside the same verified Windows MXC
+//! Execute a user-confirmed test as argv inside the same verified sandbox
 //! workspace policy. The host owns the output file and enforces the deadline.
-use super::*;
-use process_wrap::std::{CommandWrap, KillOnDrop};
+use super::{contained::Contained, *};
 use std::{
     fs::File,
     io::{Read, Write},
@@ -23,34 +22,42 @@ pub fn run_isolated_test(
     if !program.is_absolute() || !program.is_file() {
         return Err("Test executable must be an existing absolute path".into());
     }
-    #[cfg(windows)]
     super::confinement::verify_mode(Access::WorkspaceWrite, &env::temp_dir(), cancel)?;
     let mut command = guarded_command(Provider::Codex, cancel)?;
     command
         .current_dir(worktree)
-        .args([
-            "sandbox",
-            "-c",
-            CODEX_MXC,
-            "-c",
-            r#"sandbox_mode="workspace-write""#,
-        ])
+        .arg("sandbox")
+        .args(CODEX_SANDBOX)
+        .args(["-c", r#"sandbox_mode="workspace-write""#])
         .args(CODEX_WRITE_SCOPE)
-        .args(["-c", "sandbox_workspace_write.network_access=false", "--"])
+        .args(["-c", "sandbox_workspace_write.network_access=false"]);
+    // Compilers and test frameworks need a temporary folder. The shared one stays out of reach, so the test gets its own,
+    // which is gone afterwards.
+    #[cfg(not(windows))]
+    let _temporary = {
+        let folder = tempfile::Builder::new()
+            .prefix("coevon-test-")
+            .tempdir()
+            .map_err(|e| e.to_string())?;
+        let path = dunce::canonicalize(folder.path()).map_err(|e| e.to_string())?;
+        command
+            .arg("-c")
+            .arg(format!(
+                "sandbox_workspace_write.writable_roots={}",
+                json!([path])
+            ))
+            .env("TMPDIR", &path);
+        folder
+    };
+    command
+        .arg("--")
         .arg(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut wrapper = CommandWrap::from(command);
-    #[cfg(windows)]
-    wrapper
-        .wrap(process_wrap::std::CreationFlags(0x08000000))
-        .wrap(process_wrap::std::JobObject);
-    wrapper.wrap(KillOnDrop);
-    let mut child = wrapper
-        .spawn()
-        .map_err(|e| format!("Cannot launch sandboxed test: {e}"))?;
+    let mut child =
+        Contained::spawn(command).map_err(|e| format!("Cannot launch sandboxed test: {e}"))?;
     let (tx, rx) = mpsc::sync_channel(16);
     fn copy(mut pipe: impl Read, tx: mpsc::SyncSender<Result<Vec<u8>, String>>) {
         let mut buf = [0u8; 8192];
@@ -69,8 +76,8 @@ pub fn run_isolated_test(
             }
         }
     }
-    let stdout = child.stdout().take().ok_or("Missing stdout")?;
-    let stderr = child.stderr().take().ok_or("Missing stderr")?;
+    let stdout = child.stdout().ok_or("Missing stdout")?;
+    let stderr = child.stderr().ok_or("Missing stderr")?;
     let out_tx = tx.clone();
     thread::spawn(move || copy(stdout, out_tx));
     thread::spawn(move || copy(stderr, tx));
@@ -98,7 +105,7 @@ pub fn run_isolated_test(
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => {
-                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                if let Some(status) = child.all_ended().map_err(|e| e.to_string())? {
                     log.sync_all().map_err(|e| e.to_string())?;
                     return Ok(status);
                 }
@@ -107,8 +114,9 @@ pub fn run_isolated_test(
         }
     })();
     if outcome.is_err() {
-        let _ = child.start_kill();
-        let _ = child.wait();
+        child
+            .stop()
+            .map_err(|e| format!("Cannot stop the test: {e}"))?;
     }
     outcome
 }

@@ -1,0 +1,8 @@
+# A reply on its way.
+# scene: chat-live
+press cmd+2
+click 发起支付
+wait 800
+click @pane-chat
+wait 1500
+shot 01-live
