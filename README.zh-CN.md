@@ -92,6 +92,8 @@ macOS（AppKit）和 Linux（GTK 3）可参考[原生功能地图预览](packagi
 | **[打开 Linux `net/ipv4` 交互地图](https://rockpunkgod.github.io/coevon/linux-ipv4/)** | **12 段 · 80 步**，从 `tcp_v4_rcv` 出发还原 `tcp_ipv4.c` / `tcp_input.c` 主路执行线与上下游影响面 | [<img src="docs/demo/linux/ipv4-full.png" alt="Linux net/ipv4 架构全图" width="320"/>](https://rockpunkgod.github.io/coevon/linux-ipv4/) |
 | **[打开 Linux `iio-rescale` 模块图](https://rockpunkgod.github.io/coevon/linux-iio/)** | 对应下方 Linux 上游补丁涉及的 `drivers/iio/afe/iio-rescale.c` 模块调用链路 | [<img src="docs/demo/linux/iio.png" alt="Linux IIO Rescale 模块图" width="320"/>](https://rockpunkgod.github.io/coevon/linux-iio/) |
 
+> **已合入 `netdev/net.git`（公开记录 Coevon 贡献）：** `[PATCH net v2] docs: networking: ethtool: Fix the C33 PSE substate list`（由 Coevon 索引 `include/uapi/linux/ethtool.h` 中的枚举并对照文档发现遗漏）经 Köry Maincent `Reviewed-by` 后，已由网络子系统维护者 Jakub Kicinski 接收并合入 `netdev/net.git`（提交 **[`5a448d46a7cc`](https://git.kernel.org/netdev/net/c/5a448d46a7cc)**，*尚未进入 Linus 主线或正式内核版本*）。
+>
 > **顺手揪出真实 Linux 内核 Bug 并提上游补丁**：通过 Coevon 从 `iio-rescale` 架构图一键下钻 `rescale_read_raw()` → `rescale_process_offset()`，发现负定点缩放符号 Bug（`-1.5` 编码为 `(-1, 500000)` 被误算成除以 `-0.5`，offset `-3` 静默变成 `-11`）。锁定精确文件范围交给 Codex 协作完成修复与单测后，已向 `linux-iio` 提交 **`[PATCH v4 1/2]` & `[PATCH v4 2/2]`**（QEMU `x86_64` / `i386` 下 **62/62 KUnit 全部通过**）—— [查看 `lore.kernel.org` v4 上游讨论串](https://lore.kernel.org/all/20261213041557.180-1-carsonwhite060@gmail.com/) · [完整英文复盘](https://dev.to/carson_white_52bb94614a48/how-a-zero-llm-c-architecture-map-helped-trace-a-linux-kernel-bug-iio-rescale-coevon-v11-5cg)。
 
 ---
