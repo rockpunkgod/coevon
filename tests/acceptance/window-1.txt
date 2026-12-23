@@ -47,7 +47,7 @@ click @tasks-review-what-will-be
 see @tasks-confirm-commit-fast-forward
 check signed
 
-# Closing the window while an agent works asks first, then stops it.
+# The background service is killed while an agent works. Connected again, the unfinished run is settled before anything else.
 click Count what is left
 check tidy
 click @tasks-start-new-round
@@ -55,4 +55,21 @@ fill @tasks-why-start-new-round | Once more
 click @tasks-new-round
 click Start Codex
 check runs-again
+check killed
+click @strip-reconnect
+click Count what is left
+see @tasks-check-unfinished-runs
+gone Start Codex
+gone @tasks-start-new-round
+click @tasks-check-unfinished-runs
+see @tasks-start-new-round
+check kept
+
+# Closing the window while an agent works asks first, then stops it.
+check tidy-again
+click @tasks-start-new-round
+fill @tasks-why-start-new-round | And once more
+click @tasks-new-round
+click Start Codex
+check runs-once-more
 close @hostui-stop-close

@@ -167,17 +167,20 @@ jobs:
         run: python packaging/unix/fetch_cbm.py --label ${{ matrix.label }} --dest "$RUNNER_TEMP/cbm"
 
       - name: Clippy
-        run: cargo clippy --locked -p archmap-core -p archmap-infra -p archmap-runtime -p archmap-cli --all-targets -- -D warnings
+        run: cargo clippy --locked -p archmap-core -p archmap-infra -p archmap-runtime -p archmap-cli -p archmap-host --all-targets -- -D warnings
 
       - name: Run Rust test suite with the code reader
         env:
           COEVON_CBM: ${{ runner.temp }}/cbm/codebase-memory-mcp
           COEVON_REQUIRE_CBM: "1"
         run: |
-          cargo test --locked -p archmap-core -p archmap-infra -p archmap-cli
+          cargo test --locked -p archmap-core -p archmap-infra -p archmap-cli -p archmap-host
           # A parallel test's fork can briefly inherit a worktree lock until exec.
           # Isolate runtime fixtures while keeping each scenario's concurrent writers.
           cargo test --locked -p archmap-runtime -- --test-threads=1
+
+      - name: The feature map through the CLI and the read-only MCP server
+        run: python tests/feature_map_smoke.py --cli "$PWD/target/debug/coevon"
 
       - name: Test what the Mac's and Linux's windows share
         run: cargo test --locked --manifest-path desktop/core/Cargo.toml
