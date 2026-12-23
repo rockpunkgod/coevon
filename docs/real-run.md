@@ -67,7 +67,7 @@ coevon init --agents --client claude --allow file:shop/price.py --commits
 git add . && git commit -m "Connect Coevon"
 ```
 
-For Codex, write `--client codex` in both lines. Some progress lines appear in Chinese for now, and each command ends with a line of JSON.
+For Codex, write `--client codex` in both lines. Each command ends with a line of JSON; that is normal.
 
 ### 4. Give the AI the task
 
@@ -114,7 +114,8 @@ Make a fresh practice project (delete `~/coevon-real-run`, then step 2 above), a
 3. Choose **Try it**, then **Create trial copy**. If the app asks you to **Enable trials**, do that first.
 4. Open the task and choose **Start Codex**.
 5. Review the result: **Start independent review** if Claude Code is signed in as well, or **Review manually**.
-6. Choose **Review what will be merged** and confirm the merge.
+6. Optional, and very useful: before you accept, choose **Send back and start a new round…** in the task, and write `Also add a docstring to with_discount`. Start Codex again and see whether it does what you wrote.
+7. Choose **Review what will be merged** and confirm the merge.
 
 Tell us the last step that worked. Coevon checks the sandbox on your computer before it starts anything, and on some systems, such as Ubuntu 24.04, that check can fail. The message it shows is exactly what we need. Labels in the app may differ a little from the ones here; say so if you had to search.
 
