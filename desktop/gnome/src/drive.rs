@@ -3,7 +3,8 @@
 //!
 //! One step a line. A name is what a control says, `@key` for the words of that key in the language shown. `click NAME`,
 //! `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used), `said WORDS | OTHER WORDS` (a message
-//! that has come up, with any of these), `wait MS`, `names`, `close`, `close ANSWER` (when it asks first), and `check NAME`,
+//! that has come up, with any of these), `pick NAME` (from a menu of the window), `folder PATH` (in the system's own window for
+//! choosing one; without a path it is cancelled), `wait MS`, `names`, `close`, `close ANSWER` (when it asks first), and `check NAME`,
 //! which waits until whoever started the window has looked at the files and answers with a file of that name.
 
 use crate::app::app;
@@ -95,6 +96,23 @@ async fn step(what: &str, rest: &str, out: &Path) -> bool {
             }
             wait(300).await;
         }
+        "pick" => {
+            for m in menus(app().window.upcast_ref()) {
+                m.popup();
+                wait(400).await;
+                if let Some(b) = find(&name, &|w| button(w).is_some_and(|b| b.is_sensitive()))
+                    .and_then(|w| button(&w))
+                {
+                    b.activate();
+                    wait(400).await;
+                    return true;
+                }
+                m.popdown();
+                wait(300).await;
+            }
+            return false;
+        }
+        "folder" => return folder(rest).await,
         "see" => return soon(&name, |_| true).await.is_some(),
         "said" => {
             for _ in 0..480 {
@@ -152,6 +170,57 @@ async fn step(what: &str, rest: &str, out: &Path) -> bool {
         _ => return false,
     }
     true
+}
+
+fn menus(w: &gtk::Widget) -> Vec<gtk::MenuButton> {
+    let mut all: Vec<gtk::MenuButton> = w.downcast_ref().cloned().into_iter().collect();
+    let mut child = w.first_child().filter(|_| w.is_mapped());
+    while let Some(c) = child {
+        all.extend(menus(&c));
+        child = c.next_sibling();
+    }
+    all
+}
+/// Answers the window in which GTK lets a person choose a folder.
+#[allow(deprecated)]
+async fn folder(path: &str) -> bool {
+    let shown = || {
+        gtk::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::FileChooserDialog>().ok())
+            .find(|d| d.is_visible())
+    };
+    for _ in 0..120 {
+        if let Some(d) = shown() {
+            wait(600).await;
+            if path.is_empty() {
+                d.response(gtk::ResponseType::Cancel);
+            } else {
+                if d.set_file(&gtk::gio::File::for_path(path)).is_err() {
+                    return false;
+                }
+                // It reads the folder around it before that can be chosen.
+                for _ in 0..40 {
+                    wait(250).await;
+                    if d.file()
+                        .and_then(|f| f.path())
+                        .is_some_and(|p| p == Path::new(path))
+                    {
+                        break;
+                    }
+                }
+                d.response(gtk::ResponseType::Accept);
+            }
+            wait(400).await;
+            return shown().is_none();
+        }
+        wait(250).await;
+    }
+    println!("     no window for choosing a folder came up");
+    for w in gtk::Window::list_toplevels() {
+        println!("     {}", w.type_().name());
+    }
+    false
 }
 
 /// The control that a click on these words would use.
@@ -216,6 +285,9 @@ fn gather(w: &gtk::Widget, all: &mut Vec<Named>) {
             add(&l.text(), &field);
         }
     } else if let Some(e) = w.downcast_ref::<gtk::Entry>() {
+        add(&e.placeholder_text().unwrap_or_default(), w);
+        add(&e.text(), w);
+    } else if let Some(e) = w.downcast_ref::<gtk::SearchEntry>() {
         add(&e.placeholder_text().unwrap_or_default(), w);
         add(&e.text(), w);
     } else if let Some(t) = w.downcast_ref::<gtk::TextView>() {

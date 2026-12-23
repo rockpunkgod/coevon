@@ -114,6 +114,7 @@ impl GuidePage {
         let goal = kit::Area::new("", " ", 80, 156);
         goal.on_change(move |_| own(GuidePage::show_actions)());
         let (goal_label, note) = (kit::hint(""), kit::hint(""));
+        goal_label.set_mnemonic_widget(Some(&goal.view));
         let summary = Keyed::new(12);
         let side = kit::card(
             &col![14; &summary.root, col![4; &goal_label, &goal], wrap![&try_it, &undo], &note, &explain],

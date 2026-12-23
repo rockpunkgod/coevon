@@ -6,7 +6,7 @@
 // `click NAME`, `twice NAME`, `menu NAME`, `pick NAME` (from the menu bar), `at X Y`, `press cmd+shift+1`, `type WORDS`,
 // `fill NAME | WORDS`, `see NAME`, `gone NAME`, `off NAME` (there, but it can't be used),
 // `said WORDS | OTHER WORDS` (a message that has come up, with any of these), `wait MS`, `size W H`, `dark`, `light`,
-// `shot NAME`, `names`, `close`, `close ANSWER` (when it asks first), and `check NAME`, which waits until whoever started the window has looked at the files and
+// `folder PATH` (in the system's own window for choosing one; without a path it is cancelled), `shot NAME`, `names`, `close`, `close ANSWER` (when it asks first), and `check NAME`, which waits until whoever started the window has looked at the files and
 // answers with a file of that name. `tests/acceptance` has lists that the window for Linux reads as well.
 //
 // With ARCHMAP_DRIVE_STRICT it waits as long as an agent's run may take, and ends at the first step that fails.
@@ -68,6 +68,7 @@ import CoevonCore
         case "pick":
             guard let m = NSApplication.shared.mainMenu, pick(m, words) else { return false }
             await wait(700)
+        case "folder": return await choose(rest)
         case "see": return await findSoon(words) != nil
         case "gone":
             for _ in 0..<max(patience, 240) {
@@ -130,6 +131,29 @@ import CoevonCore
         return true
     }
 
+    /// Answers the window in which macOS lets a person choose a folder.
+    private static func choose(_ path: String) async -> Bool {
+        for _ in 0..<120 {
+            guard let d = NSApplication.shared.windows.compactMap({ $0 as? NSOpenPanel }).first(where: \.isVisible) else {
+                await wait(250)
+                continue
+            }
+            await wait(1000)
+            if path.isEmpty {
+                d.cancel(nil)
+            } else {
+                d.directoryURL = URL(fileURLWithPath: path, isDirectory: true)
+                // It reads the folder before that can be chosen.
+                await wait(2000)
+                print("     chooses", d.url?.path ?? "nothing")
+                d.ok(nil)
+            }
+            for _ in 0..<40 where d.isVisible { await wait(250) }
+            return !d.isVisible
+        }
+        print("     no window for choosing a folder came up")
+        return false
+    }
     /// Does what the item of that name in the menu bar does, unless it is greyed out.
     private static func pick(_ m: NSMenu, _ words: String) -> Bool {
         m.delegate?.menuNeedsUpdate?(m)

@@ -48,7 +48,7 @@ python -m unittest discover -s tests -p "test_*.py" -v
 
 ## 最欢迎的贡献方向
 
-**从这里开始，不用会写 Rust 或 Swift：**还没有人在 macOS 或 Linux 上用登录过的 AI 账号跑完一个真实任务。[跑一次，告诉我们结果](docs/real-run.zh-CN.md)。
+**从这里开始，不用会写 Rust 或 Swift：**还没有人在 macOS 或 Linux 上用登录过的 AI 账号跑完一个真实任务。[跑一次，告诉我们结果](docs/real-run.zh-CN.md)。还缺哪些系统，见 [issue 10](https://github.com/rockpunkgod/coevon/issues/10)。
 
 1. **新增项目配置导入器**：扩展 `coevon first-map` 对更多生态的自动识别（如 Kubernetes/Helm、Gradle、ESP-IDF、Bazel、Xcode 等）。
 2. **界面多语言翻译（`assets/i18n/*.ftl`）**：Coevon 使用 Mozilla Fluent（引擎和三个窗口共用同一份 `.ftl`），欢迎完善 `en.ftl`、`zh-CN.ftl`、`es.ftl`、`fr.ftl`、`ru.ftl`、`ar.ftl`。

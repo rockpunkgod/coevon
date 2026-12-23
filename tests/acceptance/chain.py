@@ -470,6 +470,7 @@ class Window(Chain):
         h.close()
         expect(checkout(self.repo) == self.base, "nothing changed yet")
 
+        self.features()
         self.drive("window-1", "todo")
         size = (self.other / "heartbeat.txt").stat().st_size
         time.sleep(1.5)
@@ -484,11 +485,49 @@ class Window(Chain):
         note("window: another project with the same steps shows none of these tasks")
         expect(not self.model.problems, "the script", self.model.problems)
 
+    def features(self):
+        """The two things that need no agent: finding a feature among others, and the first map of a folder that has none."""
+        self.many, self.bare, self.broken = self.root / "many features", self.root / "no map yet", self.root / "broken checkout"
+        shutil.copytree(HERE / "tests/fixtures/shop", self.many)
+        for name in ["src/order.py", "src/stock.py", "tests/check_order.py"]:
+            (self.bare / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(self.repo / name, self.bare / name)
+        for repo in (self.many, self.bare):
+            git(repo, "init", "-qb", "main")
+            git(repo, "add", ".")
+            git(repo, "-c", "user.name=Shop keeper", "-c", "user.email=shop@example.invalid", "commit", "-qm", "A shop")
+        self.broken.mkdir()
+        (self.broken / ".git").write_text("gitdir: nowhere\n")
+        self.others = {repo: checkout(repo) for repo in (self.many, self.bare)}
+        self.jobs = self.count()
+        self.drive("window-5", "guide", self.many)
+        note("window: a feature is found by its file; what may be changed and the goal stay as they were, and nothing hidden is offered")
+        self.drive("window-6", "guide", self.many)
+        note("window: a folder without a map is chosen, given up, refused when it is broken, and drawn; the folder itself is not touched")
+
+    def see_untouched(self):
+        expect({repo: checkout(repo) for repo in self.others} == self.others and self.count() == self.jobs, "looking and choosing changes nothing")
+        expect([p.name for p in self.broken.iterdir()] == [".git"] and not (self.bare / "docs").exists(), "no map is put into the person's folder")
+
+    def see_given_up(self):
+        self.see_untouched()
+        expect(not self.drafts(), "no map is made")
+
+    see_refused = see_given_up
+
+    def see_drawn(self):
+        self.see_untouched()
+        draft, = self.drafts()
+        expect("src/stock.py" in draft.read_text(encoding="utf-8"), "the map is drawn from the code and kept with the program's own data", draft)
+
+    def drafts(self):
+        return list((self.root / "state/maps").glob("*/arch-map.json"))
+
     def drive(self, name, view, repo=None):
         repo = repo or self.repo
         out = self.root / name
         out.mkdir()
-        steps = (Path(__file__).parent / f"{name}.txt").read_text(encoding="utf-8").replace("{python}", sys.executable)
+        steps = (Path(__file__).parent / f"{name}.txt").read_text(encoding="utf-8").replace("{python}", sys.executable).replace("{root}", str(self.root))
         (out / "steps.txt").write_text(steps, encoding="utf-8")
         state = self.root / "state/window"
         state.mkdir(parents=True, exist_ok=True)

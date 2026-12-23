@@ -1,0 +1,34 @@
+# Finding a feature by its file does not move what may be changed to another one, nor lose the goal.
+click @main-search
+fill @guide-search | orders.py
+see 创建订单
+gone 发起支付
+click @guide-red
+see @guide-green
+fill @guide-goal | Free delivery from 50
+fill @guide-search | refunds.py
+see 申请退款
+gone 创建订单
+see @guide-red
+gone @guide-green
+see Free delivery from 50
+
+# Nothing found offers nothing.
+fill @guide-search | absent-filter-81c2
+gone 申请退款
+gone @guide-red
+gone @guide-green
+
+# All of them again: the first is still the only one that may be changed.
+click @guide-filter-all
+see 创建订单
+see 发起支付
+see @guide-green
+see @guide-red
+see Free delivery from 50
+click @guide-filter-selected
+see 创建订单
+gone 发起支付
+gone @guide-red
+check untouched
+close
