@@ -1,0 +1,23 @@
+# The conversation: an answer, a plan and what is under it, what goes along, and who answers.
+# scene: chat
+press cmd+2
+click 发起支付
+wait 800
+click @pane-chat
+wait 1500
+shot 01-plan
+click @chat-technical-breakdown
+wait 700
+shot 02-breakdown
+click @chat-message-draft
+type 重试之间隔一秒
+wait 700
+shot 03-draft
+click @chat-add-project-file-or
+wait 700
+shot 04-files
+press esc
+click gpt-5.5
+wait 900
+shot 05-model
+press esc
