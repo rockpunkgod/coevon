@@ -1,0 +1,5 @@
+# Another project with the same steps: its list of tasks is its own.
+see @tasks-no-tasks-yet
+gone Work out the total
+gone Count what is left
+close

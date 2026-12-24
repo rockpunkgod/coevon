@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -122,7 +123,7 @@ class Host:
 class Chain:
     def __init__(self, root, host):
         self.root, self.program = root, host
-        self.repo, self.tasks = root / "shop", root / "tasks"
+        self.repo, self.tasks, self.elsewhere = root / "shop", root / "tasks", root / "shop two"
         self.outside = root / "outside.txt"
         self.release = threading.Event()
         self.model = Model(self.script)
@@ -149,6 +150,7 @@ class Chain:
             git(self.repo, "config", key, value)
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-qm", "The shop")
+        git(self.root, "clone", "-q", str(self.repo), str(self.elsewhere))
 
     # What "the model" does --------------------------------------------------------------------------------------------
 
@@ -321,6 +323,44 @@ class Chain:
         expect(not self.delivered() and h.task["next"] == "rework", "a stopped run delivers nothing", h.task["next"])
         note("two worktrees at once: one tested while the other's agent ran; Stop ended that agent and its command")
 
+        # The service dies while an agent works. What it left unfinished is settled before anything else.
+        beat.unlink()
+        h.ask("runTask", seen={"task": second, "attempt": 1}, run={"action": "retry", "reason": "  "})
+        h.idle("a round without a reason")
+        expect(h.task["attempt"] == 1 and h.task["next"] == "rework", "a new round needs a reason", h.task["attempt"])
+        h.run(action="retry", reason="Once more")
+        h.idle("another round", lambda: h.task["attempt"] == 2)
+        self.implement()
+        h.until("the agent's command runs again", beat.exists, 90)
+        beside = checkout(work)
+        h.child.kill()
+        h.child.wait(30)
+        self.open()
+        h = self.host
+        h.ok("openTask", id=second)
+        h.idle("the unfinished run is found", lambda: h.task["next"] == "recover")
+        for run in ({"action": "implement", "stage": self.stage(), "expected": "start"}, {"action": "retry", "reason": "Go on"}):
+            h.ask("runTask", seen={"task": second, "attempt": 2}, run=run)
+            h.idle("nothing goes on before that")
+            expect(h.task["attempt"] == 2 and h.task["next"] == "recover", "an unfinished run comes first", run, h.task["next"])
+        h.run(action="recover")
+        h.idle("settled", lambda: h.task["next"] == "rework", 60)
+        size = beat.stat().st_size
+        time.sleep(1.5)
+        expect(beat.stat().st_size == size, "a settled run left nothing behind that still writes")
+        expect(checkout(work) == beside and checkout(self.repo) == base, "everything else is as it was")
+        note("the service killed under a working agent: the run is found, nothing goes on before it is settled, nothing is left behind")
+
+        # Another project with the same steps has none of these tasks.
+        h.ok("openProject", map=str(self.elsewhere / "docs/arch-map.json"), repo=str(self.elsewhere))
+        h.until("the other project's tasks", lambda: (h.state.get("tasks") or {}).get("cards") == [], 30)
+        h.ask("openTask", id=first)
+        h.idle("a task of another project")
+        expect(not h.task, "another project's task does not open", h.task)
+        h.ok("openProject", map=str(self.map), repo=str(self.repo))
+        h.until("its own tasks again", lambda: {t["id"] for t in self.cards()} == {first, second}, 30)
+        note("another project with the same steps shows none of these tasks and opens none")
+
         # The first round fails its test and the reviewer sends it back.
         h.ok("openTask", id=first)
         h.run(action="review", stage=self.stage(), expected="review")
@@ -430,33 +470,86 @@ class Window(Chain):
         h.close()
         expect(checkout(self.repo) == self.base, "nothing changed yet")
 
+        self.features()
         self.drive("window-1", "todo")
         size = (self.other / "heartbeat.txt").stat().st_size
         time.sleep(1.5)
         expect((self.other / "heartbeat.txt").stat().st_size == size, "closing the window stops the agent and its command")
-        note("window: sheet, dispatch, two worktrees, Stop, tests, independent review, a second round, sign-off, closing while an agent works")
+        note("window: sheet, dispatch, two worktrees, Stop, tests, independent review, a second round, sign-off; the service killed and the window closed while an agent works")
         self.drive("window-2", "tasks")
         note("window: a stopped task goes on, a person reviews it; changed after that, it is not signed off")
         self.beside = checkout(self.other)
         self.drive("window-3", "tasks")
         note("window: opened again, merge form cancelled and made again, merge, undo")
+        self.drive("window-4", "tasks", self.elsewhere)
+        note("window: another project with the same steps shows none of these tasks")
         expect(not self.model.problems, "the script", self.model.problems)
 
-    def drive(self, name, view):
+    def features(self):
+        """The two things that need no agent: finding a feature among others, and the first map of a folder that has none."""
+        self.many, self.bare, self.broken = self.root / "many features", self.root / "no map yet", self.root / "broken checkout"
+        shutil.copytree(HERE / "tests/fixtures/shop", self.many)
+        for name in ["src/order.py", "src/stock.py", "tests/check_order.py"]:
+            (self.bare / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(self.repo / name, self.bare / name)
+        for repo in (self.many, self.bare):
+            git(repo, "init", "-qb", "main")
+            git(repo, "add", ".")
+            git(repo, "-c", "user.name=Shop keeper", "-c", "user.email=shop@example.invalid", "commit", "-qm", "A shop")
+        self.broken.mkdir()
+        (self.broken / ".git").write_text("gitdir: nowhere\n")
+        self.others = {repo: checkout(repo) for repo in (self.many, self.bare)}
+        self.jobs = self.count()
+        self.drive("window-5", "guide", self.many)
+        note("window: a feature is found by its file; what may be changed and the goal stay as they were, and nothing hidden is offered")
+        # On a slow computer the map is read again while it is still being opened.
+        slow = self.root / "slow reader"
+        slow.write_text(f"#!/bin/sh\nsleep 1.5\nexec '{self.program.with_name('coevon')}' \"$@\"\n")
+        slow.chmod(0o755)
+        self.drive("window-6", "guide", self.many, reader=slow)
+        note("window: a folder without a map is chosen, given up, refused when it is broken, and drawn; the folder itself is not touched")
+
+    def see_untouched(self):
+        expect({repo: checkout(repo) for repo in self.others} == self.others and self.count() == self.jobs, "looking and choosing changes nothing")
+        expect([p.name for p in self.broken.iterdir()] == [".git"] and not (self.bare / "docs").exists(), "no map is put into the person's folder")
+
+    def see_given_up(self):
+        self.see_untouched()
+        expect(not self.drafts(), "no map is made")
+
+    see_refused = see_given_up
+
+    def see_drawn(self):
+        self.see_untouched()
+        draft, = self.drafts()
+        expect("src/stock.py" in draft.read_text(encoding="utf-8"), "the map is drawn from the code and kept with the program's own data", draft)
+
+    def drafts(self):
+        return list((self.root / "state/maps").glob("*/arch-map.json"))
+
+    def drive(self, name, view, repo=None, reader=None):
+        repo = repo or self.repo
         out = self.root / name
         out.mkdir()
-        steps = (Path(__file__).parent / f"{name}.txt").read_text(encoding="utf-8").replace("{python}", sys.executable)
+        steps = (Path(__file__).parent / f"{name}.txt").read_text(encoding="utf-8").replace("{python}", sys.executable).replace("{root}", str(self.root))
         (out / "steps.txt").write_text(steps, encoding="utf-8")
         state = self.root / "state/window"
         state.mkdir(parents=True, exist_ok=True)
         if not (state / "window.json").exists():
             (state / "window.json").write_text(json.dumps({"language": "en"}))
-        env = {**self.env, "ARCHMAP_HOST": str(self.program), "ARCHMAP_CLI": str(self.program.with_name("coevon")), "ARCHMAP_TIPS": "0",
+        env = {**self.env, "ARCHMAP_HOST": str(self.program), "ARCHMAP_CLI": str(reader or self.program.with_name("coevon")), "ARCHMAP_TIPS": "0",
                "ARCHMAP_WORDS": str(HERE / "assets/i18n"), "ARCHMAP_SAMPLE": str(HERE / "desktop/core/sample"),
                "ARCHMAP_DRIVE": str(out / "steps.txt"), "ARCHMAP_DRIVE_OUT": str(out), "ARCHMAP_DRIVE_STRICT": "1"}
-        child = subprocess.Popen([str(self.window), "--map", str(self.map), "--repo", str(self.repo), "--view", view],
+        child = self.child = subprocess.Popen([str(self.window), "--map", str(repo / "docs/arch-map.json"), "--repo", str(repo), "--view", view],
                                  env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-        guard = threading.Timer(600, child.kill)
+
+        def give_up():
+            if sys.platform == "darwin":  # where a window that no longer answers is stuck
+                stuck = subprocess.run(["sample", str(child.pid), "2", "-mayDie"], capture_output=True, text=True).stdout
+                print("\n".join(line[:220] for line in stuck.splitlines()[:110]), flush=True)
+            child.kill()
+
+        guard = threading.Timer(480, give_up)
         guard.start()
         try:
             said = []
@@ -500,7 +593,20 @@ class Window(Chain):
             expect(time.time() < end, "the second agent's command runs")
             time.sleep(0.2)
 
-    see_runs_again = see_other_runs
+    see_runs_again = see_runs_once_more = see_other_runs
+
+    def see_killed(self):
+        host = subprocess.run(["pgrep", "-P", str(self.child.pid), "-f", self.program.name], capture_output=True, text=True).stdout.split()
+        expect(len(host) == 1, "the window has one service", host)
+        self.before = checkout(self.work())
+        os.kill(int(host[0]), signal.SIGKILL)
+
+    def see_kept(self):
+        beat = self.other / "heartbeat.txt"
+        size = beat.stat().st_size
+        time.sleep(1.5)
+        expect(size and beat.stat().st_size == size, "a settled run left nothing behind that still writes")
+        expect(checkout(self.work()) == self.before and checkout(self.repo) == self.base, "everything else is as it was")
 
     def see_other_stopped(self):
         beat = self.other / "heartbeat.txt"
@@ -521,6 +627,8 @@ class Window(Chain):
 
     def see_tidy(self):
         (self.other / "heartbeat.txt").unlink()
+
+    see_tidy_again = see_tidy
 
     def see_quick(self):
         expect("max(have - sold, 0)" in (self.other / "src/stock.py").read_text(), "the stopped task went on")

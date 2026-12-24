@@ -379,6 +379,10 @@ impl App {
             }
         };
         both(load, host).await;
+        // The file changed meanwhile, so it is being read once more and that reading opens it.
+        while self.loading.get() && self.data().is_none() && self.map().as_deref() == Some(&p) {
+            glib::timeout_future(Duration::from_millis(50)).await;
+        }
         if self.view.get() == "tasks" && self.map().as_deref() == Some(&p) && self.data().is_some()
         {
             self.pages().tasks.opened();

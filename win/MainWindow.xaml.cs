@@ -333,6 +333,8 @@ public sealed partial class MainWindow : Window, IShell
         else if (Host.Connected) await OpenInHost(p);
         else await Connect();
         await load;
+        // The file changed meanwhile, so it is being read once more and that reading opens it.
+        while (Loading.IsActive && Data == null && mapPath == p) await Task.Delay(50);
         // A restored view may have appeared before either half of the project was ready.
         if (view == "tasks" && mapPath == p && Data != null) await tasks.OpenedAsync();
     }

@@ -58,6 +58,8 @@ impl Shop {
         // A person's own settings must not reach the test, such as hooks kept in one place for every project.
         shop.git(&["config", "core.hooksPath", ".git/hooks"]);
         shop.git(&["config", "core.autocrlf", "false"]);
+        // Git's upkeep after a commit runs on beside the test and can clear away a worktree that is only half made.
+        shop.git(&["config", "maintenance.auto", "false"]);
         shop.git(&["config", "user.name", "t"]);
         shop.git(&["config", "user.email", "t@example.invalid"]);
         shop

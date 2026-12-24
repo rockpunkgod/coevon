@@ -61,8 +61,6 @@ desktop/
   mac               # The macOS window: AppKit, Swift
   gnome             # The Linux window: GTK 4 + libadwaita, Rust
   core              # Map model, layout and drawing of the Linux window, and the test that compares all three
-  (desktop/macos, desktop/linux and desktop/beginner-linux are the earlier previews. They stay until
-   the new windows pass the same full-workflow acceptance.)
 assets/i18n/        # Shared Mozilla Fluent (.ftl) translation bundles (6 UN languages)
 docs/               # Architecture map (docs/arch-map.json), specs, and interactive demo
 packaging/          # Release builders, install scripts and their checks, for each system
@@ -73,7 +71,7 @@ tests/              # Contract and smoke tests
 
 ## High-Impact Ways to Contribute
 
-**Start here, no Rust or Swift needed:** nobody has yet run a real task on macOS or Linux with a signed-in AI account. [Run one and tell us how it went](docs/real-run.md).
+**Start here, no Rust or Swift needed:** nobody has yet run a real task on macOS or Linux with a signed-in AI account. [Run one and tell us how it went](docs/real-run.md). [Issue 10](https://github.com/rockpunkgod/coevon/issues/10) lists the systems still wanted.
 
 1. **New Project Config Importers**: Help `coevon first-map` auto-detect more ecosystems (e.g., Kubernetes/Helm, Terraform, Bazel, Xcode, Android Gradle, ESP-IDF).
 2. **UI Translations (`assets/i18n/*.ftl`)**: Coevon uses Mozilla Fluent bundles shared by the engine and all three windows. Improving `es.ftl`, `fr.ftl`, `ru.ftl`, `ar.ftl`, `en.ftl`, or `zh-CN.ftl` is a great first PR.

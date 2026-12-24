@@ -65,6 +65,12 @@ jobs:
         run: cargo build --locked -p archmap-cli -p archmap-host
       - name: Through the engine
         run: python tests/acceptance/chain.py --host target/debug/coevon-host${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: Fetch and verify the code reader, which draws the first map
+        if: runner.os != 'Windows'
+        run: |
+          case "$(uname -m)" in x86_64) cpu=x86_64 ;; *) cpu=arm64 ;; esac
+          python3 packaging/unix/fetch_cbm.py --label "$([ "$RUNNER_OS" = macOS ] && echo macos || echo linux)-$cpu" --dest "$RUNNER_TEMP/cbm"
+          echo "COEVON_CBM=$RUNNER_TEMP/cbm/codebase-memory-mcp" >> "$GITHUB_ENV"
       - name: Through the window for Linux
         if: runner.os == 'Linux'
         run: |

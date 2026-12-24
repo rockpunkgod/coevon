@@ -242,6 +242,8 @@ struct Picked {
             await openInHost(p)
         }
         await load.value
+        // The file changed meanwhile, so it is being read once more and that reading opens it.
+        while isLoading, data == nil, map == p { await wait(50) }
         if view == "tasks", map == p, data != nil { pages.tasks.opened() }
     }
     func isOpen(_ path: String) -> Bool { data != nil && map.map { samePath($0, path) } == true }
@@ -666,6 +668,9 @@ struct Picked {
         d.canChooseDirectories = true
         d.canChooseFiles = false
         d.canCreateDirectories = false
+        #if DEBUG
+        Drive.prepare(d)
+        #endif
         return await pick(d, title)
     }
     /// A file to read, or a new one to write; `kinds` are the endings it may have.
