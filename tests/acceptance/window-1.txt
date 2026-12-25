@@ -24,6 +24,8 @@ check other-stopped
 
 # The first round fails its test, and the reviewer sends it back.
 click Work out the total
+# What it changed is read after the task is opened, and moves the rows below it.
+see src/order.py
 click @tasks-required-tests
 fill @tasks-program | {python}
 fill @tasks-arguments | -B tests/check_order.py
