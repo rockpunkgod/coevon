@@ -4784,6 +4784,25 @@ finish-out = { $count ->
     [one] { $count } file is outside the allowed ones:
    *[other] { $count } files are outside the allowed ones:
 }
+viewer-blocked-connected = Blocked, and connected to the allowed files: the limit may be too tight
+viewer-blocked-other = Blocked, with no direct link to the allowed files: the tool may have drifted
+viewer-blocked-edit = Edit
+viewer-blocked-create = Create
+viewer-blocked-delete = Delete
+viewer-blocked-move = Move
+viewer-blocked-times = Attempts: { $count }
+viewer-blocked-via = Connected through { $name }
+viewer-blocked-note = The edit guard records which file a tool tried to change. The tool does not say why. Links come from the code and the map, so check the file before you allow it.
+viewer-report-no-change = No file was changed.
+blocked-title = Blocked edits
+blocked-files = Files: { $count }. Connected to the allowed ones: { $connected }
+blocked-allow = Allow this file
+blocked-allow-tip = Adds just this file, from the tool’s next edit on. It stays allowed until you choose the editable features again.
+blocked-allowed = { $file } can now be edited.
+blocked-clear = Clear records
+blocked-clear-tip = Forgets these blocked edits. The limit stays as it is.
+blocked-not-offered = This file can’t be allowed one by one: { $file }. Choose the editable features again instead.
+finish-blocked = Blocked edits, by file: { $count }. Connected to the allowed files: { $connected }
 
 ## 各系统自己的说法 · What each system calls things
 

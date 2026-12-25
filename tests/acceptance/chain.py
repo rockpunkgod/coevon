@@ -471,6 +471,7 @@ class Window(Chain):
         expect(checkout(self.repo) == self.base, "nothing changed yet")
 
         self.features()
+        self.refusals()
         self.drive("window-1", "todo")
         size = (self.other / "heartbeat.txt").stat().st_size
         time.sleep(1.5)
@@ -508,6 +509,49 @@ class Window(Chain):
         slow.chmod(0o755)
         self.drive("window-6", "guide", self.many, reader=slow)
         note("window: a folder without a map is chosen, given up, refused when it is broken, and drawn; the folder itself is not touched")
+
+    def refusals(self):
+        """What the edit guard refused a connected tool, seen and let in from the window."""
+        self.guarded = self.root / "guarded"
+        shutil.copytree(HERE / "tests/fixtures/shop", self.guarded)
+        # The page shows how far a refund is; nothing leads from the refunds to the orders.
+        (self.guarded / "web/refund_page.py").write_text("from src.refunds import status\n\n\ndef render(refund):\n    return f'<p>{status(refund)}</p>'\n",
+                                                         encoding="utf-8", newline="\n")
+        git(self.guarded, "init", "-qb", "main")
+        git(self.guarded, "add", ".")
+        git(self.guarded, "-c", "user.name=Shop keeper", "-c", "user.email=shop@example.invalid", "commit", "-qm", "A shop")
+        self.engine("init", "--agents", "--client", "claude", "--allow", "stage:C")
+        expect(self.may_edit("src/refunds.py"), "the chosen feature may be edited")
+        expect(not self.may_edit("web/refund_page.py") and not self.may_edit("src/orders.py"), "and nothing else")
+        self.drive("window-7", "changes", self.guarded)
+        note("window: refused edits are shown; the connected file is let in and the other one is not offered")
+
+    def engine(self, *args, event=None):
+        coevon = self.program.with_name("coevon" + self.program.suffix)
+        done = subprocess.run([str(coevon), "--repo", str(self.guarded), *args], env=self.env, capture_output=True, text=True,
+                              encoding="utf-8", input=event)
+        expect(event or done.returncode == 0, " ".join(args), done.stderr)
+        return done
+
+    def may_edit(self, file):
+        event = {"hook_event_name": "PreToolUse", "cwd": str(self.guarded), "tool_name": "Edit",
+                 "tool_input": {"file_path": str(self.guarded / file)}}
+        return self.engine("guard", event=json.dumps(event)).returncode == 0
+
+    def refused_files(self):
+        blocked = json.loads(self.engine("blocked").stdout)["blocked"] or {"connected": [], "other": []}
+        return [[row["file"] for row in blocked[kind]] for kind in ("connected", "other")]
+
+    def see_stopped(self):
+        expect(self.refused_files() == [["web/refund_page.py"], ["src/orders.py"]], "looking allows nothing")
+
+    def see_let_in(self):
+        expect(self.refused_files() == [[], ["src/orders.py"]], "one file is let in")
+        expect(self.may_edit("web/refund_page.py") and self.may_edit("src/refunds.py"), "the tool can change it from now on")
+
+    def see_cleared(self):
+        expect(self.refused_files() == [[], []], "the records are gone")
+        expect(self.may_edit("web/refund_page.py") and not self.may_edit("src/orders.py"), "and the limit is what it was")
 
     def see_untouched(self):
         expect({repo: checkout(repo) for repo in self.others} == self.others and self.count() == self.jobs, "looking and choosing changes nothing")

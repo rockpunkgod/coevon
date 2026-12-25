@@ -56,6 +56,8 @@ pub struct Request {
 /// The change, as it was before the test was run.
 pub struct Change {
     base: String,
+    /// When that commit was made, in seconds since 1970: edits refused before it are settled.
+    since: i64,
     lines: Ranges,
     /// Every changed file, relative to the repository: `new`, `deleted` or `changed`.
     files: BTreeMap<String, &'static str>,
@@ -141,6 +143,10 @@ impl Change {
                 Some(name) if !base.starts_with(name.as_str()) => name.clone(),
                 _ => base.chars().take(9).collect(),
             },
+            since: git::text(&ws.repo, &["show", "-s", "--format=%ct", &base])
+                .ok()
+                .and_then(|t| t.trim().parse().ok())
+                .unwrap_or_default(),
             lines,
             files,
             allowed,
@@ -154,6 +160,18 @@ impl Change {
 
     pub fn is_empty(&self) -> bool {
         self.files.is_empty()
+    }
+
+    /// The edits the guard refused since the commit compared with, with the files as the map names them.
+    pub fn blocked(&self, view: &crate::quick::View) -> Option<Value> {
+        let mut blocked = crate::blocked::found(view, self.since).ok()??;
+        let root = root_of(view.ws);
+        for key in ["connected", "other"] {
+            for row in blocked[key].as_array_mut().into_iter().flatten() {
+                row["file"] = in_map(&root, row["file"].as_str().unwrap_or_default()).into();
+            }
+        }
+        Some(blocked)
     }
 
     pub fn nothing(&self) -> String {
@@ -317,6 +335,7 @@ pub fn write(
         "files": files.into_iter().take(FILES).collect::<Vec<_>>(),
         "affected": affected, "read": index.is_some(), "scope": scope, "test": change.test,
         "routes": routes.into_iter().take(12).collect::<Vec<_>>(),
+        "blocked": change.blocked(view),
     });
     report["brief"] = told(&report, project, doc).into();
     Ok(report)
@@ -444,7 +463,7 @@ pub fn told(report: &Value, project: &str, doc: &MapDocument) -> String {
             ));
         }
     };
-    let rows = list(&report["files"])
+    let mut rows: Vec<String> = list(&report["files"])
         .iter()
         .map(|f| {
             let state = say(&format!("viewer-report-file-{}", text(&f["state"])), &[]);
@@ -464,6 +483,9 @@ pub fn told(report: &Value, project: &str, doc: &MapDocument) -> String {
             .join("  · ")
         })
         .collect();
+    if rows.is_empty() {
+        rows.push(say("viewer-report-no-change", &[]));
+    }
     section("viewer-report-what", rows);
     let out = list(&report["scope"]["out"]);
     let state = text(&report["scope"]["state"]);
@@ -481,6 +503,9 @@ pub fn told(report: &Value, project: &str, doc: &MapDocument) -> String {
         scope.insert(1, say("viewer-report-scope-setup", &[]));
     }
     section("viewer-report-scope", scope);
+    for (title, rows) in crate::blocked::told(&report["blocked"]) {
+        section(title, rows);
+    }
     section("viewer-report-test", vec![tested(&report["test"])]);
     let affected: Vec<_> = list(&report["affected"])
         .iter()

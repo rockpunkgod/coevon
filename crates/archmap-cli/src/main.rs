@@ -1,4 +1,5 @@
 mod across;
+mod blocked;
 mod browser;
 mod check;
 mod commits;
@@ -164,6 +165,8 @@ enum Command {
     Index,
     /// Check structured edits against explicitly selected files (0 allow, 2 deny).
     Guard(guard::Options),
+    /// List the edits the guard refused, as JSON: the files joined on the map to an allowed one, and the others
+    Blocked(blocked::Options),
     /// Refuse a commit that holds files outside the allowed ones. Run by the project's pre-commit hook.
     #[command(hide = true)]
     CommitCheck(commits::Options),
@@ -654,6 +657,7 @@ fn run(mut args: Parsed) -> Result<(), String> {
             | Command::Slice { .. }
             | Command::Index
             | Command::Guard(_)
+            | Command::Blocked(_)
             | Command::CommitCheck(_)
             | Command::Finish(_)
             | Command::Connect(_) => true,
@@ -769,19 +773,21 @@ fn run(mut args: Parsed) -> Result<(), String> {
         | Command::SetCriteria(_)
         | Command::BindTests(_)
         | Command::Decision(_) => unreachable!(),
-        Command::Connect(options) => {
+        command @ (Command::Connect(_) | Command::Blocked(_)) => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;
             archmap_infra::map_edit::check_scope(&full, Some(&ws.repo))?;
-            connect::run(
-                &quick::View {
-                    path: &full,
-                    bytes: &bytes,
-                    doc: &doc,
-                    ws: &ws,
-                    activity_root: None,
-                },
-                options,
-            )?
+            let view = quick::View {
+                path: &full,
+                bytes: &bytes,
+                doc: &doc,
+                ws: &ws,
+                activity_root: None,
+            };
+            match command {
+                Command::Connect(options) => connect::run(&view, options)?,
+                Command::Blocked(options) => blocked::run(&view, options)?,
+                _ => unreachable!(),
+            }
         }
         Command::Guide => {
             let ws = archmap_infra::Workspace::bind(&full, &doc, args.repo.as_deref())?;

@@ -19,6 +19,9 @@ pub struct Options {
     /// Check these paths instead of reading a PreToolUse event from stdin.
     #[arg(long)]
     file: Vec<PathBuf>,
+    /// Setup checking that the guard works: nobody's attempt.
+    #[arg(long, hide = true)]
+    probe: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -38,6 +41,9 @@ pub struct Selection {
     /// The files connecting Coevon wrote or found, with the digest of what was in them: not a change by an agent.
     #[serde(default)]
     pub setup: BTreeMap<String, String>,
+    /// Files the person let in one by one after they were refused (`coevon blocked --allow`). Also in `files`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub added: BTreeSet<String>,
 }
 
 /// What a file says, whatever its line ends: Git may store them differently from the checkout.
@@ -58,6 +64,35 @@ pub fn location(view: &View) -> Result<PathBuf, String> {
     guide::index::local_file(view.ws, view.path, view.activity_root, "selection.json")
 }
 
+/// The rules and the map itself are never opened to a tool, nor is anything outside the mapped code.
+fn unprotected(view: &View, file: &str) -> Result<(), String> {
+    let map = dunce::canonicalize(view.path).map_err(|e| e.to_string())?;
+    let name = file.rsplit('/').next().unwrap_or(file);
+    let full = view.ws.repo.join(file);
+    if !full.starts_with(&view.ws.source)
+        || [
+            "AGENTS.md",
+            "AGENTS.override.md",
+            "CLAUDE.md",
+            "CLAUDE.local.md",
+        ]
+        .iter()
+        .any(|f| name.eq_ignore_ascii_case(f))
+        || full == map
+    {
+        return Err(say("guard-protected", &[]));
+    }
+    Ok(())
+}
+
+/// Whether one file can be let in by its name: there, a plain file, and not one of the protected ones.
+pub fn may_unlock(view: &View, file: &str) -> Result<(), String> {
+    unprotected(view, file)?;
+    scope::open_plain(&view.ws.repo, file)
+        .map(drop)
+        .map_err(|_| say("guard-locked", &[("file", &clip(&clean(file), 160))]))
+}
+
 impl Selection {
     pub fn new(
         view: &View,
@@ -66,26 +101,8 @@ impl Selection {
         command: String,
     ) -> Result<Self, String> {
         let files = guide::edit_files(view.doc, view.ws, &groups)?;
-        let map = dunce::canonicalize(view.path).map_err(|e| e.to_string())?;
         for file in &files {
-            if !view.ws.repo.join(file).starts_with(&view.ws.source)
-                || [
-                    "AGENTS.md",
-                    "AGENTS.override.md",
-                    "CLAUDE.md",
-                    "CLAUDE.local.md",
-                ]
-                .iter()
-                .any(|f| {
-                    file.rsplit('/')
-                        .next()
-                        .unwrap_or(file)
-                        .eq_ignore_ascii_case(f)
-                })
-                || view.ws.repo.join(file) == map
-            {
-                return Err(say("guard-protected", &[]));
-            }
+            unprotected(view, file)?;
         }
         Ok(Self {
             revision: map_edit::revision(view.path, view.bytes)?,
@@ -97,7 +114,16 @@ impl Selection {
             created: BTreeSet::new(),
             commits: false,
             setup: BTreeMap::new(),
+            added: BTreeSet::new(),
         })
+    }
+
+    /// Lets one more file be edited, until the features are chosen again.
+    pub fn add(&mut self, view: &View, file: &str) -> Result<(), String> {
+        may_unlock(view, file)?;
+        self.files.insert(file.to_owned());
+        self.added.insert(file.to_owned());
+        Ok(())
     }
 
     /// Whether a changed file is one the person allowed, or is still as Coevon's own setup left it.
@@ -165,7 +191,7 @@ fn patch_files(command: &str) -> Result<Vec<PathBuf>, String> {
     Err(invalid())
 }
 
-fn event(input: impl Read) -> Result<(PathBuf, Vec<PathBuf>), String> {
+fn event(input: impl Read) -> Result<Value, String> {
     const MAX: u64 = 8 * 1024 * 1024;
     let invalid = || say("guard-event", &[]);
     let mut bytes = vec![];
@@ -180,6 +206,11 @@ fn event(input: impl Read) -> Result<(PathBuf, Vec<PathBuf>), String> {
     if v["hook_event_name"] != "PreToolUse" {
         return Err(invalid());
     }
+    Ok(v)
+}
+
+fn asked(v: &Value) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let invalid = || say("guard-event", &[]);
     let cwd = PathBuf::from(v["cwd"].as_str().ok_or_else(invalid)?);
     let data = &v["tool_input"];
     let files = match v["tool_name"].as_str() {
@@ -231,18 +262,20 @@ fn check(
 pub fn run(view: &View, options: Options) -> Result<(), String> {
     map_edit::check_scope(view.path, Some(&view.ws.repo))?;
     let selected = Selection::load(view)?.ok_or_else(|| say("guard-none", &[]))?;
-    let (cwd, files) = if options.file.is_empty() {
-        event(std::io::stdin().lock())?
-    } else {
-        (view.ws.repo.clone(), options.file)
+    let refused = |e: String| {
+        let mut names = selected.groups.clone();
+        names.extend(selected.added.iter().cloned());
+        let scope = clip(&clean(&names.join(", ")), 100);
+        format!("{e} | {}", say("guard-allowed", &[("scope", &scope)]))
     };
-    check(&view.ws.repo, &selected, &cwd, files).map_err(|e| {
-        format!(
-            "{e} | {}",
-            say(
-                "guard-allowed",
-                &[("scope", &clip(&clean(&selected.groups.join(", ")), 100))]
-            )
-        )
-    })
+    if !options.file.is_empty() {
+        return check(&view.ws.repo, &selected, &view.ws.repo, options.file).map_err(refused);
+    }
+    let event = event(std::io::stdin().lock())?;
+    let answer = asked(&event)
+        .and_then(|(cwd, files)| check(&view.ws.repo, &selected, &cwd, files).map_err(refused));
+    if answer.is_err() && !options.probe {
+        super::blocked::record(view, &selected, &event);
+    }
+    answer
 }

@@ -541,6 +541,7 @@ struct Picked {
         }
         switch key {
         case "guide": pages.guide.opened()
+        case "changes": pages.changes.opened()
         case "team": pages.team.opened()
         case "tasks" where data != nil:
             pages.guide.opened()

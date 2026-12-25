@@ -1,6 +1,7 @@
 //! What changed in the code since the last commit, by step of the map: what an order was for and what went outside it, what
 //! was pulled, and where the map no longer agrees with the code.
 
+use super::blocked::{self, Blocked};
 use crate::app::app;
 use crate::model::host_types::{
     ProjectState, WorkspaceFile, WorkspacePulled, WorkspaceScope, WorkspaceState, WorkspaceTouch,
@@ -13,12 +14,16 @@ use crate::{col, row, tr, version};
 use adw::prelude::*;
 use serde_json::Value;
 use std::cell::RefCell;
+use std::rc::Rc;
 
 pub struct Changes {
     pub root: gtk::Widget,
     head: Keyed,
     rows: Keyed,
     focus: RefCell<Option<String>>,
+    /// What the guard refused the connected tools, on the map it was asked for, and what it was last asked about.
+    blocked: RefCell<Option<(String, Blocked)>>,
+    asked: RefCell<String>,
 }
 
 fn on_map(id: &str) -> gtk::Button {
@@ -163,6 +168,32 @@ impl Changes {
             head,
             rows,
             focus: Default::default(),
+            blocked: Default::default(),
+            asked: Default::default(),
+        }
+    }
+    /// The page is turned to: the guard may have refused something since.
+    pub fn opened(&self) {
+        self.asked.borrow_mut().clear();
+    }
+    /// Asks what the guard refused, once for each state of the map and the code. A limit that can't be read says so where
+    /// it is set.
+    fn look_for_blocked(&self, d: &Rc<MapData>, about: String) {
+        if *self.asked.borrow() == about {
+            return;
+        }
+        *self.asked.borrow_mut() = about;
+        let d = d.clone();
+        kit::go(async move {
+            let found = blocked::read(&d, &[]).await.unwrap_or_default();
+            app().pages().changes.set_blocked(&d, found);
+        });
+    }
+    pub fn set_blocked(&self, d: &MapData, found: Option<Blocked>) {
+        let found = found.map(|b| (d.path.clone(), b));
+        if *self.blocked.borrow() != found {
+            *self.blocked.borrow_mut() = found;
+            self.refresh();
         }
     }
     pub fn show(&self, step: Option<&str>) {
@@ -177,6 +208,7 @@ impl Changes {
             return;
         };
         let w = a.host.get::<WorkspaceState>("workspace");
+        self.look_for_blocked(&d, version!(d.path, d.doc.revision, w));
         let map = a
             .host
             .get::<ProjectState>("project")
@@ -203,27 +235,46 @@ impl Changes {
             .root
             .set_visible(w.as_ref().is_some_and(|w| w.files > 0));
 
+        let refused = self
+            .blocked
+            .borrow()
+            .as_ref()
+            .filter(|(map, _)| *map == d.path)
+            .map(|(_, b)| b.clone());
+        // First: a file let in now is there for the tool's next edit.
+        let show = |mut cards: Vec<Item>| {
+            if let Some(b) = refused {
+                let d = d.clone();
+                cards.insert(
+                    0,
+                    item("blocked", format!("{}{b:?}", version!(d.path)), move || {
+                        blocked::card(&d, &b)
+                    }),
+                );
+            }
+            self.rows.show(cards);
+        };
         let nothing = |icon: &'static str, words: String, more: String| {
             vec![item("none", version!(words, more), move || {
                 kit::empty(icon, &words, &more, None, false).upcast()
             })]
         };
         let Some(w) = w else {
-            return self.rows.show(nothing(
+            return show(nothing(
                 "view-refresh-symbolic",
                 tr!("changes-reading"),
                 tr!("changes-reading-said"),
             ));
         };
         if let Some(why) = w.problem {
-            return self.rows.show(nothing(
+            return show(nothing(
                 "dialog-warning-symbolic",
                 tr!("changes-unseen"),
                 why,
             ));
         }
         if !incomplete && w.files == 0 && w.pulled.is_none() && (problems == 0 || !drawn) {
-            return self.rows.show(nothing(
+            return show(nothing(
                 "object-select-symbolic",
                 tr!("changes-none"),
                 tr!("changes-none-said"),
@@ -269,6 +320,6 @@ impl Changes {
                 follow_card(problems)
             }));
         }
-        self.rows.show(cards);
+        show(cards);
     }
 }

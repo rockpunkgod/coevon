@@ -8,11 +8,28 @@ import CoevonCore
     private let head = Keyed()
     private let rows = Keyed(12)
     private var focus: String?
+    /// What the guard refused the connected tools, on the map it was asked for, and what it was last asked about.
+    private var blocked: (map: String, found: Blocked.Found)?
+    private var asked = ""
 
     init() { root = col(0, head.root, Kit.pageBody(rows.root, 960).growDown()) }
 
     func show(_ step: String?) {
         focus = step
+        refresh()
+    }
+    /// The page is turned to: the guard may have refused something since.
+    func opened() { asked = "" }
+    /// Asks what the guard refused, once for each state of the map and the code. A limit that can't be read says so where
+    /// it is set.
+    private func lookForBlocked(_ d: MapData, _ about: String) {
+        if asked == about { return }
+        asked = about
+        go { [self] in set(blocked: (try? await Blocked.read(d)) ?? nil, on: d) }
+    }
+    func set(blocked found: Blocked.Found?, on d: MapData) {
+        if blocked?.found == found, found == nil || blocked?.map == d.path { return }
+        blocked = found.map { (d.path, $0) }
         refresh()
     }
     func refresh() {
@@ -21,6 +38,7 @@ import CoevonCore
             return rows.clear()
         }
         let state = app.host.workspace
+        lookForBlocked(d, version(d.path, d.doc.revision, state))
         var sub = ""
         if let w = state, w.problem == nil, w.files > 0 {
             sub = tr("changes-sub", ["files": w.files, "steps": w.steps.count])
@@ -29,8 +47,13 @@ import CoevonCore
         head.show([Item("head", version(sub)) { Kit.pageHead(960, Kit.hint(sub)) }])
         head.root.isVisible = (state?.files ?? 0) > 0
 
+        // First: a file let in now is there for the tool's next edit.
+        var cards: [Item] = []
+        if let b = blocked, b.map == d.path {
+            cards.append(Item("blocked", version(d.path, b.found)) { Blocked.card(d, b.found) })
+        }
         func nothing(_ icon: String, _ words: String, _ more: String) {
-            rows.show([Item("none", version(words, more)) { Kit.empty(icon, words, more) }])
+            rows.show(cards + [Item("none", version(words, more)) { Kit.empty(icon, words, more) }])
         }
         guard let w = state else { return nothing("arrow.clockwise", tr("changes-reading"), tr("changes-reading-said")) }
         if let why = w.problem { return nothing("exclamationmark.triangle", tr("changes-unseen"), why) }
@@ -42,7 +65,6 @@ import CoevonCore
             return nothing("checkmark", tr("changes-none"), tr("changes-none-said"))
         }
 
-        var cards: [Item] = []
         if let p = w.pulled { cards.append(Item("pulled", version(p, d.path)) { Self.pulled(d, p) }) }
         if let s = w.scope, w.files > 0 {
             let out = w.outOfScope ?? 0

@@ -545,7 +545,7 @@ public sealed partial class MainWindow : Window, IShell
         if (key == "guide") { guide.Filter(Search.Text.Trim()); guide.Open(); }
         else if (key == "team") team.Opened();
         else if (key == "tasks" && Data != null) { guide.Open(); _ = tasks.OpenedAsync(); }
-        else if (key == "changes") changes.Refresh();
+        else if (key == "changes") changes.Opened();
         else if (key == "flow") DispatcherQueue.TryEnqueue(() => App.Guard(() => { flow.Refresh(); if (sel.Count > 0) flow.Reveal(FocusId ?? sel[0], focus: false); }));
         else if (key == "modules") DispatcherQueue.TryEnqueue(() => App.Guard(() => { modules.Refresh(); var m = sel.FirstOrDefault(i => Data?.IsMod(i) == true); if (m != null) modules.Reveal(m, focus: false); }));
         LayoutPane();

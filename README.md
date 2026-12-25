@@ -9,7 +9,7 @@
 **You stay in control, engineers see everything, and AI works within limits.** Coevon turns any codebase into a map you can read and click through, helps you say what may change, and reports in plain words what an AI tool did. The facts come from static analysis on your own computer, not from a model's guess. Works with **Claude Code, Codex, Cursor** and other tools on **Windows, macOS and Linux**.
 
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v1.3.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0)
+[![Release](https://img.shields.io/badge/Release-v1.3.1-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.1)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon#one-line-install-macos-linux-windows)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20AppKit%20%2B%20GTK%204-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
@@ -25,7 +25,7 @@
 
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.3-en.mp4">▶ Watch the Coevon v1.3 film (96 s, sound on)</a></p>
 
-> **Try it in 60 seconds:** [One-line install (macOS / Linux / Windows)](#one-line-install-macos-linux-windows) · [Download v1.3.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0) · [Live Demo: Coevon](https://rockpunkgod.github.io/coevon/) · [Live Demo: Full Linux Kernel (96k files)](https://rockpunkgod.github.io/coevon/linux/) · [Live Demo: Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
+> **Try it in 60 seconds:** [One-line install (macOS / Linux / Windows)](#one-line-install-macos-linux-windows) · [Download v1.3.1](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.1) · [Live Demo: Coevon](https://rockpunkgod.github.io/coevon/) · [Live Demo: Full Linux Kernel (96k files)](https://rockpunkgod.github.io/coevon/linux/) · [Live Demo: Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
 ---
 
@@ -127,7 +127,7 @@ Read the full vision, 8-step loop, and 3-space UI north star (*World · Decision
 
 - **🖥️ The desktop app on macOS and Linux**: a window written for each system, Swift and AppKit on macOS, GTK 4 on Linux, with the same features as on Windows. That includes tasks run by an AI tool in a separate copy, trial copies, one-click undo and boundary tests. Before each run Coevon checks the sandbox on your computer and starts nothing when the check fails.
 - **🔎 `coevon trace`** (all platforms): Paste an error, a URL or a stack and the map opens on the code behind it, with a short brief to hand to any AI tool. New in the search, also in the desktop app and MCP: addresses served under a prefix such as `/api/v1`, messages whose names and numbers are filled in at run time, and messages kept in constants.
-- **✅ `coevon report`** (all platforms): A plain-language report on any change, whoever made it. Add `--allow` to set the limit, `--test` to run your own test and `--strict` to fail a script or CI job when something is wrong.
+- **✅ `coevon report`** (all platforms): A plain-language report on any change, whoever made it. Add `--allow` to set the limit, `--test` to run your own test and `--strict` to fail a script or CI job when something is wrong. It also lists the edits the guard blocked, and which of those files are connected to the allowed ones. In the desktop app, one click on the Changes page lets such a file in.
 - **📦 One-line install on macOS, Linux and Windows**: `curl … | sh` or `irm … | iex` downloads the release, checks its SHA-256 and installs for the current user. No sudo, Rust or Python needed. macOS (Apple silicon, Intel), Linux (x86_64, arm64) and Windows x64 get the desktop app and the CLI with the bundled code reader.
 - **🗺️ `coevon map .`**: From any folder to a drillable map page in your browser in one command, down to functions and calls, in six interface languages. Nothing is written into the repository.
 - **🔌 `coevon mcp-config` for Claude Code, Codex and Cursor**: Shows the change, asks, backs up your settings, then connects. `coevon mcp` also works in a repository that has no map yet.
@@ -333,7 +333,7 @@ Or choose another path for your setup:
 
 ### Option 1: Windows Desktop App (Zero Prerequisites — Recommended)
 
-[`Coevon-1.3.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+[`Coevon-1.3.1-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.3.1/Coevon-1.3.1-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.3.1/Coevon-1.3.1-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # 1. Install to an isolated folder (omit --root for the default directory)
@@ -454,7 +454,7 @@ We believe in reproducible engineering evidence over inflated claims:
 - [Contributing Guide (CONTRIBUTING.md)](CONTRIBUTING.md) · [中文贡献指南](CONTRIBUTING.zh-CN.md) · [Security Policy](SECURITY.md)
 - [Live Interactive HTML Demo (Coevon's Own Map)](https://rockpunkgod.github.io/coevon/)
 - [Map Schema & Agent Skill Guide (SKILL.md)](SKILL.md)
-- [What is new in v1.3.0](docs/releases/v1.3.0.md)
+- [What is new in v1.3.1](docs/releases/v1.3.1.md)
 - [v1.0 Rust Edition Architecture & Design Spec](docs/v3.1-rust-edition.md)
 - [Windows Parallel Install, Migration & Rollback Guide](migration/WINDOWS-MIGRATION.md)
 - [Schema 2 Code Anchors](docs/schema2-anchors.md) · [Fact Layer Spec](docs/fact-layer.md)

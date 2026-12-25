@@ -940,6 +940,7 @@ impl App {
         match key {
             "guide" => self.pages().guide.opened(),
             "team" => self.pages().team.opened(),
+            "changes" => self.pages().changes.opened(),
             "tasks" if ready => {
                 self.pages().guide.opened();
                 self.pages().tasks.opened();

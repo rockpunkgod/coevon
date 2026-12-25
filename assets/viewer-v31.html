@@ -2093,10 +2093,18 @@ function renderReport() {
     fns.append(...stepChips(f.steps), ...stepChips(f.near.slice(0, 1), 'viewer-found-near'));
     return el('div', { class: 'place card' + (out ? ' stop' : '') }, el('div', { class: 'top' },
       el('span', { class: 'chip', text: say('viewer-report-file-' + f.state) }), el('bdi', { class: 'name', text: f.file })), fns.childElementCount ? fns : null);
-  }))));
+  }), r.files.length ? null : el('div', { class: 'answer card', text: say('viewer-report-no-change') }))));
   const out = r.scope.out || [];
   wrap.append(section(say('viewer-report-scope'), el('div', { class: 'answer card' + (out.length ? ' bad' : '') },
     el('div', { text: say('viewer-report-scope-' + r.scope.state, { count: r.scope.state === 'out' ? out.length : r.count }) }), r.scope.setup ? el('div', { class: 'note', text: say('viewer-report-scope-setup') }) : null, ...out.map(f => el('code', { text: f })))));
+  for (const [key, title] of [['connected', 'viewer-blocked-connected'], ['other', 'viewer-blocked-other']]) {
+    const rows = (r.blocked && r.blocked[key]) || [];
+    if (rows.length) wrap.append(section(say(title), el('div', { class: 'rows' }, ...rows.map(b => el('div', { class: 'place card' },
+      el('div', { class: 'top' }, ...b.ops.map(op => el('span', { class: 'chip', text: say('viewer-blocked-' + op) })), el('bdi', { class: 'name', text: b.file }),
+        el('span', { class: 'note', text: say('viewer-blocked-times', { count: b.count }) })),
+      b.via ? el('div', { class: 'note', text: say('viewer-blocked-via', { name: b.via }) }) : null)))));
+  }
+  if (r.blocked) wrap.append(el('div', { class: 'note', text: say('viewer-blocked-note') }));
   const t = r.test;
   wrap.append(section(say('viewer-report-test'), el('div', { class: 'answer card' + (t && !t.passed ? ' bad' : ''), text: !t ? say('viewer-report-test-none')
     : t.passed ? say('viewer-report-test-ok', { command: t.command, seconds: t.seconds }) : say('viewer-report-test-bad', { command: t.command, code: t.code ?? '?' }) })));

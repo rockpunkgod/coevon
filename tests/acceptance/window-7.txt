@@ -1,0 +1,17 @@
+# A connected tool was stopped at files outside its limit. The one the map or the code joins to it can be let in, the other can't.
+see @blocked-title
+see @viewer-blocked-connected
+see web/refund_page.py
+see @viewer-blocked-other
+see src/orders.py
+check stopped
+click @blocked-allow
+said web/refund_page.py
+gone web/refund_page.py
+gone @blocked-allow
+see src/orders.py
+check let-in
+click @blocked-clear
+gone @blocked-title
+check cleared
+close

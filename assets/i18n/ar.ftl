@@ -5545,6 +5545,25 @@ finish-out = { $count ->
     [few] { $count } ملفات خارج الملفات المسموح بها:
    *[other] { $count } ملفًا خارج الملفات المسموح بها:
 }
+viewer-blocked-connected = محظور لكنه مرتبط بالملفات المسموح بها: قد يكون النطاق أضيق من اللازم
+viewer-blocked-other = محظور ولا يرتبط مباشرة بالملفات المسموح بها: ربما خرجت الأداة عن المهمة
+viewer-blocked-edit = تعديل
+viewer-blocked-create = إنشاء
+viewer-blocked-delete = حذف
+viewer-blocked-move = نقل
+viewer-blocked-times = عدد المحاولات: { $count }
+viewer-blocked-via = مرتبط عبر { $name }
+viewer-blocked-note = تسجّل الحماية الملف الذي أرادت الأداة تغييره، ولا تذكر الأداة السبب. تأتي الروابط من الشيفرة والخريطة، فراجع الملف قبل السماح به.
+viewer-report-no-change = لم يتغيّر أي ملف.
+blocked-title = تعديلات محظورة
+blocked-files = الملفات: { $count }. المرتبطة بالمسموح بها: { $connected }
+blocked-allow = السماح بهذا الملف
+blocked-allow-tip = يضيف هذا الملف وحده بدءًا من التعديل التالي للأداة، ويبقى مسموحًا به حتى تختار الميزات القابلة للتعديل من جديد.
+blocked-allowed = يمكن الآن تعديل { $file }.
+blocked-clear = مسح السجلات
+blocked-clear-tip = ينسى هذه التعديلات المحظورة. يبقى النطاق كما هو.
+blocked-not-offered = لا يمكن السماح بهذا الملف منفردًا: { $file }. اختر الميزات القابلة للتعديل من جديد.
+finish-blocked = الملفات التي حُظر تعديلها: { $count }. المرتبطة بالمسموح بها: { $connected }
 
 ## 各系统自己的说法 · What each system calls things
 

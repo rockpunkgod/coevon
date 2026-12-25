@@ -2,6 +2,7 @@
 
 pub mod activity;
 pub mod agents;
+mod blocked;
 pub mod changes;
 pub mod chat;
 pub mod details;
