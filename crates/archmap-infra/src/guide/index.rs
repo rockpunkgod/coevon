@@ -38,7 +38,7 @@ pub fn local_file(
 ) -> Result<PathBuf, String> {
     if !matches!(
         name,
-        INDEX_FILE | "selection.json" | "finish.json" | "finish-state.json"
+        INDEX_FILE | "selection.json" | "blocked.jsonl" | "finish.json" | "finish-state.json"
     ) {
         return Err("invalid local file".into());
     }
@@ -560,4 +560,34 @@ pub fn lookup<'a>(
         }
     }
     Ok(Some(reader))
+}
+
+/// The files the snapshot joins directly to `file`: one uses what the other alone defines, or a page, a request or a
+/// component leads from one to the other. Empty when there is no snapshot of this map.
+pub fn neighbors(
+    ws: &Workspace,
+    map: &Path,
+    bytes: &[u8],
+    root: Option<&Path>,
+    file: &str,
+) -> Result<BTreeSet<String>, String> {
+    let Some(reader) = lookup(ws, map, bytes, root, &BTreeSet::new(), None, 0)? else {
+        return Ok(BTreeSet::new());
+    };
+    let mut query = reader
+        .db
+        .prepare(
+            "SELECT dst FROM link WHERE src=?1 UNION SELECT src FROM link WHERE dst=?1
+            UNION SELECT d.path FROM site r JOIN site d ON d.symbol=r.symbol AND d.kind='def'
+                WHERE r.path=?1 AND r.kind='ref?'
+                AND (SELECT count(*) FROM site x WHERE x.symbol=r.symbol AND x.kind='def')=1
+            UNION SELECT r.path FROM site d JOIN site r ON r.symbol=d.symbol AND r.kind='ref?'
+                WHERE d.path=?1 AND d.kind='def'
+                AND (SELECT count(*) FROM site x WHERE x.symbol=d.symbol AND x.kind='def')=1",
+        )
+        .map_err(err)?;
+    let found = query.query_map([file], |row| row.get(0)).map_err(err)?;
+    let mut found: BTreeSet<String> = found.collect::<Result<_, _>>().map_err(err)?;
+    found.remove(file);
+    Ok(found)
 }

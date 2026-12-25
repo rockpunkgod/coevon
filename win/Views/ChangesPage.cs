@@ -57,12 +57,22 @@ public sealed partial class ChangesPage : UserControl
         sub.Text = "";
         sub.Visibility = Visibility.Collapsed;
         if (d == null) { rows.Clear(); return; }
+        _ = LookForBlocked(d, KeyedStack.Version(d.MapPath, d.Doc.Revision, w));
+        var cards = new List<(string Key, string Version, Func<UIElement> Build)>();
+        // First: a file let in now is there for the tool's next edit.
+        if (blocked is { } refused && blockedMap == d.MapPath)
+            cards.Add(("blocked", KeyedStack.Version(d.MapPath, refused), () => BlockedCard(d, refused)));
+        // With nothing else to say, the middle of the page says why, or a line below what was refused.
+        void Nothing(string glyph, string words, string more)
+        {
+            if (cards.Count == 0) empty.Child = Kit.Empty(glyph, words, more);
+            else cards.Add(("none", KeyedStack.Version(words, more), () => Kit.Card(Kit.Column(4, Kit.Strong(words), Kit.Hint(more)))));
+            rows.Show(cards);
+        }
         if (w == null || w.Problem != null)
         {
-            rows.Clear();
-            empty.Child = w == null
-                ? Kit.Empty("\uE895", Tr.T("changes-reading"), Tr.T("changes-reading-said"))
-                : Kit.Empty("\uE7BA", Tr.T("changes-unseen"), w.Problem!);
+            if (w == null) Nothing("\uE895", Tr.T("changes-reading"), Tr.T("changes-reading-said"));
+            else Nothing("\uE7BA", Tr.T("changes-unseen"), w.Problem!);
             return;
         }
         var steps = w.Steps ?? [];
@@ -70,8 +80,7 @@ public sealed partial class ChangesPage : UserControl
         var incomplete = map?.CheckIncomplete == true || d.Doc.Resolved.CheckIncomplete;
         if (!incomplete && w.Files == 0 && w.Pulled == null && (problems == 0 || d.Nodes.Count == 0))
         {
-            rows.Clear();
-            empty.Child = Kit.Empty("\uE73E", Tr.T("changes-none"), Tr.T("changes-none-said"));
+            Nothing("\uE73E", Tr.T("changes-none"), Tr.T("changes-none-said"));
             return;
         }
         if (w.Files > 0)
@@ -79,7 +88,6 @@ public sealed partial class ChangesPage : UserControl
             sub.Text = Tr.T("changes-sub", ("files", w.Files), ("steps", steps.Count)) + (outside.Count > 0 ? Tr.T("changes-sub-outside", ("count", outside.Count)) : "");
             sub.Visibility = Visibility.Visible;
         }
-        var cards = new List<(string Key, string Version, Func<UIElement> Build)>();
         if (w.Pulled is { } pulled)
             cards.Add(("pulled", KeyedStack.Version(pulled.From, pulled.To, pulled.Files, pulled.Steps, d.MapPath), () => PulledCard(d, pulled)));
         if (w.Scope is { } scope && w.Files > 0)

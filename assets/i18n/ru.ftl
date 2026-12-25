@@ -5134,6 +5134,25 @@ finish-out = { $count ->
     [few] { $count } файла вне разрешённых:
    *[other] { $count } файлов вне разрешённых:
 }
+viewer-blocked-connected = Заблокировано, но связано с разрешёнными файлами: возможно, рамки слишком узкие
+viewer-blocked-other = Заблокировано, прямой связи с разрешёнными файлами нет: возможно, инструмент отклонился от задачи
+viewer-blocked-edit = Правка
+viewer-blocked-create = Создание
+viewer-blocked-delete = Удаление
+viewer-blocked-move = Перемещение
+viewer-blocked-times = Попыток: { $count }
+viewer-blocked-via = Связь через { $name }
+viewer-blocked-note = Защита записывает, какой файл инструмент хотел изменить. Причину инструмент не сообщает. Связи взяты из кода и карты, поэтому проверьте файл, прежде чем разрешать.
+viewer-report-no-change = Ни один файл не изменён.
+blocked-title = Заблокированные правки
+blocked-files = Файлов: { $count }. Связаны с разрешёнными: { $connected }
+blocked-allow = Разрешить этот файл
+blocked-allow-tip = Добавляет только этот файл, начиная со следующей правки инструмента. Он разрешён, пока вы не выберете функции для правки заново.
+blocked-allowed = Теперь можно менять { $file }.
+blocked-clear = Очистить записи
+blocked-clear-tip = Удаляет эти записи о блокировках. Рамки не меняются.
+blocked-not-offered = Этот файл нельзя разрешить отдельно: { $file }. Выберите функции для правки заново.
+finish-blocked = Файлов с заблокированными правками: { $count }. Связаны с разрешёнными: { $connected }
 
 ## 各系统自己的说法 · What each system calls things
 

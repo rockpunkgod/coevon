@@ -319,6 +319,70 @@ pub fn edit_files(
     Ok(files)
 }
 
+/// Which of `files` the map joins directly to one that may be edited, each with the name of the step or
+/// module that joins them. Steps that only follow each other in a stage are not joined: that is a reading order. What
+/// the code itself joins is in the index (`index::neighbors`). Files are relative to the repository.
+pub fn joined(
+    doc: &MapDocument,
+    ws: &Workspace,
+    chosen: &[String],
+    allowed: &BTreeSet<String>,
+    files: &BTreeSet<&str>,
+) -> BTreeMap<String, String> {
+    let root = crate::map_code::root_of(ws);
+    let items = doc
+        .nodes()
+        .map(|n| (n.id.as_str(), n.title.as_str(), &n.code))
+        .chain(
+            doc.modules
+                .iter()
+                .map(|m| (m.id.as_str(), m.name.as_str(), &m.code)),
+        );
+    let features = features(doc);
+    let selected: BTreeSet<&str> = features
+        .iter()
+        .filter(|g| chosen.contains(&g.id))
+        .flat_map(|g| g.ids.iter().map(String::as_str))
+        .collect();
+    let mut open: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut holds: Vec<(&str, String)> = Vec::new();
+    for (id, title, code) in items {
+        let on: BTreeSet<_> = code
+            .iter()
+            .filter_map(|a| local_name(a))
+            .map(|f| crate::map_code::in_repo(&root, &f))
+            .collect();
+        if selected.contains(id) || on.iter().any(|f| allowed.contains(f)) {
+            open.insert(id, if title.is_empty() { id } else { title });
+        }
+        for file in on {
+            if files.contains(file.as_str()) {
+                holds.push((id, file));
+            }
+        }
+    }
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    for (id, file) in &holds {
+        if let Some(title) = open.get(id) {
+            out.entry(file.clone()).or_insert_with(|| (*title).into());
+        }
+    }
+    for e in doc.edges() {
+        if e.trace_only || e.kind == "seq" {
+            continue;
+        }
+        for (one, other) in [(&e.source, &e.target), (&e.target, &e.source)] {
+            let Some(title) = open.get(other.as_str()) else {
+                continue;
+            };
+            for (_, file) in holds.iter().filter(|(id, _)| id == one) {
+                out.entry(file.clone()).or_insert_with(|| (*title).into());
+            }
+        }
+    }
+    out
+}
+
 // Share the old 250-per-feature response budget. A central router or a
 // shared component can reach hundreds of pages on an otherwise sparse map.
 // Keep dense graphs bounded and tell callers exactly which lists were cut.

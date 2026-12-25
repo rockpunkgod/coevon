@@ -4191,6 +4191,25 @@ guide-agent-commit-taken = 这个项目已有自己的提交检查（{ $path }�
     { $line }
 finish-in = 都在允许范围内。
 finish-out = 有 { $count } 个文件不在允许范围内：
+viewer-blocked-connected = 被拦下，但与允许范围有关联：范围可能定窄了
+viewer-blocked-other = 被拦下，与允许范围没有直接关联：AI 可能跑偏了
+viewer-blocked-edit = 编辑
+viewer-blocked-create = 新建
+viewer-blocked-delete = 删除
+viewer-blocked-move = 移动
+viewer-blocked-times = 尝试 { $count } 次
+viewer-blocked-via = 关联自 { $name }
+viewer-blocked-note = 编辑保护只记录工具想改哪个文件，工具不会说明原因。关联来自代码和地图，加入前请先看一眼这个文件。
+viewer-report-no-change = 没有文件被改动。
+blocked-title = 被拦下的编辑
+blocked-files = { $count } 个文件，其中 { $connected } 个与允许范围有关联
+blocked-allow = 将此文件加入范围
+blocked-allow-tip = 只加入这一个文件，从工具的下一次编辑起生效。重新选择可改功能后需要再次加入。
+blocked-allowed = 现在可以编辑 { $file } 了。
+blocked-clear = 清除记录
+blocked-clear-tip = 只清除这些拦截记录，允许范围不变。
+blocked-not-offered = 不能单独加入这个文件：{ $file }。请重新选择可改的功能。
+finish-blocked = 拦下了对 { $count } 个文件的编辑，其中 { $connected } 个与允许范围有关联
 
 ## 各系统自己的说法 · What each system calls things
 

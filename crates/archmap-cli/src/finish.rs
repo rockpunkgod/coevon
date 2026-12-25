@@ -375,6 +375,15 @@ fn told(made: &Value) -> String {
         Some("stale") => lines.push(say("viewer-report-scope-stale", &[])),
         _ => {}
     }
+    if let Some(count) = report["blocked"]["count"].as_u64() {
+        let joined = report["blocked"]["connected"]
+            .as_array()
+            .map_or(0, Vec::len);
+        lines.push(say(
+            "finish-blocked",
+            &[("count", &count), ("connected", &joined)],
+        ));
+    }
     lines.push(if report["test"].is_null() {
         say("finish-no-test", &[])
     } else {

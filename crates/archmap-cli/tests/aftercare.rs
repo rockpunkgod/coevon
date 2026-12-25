@@ -138,6 +138,31 @@ impl Shop {
         Some(answer["systemMessage"].as_str().unwrap().to_owned())
     }
 
+    /// What the edit hook answers a tool that wants to change files.
+    fn asks(&self, tool: &str, input: Value) -> Output {
+        let event = json!({"hook_event_name":"PreToolUse","cwd":self.repo,"tool_name":tool,"tool_input":input});
+        let mut child = self
+            .env(&mut Command::new(env!("CARGO_BIN_EXE_coevon")))
+            .args(["guard"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let _ = child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(event.to_string().as_bytes());
+        child.wait_with_output().unwrap()
+    }
+
+    fn edits(&self, file: &str) -> bool {
+        let out = self.asks("Edit", json!({"file_path":self.repo.join(file)}));
+        assert!(matches!(out.status.code(), Some(0 | 2)), "{out:?}");
+        out.status.success()
+    }
+
     fn stop(&self) -> Option<String> {
         self.finished(&stop_in(&self.repo))
     }
@@ -363,4 +388,131 @@ fn a_projects_own_commit_check_is_left_alone() {
     shop.done(LIMIT);
     shop.done(&["init", "--agents", "--remove"]);
     assert_eq!(shop.read(".git/hooks/pre-commit"), own);
+}
+
+#[test]
+fn refused_edits_are_kept_told_and_can_be_allowed_one_by_one() {
+    let shop = Shop::new();
+    // pay() calls fee(); nothing leads from it to login() or to the map's third step but the order of the steps.
+    shop.set("pay.py", "def pay():\n    return fee()\n");
+    shop.set("fee.py", "def fee():\n    return 1\n");
+    shop.set("tax.py", "def tax():\n    return 1\n");
+    shop.set(
+        "docs/arch-map.json",
+        &json!({"schema":2,"project":"shop","start":"A1","stages":[
+            {"id":"A","name":"Pay","main":true,"nodes":[{"id":"A1","title":"Pay","code":["pay.py:pay"]}]},
+            {"id":"B","name":"Login","nodes":[
+                {"id":"B1","title":"Login","code":["login.py:login"]},
+                {"id":"B2","title":"Tax","code":["tax.py:tax"]}]}
+        ],"links":[{"from":"A1","to":"B2","label":"rate"}]})
+        .to_string(),
+    );
+    shop.git(&["add", "-A"]);
+    shop.git(&["commit", "-qm", "fees"]);
+    shop.done(LIMIT);
+    let none = shop.done(&["blocked"]);
+    assert_eq!(none["blocked"], Value::Null, "setup's own check counts");
+
+    assert!(shop.edits("pay.py"));
+    // Asking by hand is not an attempt.
+    assert!(!shop
+        .coevon(&["guard", "--file", "login.py"])
+        .status
+        .success());
+    assert_eq!(shop.done(&["blocked"])["blocked"], Value::Null);
+    assert!(!shop.edits("fee.py"));
+    assert!(!shop.edits("fee.py"));
+    assert!(!shop.edits("./x/../login.py"));
+    assert!(!shop.edits("CLAUDE.md"));
+    let patch = "*** Begin Patch\n*** Update File: pay.py\n@@\n-a\n+b\n*** Update File: tax.py\n@@\n-a\n+b\n*** Delete File: login.py\n*** End Patch";
+    let out = shop.asks("apply_patch", json!({"command":patch}));
+    assert_eq!(out.status.code(), Some(2));
+    let outside = shop.root.join("elsewhere.py");
+    let out = shop.asks("Write", json!({"file_path":outside,"content":"x"}));
+    assert_eq!(out.status.code(), Some(2));
+
+    let found = shop.done(&["blocked"])["blocked"].take();
+    let row = |list: &str, file: &str| {
+        let rows = found[list].as_array().unwrap();
+        rows.iter().find(|r| r["file"] == file).cloned()
+    };
+    let fee = row("connected", "fee.py").unwrap();
+    assert_eq!(fee["count"], 2, "{fee}");
+    assert_eq!(fee["via"], "pay.py");
+    assert_eq!(fee["canAllow"], true);
+    assert_eq!(fee["rule"], "locked");
+    assert_eq!(row("connected", "tax.py").unwrap()["via"], "Pay");
+    let login = row("other", "login.py").unwrap();
+    assert_eq!(login["ops"], json!(["edit", "delete"]));
+    assert_eq!(login["canAllow"], false);
+    assert_eq!(row("other", "CLAUDE.md").unwrap()["canAllow"], false);
+    let away = row("other", &outside.to_str().unwrap().replace('\\', "/")).unwrap();
+    assert_eq!(away["rule"], "outside");
+    assert!(row("connected", "pay.py").is_none() && row("other", "pay.py").is_none());
+
+    // The report says so, even when nothing else came of it.
+    shop.git(&["stash", "-qu"]);
+    let said = shop.coevon(&["report", "--no-open"]);
+    let said = String::from_utf8_lossy(&said.stdout).into_owned();
+    assert!(said.contains("No file was changed."), "{said}");
+    assert!(said.contains("the limit may be too tight"), "{said}");
+    assert!(said.contains("fee.py  · Attempts: 2"), "{said}");
+    shop.git(&["stash", "pop", "-q"]);
+
+    // Only what is connected can be let in, and just that.
+    for file in ["login.py", "CLAUDE.md", "nowhere.py"] {
+        let out = shop.coevon(&["blocked", "--allow", file]);
+        assert!(!out.status.success(), "{file}");
+    }
+    let inside = shop
+        .env(&mut Command::new(env!("CARGO_BIN_EXE_coevon")))
+        .env("ARCHMAP_TASK_REPO", &shop.repo)
+        .args(["blocked", "--allow", "fee.py"])
+        .output()
+        .unwrap();
+    assert!(!inside.status.success(), "a task widened its own limit");
+    assert!(!shop.edits("fee.py"));
+    let left = shop.done(&["blocked", "--allow", "fee.py"])["blocked"].take();
+    assert_eq!(left["connected"].as_array().unwrap().len(), 1, "{left}");
+    assert!(shop.edits("fee.py") && shop.edits("pay.py"));
+    assert!(!shop.edits("login.py"));
+    let out = shop.asks("Edit", json!({"file_path":shop.repo.join("login.py")}));
+    let words = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(words.contains("stage:A, fee.py"), "{words}");
+    let scope = shop.done(&["connect"])["scope"].take();
+    assert_eq!(scope["files"], json!(["fee.py", "pay.py"]));
+
+    shop.done(&["blocked", "--clear"]);
+    assert_eq!(shop.done(&["blocked"])["blocked"], Value::Null);
+    assert!(
+        shop.edits("fee.py"),
+        "clearing the records changed the limit"
+    );
+    // Choosing again starts over.
+    shop.edits("login.py");
+    shop.done(LIMIT);
+    assert_eq!(shop.done(&["blocked"])["blocked"], Value::Null);
+    assert!(!shop.edits("fee.py"));
+}
+
+#[test]
+fn a_report_leaves_out_what_was_refused_before_the_commit_it_starts_from() {
+    let shop = Shop::new();
+    shop.done(&[LIMIT, &["--report"]].concat());
+    shop.edits("login.py");
+    shop.set("pay.py", "def pay():\n    return 4\n");
+    let said = shop.stop().unwrap();
+    assert!(said.contains("Blocked edits, by file: 1."), "{said}");
+    let later = "2099-01-01T00:00:00Z";
+    let out = shop
+        .env(&mut Command::new("git"))
+        .env("GIT_COMMITTER_DATE", later)
+        .args(["commit", "-qam", "accepted"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    shop.set("pay.py", "def pay():\n    return 5\n");
+    let report = shop.coevon(&["report", "--no-open", "--json"]);
+    let report: Value = serde_json::from_slice(&report.stdout).unwrap();
+    assert_eq!(report["report"]["blocked"], Value::Null, "{report}");
 }

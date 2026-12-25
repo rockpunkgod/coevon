@@ -4792,6 +4792,25 @@ finish-out = { $count ->
     [one] { $count } archivo está fuera del límite:
    *[other] { $count } archivos están fuera del límite:
 }
+viewer-blocked-connected = Bloqueado, pero conectado con los archivos permitidos: el límite puede ser demasiado estrecho
+viewer-blocked-other = Bloqueado, sin conexión directa con los archivos permitidos: la herramienta pudo desviarse
+viewer-blocked-edit = Editar
+viewer-blocked-create = Crear
+viewer-blocked-delete = Eliminar
+viewer-blocked-move = Mover
+viewer-blocked-times = Intentos: { $count }
+viewer-blocked-via = Conectado a través de { $name }
+viewer-blocked-note = La protección registra qué archivo quiso cambiar la herramienta. La herramienta no dice por qué. Las conexiones salen del código y del mapa: revisa el archivo antes de permitirlo.
+viewer-report-no-change = No se cambió ningún archivo.
+blocked-title = Ediciones bloqueadas
+blocked-files = Archivos: { $count }. Conectados con los permitidos: { $connected }
+blocked-allow = Permitir este archivo
+blocked-allow-tip = Añade solo este archivo, desde la próxima edición de la herramienta. Sigue permitido hasta que vuelvas a elegir las funciones editables.
+blocked-allowed = Ya se puede editar { $file }.
+blocked-clear = Borrar registros
+blocked-clear-tip = Olvida estas ediciones bloqueadas. El límite no cambia.
+blocked-not-offered = Este archivo no se puede permitir por separado: { $file }. Vuelve a elegir las funciones editables.
+finish-blocked = Archivos con ediciones bloqueadas: { $count }. Conectados con los permitidos: { $connected }
 
 ## 各系统自己的说法 · What each system calls things
 

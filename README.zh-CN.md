@@ -9,7 +9,7 @@
 **让小白有掌控感，让工程师有透明度，让 AI 有边界。** Coevon 把任意代码库变成看得懂、点得开的地图，帮你划定哪里能改，再用白话告诉你 AI 做了什么。事实来自本机的静态分析，不靠模型猜。可以配合 **Claude Code、Codex、Cursor** 等工具，在 **Windows、macOS、Linux** 上使用。
 
 [![CI](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml/badge.svg)](https://github.com/rockpunkgod/coevon/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/Release-v1.3.0-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0)
+[![Release](https://img.shields.io/badge/Release-v1.3.1-2EA44F?style=flat-square)](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.1)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square)](https://github.com/rockpunkgod/coevon/blob/main/README.zh-CN.md#一行安装macoslinuxwindows)
 [![Core](https://img.shields.io/badge/Core-Rust%20%2B%20WinUI%203%20%2B%20AppKit%20%2B%20GTK%204-DEA584?style=flat-square&logo=rust)](https://github.com/rockpunkgod/coevon)
 [![Protocol](https://img.shields.io/badge/MCP-Cursor%20%7C%20Claude%20Code%20%7C%20Codex-6E40C9?style=flat-square)](https://modelcontextprotocol.io)
@@ -25,7 +25,7 @@
 
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.3-zh.mp4">▶ 观看 Coevon v1.3 宣传片（96 秒，请开声音）</a></p>
 
-> **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 v1.3.0](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.0) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
+> **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 v1.3.1](https://github.com/rockpunkgod/coevon/releases/tag/v1.3.1) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
 
 ---
 
@@ -127,7 +127,7 @@ coevon init --agents --allow file:src/orders.py --commits
 
 - **🖥️ macOS 和 Linux 有了桌面版**：按系统各写了一套窗口，macOS 用 Swift 和 AppKit，Linux 用 GTK 4，功能和 Windows 一样。让 AI 在独立副本里干活、试运行、一键撤销、边界测试都能用。每次运行前，Coevon 会先核对这台电脑上的沙箱，核对不过就不启动。
 - **🔎 `coevon trace`**（全平台）：贴上报错、网址或堆栈，地图直接打开到背后的代码，并附一段可以交给任意 AI 的简短说明。查找也更准了，桌面版和 MCP 同样受益：带 `/api/v1` 这类前缀的网址、运行时才填入名字和数字的消息、写在常量里的消息，现在都能找到。
-- **✅ `coevon report`**（全平台）：任何改动都有白话验收单，不管是谁改的。用 `--allow` 划定范围，用 `--test` 运行你自己的测试，用 `--strict` 让脚本或 CI 在发现问题时报错。
+- **✅ `coevon report`**（全平台）：任何改动都有白话验收单，不管是谁改的。用 `--allow` 划定范围，用 `--test` 运行你自己的测试，用 `--strict` 让脚本或 CI 在发现问题时报错。它还会列出被拦下的编辑，以及哪些文件与允许范围有关联。在桌面版的“改动”页，点一下就能把这样的文件加入范围。
 - **📦 macOS、Linux、Windows 一行安装**：`curl … | sh` 或 `irm … | iex` 下载发行包，核对 SHA-256 后装到当前用户目录，不用 sudo、Rust 或 Python。macOS（Apple 芯片、Intel）、Linux（x86_64、arm64）和 Windows x64 都会装好桌面版、命令行和自带的代码索引器。
 - **🗺️ `coevon map .`**：一条命令把任意文件夹画成地图并在浏览器打开，可下钻到函数和调用，页面支持六种语言。不往仓库里写任何文件。
 - **🔌 `coevon mcp-config` 接入 Claude Code、Codex、Cursor**：先列出改动，确认并备份后再写入配置。仓库还没有地图时，`coevon mcp` 也能直接用。
@@ -333,7 +333,7 @@ curl -fsSL https://rockpunkgod.github.io/coevon/install.sh | sh -s -- --uninstal
 
 ### 方式一：Windows 桌面版（零环境依赖，推荐）
 
-[`Coevon-1.3.0-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.3.0/Coevon-1.3.0-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
+[`Coevon-1.3.1-windows-x86_64.zip`](https://github.com/rockpunkgod/coevon/releases/download/v1.3.1/Coevon-1.3.1-windows-x86_64.zip) · [SHA-256](https://github.com/rockpunkgod/coevon/releases/download/v1.3.1/Coevon-1.3.1-windows-x86_64.zip.sha256) · [OFFLINE.md](packaging/windows/OFFLINE.md)
 
 ```powershell
 # 1. 安装到独立目录（省略 --root 则使用默认独立目录）
@@ -451,7 +451,7 @@ coevon --map linux.json build --html --submap ipv4.json
 - [中文贡献指南（CONTRIBUTING.zh-CN.md）](CONTRIBUTING.zh-CN.md) · [Contributing (EN)](CONTRIBUTING.md) · [安全策略（SECURITY.md）](SECURITY.md)
 - [在线交互式演示站（Coevon 自身架构图）](https://rockpunkgod.github.io/coevon/)
 - [架构地图数据格式与 Agent 技能说明（SKILL.md）](SKILL.md)
-- [v1.3.0 更新内容](docs/releases/v1.3.0.md)
+- [v1.3.1 更新内容](docs/releases/v1.3.1.md)
 - [v1.0 Rust Edition 产品设计与架构规范](docs/v3.1-rust-edition.md)
 - [Windows 并行安装、迁移与回退指南](migration/WINDOWS-MIGRATION.md)
 - [Schema 2 代码锚点规范](docs/schema2-anchors.md) · [事实层规范](docs/fact-layer.md)

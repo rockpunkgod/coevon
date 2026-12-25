@@ -4792,6 +4792,25 @@ finish-out = { $count ->
     [one] { $count } fichier est hors de la limite :
    *[other] { $count } fichiers sont hors de la limite :
 }
+viewer-blocked-connected = Bloqué, mais relié aux fichiers autorisés : la limite est peut-être trop étroite
+viewer-blocked-other = Bloqué, sans lien direct avec les fichiers autorisés : l’outil s’est peut-être égaré
+viewer-blocked-edit = Modifier
+viewer-blocked-create = Créer
+viewer-blocked-delete = Supprimer
+viewer-blocked-move = Déplacer
+viewer-blocked-times = Tentatives : { $count }
+viewer-blocked-via = Relié par { $name }
+viewer-blocked-note = La protection note quel fichier l’outil a voulu modifier. L’outil ne dit pas pourquoi. Les liens viennent du code et de la carte : vérifiez le fichier avant de l’autoriser.
+viewer-report-no-change = Aucun fichier n’a été modifié.
+blocked-title = Modifications bloquées
+blocked-files = Fichiers : { $count }. Reliés aux fichiers autorisés : { $connected }
+blocked-allow = Autoriser ce fichier
+blocked-allow-tip = Ajoute seulement ce fichier, dès la prochaine modification de l’outil. Il reste autorisé jusqu’à ce que vous choisissiez à nouveau les fonctions modifiables.
+blocked-allowed = { $file } peut maintenant être modifié.
+blocked-clear = Effacer les relevés
+blocked-clear-tip = Oublie ces modifications bloquées. La limite ne change pas.
+blocked-not-offered = Ce fichier ne peut pas être autorisé séparément : { $file }. Choisissez à nouveau les fonctions modifiables.
+finish-blocked = Fichiers dont la modification a été bloquée : { $count }. Reliés aux fichiers autorisés : { $connected }
 
 ## 各系统自己的说法 · What each system calls things
 

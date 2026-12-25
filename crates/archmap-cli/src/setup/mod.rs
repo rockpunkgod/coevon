@@ -367,6 +367,10 @@ fn configure(view: &View, options: Options, created: bool) -> Result<Value, Stri
             }
             Ok(())
         })?;
+        if removing || new.is_some() {
+            // Refused by a limit that no longer is.
+            super::blocked::forget(view);
+        }
         if watch.is_some() {
             finish::begin(view)?;
         } else if reporting {
@@ -383,6 +387,23 @@ fn configure(view: &View, options: Options, created: bool) -> Result<Value, Stri
         "protect":new.as_ref().map(|s|&s.clients),"allowed":new.as_ref().map(|s|&s.files),
         "commits":new.as_ref().map(|s|s.commits),"report":watch.as_ref().map(|w|&w.clients)}),
     )
+}
+
+/// Lets files in that the limit left out. The hooks read the selection each time, so nothing else changes.
+pub(crate) fn widen(view: &View, files: &[String]) -> Result<(), String> {
+    let mut selection = Selection::load(view)?.ok_or_else(|| say("guard-none", &[]))?;
+    let before = to_text(&Some(&selection))?;
+    for file in files {
+        selection.add(view, file)?;
+    }
+    let mut plan = Plan::default();
+    plan.change(guard::location(view)?, |old| {
+        if old != before.as_deref() {
+            return Err(plan::conflict());
+        }
+        to_text(&Some(&selection))
+    })?;
+    plan.apply(|| Ok(()))
 }
 
 fn edit_hook(selection: &Selection) -> Hook<'_> {
@@ -414,6 +435,7 @@ fn verify_guard(view: &View, selection: &Selection) -> Result<(), String> {
         "--map",
         view.path.to_str().ok_or("UTF-8")?,
         "guard",
+        "--probe",
     ];
     let allowed = selection.files.first().ok_or_else(plan::conflict)?;
     for client in &selection.clients {

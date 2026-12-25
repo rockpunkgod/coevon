@@ -294,12 +294,24 @@ fn open_on(
         return Err(say("oneshot-too-broad", &[("path", &folder.display())]));
     }
     let ws = Workspace::for_source(&folder).map_err(|e| plain(&e))?;
+    let place = find_place(&ws, flags.out.as_deref())?;
+    let plan = |ws| match known {
+        Some(map) => std::path::absolute(map)
+            .map(Plan::Repository)
+            .map_err(|e| e.to_string()),
+        None => plan(ws, &place, flags.refresh),
+    };
     let topic = match &ask {
         Ask::Map => Topic::Map,
         Ask::Trace(request) => Topic::Trace(trace::symptom(request.text.as_deref())?),
         Ask::Report(request) => {
             let change = report::Change::read(request, &ws)?;
-            if change.is_empty() {
+            // A tool that was stopped every time changed nothing, and that is worth a report too.
+            let stopped = || match plan(&ws) {
+                Ok(Plan::Repository(map)) => blocked_only(&change, &map, &ws, &place),
+                _ => false,
+            };
+            if change.is_empty() && (request.listed || !stopped()) {
                 if flags.json {
                     println!("{}", json!({"report": null}));
                 } else {
@@ -311,11 +323,7 @@ fn open_on(
         }
     };
     let project = project_name(&ws.source);
-    let place = find_place(&ws, flags.out.as_deref())?;
-    let plan = match known {
-        Some(map) => Plan::Repository(std::path::absolute(map).map_err(|e| e.to_string())?),
-        None => plan(&ws, &place, flags.refresh)?,
-    };
+    let plan = plan(&ws)?;
     let cancel = cancel::flag();
     // The reader is checked (its whole file hashed) while the page opens and the files are counted.
     let reader = Checking::start();
@@ -418,6 +426,24 @@ fn open_on(
         }
         _ => Ok(()),
     }
+}
+
+/// Whether the guard refused something since the commit the change is compared with.
+fn blocked_only(change: &report::Change, map: &Path, ws: &Workspace, place: &Place) -> bool {
+    let Ok(bytes) = fs::read(map) else {
+        return false;
+    };
+    let Ok(doc) = serde_json::from_slice::<MapDocument>(&bytes) else {
+        return false;
+    };
+    let view = super::quick::View {
+        path: map,
+        bytes: &bytes,
+        ws,
+        doc: &doc,
+        activity_root: place.activity.as_deref(),
+    };
+    change.blocked(&view).is_some()
 }
 
 impl Topic {
