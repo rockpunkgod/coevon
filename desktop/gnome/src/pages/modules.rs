@@ -8,7 +8,7 @@ use crate::json::word;
 use crate::model::activity;
 use crate::model::map::{MapData, Module};
 use crate::model::same_path;
-use crate::tr::joined;
+use crate::tr::{joined, kind_label};
 use crate::ui::canvas::icon_name;
 use crate::ui::keyed::{Keyed, item};
 use crate::ui::kit::{self, LabelExt, Panel, go};
@@ -100,7 +100,7 @@ fn body(d: &MapData, m: &Module, kept: &str) -> gtk::Widget {
     pic.add_css_class("accent");
     pic.set_valign(Align::Start);
     kit::margins(&pic, 2, 0, 0);
-    let kind = kit::hint(&m.kind);
+    let kind = kit::hint(&kind_label(&m.kind));
     kind.set_valign(Align::Baseline);
     let some = |s: String| (!s.is_empty()).then_some(s);
     let words = col![4;
@@ -240,7 +240,7 @@ impl Modules {
                 let head = (i == 0).then(|| {
                     let count = kit::hint(&tr!("details-text-3", count = list.len()));
                     count.set_valign(Align::Baseline);
-                    let h = row![8; kit::title(name), count];
+                    let h = row![8; kit::title(&kind_label(name)), count];
                     kit::margins(&h, 18, 4, 8);
                     h.upcast()
                 });
@@ -257,7 +257,7 @@ impl Modules {
                     name: tr!(
                         "modules-text",
                         name = m.name.as_str(),
-                        kind = m.kind.as_str()
+                        kind = kind_label(&m.kind)
                     ),
                     head,
                     version,

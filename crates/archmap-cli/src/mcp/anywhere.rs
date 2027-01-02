@@ -211,7 +211,7 @@ impl Anywhere {
     }
 
     /// Draws the project's map from its code and keeps it for this session.
-    fn draw(&mut self, code: &mut Option<Index>) -> Result<Value, String> {
+    fn draw(&mut self, code: &mut Option<Index>, lang: &str) -> Result<Value, String> {
         let bound = self.bound()?;
         let ws = Workspace::for_source(&bound.folder).map_err(|e| plain(&e))?;
         let project = bound
@@ -220,11 +220,10 @@ impl Anywhere {
             .and_then(OsStr::to_str)
             .map(str::to_owned)
             .unwrap_or_else(|| say("repo-group-file-repository", &[]));
-        // Chinese like the `first_map` tool: words for agents stay as they are. Stopping the server stops the reading.
         let (map, index) = archmap_infra::first_map::build_in(
             &ws,
             &project,
-            "zh-CN",
+            lang,
             archmap_infra::cancel::flag(),
             &|_| (),
         )
@@ -260,12 +259,19 @@ impl Anywhere {
             if writes {
                 return Err(say("mcp-draft-read-only", &[]));
             }
-            if name == "first_map"
-                && !(args.is_null() || args.as_object().is_some_and(|a| a.is_empty()))
-            {
-                return Err("工具参数与 inputSchema 不一致".into());
-            }
-            let map = self.draw(code)?;
+            let lang = if name == "first_map" {
+                if !(args.is_null()
+                    || args
+                        .as_object()
+                        .is_some_and(|a| a.keys().all(|k| k == "lang")))
+                {
+                    return Err("工具参数与 inputSchema 不一致".into());
+                }
+                super::first_map_language(args.get("lang"))?
+            } else {
+                archmap_infra::first_map::DEFAULT_LANGUAGE
+            };
+            let map = self.draw(code, lang)?;
             if name == "first_map" {
                 return Ok(archmap_infra::python_json(&map));
             }

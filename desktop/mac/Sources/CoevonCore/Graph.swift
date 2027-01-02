@@ -409,7 +409,7 @@ public final class Graph {
         if let n = d.step(id) { return "\(n.id) \(n.title)\n\(n.what)".trimmed + runHint(id) + boundaryHint(id) }
         if let m = d.module(id) {
             let kept = Activity.evidence(d, module: id).count
-            let said = tr("graph-used-by", ["name": m.name, "kind": m.kind, "what": m.what, "count": d.users(of: id).count])
+            let said = tr("graph-used-by", ["name": m.name, "kind": kindLabel(m.kind), "what": m.what, "count": d.users(of: id).count])
             return kept > 0 ? said + tr("graph-run-evidence-attached-see", ["evidenceCount": kept]) : said
         }
         guard id.hasPrefix("stage:"), let s = d.stage(String(id.dropFirst(6))) else { return nil }

@@ -14,7 +14,7 @@ impl Words {
             lang: LANGUAGES
                 .iter()
                 .find(|(code, _)| *code == lang)
-                .map_or("zh-CN", |(code, _)| *code),
+                .map_or(super::DEFAULT_LANGUAGE, |(code, _)| *code),
         }
     }
 
@@ -210,7 +210,7 @@ mod tests {
         );
         assert_eq!(
             Words::new("unknown").summary(1, 1),
-            Words::new("zh-CN").summary(1, 1)
+            Words::new("en").summary(1, 1)
         );
     }
 }

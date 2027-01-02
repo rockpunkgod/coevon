@@ -64,6 +64,7 @@ public interface IShell
     void GoTo(string page);
     void ExpandDraft();
     void StopDraft();
+    void RebuildMap(MapData map);
     Task OpenDraft();
     void RetryDraft();
     void OpenTask(string id);

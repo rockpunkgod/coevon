@@ -39,6 +39,16 @@ pub use aside::{named_test, set_aside, TestLocations};
 pub use input::{At, Found, Handoff, Input, Registration, RegistrationSite};
 pub use names::short;
 
+pub const DEFAULT_LANGUAGE: &str = "en";
+
+pub fn map_language(lang: Option<&str>) -> Result<&'static str, String> {
+    match lang {
+        None => Ok(DEFAULT_LANGUAGE),
+        Some(code) => crate::i18n::language_code(code)
+            .ok_or_else(|| crate::i18n::say("oneshot-unknown-language", &[("lang", &code)])),
+    }
+}
+
 use crate::{
     facts::{Index, Reader},
     Workspace,

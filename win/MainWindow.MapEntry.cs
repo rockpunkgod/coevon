@@ -20,12 +20,14 @@ public sealed partial class MainWindow
     bool creatingMap, draftAside;
     string? pendingDraftName;
     Action? expandDraft, stopDraft;
-    bool retryRedraw;
+    enum DraftMode { Create, Redraw, Rebuild }
+    DraftMode retryMode;
 
     void OnCreateMap(object sender, RoutedEventArgs e) => StartCreateMap();
     void StartCreateMap() => _ = CreateMapGuarded();
     public void ExpandDraft() => expandDraft?.Invoke();
     public void StopDraft() => stopDraft?.Invoke();
+    public void RebuildMap(MapData map) => _ = CreateMapGuarded(map.Repo, DraftMode.Rebuild, copyFrom: map);
 
     public async Task OpenDraft()
     {
@@ -40,7 +42,7 @@ public sealed partial class MainWindow
     public void RetryDraft()
     {
         if (!creatingMap && strip.Result is { Retry: true, Repo: { } repo } c)
-            _ = CreateMapGuarded(c.Source ?? repo, retryRedraw, retryRedraw ? c.Asked : null);
+            _ = CreateMapGuarded(c.Source ?? repo, retryMode, retryMode == DraftMode.Create ? null : c.Asked);
     }
 
     async Task OpenOverviewFolder(ProjectState project, List<(string Id, string Folder)> options)
@@ -78,12 +80,12 @@ public sealed partial class MainWindow
         catch (Exception e) { App.Problem(e); }
     }
 
-    async Task CreateMapGuarded(string? chosen = null, bool redraw = false, long? retry = null)
+    async Task CreateMapGuarded(string? chosen = null, DraftMode mode = DraftMode.Create, long? retry = null, MapData? copyFrom = null)
     {
         if (creatingMap)
         {
             if (!draftAside) return;
-            if (redraw) { ShowMessage(Tr.T("calls-map-being-made-for"), error: true); return; }
+            if (mode != DraftMode.Create) { ShowMessage(Tr.T("calls-map-being-made-for"), error: true); return; }
             if ((chosen ?? await PickRepoAsync()) is not { Length: > 0 } repo) return;
             if (!creatingMap) { await CreateMapGuarded(repo); return; }
             if (File.Exists(Path.Combine(repo, "docs", "arch-map.json"))) { await OpenMap(repo); return; }
@@ -103,7 +105,7 @@ public sealed partial class MainWindow
             return;
         }
         creatingMap = true;
-        try { await CreateMapAsync(chosen, redraw, retry); }
+        try { await CreateMapAsync(chosen, mode, retry, copyFrom); }
         catch (Exception e) { App.Problem(e); }
         finally { creatingMap = draftAside = false; expandDraft = stopDraft = null; pendingDraftName = null; }
     }
@@ -122,7 +124,7 @@ public sealed partial class MainWindow
     /// saved over the empty map. Nothing is written into the repository.</summary>
     void DraftFromCode()
     {
-        if (Host.Get<ProjectState>("project")?.Repo is { Length: > 0 } repo) _ = CreateMapGuarded(repo, redraw: true);
+        if (Host.Get<ProjectState>("project")?.Repo is { Length: > 0 } repo) _ = CreateMapGuarded(repo, DraftMode.Redraw);
     }
 
     /// <summary>
@@ -135,10 +137,11 @@ public sealed partial class MainWindow
     /// can still draw it. When the reading fails in a way that may pass, nothing is kept, the project that was open
     /// stays open, and the dialog offers to read again.
     /// </summary>
-    async Task CreateMapAsync(string? chosen, bool redraw, long? retry)
+    async Task CreateMapAsync(string? chosen, DraftMode mode, long? retry, MapData? copyFrom)
     {
         if ((chosen ?? await PickRepoAsync()) is not { Length: > 0 } repo) return;
         var source = repo;
+        var redraw = mode != DraftMode.Create;
         var inside = Path.Combine(repo, "docs", "arch-map.json");
         if (!redraw && File.Exists(inside))
         {
@@ -164,7 +167,8 @@ public sealed partial class MainWindow
         long asked = 0;
         var dialog = new ContentDialog
         {
-            Title = Tr.T("entry-make-map-for-repository"), CloseButtonText = Tr.T("entry-keep-in-background"), SecondaryButtonText = Tr.T("chat-stop"), DefaultButton = ContentDialogButton.None, IsPrimaryButtonEnabled = false,
+            Title = Tr.T(mode == DraftMode.Rebuild ? "guide-rebuild-map" : "entry-make-map-for-repository"),
+            CloseButtonText = Tr.T("entry-keep-in-background"), SecondaryButtonText = Tr.T("chat-stop"), DefaultButton = ContentDialogButton.None, IsPrimaryButtonEnabled = false,
             Content = Kit.Column(12,
                 Kit.Hint(folder.Length > 0 ? Tr.T("entry-repository-reads-code-only", ("repo", folder)) : Tr.T("menu-open-project-tip")),
                 Kit.Hint(Tr.T("entry-can-keep-working")), Kit.Column(8, rows.Select(r => (UIElement)r.Row).ToArray()), progress, result),
@@ -244,7 +248,13 @@ public sealed partial class MainWindow
                 Host.Message += Heard;
                 try
                 {
-                    var reply = redraw ? await Host.CallAsync("draftFromCode", new { aside = draftAside, retry }) : await Host.CallAsync("createMap", new { repo = source, aside = draftAside });
+                    var reply = redraw
+                        ? await Host.CallAsync("draftFromCode", new
+                        {
+                            aside = draftAside, retry, mapLanguage,
+                            copyFrom = copyFrom == null ? null : new { map = copyFrom.MapPath, repo = copyFrom.Repo },
+                        })
+                        : await Host.CallAsync("createMap", new { repo = source, aside = draftAside, mapLanguage });
                     // Reopen by checkout, but retry with the folder the person picked.
                     if (reply.TryGetProperty("repo", out var top)) repo = top.GetString() ?? repo;
                     pendingDraftName = null;
@@ -316,7 +326,7 @@ public sealed partial class MainWindow
                 else if (state is { State: "cancelled" }) ShowMessage(Tr.T("entry-stopped-no-map-was"));
                 else if (state is { State: "done" or "empty" or "failed", Map: { } path })
                 {
-                    await FinishAside(state, path, repo, redraw);
+                    await FinishAside(state, path, repo, mode);
                 }
                 else if (result.Text.Length > 0) ShowMessage(result.Text, error: !stopped);
                 return;
@@ -362,10 +372,10 @@ public sealed partial class MainWindow
         // aside and the map is in front.
         if (made) dialog.Hide();
         await shown;
-        if (again) await CreateMapAsync(source, redraw, redraw ? asked : null);
+        if (again) await CreateMapAsync(source, mode, redraw ? asked : null, copyFrom);
     }
 
-    async Task FinishAside(CreatingState state, string path, string repo, bool redraw)
+    async Task FinishAside(CreatingState state, string path, string repo, DraftMode mode)
     {
         // A selection made while the dialog was closing takes precedence over the host's earlier open.
         var hostOpened = state.Opened && SamePath(Host.Get<ProjectState>("project")?.Map, path);
@@ -384,7 +394,8 @@ public sealed partial class MainWindow
         }
         else
         {
-            retryRedraw = redraw;
+            // The host keeps the source for this request. Keep only its mode for the retry dialog.
+            retryMode = mode;
             if (hostOpened && mapPath != null) await OpenInHost(mapPath);
             else await ReadRecent();
             strip.ShowDraftResult(state);

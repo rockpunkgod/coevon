@@ -10,7 +10,7 @@ import CoevonCore
     var isReading = true
     var isStopping = false
     let name: String
-    let panel = Panel(tr("entry-make-map-for-repository"), width: 480)
+    let panel: Panel
     let progress = Kit.hint("")
     let result = Kit.hint("").selectable()
     let stopButton = Kit.ghost("stop.fill", tr("chat-stop")) { app.entry.stop() }
@@ -45,8 +45,9 @@ import CoevonCore
         }
     }
 
-    init(_ name: String) {
+    init(_ name: String, rebuilding: Bool) {
         self.name = name
+        panel = Panel(tr(rebuilding ? "guide-rebuild-map" : "entry-make-map-for-repository"), width: 480)
         panel.buttons.clear()
         panel.buttons.add(stopButton)
         panel.buttons.add(Kit.secondary("", tr("entry-keep-in-background")) { [weak panel] in panel?.close() })
@@ -98,14 +99,19 @@ private enum Made {
     /// Starts from a code folder: a project with a map opens, one without gets a draft.
     static func start(_ folder: String? = nil) { go { await app.entry.create(folder) } }
 
-    func create(_ folder: String?, redraw: Bool = false, retry: Int? = nil) async {
+    static func rebuild() {
+        guard let project = app.project else { return }
+        go { await app.entry.create(project.repo, redraw: true, copyFrom: project) }
+    }
+
+    func create(_ folder: String?, redraw: Bool = false, retry: Int? = nil, copyFrom: ProjectState? = nil) async {
         if let making {
             if making.isAside { await beside(folder, redraw) }
             return
         }
         guard let folder = await chosen(folder) else { return }
         var retry = retry
-        while let asked = await make(folder, redraw, retry) { retry = redraw ? asked : nil }
+        while let asked = await make(folder, redraw, retry, copyFrom) { retry = redraw ? asked : nil }
     }
     private func chosen(_ folder: String?) async -> String? {
         if let folder { return folder }
@@ -125,20 +131,20 @@ private enum Made {
     }
 
     /// Makes the map and opens it. Returns the draft to try again when the person asks for that.
-    private func make(_ folder: String, _ redraw: Bool, _ retry: Int?) async -> Int? {
+    private func make(_ folder: String, _ redraw: Bool, _ retry: Int?, _ copyFrom: ProjectState?) async -> Int? {
         let inside = "\(folder)/docs/arch-map.json"
         if !redraw, isFile(inside) {
             await app.open(folder)
             if app.isOpen(inside) { app.message(tr("entry-repository-already-has-map")) }
             return nil
         }
-        let m = Making(fileName(folder))
+        let m = Making(fileName(folder), rebuilding: copyFrom != nil)
         making = m
         heard = []
         app.present(m.panel)
 
         m.read.state = .doing
-        let made = await read(m, folder, redraw, retry)
+        let made = await read(m, folder, redraw, retry, copyFrom)
         m.isReading = false
         m.progress.text = ""
         let state = app.host.creating.flatMap { $0.asked == m.asked ? $0 : nil }
@@ -147,7 +153,8 @@ private enum Made {
         case .stopped: m.read.state = .stopped
         case .failed: m.read.state = .failed
         }
-        if m.isAside {
+        if m.isAside || (state?.aside == true && state?.opened == false) {
+            if !m.isAside { m.panel.close() }
             making = nil
             await finishAside(made, state, folder, redraw)
             app.refresh()
@@ -206,16 +213,18 @@ private enum Made {
         return (heard + [tr("entry-map-with-no-steps", ["why": why])]).joined(separator: "\n")
     }
 
-    private func read(_ m: Making, _ folder: String, _ redraw: Bool, _ retry: Int?) async -> Made {
+    private func read(_ m: Making, _ folder: String, _ redraw: Bool, _ retry: Int?, _ copyFrom: ProjectState?) async -> Made {
         let host = app.host
         if !host.isConnected { await app.connect() }
         if m.isStopping { return .stopped }
         if !host.isConnected { return .failed("entry-background-service-isn-t") }
+        let mapLanguage = JSON.string(app.choices.mapLanguage)
+        let original: JSON = copyFrom.map { ["map": .string($0.map), "repo": .string($0.repo)] } ?? .null
         let reply: JSON
         do {
             reply = redraw
-                ? try await host.call("draftFromCode", ["aside": .bool(m.isAside), "retry": JSON(retry)])
-                : try await host.call("createMap", ["repo": .string(folder), "aside": .bool(m.isAside)])
+                ? try await host.call("draftFromCode", ["aside": .bool(m.isAside), "retry": JSON(retry), "mapLanguage": mapLanguage, "copyFrom": original])
+                : try await host.call("createMap", ["repo": .string(folder), "aside": .bool(m.isAside), "mapLanguage": mapLanguage])
         } catch { return .failed(error.said, retry: false) }
         let repo = reply["repo"].string ?? folder
         func opened(_ had: Bool) -> Made {
@@ -244,7 +253,7 @@ private enum Made {
                     }
                 case "cancelled": return .stopped
                 case "failed": return c.opened ? opened(true) : .failed(c.problem ?? tr("entry-map-wasn-t-made"), retry: c.retry)
-                default: return m.isAside ? .map(c.map ?? "", had: false) : opened(false)
+                default: return m.isAside || (c.aside && !c.opened) ? .map(c.map ?? "", had: false) : opened(false)
                 }
             }
             await wait(250)

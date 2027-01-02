@@ -416,7 +416,7 @@ public sealed partial class GraphView : UserControl
         else if (hoverId != null && data.ModById.TryGetValue(hoverId, out var m))
         {
             var evidenceCount = RunOverlay.Evidence(data, m.Id).Count;
-            text = Tr.T("graph-used-by", ("name", m.Name), ("kind", m.Kind), ("what", m.What), ("count", data.Users[m.Id].Count)) +
+            text = Tr.T("graph-used-by", ("name", m.Name), ("kind", Tr.ModuleKindLabel(m.Kind)), ("what", m.What), ("count", data.Users[m.Id].Count)) +
                 (evidenceCount > 0 ? Tr.T("graph-run-evidence-attached-see", ("evidenceCount", evidenceCount)) : "");
         }
         else if (hoverId != null && hoverId.StartsWith("stage:") && data.StageById.TryGetValue(hoverId[6..], out var s))

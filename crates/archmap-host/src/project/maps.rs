@@ -124,7 +124,11 @@ pub fn redraw_place(p: &Project) -> Result<(Workspace, String, PathBuf), String>
     {
         return Err(say("pmaps-map-in-repository", &[]));
     }
-    let name = Some(p.doc.project.trim())
+    Ok((ws, draft_name(p)?, p.path.clone()))
+}
+
+fn draft_name(p: &Project) -> Result<String, String> {
+    Some(p.doc.project.trim())
         .filter(|n| !n.is_empty())
         .map(str::to_owned)
         .or_else(|| {
@@ -133,8 +137,31 @@ pub fn redraw_place(p: &Project) -> Result<(Workspace, String, PathBuf), String>
                 .and_then(|s| s.to_str())
                 .map(str::to_owned)
         })
-        .ok_or(say("pmaps-repository-folder-has-no", &[]))?;
-    Ok((ws, name, p.path.clone()))
+        .ok_or(say("pmaps-repository-folder-has-no", &[]))
+}
+
+/// Each rebuild is a separate project map, with its own folder for any later proposals or activity.
+pub fn rebuild_place(
+    p: &Project,
+    settings: &Path,
+    attempt: u64,
+) -> Result<(Workspace, String, PathBuf), String> {
+    let base = if cfg!(unix) && std::env::var_os("ARCHMAP_DESKTOP_STATE").is_none() {
+        kept_folder(settings)
+    } else {
+        data_dir(settings)
+    }
+    .ok_or_else(|| say("pmaps-can-t-find-archmap", &[]))?;
+    let parent = base.join("rebuilt-maps").join(format!(
+        "{}-{}-{attempt}",
+        crate::timeline::epoch_millis(),
+        std::process::id()
+    ));
+    let ws = p.binding();
+    if inside(&parent, &ws.repo) || resolved(&parent).ok().as_ref() != Some(&parent) {
+        return Err(say("pmaps-choose-place-in-archmap", &[]));
+    }
+    Ok((ws, draft_name(p)?, parent.join("arch-map.json")))
 }
 
 /// A redraw can outlive both an edit to an empty map and a switch to
@@ -162,20 +189,31 @@ pub fn replace_empty(target: &Path, revision: &str, draft: Value) -> Result<(), 
     .map(|_| ())
 }
 
-/// Writes a new map at a place `place` chose, unless someone took the place or gave the repository a map meanwhile.
-pub fn save(ws: &Workspace, target: &Path, draft: &Value) -> Result<(), String> {
+/// Writes a draft without overwriting another map. A rebuilt copy can coexist with a repository map.
+pub fn save(
+    ws: &Workspace,
+    target: &Path,
+    draft: &Value,
+    rebuilt_copy: bool,
+) -> Result<(), String> {
     let internal = ws.source.join("docs/arch-map.json");
-    let check_internal = || match fs::symlink_metadata(&internal) {
-        Ok(_) => Err(say("pmaps-repository-already-has-map", &[])),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err(say("pmaps-can-t-check-whether", &[])),
+    let check_internal = || {
+        if rebuilt_copy {
+            return Ok(());
+        }
+        match fs::symlink_metadata(&internal) {
+            Ok(_) => Err(say("pmaps-repository-already-has-map", &[])),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(say("pmaps-can-t-check-whether", &[])),
+        }
     };
     check_internal()?;
     let exists = say("pmaps-there-s-already-file", &[]);
     let parent = target
         .parent()
         .ok_or(say("pmaps-choose-where-map-file", &[]))?;
-    if inside(&resolved(parent)?, &ws.repo) {
+    let actual = resolved(parent)?;
+    if inside(&actual, &ws.repo) || rebuilt_copy && actual != parent {
         return Err(say("pmaps-map-in-repository", &[]));
     }
     fs::create_dir_all(parent).map_err(|_| say("pmaps-can-t-make-map", &[]))?;
@@ -187,6 +225,9 @@ pub fn save(ws: &Workspace, target: &Path, draft: &Value) -> Result<(), String> 
         .and_then(|_| tmp.as_file().sync_all())
         .map_err(|_| say("pmaps-can-t-write-map", &[]))?;
     check_internal()?;
+    if rebuilt_copy && resolved(parent)? != parent {
+        return Err(say("pmaps-choose-place-in-archmap", &[]));
+    }
     tmp.persist_noclobber(target).map_err(|e| {
         // A creation that got there first may still be finishing its move, so the name is taken but cannot be read yet:
         // anything but "not found" means the place is taken.
@@ -209,7 +250,7 @@ pub fn create(
 ) -> Result<(PathBuf, bool), String> {
     let (ws, name, target) = place(Workspace::for_source(repo)?, requested, settings)?;
     let (draft, notify) = empty_draft(&ws, &name);
-    save(&ws, &target, &draft)?;
+    save(&ws, &target, &draft, false)?;
     Ok((target, notify))
 }
 

@@ -337,7 +337,7 @@ public sealed class DetailsPane : UserControl
             var m = d.ModById[id];
             Header(GraphLayout.ShortName(m), Res.Brush("SystemFillColorAttentionBackgroundBrush", ActualTheme),
                 Res.Brush("AccentTextFillColorPrimaryBrush", ActualTheme), m.Name,
-                Tr.T("details-interface-module", ("group", m.Group), ("kind", m.Kind)) + (string.IsNullOrEmpty(m.Source) ? "" : Tr.T("details-from", ("source", m.Source))));
+                Tr.T("details-interface-module", ("group", Tr.ModuleKindLabel(m.Group)), ("kind", Tr.ModuleKindLabel(m.Kind))) + (string.IsNullOrEmpty(m.Source) ? "" : Tr.T("details-from", ("source", m.Source))));
             what = m.What;
         }
         if (d.Team.Owners.TryGetValue(id, out var owners) && owners.Count > 0)

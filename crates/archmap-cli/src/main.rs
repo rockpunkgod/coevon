@@ -244,6 +244,9 @@ enum Command {
         root: Option<PathBuf>,
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Draft language (defaults to English): en, fr, es, ru, ar or zh-CN
+        #[arg(long)]
+        lang: Option<String>,
     },
     /// Create a blank map, or use --agents for lightweight project instructions.
     Init(setup::Options),
@@ -612,7 +615,9 @@ fn run(mut args: Parsed) -> Result<(), String> {
         Command::Draft { root, out } => {
             return scan::run(args.map, args.repo, root, false, true, out, false)
         }
-        Command::FirstMap { root, out } => return scan::first_map(args.repo, root, out),
+        Command::FirstMap { root, out, lang } => {
+            return scan::first_map(args.repo, root, out, lang.as_deref())
+        }
         // Without --map the server works in any project: it is bound and its map found when first needed.
         Command::Mcp(mcp::Server {
             profile:

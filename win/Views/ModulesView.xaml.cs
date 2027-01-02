@@ -226,7 +226,7 @@ public sealed partial class ModulesView : UserControl
         var groups = new List<ModuleGroup>();
         foreach (var grp in d.Modules.GroupBy(m => string.IsNullOrEmpty(m.Group) ? Tr.T("chat-other") : m.Group!))
         {
-            var g = new ModuleGroup { Name = grp.Key };
+            var g = new ModuleGroup { Name = Tr.ModuleKindLabel(grp.Key) };
             foreach (var m in grp)
             {
                 var facts = new List<string>();
@@ -238,7 +238,7 @@ public sealed partial class ModulesView : UserControl
                 var users = d.Users[m.Id];
                 var item = new ModuleItem
                 {
-                    Id = m.Id, Name = m.Name, Kind = m.Kind ?? "", What = m.What ?? "", Glyph = GlyphFor(m),
+                    Id = m.Id, Name = m.Name, Kind = Tr.ModuleKindLabel(m.Kind), What = m.What ?? "", Glyph = GlyphFor(m),
                     Facts = string.Join(" · ", facts),
                     UsedBy = users.Count == 0 ? Tr.T("layout-used-by-no-step") : Tr.T("modules-text-3", ("count", users.Count), ("join", string.Join(Tr.T("list-sep"), users.Take(4).Select(u => u.Step))), ("users", (users.Count > 4 ? Tr.T("main-others") : ""))),
                 };

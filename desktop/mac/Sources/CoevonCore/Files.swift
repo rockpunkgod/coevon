@@ -194,6 +194,7 @@ public struct WindowState {
     public var requirements: Bool
     public var assembly: String?
     public var language: String
+    public var mapLanguage: String
     /// Tips already seen.
     public var tips: [String]
 
@@ -208,6 +209,8 @@ public struct WindowState {
         requirements = f["requirements"].bool ?? true
         assembly = f.at("assembly")
         language = f["language"].word
+        let savedMapLanguage = f["mapLanguage"].word
+        mapLanguage = Words.languages.first { $0.code == savedMapLanguage }?.code ?? "auto"
         tips = f.at("tips")
     }
     public func save() {
@@ -215,7 +218,8 @@ public struct WindowState {
             Self.file,
             [
                 "w": .int(width), "h": .int(height), "max": .bool(maximized), "theme": JSON(theme), "motion": JSON(motion),
-                "requirements": .bool(requirements), "assembly": JSON(assembly), "language": JSON(language), "tips": JSON(tips),
+                "requirements": .bool(requirements), "assembly": JSON(assembly), "language": JSON(language),
+                "mapLanguage": JSON(mapLanguage), "tips": JSON(tips),
             ])
     }
 }

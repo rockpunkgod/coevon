@@ -12,9 +12,10 @@ pub fn first_map(
     repo: Option<PathBuf>,
     root: Option<PathBuf>,
     out: Option<PathBuf>,
+    lang: Option<&str>,
 ) -> Result<(), String> {
-    // What agents are handed reads the same whatever language the person has.
-    let text = first_map_text(repo, root, "zh-CN")?;
+    let lang = archmap_infra::first_map::map_language(lang)?;
+    let text = first_map_text(repo, root, lang)?;
     match out {
         Some(out) => super::publishing::scoped_write(&out, true, text.as_bytes()),
         None => {

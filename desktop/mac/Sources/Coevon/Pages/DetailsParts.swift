@@ -13,7 +13,7 @@ extension DetailsPane {
             (top, what) = (header(id, "lane-\(d.slot(s.lane) % 6)", n.title, bits.joined(separator: " · ")), n.what)
         } else if let m = d.module(id) {
             let from = m.source.isEmpty ? "" : tr("details-from", ["source": m.source])
-            let sub = tr("details-interface-module", ["group": m.group, "kind": m.kind]) + from
+            let sub = tr("details-interface-module", ["group": kindLabel(m.group), "kind": kindLabel(m.kind)]) + from
             (top, what) = (header(Layout.shortName(m), "interface", m.name, sub), m.what)
         } else {
             return col(0)

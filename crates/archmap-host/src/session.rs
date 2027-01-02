@@ -269,27 +269,42 @@ impl Session {
             self.creating.view = json!({"asked": asked, "state": "cancelled"});
             return;
         }
-        use crate::creating::Destination;
-        let elsewhere = done.aside
-            && self
-                .project
-                .as_ref()
-                .is_some_and(|p| done.target.canonicalize().as_ref().ok() != Some(&p.path));
+        use crate::creating::{Destination, DraftSource};
+        let rebuilt_copy = matches!(&done.destination, Destination::RebuildCopy { .. });
+        let elsewhere = match &done.destination {
+            Destination::RebuildCopy { source } => {
+                done.aside
+                    || self
+                        .project
+                        .as_ref()
+                        .is_none_or(|p| p.path != source.map || p.repo != source.repo)
+            }
+            _ => {
+                done.aside
+                    && self
+                        .project
+                        .as_ref()
+                        .is_some_and(|p| done.target.canonicalize().as_ref().ok() != Some(&p.path))
+            }
+        };
         let redraw = match &done.destination {
             Destination::PickedEmpty { key, revision }
             | Destination::RedrawOpen { key, revision, .. } => {
                 Some((key.as_path(), revision.as_str()))
             }
-            Destination::New => None,
+            Destination::New | Destination::RebuildCopy { .. } => None,
         };
         let redraw_key = redraw.map(|(key, _)| key);
         let mut view = crate::creating::finished(asked, &done, "failed");
+        if rebuilt_copy && elsewhere {
+            view["aside"] = true.into();
+        }
         let (map, index) = match done.made {
             Ok(result) => result,
             Err(e) => {
                 let empty = nothing_to_draw(&e);
                 view["problem"] = crate::code_facts::plain(&e).into();
-                if !empty || redraw_key.is_some() {
+                if !empty || redraw_key.is_some() || rebuilt_copy {
                     view["retry"] = (!empty).into();
                     if empty
                         && matches!(done.destination, Destination::PickedEmpty { .. })
@@ -300,13 +315,25 @@ impl Session {
                             Err(error) => view["problem"] = error.into(),
                         }
                     }
-                    if !empty && redraw_key.is_some() {
-                        // Until the replacement is saved the old map still uses its original binding.
-                        let repo = match done.destination {
-                            Destination::RedrawOpen { repo, .. } => repo,
-                            _ => done.ws.repo,
+                    if !empty {
+                        self.creating.retry_redraw = match done.destination {
+                            Destination::RebuildCopy { source } => Some((source, true)),
+                            Destination::RedrawOpen { repo, .. } => Some((
+                                DraftSource {
+                                    map: done.target,
+                                    repo,
+                                },
+                                false,
+                            )),
+                            Destination::PickedEmpty { .. } => Some((
+                                DraftSource {
+                                    map: done.target,
+                                    repo: done.ws.repo,
+                                },
+                                false,
+                            )),
+                            Destination::New => None,
                         };
-                        self.creating.retry_redraw = Some((done.target, repo));
                     }
                     self.creating.view = view;
                     return;
@@ -327,7 +354,7 @@ impl Session {
         let saved = if let Some((_, revision)) = redraw {
             project::maps::replace_empty(&done.target, revision, map)
         } else {
-            project::maps::save(&done.ws, &done.target, &map)
+            project::maps::save(&done.ws, &done.target, &map, rebuilt_copy)
         };
         if let Err(e) = saved {
             view["problem"] = e.into();

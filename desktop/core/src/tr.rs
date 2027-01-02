@@ -150,6 +150,72 @@ macro_rules! tr {
     }};
 }
 
+pub fn kind_label(value: &str) -> String {
+    match value {
+        "环境变量" => tr!("modules-kind-environment-variable"),
+        "外部 HTTP" => tr!("modules-kind-external-http"),
+        "外部地址" => tr!("modules-kind-external-address"),
+        "外部服务" => tr!("modules-kind-external-service"),
+        "HTTP 客户端" => tr!("modules-kind-http-client"),
+        "对外接口" => tr!("modules-kind-public-interface"),
+        "HTTP 服务" => tr!("modules-kind-http-service"),
+        "数据库" => tr!("modules-kind-database"),
+        "数据表" => tr!("modules-kind-database-table"),
+        "数据" => tr!("modules-kind-data"),
+        "外设" => tr!("modules-kind-peripheral"),
+        "宿主扩展点" => tr!("modules-kind-host-extension"),
+        "MCP 服务" => tr!("modules-kind-mcp"),
+        "命令行入口" => tr!("modules-kind-cli"),
+        "脚本" => tr!("modules-kind-script"),
+        "开发流程" => tr!("modules-kind-workflow"),
+        "插件入口点" => tr!("modules-kind-plugin-entry"),
+        "设备树节点" => tr!("modules-kind-device-tree"),
+        "服务" => tr!("modules-kind-service"),
+        "进程" => tr!("modules-kind-process"),
+        "后台上下文" => tr!("modules-kind-background"),
+        "扩展上下文" => tr!("modules-kind-extension-context"),
+        "内容脚本" => tr!("modules-kind-content-script"),
+        "扩展页面" => tr!("modules-kind-extension-page"),
+        "浏览器 API" => tr!("modules-kind-browser-api"),
+        "宿主 API" => tr!("modules-kind-host-api"),
+        "站点访问" => tr!("modules-kind-site-access"),
+        "命令" => tr!("modules-kind-command"),
+        "扩展宿主" => tr!("modules-kind-extension-host"),
+        "视图" => tr!("modules-kind-view"),
+        "自定义编辑器" => tr!("modules-kind-custom-editor"),
+        "设置" => tr!("modules-kind-settings"),
+        "配置" => tr!("modules-kind-config"),
+        "语言" => tr!("modules-kind-language"),
+        "快捷键" => tr!("modules-kind-shortcut"),
+        "插件主类" => tr!("modules-kind-plugin-class"),
+        "主线程" => tr!("modules-kind-main-thread"),
+        "界面" => tr!("modules-kind-ui"),
+        "Agent 扩展" => tr!("modules-kind-agent-extension"),
+        "斜杠命令" => tr!("modules-kind-slash-command"),
+        "子 Agent" => tr!("modules-kind-subagent"),
+        "钩子" => tr!("modules-kind-hook"),
+        "时钟" => tr!("modules-kind-clock"),
+        "系统" => tr!("modules-kind-system"),
+        "中断控制器" => tr!("modules-kind-interrupt-controller"),
+        "串口" => tr!("modules-kind-serial"),
+        "外部 Flash" => tr!("modules-kind-flash"),
+        "存储" => tr!("modules-kind-storage"),
+        "定时器" => tr!("modules-kind-timer"),
+        "以太网" => tr!("modules-kind-ethernet"),
+        "存储卡" => tr!("modules-kind-memory-card"),
+        "外部存储" => tr!("modules-kind-external-memory"),
+        "音频" => tr!("modules-kind-audio"),
+        "显示" => tr!("modules-kind-display"),
+        "摄像头" => tr!("modules-kind-camera"),
+        "看门狗" => tr!("modules-kind-watchdog"),
+        "实时时钟" => tr!("modules-kind-rtc"),
+        "计算单元" => tr!("modules-kind-compute"),
+        "中间件" => tr!("modules-kind-middleware"),
+        "调试与时基" => tr!("modules-kind-debug-timebase"),
+        _ => value.to_owned(),
+    }
+}
+
 /// The project's own words inside a sentence of ours, kept apart in Arabic so each reads in its own direction.
 pub fn data(value: &str) -> String {
     if current() == "ar" && !value.is_empty() {
@@ -310,4 +376,17 @@ pub fn size(bytes: i64) -> String {
         n.to_owned()
     };
     format!("{n} {}", tr!(unit))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn module_labels_only_translate_known_categories() {
+        assert_eq!(kind_label("MCP 服务"), tr!("modules-kind-mcp"));
+        assert_eq!(kind_label("数据"), tr!("modules-kind-data"));
+        assert_eq!(kind_label("项目数据"), "项目数据");
+        assert_eq!(kind_label(""), "");
+    }
 }

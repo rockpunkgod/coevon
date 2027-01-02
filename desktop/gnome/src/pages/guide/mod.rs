@@ -374,6 +374,12 @@ impl GuidePage {
                 let map = kit::ghost("coevon-map-symbolic", &tr!("guide-inspect-map"), || {
                     app().go_to("graph")
                 });
+                let rebuild = kit::ghost(
+                    "view-refresh-symbolic",
+                    &tr!("guide-rebuild-map"),
+                    crate::entry::rebuild,
+                );
+                kit::tip(&rebuild, &tr!("guide-rebuild-map-tip"));
                 let filters = (many || busy).then(|| {
                     let all = [
                         (true, Show::All, "guide-filter-all"),
@@ -398,7 +404,7 @@ impl GuidePage {
                 });
                 kit::page_head(
                     WIDTH,
-                    &col![10; kit::hint(&tr!("guide-intro")), wrap![check, find, editors, map, l], filters],
+                    &col![10; kit::hint(&tr!("guide-intro")), wrap![check, find, editors, map, rebuild, l], filters],
                     None,
                 )
             },

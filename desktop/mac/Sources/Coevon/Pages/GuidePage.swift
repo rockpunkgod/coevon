@@ -216,6 +216,8 @@ import Foundation
             let find = Kit.ghost("magnifyingglass", tr("signals-title")) { SignalsPanel.show(boundary: false) }
             let tools = Kit.slow(.secondary, "point.3.filled.connected.trianglepath.dotted", tr("guide-connect"), GuideTools.open)
             let map = Kit.ghost("point.3.connected.trianglepath.dotted", tr("guide-inspect-map")) { app.turn(to: "graph") }
+            let rebuild = Kit.ghost("arrow.clockwise", tr("guide-rebuild-map"), Entry.rebuild)
+            rebuild.tip = tr("guide-rebuild-map-tip")
             let all: [(Bool, Filter, String)] = [
                 (true, .all, "guide-filter-all"), (hasPages, .pages, "guide-filter-pages"), (hasAPI, .api, "guide-filter-api"),
                 (true, .selected, "guide-filter-selected"), (true, .impact, "guide-filter-impact"),
@@ -229,7 +231,7 @@ import Foundation
             }
             let about = Kit.hint(tr("guide-count", ["count": count])).align(nil, .center)
             return Kit.pageHead(Self.width, col(
-                10, Kit.hint(tr("guide-intro")), wrap(check, find, tools, map, about), isMany || isBusy ? wrap(filters) : nil))
+                10, Kit.hint(tr("guide-intro")), wrap(check, find, tools, map, rebuild, about), isMany || isBusy ? wrap(filters) : nil))
         }
     }
     func choose(_ to: Filter) {

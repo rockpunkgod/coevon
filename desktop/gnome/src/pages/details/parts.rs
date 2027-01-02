@@ -57,8 +57,8 @@ pub fn head(
             };
             let sub = tr!(
                 "details-interface-module",
-                group = m.group.as_str(),
-                kind = m.kind.as_str()
+                group = tr::kind_label(&m.group),
+                kind = tr::kind_label(&m.kind)
             ) + &from;
             (
                 header(&super::short_name(m), "interface", &m.name, &sub),

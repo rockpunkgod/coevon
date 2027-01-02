@@ -31,6 +31,7 @@ public sealed partial class GuideView : UserControl
     readonly Grid layout = new() { ColumnSpacing = 24, RowSpacing = 16, MaxWidth = 1350, HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly StackPanel plan;
     readonly Button tryIt, undo, explain, diagnose;
+    Button? rebuild;
     readonly TextBlock footnote = Kit.Hint("");
     readonly Border status = new();
     readonly StackPanel head = Kit.Column(6);
@@ -105,7 +106,14 @@ public sealed partial class GuideView : UserControl
         var editors = Kit.Secondary("\uE71B", Tr.T("guide-connect"), OpenEditors);
         AutomationProperties.SetAutomationId(editors, "GuideEditors");
         var signals = Kit.Ghost("\uE9D9", Tr.T("signals-title"), () => { if (project is { } map) _ = SignalPanel.Show(shell, map); });
-        Kit.Fill(head, Kit.Wrap(title, count, diagnose, signals, editors, Kit.Ghost("\uE707", Tr.T("guide-inspect-map"), () => shell.GoTo("graph")), filters), intro);
+        rebuild = Kit.Ghost("\uE72C", Tr.T("guide-rebuild-map"), () =>
+        {
+            if (project is { } map) shell.RebuildMap(map);
+        }, Tr.T("guide-rebuild-map-tip"));
+        rebuild.IsEnabled = project != null;
+        AutomationProperties.SetAutomationId(rebuild, "GuideRebuildMap");
+        Kit.Fill(head, Kit.Wrap(title, count, diagnose, signals, editors,
+            Kit.Ghost("\uE707", Tr.T("guide-inspect-map"), () => shell.GoTo("graph")), rebuild, filters), intro);
         ShowCards();
         UpdatePlan();
     }
@@ -114,6 +122,7 @@ public sealed partial class GuideView : UserControl
     {
         loading?.Cancel();
         project = null;
+        if (rebuild != null) rebuild.IsEnabled = false;
         guide = null;
         diagnose.Visibility = Visibility.Collapsed;
         chosen.Clear();
@@ -147,6 +156,7 @@ public sealed partial class GuideView : UserControl
         if (!preserve) ClearProject();
         else loading?.Cancel();
         project = data;
+        if (rebuild != null) rebuild.IsEnabled = true;
         guide = null;
         diagnose.Visibility = Visibility.Collapsed;
         // Never carry index-based permissions through a reload.

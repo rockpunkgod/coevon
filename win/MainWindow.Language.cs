@@ -16,16 +16,31 @@ public sealed partial class MainWindow
 {
     /// <summary>The project the title bar names, so it can be said again in another language.</summary>
     string? shownProject;
+    string mapLanguage = "auto";
+    RadioMenuFlyoutItem? followInterface;
 
     void InitLanguage()
     {
         // The language itself was set before the window was made (EarlyLanguage).
         followWindows = Choice("", Tr.T("menu-language-system"));
+        followInterface = MapChoice("auto", Tr.T("menu-map-language-auto"));
         foreach (var (code, name) in Tr.Languages)
+        {
             // Each language is named in itself, so whoever can't read the current one still finds theirs.
             Choice(code, name);
+            MapChoice(code, name);
+        }
         Tr.Changed += ApplyLanguage;
         ApplyLanguage();
+    }
+
+    RadioMenuFlyoutItem MapChoice(string code, string name)
+    {
+        var mapChoice = new RadioMenuFlyoutItem { Text = name, GroupName = "mapLanguage", IsChecked = code == mapLanguage };
+        AutomationProperties.SetName(mapChoice, name);
+        mapChoice.Click += (_, _) => { mapLanguage = code; SaveWindow(); };
+        MapLanguageMenu.Items.Add(mapChoice);
+        return mapChoice;
     }
 
     RadioMenuFlyoutItem? followWindows;
@@ -50,6 +65,11 @@ public sealed partial class MainWindow
         // GraphView and DrillView), since the order things run in reads left to right in every language.
         Root.FlowDirection = Tr.Direction;
         AppTitleBar.FlowDirection = Tr.Direction;
+        if (followInterface != null)
+        {
+            followInterface.Text = Tr.T("menu-map-language-auto");
+            AutomationProperties.SetName(followInterface, followInterface.Text);
+        }
         if (followWindows != null)
         {
             followWindows.Text = Tr.T("menu-language-system");
@@ -82,6 +102,7 @@ public sealed partial class MainWindow
         if (Data is { } map)
         {
             flow.SetData(map);
+            modules.SetData(map);
             graph.Relayout();
         }
         changes.Refresh();
@@ -125,6 +146,7 @@ public sealed partial class MainWindow
             (MotionOn, "menu-motion-on", null),
             (MotionReduced, "menu-motion-reduced", null),
             (LanguageMenu, "menu-language", "menu-language-tip"),
+            (MapLanguageMenu, "menu-map-language", null),
             (KeysItem, "menu-keys", null),
         })
         {
@@ -133,28 +155,6 @@ public sealed partial class MainWindow
             else if (item is MenuFlyoutSubItem s) s.Text = text;
             if (tip != null) ToolTipService.SetToolTip(item, Tr.T(tip));
         }
-    }
-
-    void FitCaptionGap()
-    {
-        if (Tr.Current != "ar" || AppWindow.TitleBar.RightInset == 0)
-        {
-            CaptionFrame.Padding = new Thickness(0);
-            return;
-        }
-        var toggle = FindPart<Button>(AppTitleBar, "PART_PaneToggleButton");
-        if (toggle is not { ActualWidth: > 0 } || !AppTitleBar.IsLoaded) return;
-        // Measure inside the title bar, excluding any space already reserved by its RTL template.
-        // The LTR template leaves its minimum drag column and the right header's margin before the native buttons.
-        var bar = AppTitleBar.TransformToVisual(CaptionFrame).TransformBounds(
-            new Windows.Foundation.Rect(0, 0, AppTitleBar.ActualWidth, AppTitleBar.ActualHeight));
-        var button = toggle.TransformToVisual(CaptionFrame).TransformBounds(
-            new Windows.Foundation.Rect(0, 0, toggle.ActualWidth, toggle.ActualHeight));
-        var minDrag = Application.Current.Resources.TryGetValue("TitleBarMinDragRegionWidth", out var resource) && resource is double width ? width : 48;
-        var wanted = AppWindow.TitleBar.RightInset / Scale + minDrag + 4;
-        var padding = Math.Max(0, Math.Ceiling(wanted - (bar.Right - button.Right)));
-        if (Math.Abs(CaptionFrame.Padding.Right - padding) >= 1)
-            CaptionFrame.Padding = new Thickness(0, 0, padding, 0);
     }
 
     Grid? searchSlot;

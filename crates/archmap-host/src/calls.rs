@@ -2,6 +2,7 @@
 //! was looking at, so a late click can never land on something else.
 use crate::{
     activity_work, agents, chat,
+    creating::{Destination, DraftSource},
     dispatch::{Field, RoleSetting},
     host_actions::Operation,
     project::{self, Todo, legacy::Basket},
@@ -190,14 +191,20 @@ pub enum Call {
     CreateMap {
         repo: PathBuf,
         map: Option<PathBuf>,
+        #[serde(rename = "mapLanguage")]
+        map_language: Option<String>,
         #[serde(default, rename = "reuseOnly")]
         reuse_only: bool,
         #[serde(default)]
         aside: bool,
     },
-    /// Drafts the open map from its code, when it has no steps yet (a map made before first maps came from the code).
+    /// Drafts an empty map in place or builds a separate draft from the active map's code.
     DraftFromCode {
         retry: Option<u64>,
+        #[serde(rename = "copyFrom")]
+        copy_from: Option<DraftSource>,
+        #[serde(rename = "mapLanguage")]
+        map_language: Option<String>,
         #[serde(default)]
         aside: bool,
     },
@@ -605,6 +612,15 @@ impl Call {
     }
 }
 
+// Capture the interface language before starting the worker, even for older clients
+// that omit mapLanguage. Agent requests have their own English default.
+fn desktop_map_language(choice: Option<&str>) -> Result<&'static str, String> {
+    match choice {
+        None | Some("auto") => Ok(archmap_infra::i18n::current()),
+        Some(code) => archmap_infra::first_map::map_language(Some(code)),
+    }
+}
+
 fn todo<'a>(session: &'a mut crate::Session, key: &str) -> Result<(usize, &'a mut Todo), String> {
     let todos = &mut session.prefs.todos;
     let index = view::todo_keys(todos, session.project.as_ref())
@@ -728,10 +744,10 @@ impl crate::Session {
             Call::CreateMap {
                 repo,
                 map,
+                map_language,
                 aside,
                 reuse_only,
             } => {
-                use crate::creating::Destination;
                 if !repo.is_dir() {
                     return Err(say("pmaps-choose-repository-folder", &[]));
                 }
@@ -771,44 +787,76 @@ impl crate::Session {
                         Destination::New,
                     )
                 };
-                let (ws, name, target) = place;
+                let lang = desktop_map_language(map_language.as_deref())?;
                 return Ok(self
                     .creating
-                    .start(ws, name, target, destination, aside, &self.wake));
+                    .start(place, destination, aside, lang, &self.wake));
             }
-            Call::DraftFromCode { aside, retry } => {
+            Call::DraftFromCode {
+                aside,
+                retry,
+                copy_from,
+                map_language,
+            } => {
                 if self.creating.busy() {
                     return Err(say("calls-map-being-made-for", &[]));
                 }
                 let previous;
-                let p = if let Some(asked) = retry {
+                let (p, copy) = if let Some(asked) = retry {
                     // Retry the particular failed redraw, even if its custom map is no longer open.
-                    let (map, repo) = self
+                    let (source, copy) = self
                         .creating
                         .retry_redraw
                         .as_ref()
                         .filter(|_| asked == self.creating.asked)
                         .ok_or_else(|| say("entry-map-wasn-t-made", &[]))?;
-                    previous = project::Project::open_bound(map, Some(repo))?;
-                    &previous
+                    previous = project::Project::open_bound(&source.map, Some(&source.repo))?;
+                    (&previous, *copy)
                 } else {
-                    self.project
+                    let p = self
+                        .project
                         .as_ref()
-                        .ok_or_else(|| say("panels-open-map-first", &[]))?
+                        .ok_or_else(|| say("panels-open-map-first", &[]))?;
+                    if let Some(source) = &copy_from {
+                        let same_map = source.map.canonicalize().is_ok_and(|map| map == p.path);
+                        let same_repo = source.repo.canonicalize().is_ok_and(|repo| {
+                            p.repo.canonicalize().is_ok_and(|current| current == repo)
+                        });
+                        if !same_map || !same_repo {
+                            return Err(say("engine-map-switched", &[]));
+                        }
+                    }
+                    (p, copy_from.is_some())
                 };
-                let (ws, name, target) = project::maps::redraw_place(p)?;
-                return Ok(self.creating.start(
-                    ws,
-                    name,
-                    target,
-                    crate::creating::Destination::RedrawOpen {
-                        key: p.key.clone(),
-                        revision: p.revision.clone(),
-                        repo: p.repo.clone(),
-                    },
-                    aside,
-                    &self.wake,
-                ));
+                let lang = desktop_map_language(map_language.as_deref())?;
+                let (place, destination) = if copy {
+                    let place = project::maps::rebuild_place(
+                        p,
+                        &project::settings_path(),
+                        self.creating.asked + 1,
+                    )?;
+                    (
+                        place,
+                        Destination::RebuildCopy {
+                            source: DraftSource {
+                                map: p.path.clone(),
+                                repo: p.repo.clone(),
+                            },
+                        },
+                    )
+                } else {
+                    (
+                        project::maps::redraw_place(p)?,
+                        Destination::RedrawOpen {
+                            key: p.key.clone(),
+                            revision: p.revision.clone(),
+                            repo: p.repo.clone(),
+                        },
+                    )
+                };
+                return Ok(self
+                    .creating
+                    .start(place, destination, aside, lang, &self.wake));
             }
             Call::SetExtension { name, on } => self.extensions.set(&name, on)?,
             Call::SetLanguage { code } => {

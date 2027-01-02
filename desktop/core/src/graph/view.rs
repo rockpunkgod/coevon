@@ -684,7 +684,7 @@ impl Graph {
             let said = tr!(
                 "graph-used-by",
                 name = m.name.as_str(),
-                kind = m.kind.as_str(),
+                kind = tr::kind_label(&m.kind),
                 what = m.what.as_str(),
                 count = d.users_of(id).len()
             );

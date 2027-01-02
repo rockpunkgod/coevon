@@ -19,6 +19,12 @@ use std::{
 
 type Made = Result<(Value, Option<Index>), String>;
 
+#[derive(serde::Deserialize)]
+pub struct DraftSource {
+    pub map: PathBuf,
+    pub repo: PathBuf,
+}
+
 pub enum Destination {
     New,
     /// The settings key before the empty map is replaced, including its checkout binding.
@@ -30,6 +36,9 @@ pub enum Destination {
         key: PathBuf,
         revision: String,
         repo: PathBuf,
+    },
+    RebuildCopy {
+        source: DraftSource,
     },
 }
 
@@ -64,7 +73,7 @@ pub struct Finished {
 #[derive(Default)]
 pub struct Creating {
     /// The custom map and checkout of the last retryable redraw. A retry never depends on which project is open.
-    pub retry_redraw: Option<(PathBuf, PathBuf)>,
+    pub retry_redraw: Option<(DraftSource, bool)>,
     job: Option<Job>,
     /// Counts the maps asked for, so the window can tell this one from an earlier one.
     pub asked: u64,
@@ -78,13 +87,13 @@ impl Creating {
 
     pub fn start(
         &mut self,
-        ws: Workspace,
-        name: String,
-        target: PathBuf,
+        place: (Workspace, String, PathBuf),
         destination: Destination,
         aside: bool,
+        lang: &'static str,
         wake: &Wake,
     ) -> Value {
+        let (ws, name, target) = place;
         let cancel = Arc::new(AtomicBool::new(false));
         let stage = Arc::new(Mutex::new("listing"));
         let (tx, done) = mpsc::channel();
@@ -95,7 +104,6 @@ impl Creating {
             stage.clone(),
             wake.clone(),
         );
-        let lang = archmap_infra::i18n::current();
         std::thread::spawn(move || {
             let report = |now: &'static str| {
                 let mut stage = at.lock().unwrap_or_else(|e| e.into_inner());
@@ -234,11 +242,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (_, _, wake) = Wake::channel();
         let request = creating.start(
-            Workspace::for_source(dir.path()).unwrap(),
-            "board".into(),
-            dir.path().join("map.json"),
+            (
+                Workspace::for_source(dir.path()).unwrap(),
+                "board".into(),
+                dir.path().join("map.json"),
+            ),
             Destination::New,
             false,
+            first_map::DEFAULT_LANGUAGE,
             &wake,
         );
         let asked = request["asked"].as_u64().unwrap();

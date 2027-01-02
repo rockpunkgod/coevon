@@ -116,6 +116,9 @@
                                 <MenuFlyoutSubItem x:Name="LanguageMenu" Text="语言 · Language" ToolTipService.ToolTip="界面文字的语言；地图里的文字是项目自己的，不跟着换">
                                     <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE774;" /></MenuFlyoutSubItem.Icon>
                                 </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem x:Name="MapLanguageMenu" Text="Map language">
+                                    <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE707;" /></MenuFlyoutSubItem.Icon>
+                                </MenuFlyoutSubItem>
                                 <MenuFlyoutItem x:Name="KeysItem" Text="键盘快捷键" Click="OnKeys">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE765;" /></MenuFlyoutItem.Icon>
                                     <MenuFlyoutItem.KeyboardAccelerators><KeyboardAccelerator Key="F1" /></MenuFlyoutItem.KeyboardAccelerators>

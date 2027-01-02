@@ -127,7 +127,24 @@ pub fn start(folder: Option<String>) {
     go(async move { create(folder, false, None).await });
 }
 
+pub fn rebuild() {
+    if let Some(project) = app().project() {
+        go(async move {
+            create_with_source(Some(project.repo.clone()), true, None, Some(project)).await
+        });
+    }
+}
+
 pub async fn create(folder: Option<String>, redraw: bool, retry: Option<i64>) {
+    create_with_source(folder, redraw, retry, None).await;
+}
+
+async fn create_with_source(
+    folder: Option<String>,
+    redraw: bool,
+    retry: Option<i64>,
+    copy_from: Option<ProjectState>,
+) {
     let a = app();
     let busy = a.entry.making.borrow().clone();
     if let Some(now) = busy {
@@ -143,7 +160,7 @@ pub async fn create(folder: Option<String>, redraw: bool, retry: Option<i64>) {
         return;
     };
     let mut retry = retry;
-    while let Some(asked) = make(&folder, redraw, retry).await {
+    while let Some(asked) = make(&folder, redraw, retry, copy_from.as_ref()).await {
         retry = redraw.then_some(asked);
     }
 }
@@ -184,7 +201,12 @@ async fn beside(folder: Option<String>, redraw: bool) {
 }
 
 /// Makes the map and opens it. Returns the draft to try again when the person asks for that.
-async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
+async fn make(
+    folder: &str,
+    redraw: bool,
+    retry: Option<i64>,
+    copy_from: Option<&ProjectState>,
+) -> Option<i64> {
     let a = app();
     let inside = Path::new(folder).join("docs/arch-map.json");
     if !redraw && inside.is_file() {
@@ -195,7 +217,14 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
         return None;
     }
     let name = file_name(folder);
-    let panel = Panel::new(&tr!("entry-make-map-for-repository"), 480);
+    let panel = Panel::new(
+        &tr!(if copy_from.is_some() {
+            "guide-rebuild-map"
+        } else {
+            "entry-make-map-for-repository"
+        }),
+        480,
+    );
     let stop = kit::ghost("media-playback-stop-symbolic", &tr!("chat-stop"), || {
         app().entry.stop()
     });
@@ -249,7 +278,7 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
     a.present(&panel.dialog);
 
     making.steps[0].set("doing");
-    let made = read(&making, folder, redraw, retry).await;
+    let made = read(&making, folder, redraw, retry, copy_from).await;
     making.reading.set(false);
     making.progress.set_text("");
     let state: Option<CreatingState> = a
@@ -261,7 +290,10 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
         Made::Stopped => "stopped",
         Made::Failed(..) => "failed",
     });
-    if making.aside.get() {
+    if making.aside.get() || state.as_ref().is_some_and(|s| s.aside && !s.opened) {
+        if !making.aside.get() {
+            panel.close();
+        }
         a.entry.making.borrow_mut().take();
         finish_aside(made, state, folder, redraw).await;
         a.refresh();
@@ -346,7 +378,13 @@ async fn make(folder: &str, redraw: bool, retry: Option<i64>) -> Option<i64> {
     again.get().then(|| making.asked.get())
 }
 
-async fn read(m: &Making, folder: &str, redraw: bool, retry: Option<i64>) -> Made {
+async fn read(
+    m: &Making,
+    folder: &str,
+    redraw: bool,
+    retry: Option<i64>,
+    copy_from: Option<&ProjectState>,
+) -> Made {
     let a = app();
     let failed = |id: &str| Made::Failed(tr!(id), false);
     if !a.host.connected() {
@@ -358,18 +396,20 @@ async fn read(m: &Making, folder: &str, redraw: bool, retry: Option<i64>) -> Mad
     if !a.host.connected() {
         return failed("entry-background-service-isn-t");
     }
+    let map_language = a.choices.borrow().map_language.clone();
     let reply = if redraw {
         a.host
             .call(
                 "draftFromCode",
-                json!({ "aside": m.aside.get(), "retry": retry }),
+                json!({ "aside": m.aside.get(), "retry": retry, "mapLanguage": map_language,
+                    "copyFrom": copy_from.map(|p| json!({ "map": p.map, "repo": p.repo })) }),
             )
             .await
     } else {
         a.host
             .call(
                 "createMap",
-                json!({ "repo": folder, "aside": m.aside.get() }),
+                json!({ "repo": folder, "aside": m.aside.get(), "mapLanguage": map_language }),
             )
             .await
     };
@@ -444,7 +484,9 @@ async fn read(m: &Making, folder: &str, redraw: bool, retry: Option<i64>) -> Mad
             state.retry,
         ),
         "failed" => opened(true),
-        _ if m.aside.get() => Made::Map(state.map.unwrap_or_default(), false),
+        _ if m.aside.get() || state.aside && !state.opened => {
+            Made::Map(state.map.unwrap_or_default(), false)
+        }
         _ => opened(false),
     }
 }

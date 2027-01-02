@@ -142,6 +142,10 @@ public sealed partial class MainWindow : Window, IShell
         Root.ActualThemeChanged += (_, _) => { graph.Refresh(); details.Rebuild(); };
         Closed += (_, _) =>
         {
+            AppTitleBar.LayoutUpdated -= UpdateCaptionInput;
+            AppWindow.Changed -= OnCaptionWindowChanged;
+            captionInput = null;
+            captionToggle = null;
             reloadTimer.Stop();
             loading?.Cancel();
             guide.ClearProject();
@@ -170,11 +174,9 @@ public sealed partial class MainWindow : Window, IShell
         Search.SizeChanged += (_, _) => FitSearch();
         MapHeader.SizeChanged += (_, _) => FitHeader();
         selection.SizeChanged += (_, _) => FitSelectionSpace();
-        AppTitleBar.SizeChanged += (_, _) => FitCaptionGap();
         Root.Loaded += (_, _) =>
         {
             RequestCaption();
-            FitCaptionGap();
             Root.XamlRoot.Changed += (_, _) => FitCaptionGap();
             OpenCheckWhenReady();
         };
@@ -203,8 +205,19 @@ public sealed partial class MainWindow : Window, IShell
     // ------------------------------------------------------------------ window placement
 
     bool captionReady, captionQueued;
+    InputNonClientPointerSource? captionInput;
+    Button? captionToggle;
+    RectInt32[]? captionRegions;
+    bool inputUpdateQueued;
 
-    void OnCaptionWindowChanged(AppWindow sender, AppWindowChangedEventArgs args) => RequestCaption();
+    bool CaptionIsMinimized => AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }
+        || IsIconic(WindowNative.GetWindowHandle(this));
+
+    void OnCaptionWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (!captionReady) RequestCaption();
+        else if (args.DidSizeChange || args.DidPresenterChange) DispatcherQueue.TryEnqueue(FitCaptionGap);
+    }
 
     void RequestCaption()
     {
@@ -215,15 +228,73 @@ public sealed partial class MainWindow : Window, IShell
         captionQueued = DispatcherQueue.TryEnqueue(() => App.Guard(() =>
         {
             captionQueued = false;
-            if (!Root.IsLoaded || closeConfirmed || AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }
-                || IsIconic(WindowNative.GetWindowHandle(this))) return;
+            if (!Root.IsLoaded || closeConfirmed || CaptionIsMinimized) return;
             captionReady = true;
-            AppWindow.Changed -= OnCaptionWindowChanged;
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBar);
             AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
             FitCaptionGap();
+            captionInput = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+            AppTitleBar.LayoutUpdated += UpdateCaptionInput;
+            QueueCaptionInput();
         }));
+    }
+
+    void FitCaptionGap()
+    {
+        if (!captionReady || closeConfirmed || CaptionIsMinimized || AppTitleBar.XamlRoot is not { } xamlRoot
+            || FindPart<Grid>(AppTitleBar, "PART_LayoutRoot") is not { } layout
+            || layout.FindName("LeftPaddingColumn") is not ColumnDefinition leftColumn
+            || layout.FindName("RightPaddingColumn") is not ColumnDefinition rightColumn) return;
+
+        // WinUI can measure its template before the custom title bar is installed and cache zero insets.
+        // Update its existing columns in XAML units, swapping their logical order when the layout is mirrored.
+        var titleBar = AppWindow.TitleBar;
+        double left = titleBar.LeftInset / xamlRoot.RasterizationScale;
+        double right = titleBar.RightInset / xamlRoot.RasterizationScale;
+        if (AppTitleBar.FlowDirection == FlowDirection.RightToLeft) (left, right) = (right, left);
+        if (leftColumn.Width.Value != left) leftColumn.Width = new GridLength(left);
+        if (rightColumn.Width.Value != right) rightColumn.Width = new GridLength(right);
+    }
+
+    void UpdateCaptionInput(object? sender, object args) => QueueCaptionInput();
+
+    void QueueCaptionInput()
+    {
+        if (inputUpdateQueued || captionInput is null || closeConfirmed) return;
+        inputUpdateQueued = DispatcherQueue.TryEnqueue(ApplyCaptionInput);
+    }
+
+    void ApplyCaptionInput()
+    {
+        inputUpdateQueued = false;
+        if (captionInput is not { } input || closeConfirmed || CaptionIsMinimized
+            || AppTitleBar.XamlRoot is not { } xamlRoot) return;
+
+        // Header buttons can move without changing the title bar's size. Keep the client input regions
+        // aligned with the finished layout, and leave the native caption buttons and drag space to Windows.
+        var titleBar = AppWindow.TitleBar;
+        int right = AppWindow.ClientSize.Width - titleBar.RightInset;
+        double scale = xamlRoot.RasterizationScale;
+        if (captionToggle is not { IsLoaded: true })
+            captionToggle = FindPart<Button>(AppTitleBar, "PART_PaneToggleButton");
+        FrameworkElement?[] controls =
+            [captionToggle, ProjectBtn, Search, AppTitleBar.RightHeader as FrameworkElement];
+        var regions = new List<RectInt32>(controls.Length);
+        foreach (var control in controls)
+        {
+            if (control is not { Visibility: Visibility.Visible, ActualWidth: > 0, ActualHeight: > 0 }) continue;
+            var bounds = control.TransformToVisual(null).TransformBounds(new Rect(0, 0, control.ActualWidth, control.ActualHeight));
+            int x = Math.Max(titleBar.LeftInset, (int)Math.Round(bounds.Left * scale));
+            int y = (int)Math.Round(bounds.Top * scale);
+            int width = Math.Min(right, (int)Math.Round(bounds.Right * scale)) - x;
+            int height = (int)Math.Round(bounds.Bottom * scale) - y;
+            if (width > 0 && height > 0) regions.Add(new RectInt32(x, y, width, height));
+        }
+        if (captionRegions != null && captionRegions.SequenceEqual(regions)) return;
+        var next = regions.ToArray();
+        input.SetRegionRects(NonClientRegionKind.Passthrough, next);
+        captionRegions = next;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -280,6 +351,11 @@ public sealed partial class MainWindow : Window, IShell
             try
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(WindowFile));
+                // AppState writes snake_case. Also accept the camelCase used by other clients.
+                if ((doc.RootElement.TryGetProperty("map_language", out var mapLang) ||
+                     doc.RootElement.TryGetProperty("mapLanguage", out mapLang)) &&
+                    mapLang.ValueKind == JsonValueKind.String && mapLang.GetString() is { } code &&
+                    Tr.Languages.Any(language => language.Code == code)) mapLanguage = code;
                 w = doc.RootElement.GetProperty("w").GetInt32();
                 h = doc.RootElement.GetProperty("h").GetInt32();
                 maximized = doc.RootElement.GetProperty("max").GetBoolean();
@@ -376,7 +452,7 @@ public sealed partial class MainWindow : Window, IShell
             {
                 w = normalWidth, h = normalHeight, max = restoreMaximized,
                 theme = savedTheme, motion = Motion.Choice, requirements = requirementMarks,
-                assembly = assemblyTarget, language = Tr.Choice
+                assembly = assemblyTarget, language = Tr.Choice, mapLanguage
             });
         }
         catch { }

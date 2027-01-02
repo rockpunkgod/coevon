@@ -161,6 +161,9 @@ fn list() -> Value {
             "library" => json!({
                 "query": {"type": "string", "description": "名字、说明里的词，或者函数名"},
             }),
+            "first_map" => json!({
+                "lang": {"type":"string","enum":["en","fr","es","ru","ar","zh-CN"],"default":archmap_infra::first_map::DEFAULT_LANGUAGE},
+            }),
             _ => json!({}),
         };
         let mut schema =
@@ -175,6 +178,13 @@ fn list() -> Value {
     }
     json!({"tools":tools})
 }
+fn first_map_language(lang: Option<&Value>) -> Result<&'static str, String> {
+    let lang = lang
+        .map(|value| value.as_str().ok_or("工具参数与 inputSchema 不一致"))
+        .transpose()?;
+    archmap_infra::first_map::map_language(lang)
+}
+
 fn invoke(
     path: &Path,
     repo: &Path,
@@ -194,7 +204,8 @@ fn invoke(
         "library" => &["query"],
         "locate_error" => &["trace"],
         "signals" => &["query", "commits"],
-        "first_map" | "feature_map" | "diagnose" => &[],
+        "first_map" => &["lang"],
+        "feature_map" | "diagnose" => &[],
         _ => &["ids"],
     };
     if args.keys().any(|k| !allowed.contains(&k.as_str())) {
@@ -303,9 +314,10 @@ fn invoke(
             &doc, &ws, path, &bytes,
         )?)),
         "first_map" => {
+            let lang = first_map_language(args.get("lang"))?;
             let cancel = archmap_infra::cancel::flag();
             let (map, index) =
-                archmap_infra::first_map::build_in(&ws, &doc.project, "zh-CN", cancel, &|_| ())?;
+                archmap_infra::first_map::build_in(&ws, &doc.project, lang, cancel, &|_| ())?;
             *code = index;
             Ok(archmap_infra::python_json(&map))
         }

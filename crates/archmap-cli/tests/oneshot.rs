@@ -421,6 +421,59 @@ fn out_writes_the_map_and_page_where_asked_and_failures_print_nothing_on_stdout(
 }
 
 #[test]
+fn interactive_maps_follow_the_interface_but_first_map_defaults_to_english() {
+    let place = Place::new();
+    let repo = place.root.join("kernel");
+    write(
+        &repo,
+        &[
+            ("Kbuild", "obj-y += init/\n"),
+            ("Makefile", "VERSION = 6\nPATCHLEVEL = 12\n"),
+            ("init/main.c", "void start_kernel(void) {}\n"),
+            ("include/linux/kernel.h", "void start_kernel(void);\n"),
+            ("kernel/work.c", "void work(void) {}\n"),
+            ("drivers/io.c", "void io(void) {}\n"),
+        ],
+    );
+    let command = || {
+        let mut cmd = place.coevon();
+        cmd.env("ARCHMAP_LANGUAGE", "ru")
+            .env("COEVON_CBM", place.root.join("no-such-reader"));
+        cmd
+    };
+    for (args, interactive, agent) in [
+        (&[][..], "Черновик", "Draft"),
+        (&["--lang", "zh-CN"][..], "草图", "草图"),
+    ] {
+        let out = command()
+            .arg("map")
+            .arg(&repo)
+            .args(["--no-open", "--json"])
+            .args(args)
+            .output()
+            .unwrap();
+        let map = fs::read_to_string(said(&out)["map"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&map).unwrap()["version"],
+            interactive
+        );
+
+        let out = command()
+            .arg("--repo")
+            .arg(&repo)
+            .arg("first-map")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&out.stdout).unwrap()["version"],
+            agent
+        );
+    }
+}
+
+#[test]
 fn the_reader_draws_a_first_map_whose_page_goes_down_to_functions() {
     if common::reader().is_none() {
         return;

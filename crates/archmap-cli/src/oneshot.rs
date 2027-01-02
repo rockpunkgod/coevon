@@ -52,7 +52,7 @@ pub struct Flags {
     /// Draw the kept map again from the code even when it may hold someone's work (the old one is kept beside it)
     #[arg(long)]
     pub refresh: bool,
-    /// The language of the page and the messages: zh-CN, en, fr, es, ru or ar (default: the system's)
+    /// Language of the draft, page and messages. Defaults to the interface or system language.
     #[arg(long, value_name = "CODE")]
     pub lang: Option<String>,
     /// Print one JSON object (html, map, kind, stages, steps, files, seconds) and nothing else on stdout
@@ -266,12 +266,8 @@ fn open_on(
     // Everything from here on is said in the person's language.
     let lang = i18n::system_language(flags.lang.as_deref());
     i18n::set(lang);
-    if let Some(code) = flags
-        .lang
-        .as_deref()
-        .filter(|code| i18n::language_code(code).is_none())
-    {
-        return Err(say("oneshot-unknown-language", &[("lang", &code)]));
+    if flags.lang.is_some() {
+        first_map::map_language(flags.lang.as_deref())?;
     }
     let asked = request
         .path
