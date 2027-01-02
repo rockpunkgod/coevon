@@ -26,6 +26,8 @@
 <p align="center"><a href="https://rockpunkgod.github.io/coevon/video/coevon-v1.3-zh.mp4">▶ 观看 Coevon v1.3 宣传片（96 秒，请开声音）</a></p>
 
 > **60 秒快速体验：** [一行安装（macOS / Linux / Windows）](#一行安装macoslinuxwindows) · [下载 v1.4.1](https://github.com/rockpunkgod/coevon/releases/tag/v1.4.1) · [在线演示：Coevon](https://rockpunkgod.github.io/coevon/) · [在线演示：Linux 全量内核（9.6 万文件）](https://rockpunkgod.github.io/coevon/linux/) · [在线演示：Linux `net/ipv4`](https://rockpunkgod.github.io/coevon/linux-ipv4/)
+>
+> **Linux 内核实测战绩：** **1 个已进入 Linux 主线 `master`**（[`5a448d46a7cc`](https://github.com/torvalds/linux/commit/5a448d46a7ccedc553b3fc549eca75f12437d0a7)）· **1 个驱动修复已合入 `iio.git`（`fixes-togreg`）**（[`al3010`](https://lore.kernel.org/all/20270101141429.994-1-carsonwhite060@gmail.com/)，*尚未进入 Linus 主线*）· **1 组获 `arm64` 真机 `Tested-by`**（[`iio-rescale`](https://lore.kernel.org/all/20261231031421.614-1-carsonwhite060@gmail.com/)）· 跨 **7 个内核子系统** 持续审阅与推进中 — [查看完整战绩表](#-真实实践证明linux-内核全量地图与上游补丁)。
 
 ---
 
@@ -104,14 +106,21 @@ Coevon 的目标不是替代内核 fuzzer（Syzkaller）或规则扫描器（Sma
 | **[打开 Linux `net/ipv4` 交互地图](https://rockpunkgod.github.io/coevon/linux-ipv4/)** | **12 段 · 80 步**，从 `tcp_v4_rcv` 出发还原 `tcp_ipv4.c` / `tcp_input.c` 主路执行线与上下游影响面 | [<img src="docs/demo/linux/ipv4-full.png" alt="Linux net/ipv4 架构全图" width="320"/>](https://rockpunkgod.github.io/coevon/linux-ipv4/) |
 | **[打开 Linux `iio-rescale` 模块图](https://rockpunkgod.github.io/coevon/linux-iio/)** | 对应下方 Linux 上游补丁涉及的 `drivers/iio/afe/iio-rescale.c` 模块调用链路 | [<img src="docs/demo/linux/iio.png" alt="Linux IIO Rescale 模块图" width="320"/>](https://rockpunkgod.github.io/coevon/linux-iio/) |
 
-> **[Linux 主线提交 `5a448d46a7cc`](https://github.com/torvalds/linux/commit/5a448d46a7ccedc553b3fc549eca75f12437d0a7)** 记录了 Coevon 如何帮助修正 `ethtool` 文档中的 C33 PSE 子状态列表。在 Codex 协助下，我们对照 Coevon 在 `include/uapi/linux/ethtool.h` 中索引的 UAPI 枚举逐项核查，发现文档引用了两个不存在的枚举，还漏掉了一个。Köry Maincent 审阅了补丁，Jakub Kicinski 将其合入 `netdev/net.git`。修正前，`kernel-doc` 只列出 7 个子状态枚举，修正后列出了全部 8 个。
->
-> **已合入 `iio.git`（`fixes-togreg` 分支，尚未进入 Linus 主线或正式发布内核）：** [`[PATCH] iio: light: al3010: Advertise the writable scale for the lowest range`](https://lore.kernel.org/linux-iio/20270101141429.994-1-carsonwhite060@gmail.com/)（使用 Coevon 追踪 `drivers/iio/light/al3010.c` 回调，Codex 协助分析与本地 KUnit/regmap 测试）获 `Reviewed-by: David Heidelberg <david@ixit.cz>`，并已由 IIO 维护者 Jonathan Cameron 合入 `iio.git` 的 `fixes-togreg` 分支。
->
-> **持续推进中的 `linux-iio` 上游驱动补丁（审阅中，Coevon + Codex 协同定位）：**
-> - **`iio: afe: rescale`（`S32_MIN` 定点缩放处理 + KUnit 测试）：** [`[PATCH 0/2]`](https://lore.kernel.org/linux-iio/20261231031421.614-1-carsonwhite060@gmail.com/) 已在 `x86_64` UML（`iio/testing`）与 `arm64` 真机（Orange Pi 5 Plus / RK3588，59/59 KUnit 通过）上获 `Tested-by: Yu-Ti Kuo`（正准备 v2）。此前定位负定点偏移符号 Bug 的讨论串：[`[PATCH v4 1/2]` & `[PATCH v4 2/2]`](https://lore.kernel.org/all/20261213041557.180-1-carsonwhite060@gmail.com/) · [完整英文复盘](https://dev.to/carson_white_52bb94614a48/how-a-zero-llm-c-architecture-map-helped-trace-a-linux-kernel-bug-iio-rescale-coevon-v11-5cg)。
-> - **`iio: imu: fxos8700`（[`[PATCH 0/4]`](https://lore.kernel.org/linux-iio/20270101141356.66-1-carsonwhite060@gmail.com/)）与 `iio: gyro: fxas21002c`（[`[PATCH 1/2]`](https://lore.kernel.org/linux-iio/20270101141439.1713-1-carsonwhite060@gmail.com/)）：** 切量程保留采样率、进待机前校验频率、mutex 串行化及 12.5 Hz 读写往返支持——均已获 Jonathan Cameron 细审并给出轻量行内修改意见，正准备 v2。
-> - **`iio: temperature: max31856`（[补丁串](https://lore.kernel.org/linux-iio/20270101121413.826-1-carsonwhite060@gmail.com/)）与 `iio: adc: twl6030-gpadc`（[`[RFC 0/3]`](https://lore.kernel.org/linux-iio/20261231031457.56-1-carsonwhite060@gmail.com/)）：** 冷端偏移二次叠加的数据手册解读获 Jonathan Cameron 认同并抄送驱动贡献者 Andrea 复核；TWL6032 电压测试补丁已与 Andreas Kemnade 在真机上联调迭代。
+### Linux 上游补丁战绩（全量可核验）
+
+*严格区分状态层级：**已进主线**（`torvalds/linux.git` `master`）、**已合入子系统树**（尚未进入 Linus 主线或正式发布内核）、**维护者已审/真机实测**（尚未合入）与**已提交待审**。均由 Coevon 追踪定位并协同 Codex 与本地 KUnit/QEMU 验证。*
+
+| 状态 | 子系统与补丁 | 核实进展与公开链接 |
+| --- | --- | --- |
+| **✅ 已进主线（`master`）** | `net` / `docs` — `ethtool` C33 PSE 子状态列表修正 | 获 **`Reviewed-by: Köry Maincent`**，由 Jakub Kicinski 合入 `netdev/net.git` 并随 `v7.5-rc1` 网络拉取进入 **`torvalds/linux.git` `master`**，commit 明确记录 Coevon — [提交 `5a448d46a7cc`](https://github.com/torvalds/linux/commit/5a448d46a7ccedc553b3fc549eca75f12437d0a7) |
+| **✅ 已合入子系统树（`iio.git` `fixes-togreg`）** | `iio`（`light`）— `al3010` 最低量程可写 scale 修正（`0.0186`） | 获 **`Reviewed-by: David Heidelberg`**，已由 Jonathan Cameron **合入 `iio.git` `fixes-togreg` 分支**（*尚未进入 Linus 主线或正式发布内核*）— [`lore.kernel.org`](https://lore.kernel.org/all/20270101141429.994-1-carsonwhite060@gmail.com/) |
+| **🧪 真机 `Tested-by`（准备 v2）** | `iio`（`afe`）— `iio-rescale` `S32_MIN` 定点缩放处理（`[PATCH 0/2]`） | 获 **`Tested-by: Yu-Ti Kuo`**（`x86_64` UML `iio/testing` + **`arm64` 真机 Orange Pi 5 Plus / RK3588**，59/59 KUnit 通过），Jonathan 已审，准备 v2 — [`lore.kernel.org`](https://lore.kernel.org/all/20261231031421.614-1-carsonwhite060@gmail.com/) |
+| **👀 维护者已细审（准备 v2）** | `iio`（`imu`）— `fxos8700` 保留采样率、待机校验与 mutex 串行化（`[PATCH 0/4]`） | Jonathan Cameron 已逐篇细审 `1/4`–`3/4`（仅宏命名、`devm_mutex_init` 与错误路径小修），准备 v2 — [`lore.kernel.org`](https://lore.kernel.org/all/20270101141356.66-1-carsonwhite060@gmail.com/) |
+| **👀 维护者已细审（准备 v2）** | `iio`（`gyro`）— `fxas21002c` 12.5 Hz 分数采样率读写往返（`[PATCH]`） | Jonathan Cameron 已审（仅 1 行 `unsigned int` 循环变量小修），准备 v2 — [`lore.kernel.org`](https://lore.kernel.org/all/20270101141439.1713-1-carsonwhite060@gmail.com/) |
+| **👀 维护者认同手册解读** | `iio`（`temperature`）— `max31856` 冷端偏移二次叠加修复（`[PATCH]`） | Jonathan Cameron 核对数据手册后认同判断，已抄送驱动贡献者 Andrea 复核 — [`lore.kernel.org`](https://lore.kernel.org/all/20270101121413.826-1-carsonwhite060@gmail.com/) |
+| **🔧 真机联调中（`RFC`）** | `iio`（`adc`）— `twl6030-gpadc` Galaxy Tab 2 ALS 电压通道（`[RFC PATCH 0/3]`） | 与硬件维护者 Andreas Kemnade 在 TWL6032 真机实测迭代（shunt probe 与 `in_voltage4_input` 已通，正排查 `in_current0_raw` 回读）— [`lore.kernel.org`](https://lore.kernel.org/all/20261231031457.56-1-carsonwhite060@gmail.com/) |
+| **💬 已达成拆包共识（`v4`）** | `iio`（`afe`）— `iio-rescale` 负定点缩放偏移符号 Bug（`[PATCH v4 1/2 & 2/2]`） | QEMU `x86_64` / `i386` 62/62 KUnit 通过；已与 Jonathan Cameron、Andy Shevchenko 就拆包方案达成一致 — [`lore.kernel.org`](https://lore.kernel.org/all/20261213041557.180-1-carsonwhite060@gmail.com/) · [英文复盘](https://dev.to/carson_white_52bb94614a48/how-a-zero-llm-c-architecture-map-helped-trace-a-linux-kernel-bug-iio-rescale-coevon-v11-5cg) |
+| **📤 其余子系统已提交待审** | `hwmon`（`ina3221`）、`rtc`（6 篇 `v2`）、`power: supply`（`0/2`）、`backlight`（`pwm_bl`）、`leds: rgb`（`0/2`） | [`ina3221`](https://lore.kernel.org/all/20261231063016.831-1-carsonwhite060@gmail.com/)（Sashiko 0 问题）· [`rtc` day-of-year `v2 0/4`](https://lore.kernel.org/all/20261219143909.1935-1-carsonwhite060@gmail.com/) + [`moxart`](https://lore.kernel.org/all/20261219143902.1921-1-carsonwhite060@gmail.com/) + [`optee`](https://lore.kernel.org/all/20261219143851.1907-1-carsonwhite060@gmail.com/)（Sashiko 0 问题）· [`power: supply 0/2`](https://lore.kernel.org/all/20261231062950.815-1-carsonwhite060@gmail.com/)（`axp20x_battery` + `core`）· [`pwm_bl`](https://lore.kernel.org/all/20270101080456.2304-1-carsonwhite060@gmail.com/) · [`leds: rgb 0/2`](https://lore.kernel.org/all/20261231063032.847-1-carsonwhite060@gmail.com/)（按 Sashiko 意见准备 v2） |
 
 ---
 
